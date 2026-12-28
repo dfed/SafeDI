@@ -91,7 +91,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 			}
 			visits.append(workTotals.recorded.filter { $0.step == .findingInlinePlacesOfMockTypes }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(visits == [88, 106, 142])
+		#expect(visits == [99, 121, 165])
 	}
 
 	/// Many types of a module each call the public mock of `Shelf`, whose place's fill reads the `Name` that `Home` declares
@@ -117,7 +117,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for count in [4, 8, 16] {
 			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.publicMockOverPlaces(protocolCount: count, chainLength: count)))
 		}
-		#expect(visits == [114, 282, 810])
+		#expect(visits == [119, 291, 827])
 	}
 
 	/// `Room` and `Hall` build each other, once through a `Sendable` builder, and beneath `Room` stand 8, 16 and 32 types, the
@@ -129,7 +129,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for length in [8, 16, 32] {
 			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.chainBeneathLoopWithSendableWay(length: length)))
 		}
-		#expect(visits == [130, 210, 370])
+		#expect(visits == [100, 164, 292])
 	}
 
 	/// One type fills 4, 8 and 16 places of the public mock of `Shelf`, which builds each plainly and in a `@Sendable` function,
@@ -142,7 +142,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for count in [4, 8, 16] {
 			try await visits.append(elementCount(of: .findingInlinePlacesOfMockTypes, generating: Self.oneFillOfPlacesBuiltBothWays(placeCount: count, callCount: count)))
 		}
-		#expect(visits == [123, 235, 459])
+		#expect(visits == [98, 186, 362])
 	}
 
 	/// Each of 4, 8 and 16 roots with a mock builds a `Log` and calls a public mock that it forwards one, whose fill is the
