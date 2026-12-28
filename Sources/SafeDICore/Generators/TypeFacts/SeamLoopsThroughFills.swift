@@ -571,6 +571,7 @@ struct SeamLoopsThroughFills {
 			for step in loopsByType[level.taker]?.reenteringSteps ?? [] {
 				steps += 1
 				if loopsByType[level.taker]?.stepsInSendableFunctions.contains(step) != true {
+					guard !levels.hasSendableLevel(for: step, leadingTo: holeType) else { continue }
 					let before = Level(taker: step.type, type: levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
 					if visited.insert(before).inserted {
 						toVisit.append(before)
@@ -587,6 +588,10 @@ struct SeamLoopsThroughFills {
 	struct LabelsOfEarlierRounds {
 		/// Those that a level of an earlier round is handed on past.
 		fileprivate(set) var labels = Set<String>()
+		/// The parts that a step hands a level of an earlier round.
+		fileprivate(set) var partsHandedEarlierLevel = Set<Int>()
+		/// The types that those parts build.
+		fileprivate(set) var typesHandedEarlierLevel = Set<TypeDescription>()
 		/// Those of `labels` whose loop some way enters without the type that a step comes back to, so that the step hands the
 		/// type a level that no round of it opened.
 		fileprivate(set) var labelsOfLevelsNoRoundOpened = Set<String>()
@@ -660,6 +665,8 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		labels.partsHandedEarlierLevel = partsComingBack
+		labels.typesHandedEarlierLevel = types(ofParts: partsComingBack)
 		labels.partsWithoutLabelBoundLater = partsWithoutLabelBoundLater(leadingTo: place, from: partsLeadingToPlace, levels: levels)
 		labels.partsLeadingToPlace = partsLeadingToPlace
 		return labels
@@ -726,6 +733,34 @@ struct SeamLoopsThroughFills {
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
 		return partsByLabel
+	}
+
+	/// The types that a level of an earlier round leads to with its own value of `label`: those that a step hands such a level,
+	/// and what these lead to until a type binds the label anew. What the type handed the level binds itself, that level lacks.
+	/// Each step of the tree is taken once at most.
+	mutating func typesHandedEarlierValue(of label: String, in labels: LabelsOfEarlierRounds) -> Set<TypeDescription> {
+		var steps = 0
+		var partsHandedValue = labels.partsHandedEarlierLevel
+		var toVisit = Array(partsHandedValue)
+		while let part = toVisit.popLast() {
+			if !labels.partsHandedEarlierLevel.contains(part) {
+				let (labelsBound, declarationsRead) = labelsBound(byPart: part)
+				steps += declarationsRead
+				guard !labelsBound.contains(label) else { continue }
+			}
+			for target in parts[part].beneath {
+				steps += 1
+				if partsHandedValue.insert(target).inserted {
+					toVisit.append(target)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		return types(ofParts: partsHandedValue)
+	}
+
+	private func types(ofParts parts: Set<Int>) -> Set<TypeDescription> {
+		Set(parts.lazy.map { typeByPart[$0] ?? self.parts[$0].type })
 	}
 
 	/// The labels that each type's level lacks, since a type before it binds them only after what leads on: a place there would
@@ -925,6 +960,7 @@ struct SeamLoopsThroughFills {
 	/// Which types every way from the root to a part passes, with the part that stands for all those of its type.
 	private var waysFromRoot: (tree: DominatorTree, firstPart: [Int])?
 	private var boundByPart = [Int: [Bound]]()
+	private var labelsBoundByPart = [Int: Set<String>]()
 	/// The type that a part builds, for each that `partsByType` holds.
 	private var typeByPart = [Int: TypeDescription]()
 
@@ -1256,6 +1292,19 @@ struct SeamLoopsThroughFills {
 			let bound = parts[part].binders.flatMap(\.bound)
 			boundByPart[part] = bound
 			return bound
+		}
+	}
+
+	/// The labels of what `bound(byPart:)` lists, gathered once for every label that is looked for, and how many declarations
+	/// this call read for them.
+	private mutating func labelsBound(byPart part: Int) -> (labels: Set<String>, declarationsRead: Int) {
+		if let known = labelsBoundByPart[part] {
+			return (known, 0)
+		} else {
+			let bound = bound(byPart: part)
+			let labels = Set(bound.lazy.map(\.property.label))
+			labelsBoundByPart[part] = labels
+			return (labels, bound.count)
 		}
 	}
 }

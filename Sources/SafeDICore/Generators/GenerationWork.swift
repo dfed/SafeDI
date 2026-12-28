@@ -715,6 +715,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per call to a component above it.
 		/// Nothing where twins join no group.
 		case findingEntriesOfGroupsJoinedByTwins
+		/// Making the states inside the fills of calls that the folds for a library type’s own places meet
+		/// (`TypeFactsGraph.ReentryFoldStates`): each state with what its scope declares, and each key of a set of fills around
+		/// one, once each time the places are read, however many of the fills around them ask.
+		case makingStatesInsideFills
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are
@@ -812,7 +816,8 @@ public struct GenerationWork: Sendable {
 		/// Where a place carries a label that a loop binds anew, also each edge that leads to the place, with what the loops there
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:of:root:levels:in:)`), and
 		/// each step beneath a type that binds such a label too late, once for all such labels, and in a loop once more for each
-		/// loop around it (`labelsLacking(in:)`).
+		/// loop around it (`labelsLacking(in:)`), and each step beneath a type that is handed a level of an earlier round, once for
+		/// each label that such a level holds (`typesHandedEarlierValue(of:in:)`).
 		/// And finding what a library type hands its places (`SeamLabelsHandedToPlaces`): each case of the levels that lead to them,
 		/// again only where a further way hands on fewer labels, once for a library type with a `Sendable` level and once for each
 		/// library type that another one calls. No other step where a library fills no other's place.

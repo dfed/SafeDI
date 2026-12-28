@@ -26,6 +26,11 @@ extension SeamSignature.Places {
 		}
 
 		public let levels: [Int]
+
+		/// Each level's position on the route, the last where the route comes to a level again, for a reader that asks for many.
+		var lastPositionByLevel: [Int: Int] {
+			Dictionary(zip(levels, levels.indices)) { $1 }
+		}
 	}
 
 	/// What a seam's place graph says of one route to a case's owner level, and of the declarations a place of the case
