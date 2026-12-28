@@ -21,6 +21,10 @@ read-generated-code TOOL APPS.jsonl OUT.jsonl [JOBS]
 | `NOT-READ` | The program can’t read the app, and says why. It is never counted as right |
 | `NO-ROOT` | The app has no root |
 
+Each row of the result has `read`, which is true only where the app was followed to its end; the verdict says nothing without it. `findings` names every mistake: `what`, `type`, `property`, `way` (how the place is reached), `round` (how many objects of the type stand on that way, this one included), and the object `found` and `expected`, each by the place that declares it.
+
+With `FORMS=run-forms.txt` a row also gets `newForms`: statements, calls, closures and declarations of its generated code that no really run app has shown, with the app’s names taken out, and an example each. The verdict of such a row needs a real run of at least one app with that form. `LEARN=FILE` writes the forms of the apps read, to add those of a new real run.
+
 It can’t see races, crashes of an actor check, or whether Swift accepts the code. With `MOCKS=1` it passes made-up values for required parameters and leaves the others at their defaults, so it doesn’t yet say whether a passed override arrives.
 
 `sum.py` adds a result up, `plant.py` plants mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.

@@ -835,6 +835,14 @@ final class Interpreter {
 		return nil
 	}
 
+	/// A count that the app keeps in a global or static variable stays as it is: no object depends on it, and a loop that counts would never repeat its state.
+	private func keepCount(_ value: Value, _ name: String) throws {
+		switch value {
+		case .integer, .number: break
+		default: throw NotRead("\(name) set outside a type")
+		}
+	}
+
 	private func assign(_ target: Expression, _ value: Expression, _ frame: Frame, _ code: Code) throws -> Value {
 		switch target {
 		case .discard:
@@ -842,7 +850,14 @@ final class Interpreter {
 		case let .local(depth, slot, _):
 			try self.frame(frame, depth).slots[slot] = evaluate(value, frame, code, expected: nil)
 		case let .member(.currentSelf, name), let .name(name, _):
-			guard case let .object(object)? = currentSelf(frame) else { throw NotRead("\(name) set outside a type") }
+			guard case let .object(object)? = currentSelf(frame) else {
+				try keepCount(evaluate(target, frame, code, expected: nil), name)
+				return .void
+			}
+			if !([object.nominal] + ancestors(object.nominal)).contains(where: { $0.stored.contains { $0.name == name } }) {
+				try keepCount(evaluate(target, frame, code, expected: nil), name)
+				return .void
+			}
 			if object.nominal.kind == .structure, code.name != "init" {
 				throw NotRead("a struct that changes itself")
 			}
@@ -851,7 +866,12 @@ final class Interpreter {
 			let type = property.flatMap { property in property.type.map { TypeUse(expression: $0, context: property.context, bindings: frame.bindings) } }
 			object.fields[name] = try evaluate(value, frame, code, expected: type)
 		case let .member(base, name):
-			guard case let .object(object) = try evaluate(base, frame, code, expected: nil), object.nominal.kind == .reference else { throw NotRead("a member of a struct set from outside") }
+			let owner = try evaluate(base, frame, code, expected: nil)
+			if case .metatype = owner {
+				try keepCount(member(of: owner, name, from: code.context.module), name)
+				return .void
+			}
+			guard case let .object(object) = owner, object.nominal.kind == .reference else { throw NotRead("a member of a struct set from outside: \(name)") }
 			object.fields[name] = try evaluate(value, frame, code, expected: nil)
 		case let .subscripted(base, key):
 			guard case var .array(elements) = try evaluate(base, frame, code, expected: nil) else { throw NotRead("[…] of something else set") }

@@ -7,6 +7,16 @@ public struct Reading {
 	public var first: [String: String] = [:]
 	/// Every finding with its place, up to 500 of them.
 	public var all: Set<String> = []
+	/// One finding, taken apart: what a type gets at a place and what stands nearest above it.
+	public struct Finding: Codable, Hashable {
+		public var what: String, type: String, property: String, way: String
+		/// How many objects of the type stand on the way there, this one included.
+		public var round: Int
+		public var found: String, expected: String
+	}
+
+	/// The same findings as `all`, up to 200 of them.
+	public var findings: [Finding] = []
 	/// Places whose value the walk couldn't look into, though SafeDI builds it.
 	public var closed: Set<String> = []
 	public var reason = ""
@@ -54,6 +64,9 @@ final class Surroundings {
 	}
 
 	let outer: Surroundings?
+	var way: Walk.Way?
+	/// The type of the object that these surroundings belong to.
+	var nominal: Nominal?
 	/// The type whose properties these are.
 	var kind: Rules.Kind?
 	init(identifier: Int, entries: [String: Entry], outer: Surroundings?) {
@@ -76,7 +89,7 @@ final class Walk {
 	}
 
 	/// The way to a place, kept as a chain so that long ones cost nothing.
-	private final class Way {
+	final class Way {
 		let step: String, before: Way?, length: Int
 		init(_ step: String, _ before: Way?) {
 			self.step = step
@@ -166,7 +179,18 @@ final class Walk {
 		return reading
 	}
 
-	private func found(_ what: String, _ way: Way, _ detail: String) {
+	private func found(_ what: String, _ way: Way, _ detail: String, in above: Surroundings? = nil, found value: String = "", expected: String = "") {
+		if reading.findings.count < 200, let dot = detail.firstIndex(of: "."), above != nil {
+			let type = String(detail[..<dot]), property = String(detail[detail.index(after: dot)...].prefix { $0 != "," })
+			var round = 1, place = above
+			while let here = place {
+				if here.nominal?.name == type {
+					round += 1
+				}
+				place = here.outer
+			}
+			reading.findings.append(.init(what: what, type: type, property: property, way: way.text, round: round, found: value, expected: expected))
+		}
 		reading.counts[what, default: 0] += 1
 		if reading.all.count < 500 {
 			reading.all.insert("\(what) \(detail) at \(way.text)")
@@ -174,6 +198,29 @@ final class Walk {
 		if reading.first[what] == nil {
 			reading.first[what] = "\(detail) at \(way.text)"
 		}
+	}
+
+	/// Where a value comes from: the place above that declares it.
+	private func origin(_ value: Value, _ key: String, _ above: Surroundings?) -> String {
+		if value.isNone {
+			return "nil"
+		}
+		var entry = above?.entries[key], isNearest = true
+		while let here = entry {
+			if !here.value.isNone {
+				if (try? same(value, here.value)) == true {
+					return (isNearest ? "the nearest one: " : "") + place(here, key)
+				}
+				isNearest = false
+			}
+			entry = here.home.outer?.entries[key]
+		}
+		return "one that nothing above declares"
+	}
+
+	private func place(_ entry: Surroundings.Entry, _ key: String) -> String {
+		let label = key.prefix { $0 != "|" }
+		return entry.isForeign ? "\(label) handed in from outside" : "\(entry.home.way?.text ?? "?").\(label)"
 	}
 
 	private func count(_ what: String) {
@@ -352,6 +399,7 @@ final class Walk {
 				if block(&entries, edge.home, key) {
 					let above = Surroundings(identifier: interpreter.next(), entries: entries, outer: edge.home.outer)
 					above.kind = edge.home.kind
+					above.nominal = edge.home.nominal
 					try enter(object, above, edge.way)
 				} else {
 					try enter(object, edge.home, edge.way)
@@ -387,7 +435,9 @@ final class Walk {
 			entries[key] = further(key)
 		}
 		block(&entries, home, property.key)
-		try enter(object, Surroundings(identifier: interpreter.next(), entries: entries, outer: home.outer), way)
+		let above = Surroundings(identifier: interpreter.next(), entries: entries, outer: home.outer)
+		above.nominal = home.nominal
+		try enter(object, above, way)
 	}
 
 	/// Which places are the same is worked out from the types a property can hold, so an object of any other type would make that wrong.
@@ -458,6 +508,8 @@ final class Walk {
 		met.insert(ObjectIdentifier(object.nominal))
 		let here = Surroundings(identifier: interpreter.next(), entries: above.entries, outer: above)
 		here.kind = kind
+		here.way = way
+		here.nominal = object.nominal
 		var values: [String: Value] = [:]
 		for property in kind.properties {
 			let value = object.isFromOwnMock && property.kind == .received ? object.given[property.label] : object.fields[property.label] ?? object.given[property.label]
@@ -496,7 +548,7 @@ final class Walk {
 					here.entries[property.from] = .init(value: value, home: here, isForeign: true)
 					here.entries[property.key] = .init(value: value, home: here, isForeign: true)
 				} else if !value.isNone {
-					found("EXTRA", way, name)
+					found("EXTRA", way, name, in: above, found: origin(value, property.from, above), expected: "nil")
 					isWrong = true
 				}
 				continue
@@ -511,7 +563,7 @@ final class Walk {
 				count("circular"); continue
 			}
 			if value.isNone != nearest.value.isNone {
-				found(value.isNone ? "NIL" : "EXTRA", way, name)
+				found(value.isNone ? "NIL" : "EXTRA", way, name, in: above, found: origin(value, property.from, above), expected: value.isNone ? place(nearest, property.from) : "nil")
 				isWrong = true
 				continue
 			}
@@ -532,7 +584,7 @@ final class Walk {
 				case true?: count("checked")
 				case false?:
 					count("checked")
-					found("OLDER", way, name)
+					found("OLDER", way, name, in: above, found: origin(value, property.from, above), expected: place(nearest, property.from))
 					isWrong = true
 				case nil:
 					count("uncompared")
@@ -559,7 +611,7 @@ final class Walk {
 				count("empty")
 				if !property.targets.isEmpty {
 					if canBuild(property, here) {
-						found("WINDOW", way, name)
+						found("WINDOW", way, name, in: above, found: "nil", expected: "one of its own: " + property.targets.map(\.name).sorted().joined(separator: " or "))
 					} else {
 						count("emptyRightly")
 					}
@@ -574,7 +626,7 @@ final class Walk {
 				}
 				if let made = self.object(value), made.nominal.kind == .reference, isMadeBySafeDI(made) {
 					if let owner = made.owner {
-						found("SHARED", way, "\(name), also \(owner)")
+						found("SHARED", way, "\(name), also \(owner)", in: above, found: "the object of \(owner)", expected: "one of its own")
 					}
 					made.owner = "\(name) #\(object.identifier)"
 				}

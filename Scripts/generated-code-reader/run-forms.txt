@@ -1,0 +1,861 @@
+
+#
+# . #
+# . # . # . #()
+# . # . # < T >({…})
+# . # . # < T >(…)
+# . # . # < T? >({…})
+# . # . # < T? >(…)
+# . # . #(# . instance)
+# . # . #(#)
+# . # . #(#, # . instance)
+# . # . #(#, #(…))
+# . # . #($0)
+# . # . #()
+# . #(# . # . #(…))
+# . #(# . #(…))
+# . #(# . instance)
+# . #(#(…))
+# . #(#)
+# . #(#, # . instance)
+# . #(#, #(…))
+# . #(#, leaf)
+# . #($0)
+# . #()
+# . #(leaf)
+# . #(…)
+# . #(…) . #
+# . #(…) . #(# . # . #(…))
+# . #(…) . #()
+# . #(…) . #(…)
+# . #(…) . #(…) . #(# . # . #(…))
+# . #(…) . #(…) . #()
+# . #(…) . #(…) . #(…)
+# . #(…) . #(…) . #(…) . #(# . # . #(…))
+# . #(…) . #(…) . #(…) . #()
+# . #(…) . #(…) . #(…) . #(…)
+# . #(…) . #(…) . #(…) . #(…) . #(# . # . #(…))
+# . #(…) . #(…) . #(…) . #(…) . #(…)
+# . instance
+# . instantiate(# . instance)
+# . instantiate(#)
+# . instantiate()
+# . instantiate(…)
+# < (…), T >(# . #(…))
+# < (…), T >(#)
+# < (…), T >(){…}
+# < (…), T >(…){…}
+# < -> >(#)
+# < ->, T >(){…}
+# < ->?, T >(){…}
+# < T > . instantiate(# . #)
+# < T > . instantiate(# . instance)
+# < T > . instantiate(#)
+# < T > . instantiate()
+# < T > . instantiate(…)
+# < T >(# . #(…))
+# < T >(#)
+# < T >(){…}
+# < T >(…){…}
+# < T, T? >(){…}
+# < T? > . instantiate(#)
+# < T? > . instantiate(…)
+# < T? >(#)
+# < T? >(){…}
+# = #
+# error ( " s " )
+#(# . # . # . #(…))
+#(# . # . # < T >(…))
+#(# . # . # < T >(…), # . #(…))
+#(# . # . # < T? >(…))
+#(# . # . # < T? >(…), # . #(…))
+#(# . # . #(…))
+#(# . #(…) . #(…) . #(…))
+#(# . #(…) . #(…))
+#(# . #(…))
+#(# . #(…), # . #(…) . #(…) . #(…))
+#(# . #(…), # < T >(…){…})
+#(# . #(…), # < T? >(…){…})
+#(# . #(…), #(…) . #(…))
+#(# . #(…), #(…))
+#(# . #(…), #(…), {…})
+#(# . #(…), $0)
+#(# . #(…), $0, {…})
+#(# . #(…), LazilyInstantiated < T >(…){…})
+#(# . #(…), LazilyInstantiated < T? >(…){…})
+#(# . #(…), {…}(…))
+#(# . #(…), {…})
+#(# . #(…), {…}, {…}(…))
+#(# . #)
+#(# . #, # . #(…))
+#(# . #, # . #(…), $0)
+#(# . #, $0 . #)
+#(# . #, $0)
+#(# . #, $0, {…})
+#(# . #, nil)
+#(# . #, {…}(…))
+#(# . instance)
+#(# . instance, #(…))
+#(# . instance, nil)
+#(# . self, #(…))
+#(# < T > . instantiate(…))
+#(# < T >(…){…})
+#(# < T? >(…){…})
+#(# < T? >(…){…}, nil)
+#(#(…) . #(…))
+#(#(…) . #(…), $0)
+#(#(…) . #)
+#(#(…))
+#(#(…), #(…) . #(…), $0)
+#(#(…), $0 . #)
+#(#(…), $0)
+#(#(…), $0, {…})
+#(#(…), leaf . instance)
+#(#(…), nil)
+#(#)
+#(#, # . # . # . #(…))
+#(#, # . # . # < T >(…))
+#(#, # . # . # < T >(…), # . #(…))
+#(#, # . # . # < T? >(…))
+#(#, # . # . # < T? >(…), # . #(…), #(…))
+#(#, # . # . #(…))
+#(#, # . #(…) . #(…))
+#(#, # . #(…))
+#(#, # . #(…), # < T >(…){…})
+#(#, # . #(…), # < T? >(…){…})
+#(#, # . #(…), #(…))
+#(#, # . #(…), #(…), {…})
+#(#, # . #(…), $0)
+#(#, # . #(…), LazilyInstantiated < T? >(…){…})
+#(#, # . #(…), {…}(…))
+#(#, # . #(…), {…})
+#(#, # . #(…), {…}, {…}(…))
+#(#, # . #)
+#(#, # . #, # . #(…))
+#(#, # . #, #(…))
+#(#, # . #, $0)
+#(#, # . #, nil)
+#(#, # . instance)
+#(#, # . instance, #(…))
+#(#, # . instance, nil)
+#(#, # < T >(…){…})
+#(#, # < T? >(…){…})
+#(#, #(…))
+#(#, #(…), $0 . #)
+#(#, #(…), $0)
+#(#, #(…), nil)
+#(#, $0 . #)
+#(#, $0)
+#(#, $0, {…})
+#(#, LazilyInstantiated < T >(…){…})
+#(#, LazilyInstantiated < T? >(…){…})
+#(#, consume #)
+#(#, leaf . instance)
+#(#, nil)
+#(#, {…}(…))
+#(#, {…})
+#($0 . #)
+#($0)
+#($0, {…}(…))
+#($0, {…})
+#(( ))
+#()
+#(LazilyInstantiated < T >(…){…})
+#(LazilyInstantiated < T? >(…){…})
+#(a_ContentSendableBuilder)
+#(leaf . instance)
+#(leaf)
+#(nil)
+#({…}(…))
+#({…})
+#(…)
+#(…) . #(# . # . #(…))
+#(…) . #(#)
+#(…) . #()
+#(…) . #(…)
+( # . instance as T? ) . map(){…}
+( #(…) as T? ) . map(){…}
+. init(#(…))
+. init(#(…), {…})
+. init({…})
+. init(…)
+@ T ( never ) @ T nonisolated func # ( # : -> ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : ->? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : SendableErasedInstantiator ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : SendableErasedInstantiator, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : SendableErasedInstantiator, # : T, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : SendableErasedInstantiator?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : SendableInstantiator, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : SendableInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : T, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ->? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ErasedInstantiator ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ErasedInstantiator, # : ErasedInstantiator?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : ErasedInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator, # : Instantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator, # : Instantiator?, # : SendableErasedInstantiator, # : SendableErasedInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator, # : Instantiator?, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator, # : SendableErasedInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : Instantiator?, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : LazilyInstantiated ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : LazilyInstantiated, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : LazilyInstantiated, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : LazilyInstantiated? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : LazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator, # : SendableErasedInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator, # : SendableInstantiator ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator, # : SendableLazilyInstantiated ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator, # : T, # : dictionaryType ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableErasedInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator, # : SendableInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator, # : SendableInstantiator?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator, # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator, # : T, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator, # : dictionaryType ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator?, # : SendableLazilyInstantiated ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator?, # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableInstantiator?, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated?, # : T, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : SendableLazilyInstantiated?, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : T ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : T, # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : T? ) -> T {}
+@ T ( never ) @ T nonisolated func # ( # : dictionaryType ) -> T {}
+@ T ( never ) @ T nonisolated func # ( ) -> SendableErasedInstantiator {}
+@ T ( never ) @ T nonisolated func # ( ) -> SendableInstantiator {}
+@ T ( never ) @ T nonisolated func # ( ) -> T {}
+@ T ( never ) func # ( # : -> ) -> T {}
+@ T ( never ) func # ( # : ->, # : ->? ) -> T {}
+@ T ( never ) func # ( # : ->, # : ->?, # : Instantiator ) -> T {}
+@ T ( never ) func # ( # : ->, # : ->?, # : Instantiator, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : ->?, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : ErasedInstantiator, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : Instantiator ) -> T {}
+@ T ( never ) func # ( # : ->, # : Instantiator, # : Instantiator? ) -> T {}
+@ T ( never ) func # ( # : ->, # : Instantiator, # : Instantiator?, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : Instantiator, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : Instantiator, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : ->, # : Instantiator?, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : LazilyInstantiated ) -> T {}
+@ T ( never ) func # ( # : ->, # : LazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : LazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : T ) -> T {}
+@ T ( never ) func # ( # : ->, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : ->, # : T? ) -> T {}
+@ T ( never ) func # ( # : ->? ) -> T {}
+@ T ( never ) func # ( # : ->?, # : T ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator, # : ErasedInstantiator?, # : Instantiator?, # : T ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator, # : ErasedInstantiator?, # : Instantiator?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator, # : Instantiator ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator, # : Instantiator, # : SendableInstantiator ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator, # : Instantiator?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator, # : T ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator? ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator?, # : T ) -> T {}
+@ T ( never ) func # ( # : ErasedInstantiator?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : Instantiator? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : Instantiator?, # : LazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : Instantiator?, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : Instantiator?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : Instantiator?, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated, # : LazilyInstantiated? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated, # : LazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : LazilyInstantiated?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : SendableLazilyInstantiated ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator? ) -> T {}
+@ T ( never ) func # ( # : Instantiator?, # : T ) -> T {}
+@ T ( never ) func # ( # : Instantiator?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : Instantiator?, # : T? ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated, # : LazilyInstantiated? ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated, # : LazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated, # : T? ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated? ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : LazilyInstantiated?, # : T? ) -> T {}
+@ T ( never ) func # ( # : SendableErasedInstantiator ) -> T {}
+@ T ( never ) func # ( # : SendableErasedInstantiator? ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator, # : SendableInstantiator? ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator, # : SendableInstantiator?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator, # : T ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator? ) -> T {}
+@ T ( never ) func # ( # : SendableInstantiator?, # : SendableLazilyInstantiated ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated? ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated?, # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated, # : T? ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated? ) -> T {}
+@ T ( never ) func # ( # : SendableLazilyInstantiated?, # : T ) -> T {}
+@ T ( never ) func # ( # : T ) -> T {}
+@ T ( never ) func # ( # : T, # : T? ) -> T {}
+@ T ( never ) func # ( # : T? ) -> T {}
+@ T ( never ) func # ( # : [T], # : dictionaryType ) -> T {}
+@ T ( never ) func # ( # : dictionaryType ) -> T {}
+@ T ( never ) func # ( ) -> ErasedInstantiator {}
+@ T ( never ) func # ( ) -> Instantiator {}
+@ T ( never ) func # ( ) -> T {}
+@ T internal init ( # # : SendableInstantiator?, # # : SendableLazilyInstantiated? ) {}
+@ T nonisolated func # ( # : -> ) -> T {}
+@ T nonisolated func # ( # : ->, # : ->?, # : SendableInstantiator, # : SendableInstantiator?, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : ->, # : SendableInstantiator, # : SendableInstantiator?, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : ->, # : SendableInstantiator, # : T ) -> T {}
+@ T nonisolated func # ( # : ->, # : T ) -> T {}
+@ T nonisolated func # ( # : ->, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : ->, # : T? ) -> T {}
+@ T nonisolated func # ( # : ->? ) -> T {}
+@ T nonisolated func # ( # : ->?, # : SendableInstantiator, # : SendableInstantiator?, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : ErasedInstantiator ) -> T {}
+@ T nonisolated func # ( # : ErasedInstantiator, # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : ErasedInstantiator? ) -> T {}
+@ T nonisolated func # ( # : Instantiator ) -> T {}
+@ T nonisolated func # ( # : Instantiator, # : T ) -> T {}
+@ T nonisolated func # ( # : Instantiator? ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated, # : LazilyInstantiated? ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated, # : SendableInstantiator ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated, # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated, # : SendableLazilyInstantiated, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated, # : T ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated? ) -> T {}
+@ T nonisolated func # ( # : LazilyInstantiated?, # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : SendableErasedInstantiator ) -> T {}
+@ T nonisolated func # ( # : SendableErasedInstantiator, # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : SendableErasedInstantiator? ) -> T {}
+@ T nonisolated func # ( # : SendableErasedInstantiator?, # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator, # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator, # : SendableInstantiator?, # : T ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator, # : SendableInstantiator?, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator, # : T ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator, # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator, # : T? ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator? ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator?, # : T ) -> T {}
+@ T nonisolated func # ( # : SendableInstantiator?, # : T? ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated? ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated, # : T ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated, # : T? ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated? ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated?, # : T ) -> T {}
+@ T nonisolated func # ( # : SendableLazilyInstantiated?, # : T? ) -> T {}
+@ T nonisolated func # ( # : T ) -> T {}
+@ T nonisolated func # ( # : T, # : T? ) -> T {}
+@ T nonisolated func # ( # : T? ) -> T {}
+@ T nonisolated func # ( ) -> SendableErasedInstantiator {}
+@ T nonisolated func # ( ) -> SendableInstantiator {}
+@ T nonisolated func # ( ) -> T {}
+@ T nonisolated func # ( leaf : T? ) -> T {}
+@ T nonisolated func # < # > ( _ # : -> ) -> T {}
+@ T nonisolated func # < # > ( _ # : T ) -> T {}
+@ T nonisolated func # < Taker , Value > ( _ value : T, to _ : metatypeType ) -> T {}
+@ T nonisolated func # < Taker : T , Value > ( _ value : T, to _ : metatypeType ) -> T {}
+@ T public convenience init ( # : @autoclosure -> ) {}
+@ T public convenience init ( ) {}
+@ T public init ( ) {}
+ErasedInstantiator < (…), T >(# . #(…))
+ErasedInstantiator < (…), T >(#)
+ErasedInstantiator < (…), T >(){…}
+ErasedInstantiator < (…), T >(…){…}
+ErasedInstantiator < ->, T >(){…}
+ErasedInstantiator < ->?, T >(){…}
+ErasedInstantiator < T >(# . #(…))
+ErasedInstantiator < T >(){…}
+ErasedInstantiator < T, T? >(){…}
+ErasedInstantiator < T, dictionaryType >(){…}
+Instantiator < T >(#)
+Instantiator < T >(){…}
+Instantiator < T >(…)
+Instantiator < T >(…){…}
+LazilyInstantiated < -> >(#)
+LazilyInstantiated < ->? >(#)
+LazilyInstantiated < T >(#)
+LazilyInstantiated < T >(){…}
+LazilyInstantiated < T? >(#)
+LazilyInstantiated < T? >(){…}
+SendableErasedInstantiator < (…), T >(# . #(…))
+SendableErasedInstantiator < (…), T >(#)
+SendableInstantiator < T >(#)
+SendableInstantiator < T >(){…}
+SendableInstantiator < T >(…){…}
+_ = # . # . # . self
+_ = # . # . self
+extension T {}
+func # ( # : -> ) -> T {}
+func # ( # : ->, # : ->? ) -> T {}
+func # ( # : ->, # : ->?, # : Instantiator, # : Instantiator? ) -> T {}
+func # ( # : ->, # : ->?, # : LazilyInstantiated, # : LazilyInstantiated? ) -> T {}
+func # ( # : ->, # : ->?, # : T ) -> T {}
+func # ( # : ->, # : ->?, # : T, # : T? ) -> T {}
+func # ( # : ->, # : ErasedInstantiator ) -> T {}
+func # ( # : ->, # : Instantiator ) -> T {}
+func # ( # : ->, # : Instantiator, # : LazilyInstantiated ) -> T {}
+func # ( # : ->, # : Instantiator, # : LazilyInstantiated, # : T ) -> T {}
+func # ( # : ->, # : Instantiator, # : T ) -> T {}
+func # ( # : ->, # : Instantiator, # : T, # : T? ) -> T {}
+func # ( # : ->, # : Instantiator, # : T? ) -> T {}
+func # ( # : ->, # : Instantiator? ) -> T {}
+func # ( # : ->, # : Instantiator?, # : T ) -> T {}
+func # ( # : ->, # : Instantiator?, # : T? ) -> T {}
+func # ( # : ->, # : LazilyInstantiated ) -> T {}
+func # ( # : ->, # : LazilyInstantiated, # : T ) -> T {}
+func # ( # : ->, # : LazilyInstantiated, # : T? ) -> T {}
+func # ( # : ->, # : LazilyInstantiated?, # : T ) -> T {}
+func # ( # : ->, # : T ) -> T {}
+func # ( # : ->, # : T, # : T? ) -> T {}
+func # ( # : ->, # : T? ) -> T {}
+func # ( # : ->? ) -> T {}
+func # ( # : ->?, # : LazilyInstantiated?, # : T ) -> T {}
+func # ( # : ->?, # : T ) -> T {}
+func # ( # : ErasedInstantiator ) -> T {}
+func # ( # : ErasedInstantiator, # : Instantiator ) -> T {}
+func # ( # : ErasedInstantiator, # : Instantiator, # : T ) -> T {}
+func # ( # : ErasedInstantiator, # : Instantiator, # : T, # : T? ) -> T {}
+func # ( # : ErasedInstantiator, # : Instantiator? ) -> T {}
+func # ( # : ErasedInstantiator, # : T ) -> T {}
+func # ( # : ErasedInstantiator? ) -> T {}
+func # ( # : ErasedInstantiator?, # : Instantiator ) -> T {}
+func # ( # : ErasedInstantiator?, # : Instantiator? ) -> T {}
+func # ( # : Instantiator ) -> T {}
+func # ( # : Instantiator, # : Instantiator? ) -> T {}
+func # ( # : Instantiator, # : Instantiator?, # : LazilyInstantiated ) -> T {}
+func # ( # : Instantiator, # : Instantiator?, # : SendableErasedInstantiator, # : SendableErasedInstantiator? ) -> T {}
+func # ( # : Instantiator, # : Instantiator?, # : T ) -> T {}
+func # ( # : Instantiator, # : Instantiator?, # : T, # : T? ) -> T {}
+func # ( # : Instantiator, # : Instantiator?, # : T? ) -> T {}
+func # ( # : Instantiator, # : LazilyInstantiated ) -> T {}
+func # ( # : Instantiator, # : LazilyInstantiated, # : T ) -> T {}
+func # ( # : Instantiator, # : LazilyInstantiated, # : T, # : T? ) -> T {}
+func # ( # : Instantiator, # : LazilyInstantiated? ) -> T {}
+func # ( # : Instantiator, # : SendableErasedInstantiator ) -> T {}
+func # ( # : Instantiator, # : SendableErasedInstantiator? ) -> T {}
+func # ( # : Instantiator, # : T ) -> T {}
+func # ( # : Instantiator, # : T, # : T? ) -> T {}
+func # ( # : Instantiator, # : T? ) -> T {}
+func # ( # : Instantiator? ) -> T {}
+func # ( # : Instantiator?, # : LazilyInstantiated ) -> T {}
+func # ( # : Instantiator?, # : LazilyInstantiated? ) -> T {}
+func # ( # : Instantiator?, # : SendableErasedInstantiator? ) -> T {}
+func # ( # : Instantiator?, # : T ) -> T {}
+func # ( # : Instantiator?, # : T, # : T? ) -> T {}
+func # ( # : Instantiator?, # : T? ) -> T {}
+func # ( # : LazilyInstantiated ) -> T {}
+func # ( # : LazilyInstantiated, # : LazilyInstantiated? ) -> T {}
+func # ( # : LazilyInstantiated, # : LazilyInstantiated?, # : T ) -> T {}
+func # ( # : LazilyInstantiated, # : LazilyInstantiated?, # : T? ) -> T {}
+func # ( # : LazilyInstantiated, # : SendableLazilyInstantiated, # : T, # : T? ) -> T {}
+func # ( # : LazilyInstantiated, # : T ) -> T {}
+func # ( # : LazilyInstantiated, # : T, # : T? ) -> T {}
+func # ( # : LazilyInstantiated, # : T? ) -> T {}
+func # ( # : LazilyInstantiated? ) -> T {}
+func # ( # : LazilyInstantiated?, # : T ) -> T {}
+func # ( # : LazilyInstantiated?, # : T? ) -> T {}
+func # ( # : SendableErasedInstantiator ) -> T {}
+func # ( # : SendableErasedInstantiator, # : SendableErasedInstantiator? ) -> T {}
+func # ( # : SendableErasedInstantiator, # : SendableLazilyInstantiated ) -> T {}
+func # ( # : SendableErasedInstantiator, # : T ) -> T {}
+func # ( # : SendableErasedInstantiator? ) -> T {}
+func # ( # : SendableInstantiator ) -> T {}
+func # ( # : SendableInstantiator, # : SendableInstantiator?, # : T, # : T? ) -> T {}
+func # ( # : SendableInstantiator, # : T ) -> T {}
+func # ( # : SendableInstantiator, # : T, # : T? ) -> T {}
+func # ( # : SendableInstantiator, # : T? ) -> T {}
+func # ( # : SendableInstantiator? ) -> T {}
+func # ( # : SendableLazilyInstantiated ) -> T {}
+func # ( # : SendableLazilyInstantiated, # : SendableLazilyInstantiated? ) -> T {}
+func # ( # : SendableLazilyInstantiated, # : T ) -> T {}
+func # ( # : SendableLazilyInstantiated, # : T? ) -> T {}
+func # ( # : SendableLazilyInstantiated? ) -> T {}
+func # ( # : SendableLazilyInstantiated?, # : T ) -> T {}
+func # ( # : SendableLazilyInstantiated?, # : T? ) -> T {}
+func # ( # : T ) -> T {}
+func # ( # : T, # : T? ) -> T {}
+func # ( # : T? ) -> T {}
+func # ( # : [T] ) -> T {}
+func # ( # : [T]? ) -> T {}
+func # ( # : dictionaryType ) -> T {}
+func # ( # : dictionaryType? ) -> T {}
+func # ( ) -> ErasedInstantiator {}
+func # ( ) -> Instantiator {}
+func # ( ) -> T {}
+func # ( leaf : T? ) -> T {}
+handed
+import #
+import Foundation
+init ( # : Instantiator ) {}
+init ( # : Instantiator, # : LazilyInstantiated ) {}
+init ( # : Instantiator, # : LazilyInstantiated? ) {}
+init ( # : Instantiator, # : T ) {}
+init ( # : Instantiator, previous : T ) {}
+init ( # : LazilyInstantiated ) {}
+init ( # : LazilyInstantiated, # : SendableInstantiator ) {}
+init ( # : LazilyInstantiated, # : T ) {}
+init ( # : LazilyInstantiated, previous : T ) {}
+init ( # : SendableInstantiator, # : T ) {}
+init ( # : SendableInstantiator, # : T, # : T? ) {}
+init ( # : SendableLazilyInstantiated, # : T ) {}
+init ( # : T ) {}
+init ( # : T, # : T? ) {}
+init ( # : T, previous : T ) {}
+internal convenience init ( # # : Instantiator, # # : T ) {}
+internal convenience init ( ) {}
+internal let # : Instantiator
+internal let # : SendableInstantiator
+internal let # : T
+let # : (…)? = nil
+let # : -> = #
+let # : ->? = #
+let # : ->? = # . instance
+let # : ->? = nil
+let # : ErasedInstantiator = #
+let # : ErasedInstantiator = ErasedInstantiator < (…), T >(…)
+let # : ErasedInstantiator = ErasedInstantiator < (…), T >(…){…}
+let # : ErasedInstantiator? = #
+let # : ErasedInstantiator? = nil
+let # : Instantiator = #
+let # : Instantiator = Instantiator < T >(…)
+let # : Instantiator = Instantiator < T >(…){…}
+let # : Instantiator? = #
+let # : Instantiator? = nil
+let # : LazilyInstantiated = #
+let # : LazilyInstantiated? = #
+let # : LazilyInstantiated? = nil
+let # : SendableErasedInstantiator = #
+let # : SendableErasedInstantiator = # < (…), T >(…)
+let # : SendableErasedInstantiator = # < (…), T >(…){…}
+let # : SendableErasedInstantiator? = #
+let # : SendableErasedInstantiator? = nil
+let # : SendableInstantiator = #
+let # : SendableInstantiator = # < T >(…)
+let # : SendableInstantiator? = #
+let # : SendableLazilyInstantiated = #
+let # : SendableLazilyInstantiated? = #
+let # : T = #
+let # : T = # . #(…)
+let # : T = # . instance
+let # : T = # . instantiate(…)
+let # : T = # < T > . instantiate(…)
+let # : T = #(…)
+let # : T = #(…) . #(…)
+let # : T? = #
+let # : T? = # . #(…)
+let # : T? = # . instance
+let # : T? = # . instantiate(…)
+let # : T? = # < T > . instantiate(…)
+let # : T? = #(…)
+let # : T? = #(…) . #(…)
+let # : T? = ( # . instance as T? ) . map(…){…}
+let # : T? = ( #(…) as T? ) . map(…){…}
+let # : T? = leaf . instance
+let # : T? = nil
+let # : [T]? = nil
+let # : dictionaryType? = nil
+let # : metatypeType? = nil
+let # = # . #
+let # = # . # . # . #
+let # = # . #(…)
+let # = # . #(…) . #(…) . #(…)
+let # = # < (…), T >(…)
+let # = # < (…), T >(…){…}
+let # = # < -> >(…)
+let # = # < ->, T >(…){…}
+let # = # < ->?, T >(…){…}
+let # = # < T >(…)
+let # = # < T >(…){…}
+let # = # < T, T? >(…){…}
+let # = # < T? >(…)
+let # = #(…)
+let # = #(…) . #
+let # = ErasedInstantiator < (…), T >(…)
+let # = ErasedInstantiator < (…), T >(…){…}
+let # = ErasedInstantiator < ->, T >(…){…}
+let # = ErasedInstantiator < ->?, T >(…){…}
+let # = ErasedInstantiator < T >(…)
+let # = ErasedInstantiator < T >(…){…}
+let # = ErasedInstantiator < T, T? >(…){…}
+let # = ErasedInstantiator < T, dictionaryType >(…){…}
+let # = Instantiator < T >(…)
+let # = Instantiator < T >(…){…}
+let # = LazilyInstantiated < -> >(…)
+let # = LazilyInstantiated < ->? >(…)
+let # = LazilyInstantiated < T >(…)
+let # = LazilyInstantiated < T >(…){…}
+let # = LazilyInstantiated < T? >(…)
+let # = SendableErasedInstantiator < (…), T >(…)
+let # = SendableInstantiator < T >(…)
+let # = SendableInstantiator < T >(…){…}
+let # = {…}
+let leaf = # < T? >(…)
+let leaf = LazilyInstantiated < T? >(…)
+level
+nil
+nonisolated func # < # > ( # : -> ) -> T {}
+nonisolated public enum # {}
+nonisolated public final class # < # > : T {}
+nonisolated public final class # < # > {}
+nonisolated public struct # : T {}
+nonisolated public struct # < # > : T {}
+nonisolated public struct # < # > {}
+nonisolated public struct # {}
+package convenience init ( # # : Instantiator, # # : SendableInstantiator?, # # : SendableLazilyInstantiated? ) {}
+package convenience init ( # # : SendableErasedInstantiator? ) {}
+package convenience init ( # # : SendableInstantiator ) {}
+package convenience init ( # # : SendableInstantiator?, # # : SendableLazilyInstantiated? ) {}
+package convenience init ( # # : SendableInstantiator?, # : @autoclosure -> ) {}
+package import #
+package init ( # # : SendableInstantiator, # # : SendableInstantiator?, # : @autoclosure -> ) {}
+package init ( # # : SendableInstantiator?, # : @autoclosure -> ) {}
+package let # : Instantiator
+package let # : LazilyInstantiated
+package let # : SendableInstantiator
+package let # : SendableLazilyInstantiated
+package let # : T
+public convenience init ( # # : -> ) {}
+public convenience init ( # # : ->, # # : Instantiator ) {}
+public convenience init ( # # : ->, # # : Instantiator, # # : LazilyInstantiated, # # : T? ) {}
+public convenience init ( # # : ->, # # : Instantiator, # # : T ) {}
+public convenience init ( # # : ->, # # : Instantiator? ) {}
+public convenience init ( # # : ->, # # : LazilyInstantiated, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : ->, # # : T ) {}
+public convenience init ( # # : ->, # # : T, # # : T? ) {}
+public convenience init ( # # : ->, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : ->, # # : T? ) {}
+public convenience init ( # # : ->, # # : T?, # : @autoclosure -> ) {}
+public convenience init ( # # : ->, # : @autoclosure -> ) {}
+public convenience init ( # # : ->, # : T ) {}
+public convenience init ( # # : ->? ) {}
+public convenience init ( # # : ->?, # # : LazilyInstantiated?, # # : T ) {}
+public convenience init ( # # : ->?, # : T ) {}
+public convenience init ( # # : @autoclosure -> ) {}
+public convenience init ( # # : @autoclosure ->, # # : Instantiator ) {}
+public convenience init ( # # : @autoclosure ->, # # : Instantiator, # : @autoclosure -> ) {}
+public convenience init ( # # : @autoclosure ->, # # : Instantiator? ) {}
+public convenience init ( # # : @autoclosure ->, # # : Instantiator?, # : T ) {}
+public convenience init ( # # : @autoclosure ->, # # : LazilyInstantiated ) {}
+public convenience init ( # # : @autoclosure ->, # # : LazilyInstantiated, # : T ) {}
+public convenience init ( # # : @autoclosure ->, # # : T ) {}
+public convenience init ( # # : @autoclosure ->, # # : T? ) {}
+public convenience init ( # # : @autoclosure ->, # # : T?, # : T ) {}
+public convenience init ( # # : @autoclosure ->, # : @autoclosure -> ) {}
+public convenience init ( # # : @autoclosure ->, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : ErasedInstantiator ) {}
+public convenience init ( # # : ErasedInstantiator, # # : Instantiator ) {}
+public convenience init ( # # : ErasedInstantiator, # # : Instantiator, # # : T ) {}
+public convenience init ( # # : ErasedInstantiator, # # : Instantiator, # : @autoclosure -> ) {}
+public convenience init ( # # : ErasedInstantiator, # # : T ) {}
+public convenience init ( # # : ErasedInstantiator, # # : T, # # : T? ) {}
+public convenience init ( # # : ErasedInstantiator, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : ErasedInstantiator, # : @autoclosure -> ) {}
+public convenience init ( # # : ErasedInstantiator, # : T ) {}
+public convenience init ( # # : ErasedInstantiator? ) {}
+public convenience init ( # # : ErasedInstantiator?, # : T ) {}
+public convenience init ( # # : Instantiator ) {}
+public convenience init ( # # : Instantiator, # # : Instantiator? ) {}
+public convenience init ( # # : Instantiator, # # : Instantiator?, # # : T ) {}
+public convenience init ( # # : Instantiator, # # : Instantiator?, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator, # # : Instantiator?, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : Instantiator, # # : LazilyInstantiated ) {}
+public convenience init ( # # : Instantiator, # # : LazilyInstantiated, # # : T ) {}
+public convenience init ( # # : Instantiator, # # : LazilyInstantiated, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator, # # : SendableInstantiator ) {}
+public convenience init ( # # : Instantiator, # # : SendableInstantiator, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator, # # : T ) {}
+public convenience init ( # # : Instantiator, # # : T, # # : T? ) {}
+public convenience init ( # # : Instantiator, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator, # # : T, # : T ) {}
+public convenience init ( # # : Instantiator, # # : T? ) {}
+public convenience init ( # # : Instantiator, # # : T?, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator, # # : T?, # : T ) {}
+public convenience init ( # # : Instantiator, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : Instantiator, # : T ) {}
+public convenience init ( # # : Instantiator? ) {}
+public convenience init ( # # : Instantiator?, # # : LazilyInstantiated ) {}
+public convenience init ( # # : Instantiator?, # # : T ) {}
+public convenience init ( # # : Instantiator?, # # : T, # # : T? ) {}
+public convenience init ( # # : Instantiator?, # # : T? ) {}
+public convenience init ( # # : Instantiator?, # : @autoclosure -> ) {}
+public convenience init ( # # : Instantiator?, # : T ) {}
+public convenience init ( # # : LazilyInstantiated ) {}
+public convenience init ( # # : LazilyInstantiated, # # : LazilyInstantiated? ) {}
+public convenience init ( # # : LazilyInstantiated, # # : T ) {}
+public convenience init ( # # : LazilyInstantiated, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : LazilyInstantiated, # # : T, # : T ) {}
+public convenience init ( # # : LazilyInstantiated, # # : T? ) {}
+public convenience init ( # # : LazilyInstantiated, # : @autoclosure -> ) {}
+public convenience init ( # # : LazilyInstantiated, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : LazilyInstantiated, # : T ) {}
+public convenience init ( # # : LazilyInstantiated? ) {}
+public convenience init ( # # : LazilyInstantiated?, # # : SendableLazilyInstantiated ) {}
+public convenience init ( # # : LazilyInstantiated?, # # : T ) {}
+public convenience init ( # # : LazilyInstantiated?, # : T ) {}
+public convenience init ( # # : SendableErasedInstantiator ) {}
+public convenience init ( # # : SendableErasedInstantiator, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableErasedInstantiator, # : T ) {}
+public convenience init ( # # : SendableErasedInstantiator? ) {}
+public convenience init ( # # : SendableErasedInstantiator?, # : T ) {}
+public convenience init ( # # : SendableInstantiator ) {}
+public convenience init ( # # : SendableInstantiator, # # : SendableInstantiator? ) {}
+public convenience init ( # # : SendableInstantiator, # # : SendableLazilyInstantiated ) {}
+public convenience init ( # # : SendableInstantiator, # # : SendableLazilyInstantiated, # # : T ) {}
+public convenience init ( # # : SendableInstantiator, # # : SendableLazilyInstantiated, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableInstantiator, # # : T ) {}
+public convenience init ( # # : SendableInstantiator, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableInstantiator, # # : T, # : T ) {}
+public convenience init ( # # : SendableInstantiator, # # : T? ) {}
+public convenience init ( # # : SendableInstantiator, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableInstantiator, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : SendableInstantiator? ) {}
+public convenience init ( # # : SendableInstantiator?, # # : T ) {}
+public convenience init ( # # : SendableInstantiator?, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableInstantiator?, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableLazilyInstantiated ) {}
+public convenience init ( # # : SendableLazilyInstantiated, # # : SendableLazilyInstantiated? ) {}
+public convenience init ( # # : SendableLazilyInstantiated, # # : T ) {}
+public convenience init ( # # : SendableLazilyInstantiated, # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableLazilyInstantiated, # # : T, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : SendableLazilyInstantiated, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableLazilyInstantiated? ) {}
+public convenience init ( # # : SendableLazilyInstantiated?, # # : T ) {}
+public convenience init ( # # : SendableLazilyInstantiated?, # : @autoclosure -> ) {}
+public convenience init ( # # : SendableLazilyInstantiated?, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : SendableLazilyInstantiated?, # : T ) {}
+public convenience init ( # # : T ) {}
+public convenience init ( # # : T, # # : T? ) {}
+public convenience init ( # # : T, # # : T?, # : @autoclosure -> ) {}
+public convenience init ( # # : T, # # : T?, # : T ) {}
+public convenience init ( # # : T, # : @autoclosure -> ) {}
+public convenience init ( # # : T, # : @autoclosure ->, # : T ) {}
+public convenience init ( # # : T, # : T ) {}
+public convenience init ( # # : T? ) {}
+public convenience init ( # # : T?, # : @autoclosure -> ) {}
+public convenience init ( # # : T?, # : T ) {}
+public convenience init ( # # : [T], # : T ) {}
+public convenience init ( # # : [T]?, # : T ) {}
+public convenience init ( # # : dictionaryType, # : T ) {}
+public convenience init ( # : -> ) {}
+public convenience init ( # : ->, # : T ) {}
+public convenience init ( # : @autoclosure -> ) {}
+public convenience init ( # : @autoclosure ->, # : T ) {}
+public convenience init ( # : SendableInstantiator?, # : T ) {}
+public convenience init ( # : T ) {}
+public convenience init ( # : T? ) {}
+public convenience init ( ) {}
+public convenience init ( a_ContentSendableBuilder : -> ) {}
+public convenience init ( a_ContentSendableBuilder : T ) {}
+public enum # {}
+public import #
+public init ( # # : -> ) {}
+public init ( # # : @autoclosure -> ) {}
+public init ( # # : ErasedInstantiator ) {}
+public init ( # # : ErasedInstantiator, # # : Instantiator, # # : T ) {}
+public init ( # # : Instantiator ) {}
+public init ( # # : Instantiator, # # : SendableErasedInstantiator? ) {}
+public init ( # # : Instantiator, # # : T ) {}
+public init ( # # : Instantiator, # : @autoclosure -> ) {}
+public init ( # # : LazilyInstantiated ) {}
+public init ( # # : LazilyInstantiated, # : @autoclosure -> ) {}
+public init ( # # : SendableInstantiator ) {}
+public init ( # # : SendableInstantiator, # # : T ) {}
+public init ( # # : SendableInstantiator, # : @autoclosure -> ) {}
+public init ( # # : SendableLazilyInstantiated ) {}
+public init ( # # : T ) {}
+public init ( # # : T, # : @autoclosure -> ) {}
+public init ( # # : T, # : T ) {}
+public init ( # # : T? ) {}
+public init ( # # : T?, # : T ) {}
+public init ( # : -> ) {}
+public init ( # : ->, # : T ) {}
+public init ( # : @autoclosure -> ) {}
+public init ( # : @autoclosure ->, # : T ) {}
+public init ( # : T ) {}
+public init ( ) {}
+public let # : ->
+public let # : ErasedInstantiator
+public let # : Instantiator
+public let # : Instantiator?
+public let # : LazilyInstantiated
+public let # : LazilyInstantiated?
+public let # : SendableErasedInstantiator
+public let # : SendableInstantiator
+public let # : SendableInstantiator?
+public let # : SendableLazilyInstantiated
+public let # : T
+public let # : T?
+public let previous : T
+public var # : T { # . instance }
+public var # : T? { # . instance }
+return # . #(…)
+return #(…)
+self . # = #
+self . init(#(…))
+self . init(#)
+self . init(#, #(…))
+self . init(#, nil)
+self . init(nil)
+self . init({…})
+self . init(…)
+self . previous = previous
+value
+{  … }
+{ # , # , # , # , # , # , # in … }
+{ # , # , # , # , # , # in … }
+{ # , # , # , # , # in … }
+{ # , # , # , # in … }
+{ # , # , # in … }
+{ # , # in … }
+{ # in … }
+{ [ # = # . # ] # in … }
+{ [ # = # . # ] in … }
+{ [ # = # . #(…) , # = # . #(…) ] _ in … }
+{ [ # = # . #(…) , # = # . #(…) ] in … }
+{ [ # = # . #(…) ] _ in … }
+{ [ # = # . #(…) ] in … }
+{ [ # = $0 ] in … }
+{ [ handed = # . instance ] in … }
+{ [ level = #(…) ] _ in … }
+{ _ , _ , _ , _ , _ in … }
+{ _ , _ , _ , _ in … }
+{ _ , _ , _ in … }
+{ _ , _ in … }
+{ _ in … }
+{…}
+{…}()
+{…}(…)

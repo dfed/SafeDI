@@ -23,6 +23,11 @@ struct Row: Codable {
 	var closed: [String] = []
 	var states = 0, deepest = 0, steps = 0
 	var unreached: [String] = [], uncompared: [String] = [], passedOver: [String] = []
+	var findings: [Reading.Finding] = []
+	/// Whether the app was read to its end. Only then does the verdict say anything.
+	var read = false
+	/// Forms of the generated code that aren't in FORMS, with an example each: no really run app has shown them.
+	var newForms: [String: String] = [:]
 	/// "state repeated" where every loop was followed until nothing new could come, or "stopped at N".
 	var end = ""
 	var generateSeconds = 0.0, readSeconds = 0.0
@@ -33,6 +38,8 @@ struct Row: Codable {
 		counts = reading.counts
 		first = reading.first
 		all = reading.all.sorted()
+		findings = reading.findings
+		read = [.right, .wrong, .window, .crash].contains(reading.verdict)
 		closed = reading.closed.sorted()
 		states = reading.states
 		end = reading.isWhole ? "state repeated" : "stopped at \(reading.states)"
@@ -154,6 +161,13 @@ func judge(_ app: App, tool: String, scratch: String) -> [Row] {
 		}
 		row.generateSeconds = middle.timeIntervalSince(start)
 		let sources = sections.map { ModuleSource(name: $0.name, written: $0.text, generated: made[$0.name] ?? "") }, conditions: Set<String> = app.text.contains("#if DEBUG") ? ["DEBUG"] : []
+		if knownForms != nil || learned != nil {
+			let forms = forms(sources)
+			learned?.add(forms)
+			if let knownForms {
+				row.newForms = forms.filter { !knownForms.contains($0.key) }
+			}
+		}
 		if readsMocks {
 			return readMocks(sources, conditions: conditions, stateLimit: stateLimit).map { name, reading in
 				var one = row
@@ -240,6 +254,25 @@ let tool = arguments[1]
 /// With MOCKS=1 the mocks are read instead of the app, a row for each: "id#Module.Type.mock".
 let readsMocks = ProcessInfo.processInfo.environment["MOCKS"] != nil
 let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
+/// FORMS=FILE holds a form a line, and LEARN=FILE is where to write those of the apps read now.
+let knownForms = ProcessInfo.processInfo.environment["FORMS"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { Set($0.components(separatedBy: "\n")) }
+final class Learned: @unchecked Sendable {
+	private let lock = NSLock()
+	private var counts: [String: Int] = [:]
+	func add(_ forms: [String: String]) {
+		lock.lock()
+		defer { lock.unlock() }
+		for form in forms.keys {
+			counts[form, default: 0] += 1
+		}
+	}
+
+	func write(_ path: String) throws {
+		try counts.keys.sorted().joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+	}
+}
+
+let learned = ProcessInfo.processInfo.environment["LEARN"].map { _ in Learned() }
 let group = DispatchGroup()
 for _ in 0..<(arguments.count > 4 ? Int(arguments[4]) ?? 1 : ProcessInfo.processInfo.activeProcessorCount) {
 	group.enter()
@@ -257,4 +290,8 @@ for _ in 0..<(arguments.count > 4 ? Int(arguments[4]) ?? 1 : ProcessInfo.process
 }
 
 group.wait()
+if let path = ProcessInfo.processInfo.environment["LEARN"] {
+	try learned?.write(path)
+}
+
 try? FileManager.default.removeItem(atPath: scratch)

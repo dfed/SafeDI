@@ -21,6 +21,8 @@ final class Lowering {
 		var functions: [(name: String, code: Code, syntax: FunctionDeclSyntax)] = []
 		/// Every `let` and `var` of the block, for the functions declared in it, which may name a later one.
 		var later: [String: Int] = [:]
+		/// Those that stand before the function being read.
+		var earlier: Set<String> = []
 	}
 
 	private final class FunctionScope {
@@ -178,20 +180,25 @@ final class Lowering {
 		let items = expanded(list)
 		let block = scope.blocks[scope.blocks.count - 1]
 		// Functions come first, since they can call each other; their bodies are read last, when the block's names are known.
+		var earlier: Set<String> = []
+		var seen: [Set<String>] = []
 		for item in items {
 			guard case let .decl(declaration) = item.item else { continue }
 			if let function = declaration.as(FunctionDeclSyntax.self) {
 				block.functions.append((function.name.plain, code(function.name.plain, scope.code.context), function))
+				seen.append(earlier)
 			} else if let variable = declaration.as(VariableDeclSyntax.self) {
 				for binding in variable.bindings {
 					if let pattern = binding.pattern.as(IdentifierPatternSyntax.self) {
 						block.later[pattern.identifier.plain] = scope.code.slotCount
+						earlier.insert(pattern.identifier.plain)
 						scope.code.slotCount += 1
 					}
 				}
 			}
 		}
-		for (_, code, syntax) in block.functions {
+		for ((_, code, syntax), before) in zip(block.functions, seen) {
+			block.earlier = before
 			lower(code, parameters: syntax.signature.parameterClause, returnType: syntax.signature.returnClause?.type, generics: syntax.genericParameterClause, body: syntax.body, seesLater: true)
 		}
 		var result: [Statement] = []
@@ -358,10 +365,19 @@ final class Lowering {
 	// MARK: Expressions
 
 	private func name(_ name: String, _ arguments: [TypeExpression]) -> Expression {
+		// A variable that stands before the function hides one that the block declares later, so the later ones come second.
+		local(name, amongLater: false) ?? local(name, amongLater: true) ?? {
+			// It may turn out to be a member of the type around the code.
+			scope.code.mentionsSelf = true
+			return .name(name, arguments)
+		}()
+	}
+
+	private func local(_ name: String, amongLater: Bool) -> Expression? {
 		var seesLater = false
 		for (depth, function) in functions.reversed().enumerated() {
 			for block in function.blocks.reversed() {
-				if let found = block.variables.last(where: { $0.name == name })?.slot ?? (seesLater ? block.later[name] : nil) {
+				if let found = block.variables.last(where: { $0.name == name })?.slot ?? (seesLater && (amongLater || block.earlier.contains(name)) ? block.later[name] : nil) {
 					scope.code.references.insert(.init(depth: depth, slot: found))
 					return .local(depth: depth, slot: found, name: name)
 				}
@@ -373,9 +389,7 @@ final class Lowering {
 			}
 			seesLater = seesLater || function.seesLater
 		}
-		// It may turn out to be a member of the type around the code.
-		scope.code.mentionsSelf = true
-		return .name(name, arguments)
+		return nil
 	}
 
 	private func isLocal(_ name: String) -> Bool {
