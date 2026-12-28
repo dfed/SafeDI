@@ -993,10 +993,10 @@ A tree that calls the seam fills the builder when its module can see an implemen
 
 ```swift
 // Generated in module App, which declares `DefaultUserService`, an implementation of `UserService`.
-func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<any UserService> {
     .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 }
-func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+func __safeDI_profile(analytics: Analytics) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
     .init(userService: { DefaultUserService(analytics: analytics) })
 }
 func __safeDI_service() -> Service {
@@ -1004,6 +1004,8 @@ func __safeDI_service() -> Service {
     return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 }
 ```
+
+`__safeDI_Feature_Service` is an alias of `Service` that SafeDI declares in `Feature`, so that `App` may have a type named `Service` of its own.
 
 The filling module builds the implementation from the values the seam binds on the way to the place and its own tree. Those types and initializers must be visible there, as a root’s are. A value the implementation receives must be bound on that way or come from the filling module.
 
