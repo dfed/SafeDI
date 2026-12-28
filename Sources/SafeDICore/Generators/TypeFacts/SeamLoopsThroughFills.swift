@@ -737,54 +737,51 @@ struct SeamLoopsThroughFills {
 		while let type = toVisit.popLast() {
 			let stepsBeneathLoops = findStepsBeneathLoops(of: loopsByType)
 			guard stepsBeneathLoops.types.contains(type) else { continue }
+			// Every part of a type binds the same. A library type has none, and the step says what it hands its place.
+			let bound = partsByType[type]?.first.map { labelsBound(byPart: $0) }
+			let isBoundByType = bound?.labels.contains(label) == true
+			steps += bound?.declarationsRead ?? 0
 			for step in levels.stepsOfPlainLevel(of: type, leadingTo: holeType) {
-				let stepsBeneath = stepsBeneathLoops.byStep[step, default: []]
-				steps += 1 + stepsBeneath.count
-				for beneath in stepsBeneath where !typesLosing.contains(beneath.type) {
-					let (labelsBoundByType, declarationsRead) = labelsBound(byPart: beneath.source)
-					steps += declarationsRead
-					if !levels.holdsLabel(label, handedOnAt: step, isBoundByType: labelsBoundByType.contains(label), leadingTo: holeType) {
-						typesLosing.insert(beneath.type)
-						toVisit.append(beneath.type)
-					}
+				let typesBeneath = stepsBeneathLoops.typesByStep[step, default: []]
+				steps += 1 + typesBeneath.count
+				guard !levels.holdsLabel(label, handedOnAt: step, isBoundByType: isBoundByType, leadingTo: holeType) else { continue }
+				for typeBeneath in typesBeneath where typesLosing.insert(typeBeneath).inserted {
+					toVisit.append(typeBeneath)
 				}
 			}
 		}
 		return steps
 	}
 
-	/// What each step to a type beneath the loops builds. Each edge of the tree is read once.
+	/// What each step that leads to a place through a type beneath the loops builds. What fills a library type’s place gets its
+	/// level from the type that calls the library type. Each edge of the tree is read once.
 	private mutating func findStepsBeneathLoops(of loopsByType: [TypeDescription: LoopsOfType]) -> StepsBeneathLoops {
 		if let knownStepsBeneathLoops {
 			return knownStepsBeneathLoops
 		} else {
 			var stepsBeneathLoops = StepsBeneathLoops()
+			var steps = parts.count
 			for (source, part) in parts.enumerated() {
-				guard typeByPart[source] != nil else { continue }
+				steps += part.beneath.count
 				for target in part.beneath {
-					guard let typeBeneath = typeByPart[target], loopsByType[typeBeneath] == nil else { continue }
+					// A step to a place says which type calls the place’s library type, and what fills it.
 					for step in levelsByStep[Step(source: source, target: target), default: []] {
-						stepsBeneathLoops.byStep[step.inAnyFunction, default: []].append(StepBeneathLoops(source: source, type: typeBeneath))
+						steps += 1
+						guard let typeBeneath = step.fill?.filledType ?? typeByPart[target], loopsByType[typeBeneath] == nil else { continue }
+						stepsBeneathLoops.typesByStep[step.inAnyFunction, default: []].insert(typeBeneath)
 						stepsBeneathLoops.types.insert(step.type)
 					}
 				}
 			}
-			GenerationWork.record(parts.count + parts.reduce(0) { $0 + $1.beneath.count }, by: .findingValuesOfLaterRounds)
+			GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
 			knownStepsBeneathLoops = stepsBeneathLoops
 			return stepsBeneathLoops
 		}
 	}
 
-	/// A step to a type beneath the loops.
-	private struct StepBeneathLoops {
-		/// The part that takes the step.
-		let source: Int
-		/// The type that the step builds.
-		let type: TypeDescription
-	}
-
 	private struct StepsBeneathLoops {
-		var byStep = [SeamLevelsOfSteps.Step: [StepBeneathLoops]]()
+		/// The types beneath the loops that each step builds (`SeamLevelsOfSteps.Step.inAnyFunction`).
+		var typesByStep = [SeamLevelsOfSteps.Step: Set<TypeDescription>]()
 		/// The types that take one of these steps.
 		var types = Set<TypeDescription>()
 	}

@@ -359,7 +359,7 @@ struct SeamSiteWays {
 				}
 			}
 			for type in visit.typesOfLoopsThroughFills where !first.typesOfLoopsThroughFills.contains(type) && (!isAskedAgain || laterTypesOfLoopsThroughFills.insert(type).inserted) {
-				labels.formUnion(ways.labelsBoundOnLoopsByType[type, default: []])
+				labels.formUnion(GenerationWork.taking(ways.labelsBoundOnLoopsByType[type, default: []], by: .comparingFormsOfSeamWays))
 			}
 			return labels
 		}

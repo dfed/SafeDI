@@ -59,6 +59,13 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 				#expect(draws.contains { $0.isActor == isActor && $0.ledger == ledger }, "actor \(isActor), \(String(describing: ledger))")
 			}
 		}
+		for isActor in [false, true] {
+			for isInPlace in [false, true] {
+				for opensInSendableFunction in [false, true] {
+					#expect(draws.contains { $0.owner == .tabInLoop && $0.isActor == isActor && $0.isInPlace == isInPlace && $0.opensNextSheetInSendableFunction == opensInSendableFunction }, "actor \(isActor), in a place \(isInPlace), `Sendable` builder \(opensInSendableFunction)")
+				}
+			}
+		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
 		}
