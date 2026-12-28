@@ -203,15 +203,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Throws the error of the first of `nodes`, the nodes a mock's tree builds in order, that `errors` holds one for by its `Edge.key`.
-	static func validateErasedInstantiators(
-		amongNodes nodes: @autoclosure () -> [MockParameterFacts.BuiltNode],
-		errors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
-	) throws {
-		guard !errors.isEmpty, let error = nodes().lazy.compactMap({ errors[$0.edge.key] }).first else { return }
-		throw error
-	}
-
 	/// The root `promoted`, the one at `position` of the roots of `facts`, named from them, or the first error of its tree.
 	private func namedMockRoot(
 		_ promoted: PromotedMockRoot,
@@ -231,7 +222,9 @@ extension DependencyTreeGenerator {
 		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
-		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
+		if let error = facts.firstErasedInstantiatorError(ofRoot: position, among: erasedInstantiatorErrors) {
+			throw error
+		}
 		// Before a public mock's builders, which are read as if every fill could be made: a fill that builds again what the
 		// called library is building leaves a place those builders cannot name.
 		if mayHoldFillFindings {
