@@ -465,13 +465,12 @@ struct SeamCycleReentryMemo {
 			guard let positions = positionsByPlace[place] else { continue }
 			for declaration in GenerationWork.taking(site.uncarriedDeclarationsOfEveryWay, by: .findingValuesOfLaterRounds) {
 				guard case .boundOutsideSendableFunction = declaration.reason else { continue }
-				var labelsHeld = labelsHeldByPlace[place] ?? Set(positions.flatMap { holes[$0].fieldsOfEveryWay.map(\.property.label) + holes[$0].uncarriedDeclarationsOfEveryWay.map(\.property.label) })
-				if labelsHeld.insert(declaration.property.label).inserted {
+				// The set changes where it's stored, so that a new label costs no copy of the others.
+				if labelsHeldByPlace[place, default: Set(positions.flatMap { holes[$0].fieldsOfEveryWay.map(\.property.label) + holes[$0].uncarriedDeclarationsOfEveryWay.map(\.property.label) })].insert(declaration.property.label).inserted {
 					for position in positions {
 						holes[position].uncarriedDeclarations.append(declaration)
 					}
 				}
-				labelsHeldByPlace[place] = labelsHeld
 			}
 		}
 	}
