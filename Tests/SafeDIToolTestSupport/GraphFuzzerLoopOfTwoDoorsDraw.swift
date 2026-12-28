@@ -51,7 +51,8 @@ import Foundation
 ///   `Back`, whose initializers are `internal`.
 ///
 /// Cells not drawn, each with its reason:
-/// - A place on the way through the `Sendable` builder: only `@Sendable` code builds it, so its initializer takes one builder.
+/// - A place on the way through the `Sendable` builder, such as a `window` of `Hallway`’s: only `@Sendable` code builds it, so
+///   its initializer takes one builder. `SafeDIToolPublicMockPlainLevelFromSendableBuilderTests` reads one in a mock.
 /// - Two ways that are both plain or both `Sendable`: one builder again.
 /// - A value that a round binds: `GraphFuzzerLaterRoundValueDraw` and `GraphFuzzerValueHandedOnDraw` draw those.
 /// - A public mock that a test calls itself: `SafeDIToolPublicMockPlainLevelFromSendableBuilderTests` does.

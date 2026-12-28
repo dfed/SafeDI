@@ -1225,6 +1225,10 @@ public struct GenerationWork: Sendable {
 		/// body of the module and each call one makes inside a fill, once, and, for each such kind of place, each body that leads
 		/// to a place left out or to a reader, with each of its callers and calls.
 		case findingPlacesLostInFills
+		/// Sharing the marks of `@Sendable` functions among the variants that one function serves, a group's fills apart from its
+		/// others (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:entersLoopWithSendableWay:)`): each variant of a group,
+		/// once each time the calls are walked.
+		case sharingMarksOfOneFunction
 	}
 
 	/// The step that did the work.

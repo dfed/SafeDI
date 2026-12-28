@@ -206,6 +206,9 @@ struct TypeBody: Sendable {
 		/// What the body makes of the level it is handed, or of what `member` returns, and hands on in its place
 		/// (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
+		/// Whether every use of the body that makes this level makes it alike, so that the body binds it once where several do
+		/// (`Library.plainLevel(_:leadingOn:)`).
+		var isMadeForEveryUse = false
 		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?

@@ -2038,6 +2038,8 @@ struct TypeBodies: Sendable {
 		/// values, that a body hands on a function of.
 		var functionOfLevelIsPlain = [Int32: Bool]()
 		var waysByStart = [TypeBody.LevelWays.Start: TypeBody.LevelWays]()
+		/// The plain levels made of a `Sendable` one, by where the ways to that one start: each is made once, however many uses it has.
+		var plainLevelsByStart = [TypeBody.LevelWays.Start: [SeamSignature.ScopeEnum.Key: TypeBody.MadeLevel?]]()
 		/// One entry for each level of a library's own root that a call hands on through fills, dropped when this function returns.
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
 		/// How the body `body` of a public mock's tree, the root's own or one that enters the loop of its item `item`, reads the
@@ -2113,8 +2115,10 @@ struct TypeBodies: Sendable {
 			// The mock takes no plain builder that leads here, so its plain level is made of what the `Sendable` one leads to.
 			let sendableKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
 			let start = TypeBody.LevelWays.Start(key: sendableKey, leadsThroughFills: false)
-			return library.plainLevel(level.keys[0], leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).map { madeLevel in
-				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, spot: spot)
+			let madeLevel = plainLevelsByStart[start]?[level.keys[0]] ?? library.plainLevel(level.keys[0], leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)])
+			plainLevelsByStart[start, default: [:]].updateValue(madeLevel, forKey: level.keys[0])
+			return madeLevel.map { madeLevel in
+				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, isMadeForEveryUse: true, spot: spot)
 			}
 		}
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.

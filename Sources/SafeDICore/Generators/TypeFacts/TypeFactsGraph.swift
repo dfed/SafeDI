@@ -4244,6 +4244,7 @@ struct TypeFactsGraph: Sendable {
 					))
 				}
 			}
+			GenerationWork.record(groupsSharingMark.reduce(0) { $0 + $1.count }, by: .sharingMarksOfOneFunction)
 			for members in groupsSharingMark where members.contains(where: { marks[$0] }) {
 				for member in members where !marks[member] {
 					marks[member] = true

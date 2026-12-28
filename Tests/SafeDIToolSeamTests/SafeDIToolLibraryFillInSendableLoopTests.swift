@@ -548,6 +548,40 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(workByLayerCount == [28, 28, 28])
 	}
 
+	/// `Shop` opens N rooms and the N houses that build them. Each room’s lamp fills a place of `Feature`, opens its house and its
+	/// room again, and reads the room’s lock only if available, so the lamp beneath the house and the one outside it are two
+	/// variants of one function.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_sharesMarksInProportionToTheLoops_whenLampsReadTheLockOnlyIfAvailable() async throws {
+		var work = [Int]()
+		for loopCount in [1, 2, 4, 8, 16] {
+			let modules = [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					seamFixtureType(named: "Lock", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+				] + (0..<loopCount).flatMap { loop in
+					[
+						"public protocol Light\(loop): AnyObject, Sendable {}",
+						seamFixtureType(named: "Room\(loop)", isFinalClass: true, declarations: ["@Instantiated public let lock: Lock", "@Instantiated(fulfilledByType: \"Lamp\(loop)\") public let light: any Light\(loop)"], conformances: ", @unchecked Sendable"),
+						seamFixtureType(named: "House\(loop)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room\(loop)>"], conformances: ", @unchecked Sendable"),
+					]
+				}),
+				ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
+					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: (0..<loopCount).flatMap { ["@Instantiated public let houseBuilder\($0): Instantiator<House\($0)>", "@Instantiated public let roomBuilder\($0): SendableInstantiator<Room\($0)>"] }, conformances: ", @unchecked Sendable"),
+				] + (0..<loopCount).map { loop in
+					seamFixtureType(named: "Lamp\(loop)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let lock: Lock?", "@Instantiated public let houseBuilder: Instantiator<House\(loop)>", "@Instantiated public let roomBuilder: SendableInstantiator<Room\(loop)>"], conformances: ", Light\(loop), @unchecked Sendable")
+				}).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append(totals.recorded.filter { $0.step == .sharingMarksOfOneFunction }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		#expect(work == [10, 20, 40, 80, 160])
+	}
+
 	/// `Shop` opens N houses, whose lamps each lead back through a `Sendable` builder of their own and open one chain of N types
 	/// that they share, which ends in a place. The search for a call that closes on the lamp ends at the first such call. A lamp
 	/// that opens the chain before its room finds the call without entering the chain; one that opens it after goes down the
