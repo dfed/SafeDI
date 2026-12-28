@@ -58,6 +58,150 @@ struct SafeDIToolPublicMockTypeBuiltInTwoFormsTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesNoLazyWrapperNothingReads_whenNearerDeclarationHidesValueMockTakes(reversed: Bool) async throws {
+		func inOrder(_ reader: String, _ pinned: String, separatedBy separator: String) -> String {
+			(reversed ? [pinned, reader] : [reader, pinned]).joined(separator: separator)
+		}
+
+		// `Pinned` receives a builder labeled `lamp`, which hides the `Lamp` that `Page.mock()` takes from the `Reader` beneath it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["App.swift": """
+			public final class Lamp: Sendable {
+			    public init() {}
+			}
+			@Instantiable(generateMock: true)
+			public final class Page: Instantiable {
+			    public init(first: First, pinned: Pinned) { self.first = first; self.pinned = pinned }
+			    @Instantiated let first: First
+			    @Instantiated let pinned: Pinned
+			}
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(lamp: Lamp) { self.lamp = lamp }
+			    @Received let lamp: Lamp
+			}
+			@Instantiable
+			public final class Owner: Instantiable {
+			    public init(\(inOrder("reader: Reader", "pinned: Pinned", separatedBy: ", "))) { self.reader = reader; self.pinned = pinned }
+			    \(inOrder("@Instantiated let reader: Reader", "@Instantiated let pinned: Pinned", separatedBy: "\n    "))
+			}
+			@Instantiable
+			public final class Pinned: Instantiable {
+			    public init(lamp: SendableInstantiator<Owner>) { self.lamp = lamp }
+			    @Received let lamp: SendableInstantiator<Owner>
+			}
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(lamp: LazilyInstantiated<Lamp>?) { self.lamp = lamp }
+			    @Received(onlyIfAvailable: true) let lamp: LazilyInstantiated<Lamp>?
+			}
+			"""])],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Page {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            first: ((Lamp) -> First)? = nil,
+		            lamp: Owner.SafeDIMockConfiguration = .init(),
+		            pinned: ((SendableInstantiator<Owner>) -> Pinned)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                first: first,
+		                lamp: lamp,
+		                pinned: pinned
+		            )
+		        }
+
+		        var first: ((Lamp) -> First)? { __safeDI_storage.first }
+		        var lamp: Owner.SafeDIMockConfiguration { __safeDI_storage.lamp }
+		        var pinned: ((SendableInstantiator<Owner>) -> Pinned)? { __safeDI_storage.pinned }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                first: ((Lamp) -> First)?,
+		                lamp: Owner.SafeDIMockConfiguration,
+		                pinned: ((SendableInstantiator<Owner>) -> Pinned)?
+		            ) {
+		                self.first = first
+		                self.lamp = lamp
+		                self.pinned = pinned
+		            }
+
+		            let first: ((Lamp) -> First)?
+		            let lamp: Owner.SafeDIMockConfiguration
+		            let pinned: ((SendableInstantiator<Owner>) -> Pinned)?
+		        }
+		    }
+
+		    static func mock(
+		        lamp_Lamp: Lamp,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(lamp_Lamp) } else { First(lamp: lamp_Lamp) }
+		        @Sendable nonisolated func __safeDI_lamp(lamp: SendableInstantiator<Owner>, safeDIOverrides: Owner.SafeDIMockConfiguration) -> Owner {
+		            \(inOrder("let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(lamp: nil) }", "let pinned = if let safeDIBuilder = safeDIOverrides.pinned { safeDIBuilder(lamp) } else { Pinned(lamp: lamp) }", separatedBy: "\n            "))
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(\(inOrder("reader", "pinned", separatedBy: ", "))) } else { Owner(\(inOrder("reader: reader", "pinned: pinned", separatedBy: ", "))) }
+		        }
+		        let __safeDI_lamp__overrides = safeDIOverrides.lamp
+		        @Sendable nonisolated func __safeDI_make_lamp() -> SendableInstantiator<Owner> {
+		            SendableInstantiator<Owner> {
+		                __safeDI_lamp(lamp: __safeDI_make_lamp(), safeDIOverrides: __safeDI_lamp__overrides)
+		            }
+		        }
+		        let lamp = __safeDI_make_lamp()
+		        let pinned = if let safeDIBuilder = safeDIOverrides.pinned { safeDIBuilder(lamp) } else { Pinned(lamp: lamp) }
+		        return Page(first: first, pinned: pinned)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Owner {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            \(inOrder("reader: (@Sendable (LazilyInstantiated<Lamp>?) -> Reader)? = nil,", "pinned: (@Sendable (SendableInstantiator<Owner>) -> Pinned)? = nil,", separatedBy: "\n            "))
+		            _ safeDIBuilder: (@Sendable (\(inOrder("Reader", "Pinned", separatedBy: ", "))) -> Owner)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                \(inOrder("reader: reader,", "pinned: pinned,", separatedBy: "\n                "))
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        \(inOrder("var reader: (@Sendable (LazilyInstantiated<Lamp>?) -> Reader)? { __safeDI_storage.reader }", "var pinned: (@Sendable (SendableInstantiator<Owner>) -> Pinned)? { __safeDI_storage.pinned }", separatedBy: "\n        "))
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (\(inOrder("Reader", "Pinned", separatedBy: ", "))) -> Owner)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                \(inOrder("reader: (@Sendable (LazilyInstantiated<Lamp>?) -> Reader)?,", "pinned: (@Sendable (SendableInstantiator<Owner>) -> Pinned)?,", separatedBy: "\n                "))
+		                safeDIBuilder: (@Sendable (\(inOrder("Reader", "Pinned", separatedBy: ", "))) -> Owner)?
+		            ) {
+		                \(inOrder("self.reader = reader", "self.pinned = pinned", separatedBy: "\n                "))
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            \(inOrder("let reader: (@Sendable (LazilyInstantiated<Lamp>?) -> Reader)?", "let pinned: (@Sendable (SendableInstantiator<Owner>) -> Pinned)?", separatedBy: "\n            "))
+		            let safeDIBuilder: (@Sendable (\(inOrder("Reader", "Pinned", separatedBy: ", "))) -> Owner)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

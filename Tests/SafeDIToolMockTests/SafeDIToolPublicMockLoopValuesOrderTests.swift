@@ -1303,6 +1303,62 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceTheMocksTokenInEachRound_whenPanelBindsItsOwnTokenAfterBuilderOfPage() async throws {
+		// No type reads `token` from the page that a panel opens, only the place is handed it, and the panel’s own one isn’t
+		// bound yet where the panel builds its `pageBuilder`.
+		try await expectReleasedValues(
+			of: [ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["App.swift": """
+			public final class Engine {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Twin: Instantiable {
+			    public init(token: Token?) { self.token = token }
+			    @Received(onlyIfAvailable: true) public let token: Token?
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>) { self.panelBuilder = panelBuilder }
+			    @Instantiated public let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>, engine: Engine, token: Token, twin: Twin) { self.pageBuilder = pageBuilder; self.engine = engine; self.token = token; self.twin = twin }
+			    @Instantiated public let pageBuilder: Instantiator<Page>
+			    @Instantiated public let engine: Engine
+			    @Instantiated public let token: Token
+			    @Received public let twin: Twin
+			}
+			"""])],
+			showing: """
+			nonisolated(unsafe) let token = Token()
+			nonisolated(unsafe) var handed = [Bool]()
+			nonisolated func level() -> Page.SafeDIMockScope_Engine.__safeDI_Builder<Engine> {
+			    .init(panelBuilder: { values in
+			        handed.append(values.token === token)
+			        return .init(engine: { _ in Engine() })
+			    })
+			}
+			let first = Page.__safeDI_mock(engineBuilder: level(), token: token)
+			let second = first.panelBuilder.instantiate().pageBuilder.instantiate()
+			_ = second.panelBuilder.instantiate().pageBuilder.instantiate()
+			walk.show("mock’s token", Array(Set(handed)))
+			""",
+			printed: "mock’s token = [true]",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

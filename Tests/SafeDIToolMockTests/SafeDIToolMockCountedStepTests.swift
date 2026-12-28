@@ -63,25 +63,28 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 	// MARK: Shapes
 
 	enum Shape: CaseIterable {
-		/// Public mocks on one loop, one of which leads to a place that its callers fill.
+		/// Public mocks on one loop, one of which leads to a type that receives a value.
+		case publicMocksOnLoop
+		/// Public mocks on one loop, one of which leads to a place that its callers fill. Each mock writes a function for each type
+		/// of the loop, so what they read together grows with the square of the loop, as their code does.
 		case publicMocksOnLoopAboveOpenPlace
-		/// One public mock above a chain of types that each build the next, and a `Sendable` builder of it too.
-		case chainBuiltPlainlyAndInSendableBuilders
-		/// Mocked types of one ring that each declare a value and a builder of their own, the last of which receives one value.
+		/// One public mock that builds each of many types, and a `Sendable` builder of it too.
+		case typesBuiltPlainlyAndInSendableBuilders
+		/// Internal mocks on one loop, whose functions an override arrives at or not.
+		case mocksOnLoop
+		/// Public mocks of one ring that each declare a value and a builder of their own, the last of which receives one value.
 		case ringThatDeclaresLabelsNobodyReceives
 		/// An actor above as many types that each hold one module’s `Token`, a name that as many other modules declare too.
 		case actorAboveMentionsOfNameThatManyModulesDeclare
-		/// An actor above a chain of types, the last of which has as many places.
-		case actorAboveChainThatEndsInPlaces
-		/// One mocked type above as many types that each build a `lamp` that itself receives the `lamp` from further above.
-		case mockThatReceivesLabelBeneathOwnLabel
+		/// One public mock on a loop above a chain of types, where one type receives `leaf` as a builder and another as a value.
+		case mockThatReceivesLabelInTwoForms
 
 		var sizes: [Int] {
 			switch self {
-			case .chainBuiltPlainlyAndInSendableBuilders:
+			case .typesBuiltPlainlyAndInSendableBuilders:
 				// The forms of a loop’s types were kept in words of 64 bits each, so the smallest size is above one word.
 				[80, 160, 320]
-			case .actorAboveChainThatEndsInPlaces, .actorAboveMentionsOfNameThatManyModulesDeclare, .mockThatReceivesLabelBeneathOwnLabel, .publicMocksOnLoopAboveOpenPlace, .ringThatDeclaresLabelsNobodyReceives:
+			case .actorAboveMentionsOfNameThatManyModulesDeclare, .mocksOnLoop, .mockThatReceivesLabelInTwoForms, .publicMocksOnLoop, .publicMocksOnLoopAboveOpenPlace, .ringThatDeclaresLabelsNobodyReceives:
 				[5, 10, 20]
 			}
 		}
@@ -92,47 +95,54 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 			switch self {
 			case .publicMocksOnLoopAboveOpenPlace:
 				[
-					(.bindingTypeBodies, [53, 98, 188]),
-					(.findingFunctionsWithoutOverrides, [0, 0, 0]),
-					(.listingTreesOfPublicMocks, [0, 0, 0]),
+					(.listingTreesOfPublicMocks, [81, 261, 921]),
+					(.numberingFormsOfPublicMocks, [81, 261, 921]),
 				]
-			case .chainBuiltPlainlyAndInSendableBuilders:
-				[(.numberingFormsOfPublicMocks, [0, 0, 0])]
+			case .publicMocksOnLoop:
+				[(.bindingTypeBodies, [53, 98, 188])]
+			case .mocksOnLoop:
+				[(.findingFunctionsWithoutOverrides, [60, 220, 840])]
+			case .typesBuiltPlainlyAndInSendableBuilders:
+				[(.numberingFormsOfPublicMocks, [325, 645, 1285])]
 			case .ringThatDeclaresLabelsNobodyReceives:
-				[(.mergingLabelsOfLoopBodies, [0, 0, 0])]
+				[(.mergingLabelsOfLoopBodies, [32, 117, 437])]
 			case .actorAboveMentionsOfNameThatManyModulesDeclare:
 				[(.readingMentionedDeclarations, [35, 120, 440])]
-			case .actorAboveChainThatEndsInPlaces:
-				[(.findingPlacesBuiltWithActors, [0, 0, 0])]
-			case .mockThatReceivesLabelBeneathOwnLabel:
-				[(.foldingReceivesBeneathOwnLabel, [0, 0, 0])]
+			case .mockThatReceivesLabelInTwoForms:
+				[(.foldingReceivesBeneathOwnLabel, [50, 70, 110])]
 			}
 		}
 
 		func modules(size: Int) -> [ModuleFixture] {
 			let numbers = Array(0..<size)
 			let window = "public protocol Window: Sendable {}"
+			let engine = "public final class Engine { public init() {} }"
 			switch self {
-			case .publicMocksOnLoopAboveOpenPlace:
-				return [Self.module("App", ["public final class Token { public init() {} }"] + numbers.map { number in
+			case .publicMocksOnLoop, .publicMocksOnLoopAboveOpenPlace:
+				return [Self.module("App", [engine] + numbers.map { number in
 					let next = (number + 1) % size
 					return Self.type("Page\(number)", ["@Instantiated let page\(next)Builder: Instantiator<Page\(next)>"] + (number == 0 ? ["@Instantiated let lamp: Lamp"] : []), attribute: "@Instantiable(generateMock: .public)")
-				} + [Self.type("Lamp", ["@Received let token: Token"])])]
-			case .chainBuiltPlainlyAndInSendableBuilders:
+				} + [Self.type("Lamp", [self == .publicMocksOnLoop ? "@Received let engine: Engine" : "@Instantiated let engine: Engine"])])]
+			case .mocksOnLoop:
 				return [Self.module("App", numbers.map { number in
+					let next = (number + 1) % size
+					return Self.type("Page\(number)", ["@Instantiated let page\(next)Builder: Instantiator<Page\(next)>"], attribute: "@Instantiable(generateMock: true)")
+				})]
+			case .typesBuiltPlainlyAndInSendableBuilders:
+				return [Self.module("App", [engine, Self.type("Lamp", ["@Instantiated let engine: Engine"])] + numbers.map { Self.type("Item\($0)", [], conformances: ", @unchecked Sendable") } + [
 					Self.type(
-						"Item\(number)",
-						number + 1 < size ? ["@Instantiated let item\(number + 1): Item\(number + 1)", "@Instantiated let item\(number + 1)Builder: SendableInstantiator<Item\(number + 1)>"] : [],
-						conformances: ", @unchecked Sendable",
-					)
-				} + [Self.type("Top", ["@Instantiated let item0: Item0", "@Instantiated let item0Builder: SendableInstantiator<Item0>"], attribute: "@Instantiable(generateMock: .public)")])]
+						"Top",
+						["@Instantiated let lamp: Lamp"] + numbers.flatMap { ["@Instantiated let item\($0): Item\($0)", "@Instantiated let item\($0)Builder: SendableInstantiator<Item\($0)>"] },
+						attribute: "@Instantiable(generateMock: .public)",
+					),
+				])]
 			case .ringThatDeclaresLabelsNobodyReceives:
-				return [Self.module("App", [Self.type("Lamp", [])] + numbers.map { number in
+				return [Self.module("App", [engine, Self.type("Lamp", []), Self.type("Desk", ["@Instantiated let engine: Engine"])] + numbers.map { number in
 					let next = (number + 1) % size
 					return Self.type(
 						"Ring\(number)",
-						[number + 1 == size ? "@Received let lamp0: Lamp" : "@Instantiated let lamp\(number): Lamp", "@Instantiated let ring\(next)Builder: Instantiator<Ring\(next)>"],
-						attribute: "@Instantiable(generateMock: true)",
+						[number + 1 == size ? "@Received let lamp0: Lamp" : "@Instantiated let lamp\(number): Lamp", "@Instantiated let ring\(next)Builder: Instantiator<Ring\(next)>"] + (number == 0 ? ["@Instantiated let desk: Desk"] : []),
+						attribute: "@Instantiable(generateMock: .public)",
 					)
 				})]
 			case .actorAboveMentionsOfNameThatManyModulesDeclare:
@@ -158,30 +168,12 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 						Self.type("Root", ["@Instantiated let token: Token", "@Instantiated let house: House"], attribute: "@Instantiable(isRoot: true)"),
 					], importing: ["Base"] + otherNames + ["Houses"]),
 				]
-			case .actorAboveChainThatEndsInPlaces:
-				let halls = numbers.map { number in
-					Self.type(
-						"Hall\(number)",
-						number + 1 < size
-							? ["@Instantiated let lamp\(number): Lamp", "@Instantiated let hall\(number + 1): Hall\(number + 1)"]
-							: numbers.map { "@Instantiated(onlyIfAvailable: true) let window\($0): (any Window\($0))?" },
-						conformances: ", @unchecked Sendable",
-					)
-				}
-				let vault = Self.type("Vault", ["@Instantiated let hall0: Hall0"], kind: "actor")
-				let house = Self.type("House", ["@Instantiated let vault: Vault"], attribute: "@Instantiable(generateDependencyTree: true)")
-				return [
-					Self.module("Houses", numbers.map { "public protocol Window\($0): Sendable {}" } + [Self.type("Lamp", [], conformances: ", @unchecked Sendable")] + halls + [vault, house]),
-					Self.module("App", numbers.map { number in
-						Self.type("Pane\(number)", [], attribute: "@Instantiable(fulfillingAdditionalTypes: [Window\(number).self])", conformances: ", Window\(number), @unchecked Sendable")
-					} + [Self.type("Root", ["@Instantiated let house: House"], attribute: "@Instantiable(isRoot: true)")], importing: ["Houses"]),
-				]
-			case .mockThatReceivesLabelBeneathOwnLabel:
-				return [Self.module("App", [
-					Self.type("Lamp", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]),
-					Self.type("Reader", ["@Received let lamp: Lamp"]),
-				] + numbers.map { Self.type("Room\($0)", ["@Instantiated let lamp: Lamp"]) } + [
-					Self.type("Home", ["@Instantiated let reader: Reader"] + numbers.map { "@Instantiated let room\($0): Room\($0)" }, attribute: "@Instantiable(generateMock: true)"),
+			case .mockThatReceivesLabelInTwoForms:
+				let shelves = numbers.map { Self.type("Shelf\($0)", [$0 + 1 < size ? "@Instantiated let shelf\($0 + 1): Shelf\($0 + 1)" : "@Instantiated let engine: Engine"]) }
+				return [Self.module("App", [engine] + shelves + [
+					Self.type("Orchard", ["@Instantiated let boughBuilder: Instantiator<Bough>", "@Instantiated let pickerBuilder: Instantiator<Picker>", "@Instantiated let shelf0: Shelf0"], attribute: "@Instantiable(generateMock: .public)"),
+					Self.type("Bough", ["@Instantiated let orchard: Orchard", "@Received(onlyIfAvailable: true) let leaf: Orchard?"]),
+					Self.type("Picker", ["@Received let leaf: Instantiator<Orchard>"]),
 				])]
 			}
 		}

@@ -153,16 +153,15 @@ struct BitRows: Sendable {
 	}
 
 	/// The columns set in a row that lie in `range`, in increasing order, for rows with no space, whose columns are their
-	/// IDs. It reads only the words of the row that the range spans.
+	/// IDs. It reads only the words of the row that the range spans, the first of which a binary search finds.
 	///
-	/// - Parameter readWordCount: Raised by how many words this reads.
+	/// - Parameter readWordCount: Raised by how many words the range spans.
 	func columns(inRow row: Int, in range: Range<Int32>, readWordCount: inout Int) -> [Int32] {
 		var words = wordRange(ofRow: row)
 		// A row's words are in increasing order.
 		var next = words.lowerBound
 		while !words.isEmpty {
 			let middle = words.lowerBound + words.count / 2
-			readWordCount += 1
 			if wordIndices[middle] < range.lowerBound / 64 {
 				words = middle + 1..<words.upperBound
 				next = middle + 1

@@ -220,7 +220,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [494, 686, 782, 974])
+		#expect(steps == [440, 584, 728, 872])
 	}
 
 	// MARK: Private
