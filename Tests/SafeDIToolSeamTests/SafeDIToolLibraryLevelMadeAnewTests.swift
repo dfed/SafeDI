@@ -228,7 +228,32 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[836, 1_284, 2_180], [1_308, 1_916, 3_132], [2_636, 3_564, 5_420]])
+		#expect(steps == [[766, 1_214, 2_110], [1_038, 1_646, 2_862], [1_582, 2_510, 4_366]])
+	}
+
+	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
+	/// loses it, and what `Room` declares is read once for all of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLabelsLostInProportionToLabels_whenTypeMakesManyValuesBesideItsPlace() async throws {
+		var steps = [Int]()
+		for lampCount in [8, 16, 32] {
+			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
+		}
+		#expect(steps == [1_700, 2_740, 4_820])
+	}
+
+	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
+	/// are walked once for all of these ways. Only the ways themselves are read one by one, and with twice the cellars they are
+	/// twice as many and twice as long.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeAnewInProportionToTheWaysLengths_whenEachTypeOfChainOpensTheLoop() async throws {
+		var steps = [Int]()
+		for cellarCount in [8, 16, 32] {
+			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.openedByEachCellar(cellarCount: cellarCount).app.modules(reversed: false)))
+		}
+		#expect(steps == [1_722, 3_850, 10_410])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -240,7 +265,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_196, 2_484, 5_396])
+		#expect(steps == [1_254, 2_606, 5_646])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -255,7 +280,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[764, 1_212, 2_108], [1_578, 2_578, 4_578], [4_406, 6_846, 11_726]])
+		#expect(steps == [[758, 1_206, 2_102], [1_572, 2_572, 4_572], [4_396, 6_836, 11_716]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
@@ -717,6 +742,36 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("Bolt", []),
 					("House", ["@Instantiated let passage: Instantiator<Passage>"]),
 				] + cellars,
+			)
+		}
+
+		/// `House` opens the first `Cellar`, each of which opens the next one and the loop’s `Room`.
+		static func openedByEachCellar(cellarCount: Int) -> Loop {
+			Loop(
+				testDescription: "\(cellarCount) cellars above the loop",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", window]),
+					("Pole", ["@Instantiated let room: Instantiator<Room>"]),
+					("Bolt", []),
+				] + (0..<cellarCount).map { cellar in
+					("Cellar\(cellar)", ["@Instantiated let room: Instantiator<Room>"] + (cellar + 1 < cellarCount ? ["@Instantiated let cellar\(cellar + 1): Instantiator<Cellar\(cellar + 1)>"] : []))
+				} + [("House", ["@Instantiated let cellar0: Instantiator<Cellar0>"])],
+			)
+		}
+
+		/// `Pole` opens `Attic` in a `@Sendable` function, and `Room`, which makes every lamp, in plain code.
+		static func withLampsBesidePlace(lampCount: Int) -> Loop {
+			Loop(
+				testDescription: "\(lampCount) lamps beside a place",
+				types: [
+					("Lamp", []),
+					("Room", (0..<lampCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let attic: SendableInstantiator<Attic>", window]),
+					("Attic", [window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Room"]),
+				],
 			)
 		}
 
