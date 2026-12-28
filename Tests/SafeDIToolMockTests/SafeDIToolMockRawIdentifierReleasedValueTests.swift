@@ -40,9 +40,11 @@ struct SafeDIToolMockRawIdentifierReleasedValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: ["LazilyInstantiated", "SendableLazilyInstantiated"], [false, true])
+	/// The last lines pass a value that nothing opens or reads, which a release build may only let go with the mock that holds it.
+	@Test(arguments: MockBuild.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOnEachPassedLazyValue_whenLabelsHoldDotsOrOtherCharactersThatNeedBackticks(wrapper: String, reversed: Bool) async throws {
+	mutating func mock_handsOnEachPassedLazyValue_whenLabelsHoldDotsOrOtherCharactersThatNeedBackticks(build: MockBuild, reversed: Bool) async throws {
+		let wrapper = build.wrapper
 		let labels = ["`a.b`", "`2.4`", "`a.b.c`", "`self.x`", "`a-b`", "`a:b`", "`1a`", "`😀`"]
 		let ordered = reversed ? Array(labels.reversed()) : labels
 		try await expectReleasedValues(
@@ -72,19 +74,48 @@ struct SafeDIToolMockRawIdentifierReleasedValueTests: ~Copyable {
 				}
 				""",
 			],
+			optimized: build.isOptimized,
 			showing: """
 			\(labels.enumerated().map { "let mark\($0.offset) = Mark()" }.joined(separator: "\n"))
 			let reader = Screen.mock(safeDIOverrides: .init(\(labels.enumerated().sorted { $0.element < $1.element }.map { "\($0.element): mark\($0.offset)" }.joined(separator: ", ")))).reader
 			walk.show("passed", [\(labels.enumerated().map { "reader.\($0.element)?.instance === mark\($0.offset)" }.joined(separator: ", "))])
 			let empty = Screen.mock().reader
 			walk.show("left out", [\(labels.map { "empty.\($0) == nil" }.joined(separator: ", "))])
+			var unread: Mark? = Mark()
+			weak var watched = unread
+			let holder = Screen.mock(safeDIOverrides: .init(`a.b`: unread))
+			unread = nil
+			withExtendedLifetime(holder) { walk.show("kept", watched != nil) }
 			""",
 			printed: """
 			passed = \([Bool](repeating: true, count: labels.count))
 			left out = \([Bool](repeating: true, count: labels.count))
+			kept = true
 			""",
 			filesToDelete: &filesToDelete,
 		)
+	}
+
+	/// How the reader's wrapper is spelled, and how the app is compiled.
+	enum MockBuild: CaseIterable {
+		case debugWithLazyValue
+		case debugWithSendableLazyValue
+		case releaseWithLazyValue
+		case releaseWithSendableLazyValue
+
+		var wrapper: String {
+			switch self {
+			case .debugWithLazyValue, .releaseWithLazyValue: "LazilyInstantiated"
+			case .debugWithSendableLazyValue, .releaseWithSendableLazyValue: "SendableLazilyInstantiated"
+			}
+		}
+
+		var isOptimized: Bool {
+			switch self {
+			case .debugWithLazyValue, .debugWithSendableLazyValue: false
+			case .releaseWithLazyValue, .releaseWithSendableLazyValue: true
+			}
+		}
 	}
 
 	// MARK: Private

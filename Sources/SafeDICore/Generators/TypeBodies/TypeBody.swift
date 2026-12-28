@@ -763,9 +763,8 @@ struct TypeBody: Sendable {
 				for enumCase in scopeEnum.cases {
 					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
 					steps += 1 + labels.count
-					// What the file of a library that the case leads through doesn’t say counts as reading from above.
-					let levelsHeld = enumCase.levelsHeld.enumerated().filter { $0.offset == enumCase.levelsHeld.count - 1 || enumsByKey[$0.element] != nil }.map(\.element)
-					cases.append(CaseOnWay(level: scopeEnum.key, levelsHeld: levelsHeld, labels: labels))
+					// A level of a library that the signature doesn’t hold counts as reading from above.
+					cases.append(CaseOnWay(level: scopeEnum.key, levelsHeld: enumCase.levelsHeld.filter { enumsByKey[$0] != nil }, labels: labels))
 				}
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
@@ -785,9 +784,7 @@ struct TypeBody: Sendable {
 		/// above it, by the levels that do (`levels(readingFromAbove:among:)`). A type of a library on the way that declares the
 		/// value on every way through hides the one above.
 		func isRead(through level: Level, among levelsReading: Set<SeamSignature.ScopeEnum.Key>) -> Bool {
-			level.keys.enumerated().allSatisfy { position, key in
-				levelsReading.contains(key) || position < level.keys.count - 1 && enumsByKey[key] == nil
-			}
+			level.keys.allSatisfy { levelsReading.contains($0) || enumsByKey[$0] == nil }
 		}
 
 		/// The levels that lead to a place on some way whose types declare no value `label`, those of the libraries on the way

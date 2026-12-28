@@ -111,15 +111,16 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 		"""
 	}
 
-	/// `House` builds a `Room`, whose `back` and `front` call public mocks of another module. What fills the place of each
+	/// `House` builds a `Room`, whose `back` and `front` call public mocks of another module, whose own initializers that module
+	/// keeps to itself: a mock builds a type with a public one itself. What fills the place of each
 	/// holds `roomType`, and the back one’s `Porch` the open place.
 	private static func modules(holdingRoomAs roomType: String, reversed: Bool) -> [ModuleFixture] {
-		func type(_ name: String, attribute: String, conformance: String = "", properties: [(attribute: String, label: String, type: String)]) -> String {
+		func type(_ name: String, attribute: String, conformance: String = "", initializerAccess: String = "public ", properties: [(attribute: String, label: String, type: String)]) -> String {
 			let properties = reversed ? properties.reversed() : properties
 			return """
 			@Instantiable\(attribute.isEmpty ? "" : "(\(attribute))")
 			public final class \(name): \(conformance)Instantiable {
-			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
+			    \(initializerAccess)init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
 			\(properties.map { "    \($0.attribute) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
 			}
 			"""
@@ -127,8 +128,8 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": [
 				"public protocol Hall: AnyObject {}\npublic protocol Yard: AnyObject {}",
-				type("Front", attribute: "generateDependencyTree: true, generateMock: .public", properties: [("@Instantiated", "hall", "any Hall")]),
-				type("Back", attribute: "generateDependencyTree: true, generateMock: .public", properties: [("@Instantiated", "yard", "any Yard")]),
+				type("Front", attribute: "generateDependencyTree: true, generateMock: .public", initializerAccess: "", properties: [("@Instantiated", "hall", "any Hall")]),
+				type("Back", attribute: "generateDependencyTree: true, generateMock: .public", initializerAccess: "", properties: [("@Instantiated", "yard", "any Yard")]),
 			].joined(separator: "\n\n")]),
 			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContentByFilePath: ["Feature.swift": [
 				"import Kit\n\npublic protocol Window: AnyObject {}",

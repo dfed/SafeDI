@@ -107,8 +107,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	/// Which plain levels lead to a place past every type that makes a title is looked up for each title and kind of place that
-	/// the level in hand lacks. Each look-up reads the levels of that kind alone, so twice the further
-	/// kinds, or types on the way, add twice as much to what each further title adds.
+	/// the level in hand lacks. Each look-up reads each case of the library’s levels at most once for the kind, and once more
+	/// for all kinds, so twice the further kinds, or types on the way, add twice as much to what each further title adds.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsPlainLevelsOfOneKindForEachTitle_whenTheLevelInHandTakesFewerValuesThanTheLoopMakes() async throws {
@@ -160,6 +160,22 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsPlace_whenACalledLibraryMakesTheValueThatItsSendableFunctionLacks(lamp: LampInsideDoor, reversed: Bool) async throws {
 		try await compareWithOneModule(Self.lampInsideDoor(typesOnTheWay: lamp.typesOnTheWay), reversed: reversed)
+	}
+
+	/// Whether a type of `Door` hides `Yard`’s lamp is asked of the cases of `Door`’s levels, each once. So twice the types that
+	/// lead to its `Hall` add twice as much.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachTypeOfTheCalledLibraryOnce_whenItMakesTheValueThatItsSendableFunctionLacks() async throws {
+		var steps = [Int]()
+		for typeCount in [8, 16, 32, 64] {
+			let typesOnTheWay = [("Porch", ["@Instantiated public let step: Step1", LampInsideDoor.lamp])] + (1...typeCount).map { number in
+				("Step\(number)", [number == typeCount ? LampInsideDoor.hall : "@Instantiated public let step: Step\(number + 1)"])
+			}
+			try await steps.append(stepsOfReadsFromAbove(in: Self.lampInsideDoor(typesOnTheWay: typesOnTheWay)))
+		}
+		let stepsAdded = zip(steps.dropFirst(), steps).map(-)
+		#expect(stepsAdded == [0, 0, 0])
 	}
 
 	/// `Gate` makes no lamp, so on the way through it `Pane` would read the lamp of `Yard`, which no `@Sendable` function takes.
@@ -657,7 +673,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	private static func lampInsideDoor(typesOnTheWay: [(name: String, declarations: [String])]) -> LibraryOwnTreeApp {
-		let builders = typesOnTheWay.map(\.name).filter { $0 != "Step" }.map { "@Instantiated public let \($0.lowercased())Builder: SendableInstantiator<\($0)>" }
+		let builders = typesOnTheWay.map(\.name).filter { !$0.hasPrefix("Step") }.map { "@Instantiated public let \($0.lowercased())Builder: SendableInstantiator<\($0)>" }
 		let text = """
 		// module: Doors package: Port
 		public protocol Hall: AnyObject, Sendable {}

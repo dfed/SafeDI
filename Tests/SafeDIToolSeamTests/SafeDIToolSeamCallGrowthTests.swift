@@ -86,7 +86,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for rootCount in [8, 16, 32] {
 			try await work.append(countedWork(of: Self.rootsBesideLibraryType(rootCount), integration: .swiftPackagePlugin)[.listingTypesBeneathLibraryTypes, default: 0])
 		}
-		#expect([work[1] - work[0], work[2] - work[1]] == [16, 32])
+		let growth: [Int] = [work[1] - work[0], work[2] - work[1]]
+		#expect(growth == [16, 32])
 	}
 
 	/// The keys of the fills around a declaration are met once for each fill of a call, not once for each of its places, so

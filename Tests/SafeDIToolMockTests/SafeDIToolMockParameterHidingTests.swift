@@ -108,10 +108,11 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(counts[1] < 2 * counts[0], "\(counts)")
 	}
 
-	/// Each way that the searches follow is asked for every label whose name isn’t settled yet.
+	/// The searches follow each way once for all labels whose names aren’t settled yet, so every further label adds the same
+	/// small part.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func mockParameterFacts_asksEachWayForEachLabelOnce_whenLoopHoldsMoreContestedLabels() async throws {
+	func mockParameterFacts_followsEachWayOnceForAllLabels_whenLoopHoldsMoreContestedLabels() async throws {
 		var counts = [Int]()
 		for contestedLabelCount in [1, 2, 4] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
@@ -121,7 +122,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts == [7_944_867, 8_469_409, 9_518_277])
+		#expect(counts == [7_426_967, 7_433_615, 7_446_695])
 	}
 
 	// MARK: Private

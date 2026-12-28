@@ -1,0 +1,143 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+
+import Foundation
+
+/// The small apps whose mock takes two values of one label for types of a loop, the loop having fewer ways round than SafeDI
+/// follows, or more. They are listed cell by cell rather than drawn by seed.
+///
+/// `Step0` (`generateMock: true`) leads through a ladder of steps, each to the next two, to `Near` and `Far`. A `ShadeHolder` beneath
+/// both reads `lamp` as a `Shade`, and a `LampHolder` beneath `Far` as a `Lamp`; no type builds either, so the mock takes them. One
+/// keeps the plain label and the other is named with its type. Which one takes a search of the loop’s ways, and SafeDI 2.4.6
+/// needed twice as long for each step of the ladder. SafeDI now follows a fixed number of ways, and past it says so by the names.
+///
+/// The probe hands both values over under the names that the cell expects, so another name doesn’t compile, and reads both, near
+/// and far, on two rounds of the loop.
+///
+/// Every type’s name starts with `L<number>_`, so that the comparator compiles many graphs into one batch, which
+/// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
+///
+/// Cells not listed, each with its reason:
+/// - A loop with as many ways as SafeDI follows, or one more: `SafeDIToolMockParameterHidingTests` holds the exact limit.
+/// - More than one mock that enters the loop: the same suite counts that its ways are searched once.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+enum GraphFuzzerLoopPastWayLimitDraw {
+	struct Cell: Equatable {
+		let number: Int
+		/// Whether the loop has more ways round than SafeDI follows.
+		let isPastLimit: Bool
+		let buildersAreSendable: Bool
+		/// Whether every type declares its properties in reverse.
+		let isReversed: Bool
+
+		var typePrefix: String {
+			"L\(number)_"
+		}
+
+		/// How many steps the ladder has.
+		var stepCount: Int {
+			isPastLimit ? 16 : 6
+		}
+	}
+
+	static let cells: [Cell] = [false, true].flatMap { isPastLimit in
+		[false, true].flatMap { buildersAreSendable in
+			[false, true].map { isReversed in
+				(isPastLimit: isPastLimit, buildersAreSendable: buildersAreSendable, isReversed: isReversed)
+			}
+		}
+	}.enumerated().map { number, choices in
+		Cell(number: number, isPastLimit: choices.isPastLimit, buildersAreSendable: choices.buildersAreSendable, isReversed: choices.isReversed)
+	}
+
+	static func modules(of cell: Cell) -> [ModuleFixture] {
+		let prefix = cell.typePrefix
+		func type(_ name: String, attribute: String = "@Instantiable", _ properties: [(declaration: String, label: String, type: String)]) -> String {
+			let properties = cell.isReversed ? properties.reversed() : properties
+			return """
+			\(attribute)
+			public final class \(prefix)\(name): Instantiable, @unchecked Sendable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+
+			\(properties.map { "    \($0.declaration) public let \($0.label): \($0.type)\n" }.joined())}
+
+			"""
+		}
+		func value(_ label: String, _ name: String) -> (declaration: String, label: String, type: String) {
+			("@Instantiated", label, prefix + name)
+		}
+		func builder(_ label: String, of name: String) -> (declaration: String, label: String, type: String) {
+			("@Instantiated", label, "\(cell.buildersAreSendable ? "Sendable" : "")Instantiator<\(prefix)\(name)>")
+		}
+		let values = ["Shade", "Lamp"].map { name in
+			"""
+			public final class \(prefix)\(name): Sendable {
+			    public init() {}
+			}
+
+			"""
+		}
+		let steps = (0..<cell.stepCount).map { index in
+			type(
+				"Step\(index)",
+				attribute: index == 0 ? "@Instantiable(generateMock: true)" : "@Instantiable",
+				[index + 1 < cell.stepCount ? value("next", "Step\(index + 1)") : builder("nearBuilder", of: "Near")]
+					+ [index + 2 < cell.stepCount ? builder("shortcutBuilder", of: "Step\(index + 2)") : value("far", "Far")]
+					+ (cell.isPastLimit && index == 0 ? [builder("leapBuilder", of: "Step3")] : []),
+			)
+		}
+		let types = values + steps + [
+			type("Near", [value("far", "Far"), value("shade", "ShadeHolder")]),
+			type("Far", [value("shade", "ShadeHolder"), value("last", "Last")]),
+			type("ShadeHolder", [("@Received", "lamp", "\(prefix)Shade"), builder("nearBuilder", of: "Near")]),
+			type("Last", [value("lampHolder", "LampHolder"), builder("againBuilder", of: "Step0")]),
+			type("LampHolder", [value("lamp", "Lamp")]),
+		]
+		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + types.joined(separator: "\n")])]
+	}
+
+	/// The probe of `cell`’s graph: whether each holder on each of two rounds has the value that the test hands over for it.
+	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
+		let prefix = cell.typePrefix
+		let toLastStep = String(repeating: ".next", count: cell.stepCount - 1)
+		let statements = [
+			"let shade = \(prefix)Shade()",
+			"let lamp = \(prefix)Lamp()",
+			"func isRight(_ far: \(prefix)Far) -> Bool { far.shade.lamp === shade && far.last.lampHolder.lamp === lamp }",
+			"func read(_ step: \(prefix)Step\(cell.stepCount - 1)) -> String { let near = step.nearBuilder.instantiate(); return \"\\(isRight(step.far)) \\(isRight(near.far)) \\(near.shade.lamp === shade)\" }",
+			"let first = \(prefix)Step0.mock(\(cell.isPastLimit ? "lamp: shade, lamp_\(prefix)Lamp: lamp" : "lamp_\(prefix)Shade: shade, lamp: lamp"))\(toLastStep)",
+			"let second = first.far.last.againBuilder.instantiate()\(toLastStep)",
+			"return read(first) + \" \" + read(second)",
+		]
+		return [
+			.init(
+				name: "lamps",
+				expression: "{ () -> String in \(statements.joined(separator: "; ")) }()",
+				expected: Array(repeating: "true", count: 6).joined(separator: " "),
+			),
+		]
+	}
+
+	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
+		.init(name: "loop past the limit of ways, cell \(cell.number)", modules: modules(of: cell), probePaths: probePaths(of: cell))
+	}
+}
