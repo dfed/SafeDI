@@ -786,7 +786,8 @@ struct SeamSiteWalk {
 		// The holes those were read from: many routes lead to calls that pass a fill for one hole.
 		var holesReadByFill = [Int32: Set<ObjectIdentifier>]()
 		// By fill and label, what the seam's tree declares outside the `@Sendable` function in which a call beneath the fill enters
-		// it again, through a seam that doesn't pass the label: the first round reads it, and no later one can.
+		// it again, through a seam that doesn't pass the label: the first round reads it, and no later one can. Where several
+		// routes enter the fill again beneath different declarations of the label, this is the one on the first route walked.
 		var outsideReenteredFills = [Int32: [String: SeamSignature.Hole.UncarriedDeclaration]]()
 		/// Of those a type above the seam could build, the child of a scope whose tree each is built in.
 		var buildableTreesOutsideReenteredFills = [(fill: Int32, label: String, child: ChildOfScope)]()

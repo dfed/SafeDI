@@ -765,19 +765,20 @@ struct SeamSiteWays {
 			GenerationWork.record(routes.count, by: .findingSeamWays)
 			var candidates = [(visit: Visit, childIndex: Int)]()
 			var first: (visit: Visit, childIndex: Int)?
-			// The keys the routes bring the scope with, mostly one, each with the fills it only enters again.
-			var keys = [(key: SeamRouteKey, reusedFills: [Int32]?)]()
+			// The keys the routes bring the scope with, mostly one, by number, each with the fills it only enters again.
+			var numberByKey = [SeamRouteKey: Int]()
+			var reusedFillsByKeyNumber = [[Int32]?]()
 			var routesEnteringAgain = Set<RouteEnteringAgain>()
 			let firstFillBuildingTheSame = walk.firstFillBuildingTheSame
 			for route in routes {
 				var fillsTold: Int32?
 				if readsOnlyFillsEnteredAgain {
-					let known = keys.firstIndex { $0.key == route.child.key }
-					if known == nil {
-						keys.append((route.child.key, walk.fillsOnlyEnteredAgain(byScopeOf: route.child.key)))
+					let key = numberByKey[route.child.key] ?? reusedFillsByKeyNumber.count
+					if key == reusedFillsByKeyNumber.count {
+						numberByKey[route.child.key] = key
+						reusedFillsByKeyNumber.append(walk.fillsOnlyEnteredAgain(byScopeOf: route.child.key))
 					}
-					let key = known ?? keys.count - 1
-					if let reusedFills = keys[key].reusedFills {
+					if let reusedFills = reusedFillsByKeyNumber[key] {
 						let fills = fillsEnteredAgain(reusedFills, along: route, firstFillBuildingTheSame: firstFillBuildingTheSame)
 						let isNew = routesEnteringAgain.insert(RouteEnteringAgain(toldFromAbove: numberToldFromAbove(onVisit: route.parent), childIndex: route.child.index, key: key, fills: fills)).inserted
 						guard isNew || first == nil && firstRoute(route) else { continue }
