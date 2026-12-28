@@ -53,6 +53,20 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 		#expect(counts[2] - counts[1] == counts[1] - counts[0])
 	}
 
+	/// The paths that finding what stands on every way climbs shorten as they are read, which leaves a logarithm of the
+	/// library’s size at most.
+	@Test(arguments: LayeredPlaces.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatStandsOnEveryWayInProportionToTheLibrary_whenAnErrorNamesItsPlaces(places: LayeredPlaces) async throws {
+		var counts = [Int]()
+		for size in places.sizes {
+			try await counts.append(stepsFound(in: places.modules(size: size), by: .findingDominators, whoseErrorBegins: places.errorBegins))
+		}
+
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] == counts[1] - counts[0], "\(counts)")
+	}
+
 	/// Each layer of the fill’s tree holds two types that both build the next layer, and every type closes the cycle, more
 	/// of them than are searched one by one.
 	@Test
@@ -125,6 +139,9 @@ enum LayeredPlaces: CaseIterable {
 	/// The same, where the library builds each of those types itself before the type that builds them again, so that no way
 	/// its file tells leads through what the cycles close on.
 	case everyPlaceClosingACycleOffTheWayTold
+	/// The same, where each place has a protocol, a fill and a type that builds its own type again to itself: every cycle
+	/// closes on another declaration.
+	case everyPlaceClosingACycleOfItsOwnOffTheWayTold
 	/// As many types as the size each build the place’s type by one label, which the place’s fill builds again.
 	case onePlaceClosingACycleOnEveryParent
 	/// The same, where each parent stands beneath a type that the shortest way on from the declaration builds again, so that
@@ -140,7 +157,7 @@ enum LayeredPlaces: CaseIterable {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceClosingACycle, .onePlaceBuiltByEveryTypeOfAChain:
 			[4, 8, 12]
-		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
+		case .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .everyPlaceClosingACycleOfItsOwnOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop:
 			[24, 48, 72]
 		case .onePlaceClosingACycleOnNoParentOfALoop:
 			[48, 72, 96]
@@ -152,7 +169,7 @@ enum LayeredPlaces: CaseIterable {
 		switch self {
 		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain:
 			"No @Instantiable type or extension that module `App` can see fulfills `Api`"
-		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .everyPlaceClosingACycleOffTheWayTold, .everyPlaceClosingACycleOfItsOwnOffTheWayTold, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
 			"SafeDI cannot fill the builder for"
 		}
 	}
@@ -183,6 +200,15 @@ enum LayeredPlaces: CaseIterable {
 				seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let screen\($0): Screen\($0)" }),
 				seamFixtureType(named: "Home", isSeam: true, declarations: (self == .everyPlaceClosingACycle ? [] : numbers.map { "@Instantiated let screen\($0): Screen\($0)" }) + ["@Instantiated let extraBuilder: Instantiator<Extra>"]),
 			]
+		case .everyPlaceClosingACycleOfItsOwnOffTheWayTold:
+			let numbers = 100..<100 + size
+			feature = numbers.flatMap { number in
+				[
+					"public protocol Api\(number) {}",
+					seamFixtureType(named: "Screen\(number)", declarations: ["@Instantiated let api\(number): any Api\(number)"]),
+					seamFixtureType(named: "Extra\(number)", declarations: ["@Instantiated let screen\(number): Screen\(number)"]),
+				]
+			} + [seamFixtureType(named: "Home", isSeam: true, declarations: numbers.map { "@Instantiated let screen\($0): Screen\($0)" } + numbers.map { "@Instantiated let extra\($0)Builder: Instantiator<Extra\($0)>" })]
 		case .onePlaceClosingACycleOnEveryParent:
 			feature = (0..<size).map { seamFixtureType(named: "Parent\($0)", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]) }
 				+ [panel, seamFixtureType(named: "Home", isSeam: true, declarations: (0..<size).map { "@Instantiated let parent\($0): Parent\($0)" })]
@@ -201,8 +227,9 @@ enum LayeredPlaces: CaseIterable {
 				seamFixtureType(named: "Link\(index)", declarations: (index + 1 < size ? ["@Instantiated let link\(index + 1): Link\(index + 1)"] : []) + ["@Instantiated let panel: Panel"])
 			} + [panel, seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let link0: Link0"])]
 		}
+		let fulfillsOwnProtocols = self == .everyPlaceClosingACycleOfItsOwnOffTheWayTold
 		let fill: [String] = switch self {
-		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain:
+		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain, .everyPlaceClosingACycleOfItsOwnOffTheWayTold:
 			[]
 		case .onePlaceClosingACycle:
 			["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"]
@@ -213,7 +240,8 @@ enum LayeredPlaces: CaseIterable {
 		}
 		return SafeDIToolSeamBuilderParameterTests.modules(
 			feature: ["public protocol Api {}"] + feature,
-			app: (fill.isEmpty ? [] : [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: fill)])
+			app: (fulfillsOwnProtocols ? (100..<100 + size).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi\($0)", fulfilling: "Api\($0)", declarations: ["@Instantiated let extra\($0)Builder: Instantiator<Extra\($0)>"]) } : [])
+				+ (fill.isEmpty ? [] : [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: fill)])
 				+ [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"])],
 		)
 	}

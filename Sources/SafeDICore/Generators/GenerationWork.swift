@@ -326,6 +326,10 @@ public struct GenerationWork: Sendable {
 		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
 		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
 		case findingPlaceWays
+		/// Finding what stands on every way from the start of a graph to each of its nodes (`ImmediateDominators`), for the ways
+		/// an error names and for the edges a library's declaration graph removes: each node and each edge once a graph, and
+		/// each node that a look-up climbs through, whose paths shorten as they are read.
+		case findingDominators
 		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
 		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
 		case findingScopesOnSeveralRoutes
