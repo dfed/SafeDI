@@ -93,6 +93,7 @@ struct SafeDIToolGraphFuzzerLoopValueMadeLateDrawTests {
 			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 		}
 		#expect(outcomes.count { $0 == .passed } >= 30)
+		#expect(zip(draws, outcomes).count { draw, outcome in draw.fillLeadsBack && outcome == .passed } >= 10)
 	}
 
 	/// `Pole`, at the place of another library type, leads back into the loop, whose own steps stand in `Sendable` builders. Both
