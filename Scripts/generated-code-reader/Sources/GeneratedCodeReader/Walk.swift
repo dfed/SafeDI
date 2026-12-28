@@ -272,7 +272,9 @@ final class Walk {
 		let screens = program.instantiables.filter(\.generatesTree), top = screens.filter { $0.nominal.module === last }
 		let roots = own.isEmpty ? (top.isEmpty ? screens : top) : own
 		var walked = 0
-		for root in roots {
+		// Then the screens that none of these opens: their code is part of the app too, and "right" has to speak for it.
+		for (index, root) in (roots + screens).enumerated() {
+			guard index < roots.count || !met.contains(ObjectIdentifier(root.nominal)) else { continue }
 			// What a caller may leave out is handed in first and left out then: both have to be right.
 			for leavesOut in [false, true] {
 				seenBefore += seen.count
@@ -351,6 +353,10 @@ final class Walk {
 	private var otherForms: Set<String> = []
 	/// The same for a parameter that no type receives, such as a default of the mocked type's own or a library's open place: its value, or one that it makes, has to arrive somewhere.
 	private var hasLoosePassed = false
+	/// What the walk made at one call of a closure that a library takes from its app.
+	private var madeOutside: Set<Int> = []
+	/// The object and property that declare such a value, once the walk has met it there.
+	private var tokenOwners: [Int: String] = [:]
 	private var loosePassed: Set<Int> = []
 	private var isMakingPassed = false
 
@@ -750,6 +756,9 @@ final class Walk {
 					self.isMakingPassed = isPassed
 					defer { self.isMakingPassed = before }
 					let made = try self.madeUp(use.with(returned), name, leavesOut: leavesOut)
+					if case let .token(token) = made {
+						self.madeOutside.insert(token.identifier)
+					}
 					if isPassed, case let .token(token) = made {
 						self.loosePassed.insert(token.identifier)
 					}
@@ -811,6 +820,7 @@ final class Walk {
 		if edge.property.isBuilder {
 			guard case let .builder(builder) = edge.value else { throw NotRead("\(edge.property.label) isn't a builder") }
 			let handedOver = try arguments(edge.property)
+			lookTwice(builder, edge)
 			let first = try interpreter.call(builder.closure, handedOver)
 			noteArrival(of: first)
 			if overriding != nil {
@@ -844,6 +854,53 @@ final class Walk {
 				states[state].seen["()"] = describe(first, nil, edge.home)
 			}
 			try enterDeclared(first, edge.property, edge.home, edge.way)
+		}
+	}
+
+	/// Two openings of one builder each make what the opened type declares. The walk itself opens a builder once, so what the code makes outside the builder and hands to every opening would never show there.
+	private func lookTwice(_ builder: Builder, _ edge: Edge) {
+		do {
+			var declared: [[String: String]] = []
+			for _ in 0..<2 {
+				let value = try interpreter.call(builder.closure, arguments(edge.property))
+				var here: [String: String] = [:]
+				if let object = object(value) {
+					if object.nominal.kind == .reference, isMadeBySafeDI(object) {
+						here["@\(object.identifier)"] = "\(object.nominal.name) of \(edge.property.label)"
+					}
+					try collectDeclared(object, [], into: &here)
+				}
+				declared.append(here)
+			}
+			count("openedTwice")
+			for (key, name) in declared[0].sorted(by: { $0.key < $1.key }) where declared[1][key] != nil {
+				found("SHARED", edge.way, name + ", in every opening of \(edge.property.label)", in: edge.home, found: "one object for every opening", expected: "one of its own")
+			}
+		} catch {
+			count("notOpenedTwice")
+			reading.uncompared.insert("\(edge.property.label), opened twice")
+		}
+	}
+
+	/// Everything that the types from this object down declare and build with it, by what tells it from others. What stands behind a builder is looked at where that builder is opened.
+	private func collectDeclared(_ object: Object, _ building: [ObjectIdentifier], into declared: inout [String: String]) throws {
+		let nominal = ObjectIdentifier(object.nominal)
+		guard let kind = rules.kind(object.nominal), !building.contains(nominal), !object.isFromOwnMock else { return }
+		for property in kind.properties where property.kind == .instantiated && !property.isBuilder {
+			guard var value = object.fields[property.label] ?? object.given[property.label] else { continue }
+			let name = "\(object.nominal.name).\(property.label)"
+			if case let .lazy(lazy) = value {
+				declared["lazy \(lazy.identifier)"] = name
+				value = try interpreter.read(lazy)
+			}
+			if case let .token(token) = value, madeOutside.contains(token.identifier) {
+				declared["t\(token.identifier)"] = name
+			}
+			guard let inner = self.object(value) else { continue }
+			if inner.nominal.kind == .reference, isMadeBySafeDI(inner), inner.setBy == nil {
+				declared["@\(inner.identifier)"] = name
+			}
+			try collectDeclared(inner, building + [nominal], into: &declared)
 		}
 	}
 
@@ -1141,6 +1198,14 @@ final class Walk {
 					}
 					lazy.owner = own
 					enqueue(Edge(property: property, value: value, home: here, way: next)); continue
+				}
+				if case let .token(token) = value, madeOutside.contains(token.identifier) {
+					// What the caller makes at one call can't stand in two places that each declare their own.
+					let own = "\(name) #\(object.identifier)"
+					if let owner = tokenOwners[token.identifier], owner != own {
+						found("SHARED", way, "\(name), also \(owner)", in: above, found: "what the caller made for \(owner)", expected: "one of its own")
+					}
+					tokenOwners[token.identifier] = own
 				}
 				if let made = self.object(value), made.nominal.kind == .reference, isMadeBySafeDI(made) {
 					if let owner = made.owner {
