@@ -95,7 +95,6 @@ struct SeamLevelsOfSteps {
 		var labelsHandedToPlainLevels = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByCalledTypes = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
-		var stepsBetweenLevels = [SeamSignature.HoleType: [SeamTypesWithLevel.Step]]()
 		var work = 0
 		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum](minimumCapacity: scopeEnums.count)
 		for scopeEnum in scopeEnums where enumsByKey[scopeEnum.key] == nil {
@@ -121,7 +120,6 @@ struct SeamLevelsOfSteps {
 					let stepInItsFunction = Step(type: type, property: property, fill: held.fill)
 					let step = stepInItsFunction.inAnyFunction
 					steps[place, default: []].insert(stepInItsFunction)
-					stepsBetweenLevels[key.holeType, default: []].append(SeamTypesWithLevel.Step(source: type, target: held.key.describedType ?? held.key.seamType, takesNoValue: enumCase.values?.fields.isEmpty ?? true))
 					if !held.key.isSendable {
 						if !key.isSendable {
 							stepsOfPlainLevels[key.holeType, default: []].insert(stepInItsFunction)
@@ -183,7 +181,6 @@ struct SeamLevelsOfSteps {
 		self.levelsByCase = levelsByCase
 		stepsToPlainLevelsInSendableFunctions = stepsToPlainLevels
 		self.steps = steps
-		self.stepsBetweenLevels = stepsBetweenLevels
 		self.stepsOfPlainLevels = stepsOfPlainLevels
 		self.labelsHandedToPlainLevels = labelsHandedToPlainLevels
 		self.labelsHandedByCalledTypes = labelsHandedByCalledTypes
@@ -279,12 +276,6 @@ struct SeamLevelsOfSteps {
 			place.handing
 		}
 		return steps[Place(holeType: place.holeType, handing: handing), default: []]
-	}
-
-	/// The types of the seam's tree that can have a level leading to a place of `holeType`. It goes through the steps to such a
-	/// place once.
-	func typesWithLevel(leadingTo holeType: SeamSignature.HoleType) -> SeamTypesWithLevel {
-		SeamTypesWithLevel(steps: stepsBetweenLevels[holeType, default: []])
 	}
 
 	/// The labels that the type taking each step binds only after what the step builds, so that the level it hands on for `place`
@@ -396,8 +387,6 @@ struct SeamLevelsOfSteps {
 	private let seamType: TypeDescription
 	private let levelsMadeFromRoot: Set<SeamSignature.ScopeEnum.Key>
 	private let steps: [Place: Set<Step>]
-	/// The types whose levels lead to one another, in the order of the seam's scope enums.
-	private let stepsBetweenLevels: [SeamSignature.HoleType: [SeamTypesWithLevel.Step]]
 	private let labelsBoundLater: [Place: [Step: Set<String>]]
 	/// The levels that a `@Sendable` function can be handed, the `Sendable` ones and those that these lead to, by the type whose
 	/// they are.
