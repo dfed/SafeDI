@@ -42,6 +42,8 @@ final class Object {
 	var owner: String?
 	/// The app keeps it in a static property, so it may hand it to several places on purpose.
 	var isKept = false
+	/// The entry of `safeDIOverrides` whose closure made it.
+	var setBy: String?
 	init(identifier: Int, nominal: Nominal) {
 		self.identifier = identifier
 		self.nominal = nominal
@@ -90,6 +92,8 @@ final class Closure {
 		case madeUp(Value)
 		/// A closure of the walk's own that makes a new value of the named type at every call.
 		case inventing(String, () throws -> Value)
+		/// What a test sets in `safeDIOverrides` to make a type itself: it's given what the mock hands on.
+		case overriding(String, ([Value]) throws -> Value)
 		/// What a SafeDI wrapper's `instantiate` is.
 		case opening(Builder)
 	}
@@ -122,6 +126,8 @@ final class LazyValue {
 	let identifier: Int
 	let closure: Closure
 	var state = State.unread
+	/// The object and property that declare it, once the walk has met it there.
+	var owner: String?
 	init(identifier: Int, closure: Closure) {
 		self.identifier = identifier
 		self.closure = closure

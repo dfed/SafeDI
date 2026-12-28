@@ -12,6 +12,9 @@ struct App: Codable {
 	var text: String
 	/// Code that was generated before, by module. TOOL isn't run then.
 	var made: [String: String]?
+	/// With MOCKS=overrides: what other versions wrote for the same text, and the mocks to compare, where not all.
+	var others: [String: [String: String]]?
+	var only: [String]?
 }
 
 struct Row: Codable {
@@ -35,6 +38,7 @@ struct Row: Codable {
 	/// "state repeated" where every loop was followed until nothing new could come, or "stopped at N".
 	var end = ""
 	var generateSeconds = 0.0, readSeconds = 0.0
+	var overrides: [OverrideRow]?
 
 	mutating func fill(_ reading: Reading) {
 		verdict = reading.verdict.rawValue
@@ -176,6 +180,13 @@ func judge(_ app: App, tool: String, scratch: String) -> [Row] {
 				row.newForms = forms.filter { !knownForms.contains($0.key) }
 			}
 		}
+		if comparesOverrides {
+			let versions = [("ours", sources)] + (app.others ?? [:]).sorted { $0.key < $1.key }.map { name, code in (name, sections.map { ModuleSource(name: $0.name, written: $0.text, generated: code[$0.name] ?? "") }) }
+			row.overrides = compareOverrides(versions.map { (name: $0.0, modules: $0.1) }, only: app.only.map(Set.init), conditions: conditions, stateLimit: stateLimit)
+			row.verdict = "COMPARED"
+			row.readSeconds = Date().timeIntervalSince(middle)
+			return [row]
+		}
 		if readsMocks {
 			return readMocks(sources, conditions: conditions, following: followed, stateLimit: stateLimit).map { name, reading in
 				var one = row
@@ -262,6 +273,7 @@ let tool = arguments[1]
 /// With MOCKS=1 the mocks are read instead of the app, a row for each: "id#Module.Type.mock".
 /// With MOCKS=passed a row is one mock with one of its optional parameters given: "id#Module.Type.mock(leaf)".
 let followed = ProcessInfo.processInfo.environment["MOCKS"].flatMap(FollowedParameters.init) ?? .none
+let comparesOverrides = ProcessInfo.processInfo.environment["MOCKS"] == "overrides"
 let readsMocks = ProcessInfo.processInfo.environment["MOCKS"] != nil
 let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
 /// FORMS=FILE holds a form a line, and LEARN=FILE is where to write those of the apps read now.

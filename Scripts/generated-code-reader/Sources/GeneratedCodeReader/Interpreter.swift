@@ -324,6 +324,7 @@ final class Interpreter {
 		switch closure.body {
 		case let .madeUp(value): return value
 		case let .inventing(_, make): return try make()
+		case let .overriding(_, make): return try make(Self.spread(arguments, over: nil))
 		case let .opening(builder): return try call(builder.closure, arguments)
 		case let .expression(expression, frame, code):
 			return try evaluate(expression, frame, code, expected: closure.returnType)
@@ -1425,6 +1426,22 @@ final class Interpreter {
 			}
 		}
 		return try run(code, frame, expected: nil)
+	}
+
+	/// Calls one initializer with some of its parameters given and the others left out.
+	func make(_ nominal: Nominal, by code: Code, _ given: (Int, Parameter) throws -> Value?) throws -> Value {
+		let object = Object(identifier: next(), nominal: nominal)
+		let frame = Frame(count: code.slotCount, parent: nil, currentSelf: .object(object), identifier: next())
+		for (index, parameter) in code.parameters.enumerated() {
+			if let value = try given(index, parameter) {
+				frame.slots[parameter.slot] = parameter.isAutoclosure ? .closure(Closure(identifier: next(), body: .madeUp(value), returnType: nil)) : value
+			} else if let initial = parameter.initial {
+				frame.slots[parameter.slot] = try argument(initial, for: use(parameter.type, code, frame), isAutoclosure: parameter.isAutoclosure, frame, code)
+			} else {
+				throw NotRead("\(nominal.name) without its \(parameter.name)")
+			}
+		}
+		return try initialize(object, code, frame)
 	}
 
 	/// Makes an app's root as `Root()` does, with a made-up value for each parameter it can't leave out.

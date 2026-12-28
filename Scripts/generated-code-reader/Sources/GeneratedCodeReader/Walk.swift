@@ -1,3 +1,4 @@
+import Foundation
 /// What a reading of one app found.
 public struct Reading {
 	public enum Verdict: String { case right = "RIGHT", wrong = "WRONG", window = "WINDOW", crash = "CRASH", cut = "CUT", notRead = "NOT-READ", notCompared = "NOT-COMPARED", noRoot = "NO-ROOT" }
@@ -84,6 +85,7 @@ final class Surroundings {
 /// a round looks like an earlier one, however deep the rounds have to go before they do.
 final class Walk {
 	private struct Edge {
+		var number = 0
 		let property: Rules.Property
 		let value: Value
 		let home: Surroundings
@@ -118,7 +120,7 @@ final class Walk {
 	private var opened: Set<Int> = []
 	private var met: Set<ObjectIdentifier> = []
 	private let stateLimit: Int
-	private let findingsLimit = 40
+	private let findingsLimit = 1_000_000
 	/// In a mock, what it hands to several types without any of them declaring it: the first one to receive it says which value it is.
 	private var promoted: [String: Surroundings.Entry] = [:]
 	private var isMock = false
@@ -127,6 +129,17 @@ final class Walk {
 	private var outermostModule: Module?
 	/// Three times the longest way among 150,000 apps read.
 	private static let longestWay = 1_000
+	/// The entries of `safeDIOverrides` that a test sets, and what was seen at each place then.
+	fileprivate var overriding: Set<String>?
+	fileprivate var states = [OpenedState()], target: [Int: Int] = [:]
+	private var stateOf: [Fingerprint: Int] = [:], state = 0, edges = 0, stateWay: Way?
+	fileprivate var traits: [String: String] = [:]
+	private lazy var entriesHeld = EntriesHeld(interpreter)
+	private var handedOn: [Int: [Value]] = [:]
+	private static let places = ProcessInfo.processInfo.environment["PLACES"] != nil
+	private var handed: [(String, Value)] = []
+	private static let unmerged = ProcessInfo.processInfo.environment["UNMERGED"].flatMap(Int.init)
+	private var unmergedLength = 0, opening = 0
 
 	convenience init(_ program: Program, stateLimit: Int) throws {
 		try self.init(program, Rules(program), Interpreter(program), stateLimit: stateLimit)
@@ -204,7 +217,7 @@ final class Walk {
 			reading.findings.append(.init(what: what, type: type, property: property, way: way.text, round: round, found: value, expected: expected))
 		}
 		reading.counts[what, default: 0] += 1
-		if reading.all.count < 500 {
+		if reading.all.count < 20_000 {
 			reading.all.insert("\(what) \(detail) at \(way.text)")
 		}
 		if reading.first[what] == nil {
@@ -372,6 +385,9 @@ final class Walk {
 		let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
 		outermost = nothing
 		let value = try interpreter.mock(mock.code, of: mock.nominal) { parameter, code in
+			if let overriding, parameter.name == "safeDIOverrides", !overriding.isEmpty, let type = parameter.type {
+				return try self.overrides(TypeUse(expression: type, context: code.context), "", overriding)
+			}
 			let isPassed = parameter.name == passing?.name
 			guard parameter.initial == nil || isPassed else { return nil }
 			guard var type = parameter.type else { throw NotRead("a mock's parameter without a type") }
@@ -380,6 +396,7 @@ final class Walk {
 			}
 			// Two parameters of one name are told apart by a suffix, so a name alone doesn't say which types get the value: the first one to receive it does.
 			let value = try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
+			self.handed.append((parameter.name, value))
 			if isPassed {
 				let asked = try self.received(parameter, type, code.context)
 				// Where a required parameter shares its label and type with another, one of them can be a type's own value, so it only has to arrive somewhere.
@@ -448,6 +465,18 @@ final class Walk {
 		if edge.property.isBuilder, case let .builder(builder) = edge.value {
 			opened.insert(builder.identifier)
 		}
+		append(edge, named: nil)
+	}
+
+	private func append(_ edge: Edge, named name: String?) {
+		var edge = edge
+		if overriding != nil {
+			edges += 1
+			edge.number = edges
+			var step = name ?? relative(edge.way)
+			while states[state].next[step] != nil { step += "'" }
+			states[state].next[step] = edges
+		}
 		queue.append(edge)
 	}
 
@@ -457,7 +486,36 @@ final class Walk {
 		while index < queue.count, !isWrongEnough {
 			let edge = queue[index]
 			index += 1
-			guard try seen.insert(fingerprint(edge)).inserted else { continue }
+			if let limit = Self.unmerged {
+				if edge.way.length > unmergedLength {
+					reading.deepest = unmergedLength
+					unmergedLength = edge.way.length
+				}
+				opening += 1
+				guard opening <= limit else { return true }
+				try open(edge)
+				if index > 4_096 { queue.removeFirst(index); index = 0 }
+				continue
+			}
+			if overriding != nil {
+				let print = try fingerprint(edge)
+				if let known = stateOf[print] {
+					target[edge.number] = known; continue
+				}
+				state = states.count
+				stateOf[print] = state
+				target[edge.number] = state
+				states.append(OpenedState())
+				stateWay = edge.way
+				seenBefore += 1
+				if seenBefore > stateLimit {
+					reading.verdict = .cut
+					reading.reason = "more than \(stateLimit) states"
+					return false
+				}
+			} else {
+				guard try seen.insert(fingerprint(edge)).inserted else { continue }
+			}
 			if seenBefore + seen.count > stateLimit {
 				reading.verdict = .cut
 				reading.reason = "more than \(stateLimit) states"
@@ -469,14 +527,161 @@ final class Walk {
 			try open(edge)
 			// Once more: what the first opening left behind may change the second.
 			if edge.property.isBuilder {
-				queue.append(edge)
+				append(edge, named: "again")
 			}
 			if index > 4_096 {
 				queue.removeFirst(index); index = 0
 			}
 		}
 		queue = []
+		if Self.unmerged != nil { reading.deepest = 100_000 }
 		return true
+	}
+
+	// MARK: Overrides
+
+	private func relative(_ way: Way) -> String {
+		var steps: [String] = [], place: Way? = way
+		while let here = place, here !== stateWay {
+			steps.append(here.step); place = here.before
+		}
+		return steps.reversed().joined(separator: ".")
+	}
+
+	private func record(_ object: Object, _ kind: Rules.Kind, _ values: [String: Value], _ above: Surroundings, _ way: Way) {
+		let place = relative(way)
+		for property in kind.properties {
+			let name = place + "|" + object.nominal.name + "." + property.label
+			traits[object.nominal.name + "." + property.label] = "\(property.kind)" + (property.onlyIfAvailable ? " only if available" : "")
+			var text = values[property.label].map { describe($0, property.kind == .received ? property : nil, above) } ?? "?"
+			if property.kind == .instantiated, !property.isBuilder, let value = values[property.label] {
+				let owner: String? = if case let .lazy(lazy) = value { lazy.owner } else { self.object(value)?.owner }
+				if let owner, owner != "\(object.nominal.name).\(property.label) #\(object.identifier)" {
+					text += " shared"
+				}
+			}
+			states[state].seen[name] = (object.setBy.map { "[in " + $0 + "] " } ?? "") + text
+		}
+		// What the type keeps beside its dependencies: a test can set a value with a default in the initializer too.
+		for (label, value) in object.fields where !label.hasPrefix("__safeDI_") && !kind.properties.contains(where: { $0.label == label }) {
+			let name = place + "|" + object.nominal.name + "." + label
+			traits[object.nominal.name + "." + label] = "its own"
+			states[state].seen[name] = describe(value, nil, above)
+		}
+	}
+
+	private func describe(_ value: Value, _ property: Rules.Property?, _ above: Surroundings) -> String {
+		var text = switch value {
+		case .none: "nil"
+		case let .token(token): token.name + (handedOn[token.identifier].map { "(" + $0.map { describeHanded($0, above) }.sorted().joined(separator: ", ") + ")" } ?? "")
+		case let .object(object): object.setBy ?? "object"
+		case let .builder(builder): switch builder.closure.body {
+			case let .inventing(name, _), let .overriding(name, _): "builder " + name
+			case let .madeUp(.token(token)): "builder " + token.name
+			case .code, .expression, .reference, .initializer, .madeUp, .opening: "builder"
+			}
+		// Whether something has read it already depends on the order of the walk; what it holds is told where it's opened.
+		case .lazy: "lazy"
+		case let .integer(number): "\(number)"
+		case let .string(string): string
+		case let .boolean(value): "\(value)"
+		case let .closure(closure): switch closure.body {
+			case let .inventing(name, _), let .overriding(name, _): "closure " + name
+			case let .madeUp(.token(token)): "closure " + token.name
+			case .code, .expression, .reference, .initializer, .madeUp, .opening: "closure"
+			}
+		case .void, .number, .tuple, .array, .metatype, .wrapperType, .enumeration: "value"
+		}
+		if let property, !value.isNone {
+			text += " " + relation(value, property.from, above)
+		}
+		return text
+	}
+
+	private func relation(_ value: Value, _ key: String, _ above: Surroundings) -> String {
+		var entry = above.entries[key] ?? promoted[key], isNearest = true
+		if entry == nil { return "from the mock" }
+		while let here = entry {
+			if !here.value.isNone {
+				if (try? same(value, here.value)) == true || isOneBuilder(value, here.value) {
+					return isNearest ? "nearest" : "older"
+				}
+				isNearest = false
+			}
+			entry = here.home.outer?.entries[key]
+		}
+		return "other"
+	}
+
+	private func describeHanded(_ value: Value, _ above: Surroundings) -> String {
+		if case let .object(object) = value {
+			for key in above.entries.keys.sorted() where (try? same(value, above.entries[key]!.value)) == true {
+				return object.nominal.name + "=" + key
+			}
+			return object.nominal.name
+		}
+		return describe(value, nil, above)
+	}
+
+	/// The initializer SafeDI writes for `SafeDIOverrides` or a type's configuration in it.
+	private func configuration(_ type: TypeUse) throws -> (Nominal, Code)? {
+		let whole = try program.expanded(type)
+		guard case let .nominal(nominal, _, _)? = try program.resolve(whole.expression.withoutOptional, whole.context, whole.bindings), nominal.name == "SafeDIOverrides" || nominal.name.hasSuffix("MockConfiguration"), let code = nominal.initializers.max(by: { $0.parameters.count < $1.parameters.count }) else { return nil }
+		return (nominal, code)
+	}
+
+	/// Everything a test can set, by its way: "gone", "sBuilder.gone", and "sBuilder.()" for how the type itself is made.
+	func entries(of mock: Mock) throws -> [String] {
+		guard let parameter = mock.code.parameters.first(where: { $0.name == "safeDIOverrides" }), let type = parameter.type else { return [] }
+		var found: [String] = []
+		func look(_ type: TypeUse, _ way: String, _ above: [Nominal]) throws {
+			guard let (nominal, code) = try configuration(type) else { return }
+			for parameter in code.parameters {
+				guard let inner = parameter.type else { continue }
+				let use = TypeUse(expression: inner, context: code.context), name = way + (parameter.label == nil || parameter.label == "_" ? "()" : parameter.name)
+				if let (next, _) = try configuration(use) {
+					if !above.contains(where: { $0 === next }), found.count < 200 {
+						try look(use, name + ".", above + [nominal])
+					}
+				} else {
+					found.append(name)
+				}
+			}
+		}
+		try look(TypeUse(expression: type, context: mock.code.context), "", [])
+		return found
+	}
+
+	private func overrides(_ type: TypeUse, _ way: String, _ set: Set<String>) throws -> Value {
+		guard let (nominal, code) = try configuration(type) else { throw NotRead("a configuration without an initializer") }
+		return try interpreter.make(nominal, by: code) { _, parameter in
+			guard let inner = parameter.type else { return nil }
+			let use = TypeUse(expression: inner, context: code.context), name = way + (parameter.label == nil || parameter.label == "_" ? "()" : parameter.name)
+			if set.contains(name) {
+				return try self.setValue(use, name, name.hasSuffix("()") ? nominal.outer : nil)
+			}
+			return set.contains(where: { $0.hasPrefix(name + ".") }) ? try self.overrides(use, name + ".", set) : nil
+		}
+	}
+
+	private func setValue(_ type: TypeUse, _ name: String, _ made: Nominal?) throws -> Value {
+		let mark = "SET " + name, whole = try program.expanded(type)
+		guard case let .function(_, returned) = whole.expression.withoutOptional else { return try madeUp(type, mark) }
+		let result = whole.with(returned)
+		return .closure(Closure(identifier: interpreter.next(), body: .overriding(mark) { arguments in
+			var nominal = made
+			if case let .nominal(named, _, _)? = try self.program.resolve(returned.withoutOptional, whole.context, whole.bindings), named.kind != .proto { nominal = named }
+			if let nominal, nominal.isInstantiable {
+				let fitting = nominal.initializers.filter { !$0.isGenerated && $0.parameters.count == arguments.count }
+				if fitting.count == 1, case let .object(object) = try self.interpreter.make(nominal, by: fitting[0], { index, _ in arguments[index] }) {
+					object.setBy = mark
+					return .object(object)
+				}
+			}
+			let value = try self.madeUp(result, mark)
+			if case let .token(token) = value { self.handedOn[token.identifier] = arguments }
+			return value
+		}, returnType: result))
 	}
 
 	// MARK: Made-up values
@@ -581,6 +786,9 @@ final class Walk {
 			let handedOver = try arguments(edge.property)
 			let first = try interpreter.call(builder.closure, handedOver)
 			noteArrival(of: first)
+			if overriding != nil {
+				states[state].seen["()"] = describe(first, nil, edge.home)
+			}
 			if let object = object(first) {
 				try expect(object, edge.property)
 				try checkForwarded(handedOver, object, edge)
@@ -605,6 +813,9 @@ final class Walk {
 			guard case let .lazy(lazy) = edge.value else { throw NotRead("\(edge.property.label) isn't lazy") }
 			let first = try interpreter.read(lazy)
 			noteArrival(of: first)
+			if overriding != nil {
+				states[state].seen["()"] = describe(first, nil, edge.home)
+			}
 			try enterDeclared(first, edge.property, edge.home, edge.way)
 		}
 	}
@@ -675,6 +886,8 @@ final class Walk {
 
 	/// Which places are the same is worked out from the types a property can hold, so an object of any other type would make that wrong.
 	private func expect(_ object: Object, _ property: Rules.Property) throws {
+		// Beside another version, what counts is that both hand over the same.
+		guard overriding == nil else { return }
 		let targets = rules.targets(of: property)
 		guard targets.contains(where: { $0 === object.nominal }) else { throw NotRead("\(object.nominal.name) in \(property.key)") }
 	}
@@ -758,10 +971,18 @@ final class Walk {
 				reading.uncompared.insert("\(object.nominal.name).\(property.label)")
 			}
 		}
+		if overriding != nil {
+			record(object, kind, values, above, way)
+		}
 		var isWrong = false
 		for property in kind.properties where property.kind == .received {
 			guard let value = values[property.label] else { continue }
 			let name = "\(object.nominal.name).\(property.label)"
+			if Self.places {
+				let mine = Set(identifiers(value))
+				let from = handed.filter { (try? same(value, $0.1)) == true || isOneBuilder(value, $0.1) || !mine.isDisjoint(with: identifiers($0.1)) || (property.isBuilder && (try? gives(value, the: $0.1, property)) == true) }.map(\.0)
+				reading.all.insert("SEES \(name) at \(way.text) = \(value.isNone ? "nil" : from.isEmpty ? origin(value, property.from, above) : from.joined(separator: "+"))")
+			}
 			// A renamed value may come from a property beside it.
 			let beside: Surroundings.Entry? = property.key == property.from ? nil : kind.properties.first { $0.kind != .received && $0.key == property.from }.flatMap { source in values[source.label].map { .init(value: $0, home: here, form: source.form) } }
 			guard let nearest = beside ?? above.entries[property.from] ?? promoted[property.from].flatMap({ $0.value.isNone ? nil : $0 }) else {
@@ -885,7 +1106,13 @@ final class Walk {
 			if property.isBuilder {
 				enqueue(Edge(property: property, value: value, home: here, way: next))
 			} else {
-				if case .lazy = value {
+				if case let .lazy(lazy) = value {
+					// Two types that each declare their own never hold one wrapper, whatever it makes.
+					let own = "\(name) #\(object.identifier)"
+					if let owner = lazy.owner, owner != own, !isInvented(value) {
+						found("SHARED", way, "\(name), also \(owner)", in: above, found: "the wrapper of \(owner)", expected: "one of its own")
+					}
+					lazy.owner = own
 					enqueue(Edge(property: property, value: value, home: here, way: next)); continue
 				}
 				if let made = self.object(value), made.nominal.kind == .reference, isMadeBySafeDI(made) {
@@ -976,7 +1203,7 @@ final class Walk {
 		case let .madeUp(.token(token)): "t\(token.identifier)()"
 		case let .reference(codes, frame, _): "r\(codes[0].identifier) \(frame?.identifier ?? 0)"
 		case let .inventing(name, _): "i\(name)"
-		case .madeUp, .expression, .initializer, .opening: nil
+		case .madeUp, .expression, .initializer, .opening, .overriding: nil
 		}
 	}
 
@@ -1094,6 +1321,8 @@ final class Walk {
 	/// The place an edge leads to: the code that runs, what it holds and what it should hold, with objects numbered in the order they're come by.
 	private func fingerprint(_ edge: Edge) throws -> Fingerprint {
 		var state = State(rules: rules, interpreter: interpreter, promoted: promoted, followed: loosePassed, opened: opened)
+		state.isOverriding = !(overriding ?? []).isEmpty
+		state.entries = entriesHeld
 		state.print.add(edge.property.isBuilder ? 1 : 2)
 		state.text(edge.property.key)
 		if edge.property.isBuilder {
@@ -1118,6 +1347,8 @@ final class Walk {
 		/// What stands for the one parameter that a test gives: elsewhere the same place may hold another value.
 		let followed: Set<Int>
 		let opened: Set<Int>
+		var isOverriding = false
+		var entries: EntriesHeld?
 		var print = Fingerprint()
 		private static let overridesEntered: Set = ["__safeDI_Entered", "__safeDI_SendableEntered", "__safeDI_Place", "__safeDI_SendablePlace", "__safeDI_Made", "__safeDI_SendableMade", "__safeDI_Configured", "__safeDI_SendableConfigured"]
 		private var numbers: [Int: Int] = [:]
@@ -1161,6 +1392,7 @@ final class Walk {
 				print.add(-53)
 				guard isNew(object.identifier) else { return }
 				text(object.nominal.name)
+				if let setBy = object.setBy { text(setBy) }
 				let received = Set((rules.kind(object.nominal)?.properties ?? []).filter { $0.kind == .received }.map(\.label))
 				for (name, field) in object.fields.sorted(by: { $0.key < $1.key }) {
 					text(name)
@@ -1190,15 +1422,25 @@ final class Walk {
 			case let .number(number): print.add(-13); print.add(Int(bitPattern: UInt(number.bitPattern)))
 			case let .string(string): print.add(-14); text(string)
 			case let .boolean(value): print.add(value ? -15 : -16)
-			case let .token(token): print.add(-17); _ = isNew(token.identifier)
+			case let .token(token):
+				print.add(-17)
+				if isNew(token.identifier), isOverriding { text(token.name) }
 			case let .object(object):
 				print.add(-18)
 				// Which overrides are the nearest: the reader never sets one, so they are the same everywhere.
 				if Self.overridesEntered.contains(object.nominal.name) {
+					if isOverriding, let entries {
+						text(entries.entered(object))
+					}
+					return
+				}
+				if isOverriding, let entries, EntriesHeld.isConfiguration(object) {
+					text(entries.held(by: value))
 					return
 				}
 				guard isNew(object.identifier) else { return }
 				text(object.nominal.name)
+				if let setBy = object.setBy { text(setBy) }
 				// Generated code hands an app's own objects on without looking inside.
 				if object.nominal.isInstantiable {
 					return
@@ -1268,7 +1510,7 @@ final class Walk {
 					guard code.parameters.isEmpty, code.captures.isEmpty, code.body.count == 1, case let .returning(inner?) = code.body[0] else { return .closure(closure) }
 					// The closure's own frame would be the first; the names stand in the ones around it.
 					(expression, frame) = (inner, Frame(count: 0, parent: place, currentSelf: nil, identifier: 0))
-				case .code, .reference, .initializer, .madeUp, .inventing, .opening: return .closure(closure)
+				case .code, .reference, .initializer, .madeUp, .inventing, .overriding, .opening: return .closure(closure)
 				}
 				func value(_ expression: Expression) -> Value? {
 					guard case let .local(depth, slot, _) = expression else { return nil }
@@ -1338,6 +1580,7 @@ final class Walk {
 			case let .initializer(nominal, _): text(nominal.qualifiedName)
 			case let .madeUp(value): visit(value)
 			case let .inventing(name, _): text(name)
+			case let .overriding(name, _): text(name)
 			case let .opening(builder): visit(.builder(builder))
 			}
 		}
@@ -1456,6 +1699,100 @@ final class Walk {
 	}
 }
 
+/// What generated code keeps of `safeDIOverrides` on its way through a mock, told by the entries that a test has set and nothing else.
+private final class EntriesHeld {
+	private let interpreter: Interpreter
+	private var known: [Int: String] = [:]
+	init(_ interpreter: Interpreter) {
+		self.interpreter = interpreter
+	}
+
+	static func isConfiguration(_ object: Object) -> Bool {
+		object.nominal.name == "SafeDIOverrides" || object.nominal.name.hasSuffix("MockConfiguration")
+	}
+
+	func held(by value: Value) -> String {
+		var found: Set<String> = []
+		func look(_ value: Value) {
+			switch value {
+			case let .object(object):
+				if let known = known[object.identifier] {
+					found.formUnion(known.split(separator: "+").map(String.init))
+					return
+				}
+				for field in object.fields.values {
+					look(field)
+				}
+			case let .token(token): if token.name.hasPrefix("SET ") { found.insert(token.name) }
+			case let .closure(closure): switch closure.body {
+				case let .overriding(name, _): found.insert(name)
+				case let .madeUp(value): look(value)
+				case .code, .expression, .reference, .initializer, .inventing, .opening: break
+				}
+			case let .builder(builder): look(.closure(builder.closure))
+			case let .lazy(lazy): look(.closure(lazy.closure))
+			case .none, .void, .integer, .number, .string, .boolean, .tuple, .array, .metatype, .wrapperType, .enumeration: break
+			}
+		}
+		look(value)
+		let text = found.sorted().joined(separator: "+")
+		if case let .object(object) = value {
+			known[object.identifier] = text
+		}
+		return text
+	}
+
+	private func configuration(_ object: Object) -> Value {
+		if let made = object.fields["made"], case let .object(inner) = made {
+			return configuration(inner)
+		}
+		if let configured = object.fields["configured"], case let .object(inner) = configured {
+			return configuration(inner)
+		}
+		if let kept = object.fields["kept"], !kept.isNone {
+			return kept
+		}
+		if let make = object.fields["make"], case let .closure(closure) = make {
+			return (try? interpreter.call(closure, [])) ?? .none
+		}
+		return object.fields["configuration"] ?? .none
+	}
+
+	private func one(_ object: Object) -> (String, isAny: Bool) {
+		let configuration = configuration(object), held = held(by: configuration)
+		var text = held
+		if case let .object(inner) = configuration {
+			text += " in " + inner.nominal.qualifiedName
+		}
+		for (name, field) in object.fields.sorted(by: { $0.key < $1.key }) {
+			switch field {
+			case let .boolean(value): text += " \(name)=\(value)"
+			case let .integer(value): if name == "slot" || name == "sharedWalkKey" { text += " \(name)=\(value)" }
+			case .none, .void, .number, .string, .object, .closure, .builder, .lazy, .tuple, .array, .metatype, .wrapperType, .token, .enumeration: break
+			}
+		}
+		return (text, !held.isEmpty)
+	}
+
+	/// The configuration in hand and those of the places above it, by slot. Where none of them holds an entry that is set, they are all alike.
+	func entered(_ object: Object) -> String {
+		var (text, isAny) = one(object), next = object.fields["top"] ?? object.fields["above"]
+		while case let .object(place)? = next {
+			let (more, isSet) = one(place)
+			text += " < " + more
+			isAny = isAny || isSet
+			next = place.fields["above"]
+		}
+		return isAny ? text : ""
+	}
+}
+
+/// What was seen when one builder or lazy value was opened, by the place beneath it, and the openings that come after it.
+struct OpenedState {
+	var seen: [String: String] = [:]
+	var next: [String: Int] = [:]
+}
+
 /// Reads one app: its modules in the order they're built, each with the code SafeDI generated for it.
 public func read(_ modules: [ModuleSource], conditions: Set<String> = [], stateLimit: Int = 20_000) -> Reading {
 	do {
@@ -1498,4 +1835,127 @@ public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], f
 		reading.reason = "\(error)"
 		return [("", reading)]
 	}
+}
+
+/// How one version's mock differs from another's when a test sets something.
+public struct OverrideRow: Codable, Sendable {
+	public var mock = "", set = "", against = "", verdict = ""
+	public var differences: [[String]] = []
+	public var states = 0
+}
+
+private struct Seen {
+	var states: [OpenedState], target: [Int: Int], traits: [String: String], reading: Reading
+	/// What the walk itself finds wrong, by place: a type that receives something else than the nearest one above it.
+	var wrong: Set<String> {
+		reading.all.filter { line in ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE"].contains { line.hasPrefix($0 + " ") } }
+	}
+
+	func reaches(_ name: String) -> Bool {
+		states.contains { $0.seen.values.contains { $0.contains(name) } }
+	}
+}
+
+/// Sets each thing that a test can set in a mock, one alone and all together, and compares what every place gets with the same mock of the other versions.
+public func compareOverrides(_ versions: [(name: String, modules: [ModuleSource])], only: Set<String>?, conditions: Set<String> = [], stateLimit: Int = 20_000) -> [OverrideRow] {
+	struct Version { let name: String, program: Program, rules: Rules, interpreter: Interpreter, mocks: [String: Walk.Mock] }
+	var ready: [Version] = [], rows: [OverrideRow] = []
+	for version in versions {
+		do {
+			let program = try Program(version.modules, conditions: conditions.union(["DEBUG"]))
+			ready.append(.init(name: version.name, program: program, rules: try Rules(program, isBesideAnother: true), interpreter: Interpreter(program), mocks: Dictionary(Walk.mocks(of: program).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })))
+		} catch {
+			rows.append(.init(mock: "", set: "", against: version.name, verdict: "NOT-READ \(error)"))
+		}
+	}
+	guard let ours = ready.first, ours.name == versions[0].name else { return rows }
+	func see(_ version: Version, _ mock: Walk.Mock, _ set: Set<String>) -> Seen {
+		version.interpreter.startOver()
+		let walk = Walk(version.program, version.rules, version.interpreter, stateLimit: stateLimit)
+		walk.overriding = set
+		let reading = walk.read(mock)
+		return Seen(states: walk.states, target: walk.target, traits: walk.traits, reading: reading)
+	}
+	for name in ours.mocks.keys.sorted() where only?.contains(name) ?? true {
+		guard let mock = ours.mocks[name] else { continue }
+		func entries(_ version: Version, _ mock: Walk.Mock) -> [String] {
+			(try? Walk(version.program, version.rules, version.interpreter, stateLimit: stateLimit).entries(of: mock)) ?? []
+		}
+		let own = entries(ours, mock)
+		let others = ready.dropFirst().map { version in (version, version.mocks[name], version.mocks[name].map { entries(version, $0) } ?? []) }
+		let all = Set(own).union(others.flatMap(\.2)).sorted()
+		var summary = OverrideRow(mock: name, set: "", against: "", verdict: "READ")
+		summary.differences = [["entries", "\(all.count)"], all]
+		var known: [String: Set<[String]>] = [:], wrongAnyway: Set<String> = []
+		for setting in [[]] + all.map({ [$0] }) + (all.count > 1 ? [all] : []) {
+			let title = setting.isEmpty ? "nothing" : setting.count == 1 ? setting[0] : "everything"
+			let mine = see(ours, mock, Set(setting).intersection(own))
+			summary.states += mine.states.count
+			if !mine.reading.isWhole {
+				rows.append(.init(mock: name, set: title, against: ours.name, verdict: "NOT-READ \(mine.reading.reason)"))
+			}
+			if setting.count == 1, own.contains(setting[0]), mine.reading.isWhole, !mine.reaches("SET " + setting[0]) {
+				let also = others.filter { other in other.2.contains(setting[0]) && other.1.map { !see(other.0, $0, Set(setting)).reaches("SET " + setting[0]) } ?? false }.map(\.0.name)
+				rows.append(.init(mock: name, set: title, against: also.joined(separator: "+"), verdict: "REACHES-NOBODY"))
+			}
+			let wrong = mine.wrong
+			if setting.isEmpty {
+				wrongAnyway = wrong
+			}
+			if setting.isEmpty ? !wrong.isEmpty : !wrong.isSubset(of: wrongAnyway) {
+				rows.append(.init(mock: name, set: title, against: "", verdict: "WRONG", differences: [wrong.subtracting(setting.isEmpty ? [] : wrongAnyway).sorted()]))
+			}
+			for (version, other, theirs) in others {
+				guard let other else {
+					if setting.isEmpty { rows.append(.init(mock: name, set: title, against: version.name, verdict: "NO-MOCK")) }
+					continue
+				}
+				if setting.count == 1, own.contains(setting[0]) != theirs.contains(setting[0]) {
+					rows.append(.init(mock: name, set: title, against: version.name, verdict: own.contains(setting[0]) ? "ONLY-OURS" : "ONLY-THEIRS"))
+					continue
+				}
+				let its = see(version, other, Set(setting).intersection(theirs))
+				if !its.reading.isWhole {
+					rows.append(.init(mock: name, set: title, against: version.name, verdict: "OTHER-NOT-READ \(its.reading.reason)"))
+				}
+				let found = differences(mine, its)
+				if setting.isEmpty { known[version.name] = Set(found.map { [$0[1], $0[2], $0[3]] }) }
+				let new = setting.isEmpty ? found : found.filter { !(known[version.name]?.contains([$0[1], $0[2], $0[3]]) ?? false) }
+				if !new.isEmpty {
+					rows.append(.init(mock: name, set: title, against: version.name, verdict: "DIFFERS", differences: new, states: mine.states.count))
+				}
+			}
+		}
+		rows.append(summary)
+	}
+	return rows
+}
+
+/// Both walks side by side: two places are the same when the same ways lead to them, however either walk merged its rounds.
+private func differences(_ mine: Seen, _ its: Seen) -> [[String]] {
+	var found: [[String]] = [], known: Set<[String]> = [], pairs: Set<[Int]> = [[0, 0]], queue: [(Int, Int, String)] = [(0, 0, "")], index = 0
+	func add(_ way: String, _ place: String, _ ours: String, _ theirs: String) {
+		guard known.insert([place, ours, theirs]).inserted, found.count < 200 else { return }
+		found.append([way, place, ours, theirs, mine.traits[place] ?? its.traits[place] ?? ""])
+	}
+	while index < queue.count {
+		let (one, other, way) = queue[index]
+		index += 1
+		let left = mine.states[one], right = its.states[other]
+		for place in Set(left.seen.keys).union(right.seen.keys).sorted() where left.seen[place] != right.seen[place] {
+			let parts = place.split(separator: "|", omittingEmptySubsequences: false)
+			add(way + "/" + parts[0], String(parts.last!), left.seen[place] ?? "not there", right.seen[place] ?? "not there")
+		}
+		for step in Set(left.next.keys).union(right.next.keys).sorted() {
+			guard let first = left.next[step], let second = right.next[step] else {
+				add(way, "opening " + step, left.next[step] == nil ? "no" : "yes", right.next[step] == nil ? "no" : "yes")
+				continue
+			}
+			guard let to = mine.target[first], let there = its.target[second] else { continue }
+			if pairs.insert([to, there]).inserted {
+				queue.append((to, there, way + "/" + step))
+			}
+		}
+	}
+	return found
 }

@@ -33,6 +33,7 @@ final class Rules {
 	}
 
 	let program: Program
+	private let isBesideAnother: Bool
 	private(set) var kinds: [ObjectIdentifier: Kind] = [:]
 	private var fulfillers: [String: [Nominal]] = [:]
 	/// For each key, every type a builder or lazy value under it can make.
@@ -41,7 +42,9 @@ final class Rules {
 	private var optionallyReached: [ObjectIdentifier: [String]] = [:]
 	private var reached: [ObjectIdentifier: [String]] = [:]
 
-	init(_ program: Program) throws {
+	/// - Parameter isBesideAnother: Whether two versions' values are compared, so that a name no type has only leaves the property without a type to be made.
+	init(_ program: Program, isBesideAnother: Bool = false) throws {
+		self.isBesideAnother = isBesideAnother
 		self.program = program
 		for instantiable in program.instantiables {
 			let nominal = instantiable.nominal
@@ -160,7 +163,7 @@ final class Rules {
 			if case let .nominal(nominal, _, _)? = try program.resolve(.named(parts), context) {
 				// It may name a protocol that a type fulfills.
 				targets = nominal.isInstantiable ? [nominal] : fulfillers[nominal.qualifiedName] ?? [nominal]
-			} else {
+			} else if !isBesideAnother {
 				throw NotRead("fulfilledByType \(name)")
 			}
 		}
