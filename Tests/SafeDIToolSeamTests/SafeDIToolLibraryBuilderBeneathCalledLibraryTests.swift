@@ -62,6 +62,27 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		}
 	}
 
+	/// `Root`’s mock calls the public mock of `House`, since no other module can call `Room`’s initializer, and is told the same
+	/// as the app’s root above.
+	@Test
+	mutating func mock_throwsErrorOfProduction_whenRoomBuildsTheBuilderAfterAnotherBuilderWhoseTreeReadsIt() async {
+		var app = App.builtAfterAnotherBuilder
+		app.paneRequiresBuilder = true
+		let text = app.text
+			.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable(generateMock: .public)")
+			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(generateMock: true)")
+			.replacingOccurrences(of: "public init(porchBuilder: Instantiator<Porch>, hallBuilder:", with: "init(porchBuilder: Instantiator<Porch>, hallBuilder:")
+		let modules = LibraryOwnTreeApp(name: "builder-beneath-public-mock", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>`, which `Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies; or declare `hallBuilder` before `porchBuilder` in `Room`.
+			\(fixtures["Houses"]!["Houses.swift"]):17:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheBuilder_whenRoomBuildsItBeforeAnotherBuilderWhoseTreeReadsIt() async throws {
@@ -157,6 +178,21 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		}
 	}
 
+	/// `Yard` hands its own builder to the place that `Path` fills, and `Brick`’s place takes it from there. No type of its module
+	/// fills `Hall`’s `roof`, though, so `Tile` can’t get it.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsError_whenLibraryTypeMakesTheLoopsBuilderAgainAndPassesThePlaceThatReadsItOn(reversed: Bool) async {
+		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: App.builderMadeByAnotherLibraryToo.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
+			"""
+			\(fixtures["Houses"]!["Houses.swift"]):11:2: error: `Tile` receives `hallBuilder: Instantiator<Hall>`, which `Yard` builds where it calls `Hall`, but `Yard` passes the builder for `Hall`’s `roof: any Roof` (`roof` of `roofBuilder`) on from its own caller, which cannot hand it `Yard`’s values. Declare `@Received let hallBuilder: Instantiator<Hall>` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Roof` in module `Halls` or a module it lists among its SafeDI dependencies, so `Yard` fills the builder itself.
+			\(fixtures["Halls"]!["Halls.swift"]):\(reversed ? 20 : 19):2: note: `Yard` declares `hallBuilder: Instantiator<Hall>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Apps
 
 	/// The types of `House`’s module, and how the app’s `Pane` reads the builder.
@@ -201,6 +237,20 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 			types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Slab", "Floor", ["@Received let hallBuilder: Instantiator<Shed>"]), yard],
 			paneReadsBuilder: false,
 			besideRoom: ["@Instantiated let yard: Yard"],
+		)
+
+		/// `Yard`, a library type of `Hall`’s module, makes the builder again beside a place of its own.
+		static let builderMadeByAnotherLibraryToo = App(
+			testDescription: "another library type makes the builder too",
+			places: ["wall", "roof", "gate"],
+			hallPlaces: ["wall", "roof"],
+			libraries: [
+				(name: "Porch", conformance: nil, declarations: ["@Instantiated let wall: any Wall"]),
+				(name: "Yard", conformance: nil, declarations: ["@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated let gate: any Gate"]),
+			],
+			types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Path", "Gate", ["@Instantiated let porch: Porch"])],
+			paneReadsBuilder: false,
+			beforeBuilder: ["@Instantiated let yard: Yard"],
 		)
 
 		static let all = [
@@ -353,6 +403,18 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 				libraries: [(name: "Attic", conformance: nil, declarations: ["@Instantiated let wall: any Wall"])],
 				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
 				paneReadsBuilder: false,
+			),
+			App(
+				testDescription: "a library type that receives the builder has a place whose type builds the Sendable builder’s library",
+				places: ["wall", "roof", "gate"],
+				hallPlaces: ["wall", "roof"],
+				libraries: [
+					(name: "Porch", conformance: nil, declarations: [wallBuilder]),
+					(name: "Yard", conformance: nil, declarations: [requires, "@Instantiated let gate: any Gate"]),
+				],
+				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Path", "Gate", ["@Instantiated let porch: Porch"])],
+				paneReadsBuilder: false,
+				beforeBuilder: ["@Instantiated let yard: Yard"],
 			),
 		]
 

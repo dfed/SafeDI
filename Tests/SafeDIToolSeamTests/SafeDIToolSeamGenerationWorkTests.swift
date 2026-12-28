@@ -298,6 +298,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
+			.findingTypesWithLevel,
+			.comparingLevelsAskedFor,
 			.findingValuesMadeAnew,
 			.findingVariantsBuiltInEachRound,
 			.findingValuesOfLaterRounds,
@@ -712,10 +714,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			gathered.append(work[.gatheringHiddenValuesOfFills, default: 0])
 			kept.append(work[.keepingHiddenValuesOfPlaces, default: 0])
 		}
-		// The library type's places are read twice, since a loop leads through what fills them: the second time each is told what
-		// the levels that the loop hands on leave out.
-		#expect(gathered == [2 * 128, 2 * 448, 2 * 1_664])
-		#expect(kept == [2 * 36, 2 * 68, 2 * 132])
+		#expect(gathered == [128, 448, 1_664])
+		#expect(kept == [36, 68, 132])
 	}
 
 	@Test

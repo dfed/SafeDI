@@ -169,13 +169,61 @@ struct SafeDIToolGraphFuzzerCarrierMemberTests {
 		    }
 
 		    nonisolated public enum Hall_Scope {
-		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
 		            public let screen: Room_Scope.__safeDI_Builder<__safeDI_Built>
 		            public let above: Room_Scope.__safeDI_Builder<__safeDI_Built>
 		        }
 		    }
 		}
 		""") == reads)
+	}
+
+	/// `Home` and `Shop` each declare a `Room_Scope`, and `Home` one more inside its `Hall_Scope`. `screen` is a closure of the
+	/// level in `Home.Room_Scope` alone, and a carrier in the other two.
+	@Test(arguments: [
+		("Home", "Room_Scope", ["up.screen"]),
+		("Shop", "Room_Scope", []),
+		("Home", "Shop.Room_Scope", []),
+		("Shop", "Home.Room_Scope", ["up.screen"]),
+		("Home.Hall_Scope", "Room_Scope", []),
+		("Home.Hall_Scope", "Home.Room_Scope", ["up.screen"]),
+	])
+	func membersReadApart_tellsLevelsOfOneNameApart_byTheTypesAroundThem(extendedType: String, scope: String, reads: [String]) {
+		let files = [
+			"Feed/Reader+SafeDI.swift": """
+			extension \(extendedType) {
+			    static func round(up: \(scope).__safeDI_Builder<any Api>) { build(up.screen) }
+			}
+			""",
+			"Feed/Home+SafeDICarrier.swift": """
+			extension Home {
+			    nonisolated public enum Room_Scope {
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let screen: () -> Room_Scope.__safeDI_Builder<__safeDI_Built>
+			        }
+			    }
+
+			    nonisolated public enum Hall_Scope {
+			        nonisolated public enum Room_Scope {
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let screen: Home.Room_Scope.__safeDI_Builder<__safeDI_Built>
+			            }
+			        }
+			    }
+			}
+			""",
+			"Feed/Shop+SafeDICarrier.swift": """
+			extension Shop {
+			    nonisolated public enum Room_Scope {
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let screen: Home.Room_Scope.__safeDI_Builder<__safeDI_Built>
+			        }
+			    }
+			}
+			""",
+		]
+
+		#expect(GraphFuzzerCarrierMembers.membersReadApart(in: files).compactMap { $0.split(separator: "`").dropFirst(2).first.map(String.init) } == reads)
 	}
 
 	@Test

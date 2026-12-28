@@ -330,8 +330,8 @@ public struct GenerationWork: Sendable {
 		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
 		case comparingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
-		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once. The places
-		/// in the tree of a declaration are not read, only counted.
+		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
+		/// comparison of two unlike forms of one hash. The places in the tree of a declaration are not read, only counted.
 		case hashingFormsOfSeamWays
 		/// Making a hole of a place for each way that leads to it, where a reader judges the ways one by one
 		/// (`SeamSignature.Hole.ways`): each value that the library hands the place on each way after the first. A place is
@@ -808,6 +808,10 @@ public struct GenerationWork: Sendable {
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
 		/// its trees, in a world that opens a `@Sendable` function.
 		case findingLoopsEnteredWithSendableWay
+		/// Telling apart the levels of libraries that a module's bodies ask their callers for (`TypeBodies.LevelAskedForInVain`):
+		/// each key of each level that a library publishes, and of each level asked for, from its innermost one as far as a library
+		/// publishes them. No step where the module has no library type.
+		case comparingLevelsAskedFor
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
@@ -819,9 +823,9 @@ public struct GenerationWork: Sendable {
 		/// loop has a label left to tell of, and what a scope is handed back only where it holds a label that no scope above did.
 		/// Where a place carries a label that a loop binds anew, also each edge that leads to the place, with what the loops there
 		/// bind, once for each such place (`labelsBoundPastLevelOfEarlierRound(leadingTo:of:root:levels:in:)`), and
-		/// each step beneath a type that binds such a label too late, once for all such labels, and in a loop once more for each
-		/// loop around it (`labelsLacking(in:)`), and each step beneath a type that is handed a level of an earlier round, once for
-		/// each label that such a level holds (`typesHandedEarlierValue(of:in:)`).
+		/// each step beneath a type that binds such a label too late, that is handed a level of an earlier round or that is on a loop
+		/// one of whose levels no round opened: once for all labels, and in a loop once more for each loop around it
+		/// (`labelsLacking(in:)`, `labelsOfEarlierValues(in:)`, `labelsOfLevelsNoRoundOpened(in:)`).
 		/// And finding what a library type hands its places (`SeamLabelsHandedToPlaces`): each case of the levels that lead to them,
 		/// again only where a further way hands on fewer labels, once for a library type with a `Sendable` level and once for each
 		/// library type that another one calls. No other step where a library fills no other's place.
@@ -835,6 +839,13 @@ public struct GenerationWork: Sendable {
 		/// alike at every call that makes the set again, so the step grows with the sets and the reads of each, never with the calls
 		/// times the reads. No step where no call makes a loop's member again.
 		case spellingAnswersMadeAgain
+		/// Finding which types of a library hold a level when a loop through a fill comes back to them (`SeamTypesWithLevel`), for each
+		/// kind of place: each step between the library's levels once, and once more those that hand the library's own level on.
+		/// For each type that neither these reach, nor a route leads through, nor the loop hands a level to, also the steps that
+		/// hand its level on, and the declarations of each route down to where the loop comes back.
+		/// Once for each type that a route leads through, each step of the tree that builds it (`stepsBuildingAgain(_:)`).
+		/// No step where a library fills no other's place.
+		case findingTypesWithLevel
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
 		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.

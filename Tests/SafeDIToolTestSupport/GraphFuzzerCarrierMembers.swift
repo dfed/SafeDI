@@ -36,7 +36,7 @@ import SwiftSyntax
 /// that binds it.
 /// A carrier is one any file of the graph declares: a class (`final class __safeDI_…Carrier…<__safeDI_Built>`) or the struct of
 /// a level (`struct __safeDI_Builder<__safeDI_Built>`). Two types can declare carriers of one name, so each is known by the
-/// types and enums around it, and a spelling is looked up from the innermost of those around it outward, as Swift does.
+/// types and enums around it (`SafeDIToolGraphFuzzerCarrierMemberTests.membersReadApart_tellsLevelsOfOneNameApart_byTheTypesAroundThem`), and a spelling is looked up from the innermost of those around it outward, as Swift does.
 enum GraphFuzzerCarrierMembers {
 	/// Each read of a closure member of a carrier in `generatedFiles` that is not the callee of a call, or that is of a `let`
 	/// bound to such a member, as `` `<file>` line <n>: `<read>` is read apart from its carrier: <statement> ``, in file name
@@ -54,8 +54,8 @@ enum GraphFuzzerCarrierMembers {
 		return findings
 	}
 
-	/// How many reads of a carrier's closure members the check judges in `generatedFiles`.
-	static func judgedReadCount(in generatedFiles: [String: String]) -> Int {
+	/// How many reads of a carrier's closure members the check judges in `generatedFiles`, or of a level's struct alone.
+	static func judgedReadCount(in generatedFiles: [String: String], ofLevelStructsOnly: Bool = false) -> Int {
 		let members = carrierMembers(in: generatedFiles)
 		guard !members.isEmpty else { return 0 }
 		var count = 0
@@ -63,13 +63,15 @@ enum GraphFuzzerCarrierMembers {
 			let tree = Parser.parse(source: contents)
 			let visitor = Visitor(fileName: fileName, converter: SourceLocationConverter(fileName: fileName, tree: tree), members: members)
 			visitor.walk(tree)
-			count += visitor.judgedReadCount
+			count += ofLevelStructsOnly ? visitor.judgedReadCountOfLevelStructs : visitor.judgedReadCount
 		}
 		return count
 	}
 
-	/// A member of a carrier: whether it is a closure, and the carrier it returns or is, if any.
+	/// A member of a carrier: whether the carrier is the struct of a level, whether the member is a closure, and the carrier it
+	/// returns or is, if any.
 	struct Member: Equatable {
+		let isOfLevelStruct: Bool
 		let isClosure: Bool
 		let carrier: CarrierSpelling?
 	}
@@ -104,9 +106,8 @@ enum GraphFuzzerCarrierMembers {
 	static func firstCarrier(in type: String, scopes: [String]) -> CarrierSpelling? {
 		for token in type.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == ".") }) {
 			let components = token.split(separator: ".").map(String.init)
-			if let last = components.last, isCarrierName(last) {
-				return CarrierSpelling(components: components, scopes: scopes)
-			}
+			guard let last = components.last, isCarrierName(last) else { continue }
+			return CarrierSpelling(components: components, scopes: scopes)
 		}
 		return nil
 	}
@@ -158,9 +159,9 @@ enum GraphFuzzerCarrierMembers {
 					guard let type = binding.typeAnnotation?.type else { continue }
 					let label = binding.pattern.trimmedDescription.replacingOccurrences(of: "`", with: "")
 					if let functionType = type.as(FunctionTypeSyntax.self) ?? type.as(AttributedTypeSyntax.self)?.baseType.as(FunctionTypeSyntax.self) {
-						carrierMembers[label] = Member(isClosure: true, carrier: firstCarrier(in: functionType.returnClause.type.trimmedDescription, scopes: scopes))
+						carrierMembers[label] = Member(isOfLevelStruct: name == levelStructName, isClosure: true, carrier: firstCarrier(in: functionType.returnClause.type.trimmedDescription, scopes: scopes))
 					} else {
-						carrierMembers[label] = Member(isClosure: false, carrier: firstCarrier(in: type.trimmedDescription, scopes: scopes))
+						carrierMembers[label] = Member(isOfLevelStruct: name == levelStructName, isClosure: false, carrier: firstCarrier(in: type.trimmedDescription, scopes: scopes))
 					}
 				}
 			}
@@ -179,6 +180,7 @@ enum GraphFuzzerCarrierMembers {
 
 		private(set) var findings = [String]()
 		private(set) var judgedReadCount = 0
+		private(set) var judgedReadCountOfLevelStructs = 0
 
 		override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
 			// A carrier's own declaration stores its members; it reads none.
@@ -255,8 +257,11 @@ enum GraphFuzzerCarrierMembers {
 		}
 
 		override func visitPost(_ node: MemberAccessExprSyntax) {
-			guard closureMember(of: ExprSyntax(node)) != nil else { return }
+			guard let member = closureMember(of: ExprSyntax(node)) else { return }
 			judgedReadCount += 1
+			if member.isOfLevelStruct {
+				judgedReadCountOfLevelStructs += 1
+			}
 			guard !isBoundByLet(node) else { return }
 			judge(node)
 		}

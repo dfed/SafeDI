@@ -161,7 +161,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
 		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them. The pass the tool skips counts
 		// here too, since a test runs it to confirm the first.
-		#expect(work == [1_974, 7_154, 27_114])
+		#expect(work == [1_950, 7_110, 27_030])
 	}
 
 	/// Each type of a chain beneath a fill declares a value and opens the library again, so what those calls hide from the fill
@@ -327,11 +327,12 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// `Holder` is forwarded the `theme` that each library type at the end of its chain can’t be handed from another package, so
 	/// every root is refused once for each. Where `Holder`’s files can’t be read, the error stands where a root refers to it.
+	/// The roots open `Holder` themselves, at one more step of a chain each, or through callers whose files are `Holder`’s.
 	@Test(arguments: [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForAnOmittedValueInProportionToTheChainAndToWhatItReports_whenTheAppIsRefused(providerIsReadable: Bool) async throws {
-		func work(roots: Int = 2, steps: Int = 2, calls: Int = 2) async throws -> Int {
-			let modules = Self.rootsOverAChainThatHoldsAValueLibrariesOmit(roots: roots, steps: steps, calls: calls, providerIsReadable: providerIsReadable)
+		func work(roots: Int = 2, steps: Int = 2, calls: Int = 2, above: TypesAboveHolder = .roots) async throws -> Int {
+			let modules = Self.rootsOverAChainThatHoldsAValueLibrariesOmit(roots: roots, steps: steps, calls: calls, above: above, providerIsReadable: providerIsReadable)
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
@@ -340,18 +341,22 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
 			}
-			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (providerIsReadable ? calls : roots * calls))
+			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (providerIsReadable || above == .chainWithRootAtEachStep ? calls : roots * calls))
 			return work.recorded.filter { $0.step == .judgingValuesTiersOmit }.reduce(0) { $0 + $1.elementCount }
 		}
-		var moreRoots = [Int](), longerChains = [Int](), moreCalls = [Int]()
+		var moreRoots = [Int](), longerChains = [Int](), moreCalls = [Int](), moreRootsOfOneChain = [Int](), moreCallers = [Int]()
 		for count in [8, 16, 32] {
 			try await moreRoots.append(work(roots: count))
 			try await longerChains.append(work(steps: count))
 			try await moreCalls.append(work(calls: count))
+			try await moreRootsOfOneChain.append(work(roots: count, above: .chainWithRootAtEachStep))
+			try await moreCallers.append(work(roots: count, above: .callersInModuleOfHolder))
 		}
-		#expect(moreRoots == (providerIsReadable ? [168, 264, 456] : [282, 474, 858]))
-		#expect(longerChains == (providerIsReadable ? [186, 306, 546] : [282, 474, 858]))
-		#expect(moreCalls == (providerIsReadable ? [222, 390, 726] : [354, 642, 1_218]))
+		#expect(moreRoots == (providerIsReadable ? [93, 117, 165] : [258, 426, 762]))
+		#expect(longerChains == (providerIsReadable ? [165, 285, 525] : [276, 468, 852]))
+		#expect(moreCalls == (providerIsReadable ? [201, 369, 705] : [348, 636, 1_212]))
+		#expect(moreRootsOfOneChain == (providerIsReadable ? [117, 165, 261] : [156, 204, 300]))
+		#expect(moreCallers == (providerIsReadable ? [117, 165, 261] : [378, 666, 1_242]))
 	}
 
 	/// The app's work reads the library types its calls reach, never the whole library, but for two questions the run asks
@@ -374,7 +379,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
 	/// names all places, so merging its findings reads each place once per look for errors, not again for every place after it. The
-	/// driver looks three times where an error stays: for errors, for the fills whose places it may leave `nil`, and for the text.
+	/// driver looks twice where an error stays.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -390,7 +395,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [90, 180, 360])
+		#expect(placesRead == [60, 120, 240])
 	}
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
@@ -509,7 +514,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .findingReadsOfValuesPlacesLeaveOut, .joiningFieldsOfACase, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
@@ -1000,7 +1005,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// `roots` roots that open `Holder`, which is forwarded a `theme` and holds a chain of `steps` types, whose last builds
 	/// `calls` types of another package’s library, each of which takes a `theme` only from its own package.
-	private static func rootsOverAChainThatHoldsAValueLibrariesOmit(roots: Int, steps: Int, calls: Int, providerIsReadable: Bool) -> [ModuleFixture] {
+	private static func rootsOverAChainThatHoldsAValueLibrariesOmit(roots: Int, steps: Int, calls: Int, above: TypesAboveHolder, providerIsReadable: Bool) -> [ModuleFixture] {
 		let library = ModuleFixture(name: "Feature", packageName: "Library", swiftFileContent: (0..<calls).flatMap { index in
 			[
 				seamFixtureType(named: "Service\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let badge\(index): Badge\(index)"]),
@@ -1019,13 +1024,40 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		let chain = [finalClass("Holder", ["@Forwarded let theme: [3 of Int]", "@Instantiated let step0: Step0"])] + (0..<steps).map { index in
 			finalClass("Step\(index)", index + 1 < steps ? ["@Instantiated let step\(index + 1): Step\(index + 1)"] : (0..<calls).map { "@Instantiated let service\($0): Service\($0)" })
 		}
-		let roots = (0..<roots).map { root("Root\($0)", ["@Instantiated let holderBuilder: Instantiator<Holder>"]) }
-		guard !providerIsReadable else { return [library, module("App", chain + roots, importing: ["Feature"])] }
+		let holderBuilder = "@Instantiated let holderBuilder: Instantiator<Holder>"
+		let callersOfHolder: [String]
+		let types: [String]
+		switch above {
+		case .roots:
+			callersOfHolder = []
+			types = (0..<roots).map { root("Root\($0)", [holderBuilder]) }
+		case .chainWithRootAtEachStep:
+			callersOfHolder = []
+			types = (0..<roots).flatMap { index in
+				[
+					finalClass("Above\(index)", [index + 1 < roots ? "@Instantiated let above\(index + 1): Above\(index + 1)" : holderBuilder]),
+					root("Root\(index)", ["@Instantiated let above\(index): Above\(index)"]),
+				]
+			}
+		case .callersInModuleOfHolder:
+			callersOfHolder = (0..<roots).map { finalClass("Caller\($0)", [holderBuilder]) }
+			types = (0..<roots).map { root("Root\($0)", ["@Instantiated let caller\($0): Caller\($0)"]) }
+		}
+		guard !providerIsReadable else { return [library, module("App", chain + callersOfHolder + types, importing: ["Feature"])] }
 		return [
 			library,
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: chain.map { "import Feature\n\n\($0)" }, dependencies: ["Feature"], deletesSwiftFilesAfterRunning: true),
-			module("App", roots, importing: ["Feature", "Base"]),
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: (chain + callersOfHolder).map { "import Feature\n\n\($0)" }, dependencies: ["Feature"], deletesSwiftFilesAfterRunning: true),
+			module("App", types, importing: ["Feature", "Base"]),
 		]
+	}
+
+	/// How the roots of `rootsOverAChainThatHoldsAValueLibrariesOmit(roots:steps:calls:above:providerIsReadable:)` lead to `Holder`.
+	private enum TypesAboveHolder {
+		case roots
+		/// Each root holds one more step of one chain, whose last step opens `Holder`.
+		case chainWithRootAtEachStep
+		/// Each root holds a type of `Holder`’s module that opens it.
+		case callersInModuleOfHolder
 	}
 
 	private static func rootsOverAChainToPlaceWhoseFillHoldsAnOmittedValue(_ count: Int) -> [ModuleFixture] {

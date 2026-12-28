@@ -153,7 +153,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// What the loop hands each fill on a way grows with the fills and their labels.
 		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [14, 20, 26])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [714, 2_062, 4_818])
 	}
 
 	/// Each screen opens the next two, the last ones the first again, so the ways around the loop grow by a factor with each
@@ -239,15 +239,13 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
-		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each,
-		// and reads which of it each place leaves out.
+		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.findingPlaceWays: [70, 240, 880],
 			.comparingLibraryLevels: [25, 75, 250],
 			.bindingTypeBodies: [124, 314, 919],
 			.joiningFieldsOfACase: [10, 45, 190],
 			.listingFieldsOfEveryWay: [30, 135, 570],
-			.findingReadsOfValuesPlacesLeaveOut: [45, 110, 315],
 		])
 	}
 
@@ -299,7 +297,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
 		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [602, 2_234, 8_570])
 		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
 		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps.allSatisfy { $0.ways > 0 })
@@ -388,9 +386,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_250, 13_090, 28_690],
+			.findingValuesMadeAnew: [5_566, 11_726, 25_966],
 			.findingSeamWays: [190, 428, 1_048],
-			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
+			.findingValuesOfLaterRounds: [3_960, 10_848, 33_264],
 			.listingFieldsOfEveryWay: [52, 136, 400],
 		]
 		for step in GenerationWork.Step.allCases {

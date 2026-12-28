@@ -45,6 +45,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(Loop.openingRoomLazily.app, reversed: reversed)
 	}
 
+	/// A `@Sendable` function builds `Pole`, which reads the levels of `Room` and `Attic` that stand outside the function. A second
+	/// `Sendable` level, that of `Bolt`, does lead to both, but nothing on the way to `Pole` binds it, so `Pole` can’t read them there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenOnlySendableLevelOfAnotherPlaceLeadsToTheTypesRead(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.comingBackThroughTwoPlaces().app, reversed: reversed)
+	}
+
 	/// `Pole` opens `Attic` in a `@Sendable` function, and `House` opens the loop at `Room`. `Hall`, on the way from `Attic` back
 	/// to `Room`, makes the lamp that `Pane` reads only if available: one that a level leaves out is `nil` without a word. That
 	/// happened only where `Room` declares its window before the way on, so the reverse order proves nothing.
@@ -189,24 +197,18 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	}
 
 	/// Every way from a `Sendable` level to the plain one of `Passage` takes the lamp of the round, which the function that makes
-	/// the level doesn’t have.
+	/// the level doesn’t have. So `House` hands on the plain levels that the later rounds read.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsLeftNilOnCycleReentry_whenNoSendableLevelLeadsToTheLaterRound(reversed: Bool) async {
-		let (builders, pronoun) = reversed
-			? ("builders for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Passage`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`)", "them")
-			: ("builder for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`)", "it")
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the \(builders) everywhere: a cycle builds `Passage` again inside a `@Sendable` function, which cannot read \(pronoun), so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Loop.withoutLevel.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenEverySendableLevelThatLeadsToPassageTakesTheLamp(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.withoutLevel.app, reversed: reversed)
 	}
 
 	/// `Door`, a library type of another module, leaves the window open, and `Passage` holds a `Door`. The level that `Porch`’s
-	/// `@Sendable` function makes for the next `Passage` leads to no such window. With every type’s properties in reverse, the
-	/// app builds and each `Door` has its window.
-	@Test
-	mutating func generate_throwsLeftNilOnCycleReentry_whenAnotherLibraryTypeOnTheLoopLeavesThePlaceOpen() async {
+	/// `@Sendable` function makes for the next `Passage` leads to no such window, so `House` hands one on.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenAnotherLibraryTypeOnTheLoopLeavesThePlaceOpen(reversed: Bool) async throws {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		let app = LibraryOwnTreeApp(
 			name: "place-of-another-library-type",
@@ -234,11 +236,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 		)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `Door`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) everywhere: a cycle builds `Passage` again inside a `@Sendable` function, which cannot read it, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Porches` or a module it lists among its SafeDI dependencies."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		try await compareWithOneModule(app, reversed: reversed)
 	}
 
 	// MARK: Growth
@@ -263,7 +261,32 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[1_278, 1_918, 3_198], [1_974, 2_838, 4_566], [3_750, 5_062, 7_686]])
+		#expect(steps == [[766, 1_214, 2_110], [1_038, 1_646, 2_862], [1_582, 2_510, 4_366]])
+	}
+
+	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
+	/// loses it, and what `Room` declares is read once for all of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLabelsLostInProportionToLabels_whenTypeMakesManyValuesBesideItsPlace() async throws {
+		var steps = [Int]()
+		for lampCount in [8, 16, 32] {
+			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
+		}
+		#expect(steps == [1_700, 2_740, 4_820])
+	}
+
+	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
+	/// are walked once for all of these ways. Only the ways themselves are read one by one, and with twice the cellars they are
+	/// twice as many and twice as long.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesMadeAnewInProportionToTheWaysLengths_whenEachTypeOfChainOpensTheLoop() async throws {
+		var steps = [Int]()
+		for cellarCount in [8, 16, 32] {
+			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.openedByEachCellar(cellarCount: cellarCount).app.modules(reversed: false)))
+		}
+		#expect(steps == [1_722, 3_850, 10_410])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -275,7 +298,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_358, 2_726, 5_798])
+		#expect(steps == [1_254, 2_606, 5_646])
 	}
 
 	/// One `Shelf` builds all the others, and what it binds is read once for all of them. The counts still grow with the square of
@@ -350,7 +373,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[1_038, 1_630, 2_814], [1_830, 2_942, 5_166], [4_718, 7_270, 12_374]])
+		#expect(steps == [[758, 1_206, 2_102], [1_572, 2_572, 4_572], [4_396, 6_836, 11_716]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
@@ -362,6 +385,17 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			try await steps.append(stepsOfReadingPlaces(in: .leadingToTypeRead(cellarCount: cellarCount)))
 		}
 		#expect(steps == [316, 412, 604])
+	}
+
+	/// Whether a `@Sendable` function reads a level bound outside it is found in one walk of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLevelsBoundOutsideInProportionToTheTypes_whenLoopIsLong() async throws {
+		var steps = [Int]()
+		for cellarCount in [4, 8, 16] {
+			try await steps.append(stepsOfReadingPlaces(in: .comingBackThroughTwoPlaces(cellarCount: cellarCount)))
+		}
+		#expect(steps == [692, 948, 1_460])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -788,6 +822,22 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			pane: ["@Received let lamp: Lamp"],
 		)
 
+		static func comingBackThroughTwoPlaces(cellarCount: Int = 0) -> Loop {
+			let cellars = (0..<cellarCount).map { index in
+				("Cellar\(index)", [index + 1 < cellarCount ? "@Instantiated let next: Cellar\(index + 1)" : "@Instantiated let attic: Attic"])
+			}
+			return Loop(
+				testDescription: "the loop comes back through Pole and, from there, through Bolt",
+				types: [
+					("Bolt", [window, "@Instantiated let room: Room"]),
+					("Pole", ["@Instantiated let attic: Attic", "@Instantiated let room: Room", "@Instantiated let gate: SendableInstantiator<Gate>"]),
+					("Room", ["@Instantiated let attic: Attic"] + (cellarCount == 0 ? [] : ["@Instantiated let next: Cellar0"])),
+					("Attic", [window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("House", ["@Instantiated let bolt: Bolt"]),
+				] + cellars,
+			)
+		}
+
 		static let withoutLevel = Loop(
 			testDescription: "only levels that take the lamp lead to Passage",
 			types: [
@@ -814,6 +864,36 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("Bolt", []),
 					("House", ["@Instantiated let passage: Instantiator<Passage>"]),
 				] + cellars,
+			)
+		}
+
+		/// `House` opens the first `Cellar`, each of which opens the next one and the loop’s `Room`.
+		static func openedByEachCellar(cellarCount: Int) -> Loop {
+			Loop(
+				testDescription: "\(cellarCount) cellars above the loop",
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", window]),
+					("Pole", ["@Instantiated let room: Instantiator<Room>"]),
+					("Bolt", []),
+				] + (0..<cellarCount).map { cellar in
+					("Cellar\(cellar)", ["@Instantiated let room: Instantiator<Room>"] + (cellar + 1 < cellarCount ? ["@Instantiated let cellar\(cellar + 1): Instantiator<Cellar\(cellar + 1)>"] : []))
+				} + [("House", ["@Instantiated let cellar0: Instantiator<Cellar0>"])],
+			)
+		}
+
+		/// `Pole` opens `Attic` in a `@Sendable` function, and `Room`, which makes every lamp, in plain code.
+		static func withLampsBesidePlace(lampCount: Int) -> Loop {
+			Loop(
+				testDescription: "\(lampCount) lamps beside a place",
+				types: [
+					("Lamp", []),
+					("Room", (0..<lampCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let attic: SendableInstantiator<Attic>", window]),
+					("Attic", [window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Room"]),
+				],
 			)
 		}
 

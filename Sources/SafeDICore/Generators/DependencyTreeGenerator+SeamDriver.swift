@@ -454,10 +454,12 @@ extension DependencyTreeGenerator {
 		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		var judgements = [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
-		if refusedFills(in: world, readsFillsMadeAgain: true) != nil {
+		let (refusedAtFirst, readsFillsMadeAgain) = refusedFills(in: world, readsFillsMadeAgain: true)
+		if let refusedAtFirst {
 			// A fill that is an error only for what a fill made again inside it reads leaves no place `nil`: the app would lose the
 			// place without a word, or an error that another fill has.
-			let placesLeftNil = if let refusedFills = refusedFills(in: world, readsFillsMadeAgain: false) {
+			let refusedOtherwise = readsFillsMadeAgain ? refusedFills(in: world, readsFillsMadeAgain: false).recorded : refusedAtFirst
+			let placesLeftNil = if let refusedFills = refusedOtherwise {
 				placesLeftNil(for: refusedFills, in: world.scopes, of: seamRoots)
 			} else {
 				PlacesLeftNilByType()
@@ -661,10 +663,10 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The fills of `world` that are errors, each with one reason, or `nil` where none is, with or without those that are errors
-	/// only for what a fill made again inside them reads.
-	private func refusedFills(in world: SeamWorld, readsFillsMadeAgain: Bool) -> FillFindingsFromFacts.Recorded? {
-		let refusedFills = FillFindingsFromFacts.refusedFills(ofRoots: world.declarations.roots.map(DeclarationID.init), in: world.declarations.fillJudgeWorld, readsFillsMadeAgain: readsFillsMadeAgain, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
-		return FillFindingsFromFacts.Recorded.namingShortestWays(in: [refusedFills], readFrom: world.placeWays).compactMap(\.self).first
+	/// only for what a fill made again inside them reads, and whether any fill was judged for that.
+	private func refusedFills(in world: SeamWorld, readsFillsMadeAgain: Bool) -> (recorded: FillFindingsFromFacts.Recorded?, readsFillsMadeAgain: Bool) {
+		let (refusedFills, readsFillsMadeAgain) = FillFindingsFromFacts.refusedFills(ofRoots: world.declarations.roots.map(DeclarationID.init), in: world.declarations.fillJudgeWorld, readsFillsMadeAgain: readsFillsMadeAgain, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+		return (FillFindingsFromFacts.Recorded.namingShortestWays(in: [refusedFills], readFrom: world.placeWays).compactMap(\.self).first, readsFillsMadeAgain)
 	}
 
 	/// The findings of the fills of each root of `world`, or `nil` for a root without findings.
@@ -1719,18 +1721,20 @@ extension DependencyTreeGenerator {
 			try readHoles(of: &reading)
 			shapeBuilders(of: &reading)
 			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
-			// from the builders. The places are read once more, and only where there is such a loop.
+			// from the builders. The places are read once more, and only where such a loop has a step without a level of its own.
 			if holdsLoopThroughFill {
 				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
-				// The second reading makes both anew, and holding them meanwhile held what each way tells of twice.
-				reading.holes = []
-				reading.shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
-				try readHoles(of: &reading)
-				shapeBuilders(of: &reading)
+				if reading.siteWalk?.reentryMemo.canTellOfLoops() == true {
+					// The second reading makes both anew, and holding them meanwhile held what each way tells of twice.
+					reading.holes = []
+					reading.shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
+					try readHoles(of: &reading)
+					shapeBuilders(of: &reading)
+				}
 			}
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
-				SeamCycleReentryMemo.tellLabelsOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, among: reading.holes)
+				SeamCycleReentryMemo.tellLabelsOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, among: reading.holes, scopeEnums: reading.shapedBuilders.scopeEnums)
 			}
 			reading.propertiesStartingLast = reading.world.map { $0.world.propertiesStartingLast(in: $0.tree) } ?? [:]
 			reading.world = nil
@@ -2209,12 +2213,17 @@ extension DependencyTreeGenerator {
 			if let seamCall = scope.seamCall {
 				// A call fills each builder with the type that fulfills the hole in these declarations, or, when none does,
 				// passes up the builder of the seam whose tree makes the call (a root's tree cannot: an error).
-				scope.holeArguments = seamCall.holes.map { hole in
-					if seamCall.reasonsLeftNil[hole.fillCaseKey] == nil,
-					   let fulfillingInstantiable = Self.fulfillingInstantiable(of: hole, in: instantiables),
-					   let fulfillingScope = typeDescriptionToScopeMap[fulfillingInstantiable.concreteInstantiable]
-					{
-						.fill(declarationsOnOtherWays?.telling(hole, filledBy: fulfillingInstantiable.concreteInstantiable) ?? hole, fulfillingScope)
+				let fulfillments = seamCall.holes.map { hole -> (type: TypeDescription, scope: Scope)? in
+					guard seamCall.reasonsLeftNil[hole.fillCaseKey] == nil,
+					      let fulfillingInstantiable = Self.fulfillingInstantiable(of: hole, in: instantiables),
+					      let fulfillingScope = typeDescriptionToScopeMap[fulfillingInstantiable.concreteInstantiable]
+					else { return nil }
+					return (fulfillingInstantiable.concreteInstantiable, fulfillingScope)
+				}
+				let holes = SeamSignature.Hole.tellingLabelsOfTheirCases(seamCall.holes) { fulfillments[$0] != nil }
+				scope.holeArguments = zip(holes, fulfillments).map { hole, fulfillment in
+					if let fulfillment {
+						.fill(declarationsOnOtherWays?.telling(hole, filledBy: fulfillment.type) ?? hole, fulfillment.scope)
 					} else {
 						.passUp(hole)
 					}

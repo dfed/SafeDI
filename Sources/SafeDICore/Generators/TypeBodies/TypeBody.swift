@@ -725,11 +725,16 @@ struct TypeBody: Sendable {
 		/// What each case of the library’s plain levels binds, by the hole type of the places that the levels lead to, for
 		/// `plainLevels(readingFromAbove:among:)` to ask of each label. The work is the cases and the values they take.
 		func casesOfPlainLevels() -> [SeamSignature.HoleType: [PlainCase]] {
+			Self.casesOfPlainLevels(of: scopeEnums) { $0.labelsBoundLater.union($0.fields.map(\.property.label)) }
+		}
+
+		/// The same of the plain levels among `scopeEnums`, where `labels` says which labels a case’s values bind.
+		static func casesOfPlainLevels(of scopeEnums: [SeamSignature.ScopeEnum], binding labels: (SeamSignature.ScopeEnum.Values) -> Set<String>) -> [SeamSignature.HoleType: [PlainCase]] {
 			var cases = [SeamSignature.HoleType: [PlainCase]]()
 			var steps = 0
 			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable {
 				for enumCase in scopeEnum.cases {
-					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
+					let labels = enumCase.values.map(labels) ?? []
 					steps += 1 + labels.count
 					cases[scopeEnum.key.holeType, default: []].append(PlainCase(level: scopeEnum.key, levelHeld: enumCase.levelsHeld.last, labels: labels))
 				}
@@ -950,12 +955,25 @@ struct TypeBody: Sendable {
 			return MadeLevel(parts: parts)
 		}
 
+		/// The plain level `key` as a type makes it of the `Sendable` family’s level for the same places, which `ways` lead to.
+		/// Both name a member by the property it leads through and by the family of what it returns, so each member of the plain
+		/// one returns what the member of that name does. `nil` where nothing leads to the `Sendable` level, and where a member
+		/// of that name is missing or takes a value.
+		func plainLevel(_ key: SeamSignature.ScopeEnum.Key, leadingOn ways: inout LevelWays) -> MadeLevel? {
+			guard let scopeEnum = enumsByKey[key], let sendableEnum = enumsByKey[key.ofSendableFamily], let way = ways.way(to: sendableEnum.key, in: self) else { return nil }
+			GenerationWork.record(scopeEnum.cases.count + sendableEnum.cases.count, by: .answeringReadsFromAbove)
+			let steps = sendableEnum.cases.indices.filter { takesNothingToRead(sendableEnum.cases[$0], of: sendableEnum) }.map { (sendableEnum.cases[$0].name, (sendableEnum, $0)) }
+			let stepByName = Dictionary(steps, uniquingKeysWith: { first, _ in first })
+			let members = scopeEnum.cases.compactMap { stepByName[$0.name] }.map { MadeLevel.Member.read(way: way + [$0]) }
+			return members.count == scopeEnum.cases.count ? MadeLevel(parts: [MadeLevel.Part(scopeEnum: scopeEnum, members: members)]) : nil
+		}
+
 		/// The library's own level, or that of a type of its tree, that the places of `level` hold, which a function hands on by
 		/// forming the levels around it; `nil` where the library has no such level. A root (`isReadByRoot`) is handed only the
 		/// library's own, and only a type of the tree that of a type. No enum of the library publishes a way there: only a library
 		/// that fills a place of another one it calls builds it again.
 		func levelOfTree(heldAtPlacesOf level: Level, isReadByRoot: Bool) -> Level? {
-			guard level.keys.count > 1, !level.isReturnedByClosure, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
+			guard level.keys.count > 1, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
 			      // No member of a level of the `Sendable` family can capture a plain one.
 			      key.isSendable || level.keys.allSatisfy({ !$0.isSendable })
 			else { return nil }
