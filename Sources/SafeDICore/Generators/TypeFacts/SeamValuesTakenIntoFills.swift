@@ -23,27 +23,40 @@
 /// `SeamPlacesRouteAnswers` asks a way to a place alone: a value bound outside the innermost `@Sendable` function on it is none
 /// that the place can be handed. That is so for a call that opens a library type. Where the same library type stands above the
 /// call on every way, the call closes a loop, and is handed a level with the values bound at it. The `@Sendable` function that
-/// the called type then opens around its place captures that level, so the value arrives.
+/// the called type then opens around its place captures that level, so the value arrives. An `Instantiator`, an
+/// `ErasedInstantiator` or a `LazilyInstantiated` can’t be captured there, so none of them is ever taken along.
 struct SeamValuesTakenIntoFills {
 	/// - Parameters:
-	///   - root: The declaration of the library type whose places are asked about.
+	///   - holes: The places of the library type’s tree. Only the labels that they miss for a `@Sendable` function are looked for.
+	///   - root: The declaration of the library type.
 	///   - world: The facts of its tree.
-	init(from root: DeclarationID, in world: TypeFactsGraph) {
-		self.root = root
-		self.world = world
-		edgesOfSendableFills = Set(world.fills.filter(\.buildsInSendableFunction).map { Int($0.edge) })
+	init(intoFillsAbove holes: [SeamSignature.Hole], from root: DeclarationID, in world: TypeFactsGraph) {
+		var labelsByOwner = [TypeDescription: Set<String>]()
+		for hole in holes where Self.canTakeValues(hole) {
+			for declarations in [hole.uncarriedDeclarations] + hole.factsOfOtherWays.map(\.uncarriedDeclarations) {
+				for declaration in declarations where Self.canBeTakenAlong(declaration) {
+					labelsByOwner[hole.ownerType, default: []].insert(declaration.property.label)
+				}
+			}
+		}
+		typesReachedByLabel = [:]
+		let labels = labelsByOwner.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+		guard !labels.isEmpty, let ways = WaysToOwnersOfPlaces(of: Set(labelsByOwner.keys), from: root, in: world) else { return }
+		let bindings = LabelBindings(of: labels, on: ways, in: world)
+		// A label that nothing in a loop binds is taken along nowhere, so a type’s own properties cost no walk each.
+		for label in labels where bindings.starts(of: label).contains(where: { $0.value == .inFunction && ways.declarationsInLoops.contains($0.declaration) }) {
+			typesReachedByLabel[label] = Self.typesReached(with: label, on: ways, bindings: bindings)
+		}
 	}
 
-	/// Takes from `holes`, the places of the tree's type, the declarations outside a `@Sendable` function whose label every way
-	/// to the type that declares the place takes along.
-	mutating func leaveOutLabelsTakenAlong(ofPlaces holes: inout [SeamSignature.Hole]) {
-		guard !edgesOfSendableFills.isEmpty else { return }
-		for position in holes.indices where holes[position].innerSeamType == nil && !holes[position].property.propertyType.isSendable {
+	/// Takes from `holes` the declarations outside a `@Sendable` function whose label every way to the type that declares the
+	/// place takes along.
+	func leaveOutLabelsTakenAlong(ofPlaces holes: inout [SeamSignature.Hole]) {
+		for position in holes.indices where Self.canTakeValues(holes[position]) {
 			let hole = holes[position]
 			func declarationsLeft(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 				declarations.filter { declaration in
-					guard case .boundOutsideSendableFunction = declaration.reason else { return true }
-					return !typesReached(with: declaration.property.label).contains(hole.ownerType)
+					!Self.canBeTakenAlong(declaration) || typesReachedByLabel[declaration.property.label]?.contains(hole.ownerType) != true
 				}
 			}
 			let declarations = declarationsLeft(of: hole.uncarriedDeclarations)
@@ -61,12 +74,10 @@ struct SeamValuesTakenIntoFills {
 		}
 	}
 
-	// MARK: Private
+	// MARK: Fileprivate
 
-	/// Where the nearest value of a label stands, as a way from the root sees it.
-	private enum Value {
-		/// Nothing above binds the label.
-		case none
+	/// Where the nearest value of a label stands, as a way from the root sees it, where one is bound above.
+	fileprivate enum Value {
 		/// No `@Sendable` function stands between the value and the way's end.
 		case inFunction
 		/// A call that closes a loop took the value into a `@Sendable` function of the called type.
@@ -75,6 +86,8 @@ struct SeamValuesTakenIntoFills {
 		case lost
 	}
 
+	// MARK: Private
+
 	private struct State: Hashable {
 		let declaration: DeclarationID
 		/// Whether the declaration is a library type’s call that closes a loop: on every way to it, the type stands above.
@@ -82,145 +95,315 @@ struct SeamValuesTakenIntoFills {
 		let value: Value
 	}
 
-	private let root: DeclarationID
-	private let world: TypeFactsGraph
-	private let edgesOfSendableFills: Set<Int>
-	private lazy var typesAbove = TypesAbove(from: root, in: world)
-	private var typesReachedByLabel = [String: Set<TypeDescription>]()
+	private var typesReachedByLabel: [String: Set<TypeDescription>]
 
-	/// The types that some way reaches with a value of `label` taken along, and none with one lost. The tree is walked once for
-	/// each label, and each of its edges at most once for each `State` of the declaration it leaves, eight at most.
-	private mutating func typesReached(with label: String) -> Set<TypeDescription> {
-		if let known = typesReachedByLabel[label] {
-			return known
-		} else {
-			let typesAbove = typesAbove
-			let start = State(declaration: root, closesLoop: false, value: isBound(label, by: root) ? .inFunction : .none)
-			var met: Set = [start]
-			var toVisit = [start]
-			var typesReached = Set<TypeDescription>()
-			var typesLosing = Set<TypeDescription>()
-			var edgesRead = 0
-			while let state = toVisit.popLast() {
-				let scope = world.graph.nodes[Int(state.declaration)].scope
-				switch state.value {
-				case .none, .inFunction:
-					break
-				case .takenAlong:
-					typesReached.insert(scope.instantiable.concreteInstantiable)
-				case .lost:
-					typesLosing.insert(scope.instantiable.concreteInstantiable)
-				}
-				let targets = world.edges(from: state.declaration)
-				let edgeOffset = world.graph.edgeOffset(of: Int(state.declaration))
-				let edgeFacts = world.edgeFacts(from: state.declaration)
-				// The child that the type builds under the label. It has none for a label that it is forwarded or only receives.
-				let childOfLabel = zip(targets, edgeFacts).first { target, edge in
-					!edge.isFill && world.graph.nodes[Int(target)].property?.label == label
-				}?.1
-				edgesRead += targets.count
-				for (index, (target, edge)) in zip(targets, edgeFacts).enumerated() {
-					let node = world.graph.nodes[Int(target)]
-					guard node.key.leaf == .none else { continue }
-					let opensSendableFunction = edge.opens.opensSendableFunction || edgesOfSendableFills.contains(edgeOffset + index)
-					let values: Set<Value>
-					// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
-					if node.key.isFill, let hole = scope.hole(ofFillBeforeLast: targets.count - 1 - index) {
-						values = Self.values(of: label, at: hole, whereCallHas: state.value, closesLoop: state.closesLoop, opensSendableFunction: opensSendableFunction)
-					} else {
-						// A function that the type makes before the value, or in one loop of builders with it, can’t capture it.
-						let isBoundLater = childOfLabel.map { edge.buildPosition <= $0.buildPosition || edge.loop >= 0 && edge.loop == $0.loop } ?? false
-						values = [state.value == .none ? .none : opensSendableFunction || isBoundLater ? .lost : state.value]
-					}
-					let closesLoop = node.scope.seamCall != nil && typesAbove.isAlwaysAbove(node.scope.instantiable.concreteInstantiable, scope.instantiable.concreteInstantiable)
-					for value in values {
-						let next = State(declaration: target, closesLoop: closesLoop, value: isBound(label, by: target) ? .inFunction : value)
-						if met.insert(next).inserted {
-							toVisit.append(next)
-						}
-					}
-				}
-			}
-			GenerationWork.record(edgesRead, by: .findingValuesTakenIntoFills)
-			typesReached.subtract(typesLosing)
-			typesReachedByLabel[label] = typesReached
-			return typesReached
-		}
+	private static func canTakeValues(_ hole: SeamSignature.Hole) -> Bool {
+		hole.innerSeamType == nil && !hole.property.propertyType.isSendable
 	}
 
-	/// What the ways through the called type’s tree to its place `hole` have of `label`, where its call has `value`: the called
-	/// type's own value, or the call’s.
-	private static func values(of label: String, at hole: SeamSignature.Hole, whereCallHas value: Value, closesLoop: Bool, opensSendableFunction: Bool) -> Set<Value> {
-		func valueOnWay(fields: [SeamSignature.Hole.Field], uncarried: [SeamSignature.Hole.UncarriedDeclaration], boundAnew: [SeamSignature.Hole.CycleReentryDeclaration]) -> Value {
-			if uncarried.contains(where: { $0.property.label == label }) || boundAnew.contains(where: { $0.property.label == label }) {
-				.lost
-			} else if fields.contains(where: { $0.property.label == label && !$0.isSeamParameter }) {
-				.inFunction
-			} else if opensSendableFunction {
-				switch value {
-				case .none, .lost:
-					value
-				case .inFunction, .takenAlong:
-					closesLoop ? .takenAlong : .lost
-				}
-			} else {
-				value
-			}
-		}
-		return Set([valueOnWay(fields: hole.fields, uncarried: hole.uncarriedDeclarations, boundAnew: hole.cycleReentryDeclarations)]
-			+ hole.factsOfOtherWays.map { valueOnWay(fields: $0.fields, uncarried: $0.uncarriedDeclarations, boundAnew: $0.cycleReentryDeclarations) })
-	}
-
-	private func isBound(_ label: String, by declaration: DeclarationID) -> Bool {
-		let scope = world.graph.nodes[Int(declaration)].scope
-		let isCall = declaration != root && (scope.seamCall != nil || scope.publicMockCall != nil)
-		return scope.instantiable.dependencies.contains { dependency in
-			dependency.property.label == label && (isCall ? dependency.source == .forwarded : SeamAssembledPlaces.isBoundByItsScope(dependency))
-		}
-	}
-}
-
-/// Which types of a tree stand above another on every way from its root.
-private struct TypesAbove {
-	/// Reads each edge of the tree of `root` once.
-	init(from root: DeclarationID, in world: TypeFactsGraph) {
-		func type(of declaration: DeclarationID) -> TypeDescription {
-			world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
-		}
-		var indexByType = [type(of: root): 0]
-		var successors: [[Int]] = [[]]
-		var met: Set = [root]
-		var toVisit = [(declaration: root, type: 0)]
-		var edgesRead = 0
-		while let (declaration, typeIndex) = toVisit.popLast() {
-			let targets = world.edges(from: declaration)
-			edgesRead += targets.count
-			for target in targets {
-				let targetIndex = indexByType[type(of: target), default: successors.count]
-				if targetIndex == successors.count {
-					indexByType[type(of: target)] = targetIndex
-					successors.append([])
-				}
-				successors[typeIndex].append(targetIndex)
-				if met.insert(target).inserted {
-					toVisit.append((target, targetIndex))
-				}
-			}
-		}
-		GenerationWork.record(edgesRead, by: .findingValuesTakenIntoFills)
-		self.indexByType = indexByType
-		tree = DominatorTree(immediateDominators: ImmediateDominators.find(from: 0, successors: successors, target: \.self), root: 0)
-	}
-
-	/// Whether every way from the root to `type` goes through `upper`.
-	func isAlwaysAbove(_ upper: TypeDescription, _ type: TypeDescription) -> Bool {
-		if let upperIndex = indexByType[upper], let index = indexByType[type] {
-			tree.dominates(upperIndex, index)
-		} else {
+	private static func canBeTakenAlong(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> Bool {
+		switch declaration.reason {
+		case .boundOutsideSendableFunction:
+			!declaration.property.propertyType.isNonSendableWrapper
+		case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .instantiatorBuildingSite, .other, .boundByPassingUpSeam:
 			false
 		}
 	}
 
-	private let indexByType: [TypeDescription: Int]
-	private let tree: DominatorTree
+	/// The types that some way reaches with a value of `label` taken along, and none with one lost. The walk starts at what binds
+	/// the label and keeps to `ways`, and reads each of their edges at most once for each `State` of the declaration it leaves, six
+	/// at most.
+	private static func typesReached(with label: String, on ways: WaysToOwnersOfPlaces, bindings: LabelBindings) -> Set<TypeDescription> {
+		var toVisit = [State]()
+		var met = Set<State>()
+		func meet(_ value: Value, at declaration: DeclarationID, closesLoop: Bool) {
+			let state = State(declaration: declaration, closesLoop: closesLoop, value: bindings.isBound(label, by: declaration) ? .inFunction : value)
+			if met.insert(state).inserted {
+				toVisit.append(state)
+			}
+		}
+		for start in bindings.starts(of: label) {
+			meet(start.value, at: start.declaration, closesLoop: start.closesLoop)
+		}
+		var typesReached = Set<TypeDescription>()
+		var typesLosing = Set<TypeDescription>()
+		var edgesRead = 0
+		while let state = toVisit.popLast() {
+			switch state.value {
+			case .inFunction:
+				break
+			case .takenAlong:
+				typesReached.insert(ways.type(of: state.declaration))
+			case .lost:
+				typesLosing.insert(ways.type(of: state.declaration))
+			}
+			let child = bindings.child(under: label, of: state.declaration)
+			let edges = ways.edges(from: state.declaration)
+			edgesRead += edges.count
+			for edge in edges {
+				if edge.hole == nil {
+					// A function that the type makes before the value, or in one loop of builders with it, can’t capture it.
+					let isBoundLater = child.map { edge.buildPosition <= $0.buildPosition || edge.loop >= 0 && edge.loop == $0.loop } ?? false
+					meet(edge.opensSendableFunction || isBoundLater ? .lost : state.value, at: edge.target, closesLoop: edge.closesLoop)
+				} else if bindings.isPassedOn(label, by: edge) {
+					// On a way of the called type’s tree that has no value of its own, the place is handed the call’s.
+					let value: Value = switch state.value {
+					case .lost:
+						.lost
+					case .inFunction, .takenAlong:
+						if edge.opensSendableFunction {
+							state.closesLoop ? .takenAlong : .lost
+						} else {
+							state.value
+						}
+					}
+					meet(value, at: edge.target, closesLoop: edge.closesLoop)
+				}
+			}
+		}
+		GenerationWork.record(edgesRead, by: .findingValuesTakenIntoFills)
+		return typesReached.subtracting(typesLosing)
+	}
+}
+
+/// The part of a library type’s tree that leads to the types whose places miss a value.
+private struct WaysToOwnersOfPlaces {
+	struct Edge {
+		let position: Int
+		let target: DeclarationID
+		/// The place that the edge fills, `nil` for what the type builds itself.
+		let hole: SeamSignature.Hole?
+		let opensSendableFunction: Bool
+		/// Whether the edge is a call of a library type that stands above its caller on every way from the root.
+		let closesLoop: Bool
+		let buildPosition: Int32
+		let loop: Int32
+	}
+
+	/// Reads each edge of the tree of `root` at most twice, and once more where it leads to a type of `owners`.
+	///
+	/// - Returns: `nil` where nothing fills a place in a `@Sendable` function, so that no value is taken into one.
+	init?(of owners: Set<TypeDescription>, from root: DeclarationID, in world: TypeFactsGraph) {
+		func type(of declaration: DeclarationID) -> TypeDescription {
+			world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
+		}
+		var indexByType = [type(of: root): 0]
+		var typeIndices = [root: 0]
+		var successors: [[Int]] = [[]]
+		var parents = [DeclarationID: [DeclarationID]]()
+		var toVisit = [root]
+		var positionsOfSendableFills = Set<Int>()
+		var edgesRead = 0
+		while let declaration = toVisit.popLast() {
+			let targets = world.edges(from: declaration)
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			edgesRead += targets.count
+			let typeIndex = typeIndices[declaration, default: 0]
+			for (index, target) in targets.enumerated() {
+				let node = world.graph.nodes[Int(target)]
+				if node.key.isFill, Self.isBuiltInSendableFunction(fillOfEdge: edgeOffset + index, among: world.fills) {
+					positionsOfSendableFills.insert(edgeOffset + index)
+				}
+				let targetType = type(of: target)
+				let targetIndex = indexByType[targetType, default: successors.count]
+				if targetIndex == successors.count {
+					indexByType[targetType] = targetIndex
+					successors.append([])
+				}
+				successors[typeIndex].append(targetIndex)
+				if typeIndices.updateValue(targetIndex, forKey: target) == nil {
+					toVisit.append(target)
+				}
+				if node.key.leaf == .none {
+					parents[target, default: []].append(declaration)
+				}
+			}
+		}
+		guard !positionsOfSendableFills.isEmpty else {
+			GenerationWork.record(edgesRead, by: .findingValuesTakenIntoFills)
+			return nil
+		}
+
+		// From the types that declare the places back to the root.
+		var leading = Set(typeIndices.keys.filter { owners.contains(type(of: $0)) })
+		var toLeadBack = Array(leading)
+		while let declaration = toLeadBack.popLast() {
+			for parent in parents[declaration, default: []] where leading.insert(parent).inserted {
+				toLeadBack.append(parent)
+			}
+		}
+
+		let tree = DominatorTree(immediateDominators: ImmediateDominators.find(from: 0, successors: successors, target: \.self), root: 0)
+		var edgesByDeclaration = [DeclarationID: [Edge]]()
+		for declaration in leading {
+			let scope = world.graph.nodes[Int(declaration)].scope
+			let targets = world.edges(from: declaration)
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			edgesRead += targets.count
+			edgesByDeclaration[declaration] = zip(targets, world.edgeFacts(from: declaration)).enumerated().compactMap { index, edge in
+				let (target, facts) = edge
+				let node = world.graph.nodes[Int(target)]
+				guard node.key.leaf == .none, leading.contains(target), let typeIndex = typeIndices[declaration], let targetIndex = typeIndices[target] else { return nil }
+				return Edge(
+					position: edgeOffset + index,
+					target: target,
+					// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
+					hole: node.key.isFill ? scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil,
+					opensSendableFunction: facts.opens.opensSendableFunction || positionsOfSendableFills.contains(edgeOffset + index),
+					closesLoop: node.scope.seamCall != nil && tree.dominates(targetIndex, typeIndex),
+					buildPosition: facts.buildPosition,
+					loop: facts.loop,
+				)
+			}
+		}
+		// The library types of which a call closes a loop and fills a place in a `@Sendable` function, then the types that some way
+		// from the root reaches past none of them.
+		let typesTakingValues = Set(edgesByDeclaration.values.joined().compactMap { edge in
+			edge.closesLoop && edgesByDeclaration[edge.target, default: []].contains { $0.hole != nil && $0.opensSendableFunction } ? typeIndices[edge.target] : nil
+		})
+		var typesReachedOutsideLoops = Set([0]).subtracting(typesTakingValues)
+		var typesToVisit = Array(typesReachedOutsideLoops)
+		while let type = typesToVisit.popLast() {
+			edgesRead += successors[type].count
+			for successor in successors[type] where !typesTakingValues.contains(successor) && typesReachedOutsideLoops.insert(successor).inserted {
+				typesToVisit.append(successor)
+			}
+		}
+		declarationsInLoops = Set(leading.filter { !typesReachedOutsideLoops.contains(typeIndices[$0, default: 0]) })
+		GenerationWork.record(edgesRead, by: .findingValuesTakenIntoFills)
+		self.root = root
+		self.world = world
+		self.edgesByDeclaration = edgesByDeclaration
+	}
+
+	func type(of declaration: DeclarationID) -> TypeDescription {
+		world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
+	}
+
+	/// The edges that lead from `declaration` to a place, in the order of the tree.
+	func edges(from declaration: DeclarationID) -> [Edge] {
+		edgesByDeclaration[declaration, default: []]
+	}
+
+	/// The declarations that lead to a place, each with whether an edge to it closes a loop, and whether another doesn’t.
+	func forEachDeclaration(_ body: (_ declaration: DeclarationID, _ closesLoop: Set<Bool>) -> Void) {
+		var closesLoop = [root: Set([false])]
+		for edges in edgesByDeclaration.values {
+			for edge in edges {
+				closesLoop[edge.target, default: []].insert(edge.closesLoop)
+			}
+		}
+		for declaration in edgesByDeclaration.keys {
+			body(declaration, closesLoop[declaration, default: []])
+		}
+	}
+
+	let root: DeclarationID
+
+	/// The declarations that every way from the root reaches through a library type whose call, further on, closes a loop and fills
+	/// a place in a `@Sendable` function. A value bound anywhere else meets that place first through a call that closes no loop,
+	/// and is lost there.
+	let declarationsInLoops: Set<DeclarationID>
+
+	private let world: TypeFactsGraph
+	private let edgesByDeclaration: [DeclarationID: [Edge]]
+
+	/// `fills` stand in the order of their edges.
+	private static func isBuiltInSendableFunction(fillOfEdge edge: Int, among fills: [TypeFactsFill]) -> Bool {
+		var searched = fills.indices
+		while !searched.isEmpty {
+			let middle = searched.lowerBound + searched.count / 2
+			if fills[middle].edge < edge {
+				searched = middle + 1..<searched.upperBound
+			} else {
+				searched = searched.lowerBound..<middle
+			}
+		}
+		return searched.lowerBound < fills.endIndex && fills[searched.lowerBound].edge == edge && fills[searched.lowerBound].buildsInSendableFunction
+	}
+}
+
+/// What binds each of some labels in the part of a library type’s tree that leads to places, read once for all the labels.
+private struct LabelBindings {
+	struct Start {
+		let declaration: DeclarationID
+		let closesLoop: Bool
+		let value: SeamValuesTakenIntoFills.Value
+	}
+
+	/// Reads each dependency of the declarations of `ways` once, each of their edges once more, and each label in the lists of the
+	/// places that their calls fill.
+	init(of labels: Set<String>, on ways: WaysToOwnersOfPlaces, in world: TypeFactsGraph) {
+		var entriesRead = 0
+		ways.forEachDeclaration { declaration, closesLoop in
+			let scope = world.graph.nodes[Int(declaration)].scope
+			let isCall = declaration != ways.root && (scope.seamCall != nil || scope.publicMockCall != nil)
+			let dependencies = scope.instantiable.dependencies
+			entriesRead += dependencies.count
+			for dependency in dependencies where labels.contains(dependency.property.label) && (isCall ? dependency.source == .forwarded : SeamAssembledPlaces.isBoundByItsScope(dependency)) {
+				let label = dependency.property.label
+				bindingDeclarations[label, default: []].insert(declaration)
+				for closesLoop in closesLoop {
+					startsByLabel[label, default: []].append(Start(declaration: declaration, closesLoop: closesLoop, value: .inFunction))
+				}
+			}
+			let targets = world.edges(from: declaration)
+			entriesRead += targets.count
+			for (target, edge) in zip(targets, world.edgeFacts(from: declaration)) where !edge.isFill {
+				if let label = world.graph.nodes[Int(target)].property?.label, labels.contains(label), childrenByLabel[label]?[declaration] == nil {
+					childrenByLabel[label, default: [:]][declaration] = edge
+				}
+			}
+			for edge in ways.edges(from: declaration) {
+				guard let hole = edge.hole else { continue }
+				var waysMentioning = [String: Int]()
+				readWay(fields: hole.fields, uncarried: hole.uncarriedDeclarations, boundAnew: hole.cycleReentryDeclarations)
+				for facts in hole.factsOfOtherWays {
+					readWay(fields: facts.fields, uncarried: facts.uncarriedDeclarations, boundAnew: facts.cycleReentryDeclarations)
+				}
+				for (label, count) in waysMentioning where count > hole.factsOfOtherWays.count {
+					edgesThatHandNothingOn[label, default: []].insert(edge.position)
+				}
+
+				/// What one way through the called type’s tree to the place binds itself, or leaves out.
+				func readWay(fields: [SeamSignature.Hole.Field], uncarried: [SeamSignature.Hole.UncarriedDeclaration], boundAnew: [SeamSignature.Hole.CycleReentryDeclaration]) {
+					entriesRead += fields.count + uncarried.count + boundAnew.count
+					let labelsLost = Set((uncarried.map(\.property.label) + boundAnew.map(\.property.label)).filter(labels.contains))
+					let labelsOfFields = Set(fields.lazy.filter { !$0.isSeamParameter }.map(\.property.label).filter(labels.contains))
+					for (labels, value) in [(labelsLost, SeamValuesTakenIntoFills.Value.lost), (labelsOfFields.subtracting(labelsLost), .inFunction)] {
+						for label in labels {
+							waysMentioning[label, default: 0] += 1
+							startsByLabel[label, default: []].append(Start(declaration: edge.target, closesLoop: edge.closesLoop, value: value))
+						}
+					}
+				}
+			}
+		}
+		GenerationWork.record(entriesRead, by: .findingValuesTakenIntoFills)
+	}
+
+	/// Where the walk for `label` starts: at each declaration that binds it, and at each fill of a place that has a value of it, or
+	/// misses one, whatever stands above the call.
+	func starts(of label: String) -> [Start] {
+		startsByLabel[label, default: []]
+	}
+
+	func isBound(_ label: String, by declaration: DeclarationID) -> Bool {
+		bindingDeclarations[label]?.contains(declaration) == true
+	}
+
+	/// The child that `declaration` builds under `label`: none for a label that it is forwarded or only receives.
+	func child(under label: String, of declaration: DeclarationID) -> TypeFactsEdge? {
+		childrenByLabel[label]?[declaration]
+	}
+
+	/// Whether some way through the called type’s tree to the place that `edge` fills hands on what stands above the call.
+	func isPassedOn(_ label: String, by edge: WaysToOwnersOfPlaces.Edge) -> Bool {
+		edgesThatHandNothingOn[label]?.contains(edge.position) != true
+	}
+
+	private var startsByLabel = [String: [Start]]()
+	private var bindingDeclarations = [String: Set<DeclarationID>]()
+	private var childrenByLabel = [String: [DeclarationID: TypeFactsEdge]]()
+	private var edgesThatHandNothingOn = [String: Set<Int>]()
 }

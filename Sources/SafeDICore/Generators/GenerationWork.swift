@@ -1230,9 +1230,10 @@ public struct GenerationWork: Sendable {
 		/// once each time the calls are walked.
 		case sharingMarksOfOneFunction
 		/// Finding the types of a library type’s tree that every way hands a value which a call beneath a fill took into a
-		/// `@Sendable` function (`SeamValuesTakenIntoFills`), for each label that a place of the tree misses for such a function:
-		/// each edge of the tree, once for each state its parent is met in, eight at most. Before the first label, each edge is
-		/// read once for the types that stand above it on every way.
+		/// `@Sendable` function (`SeamValuesTakenIntoFills`), in a tree with a place that misses a label for such a function. Once
+		/// for all labels: each edge of the tree, and for the declarations that lead to such a place, twice each edge, each
+		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
+		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
 	}
 

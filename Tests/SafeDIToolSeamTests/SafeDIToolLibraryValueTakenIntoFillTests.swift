@@ -44,7 +44,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	// MARK: Tests
 
 	/// SafeDI once refused these apps for the cellar’s function, which the hall’s lock is declared outside of.
-	@Test(arguments: [
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
 		(receive: "@Received(onlyIfAvailable: true) public let lock: Lock?", rounds: "attic, attic, attic, hall, hall, attic, hall, none, attic, attic, hall, hall, attic, hall"),
 		(receive: "@Received public let lock: Lock", rounds: "attic, attic, attic, hall, hall, attic, hall, root, attic, attic, hall, hall, attic, hall"),
 	], [false, true])
@@ -60,13 +60,11 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 			lockOfHall: "hall.lock",
 		)
 
-		if let printed {
-			#expect(printed == app.rounds + "\n")
-		}
+		#expect(printed == app.rounds + "\n")
 	}
 
 	/// The hall makes no lock, so the house’s call takes along that of the attic around the lamp. SafeDI once refused these apps too.
-	@Test(arguments: [
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [
 		(receive: "@Received(onlyIfAvailable: true) public let lock: Lock?", rounds: "attic, attic, attic, attic, attic, attic, attic, none, attic, attic, attic, none, attic, none"),
 		(receive: "@Received public let lock: Lock", rounds: "attic, attic, attic, attic, attic, attic, attic, root, attic, attic, attic, root, attic, root"),
 	])
@@ -82,9 +80,36 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 			lockOfHall: nil,
 		)
 
-		if let printed {
-			#expect(printed == app.rounds + "\n")
-		}
+		#expect(printed == app.rounds + "\n")
+	}
+
+	/// A lock, or what a `@Sendable` function can capture and make one with, is taken along by the house’s call.
+	@Test(arguments: ["Lock", "SendableInstantiator<Lock>", "SendableErasedInstantiator<(), any Sendable>", "SendableLazilyInstantiated<Lock>"], [false, true])
+	mutating func generate_acceptsTheApp_whenTheHallsLockCanBeTakenIntoTheCellar(lock: String, isLockRequired: Bool) async throws {
+		let attribute = lock.contains("Erased") ? "@Instantiated(fulfilledByType: \"Lock\")" : "@Instantiated"
+		let message = try await diagnostics(of: Self.modules(
+			lock: "\(attribute) public let lock: \(lock)",
+			hall: ["\(attribute) public let lock: \(lock)", "@Instantiated public let house: House"],
+			hallBuilder: "SendableInstantiator<Hall>",
+			receive: isLockRequired ? "@Received public let lock: \(lock)" : "@Received(onlyIfAvailable: true) public let lock: \(lock)?",
+			isCellarOpenedFirst: false,
+		))
+
+		#expect(message == nil)
+	}
+
+	/// A `@Sendable` function can’t capture a plain builder or a plain lazy wrapper, so the cellar’s function has none to hand on.
+	@Test(arguments: ["Instantiator<Lock>", "LazilyInstantiated<Lock>"], [false, true])
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenTheHallsWrapperIsNotSendable(lock: String, isCellarOpenedFirst: Bool) async throws {
+		let message = try await diagnostics(of: Self.modules(
+			lock: "@Instantiated public let lock: \(lock)",
+			hall: ["@Instantiated public let lock: \(lock)", "@Instantiated public let house: House"],
+			hallBuilder: "SendableInstantiator<Hall>",
+			receive: "@Received(onlyIfAvailable: true) public let lock: \(lock)?",
+			isCellarOpenedFirst: isCellarOpenedFirst,
+		))
+
+		#expect(message == Self.refusalOfAtticsLock.replacingOccurrences(of: "`lock: Lock?`", with: "`lock: \(lock)?`"))
 	}
 
 	/// The house’s call can’t take along a lock that the hall makes after it.
@@ -161,21 +186,24 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		#expect(message == "`Shade` receives `lock: Lock?`, which `Shop` declares outside the `@Sendable` function that builds `glowBuilder: SendableErasedInstantiator<(), any Glow>`, and SafeDI hands the builder for `Glower`’s `tint: any Tint` (`tint` of `shade_TintSendableBuilder`) only what that function binds. Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies.")
 	}
 
-	/// The lamps of N separate houses read N locks each. The shop’s tree, which grows with their product, is walked once for each lock.
+	/// The lamps of N separate houses read the same two locks each. The search reads what each house’s own part of the tree
+	/// holds, 116 steps for each, and walks for no house, since nothing in a loop binds one.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsValuesTakenIntoFillsInOneWalkForEachLock_whenLocksAndHousesDouble() async throws {
-		var work = [Int]()
-		for size in [2, 4, 8] {
-			let modules = Self.modules(houseCount: size, lockCount: size)
-			let totals = GenerationWorkTotals()
-			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			}
-			work.append(totals.recorded.filter { $0.step == .findingValuesTakenIntoFills }.reduce(0) { $0 + $1.elementCount })
-		}
+	mutating func generate_findsValuesTakenIntoFillsInProportionToTheHouses_whenTheLocksStay() async throws {
+		let work = try await stepsFindingValues(ofSizes: [(houses: 2, locks: 2), (houses: 4, locks: 2), (houses: 8, locks: 2)])
 
-		#expect(work == [64, 320, 1_792])
+		#expect(work == [168, 400, 864])
+	}
+
+	/// The lamps of two houses read N locks each. Every lock is looked for on the few edges that lead to those lamps, 20 steps
+	/// for each, and not among the other locks.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsValuesTakenIntoFillsInProportionToTheLocks_whenTheHousesStay() async throws {
+		let work = try await stepsFindingValues(ofSizes: [(houses: 2, locks: 2), (houses: 2, locks: 4), (houses: 2, locks: 8)])
+
+		#expect(work == [168, 208, 288])
 	}
 
 	// MARK: Private
@@ -183,6 +211,20 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies."
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsFindingValues(ofSizes sizes: [(houses: Int, locks: Int)]) async throws -> [Int] {
+		var work = [Int]()
+		for size in sizes {
+			let modules = Self.modules(houseCount: size.houses, lockCount: size.locks)
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append(totals.recorded.filter { $0.step == .findingValuesTakenIntoFills }.reduce(0) { $0 + $1.elementCount })
+		}
+		return work
+	}
 
 	private mutating func diagnostics(of modules: [ModuleFixture]) async throws -> String? {
 		do {
@@ -225,14 +267,14 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		""", filesToDelete: &filesToDelete)
 	}
 
-	private static func modules(shop: String = "@Instantiated public let house: House", hall: [String], hallBuilder: String, receive: String, isCellarOpenedFirst: Bool) -> [ModuleFixture] {
+	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], hallBuilder: String, receive: String, isCellarOpenedFirst: Bool) -> [ModuleFixture] {
 		let builders = ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let cellarBuilder: SendableInstantiator<Cellar>"]
 		return [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Light: AnyObject, Sendable {}",
 				seamFixtureType(named: "Lock", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Lamp\") public let light: any Light"], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Attic", isFinalClass: true, declarations: ["@Instantiated public let lock: Lock", "@Instantiated public let shelf: Shelf"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Attic", isFinalClass: true, declarations: [lock, "@Instantiated public let shelf: Shelf"], conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Cellar", isFinalClass: true, declarations: ["@Instantiated public let shelf: Shelf"], conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: isCellarOpenedFirst ? builders.reversed() : builders, conformances: ", @unchecked Sendable"),
 			]),
@@ -244,7 +286,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
 				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable"),
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (receive.contains("onlyIfAvailable") ? [] : ["@Instantiated public let lock: Lock"]) + ["@Instantiated public let shop: Shop"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (receive.contains("onlyIfAvailable") ? [] : [lock]) + ["@Instantiated public let shop: Shop"]),
 			].map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
 		]
 	}

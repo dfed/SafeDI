@@ -46,6 +46,9 @@ import Foundation
 ///   `SafeDIToolLibraryValueTakenIntoFillTests` reads.
 /// - A hall without a lock where the cellar is opened first or no `Shelf` holds the place: SafeDI refuses it, since the library
 ///   passes on the attic’s lock there only to the attic’s own place.
+/// - A lock behind a wrapper: a probe compares locks, and a builder makes a new one at each call. The tests named above read which
+///   wrappers are taken along.
+/// - A lock that isn’t `Sendable`: the compiler refuses to capture it, also where one module declares every type.
 /// - A public mock: the value is one that production code hands on.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
