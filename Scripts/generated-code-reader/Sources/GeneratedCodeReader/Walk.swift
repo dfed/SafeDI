@@ -326,6 +326,10 @@ final class Walk {
 
 	/// What a test passes to the mock for a parameter that it could leave out: every type that receives it with no nearer declaration has to get that very value.
 	private var passed: (value: Value, key: String, form: String)?
+	/// The same for a parameter that no type receives, such as a default of the mocked type's own or a library's open place: its value, or one that it makes, has to arrive somewhere.
+	private var hasLoosePassed = false
+	private var loosePassed: Set<Int> = []
+	private var isMakingPassed = false
 
 	/// The label and type under which types receive what stands for the parameter. Two parameters of one label are told apart by their types' names behind it.
 	private func received(_ parameter: Parameter, _ type: TypeExpression, _ context: TypeContext) throws -> (key: String, form: String)? {
@@ -356,9 +360,35 @@ final class Walk {
 			// Two parameters of one name are told apart by a suffix, so a name alone doesn't say which types get the value: the first one to receive it does.
 			let value = try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
 			if isPassed {
-				guard let asked = try self.received(parameter, type, code.context) else { throw NotRead("no type receives the parameter \(parameter.name): \(type.text)") }
-				self.passed = (value, asked.key, asked.form)
-				nothing.entries[asked.key] = .init(value: value, home: nothing, isForeign: true, form: asked.form)
+				if let asked = try self.received(parameter, type, code.context) {
+					self.passed = (value, asked.key, asked.form)
+					nothing.entries[asked.key] = .init(value: value, home: nothing, isForeign: true, form: asked.form)
+				} else {
+					self.hasLoosePassed = true
+					// An initializer that doesn't keep what it is given has been given it all the same.
+					self.interpreter.watch = { value in
+						if case let .token(token) = value, self.loosePassed.contains(token.identifier) {
+							self.count("arrived")
+						}
+					}
+					let use = TypeUse(expression: type, context: code.context), name = parameter.name
+					if case let .token(token) = value {
+						if case let .function(_, returned) = type.withoutOptional {
+							return .closure(Closure(identifier: self.interpreter.next(), body: .inventing(name) {
+								let made = try self.madeUp(use.with(returned), name)
+								if case let .token(token) = made {
+									self.loosePassed.insert(token.identifier)
+								}
+								return made
+							}, returnType: use.with(returned)))
+						}
+						self.loosePassed.insert(token.identifier)
+						return value
+					}
+					self.isMakingPassed = true
+					defer { self.isMakingPassed = false }
+					return try self.madeUp(use, name)
+				}
 			}
 			return value
 		}
@@ -366,6 +396,9 @@ final class Walk {
 		try enter(object, nothing, Way(mock.name, nil), isRoot: true)
 		if try openAll() {
 			reading.isWhole = !isWrongEnough
+		}
+		if hasLoosePassed, reading.counts["arrived"] == nil, reading.isWhole, let passing {
+			found("IGNORED", Way(mock.name, nil), "\(mock.nominal.name).\(passing.name)", in: nothing, found: "nothing that the test passes", expected: "it or what it makes, somewhere")
 		}
 	}
 
@@ -426,12 +459,21 @@ final class Walk {
 	/// What an app hands a library for the places it leaves open: closures that make a new value each time.
 	private func carrier(_ nominal: Nominal, _ bindings: [String: TypeUse], leavesOut: Bool) throws -> Value {
 		count("places")
-		let object = Object(identifier: interpreter.next(), nominal: nominal)
+		let object = Object(identifier: interpreter.next(), nominal: nominal), isPassed = isMakingPassed
 		for property in nominal.stored {
 			guard let type = property.type else { throw NotRead("a place without a type") }
 			let use = TypeUse(expression: type, context: property.context, bindings: bindings), name = "\(nominal.name).\(property.name)"
 			if case let .function(_, returned) = type.withoutOptional {
-				let closure = Closure(identifier: interpreter.next(), body: .inventing(name) { try self.madeUp(use.with(returned), name, leavesOut: leavesOut) }, returnType: use.with(returned))
+				let closure = Closure(identifier: interpreter.next(), body: .inventing(name) {
+					let before = self.isMakingPassed
+					self.isMakingPassed = isPassed
+					defer { self.isMakingPassed = before }
+					let made = try self.madeUp(use.with(returned), name, leavesOut: leavesOut)
+					if isPassed, case let .token(token) = made {
+						self.loosePassed.insert(token.identifier)
+					}
+					return made
+				}, returnType: use.with(returned))
 				object.fields[property.name] = .closure(closure)
 			} else {
 				object.fields[property.name] = try madeUp(use, name, leavesOut: leavesOut)
@@ -639,6 +681,13 @@ final class Walk {
 	private func enter(_ object: Object, _ above: Surroundings, _ way: Way, isRoot: Bool = false) throws {
 		guard let kind = rules.kind(object.nominal) else { return }
 		met.insert(ObjectIdentifier(object.nominal))
+		if hasLoosePassed {
+			for value in object.fields.values {
+				if case let .token(token) = value, loosePassed.contains(token.identifier) {
+					count("arrived")
+				}
+			}
+		}
 		let here = Surroundings(identifier: interpreter.next(), entries: above.entries, outer: above)
 		here.kind = kind
 		here.way = way
@@ -727,6 +776,10 @@ final class Walk {
 						count("checked")
 						found("OLDER", way, name, in: above, found: origin(value, property.from, above), expected: place(nearest, property.from))
 						isWrong = true
+					case nil where isMock:
+						// One that the mock makes itself is followed from where the mock stands.
+						queue.append(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
+						count("builders")
 					case nil:
 						count("foreign")
 						reading.uncompared.insert(name)

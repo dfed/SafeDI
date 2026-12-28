@@ -13,6 +13,8 @@ final class Interpreter {
 	/// How many objects of each type exist.
 	private(set) var made: [String: Int] = [:]
 	/// Statements of the app's own code that weren't followed, by reason.
+	/// Told every value that an initializer is given.
+	var watch: ((Value) -> Void)?
 	private(set) var passedOver: Set<String> = []
 	private var delegating: [Int: Bool] = [:]
 
@@ -250,7 +252,9 @@ final class Interpreter {
 			}
 		}
 		for (parameter, place) in zip(code.parameters, places) {
-			if let place {
+			if let place, parameter.isVariadic {
+				inside.slots[parameter.slot] = try variadic(arguments[place].value, for: use(parameter.type, code, inside), frame, caller)
+			} else if let place {
 				let type = use(parameter.type, code, inside)
 				inside.slots[parameter.slot] = try argument(arguments[place].value, for: type, isAutoclosure: parameter.isAutoclosure, frame, caller)
 			} else if parameter.isVariadic {
@@ -442,6 +446,11 @@ final class Interpreter {
 		return .object(object)
 	}
 
+	/// One argument of a parameter with `...`; more than one isn't read.
+	private func variadic(_ given: Expression, for type: TypeUse?, _ frame: Frame, _ caller: Code) throws -> Value {
+		try .array([argument(given, for: type, isAutoclosure: false, frame, caller)])
+	}
+
 	private func construct(_ nominal: Nominal, _ bindings: [String: TypeUse], _ arguments: [Argument], _ frame: Frame, _ caller: Code) throws -> Value {
 		let object = Object(identifier: next(), nominal: nominal)
 		object.bindings = bindings.filter { nominal.genericNames.contains($0.key) }
@@ -458,12 +467,21 @@ final class Interpreter {
 			let inside = Frame(count: code.slotCount, parent: nil, currentSelf: .object(object), identifier: next(), bindings: bindings)
 			for (parameter, place) in zip(code.parameters, places) {
 				let type = use(parameter.type, code, inside)
-				if let place {
+				if let place, parameter.isVariadic {
+					inside.slots[parameter.slot] = try variadic(arguments[place].value, for: type, frame, caller)
+				} else if let place {
 					inside.slots[parameter.slot] = try argument(arguments[place].value, for: type, isAutoclosure: parameter.isAutoclosure, frame, caller)
 				} else if parameter.isVariadic {
 					inside.slots[parameter.slot] = .array([])
 				} else if let initial = parameter.initial {
 					inside.slots[parameter.slot] = try argument(initial, for: type, isAutoclosure: parameter.isAutoclosure, inside, code)
+				}
+			}
+			if let watch {
+				for parameter in code.parameters {
+					if let value = inside.slots[parameter.slot] {
+						watch(value)
+					}
 				}
 			}
 			return try initialize(object, code, inside)
@@ -1355,6 +1373,20 @@ final class Interpreter {
 		case let .builder(builder) where name == "instantiate":
 			return try call(builder.closure, values(arguments, frame, code))
 		case .none where name == "map" || name == "flatMap": return .none
+		case let .array(elements) where name == "contains" && arguments.count == 1:
+			let asked = try evaluate(arguments[0].value, frame, code, expected: nil)
+			for element in elements {
+				let isFound: Value = if case .closure = asked {
+					try call(asked, [element])
+				} else {
+					try .boolean(equal(asked, element))
+				}
+				guard case let .boolean(isFound) = isFound else { throw NotRead("contains that doesn't answer yes or no") }
+				if isFound {
+					return .boolean(true)
+				}
+			}
+			return .boolean(false)
 		case .void, .integer, .number, .string, .boolean, .closure, .builder, .lazy, .tuple, .array, .enumeration, .token, .none:
 			if name == "map" || name == "flatMap", arguments.count == 1 {
 				if case let .array(elements) = value {
