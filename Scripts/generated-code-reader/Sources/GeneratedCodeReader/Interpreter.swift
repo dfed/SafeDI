@@ -479,9 +479,7 @@ final class Interpreter {
 			}
 			if let watch {
 				for parameter in code.parameters {
-					if let value = inside.slots[parameter.slot] {
-						watch(value)
-					}
+					if let value = inside.slots[parameter.slot] { watch(value) }
 				}
 			}
 			return try initialize(object, code, inside)
@@ -1376,15 +1374,9 @@ final class Interpreter {
 		case let .array(elements) where name == "contains" && arguments.count == 1:
 			let asked = try evaluate(arguments[0].value, frame, code, expected: nil)
 			for element in elements {
-				let isFound: Value = if case .closure = asked {
-					try call(asked, [element])
-				} else {
-					try .boolean(equal(asked, element))
-				}
+				let isFound: Value = if case .closure = asked { try call(asked, [element]) } else { try .boolean(equal(asked, element)) }
 				guard case let .boolean(isFound) = isFound else { throw NotRead("contains that doesn't answer yes or no") }
-				if isFound {
-					return .boolean(true)
-				}
+				if isFound { return .boolean(true) }
 			}
 			return .boolean(false)
 		case .void, .integer, .number, .string, .boolean, .closure, .builder, .lazy, .tuple, .array, .enumeration, .token, .none:
@@ -1393,7 +1385,9 @@ final class Interpreter {
 					let closure = try evaluate(arguments[0].value, frame, code, expected: nil)
 					return try .array(elements.map { try call(closure, [$0]) })
 				}
-				if case .token = value {} else {
+				// SafeDI's own code only maps optional values. The app's code may map a made-up array.
+				let isApps = if case .token = value { !code.isGenerated } else { false }
+				if !isApps {
 					let closure = try evaluate(arguments[0].value, frame, code, expected: expected.map { $0.with(.function([], $0.expression)) })
 					return try call(closure, [value])
 				}
