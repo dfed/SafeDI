@@ -102,13 +102,11 @@ extension NodeRecords {
 			let label = builder.generatedOnlyArgumentLabel
 			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else {
 				// A builder each parent binds the member of before the call's place is read by that name.
-				if let readsByParent = routes.readsByParent(passedUpBy: declaration, to: builder), let property = world.property(of: declaration), let firstRead = readsByParent.min(by: { $0.key < $1.key })?.value {
-					argumentValues[arguments.count] = .spliced([.text(SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property))])
-					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
-					closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(firstRead.read)))
-					continue
-				}
-				throw NodeRecordRefusal.fill
+				guard let readsByParent = routes.readsByParent(passedUpBy: declaration, to: builder), let property = world.property(of: declaration), let firstRead = readsByParent.min(by: { $0.key < $1.key })?.value else { throw NodeRecordRefusal.fill }
+				argumentValues[arguments.count] = .spliced([.text(SeamCallRoutes.passedUpName(of: builder, byCallBuiltAs: property))])
+				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+				closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(firstRead.read)))
+				continue
 			}
 			let structRead = passedUp.structRead(argumentLabel: label)
 			// The struct itself is the read, spelled from its nearest declaration, as any read is: a member call at the top of
