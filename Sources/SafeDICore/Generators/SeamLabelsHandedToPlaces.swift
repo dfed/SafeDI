@@ -41,7 +41,7 @@ struct SeamLabelsHandedToPlaces {
 			let labelsAbove = level.isSendable ? [] : labelsByLevel[level, default: []]
 			for enumCase in enumsByKey[level]?.cases ?? [] {
 				let fields = enumCase.values?.fields ?? []
-				work += fields.count + 1
+				work += labelsAbove.count + fields.count + 1
 				let labels = labelsAbove.subtracting(enumCase.values?.labelsBoundLater ?? []).union(fields.lazy.map(\.property).filter { !$0.typeDescription.isOptional || !$0.propertyType.isNonSendableWrapper }.map(\.label))
 				switch enumCase.kind {
 				case let .place(sites):
