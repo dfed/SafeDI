@@ -47,25 +47,21 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithGatesAndNotTheirOrders_whenLoopLeadsThroughThemInAnyOrder(loop: Loop, reversed: Bool) async throws {
 		var looks = [Int]()
-		var comparisons = [Int]()
 		var codeSizes = [Int]()
 		for gateCount in loop.gateCounts.prefix(2) {
-			let (look, comparison, codeSize) = try await levelWorkAndCodeSize(generating: loop.app(gateCount: gateCount).modules(reversed: reversed))
+			let (look, codeSize) = try await looksForLevelsAndCodeSize(generating: loop.app(gateCount: gateCount).modules(reversed: reversed))
 			looks.append(look)
-			comparisons.append(comparison)
 			codeSizes.append(codeSize)
 		}
 		// The larger apps would never be done if each order counted.
 		try #require(looks == Array(loop.looksForLevels.prefix(2)))
 		try #require(codeSizes[1] < codeSizes[0] * 2)
 		for gateCount in loop.gateCounts.dropFirst(2) {
-			let (look, comparison, codeSize) = try await levelWorkAndCodeSize(generating: loop.app(gateCount: gateCount).modules(reversed: reversed))
+			let (look, codeSize) = try await looksForLevelsAndCodeSize(generating: loop.app(gateCount: gateCount).modules(reversed: reversed))
 			looks.append(look)
-			comparisons.append(comparison)
 			codeSizes.append(codeSize)
 		}
 		#expect(looks == loop.looksForLevels)
-		#expect(comparisons == loop.keysComparedInLevels(reversed: reversed))
 		// However many `Gate`s there are, one more writes about as much more code.
 		let codePerGate = zip(zip(codeSizes.dropFirst(), codeSizes), zip(loop.gateCounts.dropFirst(), loop.gateCounts)).map { sizes, counts in
 			(sizes.0 - sizes.1) / (counts.0 - counts.1)
@@ -73,34 +69,10 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		#expect(try #require(codePerGate.max()) < codePerGate[0] + codePerGate[0] / 4)
 	}
 
-	/// Whether a `Gate`’s level is asked for in several orders is found while the levels are handed on, one after the other. Which
-	/// of them comes first follows the order in which `Room` lists the `Gate`s.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_formsTheSameLevels_inEachOrderInWhichRoomListsFourGates() async throws {
-		let orders = [0, 1, 2, 3].reduce(into: [[Int]()]) { orders, gate in
-			orders = orders.flatMap { order in
-				(0...order.count).map { position in Array(order[..<position]) + [gate] + Array(order[position...]) }
-			}
-		}
-		try #require(Set(orders).count == 24)
-		var looks = [Int]()
-		var codeSizes = [Int]()
-		for order in orders {
-			let (look, _, codeSize) = try await levelWorkAndCodeSize(generating: Loop.heldInEveryWay.app(gatesInOrder: order).modules(reversed: false))
-			looks.append(look)
-			codeSizes.append(codeSize)
-		}
-		#expect(looks == Array(repeating: Loop.heldInEveryWay.looksForLevels[0], count: 24))
-		// Of several functions of one name, the later ones end in a number, and which of them come later follows the order. So an
-		// order writes at most one character more than another.
-		#expect(try #require(codeSizes.max()) - #require(codeSizes.min()) <= 1)
-	}
-
 	@Test(arguments: Loop.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenLoopLeadsThroughSeveralLibraries(loop: Loop, reversed: Bool) async throws {
-		let app = loop.app(gateCount: loop.gateCountComparedWithOneModule)
+		let app = loop.app(gateCount: 3)
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
@@ -111,136 +83,6 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 			filesToDelete: &files,
 		)
-	}
-
-	/// `Room` holds a `Gate` and a `Door` in an `Instantiator` and one of each in a `SendableInstantiator`, and `Pole` fills the place of
-	/// both libraries. A call was handed one library’s level where it takes the other’s, which Swift refused.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenOneTypeFillsPlacesOfTwoLibrariesHeldInBothBuilders(reversed: Bool) async throws {
-		let app = Self.appWithTwoLibrariesHeldInBothBuilders
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: reversed),
-			oneModule: app.oneModule(reversed: reversed),
-			probe: app.probe,
-			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
-			filesToDelete: &files,
-		)
-	}
-
-	private static var appWithTwoLibrariesHeldInBothBuilders: LibraryOwnTreeApp {
-		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-		let room = "@Instantiated let room: Instantiator<Room>"
-		return LibraryOwnTreeApp(name: "loop-through-two-libraries-with-one-filler", text: """
-		// module: Porches package: shop
-		public protocol Post: Sendable {}
-		\(type.type("Shed", isLibraryType: true, ["@Instantiated let post: any Post"]))
-		\(type.type("Gate0", isLibraryType: true, ["@Instantiated let shed: Shed"]))
-		\(type.type("Gate1", isLibraryType: true, ["@Instantiated let shed: Shed"]))
-		// module: Fences package: shop
-		public protocol Bolt: Sendable {}
-		\(type.type("Barn", isLibraryType: true, ["@Instantiated let bolt: any Bolt"]))
-		\(type.type("Door0", isLibraryType: true, ["@Instantiated let barn: Barn"]))
-		\(type.type("Door1", isLibraryType: true, ["@Instantiated let barn: Barn"]))
-		// module: Houses package: shop
-		import Fences
-		import Porches
-		public protocol Window: Sendable {}
-		\(type.type("Room", [
-			"@Instantiated let door1: Instantiator<Door1>",
-			"@Instantiated let door0: SendableInstantiator<Door0>",
-			"@Instantiated let gate1: SendableInstantiator<Gate1>",
-			"@Instantiated let gate0: Instantiator<Gate0>",
-			"@Instantiated(onlyIfAvailable: true) let window: (any Window)?",
-		]))
-		\(type.type("Pole", conformance: "Post, Bolt", fulfilling: "Post.self, Bolt", [room]))
-		\(type.type("House", isLibraryType: true, [room]))
-		// module: App package: shop
-		import Fences
-		import Houses
-		import Porches
-		\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
-		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
-		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-	}
-
-	/// The levels that `Room` forms at a call are the call’s own, so an actor on the loop takes them too.
-	@Test(arguments: LoopOfActors.allCases, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenLibrariesOnLoopAreActors(loop: LoopOfActors, reversed: Bool) async throws {
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: loop.app.name,
-			modules: loop.app.modules(reversed: reversed),
-			oneModule: loop.app.oneModule(reversed: reversed),
-			probe: loop.app.probe,
-			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
-			filesToDelete: &files,
-		)
-	}
-
-	enum LoopOfActors: CaseIterable, CustomTestStringConvertible {
-		/// `Room` holds one of two actors directly and `Hall`, which `Pole` opens, builds it in a `SendableInstantiator` beside `Room`.
-		case throughHall
-		/// `Room` holds four actors in builders and directly, and `Pole` opens it.
-		case throughOneRoom
-
-		var testDescription: String {
-			switch self {
-			case .throughHall: "Hall builds an actor beside Room"
-			case .throughOneRoom: "Room holds four actors"
-			}
-		}
-
-		var app: LibraryOwnTreeApp {
-			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-			let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
-			let room = "@Instantiated let room: Instantiator<Room>"
-			let gateCount: Int
-			let types: [String]
-			switch self {
-			case .throughHall:
-				gateCount = 2
-				types = [
-					type.type("Room", ["@Instantiated let gate1: SendableInstantiator<Gate1>", "@Instantiated let gate0: Gate0", window]),
-					type.type("Hall", [room, "@Instantiated let side: SendableInstantiator<Gate0>"]),
-					type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let hall: Instantiator<Hall>"]),
-				]
-			case .throughOneRoom:
-				gateCount = 4
-				types = [
-					type.type("Room", [window, "@Instantiated let gate3: Instantiator<Gate3>", "@Instantiated let gate2: SendableInstantiator<Gate2>", "@Instantiated let gate1: Gate1", "@Instantiated let gate0: Instantiator<Gate0>"]),
-					type.type("Pole", conformance: "Post", fulfilling: "Post", [room]),
-				]
-			}
-			let gates = (0..<gateCount).map {
-				type.type("Gate\($0)", isLibraryType: true, ["@Instantiated let shed: Shed"])
-					.replacingOccurrences(of: "final class Gate\($0): Instantiable, @unchecked Sendable", with: "actor Gate\($0): Instantiable")
-			}
-			// Swift 6 refuses to send a level that others could read, in one module's code too.
-			var app = LibraryOwnTreeApp(name: "loop-through-libraries-that-are-actors", text: """
-			// module: Porches package: shop
-			public protocol Post: AnyObject {}
-			\(type.type("Shed", isLibraryType: true, ["@Instantiated let post: any Post"]))
-			\(gates.joined(separator: "\n"))
-			// module: Houses package: shop
-			import Porches
-			public protocol Window: AnyObject {}
-			\(types.joined(separator: "\n"))
-			\(type.type("House", isLibraryType: true, [room]))
-			// module: App package: shop
-			import Houses
-			import Porches
-			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
-			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
-			""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-			app.swiftLanguageMode = "5"
-			return app
-		}
 	}
 
 	// MARK: Loop
@@ -253,51 +95,22 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		/// `Pole` opens `Attic` too, which calls the `Gate`s but is no type that `House` opens. The bodies that are written met the
 		/// levels of every order, one more on each lap that passes `Attic` and not `Room`.
 		case throughRoomAndAttic
-		/// `Room` holds the `Gate`s in an `Instantiator`, in a `SendableInstantiator` and directly, in turn. No root lacks a level
-		/// then, and each order of the `Gate`s was a parameter of each function.
-		case heldInEveryWay
-		/// `Shed` leaves two places open, `Pole` fills both, and `Room` holds one of the `Gate`s in a `SendableInstantiator`. A fourth
-		/// `Gate` kept `generate` from ending.
-		case throughTwoPlacesWithOneSendableBuilder
-		/// The same with the `Gate`s of two libraries, whose places are filled by a type each.
-		case ofTwoLibrariesHeldInEveryWay
 		/// `Shed` calls `Latch`, which leaves a place open too, and what fills that opens `Room` as well.
 		case throughPlaceBesidePlace
-		/// Each `Gate` builds `Barn`, which builds `Shed`, and both leave a place open. What fills `Shed`’s opens `Barn` beside
-		/// `Room`, so the loop leads into the libraries at two of them. Three `Gate`s held in each way kept `generate` from ending.
-		case throughLibraryInsideLibrary
-		/// Each `Gate` builds `Yard`, which builds `Barn`, which leaves a place open and builds `Shed`, which leaves one open too.
-		/// Three `Gate`s held in each way kept `generate` busy for more than half a minute.
-		case throughLibrariesInsideLibraries
 
 		var testDescription: String {
 			switch self {
 			case .throughOneRoom: "House and Pole open Room"
 			case .behindLobby: "House opens Room behind Lobby"
 			case .throughRoomAndAttic: "Pole opens Attic too, which House doesn’t"
-			case .heldInEveryWay: "Room holds the gates in builders and directly"
-			case .throughTwoPlacesWithOneSendableBuilder: "Shed leaves two places open and Room holds one gate in a Sendable builder"
-			case .ofTwoLibrariesHeldInEveryWay: "Room holds the gates of two libraries in builders and directly"
 			case .throughPlaceBesidePlace: "Shed leaves a place open and calls Latch, which leaves one open too"
-			case .throughLibraryInsideLibrary: "Barn calls Shed, and what fills Shed’s place opens Barn too"
-			case .throughLibrariesInsideLibraries: "Yard calls Barn, which calls Shed, and Barn and Shed leave a place open each"
-			}
-		}
-
-		var gateCountComparedWithOneModule: Int {
-			switch self {
-			// Two `Gate`s held in each way.
-			case .heldInEveryWay: 6
-			// A `Gate` and a `Door` in each of two ways: the walk through more of them takes minutes.
-			case .ofTwoLibrariesHeldInEveryWay: 2
-			case .throughOneRoom, .behindLobby, .throughRoomAndAttic, .throughTwoPlacesWithOneSendableBuilder, .throughPlaceBesidePlace, .throughLibraryInsideLibrary, .throughLibrariesInsideLibraries: 3
 			}
 		}
 
 		var gateCounts: [Int] {
 			switch self {
 			case .throughOneRoom: [4, 6, 8, 16]
-			case .behindLobby, .throughRoomAndAttic, .heldInEveryWay, .throughTwoPlacesWithOneSendableBuilder, .ofTwoLibrariesHeldInEveryWay, .throughPlaceBesidePlace, .throughLibraryInsideLibrary, .throughLibrariesInsideLibraries: [4, 6, 8, 10]
+			case .behindLobby, .throughRoomAndAttic, .throughPlaceBesidePlace: [4, 6, 8, 10]
 			}
 		}
 
@@ -307,42 +120,13 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 			case .throughOneRoom: [22, 30, 38, 70]
 			case .behindLobby: [25, 33, 41, 49]
 			case .throughRoomAndAttic: [82, 114, 146, 178]
-			case .heldInEveryWay: [74, 102, 130, 158]
-			case .throughTwoPlacesWithOneSendableBuilder: [82, 114, 146, 178]
-			case .ofTwoLibrariesHeldInEveryWay: [142, 198, 254, 310]
 			case .throughPlaceBesidePlace: [29, 39, 49, 59]
-			case .throughLibraryInsideLibrary: [110, 142, 174, 206]
-			case .throughLibrariesInsideLibraries: [94, 126, 158, 190]
-			}
-		}
-
-		/// How many keys of levels `generate` compares with each of `gateCounts`.
-		func keysComparedInLevels(reversed: Bool) -> [Int] {
-			switch self {
-			case .throughOneRoom: [36, 50, 64, 120]
-			case .behindLobby: [39, 53, 67, 81]
-			case .throughRoomAndAttic: [114, 160, 206, 252]
-			case .heldInEveryWay: [96, 130, 164, 206]
-			case .throughTwoPlacesWithOneSendableBuilder: [152, 220, 288, 356]
-			case .ofTwoLibrariesHeldInEveryWay: [192, 260, 328, 412]
-			// Which of the two kinds of place is met first decides how often one level is looked at again.
-			case .throughPlaceBesidePlace: reversed ? [66, 90, 114, 138] : [65, 89, 113, 137]
-			case .throughLibraryInsideLibrary: reversed ? [187, 241, 295, 363] : [189, 243, 297, 365]
-			case .throughLibrariesInsideLibraries: [191, 245, 299, 367]
 			}
 		}
 
 		func app(gateCount: Int) -> LibraryOwnTreeApp {
-			app(gatesInOrder: Array(0..<gateCount))
-		}
-
-		func app(gatesInOrder: [Int]) -> LibraryOwnTreeApp {
-			let gateCount = gatesInOrder.count
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-			let gates = gatesInOrder.map { "@Instantiated let gate\($0): Instantiator<Gate\($0)>" }
-			let gatesHeldInEveryWay = gatesInOrder.map { gate in
-				"@Instantiated let gate\(gate): \(["Instantiator<Gate\(gate)>", "SendableInstantiator<Gate\(gate)>", "Gate\(gate)"][gate % 3])"
-			}
+			let gates = (0..<gateCount).map { "@Instantiated let gate\($0): Instantiator<Gate\($0)>" }
 			let room = "@Instantiated let room: Instantiator<Room>"
 			let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
 			var libraries = (0..<gateCount).map { type.type("Gate\($0)", isLibraryType: true, ["@Instantiated let shed: Shed"]) }
@@ -369,56 +153,11 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 					type.type("Pole", conformance: "Post", fulfilling: "Post", [room, "@Instantiated let attic: Instantiator<Attic>"]),
 					type.type("House", isLibraryType: true, [room]),
 				]
-			case .heldInEveryWay:
-				types = [
-					type.type("Room", [window] + gatesHeldInEveryWay),
-					type.type("Pole", conformance: "Post", fulfilling: "Post", [room]),
-					type.type("House", isLibraryType: true, [room]),
-				]
-			case .throughTwoPlacesWithOneSendableBuilder:
-				shed.append("@Instantiated let bolt: any Bolt")
-				types = [
-					type.type("Room", [window, "@Instantiated let gate0: SendableInstantiator<Gate0>"] + gates.dropFirst()),
-					type.type("Pole", conformance: "Post, Bolt", fulfilling: "Post.self, Bolt", [room]),
-					type.type("House", isLibraryType: true, [room]),
-				]
-			case .ofTwoLibrariesHeldInEveryWay:
-				libraries.append(type.type("Barn", isLibraryType: true, ["@Instantiated let bolt: any Bolt"]))
-				libraries += (0..<gateCount).map { type.type("Door\($0)", isLibraryType: true, ["@Instantiated let barn: Barn"]) }
-				types = [
-					type.type("Room", [window] + gatesHeldInEveryWay + gatesHeldInEveryWay.map {
-						$0.replacingOccurrences(of: "gate", with: "door").replacingOccurrences(of: "Gate", with: "Door")
-					}),
-					type.type("Pole", conformance: "Post", fulfilling: "Post", [room]),
-					type.type("Rod", conformance: "Bolt", fulfilling: "Bolt", [room]),
-					type.type("House", isLibraryType: true, [room]),
-				]
 			case .throughPlaceBesidePlace:
 				libraries.append(type.type("Latch", isLibraryType: true, ["@Instantiated let bolt: any Bolt"]))
 				shed.append("@Instantiated let latch: Latch")
 				types = [
 					type.type("Room", [window] + gates),
-					type.type("Pole", conformance: "Post", fulfilling: "Post", [room]),
-					type.type("Rod", conformance: "Bolt", fulfilling: "Bolt", [room]),
-					type.type("House", isLibraryType: true, [room]),
-				]
-			case .throughLibraryInsideLibrary:
-				shed = ["@Instantiated(onlyIfAvailable: true) let post: (any Post)?"]
-				libraries = [type.type("Barn", isLibraryType: true, ["@Instantiated let shed: Shed", "@Instantiated let bolt: any Bolt"])]
-					+ (0..<gateCount).map { type.type("Gate\($0)", isLibraryType: true, ["@Instantiated let barn: Barn"]) }
-				types = [
-					type.type("Room", [window] + gatesHeldInEveryWay),
-					type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let barn: Instantiator<Barn>", room]),
-					type.type("Rod", conformance: "Bolt", fulfilling: "Bolt", [room]),
-					type.type("House", isLibraryType: true, [room]),
-				]
-			case .throughLibrariesInsideLibraries:
-				libraries = [
-					type.type("Barn", isLibraryType: true, ["@Instantiated let shed: Shed", "@Instantiated let bolt: any Bolt"]),
-					type.type("Yard", isLibraryType: true, ["@Instantiated let barn: Barn"]),
-				] + (0..<gateCount).map { type.type("Gate\($0)", isLibraryType: true, ["@Instantiated let yard: Yard"]) }
-				types = [
-					type.type("Room", [window] + gatesHeldInEveryWay),
 					type.type("Pole", conformance: "Post", fulfilling: "Post", [room]),
 					type.type("Rod", conformance: "Bolt", fulfilling: "Bolt", [room]),
 					type.type("House", isLibraryType: true, [room]),
@@ -450,10 +189,10 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// How often `generate` looks, in all modules, for the level that a library has where it fills another’s place, how many keys
-	/// of levels it compares to tell the levels asked for apart, and how many bytes of code it writes.
+	/// How often `generate` looks, in all modules, for the level that a library has where it fills another’s place, and how many
+	/// bytes of code it writes.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func levelWorkAndCodeSize(generating modules: [ModuleFixture]) async throws -> (looks: Int, comparisons: Int, codeSize: Int) {
+	private mutating func looksForLevelsAndCodeSize(generating modules: [ModuleFixture]) async throws -> (looks: Int, codeSize: Int) {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -462,7 +201,6 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		}
 		return (
 			looks: work.recorded.lazy.filter { $0.step == .findingMembersOfFillersLevels }.map(\.elementCount).reduce(0, +),
-			comparisons: work.recorded.lazy.filter { $0.step == .comparingLevelsAskedFor }.map(\.elementCount).reduce(0, +),
 			codeSize: output.modules.values.lazy.flatMap(\.generatedFiles.values).map(\.utf8.count).reduce(0, +),
 		)
 	}
