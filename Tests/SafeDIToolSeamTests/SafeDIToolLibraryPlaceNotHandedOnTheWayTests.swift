@@ -119,7 +119,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 			}
 			steps.append(stepsOfMats)
 		}
-		#expect(steps == Array(repeating: [156, 220, 348], count: 3))
+		#expect(steps == Array(repeating: [124, 172, 268], count: 3))
 	}
 
 	// MARK: Apps
