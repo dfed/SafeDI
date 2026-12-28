@@ -427,6 +427,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.standingInForWorldsNotAdded,
 			.validatingMockRootChildrenRequiringEachOther,
 			.walkingCycleFunctionBodies,
+			.mergingLabelsOfLoopBodies,
+			.readingMentionedDeclarations,
 			.walkingMockConfigurations,
 			.walkingMockRootCycleSubtrees,
 			.walkingMockWorldsForRows,

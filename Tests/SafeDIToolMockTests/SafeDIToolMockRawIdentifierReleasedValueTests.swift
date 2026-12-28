@@ -73,9 +73,9 @@ struct SafeDIToolMockRawIdentifierReleasedValueTests: ~Copyable {
 				""",
 			],
 			showing: """
-			\(labels.enumerated().map { "let lazy\($0.offset) = \(wrapper)<Mark> { Mark() }" }.joined(separator: "\n"))
-			let reader = Screen.mock(\(labels.enumerated().sorted { $0.element < $1.element }.map { "\($0.element): lazy\($0.offset)" }.joined(separator: ", "))).reader
-			walk.show("passed", [\(labels.enumerated().map { "reader.\($0.element)?.instance === lazy\($0.offset).instance" }.joined(separator: ", "))])
+			\(labels.enumerated().map { "let mark\($0.offset) = Mark()" }.joined(separator: "\n"))
+			let reader = Screen.mock(safeDIOverrides: .init(\(labels.enumerated().sorted { $0.element < $1.element }.map { "\($0.element): mark\($0.offset)" }.joined(separator: ", ")))).reader
+			walk.show("passed", [\(labels.enumerated().map { "reader.\($0.element)?.instance === mark\($0.offset)" }.joined(separator: ", "))])
 			let empty = Screen.mock().reader
 			walk.show("left out", [\(labels.map { "empty.\($0) == nil" }.joined(separator: ", "))])
 			""",

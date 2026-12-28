@@ -475,6 +475,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingSharedGraphOutcomes: Unit(of: .record, asserting: .flatInRoots),
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
+		.mergingLabelsOfLoopBodies: Unit(of: .world, asserting: .noInteraction),
+		.readingMentionedDeclarations: Unit(of: .module, asserting: .flatInRoots),
 		.findingEntriesOfGroupsJoinedByTwins: Unit(of: .world, asserting: .noInteraction),
 		.makingStatesInsideFills: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamRouteChildren: Unit(of: .seam, asserting: .noInteraction),

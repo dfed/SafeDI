@@ -30,7 +30,8 @@ extension TypeFactsGraph {
 		sendableFunctions: SendableFunctionColumns,
 	) -> [Bool] {
 		let nodeCount = graph.nodes.count
-		GenerationWork.record(graph.edgeCount + fillHoles.count, by: .findingFillsThatReadForwardedValues)
+		var readCount = graph.edgeCount + fillHoles.count
+		defer { GenerationWork.record(readCount, by: .findingFillsThatReadForwardedValues) }
 		var isMadeInSendableFunction = [Bool](repeating: false, count: nodeCount)
 		for edge in 0..<graph.edgeCount where sendableFunctions.opensByEdge[edge].isSendable {
 			isMadeInSendableFunction[Int(graph.edgeTargets[edge])] = true
@@ -44,15 +45,20 @@ extension TypeFactsGraph {
 			var reachesByComponent = [Bool](repeating: false, count: nodesByComponent.count)
 			for (component, nodes) in nodesByComponent.enumerated() {
 				reachesByComponent[component] = nodes.contains { node in
-					isMarked(node) || graph.edgeIndices(from: node).contains { edge in
-						reachesByComponent[graph.component(of: Int(graph.edgeTargets[edge]))]
+					readCount += 1
+					return isMarked(node) || graph.edgeIndices(from: node).contains { edge in
+						readCount += 1
+						return reachesByComponent[graph.component(of: Int(graph.edgeTargets[edge]))]
 					}
 				}
 			}
 			return (0..<nodeCount).map { reachesByComponent[graph.component(of: $0)] }
 		}
 		let buildsCycleOrSendableBuilder = reachesNode { node in
-			graph.isOnCycle(node) || graph.edgeIndices(from: node).contains { graph.isReentered($0) || sendableFunctions.opensByEdge[$0].isSendable }
+			graph.isOnCycle(node) || graph.edgeIndices(from: node).contains { edge in
+				readCount += 1
+				return graph.isReentered(edge) || sendableFunctions.opensByEdge[edge].isSendable
+			}
 		}
 		var isSuchCall = [Bool](repeating: false, count: nodeCount)
 		for (edge, hole) in fillHoles {
@@ -655,8 +661,11 @@ extension TypeFactsGraph {
 				var forwarded = (provided: Set<Int32>(), formsRead: Set<Int32>())
 				for dependency in nodes[node].scope.instantiable.dependencies where dependency.source == .forwarded {
 					guard let property = ids.existingID(of: dependency.property) else { continue }
-					forwarded.provided.insert(property)
-					forwarded.provided.formUnion(propertiesByUnwrapped[property] ?? [])
+					// A forwarded lazy wrapper gives a read of its instance the instance.
+					for given in [property, propertyFactsOfNodes.instances[Int(property)]] where given >= 0 {
+						forwarded.provided.insert(given)
+						forwarded.provided.formUnion(propertiesByUnwrapped[given] ?? [])
+					}
 					forwarded.formsRead.formUnion(propertiesByFormRead[property] ?? [])
 				}
 				forwardedByCall[node] = forwarded

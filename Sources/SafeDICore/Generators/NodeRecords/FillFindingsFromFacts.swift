@@ -125,22 +125,6 @@ enum FillFindingsFromFacts {
 		}
 	}
 
-	/// The findings of `world`'s fills, where the world answers every finding its root's tree would report and finds one:
-	/// `nil` where it declines, finds none, or its fills' trees read what the world does not make, or the judge finds a
-	/// finding of a kind it does not answer, so that only the tree can say what is reported;
-	/// and `nil` where an erased instantiator of the world may not forward the properties of the type it builds, whose
-	/// error the tree's build throws before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`),
-	/// checked seeing through no other module. A fill's place is not read: the root's walk threw its error, seeing through
-	/// its hole's modules, before its records were made (`DependencyTreeGenerator.erasedInstantiatorForwardedPropertiesMismatchAtHole`).
-	static func reportedInPlaceOfTree(in world: TypeFactsGraph, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
-		switch report(in: world, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
-		case let .findings(recorded):
-			recorded
-		case .declined:
-			nil
-		}
-	}
-
 	/// What a run reports of a world's fills.
 	enum Report {
 		/// The findings, or `nil` where the world finds none, or an erased instantiator whose error is thrown first.
@@ -149,8 +133,11 @@ enum FillFindingsFromFacts {
 		case declined
 	}
 
-	/// The report of `world`'s fills (`reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`),
-	/// telling a world that finds nothing from one that declines, in one judgement.
+	/// The report of `world`'s fills, telling a world that finds nothing from one that declines, in one judgement. It finds
+	/// nothing where an erased instantiator of the world may not forward the properties of the type it builds, whose error is
+	/// thrown before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`), checked seeing through no other
+	/// module. A fill's place is not read: the root's walk threw its error, seeing through its hole's modules, before its
+	/// records were made (`DependencyTreeGenerator.erasedInstantiatorForwardedPropertiesMismatchAtHole`).
 	static func report(in world: TypeFactsGraph, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Report {
 		guard unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames).isEmpty else { return .findings(nil) }
 		var routes: Routes?
@@ -203,7 +190,7 @@ enum FillFindingsFromFacts {
 	}
 
 	/// The findings of the fills of each of `roots`, the roots of a module written from its facts, judged from the module's
-	/// one world, in their order: as `reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` judges each from a world
+	/// one world, in their order: as `report(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)` judges each from a world
 	/// of its own, and `nil` for a root without findings. The module's world declines none: it holds a node for each fill,
 	/// and its calls make their own fills (`FillJudgeWorld.makesFillsAtEveryCall`), so no fill waits for the facts of a
 	/// loop. The routes and

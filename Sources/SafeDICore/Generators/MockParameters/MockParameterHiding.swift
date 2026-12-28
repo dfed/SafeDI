@@ -341,6 +341,7 @@ struct MockParameterHiding {
 						wayCount += 1
 						guard wayCount <= limit else { return found }
 						ways.append((target, Int32(way)))
+						steps += openColumns.count
 						for column in openColumns {
 							if let table = tables[column], table.isEnd[Int(target)], passed.contains(where: { table.isDeclarer[Int($0)] }) {
 								found.insert(column)

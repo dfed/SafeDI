@@ -194,25 +194,25 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
 		        let twin = if let twin { twin } else { if let safeDIBuilder = safeDIOverrides.twin { safeDIBuilder(token) } else { Twin(token: token) } }
-		        func __safeDI_panelBuilder(up: SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
+		        func __safeDI_panelBuilder(up: SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<Engine>, token_above: Token, up_above: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(token: token, up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Page_MockConfiguration()))
+		                __safeDI_pageBuilder(up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Page_MockConfiguration()))
 		            }
 		            let token = if let safeDIBuilder = __safeDI_entered.configuration.token { safeDIBuilder() } else { Token() }
 		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Panel_Scope.engine_Values(pageBuilder: pageBuilder, token: token))
 		            return Panel.__safeDI_init(pageBuilder: pageBuilder, token: token, engine: engine, twin: twin, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_pageBuilder(token: Token, up: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Page_MockConfiguration>) -> Page {
+		        func __safeDI_pageBuilder(up: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Page_MockConfiguration>) -> Page {
 		            let up_panelBuilder = up.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
 		            let panelBuilder = Instantiator<Panel> {
-		                __safeDI_panelBuilder(up: up_panelBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.panelBuilder))
+		                __safeDI_panelBuilder(up: up_panelBuilder, token_above: token, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.panelBuilder))
 		            }
 		            return Page.__safeDI_init(panelBuilder: panelBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        let __safeDI_engineBuilder_panelBuilder = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
 		        let __safeDI_engineBuilder_panelBuilder2 = SafeDIMockScope_Engine.__safeDI_Builder<Engine>(panelBuilder: { [level = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))] _ in level })
 		        let panelBuilder = Instantiator<Panel> {
-		            __safeDI_panelBuilder(up: __safeDI_engineBuilder_panelBuilder, up_above: __safeDI_engineBuilder_panelBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder))
+		            __safeDI_panelBuilder(up: __safeDI_engineBuilder_panelBuilder, token_above: token, up_above: __safeDI_engineBuilder_panelBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder))
 		        }
 		        return Page(panelBuilder: panelBuilder)
 		    }

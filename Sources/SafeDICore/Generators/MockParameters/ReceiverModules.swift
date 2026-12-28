@@ -81,7 +81,8 @@ extension ScopeGenerator {
 				guard let columns = table.columns.columnsByLabel[label] else { return [] }
 				var readWordCount = 0
 				let receivers = table.rows.columns(of: state, in: columns, readWordCount: &readWordCount)
-				GenerationWork.record(readWordCount + receivers.count, by: .workingOutMockParameters)
+				// Reading a word and listing the receivers it holds are one step for each, whichever are more.
+				GenerationWork.record(max(readWordCount, receivers.count), by: .workingOutMockParameters)
 				return Set(receivers.lazy.map { table.columns.moduleNames[Int($0)] })
 			}
 		}

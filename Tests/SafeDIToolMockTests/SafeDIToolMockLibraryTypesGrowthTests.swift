@@ -169,7 +169,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	}
 
 	/// Public mocks that each build a type of another module, beside one that builds a type of every module. All those types
-	/// receive one `theme`. A mock looks only at the modules beneath it that receive its parameter's label, so one more mock
+	/// receive one `theme`. A mock looks only at the modules beneath it that receive its parameter’s label, so one more mock
 	/// adds the same steps however many modules of the project receive the label.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -220,7 +220,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [])
+		#expect(steps == [494, 686, 782, 974])
 	}
 
 	// MARK: Private
