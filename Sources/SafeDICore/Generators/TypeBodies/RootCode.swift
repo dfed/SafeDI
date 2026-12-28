@@ -126,6 +126,9 @@ struct RootCode {
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
 		bindReadsFirst(apartFrom: namesAround)
+		namesOfRowsReadFirst = reads.functions.indices.reduce(into: [:]) { names, function in
+			names.merge(namesOfRowsReadFirst(in: function, apartFrom: namesAround)) { first, _ in first }
+		}
 		capturedBuilderNames = reads.functions.indices.map { namesOfCapturedBuilders(in: $0) }
 		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
@@ -261,6 +264,10 @@ struct RootCode {
 		itemsWrittenPerLanguageMode.insert(Spot(function: function, item: Self.itemWritten(with: spot, in: body)))
 	}
 
+	/// The name the function of an `actor` binds each level under that it takes a closure for and that its wrappers read, by the
+	/// row's index among the root's (`namesOfRowsReadFirst(in:apartFrom:)`).
+	private var namesOfRowsReadFirst = [Int: String]()
+
 	/// The name the closure of each member of a level's function that is held in an instantiator captures the builder under
 	/// that the caller's own level returns there, by function and the index of the use that reads it; empty where none is.
 	private var capturedBuilderNames = [[String]]()
@@ -355,6 +362,62 @@ struct RootCode {
 			let name = InventedName(.level, of: "\(handed)_\(step.scopeEnum.cases[step.position].name)").free { taken.contains($0) || namesAround.contains($0) }
 			taken.insert(name)
 			return name
+		}
+	}
+
+	/// Names the levels that the function of an `actor` takes a closure for (`TypeBody.Row.isReadByClosureForActor`) and that a
+	/// closure of one of its wrappers reads, by the row's index among the root's. The function reads each once, before the wrappers.
+	///
+	/// A wrapper’s closure that called the closure the function takes would capture a parameter, and Swift 6.2 lets the actor’s
+	/// initializer take no wrapper that does (“sending 'room' risks causing data races”). What the parameter returns, it takes. All
+	/// that the wrappers make then holds one level, as where a function that builds no actor takes the level itself. What the
+	/// function builds at once still calls the closure: Swift would take a level that is handed on beside a parameter for the
+	/// parameter’s own.
+	///
+	/// A mock’s level stays in the closure, as it may hold a builder that a test goes on using
+	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
+	///
+	/// It reads each answer of the function’s calls once.
+	private func namesOfRowsReadFirst(in index: Int, apartFrom namesAround: Set<String>) -> [Int: String] {
+		let function = reads.functions[index]
+		let body = module.bodies[function.body]
+		guard case .type = body.kind, form.readsPlainLevelsBeforeWrappersOfActorsInLoops, body.constructsActor, body.rows.indices.contains(where: { reads.rows[function.firstRow + $0].isReadByClosureForActor }) else { return [:] }
+		var readByWrappers = Set<Int32>()
+		func read(_ answer: TypeBody.Answer) {
+			switch answer {
+			case let .row(row):
+				readByWrappers.insert(row)
+			case let .level(use):
+				guard readsFirst.levelNames[index].isEmpty || readsFirst.levelNames[index][Int(use)].isEmpty, readsFirst.memberNames[index].isEmpty || readsFirst.memberNames[index][Int(use)].isEmpty,
+				      case let .row(row) = body.levelUses[Int(use)].answer
+				else { return }
+				readByWrappers.insert(row)
+			case .item, .made, .forwarded, .handed, .field, .nothing, .notBoundYet:
+				break
+			}
+		}
+		for call in body.calls where !body.items[Int(call.spot)].property.propertyType.isConstant {
+			GenerationWork.record(1 + call.answers.count, by: .writingFunctionLines)
+			for answer in call.answers {
+				read(answer)
+			}
+		}
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(readsFirstInSwift5Mode.levelNames[index]).union(readsFirstInSwift5Mode.memberNames[index])
+		return body.rowsInParameterOrder.reduce(into: [:]) { names, row in
+			let rowOfRoot = function.firstRow + Int(row)
+			guard reads.rows[rowOfRoot].isParameter, reads.rows[rowOfRoot].isReadByClosureForActor, readByWrappers.contains(row) else { return }
+			let name = InventedName(.level, of: rowNames[rowOfRoot]).free { taken.contains($0) || namesAround.contains($0) }
+			taken.insert(name)
+			names[rowOfRoot] = name
+		}
+	}
+
+	/// What the function of the index `index` binds each level under that it reads before its wrappers.
+	private func linesReadingRowsFirst(in index: Int) -> [String] {
+		guard !namesOfRowsReadFirst.isEmpty else { return [] }
+		let function = reads.functions[index]
+		return module.bodies[function.body].rowsInParameterOrder.compactMap { row in
+			namesOfRowsReadFirst[function.firstRow + Int(row)].map { "let \($0) = \(rowNames[function.firstRow + Int(row)])()" }
 		}
 	}
 
@@ -1045,7 +1108,7 @@ struct RootCode {
 				case .type:
 					write([firstLineOfTypeFunction(index)])
 					depth += 1
-					write(linesMakingMembers(in: index))
+					write(linesMakingMembers(in: index) + linesReadingRowsFirst(in: index))
 					toWrite.append(.end(function: index))
 					for (spot, item) in body.items.enumerated().reversed() where item.loop < 0 || Int(item.loop) == spot {
 						toWrite.append(.item(function: index, spot: spot))
@@ -1800,7 +1863,7 @@ struct RootCode {
 			guard !reads.rows[index].isParameter || !reads.rows[index].takesMaker else {
 				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), givenTo: reads.rows[index], of: module.values[Int(body.rows[Int(row)].value)].property, in: function))
 			}
-			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, forItemAt: call.spot, in: function)
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
 	}
@@ -1934,9 +1997,15 @@ struct RootCode {
 		}
 	}
 
-	/// What reads the row of the index `row` in its own function: its name, or a call of the closure the function takes for it.
-	private func readOfRow(_ row: Int) -> String {
-		rowNames[row] + (reads.rows[row].isReadByClosureForActor || reads.rows[row].isWrapperReturnedByClosure ? "()" : "")
+	/// What reads the row of the index `row` in its own function `function`: its name, or a call of the closure the function
+	/// takes for it. The closure of a wrapper reads what the function has read for its wrappers.
+	/// - Parameter spot: The item the read is made for, where it is made for one.
+	private func readOfRow(_ row: Int, forItemAt spot: Int32?, in function: Int) -> String {
+		if let name = namesOfRowsReadFirst[row], let spot, !module.bodies[reads.functions[function].body].items[Int(spot)].property.propertyType.isConstant {
+			name
+		} else {
+			rowNames[row] + (reads.rows[row].isReadByClosureForActor || reads.rows[row].isWrapperReturnedByClosure ? "()" : "")
+		}
 	}
 
 	/// The name of the item of the index `item` in the body of `function`.
@@ -2000,7 +2069,7 @@ struct RootCode {
 		let memberName = readsFirst.memberNames.isEmpty || readsFirst.memberNames[function].isEmpty ? "" : readsFirst.memberNames[function][Int(use)]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
-		let found = source(of: use.answer, given: [.exists], in: function)
+		let found = source(of: use.answer, given: [.exists], forItemAt: use.spot, in: function)
 		// The way leads to the level that another is made around, where one is.
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
 		let foundLevel = found.expression + (use.callsClosure ? "()" : "")
@@ -2210,7 +2279,7 @@ struct RootCode {
 	}
 
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
-	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
+	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, forItemAt spot: Int32? = nil, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
 		switch answer {
 		case let .item(item):
@@ -2220,7 +2289,7 @@ struct RootCode {
 		case let .forwarded(position):
 			Source(expression: module.bodies[reads.functions[function].body].name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
 		case let .row(row):
-			source(ofRow: reads.index(ofRow: row, in: function), named: readOfRow(reads.index(ofRow: row, in: function)), answering: answer, given: form, in: function)
+			source(ofRow: reads.index(ofRow: row, in: function), named: readOfRow(reads.index(ofRow: row, in: function), forItemAt: spot, in: function), answering: answer, given: form, in: function)
 		case let .handed(call, row):
 			source(ofRow: reads.index(ofRow: row, handedByCallAt: call, of: function), named: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", answering: answer, given: form, in: function)
 		case let .level(use):

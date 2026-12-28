@@ -4191,6 +4191,11 @@ struct TypeBodies: Sendable {
 	/// the closure for any value the member is handed, a `Sendable` one too, so that the caller reads the level before the
 	/// actor’s builder and the builder keeps no value of its round.
 	///
+	/// An `actor` in a loop that leads back through another library type (`actorsOpenedAgainThroughLibraries(among:countingStepsIn:)`)
+	/// takes every level so that can’t go to it as `sending`, whatever it holds: the level comes back through that library’s
+	/// carrier, which can’t say that it gives the level away. The closure’s result is plain there too. A mock’s doesn’t, for the
+	/// reason below.
+	///
 	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
 	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
 	/// would report nothing, and nor would it where a closure reads the level. What a `Sendable` level holds is `Sendable`.
@@ -4281,8 +4286,12 @@ struct TypeBodies: Sendable {
 		// instance of another type holds goes with it only where the instance isn’t `Sendable`, which Swift finds out and SafeDI
 		// can’t: an extension may say it is.
 		var takenByActorsThemselves = Set<RowOfBody>()
+		// The rows that actors take which open themselves again through another library type.
+		var heldByActorsInLoops = Set<RowOfBody>()
+		let actorsInLoops = forMockGeneration ? [] : actorsOpenedAgainThroughLibraries(among: actors, countingStepsIn: &steps)
 		for index in actors {
 			let sendableItems = itemsSurelySendable(ofBody: index)
+			let firstHeld = toVisit.count
 			for call in bodies[index].calls {
 				steps += 1 + 2 * call.answers.count
 				guard !sendableItems.contains(call.spot) || call.answers.contains(where: { isTakenWithoutBeingSendable($0, sendableItems: sendableItems, in: index) }) else { continue }
@@ -4304,6 +4313,9 @@ struct TypeBodies: Sendable {
 					toVisit.append(held)
 					takenByActorsThemselves.insert(held)
 				}
+			}
+			if actorsInLoops.contains(index) {
+				heldByActorsInLoops.formUnion(toVisit[firstHeld...])
 			}
 		}
 		// The rows that take their level from each row, and those that some caller hands a level it can’t give away.
@@ -4377,10 +4389,11 @@ struct TypeBodies: Sendable {
 		}
 		let mayHoldValues = takingLevels(from: readWithValues)
 		let mayBeReadUnchecked = takingLevels(from: readUnchecked)
-		readByClosures.formUnion(takenByActorsThemselves.intersection(mayHoldValues))
+		let readUncheckedInLoops = heldByActorsInLoops.subtracting(sent)
+		readByClosures.formUnion(takenByActorsThemselves.intersection(mayHoldValues).union(readUncheckedInLoops))
 		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
-			bodies[taken.body].rows[taken.row].isReadUncheckedForActor = mayBeReadUnchecked.contains(taken)
+			bodies[taken.body].rows[taken.row].isReadUncheckedForActor = mayBeReadUnchecked.contains(taken) || readUncheckedInLoops.contains(taken)
 		}
 		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {
@@ -4475,6 +4488,22 @@ struct TypeBodies: Sendable {
 			toVisit += takers[taken, default: []]
 		}
 		return found
+	}
+
+	/// The bodies of `actors` that a library’s own tree builds in a loop of calls which leads through another library type.
+	///
+	/// It reads the kind of each body once.
+	private func actorsOpenedAgainThroughLibraries(among actors: [Int], countingStepsIn steps: inout Int) -> Set<Int> {
+		var libraryTypesByLoop = [Int32: Set<TypeDescription>]()
+		steps += bodies.count
+		for body in bodies where body.isLibraryCall && body.isInLoopOfCalls {
+			libraryTypesByLoop[body.loopOfCalls, default: []].insert(body.scope.instantiable.concreteInstantiable)
+		}
+		return Set(actors.lazy.filter { index in
+			let body = bodies[index]
+			let own = body.scope.instantiable.concreteInstantiable
+			return body.library != nil && libraryTypesByLoop[body.loopOfCalls].map { $0.count > 1 || !$0.contains(own) } == true
+		})
 	}
 
 	/// The items of the body of index `index` that surely are `Sendable` instances, whose declaration says so and which are
