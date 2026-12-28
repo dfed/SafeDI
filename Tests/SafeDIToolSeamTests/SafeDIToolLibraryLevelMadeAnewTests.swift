@@ -231,6 +231,18 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		#expect(steps == [[836, 1_284, 2_180], [1_308, 1_916, 3_132], [2_636, 3_564, 5_420]])
 	}
 
+	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
+	/// loses it, and what `Room` declares is read once for all of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLabelsLostInProportionToLabels_whenTypeMakesManyValuesBesideItsPlace() async throws {
+		var steps = [Int]()
+		for lampCount in [8, 16, 32] {
+			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
+		}
+		#expect(steps == [0, 0, 0])
+	}
+
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
 	/// are walked once for all of these ways.
 	@Test
@@ -744,6 +756,21 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				] + (0..<cellarCount).map { cellar in
 					("Cellar\(cellar)", ["@Instantiated let room: Instantiator<Room>"] + (cellar + 1 < cellarCount ? ["@Instantiated let cellar\(cellar + 1): Instantiator<Cellar\(cellar + 1)>"] : []))
 				} + [("House", ["@Instantiated let cellar0: Instantiator<Cellar0>"])],
+			)
+		}
+
+		/// `Pole` opens `Attic` in a `@Sendable` function, and `Room`, which makes every lamp, in plain code.
+		static func withLampsBesidePlace(lampCount: Int) -> Loop {
+			Loop(
+				testDescription: "\(lampCount) lamps beside a place",
+				types: [
+					("Lamp", []),
+					("Room", (0..<lampCount).map { "@Instantiated let lamp\($0): Lamp" } + ["@Instantiated let attic: SendableInstantiator<Attic>", Self.window]),
+					("Attic", [Self.window, "@Instantiated let porch: SendableInstantiator<Porch>"]),
+					("Pole", ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]),
+					("Bolt", []),
+					("House", ["@Instantiated let room: Room"]),
+				],
 			)
 		}
 

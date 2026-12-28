@@ -594,7 +594,8 @@ struct SeamLoopsThroughFills {
 
 	/// Adds to `typesLosing`, the types on loops of which some round gets a level without the value of `label`, those beneath the
 	/// loops that get theirs from such a level: a type hands on what its own level lacks, unless it binds the value itself or the
-	/// level takes it for the step. Returns how many steps it took, each beneath such a type once.
+	/// level takes it for the step. Returns how many steps it took, each beneath such a type once, and how many declarations it
+	/// read for the labels that a type binds, once for all labels asked about.
 	private mutating func addTypesBeneathLoops(to typesLosing: inout Set<TypeDescription>, losing label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, loopsByType: [TypeDescription: LoopsOfType]) -> Int {
 		var steps = 0
 		var toVisit = Array(typesLosing)
@@ -602,7 +603,9 @@ struct SeamLoopsThroughFills {
 			let stepsBeneath = findStepsBeneathLoops(of: loopsByType)[type, default: []]
 			steps += stepsBeneath.count
 			for beneath in stepsBeneath where !typesLosing.contains(beneath.type) {
-				let isBoundByType = bound(byPart: beneath.source).contains { $0.property.label == label }
+				let (labelsBoundByType, declarationsRead) = labelsBound(byPart: beneath.source)
+				steps += declarationsRead
+				let isBoundByType = labelsBoundByType.contains(label)
 				if levels.hasPlainLevel(for: beneath.step, leadingTo: holeType), !levels.holdsLabel(label, handedOnAt: beneath.step, isBoundByType: isBoundByType, leadingTo: holeType) {
 					typesLosing.insert(beneath.type)
 					toVisit.append(beneath.type)
