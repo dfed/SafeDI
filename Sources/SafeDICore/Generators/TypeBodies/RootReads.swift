@@ -233,6 +233,7 @@ struct RootReads {
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
+		self.step = step
 		self.handsUnprovidedValues = handsUnprovidedValues
 		overridesReceived = handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : []
 		var functionByBody = [Int: Int]()
@@ -287,6 +288,8 @@ struct RootReads {
 		GenerationWork.record(functions.count + rowSteps, by: step)
 	}
 
+	/// What the work that grows with these reads counts as.
+	let step: GenerationWork.Step
 	private var rowSteps = 0
 	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
 	private var rowsTakingMakers = [(function: Int, row: Int32)]()
@@ -1326,6 +1329,99 @@ struct RootReads {
 	/// Whether the function of index `index` is declared `@Sendable`.
 	func isSendable(function index: Int) -> Bool {
 		bodies[functions[index].body].isSendable && !functionsNotSendable.contains(index)
+	}
+
+	// MARK: Functions an actor takes a value from
+
+	/// The `@Sendable` function of the same body as a plain one.
+	struct SendableCopy {
+		let sendable: Int
+		/// The plain functions that call the plain one, among those that may be declared once.
+		var callers = [Int]()
+	}
+
+	/// The plain functions that build an `actor`, or that make what an `actor`’s initializer takes, and those they call, each
+	/// with its `@Sendable` copy, where the root declares both (`RootCode.declareFunctionsForActorsOnce()`).
+	private(set) var functionsForActors = [Int: SendableCopy]()
+
+	/// Finds `functionsForActors`, and has each take from its callers what its copy takes, so that both functions have the same
+	/// text: a value of the root’s that the plain one would capture, and `nil` for a value that only the calls of the copy have.
+	///
+	/// It looks at each call of those functions once and compares each of their rows with the copy’s, once more for each time
+	/// it leaves out a function that one calls.
+	mutating func findFunctionsForActors(in module: TypeBodies) {
+		let stepsBefore = rowSteps
+		var toVisit = [(plain: Int, caller: Int?)]()
+		// What a function that the module’s mocks share calls is written with that function.
+		for (index, function) in functions.enumerated() where function.sharedName == nil {
+			let body = bodies[function.body]
+			guard body.constructsActor || body.isRoot && body.scope.instantiable.declarationType == .actorType else { continue }
+			toVisit.append((index, nil))
+			toVisit += body.calls.lazy.filter { !$0.isInPlace }.map { (self.function(ofBody: $0.body), nil) }
+		}
+		var callersOfOthers = [Int]()
+		while let (plain, caller) = toVisit.popLast() {
+			rowSteps += 1
+			if functionsForActors[plain] == nil {
+				guard let sendable = sendableCopy(ofFunction: plain, in: module) else {
+					if let caller, !isSendable(function: plain) {
+						callersOfOthers.append(caller)
+					}
+					continue
+				}
+				functionsForActors[plain] = SendableCopy(sendable: sendable)
+				toVisit += bodies[functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (self.function(ofBody: $0.body), plain) }
+			}
+			if let caller {
+				functionsForActors[plain]?.callers.append(caller)
+			}
+		}
+		// A function that calls one with no such copy, or with rows that differ, has other rows than its copy too.
+		var takesOtherRows = Set<Int>()
+		var toLeaveOut = callersOfOthers + functionsForActors.filter { !canTakeRows(ofFunction: $0.value.sendable, in: $0.key) }.map(\.key)
+		while let plain = toLeaveOut.popLast() {
+			guard takesOtherRows.insert(plain).inserted else { continue }
+			toLeaveOut += functionsForActors[plain]?.callers ?? []
+		}
+		for (plain, copy) in functionsForActors where !takesOtherRows.contains(plain) {
+			for row in bodies[functions[plain].body].rows.indices {
+				let (taken, copied) = (functions[plain].firstRow + row, functions[copy.sendable].firstRow + row)
+				rows[taken].form = rows[copied].form
+				rows[taken].capturedValue = rows[copied].capturedValue
+				rows[taken].itemStoodInFor = rows[copied].itemStoodInFor
+			}
+		}
+		GenerationWork.record(rowSteps - stepsBefore, by: step)
+	}
+
+	/// The `@Sendable` function of the same body as the plain function `function`, where the root declares both among its
+	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
+	/// with one name for both.
+	private func sendableCopy(ofFunction function: Int, in module: TypeBodies) -> Int? {
+		let body = bodies[functions[function].body]
+		guard !body.isRoot, functions[function].sharedName == nil, places[function] == nil, !isSendable(function: function),
+		      let copy = module.sendableCopy(of: body), reaches(body: Int32(copy))
+		else { return nil }
+		let sendable = self.function(ofBody: Int32(copy))
+		return bodies[copy].isDeclaredOncePerModule == body.isDeclaredOncePerModule && places[sendable] == nil && isSendable(function: sendable) ? sendable : nil
+	}
+
+	/// Whether each call of the plain function `plain` can hand over what the function `sendable` of the same body takes: the
+	/// value the call has, as it is, or `nil` where the call has none and the parameter is optional.
+	private mutating func canTakeRows(ofFunction sendable: Int, in plain: Int) -> Bool {
+		let (plainBody, sendableBody) = (bodies[functions[plain].body], bodies[functions[sendable].body])
+		guard plainBody.rows.count == sendableBody.rows.count else { return false }
+		return plainBody.rows.indices.allSatisfy { index in
+			rowSteps += 1
+			let (row, copy) = (rows[functions[plain].firstRow + index], rows[functions[sendable].firstRow + index])
+			guard values[Int(plainBody.rows[index].value)].property == values[Int(sendableBody.rows[index].value)].property,
+			      row.madeMember == nil, copy.madeMember == nil, !row.takesMaker, !copy.takesMaker
+			else { return false }
+			guard copy.exists, copy.capturedValue == nil else { return row.exists == copy.exists && row.capturedValue == copy.capturedValue }
+			guard row.exists else { return copy.form.contains(.mayBeNil) }
+			return row.form.union(copy.form) == copy.form && row.form.union(.mayBeNil) == copy.form.union(.mayBeNil)
+				&& (row.isCapturedAsSendable == copy.isCapturedAsSendable || !copy.form.contains(.isNotSendableWrapper))
+		}
 	}
 
 	/// The item with which `body` binds the root's value `property` under the name the root binds it under, read through its

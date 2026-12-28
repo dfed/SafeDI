@@ -136,7 +136,7 @@ struct RootCode {
 	private let knownTypes: ScopeGenerator.LevelsWithoutScope.KnownTypes
 	/// The name of each of the root's functions; the root's own is empty.
 	private var functionNames: [String]
-	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareLevelsOfActorsOnce()`).
+	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareFunctionsForActorsOnce()`).
 	private var functionsDeclaredSendable = Set<Int>()
 	/// The functions that another declares under its name, with the same text.
 	private var functionsDeclaredByAnother = Set<Int>()
@@ -772,7 +772,7 @@ struct RootCode {
 		let functionsByItem = functionsInOrderDeclared()
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
-			for function in functionsByItem[spot] {
+			for function in functionsByItem[spot] where !functionsDeclaredByAnother.contains(function) {
 				lines += try functionLines(function)
 			}
 			lines += try itemLines(at: spot, in: 0)
@@ -949,47 +949,18 @@ struct RootCode {
 		reads.isSendable(function: index) || functionsDeclaredSendable.contains(index)
 	}
 
-	/// The `@Sendable` function of the same body as a plain one.
-	private struct SendableCopy {
-		let sendable: Int
-		/// The plain functions whose text calls the plain one, among those that may be declared once.
-		var callers = [Int]()
-	}
-
-	/// Declares each level that an `actor`’s initializer takes once, `@Sendable nonisolated`, where a `@Sendable` function
-	/// calls the same level and both functions have the same text, and with it each function they call.
+	/// Declares once, `@Sendable nonisolated`, each function that builds an `actor` or what an `actor`’s initializer takes (a value
+	/// or a library’s level), and each function such a one calls, where a `@Sendable` function calls the same body and both
+	/// functions have the same text (`RootReads.findFunctionsForActors(in:)`).
 	///
-	/// A plain function that a root’s `@MainActor` initializer declares is on the main actor, and so is what it returns. Swift
-	/// 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending value of non-Sendable type
-	/// 'Page.__safeDI_BadgeCarrier<any Badge>' risks causing data races”. The text compiles in a `@Sendable nonisolated`
-	/// function wherever the copy does, so nothing is asked about what is `Sendable` or how the root is isolated.
+	/// A plain function that a root’s or a mock’s `@MainActor` declaration holds is on the main actor, and so is what it returns
+	/// and each closure it makes. Swift 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending 'pole'
+	/// risks causing data races”. The text compiles in a `@Sendable nonisolated` function wherever the copy does, so nothing is
+	/// asked about what is `Sendable` or how the root is isolated.
 	///
-	/// The work is one look at each call of those functions and the text of both copies, which grow with what the root writes.
-	mutating func declareLevelsOfActorsOnce() throws {
-		var copies = [Int: SendableCopy]()
-		var toVisit = [(plain: Int, caller: Int?)]()
-		for function in reads.functions {
-			let body = module.bodies[function.body]
-			switch body.kind {
-			case .libraryCall where body.constructsActor:
-				toVisit += body.calls.map { (reads.function(ofBody: $0.body), nil) }
-			case .type, .libraryCall, .level, .placeBuilder:
-				break
-			}
-		}
-		var steps = toVisit.count
-		while let (plain, caller) = toVisit.popLast() {
-			steps += 1
-			if copies[plain] == nil {
-				guard let sendable = sendableCopy(ofFunction: plain) else { continue }
-				copies[plain] = SendableCopy(sendable: sendable)
-				toVisit += module.bodies[reads.functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (reads.function(ofBody: $0.body), plain) }
-			}
-			if let caller {
-				copies[plain]?.callers.append(caller)
-			}
-		}
-		GenerationWork.record(steps, by: .settlingReadsOfRoot)
+	/// The work is the text of both copies, which grows with what the root writes.
+	mutating func declareFunctionsForActorsOnce() throws {
+		var copies = reads.functionsForActors
 		guard !copies.isEmpty else { return }
 		// Written as if every one of them were declared once, so that two that differ only in which copy they call are equal.
 		var once = self
@@ -1014,18 +985,6 @@ struct RootCode {
 			toDeclareTwice += copy.callers
 		}
 		self = once
-	}
-
-	/// The `@Sendable` function of the same body as the plain function `function`, where the root declares both among its
-	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
-	/// with one name for both.
-	private func sendableCopy(ofFunction function: Int) -> Int? {
-		let body = module.bodies[reads.functions[function].body]
-		guard !body.isRoot, reads.places[function] == nil, !reads.isSendable(function: function),
-		      let copy = module.sendableCopy(of: body), reads.reaches(body: Int32(copy))
-		else { return nil }
-		let sendable = reads.function(ofBody: Int32(copy))
-		return module.bodies[copy].isDeclaredOncePerModule == body.isDeclaredOncePerModule && reads.places[sendable] == nil && reads.isSendable(function: sendable) ? sendable : nil
 	}
 
 	/// The functions among those reached that the module's file scope declares once for every root, sorted by name.
