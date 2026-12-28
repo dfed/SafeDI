@@ -1770,6 +1770,39 @@ def shape_library_places_refused_in_turn(places, in_ring=False):
     ]
 
 
+def shape_library_places_with_names_of_app_types(places):
+    """Module `Doors`: `Lamp`, `places` protocols `Hall0`, `Hall1` … and as many seams `Door0`, `Door1` …, each of which receives
+    the `Lamp` and holds a place of its own protocol. Module `Walls`: a type for each protocol that fulfills it by its bare name.
+    Module `App`: a struct of each protocol's name that `Room`, an `@Instantiable` type, mentions, and the root, which builds the
+    `Lamp` and every `Door`. The module that calls the seams has to ask for each place which module's type its name means."""
+    doors = "import SafeDI\n\n" + "".join(f"public protocol Hall{index} {{}}\n" for index in range(places)) + "\n"
+    doors += declaration("@Instantiable", "Lamp", [])
+    walls = "import Doors\nimport SafeDI\n\n"
+    app = "import Doors\nimport SafeDI\nimport Walls\n\n" + "".join(f"public struct Hall{index} {{}}\n" for index in range(places)) + "\n"
+    for index in range(places):
+        doors += declaration("@Instantiable(generateDependencyTree: true)", f"Door{index}", [("@Received", "lamp", "Lamp"), ("@Instantiated", "hall", f"any Hall{index}")])
+        walls += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Hall{index}).self])", f"Passage{index}", [], conformances=f"Instantiable, Hall{index}")
+    app += declaration("@Instantiable", "Room", [("@Forwarded", f"hall{index}", f"Hall{index}") for index in range(places)])
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "roomBuilder", "Instantiator<Room>")] + [("@Instantiated", f"door{index}", f"Door{index}") for index in range(places)])
+    return [("Doors", [], doors), ("Walls", ["Doors"], walls), ("App", ["Doors", "Walls"], app)]
+
+
+def shape_library_values_with_names_of_app_types(values):
+    """Module `Doors`: `values` protocols `Hall0`, `Hall1` … and as many types `Door0`, `Door1` …, without trees of their own,
+    each of which builds a type that receives the door's own protocol under the door's own label. Module `App`: a protocol of
+    each protocol's name that refines it, a type for each, and the root, which builds every one of them and every `Door`, also
+    as a mock. The module has to ask for each label which of the values it reaches are spelled with their module."""
+    halls = range(values)
+    doors = "import SafeDI\n\n" + "".join(f"public protocol Hall{index} {{}}\n" for index in halls) + "\n"
+    app = "import Doors\nimport SafeDI\n\n" + "".join(f"public protocol Hall{index}: Doors.Hall{index} {{}}\n" for index in halls) + "\n"
+    for index in halls:
+        doors += declaration("@Instantiable", f"Desk{index}", [("@Received", f"hall{index}", f"any Hall{index}")])
+        doors += declaration("@Instantiable", f"Door{index}", [("@Instantiated", f"desk{index}", f"Desk{index}")])
+        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Hall{index}).self])", f"Passage{index}", [], conformances=f"Instantiable, Hall{index}")
+    app += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", f"hall{index}", f"any Hall{index}") for index in halls] + [("@Instantiated", f"door{index}", f"Door{index}") for index in halls])
+    return [("Doors", [], doors), ("App", ["Doors"], app)]
+
+
 def shape_layers_building_both_of_the_next(layers):
     """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
     so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
@@ -2398,6 +2431,13 @@ GROWTH_ROWS = {
     # since. A place is stored with the values bound on each way to it: 2.4.6's file is 35,944 and 134,101 bytes, this one's
     # 13,763 and 39,438.
     "LOE-loop-opened-at-every-type": (lambda types: shape_loop_opened_at_every_type(types), (32, 64), {"time": 4.2, "instructions": 4.2, "listed": {"size": "listed debt, the holes a seam passes up"}}, lambda types: "Home"),
+    # LPH: library types whose places' protocols each have the name of a type of the app's. The app's module asks once per place
+    # which module's type the name means. The files take 71,418, 146,704, 299,024 and 603,624 bytes at 50, 100, 200 and 400
+    # places (2.05, 2.04 and 2.02), as positions in a longer file take more bytes.
+    "LPH-library-places-with-names-of-app-types": (lambda places: shape_library_places_with_names_of_app_types(places), (50, 100), {"size": 2.1}),
+    # LVT: values of the app's protocols, each with the name of a library's protocol that it refines, which the library's types
+    # receive. The app's module follows each label once from the types that receive it to the one that holds the value.
+    "LVT-library-values-with-names-of-app-types": (lambda values: shape_library_values_with_names_of_app_types(values), (50, 100), {"size": 2.1, "code": 2.1}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The

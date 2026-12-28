@@ -453,7 +453,7 @@ func warningsOnlyGeneratedCodeDraws(
 	}
 	let messagesInputsDraw = Set(warnings.filter { isLocated($0.location, in: inputFiles) }.map(\.message))
 	return warnings.filter { warning in
-		isLocated(warning.location, in: generatedFiles) && !messagesInputsDraw.contains(warning.message)
+		isLocated(warning.location, in: generatedFiles) && !messagesInputsDraw.contains(warning.message) && !messagesInputsDraw.contains(namingProtocolItself(warning.message)[...])
 	}.map { String($0.line) }
 }
 
@@ -474,9 +474,21 @@ func warningMessagesInputsDraw(inCompilerOutput compilerOutput: String, inputFil
 func warnings(_ warnings: [String], excludingExistentialAnyMessagesIn messages: Set<String>) -> [String] {
 	warnings.filter { line in
 		guard line.hasSuffix(existentialAnyDiagnosticGroup), let markerRange = line.range(of: warningMarker) else { return true }
-		return !messages.contains(String(line[markerRange.upperBound...]))
+		return !messages.contains(namingProtocolItself(line[markerRange.upperBound...]))
 	}
 }
+
+/// `message` as the compiler words it for a protocol spelled by its own name, where it warns of a missing `any` on a type
+/// alias SafeDI declares of a type that the fixture spells without one: the compiler names such an alias, and the type it
+/// stands for behind “aka”.
+private func namingProtocolItself(_ message: Substring) -> String {
+	let parts = message.components(separatedBy: "'")
+	guard parts.count == 9, parts[0] == "use of ", parts[1].contains(".\(builtTypeAliasPrefix)"), parts[2] == " (aka ", parts[6] == " (aka " else { return String(message) }
+	return "use of protocol '\(parts[3])' as a type must be written '\(parts[7])'\(parts[8].dropFirst())"
+}
+
+/// What the names of the type aliases SafeDI declares in a library type's extension begin with.
+private let builtTypeAliasPrefix = "__safeDI_"
 
 private let warningMarker = ": warning: "
 

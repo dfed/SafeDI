@@ -960,24 +960,6 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// The names `instantiables` and `plainTypeDeclarations` declare types by at file scope. A type of such a name hides the
-	/// standard library's type or the module of that name, so comparing an erased instantiator's first generic argument with
-	/// a built type's forwarded properties does not see through it. An extension declares no type of the name it extends.
-	static func namesOfTypesDeclaredAtFileScope(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration]) -> DeclaredTypeNames {
-		var moduleNamesByTypeName = [String: Set<String?>]()
-		for instantiable in instantiables where !instantiable.declarationType.isExtension {
-			if case let .simple(name, _) = instantiable.concreteInstantiable {
-				moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
-			}
-		}
-		for declaration in plainTypeDeclarations where declaration.extendedType == nil {
-			if case let .simple(name, _) = declaration.typeDescription {
-				moduleNamesByTypeName[name, default: []].insert(declaration.moduleName)
-			}
-		}
-		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName)
-	}
-
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when
 	/// `erasedToConcreteTypeMap` names none. A lazily instantiated property is built from the type its instance
 	/// is erased from, whichever form declares the erasure and whether or not the property is optional.

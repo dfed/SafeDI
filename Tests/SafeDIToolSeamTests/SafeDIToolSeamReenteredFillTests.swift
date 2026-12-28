@@ -3223,12 +3223,12 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 		        @inline(never) func __safeDI_first() -> DefaultFirst {
 		            let x = X()
-		            let subB: SubB = __safeDI_subB(x: x)
+		            @inline(never) func __safeDI_subB() -> SubB {
+		                _ = SubB.__safeDI_SubB_29925053977349E6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return SubB(__safeDI_x: x)
+		            }
+		            let subB: SubB = __safeDI_subB()
 		            return DefaultFirst(x: x, subB: subB)
-		        }
-		        @inline(never) func __safeDI_subB(x: X) -> SubB {
-		            _ = SubB.__safeDI_SubB_29925053977349E6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return SubB(__safeDI_x: x)
 		        }
 		        @inline(never) func __safeDI_top() -> Top {
 		            _ = Top.__safeDI_Top_F38317630461F2FF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

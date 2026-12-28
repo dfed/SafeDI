@@ -51,7 +51,7 @@ struct TypeBodies: Sendable {
 			findLevelsBehindValuesOfOtherModules()
 			handNothingForOptionalLevels()
 		}
-		finish(forMockGeneration: declarations.forMockGeneration)
+		finish(forMockGeneration: declarations.forMockGeneration, declaredTypeNames: declaredTypeNames)
 	}
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
@@ -262,7 +262,7 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
-	private mutating func finish(forMockGeneration: Bool) {
+	private mutating func finish(forMockGeneration: Bool, declaredTypeNames: DeclaredTypeNames) {
 		if forMockGeneration {
 			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
@@ -298,6 +298,7 @@ struct TypeBodies: Sendable {
 		findFunctionsConstructingActors()
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()
+		nameTypesOfRows(declaredTypeNames: declaredTypeNames)
 		markCaptures()
 		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
@@ -330,6 +331,8 @@ struct TypeBodies: Sendable {
 	private(set) var values = [TypeBody.ReadValue]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
 	private(set) var spellings = [Property]()
+	/// The types that a file imports by themselves where a parameter in it names them, by name.
+	private(set) var typesToImport = [String: FulfillerImports.Fulfiller]()
 
 	/// What makes two bodies one: facts of what the body is made of, never the way to it. `library` is the library whose own
 	/// tree the body is built in, where it leads to an open place of it: the levels it is handed are that library's types.
@@ -379,6 +382,9 @@ struct TypeBodies: Sendable {
 		/// The type each hole type's places build as the call's builder of that hole type spells it, which a level's carrier
 		/// is generic over (`SeamSignature.Builder.parameterType`'s innermost generic argument).
 		let builtTypeByHoleType: [SeamSignature.HoleType: TypeDescription]
+		/// The types of the places that the module fills without knowing that the fill means the library's type
+		/// (`SeamSignature.Hole.isFilledUnderUncertainName`).
+		let holeTypesFilledUnderUncertainName: Set<SeamSignature.HoleType>
 		/// The order in which each level with several cases of filled calls calls what its cases hold, by their positions among
 		/// the enum's (`TypeBodies.casesInPlaceOrder(of:)`); a level it doesn’t list calls them in the enum's order.
 		let casesInPlaceOrder: [SeamSignature.ScopeEnum.Key: [Int]]
@@ -1467,7 +1473,7 @@ struct TypeBodies: Sendable {
 			let innermostHoleType = (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0]?.key } ?? scopeEnum.key).holeType
 			let builtType = bodies[index].placeBuilder >= 0
 				? .simple(name: ReservedName.levelBuiltTypeName, generics: [])
-				: places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
+				: (places.holeTypesFilledUnderUncertainName.contains(innermostHoleType) ? nil : (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum).builtTypeAlias) ?? places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
 			bodies[index].carrierType = ReservedName.levelType(ofEnum: scopeEnum.type, built: levelsHeldAtPlaces.reversed().reduce(builtType) { built, key in
 				places.enumsByKey[key].map { ReservedName.levelType(ofEnum: $0.type, built: built) } ?? built
 			})
@@ -1555,6 +1561,12 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
+		let holes = declarations.graph.nodes[declaration].scope.seamCall?.holes ?? []
+		for hole in holes {
+			if let types = hole.typesSpelledWithModule {
+				builtTypeByHoleType[hole.holeType] = types.builtType
+			}
+		}
 		for builder in calledBuilders.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last ?? builder.enumKey.holeType.builtType
 		}
@@ -1576,6 +1588,7 @@ struct TypeBodies: Sendable {
 			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)).union(declarations.graph.nodes[declaration].scope.seamCall?.holeTypesLeftNil ?? []),
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
 			builtTypeByHoleType: builtTypeByHoleType,
+			holeTypesFilledUnderUncertainName: Set(holes.lazy.filter(\.isFilledUnderUncertainName).map(\.holeType)),
 			casesInPlaceOrder: casesInPlaceOrder,
 			positionByLevel: positionByLevel,
 			levelsFilledInSendableFunctions: Self.levelsFilledInSendableFunctions(among: calledBuilders.scopeEnums),
@@ -3509,6 +3522,124 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Settles what the functions that take values name their types by, where another module has a type of the name too: SafeDI
+	/// 2.4.6 wrote no such type, as its functions captured the value.
+	///
+	/// A file that names the type of a parameter imports it by itself (`typesToImport`), so that the name means that type there
+	/// even beside one of a module that SafeDI doesn’t read. That holds for a type that an `@Instantiable` declaration of
+	/// another module declares, and for every type of a name that SafeDI sees in two modules, as long as the parameters of this
+	/// module mean one of them alone. Where they mean two, or the module has a type of the name itself, which hides every
+	/// import, the row’s type is spelled with its module. That goes wrong only where a type hides the module’s name.
+	///
+	/// What a type's own read means by a name of two modules is followed to each row that hands the read its value. The name
+	/// stays as written where two reads of a row mean two types, and where SafeDI can't tell what a read means. SafeDI knows a
+	/// type without `@Instantiable` only where an `@Instantiable` declaration mentions it.
+	///
+	/// Each row is visited once, and where several modules have its type's name at most twice for each call that hands it on:
+	/// once for what its first read means, and once where another read means something else.
+	private mutating func nameTypesOfRows(declaredTypeNames: DeclaredTypeNames) {
+		guard let callingModuleName = roots.first.flatMap({ bodies[$0].scope.instantiable.moduleName }) else { return }
+		let namesToFollow = declaredTypeNames.namesOfSeveralModules
+		var steps = 0
+		var valuesSeen = Set<Int32>()
+		for body in bodies {
+			for row in body.rows where valuesSeen.insert(Int32(row.value)).inserted {
+				steps += 1
+				let value = values[Int(row.value)]
+				let type = value.property.typeDescription.unwrapped
+				guard value.level == nil, let name = type.outermostTypeName, !namesToFollow.contains(name), typesToImport[name] == nil,
+				      let instantiable = instantiables[type], instantiable.concreteInstantiable == type, !instantiable.declarationType.isExtension,
+				      let moduleName = declaredTypeNames.onlyModuleName(declaring: name), moduleName != callingModuleName
+				else { continue }
+				typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
+					FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
+				}
+			}
+		}
+		if !namesToFollow.isEmpty {
+			nameTypesOfRows(writtenWith: namesToFollow, callingModuleName: callingModuleName, declaredTypeNames: declaredTypeNames, steps: &steps)
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Settles it for the types written with `names`, each of which may mean the types of several modules.
+	private mutating func nameTypesOfRows(writtenWith names: Set<String>, callingModuleName: String, declaredTypeNames: DeclaredTypeNames, steps: inout Int) {
+		/// Whether the type of the value of the index is written with one of the names.
+		let isWrittenWithName = values.map { value in
+			value.level == nil && value.property.typeDescription.nestingOutermostNamesIfAny { names.contains($0) ? .simple(name: $0) : nil } != nil
+		}
+		guard isWrittenWithName.contains(true) else { return }
+		mentionedDeclarations = makeMentionedDeclarations()
+		defer { mentionedDeclarations = nil }
+		var givers = [RowOfBody: [RowOfBody]]()
+		for index in bodies.indices {
+			for row in bodies[index].rows.indices where isWrittenWithName[Int(bodies[index].rows[row].value)] {
+				let uses = bodies[index].uses(ofRow: row).map { (body: index, call: $0.call, row: $0.row) }
+					+ (bodies[index].handedUses.isEmpty ? [] : bodies[index].handedUses[row].map { (body: Int($0.body), call: $0.call, row: $0.row) })
+				steps += 1 + uses.count
+				for use in uses {
+					givers[RowOfBody(body: Int(bodies[use.body].calls[Int(use.call)].body), row: Int(use.row)), default: []].append(RowOfBody(body: index, row: row))
+				}
+			}
+		}
+		/// The module of each name in the type of a row, `nil` for a name that stays as written.
+		var modules = [RowOfBody: [String: String?]]()
+		var toVisit = [(row: RowOfBody, modules: [String: String?])]()
+		for index in bodies.indices {
+			for read in bodies[index].reads where isWrittenWithName[Int(read.value)] {
+				guard case let .row(row) = read.answer else { continue }
+				var modulesOfRead = [String: String?]()
+				_ = values[Int(read.value)].property.typeDescription.nestingOutermostNames { name in
+					if names.contains(name) {
+						modulesOfRead[name] = .some(moduleName(declaring: name, writtenIn: bodies[index].scope.instantiable.moduleName))
+					}
+					return nil
+				}
+				toVisit.append((RowOfBody(body: index, row: Int(row)), modulesOfRead))
+			}
+		}
+		while let next = toVisit.popLast() {
+			steps += 1
+			let known = modules[next.row]
+			let merged = known?.merging(next.modules) { $0 == $1 ? $0 : nil } ?? next.modules
+			guard merged != known else { continue }
+			modules[next.row] = merged
+			toVisit.append(contentsOf: givers[next.row, default: []].map { ($0, merged) })
+		}
+		var modulesOfName = [String: Set<String?>]()
+		for (name, module) in modules.values.joined() {
+			modulesOfName[name, default: []].insert(module)
+		}
+		for (name, modules) in modulesOfName {
+			guard modules.count == 1, let moduleName = modules.first.flatMap(\.self), !declaredTypeNames.isDeclared(name, inModuleNamed: callingModuleName) else { continue }
+			typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
+				FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
+			}
+		}
+		for index in bodies.indices {
+			for row in bodies[index].rows.indices {
+				guard let modules = modules[RowOfBody(body: index, row: row)] else { continue }
+				let held = bodies[index].rows[row]
+				let spelling = spellings[Int(held.spelling)]
+				guard let type = spelling.typeDescription.nestingOutermostNamesIfAny(in: { name in
+					guard typesToImport[name] == nil, let moduleName = modules[name].flatMap(\.self), moduleName != callingModuleName, !declaredTypeNames.contains(moduleName) else { return nil }
+					return .simple(name: moduleName)
+				}) else { continue }
+				bodies[index].rows[row].spelling = self.index(ofSpelling: Property(label: spelling.label, typeDescription: type), of: held.value)
+			}
+		}
+	}
+
+	/// The module whose type `name` means where the module named `writingModuleName` writes it, or `nil` where SafeDI can't
+	/// tell. A module that the writing one may only reach unlisted doesn't count beside one that it lists.
+	private func moduleName(declaring name: String, writtenIn writingModuleName: String?) -> String? {
+		guard let writingModuleName,
+		      let meaning = mentionedDeclarations?.meaning(of: .simple(name: name), mentionedFrom: .generatedCode(ofModuleNamed: writingModuleName, isRunsOwnModule: false)),
+		      meaning.moduleNames.count == 1
+		else { return nil }
+		return meaning.moduleNames.first
 	}
 
 	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.

@@ -244,11 +244,12 @@ public struct GeneratedImportAccess: Sendable {
 		/// `whereActive` where `condition`, the module's mock condition, is active, and `otherwise` elsewhere.
 		case underMockCondition(String, whereActive: Spelling, otherwise: Spelling)
 
-		/// The source of `importStatement`, guarded by `#if canImport`, as this spells it.
-		func source(of importStatement: ImportStatement) -> String {
+		/// The source of `importStatement` and of `typeImports`, those of types of its module by themselves, guarded by
+		/// `#if canImport`, as this spells them.
+		func source(of importStatement: ImportStatement, and typeImports: [ImportStatement]) -> String {
 			"""
 			#if canImport(\(importStatement.moduleName))
-			\(importSource(of: importStatement))
+			\(([importStatement] + typeImports).map(importSource(of:)).joined(separator: "\n"))
 			#endif
 			"""
 		}
