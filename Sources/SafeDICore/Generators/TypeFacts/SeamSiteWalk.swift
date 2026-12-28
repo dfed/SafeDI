@@ -1312,6 +1312,7 @@ struct SeamSiteWalk {
 				labelsToldAnew: placed.labelsToldAnew,
 			)
 		}
+		GenerationWork.record(uncarriedByAnswer.count + declarationsInTrees.count, by: .makingDeclarationsPlacesLack)
 		givenWalk.sitesRead = keepsFirstReading ? .read(sitesReadNow) : .readOnce
 		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty else { return placedSites }
 		let waysByFirstSite = Dictionary(grouping: placedSites.indices) { placedSites[$0].firstSite ?? $0 }

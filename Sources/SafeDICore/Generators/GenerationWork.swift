@@ -370,6 +370,10 @@ public struct GenerationWork: Sendable {
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
 		/// list of what it builds, and a loop's scopes share one.
 		case listingPlacesInTrees
+		/// Making the declarations that a seam's own places can't be handed (`SeamSiteWalk.ownSites`): each one, and each once more
+		/// with every other list of the places in its tree. The ways to the places share them, so it grows with what the
+		/// seam's levels declare, never with the ways times that.
+		case makingDeclarationsPlacesLack
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
