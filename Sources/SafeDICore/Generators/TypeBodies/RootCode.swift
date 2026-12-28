@@ -2038,32 +2038,37 @@ struct RootCode {
 	/// The level `made`, which the function of `body` makes of `handed`, the level it is handed.
 	/// - Parameter opensLevelFromValues: Whether `handed` opens that level with values of the body, which no closure may keep
 	/// alive as long as a type holds a builder: a closure captures the open level.
-	///
-	/// A library makes a level only where a loop of its types leads through a type that fills another library’s place, and no
-	/// level of such a library is a carrier (`ReservedName.seamCarrier(ofEnum:)`). A mock’s levels are none either. So each
-	/// member of a level made is a closure that takes one struct of values, and reads none of it.
 	private func source(ofMade made: TypeBody.MadeLevel, of handed: String, opensLevelFromValues: Bool, in body: TypeBody) -> String {
 		let library = body.library.flatMap { module.libraries[$0] }
 		// Each part as a closure around it reads it, which captures the open level, and as the function itself does. A part holds
 		// only parts after it.
 		var sources = [(insideClosure: String, inFunction: String)](repeating: ("", ""), count: made.parts.count)
 		for (index, part) in made.parts.enumerated().reversed() {
+			let isCarrier = ReservedName.seamCarrier(ofEnum: part.scopeEnum.type) != nil
 			let type = library?.type(of: TypeBody.Level(keys: [part.scopeEnum.key])) ?? part.scopeEnum.type
 			func source(isInsideClosure: Bool) -> String {
-				let capturesLevel = opensLevelFromValues && !isInsideClosure
 				let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
+					let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: part.scopeEnum.key.isSendable)
+					let capturesLevel = opensLevelFromValues && !isInsideClosure && !isLet
 					let readsLevel = capturesLevel || isInsideClosure
 					let value = switch member {
 					case let .read(way): Self.source(readingAlong: way, from: readsLevel ? "level" : handed, writtenIn: body.library)
 					case let .made(held): readsLevel ? sources[held].insideClosure : sources[held].inFunction
 					}
-					return "\(enumCase.name.spelledAsArgumentLabel): { \(Self.closureParameters(["_"], capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }"
+					return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }")
 				}
 				return "\(type.asSource)(\(members.joined(separator: ", ")))"
 			}
 			sources[index] = (opensLevelFromValues ? source(isInsideClosure: true) : "", source(isInsideClosure: false))
 		}
 		return sources[0].inFunction
+	}
+
+	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
+	/// The member of a level that is no carrier's takes one struct, since the library makes only levels that hold others.
+	private static func namesOfUnreadValues(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, passedAs carrierValues: SeamCarrierValues?) -> [String] {
+		guard let use = carrierValues?.use(ofEnum: scopeEnum.type, fields: enumCase.values?.fields ?? []) else { return ["_"] }
+		return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
 	}
 
 	/// The type of `scopeEnum`, as code in the extension of the library type `typeOfLibrary` spells it, or that of an app’s root,

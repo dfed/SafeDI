@@ -63,6 +63,26 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, filesToDelete: &filesToDelete)
 	}
 
+	/// The first way out that the error advises, where the `Sendable` builder stands beneath `Row`’s place: `Shelf` receives the
+	/// badge. It reaches that builder, and a second error says what the builder can be handed.
+	@Test(arguments: [SendableStep.helperOfService, .placeOfHelper, .secondPlaceOfHelper], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsOutsideSendableFunction_whenShelfReceivesTheBadgeThatSendableBuilderCannotTake(step: SendableStep, reversed: Bool) async throws {
+		let messages = try await messages(ofRunning: Self.app(sendable: step, shelfReceivesBadge: true).modules(reversed: reversed))
+		let (function, place, remedy) = switch step {
+		case .none, .rowOfShelf, .placeOfRow, .helperOfService:
+			("helper: SendableInstantiator<Helper>", "label: any Labeling` (`label` of `labelingSendableBuilder`)", "Declare `@Forwarded let badge: Badge?` on `Helper`, so that function binds it, or declare an @Instantiable type that fulfills `Labeling`")
+		case .placeOfHelper:
+			("label: SendableErasedInstantiator<(), any Labeling>", "label: SendableErasedInstantiator<(), any Labeling>` (`label` of `label_LabelingSendableBuilder`)", "Declare an @Instantiable type that fulfills `Label`")
+		case .secondPlaceOfHelper:
+			("labelBuilder: SendableErasedInstantiator<(), any Labeling>", "labelBuilder: SendableErasedInstantiator<(), any Labeling>` (`labelBuilder` of `label_LabelingSendableBuilder`)", "Declare an @Instantiable type that fulfills `Label`")
+		}
+		#expect(messages == [
+			"error: `Label` receives `badge: Badge?`, which `Shelf` declares outside the `@Sendable` function that builds `\(function)`, and SafeDI hands the builder for `Helper`’s `\(place) only what that function binds. \(remedy) in module `Middle` or a module it lists among its SafeDI dependencies.",
+			"note: `Shelf` declares `badge: Badge?` here.",
+		])
+	}
+
 	/// What the error advises: the library declares the types that fill its places.
 	@Test(arguments: [SendableStep.placeOfRow, .helperOfService, .placeOfHelper, .secondPlaceOfHelper], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -110,7 +130,7 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 		}
 	}
 
-	private static func app(sendable step: SendableStep, libraryFillsItsPlaces: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(sendable step: SendableStep, libraryFillsItsPlaces: Bool = false, shelfReceivesBadge: Bool = false) -> LibraryOwnTreeApp {
 		let typeOfRow = step == .rowOfShelf ? "SendableInstantiator<Row>" : "Row"
 		let typeOfService = step == .placeOfRow ? "SendableErasedInstantiator<(), any Serving>" : "any Serving"
 		let typeOfHelper = step == .helperOfService ? "SendableInstantiator<Helper>" : "Helper"
@@ -159,7 +179,8 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 			}
 			@Instantiable(generateDependencyTree: true)
 			public final class Shelf: Instantiable, @unchecked Sendable {
-				public init(row: \(typeOfRow)) { self.row = row }
+				public init(\(shelfReceivesBadge ? "badge: Badge?, " : "")row: \(typeOfRow)) { \(shelfReceivesBadge ? "self.badge = badge; " : "")self.row = row }
+				\(shelfReceivesBadge ? "@Received(onlyIfAvailable: true) public let badge: Badge?" : "")
 				@Instantiated public let row: \(typeOfRow)
 			}
 			\(libraryFillsItsPlaces ? "\(typesOfMiddle)\n\(label)" : "")
