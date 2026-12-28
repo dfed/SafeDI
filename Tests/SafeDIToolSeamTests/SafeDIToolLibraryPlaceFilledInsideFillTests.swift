@@ -284,6 +284,25 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		#expect((counts[2] - counts[1]) * 10 <= (counts[1] - counts[0]) * 2 * 11)
 	}
 
+	/// `House` opens a room through each of `size` builders and forwards it `size` lamps, which are handed on in `size` times `size`
+	/// lines. Twice the size is four times the work, as each builder’s lamps are read once and not once for each lamp.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsReadsOfValuesLeftOutInProportionToTheValuesHandedOn_whenManyBuildersEachHandOnManyLamps() async throws {
+		var counts = [Int]()
+		for size in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfForwardedLamps(roomCount: size, lampCount: size)).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			counts.append(work.recorded.filter { $0.step == .findingReadsOfValuesPlacesLeaveOut }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(counts[0] > 0)
+		#expect((counts[2] - counts[1]) * 10 <= (counts[1] - counts[0]) * 4 * 11, "\(counts)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -919,6 +938,52 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		    @Instantiated public let lamp: Lamp
 		    @Instantiated public let town: Town
 		}
+		"""
+	}
+
+	/// `Manor` declares `lampCount` lamps. Its `House` opens a `Room` through each of `roomCount` builders, and each room is forwarded
+	/// lamps of its own. The app’s `View` fills the room’s place and opens a `Hall`, whose place `Picture` fills, which receives
+	/// every lamp.
+	private static func textOfForwardedLamps(roomCount: Int, lampCount: Int) -> String {
+		func type(_ name: String, _ arguments: String, conformances: String = "", _ declarations: [String]) -> String {
+			let properties = declarations.map { String($0.split(separator: " let ", maxSplits: 1)[1]) }
+			let labels = properties.map { String($0.prefix { $0 != ":" }) }
+			return """
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable\(conformances), @unchecked Sendable {
+			    public init(\(properties.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
+			\(declarations.map { "    \($0)" }.joined(separator: "\n"))
+			}
+
+			"""
+		}
+		func lamps(_ source: String) -> [String] {
+			(0..<lampCount).map { "@\(source) public let lamp\($0): Lamp\($0)" }
+		}
+		let library = "(generateDependencyTree: true)"
+		return """
+		// module: Core package: shop
+
+		public protocol Viewing: AnyObject, Sendable {}
+		public protocol Hanging: AnyObject, Sendable {}
+		\((0..<lampCount).map { type("Lamp\($0)", "", []) }.joined())
+		\(type("Hall", library, ["@Instantiated(fulfilledByType: \"Picture\") public let wallBuilder: ErasedInstantiator<(), any Hanging>"]))
+		\(type("Room", library, lamps("Forwarded") + ["@Instantiated(fulfilledByType: \"View\") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>"]))
+		\(type("House", library, (0..<roomCount).map { "@Instantiated public let room\($0)Builder: Instantiator<Room>" }))
+		\(type("Manor", library, lamps("Instantiated") + ["@Instantiated public let house: House"]))
+		// module: Towns package: shop
+
+		import Core
+
+		\(type("Town", library, ["@Instantiated public let manorBuilder: SendableInstantiator<Manor>", "@Instantiated public let hallBuilder: Instantiator<Hall>"]))
+		// module: App package: shop
+
+		import Core
+		import Towns
+
+		\(type("Picture", "(fulfillingAdditionalTypes: [Hanging.self])", conformances: ", Hanging", lamps("Received")))
+		\(type("View", "(fulfillingAdditionalTypes: [Viewing.self])", conformances: ", Viewing", ["@Instantiated public let hallBuilder: Instantiator<Hall>"]))
+		\(type("Root", "(isRoot: true)", lamps("Instantiated") + ["@Instantiated public let town: Town"]))
 		"""
 	}
 
