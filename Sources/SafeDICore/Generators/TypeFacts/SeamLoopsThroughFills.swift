@@ -361,7 +361,7 @@ struct SeamLoopsThroughFills {
 					}
 					// The call whose place the type fills has the step to it.
 					let stepsToType = if part.isPlace {
-						partsAbove[source].filter { componentByPart[$0] == component }.map { Step(source: $0, target: source) }
+						partsAbove[source].filter { componentByPart[$0] == component }.map { Step(source: $0, target: source) }.filter { !stepsPassingFillOnByName.contains($0) }
 					} else {
 						[Step(source: source, target: target)]
 					}
@@ -724,7 +724,7 @@ struct SeamLoopsThroughFills {
 			for target in partsLeadingToPlace.beneath[source, default: []] {
 				steps += 1
 				for step in levelsByStep[Step(source: source, target: target), default: []] {
-					for label in labelsBoundLater[step, default: []] {
+					for label in labelsBoundLater[step.inAnyFunction, default: []] {
 						partsByLabel[label, default: []].insert(target)
 						steps += 1
 					}
@@ -952,6 +952,11 @@ struct SeamLoopsThroughFills {
 	private var levelsByStep = [Step: Set<SeamLevelsOfSteps.Step>]()
 	/// The steps whose target a `@Sendable` function builds, where such steps are read at all (`Handing`).
 	private var stepsIntoSendableFunctions = Set<Step>()
+	/// The steps with which calls only pass the fill around them on by name. The loops that `typesLosing(_:leadingTo:levels:)` reads
+	/// leave them out: it can’t tell a value that every level round them has from one that some lacks, and would refuse right apps.
+	private var stepsPassingFillOnByName = Set<Step>()
+	/// The labels that the called library type hands what fills its place, by the place’s part: those of each such place.
+	private var labelsHandedByPlace = [Int: Set<String>]()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
 	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
@@ -1045,6 +1050,7 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		_ = part(of: root, filling: nil)
+		var stepsBuildingFills = Set<Step>()
 		let edgesOfSendableFills = Set(world.fills.filter(\.buildsInSendableFunction).map { Int($0.edge) })
 		while let declaration = toVisit.popLast() {
 			guard let source = partByDeclaration[declaration] else { continue }
@@ -1057,13 +1063,22 @@ struct SeamLoopsThroughFills {
 					continue
 				}
 				let node = world.graph.nodes[Int(target)]
-				guard node.key.leaf == .none, !world.isReenteredFill(from: declaration, edgeIndex: index) else { continue }
+				// A fill that a call passes on by name is a step too: the round it stands in is another than the one that built it.
+				guard node.key.leaf == .none else { continue }
 				// The scope's fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
 				let hole = node.key.isFill ? world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil
 				let beneath = part(of: target, filling: hole)
 				parts[source].beneath.append(beneath)
 				if isInSendableFunction {
 					stepsIntoSendableFunctions.insert(Step(source: source, target: beneath))
+				}
+				if hole != nil {
+					let step = Step(source: source, target: beneath)
+					if world.isReenteredFill(from: declaration, edgeIndex: index) {
+						stepsPassingFillOnByName.insert(step)
+					} else {
+						stepsBuildingFills.insert(step)
+					}
 				}
 				if let hole {
 					filledPlaces.append((Step(source: source, target: beneath), call: declaration, hole: hole, filled: target))
@@ -1083,7 +1098,11 @@ struct SeamLoopsThroughFills {
 				}
 			}
 		}
+		stepsPassingFillOnByName.subtract(stepsBuildingFills)
 		for place in filledPlaces {
+			let labelsHanded = Set(place.hole.fields.map(\.property.label))
+			labelsHandedByPlace[place.step.target] = labelsHandedByPlace[place.step.target]?.intersection(labelsHanded) ?? labelsHanded
+			steps += labelsHanded.count
 			for calling in callingProperties[place.call, default: []] {
 				levelsByStep[place.step, default: []].insert(SeamLevelsOfSteps.Step(
 					type: calling.type,
@@ -1091,6 +1110,7 @@ struct SeamLoopsThroughFills {
 					fill: SeamLevelsOfSteps.Fill(
 						calledType: world.graph.nodes[Int(place.call)].scope.instantiable.concreteInstantiable,
 						holeType: place.hole.holeType,
+						isSendable: SeamSignature.ScopeEnum.rootKey(of: place.hole).isSendable,
 						filledType: world.graph.nodes[Int(place.filled)].scope.instantiable.concreteInstantiable,
 					),
 				))
@@ -1153,6 +1173,11 @@ struct SeamLoopsThroughFills {
 		let waysBack = toVisit.filter { visited.contains($0) }
 		guard waysBack.contains(where: { parts[$0].isPlace }) else { return [] }
 		var labels = Set(comingBackTo.sorted().flatMap { bound(byPart: $0) }.map(\.property.label))
+		// A place that opens a level in the other of its library type’s two functions hands on there what it hands the type that
+		// fills it, and that is newer than any level.
+		if comingBack.allSatisfy({ opensLevelInOtherFunction($0, stepsWithLevel: stepsWithLevel) }) {
+			labels.formUnion(comingBack.dropFirst().reduce(labelsHandedByPlace[comingBack[0], default: []]) { $0.intersection(labelsHandedByPlace[$1, default: []]) })
+		}
 		var boundOnWaysRound = [Bound]()
 		// What the seam's own code binds is nearer to where the loop comes back than what another library's does above a place.
 		for binding in waysBack.filter({ !parts[$0].isPlace }) + waysBack.filter({ parts[$0].isPlace }) {
@@ -1282,6 +1307,16 @@ struct SeamLoopsThroughFills {
 			levelsByStep[Step(source: source, target: target)]?.isSubset(of: stepsWithLevel) == false
 		}
 		return lacksLevel(from: source, to: target) || parts[source].isPlace && partsAbove[source].contains { lacksLevel(from: $0, to: source) }
+	}
+
+	/// Whether each call whose place is the part `place` has one of `stepsWithLevel` for it, though maybe only where its library type
+	/// builds the place in the other of its functions, the `@Sendable` one or the one that isn’t.
+	private func opensLevelInOtherFunction(_ place: Int, stepsWithLevel: Set<SeamLevelsOfSteps.Step>) -> Bool {
+		parts[place].isPlace && partsAbove[place].allSatisfy { source in
+			levelsByStep[Step(source: source, target: place)]?.allSatisfy { step in
+				stepsWithLevel.contains(step) || stepsWithLevel.contains(step.building(inSendableFunction: step.fill?.isSendable != true))
+			} == true
+		}
 	}
 
 	/// What a part of a loop binds for the parts beneath it, listed once.
