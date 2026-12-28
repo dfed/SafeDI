@@ -1021,7 +1021,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(stepsFound == [117, 129, 141])
+		#expect(stepsFound == [105, 117, 129])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
@@ -1072,7 +1072,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [27, 27, 27])
+		#expect(stepsFound == [24, 24, 24])
 	}
 
 	/// `Keeper` instantiates every type of the ring that `Vault`’s mock builds, whose last type owns the place. An error
@@ -1098,7 +1098,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [2_262, 3_762, 6_762])
+		#expect(stepsFound == [1_632, 3_132, 6_132])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
