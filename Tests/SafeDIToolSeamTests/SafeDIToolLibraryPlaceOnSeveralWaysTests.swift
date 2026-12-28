@@ -341,6 +341,29 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// `Room` opens the loop of `Hall` and `Nook` through a plain builder and a `Sendable` one, and each of the two builds the other,
+	/// so the loop’s types stand in a plain and in a `@Sendable` function with the same declarations. The levels of the two are
+	/// told apart: taken for one, `Pane` would silently get no lamp in the plain one.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenTypeWithSameDeclarationsStandsInPlainAndSendableFunction(reversed: Bool) async {
+		let modules = Self.loopInPlainAndSendableFunctions(nookReceivesLamp: false).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares between where `Hall` instantiates `nookBuilder: Instantiator<Nook>` and where `Hall` instantiates it again. Inline, the `Nook` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Nook`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Nook`, so each `Nook` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Rooms"]!["Rooms.swift"]):17:2: note: `Hall` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same loop with the declaration on `Nook` that the error above asks for.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenTypeWithSameDeclarationsStandsInPlainAndSendableFunction(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopInPlainAndSendableFunctions(nookReceivesLamp: true), reversed: reversed)
+	}
+
 	/// The `Side` of a `Room` makes a badge and builds the `Room` again, whose `HomeDoor` reads it and builds the `Room` once more. So
 	/// one way passes the `Room` more than once, and `Pane` reads the badge that its `HomeDoor` holds in each round.
 	@Test(arguments: [false, true])
@@ -617,6 +640,22 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
 		"""
 		return LibraryOwnTreeApp(name: "title-beside-the-place-\(paneReadsTitle)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func loopInPlainAndSendableFunctions(nookReceivesLamp: Bool) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Rooms package: Port
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Lamp", "", []))
+		\(type("Room", "generateDependencyTree: true", ["@Instantiated public let sendableNookBuilder: SendableInstantiator<Nook>", "@Instantiated public let hallBuilder: Instantiator<Hall>"]))
+		\(type("Hall", "", ["@Instantiated public let nookBuilder: Instantiator<Nook>", "@Instantiated public let lamp: Lamp", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		\(type("Nook", "", (nookReceivesLamp ? ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"] : []) + ["@Instantiated public let sendableHallBuilder: SendableInstantiator<Hall>", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		// module: App package: Port
+		import Rooms
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let room: Room"]))
+		"""
+		return LibraryOwnTreeApp(name: "loop-in-plain-and-sendable-functions-\(nookReceivesLamp)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static let roomPassedTwice = LibraryOwnTreeApp(name: "room-passed-twice", text: """
