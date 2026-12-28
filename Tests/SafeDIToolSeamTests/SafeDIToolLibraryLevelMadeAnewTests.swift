@@ -263,7 +263,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[898, 1_362, 2_290], [1_402, 2_026, 3_274], [2_794, 3_738, 5_626]])
+		#expect(steps == [[1_278, 1_918, 3_198], [1_974, 2_838, 4_566], [3_750, 5_062, 7_686]])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -275,7 +275,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_294, 2_662, 5_734])
+		#expect(steps == [1_358, 2_726, 5_798])
 	}
 
 	/// One `Shelf` builds all the others, and what it binds is read once for all of them. The counts still grow with the square of
@@ -288,7 +288,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount, firstBuildsAll: true)))
 		}
-		#expect(steps == [1_574, 3_710, 10_670])
+		#expect(steps == [1_638, 3_774, 10_734])
 	}
 
 	/// `Pole` opens each `Room` of the loop again, and each asks for each kind of window whether its rounds find their levels made
@@ -324,6 +324,20 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		#expect(steps == [7_299, 26_461, 107_257, 28_099, 127_939, 175_811, 271_555])
 	}
 
+	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
+	/// ways grow with the cube of the shelves. A way tells what it loses only where it can lose a label that no other way has
+	/// told: reading what all shelves bind for each way would make the work grow with the fourth power, eleven times per doubling.
+	/// The counts are upper limits.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatShelvesBindOnlyForWaysThatLoseMore_whenFillsLeadBackAboveManyShelves() async throws {
+		var steps = [Int]()
+		for shelfCount in [4, 8, 16] {
+			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
+		}
+		#expect(steps == [51_644, 378_652, 2_930_716])
+	}
+
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -336,7 +350,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[802, 1_266, 2_194], [1_626, 2_642, 4_674], [4_474, 6_930, 11_842]])
+		#expect(steps == [[1_038, 1_630, 2_814], [1_830, 2_942, 5_166], [4_718, 7_270, 12_374]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
