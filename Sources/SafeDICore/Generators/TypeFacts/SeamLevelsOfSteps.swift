@@ -107,6 +107,7 @@ struct SeamLevelsOfSteps {
 		var labelsHandedByEveryStep = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		var labelsHandedByRoot = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		var labelsHandedByLevel = [SeamSignature.ScopeEnum.Key: Set<String>]()
+		var typesOfLevelsReturnedWhole = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var stepsBetweenLevels = [SeamSignature.HoleType: [SeamTypesWithLevel.Step]]()
 		var work = 0
 		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum](minimumCapacity: scopeEnums.count)
@@ -137,6 +138,9 @@ struct SeamLevelsOfSteps {
 				let labelsHanded = Set((enumCase.values?.fields ?? []).map(\.property.label))
 				work += labelsHanded.count
 				if key.describedType == nil {
+					if key.isSendable, labelsHanded.isEmpty, let typeHeld = held.key.describedType {
+						typesOfLevelsReturnedWhole[key.holeType, default: []].insert(typeHeld)
+					}
 					labelsHandedByRoot[held.key] = labelsHandedByRoot[held.key]?.intersection(labelsHanded) ?? labelsHanded
 				} else {
 					labelsHandedByEveryStep[held.key] = labelsHandedByEveryStep[held.key]?.intersection(labelsHanded) ?? labelsHanded
@@ -220,6 +224,7 @@ struct SeamLevelsOfSteps {
 		self.labelsTakenByEveryLevel = labelsTakenByEveryLevel
 		self.labelsBoundLater = labelsBoundLater
 		self.levelsWithPlace = levelsWithPlace
+		self.typesOfLevelsReturnedWhole = typesOfLevelsReturnedWhole
 		self.labelsHandedByEveryStep = labelsHandedByEveryStep
 		self.labelsHandedByRoot = labelsHandedByRoot
 		self.typesWithSendableLevel = typesWithSendableLevel
@@ -281,6 +286,12 @@ struct SeamLevelsOfSteps {
 	/// The types that have a level that leads to a place of `holeType`.
 	func typesHoldingLevel(leadingTo holeType: SeamSignature.HoleType) -> Set<TypeDescription> {
 		typesWithPlainLevel[holeType, default: []].union(typesWithSendableLevel[holeType, default: []])
+	}
+
+	/// Whether the seam’s own `Sendable` level returns a level of `type` that leads to a place of `holeType`, for no values. The
+	/// seam’s function reads that one, whatever the order of its properties, and it leaves out nothing that a type builds.
+	func hasLevelReturnedWhole(_ type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		typesOfLevelsReturnedWhole[holeType]?.contains(type) == true
 	}
 
 	/// Whether `type` has a level that leads to a place of `holeType`.
@@ -471,6 +482,8 @@ struct SeamLevelsOfSteps {
 		}
 	}
 
+	/// What `hasLevelReturnedWhole(_:leadingTo:)` answers.
+	private let typesOfLevelsReturnedWhole: [SeamSignature.HoleType: Set<TypeDescription>]
 	private let levelsWithPlace: [LeveledType: [SeamSignature.ScopeEnum.Key]]
 	/// The labels of the values that each level takes at every step that makes it from another type’s level.
 	private let labelsHandedByEveryStep: [SeamSignature.ScopeEnum.Key: Set<String>]

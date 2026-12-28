@@ -973,7 +973,8 @@ struct SeamLoopsThroughFills {
 	/// The parts of the loops whose values a level leaves out that a step hands on for `place`. Where the root enters a loop past the
 	/// type that the step builds again, no function has a level of that type to hand on, so it’s made around the first one on
 	/// each way beneath that every way to the step comes past, whose function hands on its own. A `Sendable` level leads to every
-	/// plain one, so nothing is left out where the root enters the loop with a `Sendable` builder.
+	/// plain one, so nothing is left out where the root enters the loop with a `Sendable` builder, or where its own `Sendable` level
+	/// returns the type’s whole (`SeamLevelsOfSteps.hasLevelReturnedWhole(_:leadingTo:)`).
 	private mutating func partsLeftOutOfLevels(leadingTo place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps) -> Set<Int> {
 		if let known = partsLeftOutOfLevelsByPlace[place] {
 			return known
@@ -987,7 +988,7 @@ struct SeamLoopsThroughFills {
 				self.loopByPart = loopByPart
 				var stepsBack = [Step]()
 				for part in parts.indices where !parts[part].isPlace {
-					guard let type = typeByPart[part], levels.hasLevel(type, leadingTo: place.holeType) else { continue }
+					guard let type = typeByPart[part], levels.hasLevel(type, leadingTo: place.holeType), !levels.hasLevelReturnedWhole(type, leadingTo: place.holeType) else { continue }
 					let stepsWithLevel = levels.steps(to: type, leadingTo: place)
 					for source in partsAbove[part] where loopByPart[source] == loopByPart[part] && comesBackWithoutLevel(from: source, to: part, stepsWithLevel: stepsWithLevel) {
 						steps += 1
