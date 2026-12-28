@@ -25,9 +25,11 @@ import Foundation
 ///
 /// `Houses`' `House` enters the loop of `Hall`, `Passage` and `Room` at one or two of them (`entrances`). `Hall` and `Room` may each
 /// make a `lamp` (`Maker`), and `House` always makes one. The place `window` stands on `Passage`, on `Nook` beneath it or on
-/// `Pole`, which fills a place of `Porches`' `Porch` beneath it (`PlaceOwner`). `Pole` may lead back to `Hall`
-/// (`fillLeadsBack`). `App`'s `Pane` fills the place and receives `lamp`. Every type's name starts with `V<seed>_`, so that the
-/// comparator compiles many seeds' graphs into one batch.
+/// `Pole`, which fills a place of `Porches`' `Porch` beneath it (`PlaceOwner`). `Room` leads round to `Hall` itself or through
+/// `Porches`' `Stair`, whose place `Hall` fills (`roomLeadsOnThroughStair`): there the level that holds the round's `window`
+/// passes a type of another library, and a later `Pane` once silently got an earlier round's `lamp` (seeds 51 and 60). `Pole` may
+/// lead back to `Hall` (`fillLeadsBack`). `App`'s `Pane` fills the place and receives `lamp`. Every type's name starts with
+/// `V<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// SafeDI may refuse a graph whose level can't hold the value of its round, but never build one that reads another round's. What
 /// each probe reads: whether the `Pane` of each round holds the `lamp` nearest above it.
@@ -36,7 +38,8 @@ import Foundation
 /// - The types at which `House` enters the loop, and how it holds them: drawn, by value and in builders.
 /// - Declaration order: drawn, of what each type makes and what it leads to, and of all that `House` declares.
 /// - Which steps of the loop are builders: drawn, one at least; all of them plain or all `Sendable`.
-/// - Whether the type at another library type's place leads back into the loop: drawn.
+/// - Whether the type at another library type's place leads back into the loop: drawn, for a type that hangs beside the loop
+///   and for a type of the loop itself.
 /// - What makes the value on the loop, and where the place stands: drawn.
 /// - How the value is made: drawn, at once or lazily. How it is read: drawn, required or only if available.
 /// - Integrations: both are drawn.
@@ -112,6 +115,8 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 		let integration: MultiModuleIntegration
 		/// Whether `Pole`, at the place of a `Porch` that the loop holds, holds a builder of `Hall`.
 		let fillLeadsBack: Bool
+		/// Whether `Room` leads round through `Porches`' `Stair`, whose place `Hall` itself fills, instead of holding `Hall`.
+		let roomLeadsOnThroughStair: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -165,6 +170,7 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			lampIsLazy: random.percentChance(20),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 			fillLeadsBack: random.percentChance(30),
+			roomLeadsOnThroughStair: random.percentChance(40),
 		)
 	}
 
@@ -186,7 +192,12 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 		var house = zip(draw.entrances, draw.entranceIsBuilder).map { instantiated($0.label, $0.rawValue, inBuilder: $1) }
 		house.insert(lamp, at: draw.positionOfHousesLamp)
 		func members(of type: LoopType) -> [Member] {
-			let next = instantiated(type.next.label, type.next.rawValue, inBuilder: draw.builderSteps.contains(type))
+			let leadsOnThroughStair = type == .room && draw.roomLeadsOnThroughStair
+			let next = instantiated(
+				leadsOnThroughStair ? "stair" : type.next.label,
+				leadsOnThroughStair ? "Stair" : type.next.rawValue,
+				inBuilder: draw.builderSteps.contains(type),
+			)
 			let porch = type == .hall && draw.fillLeadsBack && draw.owner != .fillOfAnotherLibrary ? [instantiated("porch", "Porch")] : []
 			return switch draw.makes(type) {
 			case .no: [next] + porch
@@ -203,7 +214,10 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			"import SafeDI\n",
 			"public protocol \(prefix)Post: Sendable {}\n",
 			declaration(of: "\(prefix)Porch", macro: seam, members: [Member(attribute: "@Instantiated", label: "post", type: "any \(prefix)Post")]),
-		]
+		] + (!draw.roomLeadsOnThroughStair ? [] : [
+			"public protocol \(prefix)Landing: Sendable {}\n",
+			declaration(of: "\(prefix)Stair", macro: seam, members: [Member(attribute: "@Instantiated", label: "landing", type: "any \(prefix)Landing")]),
+		])
 		let nook = draw.owner == .nook ? [declaration(of: "\(prefix)Nook", members: [window])] : []
 		var membersOfPole = [Member]()
 		if draw.owner == .fillOfAnotherLibrary {
@@ -220,7 +234,14 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			"public protocol \(prefix)Window: Sendable {}\n",
 			declaration(of: "\(prefix)Lamp"),
 			declaration(of: "\(prefix)House", macro: seam, members: house),
-			declaration(of: "\(prefix)Hall", members: members(of: .hall)),
+			draw.roomLeadsOnThroughStair
+				? declaration(
+					of: "\(prefix)Hall",
+					macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Landing).self])",
+					conformances: ", \(prefix)Landing",
+					members: members(of: .hall),
+				)
+				: declaration(of: "\(prefix)Hall", members: members(of: .hall)),
 			declaration(of: "\(prefix)Passage", members: draw.ownerComesFirst ? [owner] + members(of: .passage) : members(of: .passage) + [owner]),
 			declaration(of: "\(prefix)Room", members: members(of: .room)),
 		] + nook + pole
@@ -304,7 +325,12 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 
 		/// Goes on to the next type of the loop.
 		mutating func goOn() {
-			take(".\(type.next.label)\(draw.builderSteps.contains(type) ? ".instantiate()" : "")", to: type.next)
+			let opening = draw.builderSteps.contains(type) ? ".instantiate()" : ""
+			if type == .room, draw.roomLeadsOnThroughStair {
+				take(".stair\(opening).landing as! \(draw.typePrefix)Hall", to: .hall)
+			} else {
+				take(".\(type.next.label)\(opening)", to: type.next)
+			}
 		}
 
 		/// Goes on round the loop until it stands at `target`.
