@@ -30,6 +30,8 @@ It can’t see races, crashes of an actor check, or whether Swift accepts the co
 
 `sum.py` adds a result up, `plant.py` plants mistakes in right code to see which ones are found, and `land.py` compares a new version with older ones.
 
+What a root’s caller hands in is read twice: first every value and place is handed in, then every optional one is left out. A place that only the caller can fill has to hold what the caller hands in at every depth, or it reads as `WINDOW`; `(nil)` behind a root’s name marks the second reading. `plant-callers.py` plants a lost optional protocol, array and closure. A way of more than 1,000 steps ends as `NOT-READ`: values that hold the last round’s value inside them never repeat.
+
 Values that a builder is opened with are compared by where they come from: each opening gets values of its own, and what a page forwards has to be those. `forwarded-values.txt` is an app that forwards a string, a struct, a closure and a builder, and `plant-forwarded.py` plants an older one of each in every form that hands it on, 19 in all.
 
 A value that SafeDI builds is told by the call that made it, also where two structs hold the same. A value that comes from the app’s own code and holds nothing with an identity can’t be told from an equal one. `uncompared` lists such places, and `foreign` and `unforwarded` count builders from outside and values handed to a builder that couldn’t be compared.

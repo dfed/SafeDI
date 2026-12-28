@@ -119,6 +119,8 @@ final class Walk {
 	private var promoted: [String: Surroundings.Entry] = [:]
 	private var isMock = false
 	private var outermost: Surroundings?
+	/// Three times the longest way among 150,000 apps read.
+	private static let longestWay = 1_000
 
 	convenience init(_ program: Program, stateLimit: Int) throws {
 		try self.init(program, Rules(program), Interpreter(program), stateLimit: stateLimit)
@@ -168,7 +170,7 @@ final class Walk {
 		}
 		reading.steps = interpreter.steps
 		reading.passedOver = interpreter.passedOver
-		reading.states = seen.count
+		reading.states = seenBefore + seen.count
 		reading.unreached = rules.kinds.values.filter { !met.contains(ObjectIdentifier($0.nominal)) }.map(\.nominal.name).sorted()
 		// A wrong value found before the reader had to stop is wrong all the same.
 		if ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE", "IGNORED"].contains(where: { reading.counts[$0] != nil }) {
@@ -250,34 +252,75 @@ final class Walk {
 		let roots = own.isEmpty ? (top.isEmpty ? screens : top) : own
 		var walked = 0
 		for root in roots {
-			var given: [String: (value: Value, form: String)] = [:]
-			guard let value = try interpreter.root(root.nominal, { parameter, code in
-				guard var type = parameter.type else { throw NotRead("a root's parameter without a type") }
-				if parameter.isAutoclosure, case let .function(_, returned) = type {
-					type = returned
+			// What a caller may leave out is handed in first and left out then: both have to be right.
+			for leavesOut in [false, true] {
+				seenBefore += seen.count
+				seen = []
+				offered = []
+				var given: [String: (value: Value, form: String)] = [:], hasOptional = false
+				guard let value = try interpreter.root(root.nominal, { parameter, code in
+					guard var type = parameter.type else { throw NotRead("a root's parameter without a type") }
+					if parameter.isAutoclosure, case let .function(_, returned) = type {
+						type = returned
+					}
+					let use = TypeUse(expression: type, context: code.context), optional = try self.optionalCores(type, code.context)
+					if !optional.isEmpty || self.isOptional(type) {
+						hasOptional = true
+					}
+					if !leavesOut {
+						self.offered.formUnion(optional)
+					}
+					let value = try self.madeUp(use, parameter.name, leavesOut: leavesOut)
+					// A library's screen gets from an app above it what its types receive and it doesn't declare.
+					let label = (parameter.label ?? parameter.name).withoutPrefix("__safeDI_")
+					let normal = try self.rules.normal(type, code.context)
+					given[label + "|" + (normal.isBuilder ? "b" : "") + normal.core] = (value, normal.form)
+					return value
+				}) else { break }
+				if leavesOut, !hasOptional {
+					break
 				}
-				let value = try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
-				// A library's screen gets from an app above it what its types receive and it doesn't declare.
-				let label = (parameter.label ?? parameter.name).withoutPrefix("__safeDI_")
-				let normal = try self.rules.normal(type, code.context)
-				given[label + "|" + (normal.isBuilder ? "b" : "") + normal.core] = (value, normal.form)
-				return value
-			}) else { continue }
-			walked += 1
-			guard let object = object(value) else { continue }
-			let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
-			for (key, value) in given {
-				nothing.entries[key] = .init(value: value.value, home: nothing, isForeign: true, form: value.form)
-			}
-			try enter(object, nothing, Way(root.nominal.name, nil), isRoot: true)
-			if try !openAll() {
-				return
+				walked += 1
+				guard let object = object(value) else { break }
+				let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
+				for (key, value) in given {
+					nothing.entries[key] = .init(value: value.value, home: nothing, isForeign: true, form: value.form)
+				}
+				try enter(object, nothing, Way(root.nominal.name + (leavesOut ? "(nil)" : ""), nil), isRoot: true)
+				if try !openAll() {
+					return
+				}
 			}
 		}
 		if walked == 0 {
 			reading.verdict = .noRoot
 		} else {
 			reading.isWhole = !isWrongEnough
+		}
+	}
+
+	/// The types of what the root's caller hands in for places that no type of the app or its libraries can fill.
+	private var offered: Set<String> = []
+	/// The states of the roots before this one.
+	private var seenBefore = 0
+
+	/// The types of the optional values that a carrier, a list of builders or a closure gives.
+	private func optionalCores(_ type: TypeExpression, _ context: TypeContext) throws -> [String] {
+		if case let .function(_, returned) = type {
+			return isOptional(returned) ? [try rules.normal(returned, context).core] : []
+		}
+		guard case let .named(path) = type.withoutOptional, path.last?.name.hasPrefix("__safeDI_") ?? false else { return [] }
+		return try path.flatMap(\.arguments).flatMap { argument in
+			let deeper = try optionalCores(argument, context)
+			return isOptional(argument) && deeper.isEmpty ? [try rules.normal(argument, context).core] : deeper
+		}
+	}
+
+	private func isOptional(_ type: TypeExpression) -> Bool {
+		switch type {
+		case .optional: true
+		case let .tuple(elements): elements.count == 1 && isOptional(elements[0].type)
+		case .named, .function, .collection, .unknown: false
 		}
 	}
 
@@ -333,12 +376,14 @@ final class Walk {
 			let edge = queue[index]
 			index += 1
 			guard try seen.insert(fingerprint(edge)).inserted else { continue }
-			if seen.count > stateLimit {
+			if seenBefore + seen.count > stateLimit {
 				reading.verdict = .cut
 				reading.reason = "more than \(stateLimit) states"
 				return false
 			}
 			reading.deepest = max(reading.deepest, edge.way.length)
+			// Values that hold the last round's value inside them never repeat.
+			guard edge.way.length <= Self.longestWay else { throw NotRead("a way of more than \(Self.longestWay) steps") }
 			try open(edge)
 			// Once more: what the first opening left behind may change the second.
 			if edge.property.isBuilder {
@@ -354,7 +399,10 @@ final class Walk {
 
 	// MARK: Made-up values
 
-	private func madeUp(_ type: TypeUse, _ name: String) throws -> Value {
+	private func madeUp(_ type: TypeUse, _ name: String, leavesOut: Bool = false) throws -> Value {
+		if leavesOut, isOptional(try program.expanded(type).expression) || isOptional(type.expression) {
+			return .none
+		}
 		if let forced = try wrapper(type) {
 			let inner = Closure(identifier: interpreter.next(), body: .madeUp(interpreter.token(name + "()")), returnType: nil)
 			return forced.contains("Lazily") ? .lazy(LazyValue(identifier: interpreter.next(), closure: inner)) : .builder(Builder(identifier: interpreter.next(), closure: inner))
@@ -370,23 +418,23 @@ final class Walk {
 			return .void
 		}
 		if case let .nominal(nominal, _, bindings)? = try program.resolve(whole.expression.withoutOptional, whole.context, whole.bindings), nominal.name.hasPrefix("__safeDI_") {
-			return try carrier(nominal, whole.bindings.merging(bindings) { $1 })
+			return try carrier(nominal, whole.bindings.merging(bindings) { $1 }, leavesOut: leavesOut)
 		}
 		return interpreter.token(name)
 	}
 
 	/// What an app hands a library for the places it leaves open: closures that make a new value each time.
-	private func carrier(_ nominal: Nominal, _ bindings: [String: TypeUse]) throws -> Value {
+	private func carrier(_ nominal: Nominal, _ bindings: [String: TypeUse], leavesOut: Bool) throws -> Value {
 		count("places")
 		let object = Object(identifier: interpreter.next(), nominal: nominal)
 		for property in nominal.stored {
 			guard let type = property.type else { throw NotRead("a place without a type") }
 			let use = TypeUse(expression: type, context: property.context, bindings: bindings), name = "\(nominal.name).\(property.name)"
 			if case let .function(_, returned) = type.withoutOptional {
-				let closure = Closure(identifier: interpreter.next(), body: .inventing(name) { try self.madeUp(use.with(returned), name) }, returnType: use.with(returned))
+				let closure = Closure(identifier: interpreter.next(), body: .inventing(name) { try self.madeUp(use.with(returned), name, leavesOut: leavesOut) }, returnType: use.with(returned))
 				object.fields[property.name] = .closure(closure)
 			} else {
-				object.fields[property.name] = try madeUp(use, name)
+				object.fields[property.name] = try madeUp(use, name, leavesOut: leavesOut)
 			}
 		}
 		return .object(object)
@@ -714,12 +762,14 @@ final class Walk {
 			let next = Way(property.label, way)
 			if value.isNone {
 				count("empty")
-				if !property.targets.isEmpty {
-					if canBuild(property, here) {
-						found("WINDOW", way, name, in: above, found: "nil", expected: "one of its own: " + property.targets.map(\.name).sorted().joined(separator: " or "))
-					} else {
-						count("emptyRightly")
+				if property.targets.isEmpty {
+					if let core = property.key.split(separator: "|", maxSplits: 1).last, offered.contains(String(core)) {
+						found("WINDOW", way, name, in: above, found: "nil", expected: "what the app's caller hands in")
 					}
+				} else if canBuild(property, here) {
+					found("WINDOW", way, name, in: above, found: "nil", expected: "one of its own: " + property.targets.map(\.name).sorted().joined(separator: " or "))
+				} else {
+					count("emptyRightly")
 				}
 				continue
 			}
