@@ -423,6 +423,38 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		let moduleInfo = try #require(FileManager.default.contents(atPath: moduleInfoPath))
 		return (moduleInfoBytes: moduleInfo.count, codeBytes: generated.generatedFiles.values.map(\.utf8.count).reduce(0, +))
 	}
+
+	/// `Pole`, the fill of another library’s place, opens many cellars, and each opens `Room` again, where the place stands. A place
+	/// has to hear of each cellar that a loop comes back to, but the way from one cellar to another only passes that on: one
+	/// way to `Room` for each cellar is enough, not one for each pair.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsWaysInProportionToTheCellars_whenEachOpensTheRoomAgainThatOpensAllOfThem() async throws {
+		var counts = [Int]()
+		for cellars in [8, 16, 32] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let cellarBuilders = (0..<cellars).map { "@Instantiated let cellar\($0): Instantiator<Cellar\($0)>" }
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}", seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [])] + (0..<cellars).map { seamFixtureType(named: "Cellar\($0)", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]) } + [
+					"import Porches\n\n" + seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), ["@Instantiated let room: Instantiator<Room>"] + cellarBuilders).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				dependencies: ["Porches"],
+			)
+			try await counts.append(countedWork(of: [porches, houses])[.findingSeamWays, default: 0])
+		}
+		#expect(counts == [164, 308, 596])
+	}
 }
 
 /// A library over layers of screens, each holding a place the app fills and a builder of one of the two screens of the next
