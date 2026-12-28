@@ -1053,6 +1053,34 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		#expect(stepsFound == [1, 1, 1])
 	}
 
+	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. `Keeper`
+	/// closes a cycle on `Shelf`’s own initializer, which is accepted, so the tree of each mock is walked, with the types that
+	/// all of them share: the count grows with the mocks times the types, which `growth-debt.md` lists.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksTypesThatCalledMocksShareForEachMock_whenFillClosesCycle() async throws {
+		var stepsFound = [[Int]]()
+		for (mocks, types) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
+			let panels = (0..<mocks).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Received public let shelfBuilder: Instantiator<Shelf>"]) }
+			let links = (0..<types).map { index in
+				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: index + 1 < types ? ["@Instantiated public let link\(index + 1): Link\(index + 1)"] : [])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping", "@Instantiated public let link0: Link0"]),
+				] + panels + links,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					Self.mockedRoot(declarations: (0..<mocks).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+				],
+			)
+			try await stepsFound.append([mocks, types, placeWaysFound(in: modules, throwsError: false)])
+		}
+		#expect(stepsFound == [[4, 4, 0], [8, 4, 0], [4, 8, 0], [8, 8, 0], [16, 16, 0]])
+	}
+
 	/// Each `Root` reports the cycle that `Keeper` closes in the tree of `Vault`, whose way is searched for once.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

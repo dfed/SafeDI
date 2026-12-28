@@ -592,9 +592,9 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		            let gear: Gear = up.gear(SafeDIMockScope_Gear.Token_Scope.gear_Values())
 		            return if let safeDIBuilder { safeDIBuilder(gear) } else { Token(gear: gear) }
 		        }
+		        let __safeDI_engineBuilder_panelBuilder = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
 		        let __safeDI_gearBuilder_panelBuilder = __safeDI_gearBuilder.panelBuilder(SafeDIMockScope_Gear.panelBuilder_Values(token: token, twin: twin))
 		        let __safeDI_gearBuilder_panelBuilder2 = SafeDIMockScope_Gear.__safeDI_Builder<Gear>(panelBuilder: { [level = __safeDI_gearBuilder.panelBuilder(SafeDIMockScope_Gear.panelBuilder_Values(token: token, twin: twin))] _ in level })
-		        let __safeDI_engineBuilder_panelBuilder = __safeDI_engineBuilder.panelBuilder(SafeDIMockScope_Engine.panelBuilder_Values(token: token, twin: twin))
 		        let panelBuilder = Instantiator<Panel> {
 		            __safeDI_panelBuilder(up: __safeDI_gearBuilder_panelBuilder, token_above: token, up_above: __safeDI_engineBuilder_panelBuilder, up_above2: __safeDI_gearBuilder_panelBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder))
 		        }

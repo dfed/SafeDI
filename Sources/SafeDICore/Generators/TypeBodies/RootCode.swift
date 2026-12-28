@@ -122,22 +122,16 @@ struct RootCode {
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
 		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
 		levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, apartFrom: namesAround) }
-		for (function, names) in levelNames.enumerated() {
-			let body = module.bodies[reads.functions[function].body]
-			for (use, name) in names.enumerated() where !name.isEmpty {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
-			}
-		}
 		memberNames = reads.functions.indices.map { namesOfMembersReadFirst(in: $0, apartFrom: namesAround) }
-		for (function, names) in memberNames.enumerated() {
+		var usesReadFirst = [Spot: [(name: String, use: Int32)]]()
+		for (function, names) in Array(levelNames.enumerated()) + memberNames.enumerated() {
 			let body = module.bodies[reads.functions[function].body]
 			for (use, name) in names.enumerated() where !name.isEmpty {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+				usesReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append((name, Int32(use)))
 			}
 		}
-		for (spot, uses) in levelsReadFirst where uses.count > 1 {
-			levelsReadFirst[spot] = inArgumentOrder(uses, at: spot)
-		}
+		// A member that takes values is a closure of the library's caller, which so sees the order they are read in.
+		levelsReadFirst = usesReadFirst.mapValues { uses in uses.sorted { $0 < $1 }.map(\.use) }
 		capturedBuilderNames = reads.functions.indices.map { namesOfCapturedBuilders(in: $0) }
 		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
@@ -220,7 +214,7 @@ struct RootCode {
 	/// The name each function binds the member of each of its uses of a level under before the closure that calls it, by the
 	/// use's index; empty where the closure captures the level.
 	private var memberNames = [[String]]()
-	/// The uses bound so before each item, in the order the item’s call hands them on.
+	/// The uses bound so before each item, in the order of their names, as SafeDI 2.4.6 reads them.
 	private var levelsReadFirst = [Spot: [Int32]]()
 
 	/// The name the closure of each member of a level's function that is held in an instantiator captures the builder under
@@ -464,22 +458,6 @@ struct RootCode {
 			linesOfRuns[binding.spot, default: []].append("let \(binding.run.name) = \(binding.run.run.typeName)(\((previous + binding.values).joined(separator: ", ")))")
 		}
 		return runs
-	}
-
-	/// The uses of levels bound before the item at `spot`, in the order its call hands them on: a member that takes values is a
-	/// closure of the library's caller, and the closures run in that order wherever the call reads them itself.
-	private func inArgumentOrder(_ uses: [Int32], at spot: Spot) -> [Int32] {
-		let body = module.bodies[reads.functions[spot.function].body]
-		var argumentByUse = [Int32: Int]()
-		if case let .built(_, index, _) = body.items[Int(spot.item)].kind {
-			let call = body.calls[Int(index)]
-			for (argument, row) in module.bodies[Int(call.body)].rowsInParameterOrder.enumerated() {
-				if case let .level(use) = call.answers[Int(row)] {
-					argumentByUse[use] = argumentByUse[use] ?? argument
-				}
-			}
-		}
-		return uses.sorted { (argumentByUse[$0] ?? .max, $0) < (argumentByUse[$1] ?? .max, $1) }
 	}
 
 	/// The first item of `function`'s body that takes the instance out of each lazy wrapper where the item is bound, and not in
