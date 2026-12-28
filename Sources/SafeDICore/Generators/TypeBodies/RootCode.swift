@@ -221,7 +221,7 @@ struct RootCode {
 	/// Names what each function binds before its closures, in either language mode.
 	private mutating func bindReadsFirst(apartFrom namesAround: Set<String>) {
 		readsFirst.levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, sentToActors: false, apartFrom: namesAround) }
-		readsFirst.memberNames = reads.functions.indices.map { namesOfMembersReadFirst(in: $0, sentToActors: false, apartFrom: namesAround) }
+		readsFirst.memberNames = reads.functions.indices.map { namesOfMembersReadFirst(in: $0, sentToActors: false, besideLevels: readsFirst.levelNames[$0], apartFrom: namesAround) }
 		for function in reads.functions.indices {
 			let body = module.bodies[reads.functions[function].body]
 			for names in [readsFirst.levelNames[function], readsFirst.memberNames[function]] {
@@ -239,7 +239,7 @@ struct RootCode {
 				readsFirstInSwift5Mode.levelNames[function][use] = name
 				bindInSwift5Mode(use, in: function)
 			}
-			for (use, name) in namesOfMembersReadFirst(in: function, sentToActors: true, apartFrom: namesAround.union(levelNames)).enumerated() where !name.isEmpty && levelNames[use].isEmpty {
+			for (use, name) in namesOfMembersReadFirst(in: function, sentToActors: true, besideLevels: levelNames, apartFrom: namesAround).enumerated() where !name.isEmpty && levelNames[use].isEmpty {
 				readsFirstInSwift5Mode.memberNames[function][use] = name
 				bindInSwift5Mode(use, in: function)
 			}
@@ -325,7 +325,8 @@ struct RootCode {
 	/// alive what the others hold as long as the wrapper lives, such as a value that the caller handed on to a place beside it.
 	///
 	/// The member is still called once for each object the wrapper makes, unlike a level read first (`ReadsFirst.levelNames`).
-	private func namesOfMembersReadFirst(in function: Int, sentToActors: Bool, apartFrom namesAround: Set<String>) -> [String] {
+	/// - Parameter levelNames: What the function binds the levels under that it reads first in the same language mode.
+	private func namesOfMembersReadFirst(in function: Int, sentToActors: Bool, besideLevels levelNames: [String], apartFrom namesAround: Set<String>) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		switch body.kind {
 		case .type:
@@ -334,9 +335,10 @@ struct RootCode {
 			return []
 		}
 		guard !body.levelUses.isEmpty else { return [] }
-		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] }).union(readsFirst.levelNames[function])
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] }).union(levelNames)
 		if sentToActors {
-			taken.formUnion(readsFirst.memberNames[function])
+			taken.formUnion(readsFirst.levelNames[function] + readsFirst.memberNames[function])
+			GenerationWork.record(taken.count, by: .settlingReadsOfRoot)
 		}
 		return body.levelUses.enumerated().map { index, use in
 			guard readsFirst.levelNames[function][index].isEmpty, use.isSentToActor == sentToActors, let step = Self.memberCalledByClosure(of: use),
@@ -1581,35 +1583,57 @@ struct RootCode {
 	/// live as long as the builder, and a value that keeps the builder is never freed. So those lines are written once for each
 	/// mode. The library’s own language mode chooses, and what an app calls is the same in both.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
-		let lines = try linesOfItem(at: spot, in: function)
-		guard itemsWrittenPerLanguageMode.contains(Spot(function: function, item: Int32(spot))) else { return lines }
+		let lines = try bindingLines(at: spot, in: function)
+		guard itemsWrittenPerLanguageMode.contains(Spot(function: function, item: Int32(spot))) else { return lines.before + lines.statements.flatMap(\.self) }
 		var inSwift5Mode = self
 		inSwift5Mode.readsFirst = readsFirstInSwift5Mode
-		let linesInSwift5Mode = try inSwift5Mode.linesOfItem(at: spot, in: function)
-		GenerationWork.record(linesInSwift5Mode.count, by: .writingFunctionLines)
+		let linesInSwift5Mode = try inSwift5Mode.bindingLines(at: spot, in: function)
+		GenerationWork.record(linesInSwift5Mode.statements.reduce(linesInSwift5Mode.before.count) { $0 + $1.count }, by: .writingFunctionLines)
 		return Self.linesPerLanguageMode(inSwift6Mode: lines, inSwift5Mode: linesInSwift5Mode)
 	}
 
-	/// The lines of both language modes, each written once that begins or ends both.
-	private static func linesPerLanguageMode(inSwift6Mode: [String], inSwift5Mode: [String]) -> [String] {
-		let first = zip(inSwift6Mode, inSwift5Mode).prefix { $0 == $1 }.count
-		let restInSwift6Mode = inSwift6Mode.dropFirst(first)
-		let restInSwift5Mode = inSwift5Mode.dropFirst(first)
-		let last = zip(restInSwift6Mode.reversed(), restInSwift5Mode.reversed()).prefix { $0 == $1 }.count
-		var lines = Array(inSwift6Mode.prefix(first))
-		lines.append("#if swift(>=6)")
-		lines += restInSwift6Mode.dropLast(last)
-		lines.append("#else")
-		lines += restInSwift5Mode.dropLast(last)
-		lines.append("#endif")
-		return lines + restInSwift6Mode.suffix(last)
+	/// What binds an item or a loop of builders in one language mode.
+	private struct BindingLines {
+		/// What stands before the closures.
+		let before: [String]
+		/// The lines of each statement that makes or binds a member, the same statements in either mode.
+		let statements: [[String]]
 	}
 
-	/// The lines of the item at `spot` in the language mode that `readsFirst` holds for.
-	private func linesOfItem(at spot: Int, in function: Int) throws -> [String] {
+	/// The lines of both language modes, with each statement written once that is the same in both. Swift takes only whole
+	/// statements between the lines of an `#if`, so a function goes there with its closing brace.
+	private static func linesPerLanguageMode(inSwift6Mode: BindingLines, inSwift5Mode: BindingLines) -> [String] {
+		func lines(apartInSwift6Mode: [String], apartInSwift5Mode: [String]) -> [String] {
+			if apartInSwift6Mode == apartInSwift5Mode {
+				apartInSwift6Mode
+			} else {
+				(apartInSwift6Mode.isEmpty ? ["#if !swift(>=6)"] : ["#if swift(>=6)"] + apartInSwift6Mode + ["#else"]) + apartInSwift5Mode + ["#endif"]
+			}
+		}
+		let shared = zip(inSwift6Mode.before, inSwift5Mode.before).prefix { $0 == $1 }.count
+		var written = Array(inSwift6Mode.before.prefix(shared))
+		var apartInSwift6Mode = Array(inSwift6Mode.before.dropFirst(shared))
+		var apartInSwift5Mode = Array(inSwift5Mode.before.dropFirst(shared))
+		for (statement, statementInSwift5Mode) in zip(inSwift6Mode.statements, inSwift5Mode.statements) {
+			if statement == statementInSwift5Mode {
+				written += lines(apartInSwift6Mode: apartInSwift6Mode, apartInSwift5Mode: apartInSwift5Mode) + statement
+				apartInSwift6Mode = []
+				apartInSwift5Mode = []
+			} else {
+				apartInSwift6Mode += statement
+				apartInSwift5Mode += statementInSwift5Mode
+			}
+		}
+		return written + lines(apartInSwift6Mode: apartInSwift6Mode, apartInSwift5Mode: apartInSwift5Mode)
+	}
+
+	/// What binds the item at `spot` in the language mode that `readsFirst` holds for.
+	private func bindingLines(at spot: Int, in function: Int) throws -> BindingLines {
 		let body = module.bodies[reads.functions[function].body]
-		guard !isStoodInFor(spot, of: body, in: function) else { return [] }
-		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
+		guard !isStoodInFor(spot, of: body, in: function) else { return BindingLines(before: [], statements: []) }
+		guard body.items[spot].loop >= 0 else {
+			return BindingLines(before: linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function), statements: [[binding(at: spot, in: function)]])
+		}
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -1617,13 +1641,12 @@ struct RootCode {
 			members.append(member)
 			member = Int(body.items[member].nextInLoop)
 		}
-		var lines = members.flatMap { linesOfForm(before: $0, in: function) }
-		lines += members.flatMap { linesOfLevels(before: $0, in: function) }
-		return lines + members.flatMap { member in
+		let before = members.flatMap { linesOfForm(before: $0, in: function) } + members.flatMap { linesOfLevels(before: $0, in: function) }
+		return BindingLines(before: before, statements: members.map { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].boundProperty.typeDescription, writing: [value(at: member, in: function)])
 		} + members.filter { function > 0 || areRootItemsReadByName[$0] }.map { member in
-			"let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"
-		}
+			["let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"]
+		})
 	}
 
 	/// What the form writes before the item at `spot`.
