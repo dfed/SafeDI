@@ -697,8 +697,10 @@ struct TypeBodies: Sendable {
 						let field = level.members[Int(member)].fields[Int(field)]
 						return parameters[field.label] == field.typeDescription
 					case let .row(row):
-						// A builder for a place that the mock publishes is the same in every round.
-						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || values[Int(level.rows[Int(row)].value)].level != nil
+						// A builder for a place that the mock publishes is the same in every round, and so is what is read past a type
+						// that instantiates the value itself, only if available, and that nothing in the module builds.
+						let value = values[Int(level.rows[Int(row)].value)]
+						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || value.level != nil || value.passesUnprovided
 					case .nothing:
 						return true
 					case let .level(use):
