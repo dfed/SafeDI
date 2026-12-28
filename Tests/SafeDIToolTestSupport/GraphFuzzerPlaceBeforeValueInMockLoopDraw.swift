@@ -78,6 +78,11 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 		var hasSendableBuilder: Bool {
 			panelBuilderIsSendable || pageBuilderIsSendable
 		}
+
+		/// Whether `Page`'s mock has to be handed a `Token`: `Twin` requires one as `any Coin`, which the mock can't build.
+		var mockRequiresToken: Bool {
+			tokenIsErased && !twinReadsTokenOnlyIfAvailable
+		}
 	}
 
 	static let cells: [Cell] = plainCells + plainCells.filter { $0.members.first == .pageBuilder }.enumerated().map { offset, cell in
@@ -179,9 +184,11 @@ enum GraphFuzzerPlaceBeforeValueInMockLoopDraw {
 		// A place that only `@Sendable` functions build takes a `@Sendable` builder alone.
 		let builders = [("Engine", "Builder")]
 			+ (cell.hasSendableBuilder ? [("Engine", "SendableBuilder")] : [])
-			+ (cell.hasSendableBuilder && cell.twinReadsTokenOnlyIfAvailable ? [] : [("Gear", "Builder")])
+			+ (cell.hasSendableBuilder && (cell.twinReadsTokenOnlyIfAvailable || cell.mockRequiresToken) ? [] : [("Gear", "Builder")])
 			+ (cell.hasSendableBuilder ? [("Gear", "SendableBuilder")] : [])
-		let arguments = builders.map { name, suffix in "v\(cell.number)_\(name)\(suffix): { \(prefix)\(name)(\"set\") }" } + ["token: token"]
+		let builderArguments = builders.map { name, suffix in "v\(cell.number)_\(name)\(suffix): { \(prefix)\(name)(\"set\") }" }
+		// The mock takes what it requires before what has a default.
+		let arguments = cell.mockRequiresToken ? ["token: token"] + builderArguments : builderArguments + ["token: token"]
 		let statements = [
 			"let token = \(prefix)Token(gear: \(prefix)Gear(\"own\")\(cell.tokenHoldsReader ? ", badge: \(prefix)Badge(token: nil)" : ""))",
 			"let page = \(prefix)Page.mock(\(arguments.joined(separator: ", ")))",
