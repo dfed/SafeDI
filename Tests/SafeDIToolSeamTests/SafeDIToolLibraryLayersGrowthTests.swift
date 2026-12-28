@@ -309,6 +309,60 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
 	}
 
+	/// Each library's `Page` opens the `Page` of the library before it, and its `Tag`, which fills that library's one place and
+	/// leaves the next one open, opens the same `Page`. So a way to the place can lead once more round through the `Tag`, in
+	/// each library, and each library's way holds the one before it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksAndWritesInProportionToTheSquareOfTheLibraries_whenEachFillOpensTheLibraryItFills() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		var stepsToPlace = [[Int]]()
+		var moduleInfoBytes = [Int]()
+		for libraryCount in [4, 6, 8] {
+			let libraries = librariesWhoseFillsOpenTheLibraryBefore(libraryCount)
+			try await work.append(countedWork(of: libraries))
+			let output = try await executeSafeDIToolMultiModuleTest(modules: libraries, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let signature = try #require(output.modules["Library\(libraryCount - 1)"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			stepsToPlace.append(signature.holes.map(\.declaredSitePath.count))
+			let moduleInfoPath = try #require(output.modules["Library\(libraryCount - 1)"]?.moduleInfoOutputPath)
+			try moduleInfoBytes.append(#require(FileManager.default.contents(atPath: moduleInfoPath)).count)
+		}
+		// The way each library hands on is the short one, and the way once more round is about twice as long.
+		#expect(stepsToPlace == [[8, 15], [12, 23], [16, 31]])
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
+		}
+		#expect(stepsThatGrowFaster == [])
+		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
+	}
+
+	/// `count` libraries, each of which uses those before it. The first one's `Page` builds a `Sheet` with its place.
+	private func librariesWhoseFillsOpenTheLibraryBefore(_ count: Int) -> [ModuleFixture] {
+		(0..<count).map { index in
+			let place = "@Instantiated let mark: any Mark\(index)"
+			let types = if index == 0 {
+				[
+					seamFixtureType(named: "Sheet", isFinalClass: true, declarations: [place]),
+					seamFixtureType(named: "Page0", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let sheet: Sheet"]),
+				]
+			} else {
+				[
+					LibraryAppType("Tag\(index)", .fulfilling("Mark\(index - 1)"), [place, "@Instantiated let page: Instantiator<Page\(index - 1)>"]).source(reversed: false, isInOneModule: false, isSendable: false),
+					seamFixtureType(named: "Page\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page: Instantiator<Page\(index - 1)>"]),
+				]
+			}
+			let namesOfLibrariesBefore = (0..<index).map { "Library\($0)" }
+			let imports = namesOfLibrariesBefore.map { "import \($0)\n" }.joined()
+			return ModuleFixture(
+				name: "Library\(index)",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Mark\(index): AnyObject {}"] + types.map { imports + $0 },
+				dependencies: namesOfLibrariesBefore,
+			)
+		}
+	}
+
 	/// Each loop has three types and a place of the app’s, and leads through a place of another library that a fourth type of
 	/// this library fills. The loops share nothing but the lamp that each makes anew.
 	@Test
