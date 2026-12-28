@@ -82,3 +82,58 @@ struct SeamLabelsHandedToPlaces {
 
 	private let labelsByPlace: [Place: Set<String>]
 }
+
+/// Whether what a `@Sendable` function of a library type builds is handed a value of a label by the levels inside the
+/// function, on every way from there to a place, so that a value bound outside the function is read by none of them.
+///
+/// What fills a place is refused for a value bound outside the function that builds the place. That value is the nearest one
+/// that a type on the way declares, but a type inside the function can receive the label itself and hand on what it holds:
+/// then the place gets the value of its own round, and nothing asks for the one outside.
+struct SeamLevelsHandingInsideFunction {
+	init(calledBuilders: CalledBuilders?) {
+		scopeEnums = calledBuilders?.scopeEnums ?? []
+	}
+
+	/// Whether every way from what `functions`, the ones a place leaves values bound outside of, build to `hole`’s hole type
+	/// hands on a value of `label`. The levels are walked once for each label and hole type that is asked about.
+	mutating func hand(_ label: String, to hole: SeamSignature.Hole, inside functions: [SeamSignature.Hole.UncarriedDeclaration.SendableFunction]) -> Bool {
+		guard let levelKey = hole.enumPlace?.levelKey else { return false }
+		return functions.allSatisfy { function in
+			switch function {
+			case let .instantiator(builtType), let .sendableLazyWrapper(builtType):
+				let level = SeamSignature.ScopeEnum.Key(seamType: levelKey.seamType, holeType: levelKey.holeType, isSendable: false, describedType: builtType)
+				return calledLevels.contains(level) && !levels(readingFromAbove: label, leadingTo: levelKey.holeType).contains(level)
+			case .other:
+				return false
+			}
+		}
+	}
+
+	// MARK: Private
+
+	private let scopeEnums: [SeamSignature.ScopeEnum]
+	private lazy var calledLevels = Set(scopeEnums.lazy.map(\.key))
+	private lazy var casesByHoleType = TypeBody.Library.casesOfPlainLevels(of: scopeEnums) { values in
+		// A builder that a level takes only if available can be `nil`, as in `SeamLabelsHandedToPlaces`, and a value that a type
+		// binds later is none that it hands on.
+		Set(values.fields.lazy.map(\.property).filter { !$0.typeDescription.isOptional || !$0.propertyType.isNonSendableWrapper }.map(\.label))
+	}
+
+	private var levelsReadingFromAbove = [Read: Set<SeamSignature.ScopeEnum.Key>]()
+
+	private mutating func levels(readingFromAbove label: String, leadingTo holeType: SeamSignature.HoleType) -> Set<SeamSignature.ScopeEnum.Key> {
+		let read = Read(label: label, holeType: holeType)
+		if let known = levelsReadingFromAbove[read] {
+			return known
+		} else {
+			let levels = TypeBody.Library.plainLevels(readingFromAbove: label, among: casesByHoleType[holeType] ?? [])
+			levelsReadingFromAbove[read] = levels
+			return levels
+		}
+	}
+
+	private struct Read: Hashable {
+		let label: String
+		let holeType: SeamSignature.HoleType
+	}
+}
