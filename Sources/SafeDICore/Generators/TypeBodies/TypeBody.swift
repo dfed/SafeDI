@@ -386,6 +386,8 @@ struct TypeBody: Sendable {
 		/// goes on around from here through a `Sendable` wrapper: a mock gives the types beneath the same of what nothing
 		/// provides in both.
 		var isRepeatedInSendableFunction = false
+		/// Whether the call is on a loop of plain functions, so that the first round and the later ones make it alike.
+		var isMadeInEveryRound = false
 	}
 
 	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
@@ -421,6 +423,9 @@ struct TypeBody: Sendable {
 		/// Whether a closure that an `actor`’s initializer takes captures the value, in or beneath the body. Nothing outside the
 		/// actor may use what isn't `Sendable` and such a closure holds, so what it captures has to be `Sendable`.
 		var isCapturedByActor = false
+		/// Whether the body or one beneath it builds an `actor` that takes the value, itself or in what it is built of. Marked in
+		/// a mock’s functions alone (`TypeBodies.markRowsTakenByActors()`).
+		var isTakenByActor = false
 		/// Whether the value is a level that goes to the initializer of an `actor`, the body's own or one beneath it, and that
 		/// every caller can give away (`TypeBodies.markLevelsSentToActors()`).
 		var isSentToActor = false

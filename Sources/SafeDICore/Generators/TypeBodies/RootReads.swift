@@ -419,10 +419,15 @@ struct RootReads {
 	}
 
 	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
-	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
+	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root. A call that only the
+	/// first round makes hands the value, so that no override a test sets is lost there, unless a `@Sendable` function beneath
+	/// would capture it or an `actor` would take it, one beneath or the caller itself: SafeDI doesn’t know whether the value is
+	/// `Sendable`, and Swift refuses both for one that isn’t.
 	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
 		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
+		let isInActor = bodies[functions[caller].body].scope.instantiable.declarationType == .actorType
+		guard call.isMadeInEveryRound || held.isCaptured || held.isTakenByActor || isInActor else { return false }
 		let value = values[Int(held.value)]
 		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
 	}
