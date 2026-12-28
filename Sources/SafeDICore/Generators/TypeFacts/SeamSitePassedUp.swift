@@ -103,13 +103,17 @@ extension SeamSiteWalk {
 				// A public mock's root binds what its mocked type receives from its caller's argument, and a type beneath it
 				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
 				// own, which is all `declarationsBound(by:…)` lists. Nor is what a library type hands the
-				// fill of its place of what it receives itself: the value comes from above its call.
+				// fill of its place of what it receives itself, or of what a type in its tree receives from above it: the value
+				// comes from above its call. A value it forwards is the call’s own, which no caller of the type passing the place up
+				// knows.
 				let levelType = (variant ?? callFilled).map(instantiable(of:))
 				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
+				let forwardedLabels = Set(levelType?.dependencies.filter(\.isForwarded).map(\.property.label) ?? [])
 				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
 					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
-						&& declaration.field.declaringType == levelType?.concreteInstantiable
-						&& receivedProperties.contains(declaration.field.property)
+						&& (declaration.isFieldOfSeamParameter
+							? !forwardedLabels.contains(declaration.field.property.label)
+							: declaration.field.declaringType == levelType?.concreteInstantiable && receivedProperties.contains(declaration.field.property))
 				}
 				var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 				for declaration in ordered where !(isRoot && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
@@ -540,6 +544,20 @@ extension SeamSiteWalk {
 			}
 			areLevelsHandedOn.reverse()
 
+			// What the called type is forwarded is the call’s own argument, bound right above the called type’s tree. The library that
+			// passes the place up is the last to know it.
+			let calledType = node.scope.instantiable
+			let forwardedToCall = calledType.dependencies.filter(\.isForwarded).map { dependency in
+				SeamSignature.Hole.UncarriedDeclaration(
+					property: dependency.property,
+					declaringType: calledType.concreteInstantiable,
+					declarationLocation: dependency.declarationLocation,
+					builtAfter: nil,
+					reason: .other,
+				)
+			}
+			GenerationWork.record(forwardedToCall.count, by: .listingDeclarationsOnTheWayToCalls)
+
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
 				isPublicMockCall: node.scope.publicMockCall != nil,
@@ -547,8 +565,8 @@ extension SeamSiteWalk {
 				calledBuilders: node.scope.calledBuilders,
 				typesToCall: typesToCall,
 				route: route,
-				pathDeclarations: pathDeclarations,
-				areLevelsHandedOn: areLevelsHandedOn,
+				pathDeclarations: pathDeclarations + [forwardedToCall],
+				areLevelsHandedOn: areLevelsHandedOn + [false],
 				isBeneathPlaceLeftNil: !casesLeftNil.isEmpty && met.route.contains(where: isLeftNil),
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,
