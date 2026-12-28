@@ -392,6 +392,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
 	}
 
+	/// `Page` holds a `Screen`, whose place `Sheet` fills, which reads 4, 8 and 16 values of `Page`, each of which reads the one
+	/// before. The library holds a `Screen` too, where the fill leads back to `Page` and `Page`’s own `Screen` shows no read. So
+	/// the screen waits there on every value, and which of them wait on the screen is asked once for all.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_ordersChildrenInWorkThatGrowsWithThem_whenFillReadsEachSiblingThatReadsTheOneBefore() async throws {
+		var work = [Int]()
+		for count in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.screenWhoseFillReadsValues(count: count))[.orderingSiblings, default: 0])
+		}
+		#expect(work == [192, 336, 624])
+	}
+
 	/// A loop entered lazily and by value under one label, and once more under another. What leads to a place around such a loop
 	/// is looked for in a walk of its own, which takes the same work for each further type of the loop.
 	@Test
@@ -810,6 +823,28 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				let next = index + 1 < size ? "@Instantiated let page\(index + 1)Builder: SendableInstantiator<Page\(index + 1)>" : "@Instantiated let screenBuilder: SendableInstantiator<Screen>"
 				let conformances = index == 0 ? ", Content, @unchecked Sendable" : ", @unchecked Sendable"
 				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
+			}, dependencies: ["Base"]),
+		]
+	}
+
+	/// `Shelf`, a library type that opens `Page` and holds a `Screen`, as each `Page` does. `Sheet` fills `Screen`’s place, reads
+	/// `count` values that both hold, and opens the next `Page`. Each value but the first reads the one before.
+	private static func screenWhoseFillReadsValues(count: Int) -> [ModuleFixture] {
+		let conformances = ", @unchecked Sendable"
+		let values = (0..<count).map { "@Instantiated let value\($0): Value\($0)" }
+		let page = "@Instantiated let pageBuilder: SendableInstantiator<Page>"
+		return [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Content"),
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Sheet\") let contentBuilder: SendableErasedInstantiator<(), any Content>"], conformances: conformances),
+			]),
+			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Badge"),
+				"import Base\n\n" + seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: values + [page, "@Instantiated let screen: Screen"], conformances: conformances),
+				"import Base\n\n" + finalClass("Sheet", (0..<count).map { "@Received let value\($0): Value\($0)" } + [page], conformances: ", Content" + conformances),
+				"import Base\n\n" + finalClass("Page", ["@Instantiated let badge: any Badge", "@Instantiated let screen: Screen"] + values, conformances: conformances),
+			] + (0..<count).map { index in
+				finalClass("Value\(index)", index == 0 ? [] : ["@Received let value\(index - 1): Value\(index - 1)"], conformances: conformances)
 			}, dependencies: ["Base"]),
 		]
 	}
