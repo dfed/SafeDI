@@ -97,6 +97,7 @@ let package = Package(
 				"SafeDICore/Generators",
 				"SafeDICore/Utilities",
 				"SafeDICore/Extensions/ImportDeclSyntaxExtensions.swift",
+				"SafeDICore/Models/ClaimsUnderModuleNames.swift",
 				"SafeDICore/Models/ConstructionScope.swift",
 				"SafeDICore/Models/CycleParameter.swift",
 				"SafeDICore/Models/ImportStatement.swift",

@@ -174,6 +174,22 @@ func normalizingInstantiableTypes(of unnormalizedInstantiables: [Instantiable], 
 	}
 }
 
+/// `normalizedInstantiables`, the declarations that `viewer` sees, with each dependency whose type means one that a declaration
+/// fulfills under its module's name alone built as that type (`ClaimsUnderModuleNames`), so that everything that looks a
+/// dependency up finds the same declaration.
+func resolvingClaimsUnderModuleNames(
+	from viewer: ModuleIdentity,
+	among normalizedInstantiables: [Instantiable],
+	plainTypeDeclarations: [PlainTypeDeclaration],
+	modulesRead: (String) -> TypeAccessProof.ModuleReach.ModulesRead,
+) -> [Instantiable] {
+	let claims = ClaimsUnderModuleNames(instantiables: normalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, viewerModuleName: viewer.moduleName) {
+		TypeAccessProof.ModuleReach(viewer: viewer, instantiables: normalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, modulesReadByRunOfModule: modulesRead)
+	}
+	guard let claims else { return normalizedInstantiables }
+	return normalizedInstantiables.map(claims.resolvingDependencies(of:))
+}
+
 /// `normalizedInstantiables` with each type two or more production declarations fulfill told apart from the types `viewer`
 /// cannot name, so that those stop competing with each other and with what `viewer` can name, and SafeDI still checks
 /// them: a declaration `viewer` cannot name fulfills the type under the name spelled with its module (`ModA.Store`), and
@@ -218,6 +234,7 @@ func distinguishingTypesUnnameable(
 	modulesRead: (String) -> TypeAccessProof.ModuleReach.ModulesRead,
 ) -> [Instantiable] {
 	guard viewer.moduleName != nil else { return normalizedInstantiables }
+	let normalizedInstantiables = resolvingClaimsUnderModuleNames(from: viewer, among: normalizedInstantiables, plainTypeDeclarations: plainTypeDeclarations, modulesRead: modulesRead)
 	// Nearly every run declares each type once, so a first pass only asks whether any type is fulfilled twice, holding no
 	// list of declarations per type.
 	var firstDeclarationIndexByType = [TypeDescription: Int]()

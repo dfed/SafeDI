@@ -35,14 +35,14 @@
 /// the module's name, the place keeps its name in every respect, so that the compiler decides
 /// (`isFilledUnderUncertainName(_:writtenIn:)`).
 ///
-/// Where only one module is known to declare a name, no type is spelled with its module here, so a type listed for
-/// `(any Lib.Hall).self` fills no place whose type is written `any Hall`, as in SafeDI 2.4.6: an optional place is `nil`.
-/// Listed for `(any Hall).self`, it fills the place.
+/// A type listed for `(any Lib.Hall).self` fills the place whose type the library writes `any Hall` where that means `Lib`'s
+/// (`ClaimsUnderModuleNames`).
 struct TypesOfLibraryPlaces {
 	/// - Parameters:
 	///   - moduleName: The module that calls the libraries, or `nil` where SafeDI doesn't know its name, which spells no type.
 	///   - instantiables: The declarations that the module sees, by the types they fulfill.
 	///   - declaredTypeNames: The names of the types that the modules declare.
+	///   - claims: The types that the declarations fulfill under a name spelled with its module, or `nil` where there are none.
 	///   - mentionedDeclarations: Makes what tells which declaration a module means by a type’s name: by the names handed to it
 	///     alone, so that a module with few names of several modules reads few declarations, or by every name for `nil`. Called at
 	///     most once for each of the two.
@@ -50,24 +50,21 @@ struct TypesOfLibraryPlaces {
 		moduleName: String?,
 		instantiables: [TypeDescription: Instantiable],
 		declaredTypeNames: DeclaredTypeNames,
+		claims: ClaimsUnderModuleNames?,
 		mentionedDeclarations: @escaping @Sendable (_ names: Set<String>?) -> TypeAccessProof.MentionedDeclarations,
 	) {
 		self.moduleName = moduleName
 		self.instantiables = instantiables
 		self.declaredTypeNames = declaredTypeNames
+		self.claims = claims
 		namesOfSeveralModules = declaredTypeNames.namesOfSeveralModules
 		makeMentionedDeclarations = mentionedDeclarations
 	}
 
-	/// Whether several modules declare a type of one name. Where none do, every type stays as written.
-	var hasNamesOfSeveralModules: Bool {
-		!namesOfSeveralModules.isEmpty
-	}
-
 	/// Whether `type` holds the name of a type that several modules declare. One that holds none stays as written, which is so
 	/// for nearly every type of a module, and to tell what the names mean takes a table of all that its declarations mention.
-	func holdsNameOfSeveralModules(_ type: TypeDescription) -> Bool {
-		guard hasNamesOfSeveralModules else { return false }
+	private func holdsNameOfSeveralModules(_ type: TypeDescription) -> Bool {
+		guard !namesOfSeveralModules.isEmpty else { return false }
 		var holdsName = false
 		_ = type.nestingOutermostNamesIfAny { name in
 			holdsName = holdsName || namesOfSeveralModules.contains(name)
@@ -84,25 +81,12 @@ struct TypesOfLibraryPlaces {
 			?? spelledBesideTypeOfAnotherMeaning(type, writtenIn: libraryModuleName)
 	}
 
-	/// The module that `spelled(_:writtenIn:)` spells before each outermost name in `type`, or `nil` for a name that stays as
-	/// written.
-	mutating func modulesSpelled(in type: TypeDescription, writtenIn libraryModuleName: String?) -> [String: TypeDescription?] {
-		var modulesSpelled = [String: TypeDescription?]()
-		_ = type.nestingOutermostNames { name in
-			let module = module(of: name, writtenIn: libraryModuleName)
-			modulesSpelled.updateValue(module, forKey: name)
-			return nil
-		}
-		guard modulesSpelled.values.allSatisfy({ $0 == nil }) else { return modulesSpelled }
-		for name in modulesSpelled.keys {
-			modulesSpelled.updateValue(moduleBesideTypeOfAnotherMeaning(of: name, in: type, writtenIn: libraryModuleName), forKey: name)
-		}
-		return modulesSpelled
-	}
-
 	/// The type to look up what fills a place by, whose type the module named `libraryModuleName` writes as `type`, or `nil`
 	/// where that is `type` in every respect.
 	mutating func typeToFulfill(for type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
+		if let claim = claims?.claim(meantBy: type, inModuleNamed: libraryModuleName) {
+			return claim
+		}
 		guard let spelledType = spelled(type, writtenIn: libraryModuleName) else { return nil }
 		guard instantiables[spelledType] == nil, let fulfiller = instantiables[type] else { return spelledType }
 		return switch isTypeOfLibrary(type, meantBy: fulfiller, writtenIn: libraryModuleName) {
@@ -118,9 +102,8 @@ struct TypesOfLibraryPlaces {
 	/// The types of `hole`, a place that the module named `libraryModuleName` writes, as the calling module looks them up and
 	/// writes them, or `nil` where it does both as the library does.
 	mutating func typesSpelledWithModule(of hole: SeamSignature.Hole, writtenIn libraryModuleName: String?) -> SeamSignature.Hole.TypesSpelledWithModule? {
-		guard let builtType = spelled(hole.builtType, writtenIn: libraryModuleName),
-		      let instantiatedType = typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName)
-		else { return nil }
+		guard let instantiatedType = typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName) else { return nil }
+		let builtType = spelled(hole.builtType, writtenIn: libraryModuleName) ?? spelled(hole.builtType, asListedIn: instantiatedType)
 		let instantiatedTypeOfProperty = hole.property.typeDescription.asInstantiatedType
 		return SeamSignature.Hole.TypesSpelledWithModule(
 			builtType: builtType,
@@ -161,6 +144,7 @@ struct TypesOfLibraryPlaces {
 	private let moduleName: String?
 	private let instantiables: [TypeDescription: Instantiable]
 	private let declaredTypeNames: DeclaredTypeNames
+	private let claims: ClaimsUnderModuleNames?
 	private let namesOfSeveralModules: Set<String>
 	private let makeMentionedDeclarations: @Sendable (_ names: Set<String>?) -> TypeAccessProof.MentionedDeclarations
 	private lazy var mentionedDeclarationsOfNamesOfSeveralModules = makeMentionedDeclarations(namesOfSeveralModules)
@@ -182,44 +166,30 @@ struct TypesOfLibraryPlaces {
 		return isMeaningKnown ? isTypeOfLibrary : nil
 	}
 
+	/// `type` with the module before each name that `claim`, a type that a declaration of the calling module lists, spells with
+	/// one. The calling module can have a type of the name that SafeDI doesn't know of, since no declaration mentions it, and
+	/// what the module's own declaration writes means the listed type there for certain.
+	private func spelled(_ type: TypeDescription, asListedIn claim: TypeDescription) -> TypeDescription {
+		guard instantiables[claim]?.moduleName == moduleName else { return type }
+		var moduleNamesByTypeName = [String: String]()
+		for mentionedType in TypeAccessProof.mentionedTypes(in: claim) {
+			if let typeName = mentionedType.droppingOutermostType?.outermostTypeName {
+				moduleNamesByTypeName[typeName] = mentionedType.outermostTypeName
+			}
+		}
+		return type.nestingOutermostNames { moduleNamesByTypeName[$0].map { .simple(name: $0) } }
+	}
+
 	/// `type` with the library's module before each name that the module of the type that fulfills it means another type by, or
 	/// `nil` where there is none, or where SafeDI can't tell.
 	private mutating func spelledBesideTypeOfAnotherMeaning(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType) != nil else {
-			return typeListedUnderModuleName(type, writtenIn: libraryModuleName)
-		}
-		return type.nestingOutermostNamesIfAny { moduleBesideTypeOfAnotherMeaning(of: $0, in: type, writtenIn: libraryModuleName) }
+		type.nestingOutermostNamesIfAny { moduleBesideTypeOfAnotherMeaning(of: $0, in: type, writtenIn: libraryModuleName) }
 	}
 
-	/// `type` with the library's module before each name that several modules declare, where no type fulfills `type` as written and
-	/// one fulfills it spelled so, or `nil` where that isn't so. The calling module needs no type of the name itself: SafeDI may
-	/// not know of one that nothing mentions, and its test mocks have to find what the library's own code finds.
-	private mutating func typeListedUnderModuleName(_ type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard let libraryModuleName, libraryModuleName != moduleName, instantiables[type.asInstantiatedType] == nil,
-		      let spelledType = type.nestingOutermostNamesIfAny(in: { moduleOfNameOfSeveralModules($0, writtenIn: libraryModuleName) }),
-		      instantiables[spelledType.asInstantiatedType] != nil
-		else { return nil }
-		return spelledType
-	}
-
-	/// The module to spell before `name`, which the module named `libraryModuleName` writes, where several modules declare a type of
-	/// the name, or `nil` to keep it.
-	private mutating func moduleOfNameOfSeveralModules(_ name: String, writtenIn libraryModuleName: String) -> TypeDescription? {
-		guard namesOfSeveralModules.contains(name),
-		      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),
-		      meantModuleName != moduleName,
-		      !declaredTypeNames.contains(meantModuleName)
-		else { return nil }
-		return .simple(name: meantModuleName)
-	}
-
-	/// The module to spell before `name` in `type` where the module of the type that fulfills `type` means another type by it, or
-	/// where a type is listed for `type` spelled with its modules alone.
+	/// The module to spell before `name` in `type` where the module of the type that fulfills `type` means another type by it.
 	private mutating func moduleBesideTypeOfAnotherMeaning(of name: String, in type: TypeDescription, writtenIn libraryModuleName: String?) -> TypeDescription? {
-		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType) else {
-			return typeListedUnderModuleName(type, writtenIn: libraryModuleName) == nil ? nil : libraryModuleName.flatMap { moduleOfNameOfSeveralModules(name, writtenIn: $0) }
-		}
-		guard let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName),
+		guard let (libraryModuleName, fulfillersModuleName) = modulesApart(libraryNamed: libraryModuleName, fulfillerOf: type.asInstantiatedType),
+		      let typeOfLibrary = declaredType(meantBy: name, in: libraryModuleName),
 		      let typeOfFulfiller = declaredType(meantBy: name, in: fulfillersModuleName),
 		      typeOfLibrary != typeOfFulfiller,
 		      let meantModuleName = meantModuleName(by: name, in: libraryModuleName),

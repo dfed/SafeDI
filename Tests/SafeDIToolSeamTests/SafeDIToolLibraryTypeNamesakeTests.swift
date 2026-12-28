@@ -516,6 +516,39 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
+	/// The app lists `Pane` for the protocol under the name of the module that declares it, and the library writes that protocol
+	/// without its module. An only-if-available place that got no `Pane` would be a silent `nil`.
+	@Test(arguments: AppsWindow.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfProtocolThatModuleBeneathTheLibraryDeclares_whenAppListsTypeForItUnderThatModulesName(appsWindow: AppsWindow, reversed: Bool) async throws {
+		for isMocked in [false, true] {
+			// Only a library type with a tree of its own leaves a required place open.
+			for (hasOwnTree, isOptional) in [(false, true), (true, false), (true, true)] {
+				try await expectSameValuesAsOneModule(
+					{ Self.appWithWindowOfModuleBeneathTheLibrary(appsWindow, hasOwnTree: hasOwnTree, isOptional: isOptional, isMocked: isMocked, named: $0) },
+					namesake: "Window",
+					spellingRemovedInOneModule: "Core.",
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
+	/// The app makes a value of its own class, which has the name of the protocol that the library receives and conforms to it.
+	/// The library's `Door` is handed that value, as SafeDI 2.4.6 does, though the types of the two properties only share a name.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheValue_whenAppsClassOfTheProtocolsNameConformsToIt(isOptional: Bool, reversed: Bool) async throws {
+		for hasOwnTree in [false, true] {
+			try await expectSameValuesAsOneModule(
+				{ Self.appHandingItsOwnClass(isOptional: isOptional, hasOwnTree: hasOwnTree, protocolNamed: $0) },
+				namesake: "Hall",
+				spellingRemovedInOneModule: "Doors.",
+				reversed: reversed,
+			)
+		}
+	}
+
 	/// Only the app says that `Passage` conforms to the library's protocol, which SafeDI doesn’t read.
 	@Test
 	mutating func generate_saysWhyTypeFillsPlace_whenItIsListedForAnotherModulesProtocolOfTheName() async throws {
@@ -1373,6 +1406,86 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		public final class Root: Instantiable {
 			public init(page: Page, door: Door) { self.page = page; self.door = door }
 			@Instantiated public let page: Page
+			@Instantiated public let door: Door
+		}
+		""")
+	}
+
+	/// What the app declares beside the protocol `Window` of `Core`.
+	enum AppsWindow: CaseIterable {
+		case none
+		/// A protocol of the name that no type is listed for.
+		case unlisted
+		/// A protocol of the name that a second type is listed for.
+		case listed
+	}
+
+	private static func appWithWindowOfModuleBeneathTheLibrary(_ appsWindow: AppsWindow, hasOwnTree: Bool, isOptional: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
+		let placeType = isOptional ? "(any Window)?" : "any Window"
+		let appsDeclaration = switch appsWindow {
+		case .none: ""
+		case .unlisted: "public protocol \(name) {}"
+		case .listed: """
+			public protocol \(name) {}
+			@Instantiable(fulfillingAdditionalTypes: [(any \(name)).self])
+			public final class Hatch: Instantiable, \(name) {
+				public init() {}
+			}
+			"""
+		}
+		return app("window-of-module-beneath-the-library", openedValues: isMocked ? "Root.mock()" : nil, """
+		// module: Core package: Shop
+		public protocol Window {}
+		@Instantiable
+		public final class Frame: Instantiable {
+			public init() {}
+		}
+		// module: Homes package: Shop
+		import Core
+		@Instantiable\(hasOwnTree ? "(generateDependencyTree: true)" : "")
+		public final class House: Instantiable {
+			public init(window: \(placeType)) { self.window = window }
+			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let window: \(placeType)
+		}
+		// module: App package: Shop
+		import Core
+		import Homes
+		\(appsDeclaration)
+		@Instantiable(fulfillingAdditionalTypes: [(any Core.Window).self])
+		public final class Pane: Instantiable, Core.Window {
+			public init() {}
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(house: House, frame: Frame) { self.house = house; self.frame = frame }
+			@Instantiated public let house: House
+			@Instantiated public let frame: Frame
+		}
+		""")
+	}
+
+	/// One module, where the library's protocol has another name than the class, says that the class is what `Door` receives.
+	private static func appHandingItsOwnClass(isOptional: Bool, hasOwnTree: Bool, protocolNamed name: String) -> LibraryOwnTreeApp {
+		let receivedType = isOptional ? "(any \(name))?" : "any \(name)"
+		let (listedType, madeType) = name == "Hall" ? ("", name) : ("(fulfillingAdditionalTypes: [(any \(name)).self])", "any \(name)")
+		return app("handed-class-of-the-protocols-name", """
+		// module: Doors package: Shop
+		public protocol \(name) {}
+		@Instantiable\(hasOwnTree ? "(generateDependencyTree: true)" : "")
+		public final class Door: Instantiable {
+			public init(hall: \(receivedType)) { self.hall = hall }
+			@Received\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(receivedType)
+		}
+		// module: App package: Shop
+		import Doors
+		@Instantiable\(listedType)
+		public final class Hall: Instantiable, Doors.\(name) {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(hall: \(madeType), door: Door) { self.hall = hall; self.door = door }
+			@Instantiated public let hall: \(madeType)
 			@Instantiated public let door: Door
 		}
 		""")

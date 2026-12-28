@@ -18,6 +18,7 @@ filegroup(
             "Generators/**",
             "Utilities/**",
             "Extensions/ImportDeclSyntaxExtensions.swift",
+            "Models/ClaimsUnderModuleNames.swift",
             "Models/ConstructionScope.swift",
             "Models/CycleParameter.swift",
             "Models/ImportStatement.swift",
