@@ -157,10 +157,10 @@ extension LevelsRecord {
 		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		private(set) var replaced = Set<String>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
-		/// By label, the first of those withheld that a public mock binds from its caller's argument on some way.
-		private var boundFromArgumentOnSomeWay = [String: Property]()
-		/// The labels of which some way binds a declaration otherwise, or another declaration from the argument, each as often as
-		/// a way does. Most places have one for each value around them, and no declaration from the argument to compare them with.
+		/// Those withheld that a public mock binds from its caller's argument on some way.
+		private var boundFromArgumentOnSomeWay = Set<Property>()
+		/// The labels of which some way binds a declaration otherwise, each as often as a way does. Most places have one for each
+		/// value around them, and no declaration from the argument to compare them with.
 		private var labelsBoundOtherwise = [String]()
 
 		/// The declarations that every way which withholds them binds from the argument of the mock's caller. Two of one label
@@ -168,7 +168,7 @@ extension LevelsRecord {
 		var boundFromCallersArgument: [Property] {
 			guard !boundFromArgumentOnSomeWay.isEmpty else { return [] }
 			let labelsBoundOtherwise = Set(labelsBoundOtherwise)
-			return boundFromArgumentOnSomeWay.values.filter { !labelsBoundOtherwise.contains($0.label) }
+			return Dictionary(grouping: boundFromArgumentOnSomeWay, by: \.label).filter { $0.value.count == 1 && !labelsBoundOtherwise.contains($0.key) }.flatMap(\.value)
 		}
 
 		/// Adds what every way to `hole` says.
@@ -185,14 +185,10 @@ extension LevelsRecord {
 						} else {
 							withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
 						}
-						if !declaration.isBoundFromCallersArgument {
-							labelsBoundOtherwise.append(declaration.property.label)
-						} else if let bound = boundFromArgumentOnSomeWay[declaration.property.label] {
-							if bound != declaration.property {
-								labelsBoundOtherwise.append(declaration.property.label)
-							}
+						if declaration.isBoundFromCallersArgument {
+							boundFromArgumentOnSomeWay.insert(declaration.property)
 						} else {
-							boundFromArgumentOnSomeWay[declaration.property.label] = declaration.property
+							labelsBoundOtherwise.append(declaration.property.label)
 						}
 						if carriedFields[declaration.property.label] == nil {
 							labelsWithoutField.insert(declaration.property.label)
