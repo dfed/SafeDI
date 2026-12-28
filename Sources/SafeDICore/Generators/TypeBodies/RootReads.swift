@@ -414,7 +414,7 @@ struct RootReads {
 	}
 
 	/// What answers the row `row` of the body that `call`, of the function `caller`, calls, under this root.
-	func answer(toRow row: Int, handedBy call: TypeBody.Call, of caller: Int) -> TypeBody.Answer {
+	func answer(toRow row: Int, handedBy call: TypeBody.Call, of _: Int) -> TypeBody.Answer {
 		call.answers[row]
 	}
 
