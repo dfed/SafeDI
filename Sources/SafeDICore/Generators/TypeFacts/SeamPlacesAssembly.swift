@@ -244,7 +244,11 @@ extension SeamPlacesDrafts {
 				return caseHolesByKey
 			}()
 			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
-			return (places.flatMap(\.waysToldAnew).map(\.hole), CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:]).fields)
+			// A value the called type only hands on on one way can be one that a type beneath it makes on another. The entry
+			// declares the value made, whichever way the called type declares first, so a fill that can’t be handed it is
+			// reported (`SeamSiteWalk.callsPassingUpPlaces(…)`).
+			let caseFields = CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:])
+			return (places.flatMap(\.waysToldAnew).map(\.hole), caseFields.fields.map { caseFields.fieldsMadeBeneathByLabel[$0.property.label] ?? $0 })
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole
