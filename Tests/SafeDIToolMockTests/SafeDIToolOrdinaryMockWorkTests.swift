@@ -233,7 +233,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// The mock takes each engine, which nothing builds, as a plain value, and makes a closure of it. Whether the mock evaluates
-	/// another value in a function it runs several times is asked of each closure once.
+	/// another value in a function it runs several times is asked of each closure once, a fourth of the steps an engine adds.
+	/// The others visit the property that holds the engine.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachValueMockTakesPlainlyOnce_whenMockHasThreadSafeBuilderBesideValuesNothingBuilds() async throws {
@@ -250,8 +251,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Yard.swift": Self.file(types)]).work[.findingMockValuesAnsweredApart, default: 0])
 		}
-		#expect(steps[1] - steps[0] == 10, "\(steps)")
-		#expect(steps[2] - steps[1] == 20, "\(steps)")
+		#expect(steps[1] - steps[0] == 40, "\(steps)")
+		#expect(steps[2] - steps[1] == 80, "\(steps)")
 	}
 
 	/// The mocks share the functions of layers of types that each build every type of the next layer, and each has a
