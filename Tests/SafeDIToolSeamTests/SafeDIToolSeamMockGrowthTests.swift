@@ -154,7 +154,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.listingFieldsOfEveryWay: [48, 224, 960],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_304, 4_400, 15_968],
+					.readingLevelsRecords: [1_096, 3_600, 12_832],
 				]
 			case .placeOnSeveralPaths:
 				[
@@ -163,7 +163,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					// which only the lists it found were counted, read 812, 11,540 and 79,652.
 					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above.
-					.readingLevelsRecords: [516, 1_224, 2_928],
+					.readingLevelsRecords: [480, 1_140, 2_748],
 				]
 			}
 		}

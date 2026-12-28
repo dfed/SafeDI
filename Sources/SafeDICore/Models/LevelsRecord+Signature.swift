@@ -114,7 +114,7 @@ extension LevelsRecord {
 	private func listing(_ labelsNotHanded: [String: LabelsNotHanded]) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: $0.withheldByFiles) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
+			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 		)
 		return Self(
 			builders: builders,
@@ -200,7 +200,8 @@ extension LevelsRecord {
 					}
 				}
 				if !labelsWithoutField.isEmpty {
-					withheldWithoutField[SeamSignature.ScopeEnum.rootKey(of: hole), default: []].formUnion(labelsWithoutField)
+					let builder = SeamSignature.ScopeEnum.rootKey(of: hole)
+					withheldWithoutField[builder] = withheldWithoutField[builder]?.union(labelsWithoutField) ?? labelsWithoutField
 				}
 				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
 				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
