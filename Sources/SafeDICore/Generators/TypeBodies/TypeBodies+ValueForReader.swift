@@ -161,13 +161,6 @@ extension TypeBodies {
 		return (0...6).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
-	private static func property(of binding: Binding, in body: TypeBody) -> Property {
-		switch binding {
-		case let .item(item): body.items[Int(item)].property
-		case let .forwarded(position): body.forwarded[Int(position)]
-		}
-	}
-
 	/// By root, the values of the overrides that its mock offers for what is received only if available and that a type beneath
 	/// reads under a rename. A read that a nearer declaration answers, also one of what nothing in the module builds, and one
 	/// beneath a type that needs the label in another form, don’t count, nor does an override that the mock offers under the
