@@ -723,11 +723,16 @@ struct TypeBody: Sendable {
 		/// What each case of the library’s plain levels binds, by the hole type of the places that the levels lead to, for
 		/// `plainLevels(readingFromAbove:among:)` to ask of each label. The work is the cases and the values they take.
 		func casesOfPlainLevels() -> [SeamSignature.HoleType: [PlainCase]] {
+			Self.casesOfPlainLevels(of: scopeEnums) { $0.labelsBoundLater.union($0.fields.map(\.property.label)) }
+		}
+
+		/// The same of the plain levels among `scopeEnums`, where `labels` says which labels a case’s values bind.
+		static func casesOfPlainLevels(of scopeEnums: [SeamSignature.ScopeEnum], binding labels: (SeamSignature.ScopeEnum.Values) -> Set<String>) -> [SeamSignature.HoleType: [PlainCase]] {
 			var cases = [SeamSignature.HoleType: [PlainCase]]()
 			var steps = 0
 			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable {
 				for enumCase in scopeEnum.cases {
-					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
+					let labels = enumCase.values.map(labels) ?? []
 					steps += 1 + labels.count
 					cases[scopeEnum.key.holeType, default: []].append(PlainCase(level: scopeEnum.key, levelHeld: enumCase.levelsHeld.last, labels: labels))
 				}

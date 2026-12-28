@@ -1647,6 +1647,7 @@ extension DependencyTreeGenerator {
 			groups[key, default: []].append(entry)
 		}
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
+		var levelsHandingInsideFunction = SeamLevelsHandingInsideFunction(calledBuilders: call.calledBuilders)
 		for key in groupKeys {
 			guard let group = groups[key] else { continue }
 			// Only places of one case that are judged alike share a judgement, so a place alone is judged without comparing its labels.
@@ -1683,7 +1684,7 @@ extension DependencyTreeGenerator {
 					numbersByTree[reads.number] = receivesNumbers
 				}
 				GenerationWork.record(reads.receivesOfLabels.count, by: .readingFillTrees)
-				findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: reads, reads: reads.closers, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+				findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: reads, reads: reads.closers, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives, levelsHandingInsideFunction: &levelsHandingInsideFunction)
 				for (labelReceives, receivesNumber) in zip(reads.receivesOfLabels, receivesNumbers) {
 					let key = LabelJudgementKey(of: entry, label: labelReceives.label, receivesNumber: receivesNumber)
 					if let known = representatives[key] {
@@ -1699,7 +1700,7 @@ extension DependencyTreeGenerator {
 			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] })
 			guard onlyFirstOfEachCase else {
 				for (entry, tree, reads) in judgedLabels {
-					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives, levelsHandingInsideFunction: &levelsHandingInsideFunction)
 				}
 				continue
 			}
@@ -1719,7 +1720,7 @@ extension DependencyTreeGenerator {
 				if let firstSpanWithFinding, firstSpanWithFinding.ends(before: span) {
 					break
 				}
-				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
+				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase, levelsHandingInsideFunction: &levelsHandingInsideFunction)
 				let findingsInFill = findingsOfLabel.filter(\.standsInFill)
 				if !findingsInFill.isEmpty {
 					findings += findingsInFill
@@ -1862,6 +1863,7 @@ extension DependencyTreeGenerator {
 	///   - compilesGeneratedMocks: Whether the build compiles the generated mocks, where a finding about a mock's code alone
 	///     is reported.
 	///   - seamTreeReceives: The receives of each label and seam the fills walked so far gave, which this fill's walk adds to.
+	///   - levelsHandingInsideFunction: What the levels of the call's builders hand on, kept for all fills of the call.
 	private static func findingsOfFill(
 		of hole: SeamSignature.Hole,
 		fill: JudgedFill,
@@ -1873,6 +1875,7 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
 		seamTreeReceives: inout SeamTreeReceives,
+		levelsHandingInsideFunction: inout SeamLevelsHandingInsideFunction,
 	) -> [DependencyTreeGeneratorError.FillFinding] {
 		GenerationWork.record(reads.count, by: .readingFillTrees)
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
@@ -1950,6 +1953,11 @@ extension DependencyTreeGenerator {
 			let handsWhatSendableFunctionsBind = !uncarriedReasons.isEmpty && uncarriedReasons.allSatisfy(\.isBoundOutsideSendableFunction)
 			let ownCaseHandsRequiredValue = hole.enumPlace?.values.contains { $0.property.label == property.label && !$0.property.typeDescription.isOptional } == true
 			let placeIsHandedLabel = !call.isPublicMockCall && (ownCaseHandsRequiredValue || handsWhatSendableFunctionsBind && call.calledBuilders?.handsLabel(property.label, to: hole) == true)
+			// A type inside those functions can hand on what it receives, which is nearer the place than what stands outside.
+			func isHandedLabelInsideFunctions() -> Bool {
+				guard !call.isPublicMockCall, handsWhatSendableFunctionsBind else { return false }
+				return levelsHandingInsideFunction.hand(property.label, to: hole, inside: uncarriedReasons.compactMap(\.functionBoundOutsideOf))
+			}
 			// A declaration a called copy of a fill on the place's path leaves uncarried, which the place joins to its own
 			// (`UnreadableInsideFills`), is nearer the place than every field of its label: each
 			// field is a level's above that fill, since a label the fill's hole carries or a scope beneath its root declares is
@@ -2060,7 +2068,7 @@ extension DependencyTreeGenerator {
 				// optional wrapper only if available, which generation leaves out (`fillSendableWrapperReads`), is the deferring seam's
 				// two forms below (`parameterReceivedInAnotherForm`), as one module reports it.
 				findings.append(.init(hole: hole, kind: .sendableWrapperReadBesidePlainMemo(reader: reader, memo: memo, instanceReader: instanceReader, routes: routes)))
-			} else if sameLabelFields.isEmpty, !placeIsHandedLabel, let declarations = hole.uncarriedDeclarations.first(where: { $0.property.label == property.label }).map({ [$0] })
+			} else if sameLabelFields.isEmpty, !placeIsHandedLabel, !isHandedLabelInsideFunctions(), let declarations = hole.uncarriedDeclarations.first(where: { $0.property.label == property.label }).map({ [$0] })
 				// A call inside a fill that passes it to a seam passing the site up hands it that seam's copy of the hole,
 				// which does not carry what that seam binds on its path to the call presenting the site: each such call's.
 				?? hidden.calledCopyDeclarations[property.label]
@@ -3669,6 +3677,15 @@ extension DependencyTreeGenerator {
 }
 
 extension SeamSignature.Hole.UncarriedDeclaration.Reason {
+	/// The `@Sendable` function that a value is bound outside of, or `nil` for every other reason.
+	var functionBoundOutsideOf: SeamSignature.Hole.UncarriedDeclaration.SendableFunction? {
+		if case let .boundOutsideSendableFunction(_, function, _, _, _) = self {
+			function
+		} else {
+			nil
+		}
+	}
+
 	var isBoundOutsideSendableFunction: Bool {
 		if case .boundOutsideSendableFunction = self {
 			true
