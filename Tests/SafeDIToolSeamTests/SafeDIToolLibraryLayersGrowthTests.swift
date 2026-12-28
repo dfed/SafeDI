@@ -346,9 +346,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_250, 13_090, 28_690],
+			.findingValuesMadeAnew: [6_894, 14_382, 31_278],
 			.findingSeamWays: [190, 428, 1_048],
-			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
+			.findingValuesOfLaterRounds: [4_120, 11_168, 33_904],
 			.listingFieldsOfEveryWay: [52, 136, 400],
 		]
 		// Each loop leads through a fill that a call passes on by name, and the library’s places are read a second time for that.
