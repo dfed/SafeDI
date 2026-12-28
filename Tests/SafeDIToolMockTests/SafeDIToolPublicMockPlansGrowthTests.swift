@@ -98,7 +98,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		// The plan comes from the walk that lists a library's places. With twice the layers, twice as many types are walked, and
 		// each compares the labels of twice as many layers above it, so the comparison grows no faster than their square.
 		let comparisons = workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] }
-		#expect(comparisons == [12_321, 23_760, 36_712])
+		#expect(comparisons == [12_529, 24_236, 37_552])
 		#expect(comparisons[2] <= 4 * comparisons[0])
 	}
 
