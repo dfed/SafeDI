@@ -57,11 +57,18 @@ struct MockParameterStates {
 		fileprivate let nodeByState: [Int32]
 
 		func columns(of state: Int32) -> [Int32] {
-			rows.columns(inRow: Int(nodeByState[Int(state)]))
+			let columns = rows.columns(inRow: Int(nodeByState[Int(state)]))
+			GenerationWork.record(columns.count, by: .listingRowsOfMockParameters)
+			return columns
 		}
 
 		func columnCount(of state: Int32) -> Int {
 			rows.columnCount(inRow: Int(nodeByState[Int(state)]))
+		}
+
+		/// The columns of `range` that the row of `state` holds, reading only the words of the row that the range spans.
+		func columns(of state: Int32, in range: Range<Int32>, readWordCount: inout Int) -> [Int32] {
+			rows.columns(inRow: Int(nodeByState[Int(state)]), in: range, readWordCount: &readWordCount)
 		}
 
 		func contains(_ column: Int32, of state: Int32) -> Bool {
@@ -70,6 +77,21 @@ struct MockParameterStates {
 
 		func isEmpty(of state: Int32) -> Bool {
 			rows.wordCount(ofRow: Int(nodeByState[Int(state)])) == 0
+		}
+
+		/// What the rows of `states` hold together, a bit per column, by word, with the words read counted as part of working
+		/// out the parameters of `mock()`.
+		func joinedCountedForMockParameters(of states: [Int32]) -> [Int32: UInt64] {
+			var joined = [Int32: UInt64]()
+			var readWordCount = 0
+			for state in states {
+				rows.forEachWord(inRow: Int(nodeByState[Int(state)])) { word, bits in
+					joined[word, default: 0] |= bits
+					readWordCount += 1
+				}
+			}
+			GenerationWork.record(readWordCount, by: .workingOutMockParameters)
+			return joined
 		}
 
 		/// What the rows of `states` hold together.
@@ -144,16 +166,17 @@ struct MockParameterLists<Item: Sendable> {
 	/// times its size. Each such mock writes the loop's functions itself, so the steps grow no faster than the lines written.
 	/// Once mocks share those functions, this walk has to shrink with them.
 	private func walk(from states: [Int32], needsStates: Bool) -> [(item: Item, state: Int32)] {
-		// Most mocks take nothing of their trees, and make no list of the module's items to say so.
+		// Most mocks take nothing of their trees.
 		guard states.contains(where: { !rows.isEmpty(of: $0) }) else { return [] }
-		// A bit per item, and per loop how many words of its row are listed already, since all its types share that row.
-		var listed = [UInt64](repeating: 0, count: (items.count + 63) / 64)
+		// A bit per listed item, by word, so that a mock sets aside nothing for the module's other items. And per loop how many
+		// words of its row are listed already, since all its types share that row.
+		var listed = [Int32: UInt64]()
 		var listedWordCountByComponent = [Int32: Int]()
 		var listedInOrder = [(item: Item, state: Int32)]()
 		func list(_ item: Int32, state: Int32) {
-			let (word, bit) = Int(item).quotientAndRemainder(dividingBy: 64)
-			guard listed[word] & 1 << UInt64(bit) == 0 else { return }
-			listed[word] |= 1 << UInt64(bit)
+			let (word, bit) = item.quotientAndRemainder(dividingBy: 64)
+			guard listed[word, default: 0] & 1 << UInt64(bit) == 0 else { return }
+			listed[word, default: 0] |= 1 << UInt64(bit)
 			listedInOrder.append((items[Int(item)], state))
 		}
 		var visited = Set<Int32>()
