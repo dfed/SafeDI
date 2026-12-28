@@ -1785,7 +1785,7 @@ public struct SeamSignature: Sendable {
 	/// seam's own tree.
 	public let holes: [Hole]
 	/// Whether the module that declares the seam has a library type with a required place beneath a fulfiller’s own level
-	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that calls the seam then
+	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that sees the seam then
 	/// leaves no place `nil` where filling it is an error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither
 	/// the call shape nor the guard covers it.
 	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
@@ -3021,7 +3021,7 @@ public struct SeamCall: Sendable {
 	}
 
 	/// Whether the calling module leaves no place `nil` where filling it is an error, because a library type it declares or
-	/// calls is of a module with a required place beneath a fulfiller’s own level
+	/// sees is of a module with a required place beneath a fulfiller’s own level
 	/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`).
 	var leavesNoPlaceNil = false
 	/// Whether the callers of the tree are asked for what the fills read whose place stays `nil`, too

@@ -27,11 +27,11 @@
 /// fill is still judged, and reported.
 ///
 /// No place is left `nil` in a module with a required place beneath a fulfiller’s own level, one that a library type passes up
-/// from the level of another that fills a place and is filled itself, nor where a module calls a library type of a module like
-/// that. What its library types call decides for them, and what only its roots call for the roots alone. It doesn’t matter
-/// where the required place stands: beside, beneath or around the one that is an error, or filled by a library between
-/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can rely on a
-/// `nil` there, since the required place could never be given one.
+/// from the level of another that fills a place and is filled itself, nor in a module that sees a library type of a module like
+/// that, whether or not one of its trees calls it. It doesn’t matter where the required place stands: beside, beneath or around
+/// the one that is an error, or filled by a library between
+/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can rely on a `nil`
+/// there: SafeDI 2.4.6 gave the required place `nil` too, so the library never compiled.
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
