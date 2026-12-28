@@ -60,6 +60,27 @@ struct SafeDIToolSeamLoopCollisionErrorTests: ~Copyable {
 		await expectCollisions(names: orderedNames, dyeHolder: 3, dyeHolderLine: 60)
 	}
 
+	/// The library types of a ring with an error are read together, each pass from what the pass before found, so what one asks
+	/// for travels one call further in each pass: half the ring's length in passes, each reading the whole ring. Release 2.4.6
+	/// reads them as often. Without an error a pass reads each type after those it calls, and no such growth is left.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsRingOfLibraryTypesNoMoreThanToday_whenTypesAtOppositeEndsReceiveOneLabelAsTwoTypes() async throws {
+		var readings = [Int]()
+		for count in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					_ = try await executeSafeDIToolMultiModuleTest(modules: [Self.library(named: (0..<count).map { "House\($0)" }, dyeHolder: count / 2)], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+			}
+			readings.append(work.recorded.first { $0.step == .settlingLoopsOfLibraryTypes }?.elementCount ?? 0)
+		}
+		#expect(readings == [48, 160, 576])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
