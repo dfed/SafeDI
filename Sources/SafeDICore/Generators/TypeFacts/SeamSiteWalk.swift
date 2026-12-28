@@ -777,7 +777,8 @@ struct SeamSiteWalk {
 			/// after its next property. A cycle parameter isn't among them: not every call hands one.
 			var hidden = Set<String>()
 		}
-		var labelsByLevel = [Int: LabelsOfLevel]()
+		// It dies with this walk: no other seam reads it.
+		var labelsByLevel = [LabelsOfLevel?](repeating: nil, count: places.places.levels.count)
 		func labels(ofLevel level: Int) -> LabelsOfLevel {
 			if let known = labelsByLevel[level] {
 				return known
