@@ -66,7 +66,9 @@ struct TypeBodies: Sendable {
 		notesValuesLost = !declarations.forMockGeneration
 		librariesMakingLevels = Set(levelsLacking.lazy.map { $0.keys[$0.keys.count - 1].seamType })
 		ownLevelsLacking = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0]))
-		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
+		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { level in
+			level.keys.count > 1 || declarations.forMockGeneration && Self.takesSendableBuilderAlone(for: level.keys[0], in: boundByRoots)
+		}.map { $0.keys[$0.keys.count - 1] })
 		for var library in boundByRoots.compactMap(\.library) {
 			let moduleName = instantiables[library.type]?.moduleName
 			library.librariesOfOtherModules = Set(library.enumsByKey.keys.lazy.map(\.seamType)).filter { instantiables[$0]?.moduleName != moduleName }
@@ -232,6 +234,17 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether the mock that `key`'s level belongs to takes the `Sendable` builder alone for the place, so that no plain
+	/// level of it comes from a builder of the caller's.
+	private static func takesSendableBuilderAlone(for key: SeamSignature.ScopeEnum.Key, in boundByRoots: [TypeBody.RootBindings]) -> Bool {
+		func ownKey(isSendable: Bool) -> SeamSignature.ScopeEnum.Key {
+			SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: isSendable, describedType: nil)
+		}
+		return boundByRoots.contains { root in
+			root.library.map { $0.type == key.seamType && $0.enumsByKey[ownKey(isSendable: false)]?.cases.isEmpty != false && $0.enumsByKey[ownKey(isSendable: true)] != nil } ?? false
+		}
 	}
 
 	/// The levels that a library's own root reads from above, where nothing hands it any.
@@ -455,7 +468,7 @@ struct TypeBodies: Sendable {
 	/// none is made there that leaves out a value its members take, unless `levelsLeftEmpty` names it.
 	private let ownLevelsLacking: Set<SeamSignature.ScopeEnum.Key>
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
-	/// reads its `Sendable` level in their place.
+	/// reads its `Sendable` level in their place. So does a type of a mock that takes no plain builder for the place.
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
 	/// The levels that nothing hands to some place that reads them, even where the loop’s types make those that leave out no
 	/// value, and that a type can make from its own if it leaves out one.
