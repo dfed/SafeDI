@@ -1514,11 +1514,9 @@ extension MockTreeNamesFromWorld {
 			receivedProperties: receivedProperties,
 			childProperties: childrenInBuildOrder.map(\.property),
 		)
-		if !neitherReadNorOffered.isEmpty {
-			offeredUnread.subtract(neitherReadNorOffered)
-			receivedProperties = receivedProperties.filter { !neitherReadNorOffered.contains($0.asUnwrappedProperty) }
-			onlyIfAvailableUnwrappedReceivedProperties.subtract(neitherReadNorOffered)
-		}
+		offeredUnread.subtract(neitherReadNorOffered)
+		receivedProperties = receivedProperties.filter { !neitherReadNorOffered.contains($0.asUnwrappedProperty) }
+		onlyIfAvailableUnwrappedReceivedProperties.subtract(neitherReadNorOffered)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
 			requiredReceivedProperties: requiredReceivedProperties,
