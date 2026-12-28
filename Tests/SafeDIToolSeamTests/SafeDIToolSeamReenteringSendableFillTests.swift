@@ -882,6 +882,23 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 
 			extension Screen {
 			    nonisolated public enum SafeDIScope_Analytics {
+			        nonisolated public enum DefaultService_Scope {
+			            nonisolated public struct book_serviceSendableBuilder_Values {}
+
+			            nonisolated public struct book_loggerSendableBuilder_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			                public init(book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
+			                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
+			                }
+			            }
+			        }
+
 			        nonisolated public enum DefaultLogger_Scope {
 			            nonisolated public struct analytics_Values {}
 
@@ -894,38 +911,21 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			                }
 			            }
 			        }
-
-			        nonisolated public enum DefaultService_Scope {
-			            nonisolated public struct book_loggerSendableBuilder_Values {}
-
-			            nonisolated public struct book_serviceSendableBuilder_Values {}
-
-			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-			                public let book_loggerSendableBuilder: (book_loggerSendableBuilder_Values) -> Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
-			                public let book_serviceSendableBuilder: (book_serviceSendableBuilder_Values) -> Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
-
-			                public init(book_loggerSendableBuilder: @escaping (book_loggerSendableBuilder_Values) -> Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, book_serviceSendableBuilder: @escaping (book_serviceSendableBuilder_Values) -> Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                    self.book_loggerSendableBuilder = book_loggerSendableBuilder
-			                    self.book_serviceSendableBuilder = book_serviceSendableBuilder
-			                }
-			            }
-			        }
 			    }
 
 			    nonisolated public enum SafeDISendableScope_Analytics {
-			        nonisolated public struct page_loggerBuilder_Values: Sendable {}
-
 			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+
+			        nonisolated public struct page_loggerBuilder_Values: Sendable {}
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
-			            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 			            public let page_serviceBuilder: @Sendable (page_serviceBuilder_Values) -> Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			            public let page_loggerBuilder: @Sendable (page_loggerBuilder_Values) -> Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>
 
-			            public init(page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>, page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-			                self.page_loggerBuilder = page_loggerBuilder
+			            public init(page_serviceBuilder: @escaping @Sendable (page_serviceBuilder_Values) -> Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>, page_loggerBuilder: @escaping @Sendable (page_loggerBuilder_Values) -> Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built>>) {
 			                self.page_serviceBuilder = page_serviceBuilder
+			                self.page_loggerBuilder = page_loggerBuilder
 			            }
 			        }
 			    }
@@ -933,25 +933,25 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 			    public convenience init(analyticsSendableBuilder: @escaping @Sendable () -> any Analytics) {
 			        @Sendable nonisolated func __safeDI_noScope_Screen_SafeDISendableScope_Analytics<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Screen.SafeDISendableScope_Analytics.__safeDI_Builder<__safeDI_Built> {
-			            .init(page_loggerBuilder: { _ in __safeDI_noScope_Page_SafeDICarrierScope_Logger({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultLogger_Scope(__safeDI_builder) }) }, page_serviceBuilder: { _ in __safeDI_noScope_Page_SafeDICarrierScope_Service({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultService_Scope(__safeDI_builder) }) })
+			            .init(page_serviceBuilder: { _ in __safeDI_noScope_Page_SafeDICarrierScope_Service({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultService_Scope(__safeDI_builder) }) }, page_loggerBuilder: { _ in __safeDI_noScope_Page_SafeDICarrierScope_Logger({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultLogger_Scope(__safeDI_builder) }) })
+			        }
+			        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Page.__safeDI_ServiceCarrier<__safeDI_Built> {
+			            .init(service: { __safeDI_builder() })
+			        }
+			        @Sendable nonisolated func __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultService_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Screen.SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(book_serviceSendableBuilder: { _ in __safeDI_noScope_Book_SafeDISendableCarrierScope_Service({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultService_Scope(__safeDI_builder) }) }, book_loggerSendableBuilder: { _ in __safeDI_noScope_Book_SafeDISendableCarrierScope_Logger({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultLogger_Scope(__safeDI_builder) }) })
+			        }
+			        @Sendable nonisolated func __safeDI_noScope_Book_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Book.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
+			            .init(pageBuilder: { __safeDI_noScope_Page_SafeDICarrierScope_Service(__safeDI_builder) })
+			        }
+			        @Sendable nonisolated func __safeDI_noScope_Book_SafeDISendableCarrierScope_Logger<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Book.__safeDI_LoggerSendableCarrier<__safeDI_Built> {
+			            .init(pageBuilder: { __safeDI_noScope_Page_SafeDICarrierScope_Logger(__safeDI_builder) })
 			        }
 			        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Logger<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Page.__safeDI_LoggerCarrier<__safeDI_Built> {
 			            .init(logger: { _ in __safeDI_builder() })
 			        }
 			        @Sendable nonisolated func __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultLogger_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<__safeDI_Built> {
 			            .init(analytics: { _ in __safeDI_builder() })
-			        }
-			        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Page.__safeDI_ServiceCarrier<__safeDI_Built> {
-			            .init(service: { __safeDI_builder() })
-			        }
-			        @Sendable nonisolated func __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultService_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Screen.SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<__safeDI_Built> {
-			            .init(book_loggerSendableBuilder: { _ in __safeDI_noScope_Book_SafeDISendableCarrierScope_Logger({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultLogger_Scope(__safeDI_builder) }) }, book_serviceSendableBuilder: { _ in __safeDI_noScope_Book_SafeDISendableCarrierScope_Service({ __safeDI_noScope_Screen_SafeDIScope_Analytics_DefaultService_Scope(__safeDI_builder) }) })
-			        }
-			        @Sendable nonisolated func __safeDI_noScope_Book_SafeDISendableCarrierScope_Logger<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Book.__safeDI_LoggerSendableCarrier<__safeDI_Built> {
-			            .init(pageBuilder: { __safeDI_noScope_Page_SafeDICarrierScope_Logger(__safeDI_builder) })
-			        }
-			        @Sendable nonisolated func __safeDI_noScope_Book_SafeDISendableCarrierScope_Service<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Book.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
-			            .init(pageBuilder: { __safeDI_noScope_Page_SafeDICarrierScope_Service(__safeDI_builder) })
 			        }
 			        self.init(__safeDI_analyticsSendableBuilder: __safeDI_noScope_Screen_SafeDISendableScope_Analytics(analyticsSendableBuilder))
 			    }
@@ -1011,7 +1011,7 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			}
 
 			extension Screen {
-			    public enum __safeDI_Screen_D1D9F025758ACDEC {}
+			    public enum __safeDI_Screen_B254EB14BD52180C {}
 			}
 			"""
 		case .calledMocksOwnPlacesFillInstantiatesIt:
