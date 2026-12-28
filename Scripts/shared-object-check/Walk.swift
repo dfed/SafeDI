@@ -9,17 +9,17 @@ import SafeDI
 // MARK: What the script knows about the app
 
 /// Closures that make the values the app's types forward.
-public nonisolated(unsafe) var forwardedValues: [() -> Any] = []
+nonisolated(unsafe) public var forwardedValues: [() -> Any] = []
 /// The types that are `Sendable`, by their author’s word or because they are on an actor.
-public nonisolated(unsafe) var sendableTypes: Set<String> = []
+nonisolated(unsafe) public var sendableTypes: Set<String> = []
 /// The structs and enums that aren't `Sendable` and that a type receives or is handed.
-public nonisolated(unsafe) var copiedTypes: Set<String> = []
+nonisolated(unsafe) public var copiedTypes: Set<String> = []
 /// The place of each type on a global actor.
-public nonisolated(unsafe) var globalActorPlaces: [String: Int] = [:]
+nonisolated(unsafe) public var globalActorPlaces: [String: Int] = [:]
 /// Starts the app anew: one instance of each root.
-public nonisolated(unsafe) var makeRoots: @MainActor () -> [Any] = { [] }
-public nonisolated(unsafe) var usesThreads = false
-public nonisolated(unsafe) var usesThreadsInTurn = false
+nonisolated(unsafe) public var makeRoots: @MainActor () -> [Any] = { [] }
+nonisolated(unsafe) public var usesThreads = false
+nonisolated(unsafe) public var usesThreadsInTurn = false
 
 /// A class of the app that isn't `Sendable`, with a count that two threads can raise.
 public protocol Counted: AnyObject {
@@ -38,47 +38,99 @@ protocol Opens: AnyObject {
 }
 
 func forwardedValue<Forwarded>(_: Forwarded.Type) -> Forwarded? {
-	if Forwarded.self == Void.self { return () as? Forwarded }
+	if Forwarded.self == Void.self {
+		return () as? Forwarded
+	}
 	for make in forwardedValues {
-		if let value = make() as? Forwarded { return value }
+		if let value = make() as? Forwarded {
+			return value
+		}
 	}
 	return nil
 }
 
 extension Instantiator: Opens {
-	var isSendable: Bool { false }
-	var keepsItsValue: Bool { false }
-	func open() -> Any? { forwardedValue(T.ForwardedProperties.self).map { instantiate($0) } }
+	var isSendable: Bool {
+		false
+	}
+
+	var keepsItsValue: Bool {
+		false
+	}
+
+	func open() -> Any? {
+		forwardedValue(T.ForwardedProperties.self).map { instantiate($0) }
+	}
 }
 
 extension SendableInstantiator: Opens {
-	var isSendable: Bool { true }
-	var keepsItsValue: Bool { false }
-	func open() -> Any? { forwardedValue(T.ForwardedProperties.self).map { instantiate($0) } }
+	var isSendable: Bool {
+		true
+	}
+
+	var keepsItsValue: Bool {
+		false
+	}
+
+	func open() -> Any? {
+		forwardedValue(T.ForwardedProperties.self).map { instantiate($0) }
+	}
 }
 
 extension ErasedInstantiator: Opens {
-	var isSendable: Bool { false }
-	var keepsItsValue: Bool { false }
-	func open() -> Any? { forwardedValue(ForwardedProperties.self).map { instantiate($0) } }
+	var isSendable: Bool {
+		false
+	}
+
+	var keepsItsValue: Bool {
+		false
+	}
+
+	func open() -> Any? {
+		forwardedValue(ForwardedProperties.self).map { instantiate($0) }
+	}
 }
 
 extension SendableErasedInstantiator: Opens {
-	var isSendable: Bool { true }
-	var keepsItsValue: Bool { false }
-	func open() -> Any? { forwardedValue(ForwardedProperties.self).map { instantiate($0) } }
+	var isSendable: Bool {
+		true
+	}
+
+	var keepsItsValue: Bool {
+		false
+	}
+
+	func open() -> Any? {
+		forwardedValue(ForwardedProperties.self).map { instantiate($0) }
+	}
 }
 
 extension LazilyInstantiated: Opens {
-	var isSendable: Bool { false }
-	var keepsItsValue: Bool { true }
-	func open() -> Any? { instance }
+	var isSendable: Bool {
+		false
+	}
+
+	var keepsItsValue: Bool {
+		true
+	}
+
+	func open() -> Any? {
+		instance
+	}
 }
 
 extension SendableLazilyInstantiated: Opens {
-	var isSendable: Bool { true }
-	var keepsItsValue: Bool { true }
-	func open() -> Any? { instance }
+	var isSendable: Bool {
+		true
+	}
+
+	var keepsItsValue: Bool {
+		true
+	}
+
+	func open() -> Any? {
+		instance
+	}
 }
 
 // MARK: Reading values
@@ -211,7 +263,9 @@ final class Walk {
 				for _ in 0..<60 {
 					let before = queue.count
 					open(opening)
-					if queue.count == before { break }
+					if queue.count == before {
+						break
+					}
 					opening = queue[before + random.next(below: queue.count - before)]
 				}
 			}
@@ -388,7 +442,7 @@ extension Actor {
 /// Uses one object from inside the actor and from outside it at the same moment, each round in a new instance of the app.
 @MainActor
 func onTwoThreads(root: Int, outside outsideWay: Way, actor actorWay: Way, inside insideWay: Way, isLazy: Bool) -> String {
-	let rounds = isLazy ? 2500 : 12
+	let rounds = isLazy ? 2_500 : 12
 	let updates = 100_000
 	// Of a lazy value the last opening is the read itself, which has to wait for the other thread.
 	let way = !isLazy ? insideWay : insideWay.last == lazyRead ? Way(insideWay.dropLast()) : insideWay + ["()"]
@@ -417,7 +471,9 @@ func onTwoThreads(root: Int, outside outsideWay: Way, actor actorWay: Way, insid
 				if isLazy {
 					insideValue = rest().map { $0 as AnyObject }
 				} else if let counted = value as? any Counted {
-					for _ in 0..<updates { counted.raceTally += 1 }
+					for _ in 0..<updates {
+						counted.raceTally += 1
+					}
 				}
 				done.signal()
 			}
@@ -434,7 +490,9 @@ func onTwoThreads(root: Int, outside outsideWay: Way, actor actorWay: Way, insid
 		if isLazy {
 			outsideValue = (outside as? any Opens)?.open().map { $0 as AnyObject }
 		} else if let counted = outside as? any Counted {
-			for _ in 0..<updates { counted.raceTally += 1 }
+			for _ in 0..<updates {
+				counted.raceTally += 1
+			}
 		}
 		if !usesThreadsInTurn {
 			done.wait()
