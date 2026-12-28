@@ -27,11 +27,11 @@ import Testing
 ///
 /// The template’s tests this suite does without:
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
-/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
-///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses, and
+///   `outcomes_passInEverySeedButThoseWithAnEmptyWindow_inTheFloorsSeeds` names each seed that fails.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor’s seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses
-///   every seed whose `Room` isn’t handed the lamp.
+///   floor’s other seeds to pass, and only a judged graph passes. Without the fix SafeDI refuses every seed whose `Room` isn’t
+///   handed the lamp.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -59,6 +59,11 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 		for paneReadsLamp in [[true, true], [true, false], [false, true]] {
 			#expect(draws.count { $0.paneReadsLamp == paneReadsLamp } >= 5, "panes that read the lamp \(paneReadsLamp)")
 		}
+		for barn in GraphFuzzerPlaceNothingCanFillDraw.Barn.allCases {
+			for isHandedLamp in [false, true] {
+				#expect(draws.count { $0.barn == barn && $0.roomIsHandedLamp == isHandedLamp } >= 2, "second parent \(barn), the first hands the lamp \(isHandedLamp)")
+			}
+		}
 		for isDrawn in [false, true] {
 			#expect(draws.count { $0.houseHasYard == isDrawn } >= 10, "house has a yard \(isDrawn)")
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
@@ -68,14 +73,20 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator.
+	/// Judges every seed of the floor, in one batch of the comparator. In `seedsWithEmptyWindow` the window reads nothing, and in
+	/// no seed another lamp.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_inTheFloorsSeeds() async throws {
+	func outcomes_passInEverySeedButThoseWithAnEmptyWindow_inTheFloorsSeeds() async throws {
 		let seeds = UInt64(0)..<Self.floorSeedCount
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerPlaceNothingCanFillDraw.graph(of: GraphFuzzerPlaceNothingCanFillDraw.draw(seed: $0)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
-			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+			guard case let .readsOtherValues(causeLine) = outcome else {
+				#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+				#expect(!Self.seedsWithEmptyWindow.contains(seed), "Seed \(seed) has no empty window any more")
+				continue
+			}
+			#expect(Self.seedsWithEmptyWindow.contains(seed) && causeLine.hasSuffix("reads String \"no window\" where the draw reads its parent’s lamp"), "Seed \(seed) fails: \(outcome)")
 		}
 	}
 
@@ -105,4 +116,7 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 
 	/// How many seeds, from 0, the floor’s batch judges.
 	private static let floorSeedCount: UInt64 = 60
+	/// Seeds where one parent of the `Room` hands its panes the lamp and the other hides its own: SafeDI leaves the window of both
+	/// rooms `nil`, as SafeDI 2.4.6 does, where one module fills both.
+	private static let seedsWithEmptyWindow: Set<UInt64> = [4, 6, 13, 18, 23, 26, 30, 31, 38, 40, 43, 44, 46, 47]
 }

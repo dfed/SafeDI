@@ -69,6 +69,26 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		""")
 	}
 
+	/// A call of `mock()` written from the report compiles on both sides of the limit: the report names each value as `mock()`
+	/// does (`signatureOfMock(ofLadderWithLeap:order:arguments:)` compiles and runs such a call with these names).
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func query_namesEachValueAsMockDoes_whenLoopHasAsManyWaysAsSafeDIFollowsOrOneMore(order: MockLibraryTypesApplication.PropertyOrder, leap: Bool) async throws {
+		let application = MockLibraryTypesApplication(
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(leap: leap, mockedStepCount: 1))],
+			program: { _ in "" },
+		)
+
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Step0",
+			modules: application.moduleFixtures(order: order).map { QueryTestModule($0.name, $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath) },
+			filesToDelete: &filesToDelete,
+		)
+
+		let parameters = output.result.mock?.unfulfilledDependencies.map { "\($0.label): \($0.type)" }
+		#expect(parameters == (leap ? ["lamp: Shade", "lamp_Lamp: Lamp"] : ["lamp_Shade: Shade", "lamp: Lamp"]))
+	}
+
 	/// The loop is searched once for the module, whichever mocks enter it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

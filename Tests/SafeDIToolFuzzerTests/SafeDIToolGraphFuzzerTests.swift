@@ -9302,20 +9302,19 @@ struct SafeDIToolGraphFuzzerTests {
 		),
 		// The tool rejected these four graphs until it handed each round of a loop what the round itself builds, so only since
 		// then does the renaming oracle compare them. Every value they hold is right, as drawn and under each renaming, and
-		// 2.4.6 rejects them, so nothing it builds changes. Their `ReenteredFirstImpl` still builds only with
-		// `reenteredMark` declared before `reenteredRelayBuilder`, the order the draw writes.
+		// 2.4.6 rejects them, so nothing it builds changes.
 		GraphFuzzerKnownIssue(
-			reason: "\(labelSortedPassThroughReason); and \(reenteredPartBuildsInOneOrderReason)",
+			reason: labelSortedPassThroughReason,
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
 			seeds: [788],
 		),
 		GraphFuzzerKnownIssue(
-			reason: "\(seamBuilderOrderReason); and \(reenteredPartBuildsInOneOrderReason)",
+			reason: seamBuilderOrderReason,
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder)],
 			seeds: [1_192, 1_698],
 		),
 		GraphFuzzerKnownIssue(
-			reason: "\(seamBuilderOrderReason); and \(lazyCycleConfigurationFieldReason); and \(reenteredPartBuildsInOneOrderReason)",
+			reason: "\(seamBuilderOrderReason); and \(lazyCycleConfigurationFieldReason)",
 			signatures: [.renamedGraphDiffers(.dependencyTreeListOrder), .renamedGraphDiffers(.mockConfigurationFieldPresence)],
 			seeds: [1_147],
 		),
@@ -9984,8 +9983,6 @@ struct SafeDIToolGraphFuzzerTests {
 	private static let seamMockBuilderOrderReason = "A seam's own mock takes a builder for each hole its tree cannot fill, labeled after the hole type's name and sorted among its parameters by label, so moving type names across wrapper names reorders the mock's parameters"
 
 	private static let seamBuilderOrderReason = "A seam's builders are ordered by label, which its hole type's names spell, so moving type names across wrapper names reorders the builders of a seam with two hole types, its generated initializers and the calls of them (Intended: CLAUDE.md's \"What may follow names\" allows a label sort of equivalent parameters, so the rename oracle's reordering here is expected, not a defect)"
-
-	private static let reenteredPartBuildsInOneOrderReason = "The graph's `Reentered` part builds as drawn, and is rejected with the two properties of `ReenteredFirstImpl` declared the other way round, though the order of properties should not decide whether a graph builds (2.4.6 rejects both orders). Ends when both orders build"
 
 	private static let labelSortedPassThroughReason = "A seam's pass-through parameters are sorted by label, so reversing the labels reorders its generated initializer and the calls of it (Intended: CLAUDE.md's \"What may follow names\" allows a label sort of equivalent parameters, so the rename oracle's reordering here is expected, not a defect)"
 
