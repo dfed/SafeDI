@@ -121,8 +121,29 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNames(of: tree)
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:of:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
-		var holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: &placesWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(tree, of: world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) })
-		SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
+		func readHoles() throws -> [SeamSignature.Hole] {
+			var holes = try Self.ownHolesFromFacts(
+				of: instantiable,
+				assembledPlaces: assembledPlaces,
+				factsView: factsView,
+				siteWalk: &placesWalk,
+				parameters: rootLevel.parameters,
+				builderFunctionNames: builderFunctionNames.includingHoleSites,
+				callsSeam: Self.holdsCallPassingUpPlaces(tree, of: world),
+				fulfillersHaveLevels: false,
+				proof: publicMockContext.proof,
+				instantiables: typeDescriptionToFulfillingInstantiableMap,
+				refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) },
+			)
+			SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
+			return holes
+		}
+		let rootDeclaration = world.declaration(of: factsView.rootVariant)
+		let holdsLoopThroughFill = placesWalk.reentryMemo.holdLoopThroughFill(from: rootDeclaration, in: world)
+		if holdsLoopThroughFill {
+			placesWalk.sitesRead = .keepsFirstReading
+		}
+		var holes = try readHoles()
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			Self.shapedBuilders(
@@ -142,7 +163,20 @@ extension DependencyTreeGenerator {
 				namesMemberBindings: namesMemberBindings,
 			)
 		}
-		let builders = shapedBuilders(namedApartFrom: [])
+		var builders = shapedBuilders(namedApartFrom: [])
+		// A loop through what fills another public mock's place builds a place's owner again and hands on the caller's builder,
+		// which gets nothing of what the way round binds. As for a library, the levels that say so are known only from the
+		// builders, so the places are read once more, and only where there is such a loop. A place built only if available is
+		// left `nil` in every later round, as in SafeDI 2.4.6, so what a round binds is lost at a required one alone.
+		if holdsLoopThroughFill, holes.contains(where: { !$0.builtType.isOptional }) {
+			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable)
+			var holesTold = try readHoles()
+			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
+			holes = zip(holes, holesTold).map { hole, told in
+				hole.builtType.isOptional ? hole : told
+			}
+			builders = shapedBuilders(namedApartFrom: [])
+		}
 		// The builders follow every other parameter, and each tier's are named apart from the parameters it takes, as the
 		// tree's build names them (`buildMockRootTree`).
 		let otherParameters = planParameters(builders).filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
