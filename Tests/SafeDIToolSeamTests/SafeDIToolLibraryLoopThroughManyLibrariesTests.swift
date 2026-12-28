@@ -120,7 +120,7 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 			case .throughOneRoom: [22, 30, 38, 70]
 			case .behindLobby: [25, 33, 41, 49]
 			case .throughRoomAndAttic: [82, 114, 146, 178]
-			case .throughPlaceBesidePlace: [32, 44, 56, 68]
+			case .throughPlaceBesidePlace: [29, 39, 49, 59]
 			}
 		}
 

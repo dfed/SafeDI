@@ -90,7 +90,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		#expect(stepsThatGrowFaster.filter { $0 != .bindingTypeBodies } == [])
-		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [87, 163, 411])
+		// Seven of them read the order that the library’s values are listed in.
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [94, 170, 418])
 		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}
@@ -202,13 +203,15 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingMembersOfFillersLevels, default: 0] } == [10, 18, 34])
 		#expect(work.map { $0[.namingMembersOfLevels, default: 0] } == [32, 56, 104])
 		// Each place is handed the values of the places before it, and says of each value that is out of its reach that it is, so
-		// these grow with the pairs of the places of `Row`, and are held to the exact counts.
+		// these grow with the pairs of the places of `Row`, and are held to the exact counts. The order that a library type’s values
+		// are listed in is read once for its bodies too, a step for each declaration and each of its children, which adds as much for
+		// each further place.
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
-			.bindingTypeBodies: [190, 386, 970],
+			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [26, 64, 188],
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
@@ -231,10 +234,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.listingPlacesLeftNil, default: 0] } == (access == "package" ? [16, 32, 64] : [0, 0, 0]))
 		// `Garage` hands each place every value bound before it, so these four grow with the pairs of places, whether or not the
-		// initializer asks for them, and are held to the exact counts.
+		// initializer asks for them, and are held to the exact counts. Reading the order of `Garage`’s values for its bodies adds as
+		// much for each further place that the initializer asks for.
 		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
-		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [230, 430, 1_022] : [123, 223, 519]))
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [236, 436, 1_028] : [156, 272, 600]))
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
 	}

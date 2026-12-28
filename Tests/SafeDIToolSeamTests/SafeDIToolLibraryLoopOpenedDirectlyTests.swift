@@ -340,7 +340,8 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 	}
 
 	/// `House` opens a loop at each of its types, so the app’s call of `House` has a level for each, and a level holds a field for
-	/// each value that `House` makes before it: the fields grow with the square of the types, and so does the work.
+	/// each value that `House` makes before it: the fields grow with the square of the types, and so does the work. The order that
+	/// `House`’s values are listed in is read for its bodies too, which adds as much for each further type.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsFieldsOfLibrarysPlaceInProportionToTheSquareOfItsTypes_whenHouseOpensLoopAtEveryType() async throws {
@@ -348,7 +349,7 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		for count in [8, 16, 32] {
 			try await steps.append(work(by: .bindingTypeBodies, whenHouseOpensLoopAtEachOf: count))
 		}
-		#expect(steps == [319, 763, 2_227])
+		#expect(steps == [361, 829, 2_341])
 	}
 
 	/// Each reader of a place’s fields makes their list anew. The app’s call of `House` asks two things of it for each level,

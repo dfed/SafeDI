@@ -289,7 +289,8 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
-	/// The shared function's body takes every parameter that its calls add, each once.
+	/// The shared function's body takes every parameter that its calls add, each once. The order that each library’s values are
+	/// listed in is read for its bodies too: as much again for each library.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesBackEachAddedParameterOnce_whenEveryLibraryAboveKeepsTypeOfTheNameOfOneInTheLoop() async {
@@ -297,7 +298,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		for libraries in [5, 10, 20] {
 			await steps.append(stepsAnsweringReads(of: Self.librariesKeepingTypeOfTheNameOfOneInTheLoop(count: libraries), countedAs: .bindingTypeBodies))
 		}
-		#expect(steps == [483, 858, 1_608])
+		#expect(steps == [635, 1_110, 2_060])
 	}
 
 	@Test(arguments: [1, 3])

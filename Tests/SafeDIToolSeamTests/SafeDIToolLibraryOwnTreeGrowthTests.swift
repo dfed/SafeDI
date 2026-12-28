@@ -374,7 +374,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size)))
 		}
-		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [608, 992, 1_760])
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [456, 744, 1_320])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
@@ -430,7 +430,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: Self.shelvesThatFillAPlace(count: size, isMocked: isMocked)))
 		}
-		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == (isMocked ? [0, 0, 0] : [84, 168, 336]))
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == (isMocked ? [0, 0, 0] : [56, 112, 224]))
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
