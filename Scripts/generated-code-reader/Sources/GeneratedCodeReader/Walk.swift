@@ -149,10 +149,10 @@ final class Walk {
 		}
 	}
 
-	func read(_ mock: Mock? = nil) -> Reading {
+	func read(_ mock: Mock? = nil, passing: Parameter? = nil) -> Reading {
 		do {
 			if let mock {
-				try follow(mock)
+				try follow(mock, passing)
 			} else {
 				try follow()
 			}
@@ -171,7 +171,7 @@ final class Walk {
 		reading.states = seen.count
 		reading.unreached = rules.kinds.values.filter { !met.contains(ObjectIdentifier($0.nominal)) }.map(\.nominal.name).sorted()
 		// A wrong value found before the reader had to stop is wrong all the same.
-		if ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE"].contains(where: { reading.counts[$0] != nil }) {
+		if ["OLDER", "NIL", "EXTRA", "SHARED", "SAME-TWICE", "IGNORED"].contains(where: { reading.counts[$0] != nil }) {
 			reading.verdict = .wrong
 		} else if reading.verdict == .right || reading.verdict == .cut, reading.counts["WINDOW"] != nil {
 			reading.verdict = .window
@@ -208,7 +208,7 @@ final class Walk {
 		var entry = above?.entries[key], isNearest = true
 		while let here = entry {
 			if !here.value.isNone {
-				if (try? same(value, here.value)) == true {
+				if (try? same(value, here.value)) == true || isOneBuilder(value, here.value) {
 					return (isNearest ? "the nearest one: " : "") + place(here, key)
 				}
 				isNearest = false
@@ -218,9 +218,17 @@ final class Walk {
 		return "one that nothing above declares"
 	}
 
+	private func isOneBuilder(_ one: Value, _ other: Value) -> Bool {
+		if case let .builder(one) = one, case let .builder(other) = other {
+			one.closure === other.closure
+		} else {
+			false
+		}
+	}
+
 	private func place(_ entry: Surroundings.Entry, _ key: String) -> String {
 		let label = key.prefix { $0 != "|" }
-		return entry.isForeign ? "\(label) handed in from outside" : "\(entry.home.way?.text ?? "?").\(label)"
+		return entry.isForeign ? (entry.home.way.map { "\($0.text).\(label), forwarded" } ?? "\(label) handed in from outside") : "\(entry.home.way?.text ?? "?").\(label)"
 	}
 
 	private func count(_ what: String) {
@@ -270,18 +278,43 @@ final class Walk {
 		}
 	}
 
-	private func follow(_ mock: Mock) throws {
+	/// What a test passes to the mock for a parameter that it could leave out: every type that receives it with no nearer declaration has to get that very value.
+	private var passed: (value: Value, key: String, form: String)?
+
+	/// The label and type under which types receive what stands for the parameter. Two parameters of one label are told apart by their types' names behind it.
+	private func received(_ parameter: Parameter, _ type: TypeExpression, _ context: TypeContext) throws -> (key: String, form: String)? {
+		let normal = try rules.normal(type, context)
+		let asked = Set(rules.kinds.values.flatMap { $0.properties.filter { $0.kind == .received }.map(\.from) })
+		var label = parameter.name
+		while true {
+			let key = label + "|" + (normal.isBuilder ? "b" : "") + normal.core
+			if asked.contains(key) {
+				return (key, normal.form)
+			}
+			guard let cut = label.lastIndex(of: "_"), cut > label.startIndex else { return nil }
+			label = String(label[..<cut])
+		}
+	}
+
+	private func follow(_ mock: Mock, _ passing: Parameter?) throws {
 		isMock = true
 		let nothing = Surroundings(identifier: interpreter.next(), entries: [:], outer: nil)
 		outermost = nothing
 		let value = try interpreter.mock(mock.code, of: mock.nominal) { parameter, code in
-			guard parameter.initial == nil else { return nil }
+			let isPassed = parameter.name == passing?.name
+			guard parameter.initial == nil || isPassed else { return nil }
 			guard var type = parameter.type else { throw NotRead("a mock's parameter without a type") }
 			if parameter.isAutoclosure, case let .function(_, returned) = type {
 				type = returned
 			}
 			// Two parameters of one name are told apart by a suffix, so a name alone doesn't say which types get the value: the first one to receive it does.
-			return try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
+			let value = try self.madeUp(TypeUse(expression: type, context: code.context), parameter.name)
+			if isPassed {
+				guard let asked = try self.received(parameter, type, code.context) else { throw NotRead("no type receives the parameter \(parameter.name): \(type.text)") }
+				self.passed = (value, asked.key, asked.form)
+				nothing.entries[asked.key] = .init(value: value, home: nothing, isForeign: true, form: asked.form)
+			}
+			return value
 		}
 		guard let object = object(value) else { throw NotRead("a mock that gives something else") }
 		try enter(object, nothing, Way(mock.name, nil), isRoot: true)
@@ -387,9 +420,11 @@ final class Walk {
 		}
 		if edge.property.isBuilder {
 			guard case let .builder(builder) = edge.value else { throw NotRead("\(edge.property.label) isn't a builder") }
-			let first = try interpreter.call(builder.closure, arguments(edge.property))
+			let handedOver = try arguments(edge.property)
+			let first = try interpreter.call(builder.closure, handedOver)
 			if let object = object(first) {
 				try expect(object, edge.property)
+				try checkForwarded(handedOver, object, edge)
 				if let owner = object.owner, object.nominal.kind == .reference, isMadeBySafeDI(object) {
 					found("SAME-TWICE", edge.way, "\(object.nominal.name) of \(edge.property.label), also \(owner)")
 				}
@@ -411,6 +446,37 @@ final class Walk {
 			guard case let .lazy(lazy) = edge.value else { throw NotRead("\(edge.property.label) isn't lazy") }
 			try enterDeclared(interpreter.read(lazy), edge.property, edge.home, edge.way)
 		}
+	}
+
+	/// What the walk handed the builder has to arrive in the properties that are forwarded.
+	private func checkForwarded(_ handedOver: [Value], _ object: Object, _ edge: Edge) throws {
+		guard let only = handedOver.first, let kind = rules.kind(object.nominal), !object.isFromOwnMock else { return }
+		let forwarded = kind.properties.filter { $0.kind == .forwarded }
+		for property in forwarded {
+			var expected: Value? = forwarded.count == 1 ? only : nil
+			if case let .tuple(parts) = only, let part = parts.first(where: { $0.label == property.label }) {
+				expected = part.value
+			}
+			guard let expected, let value = object.fields[property.label] ?? object.given[property.label] else { count("unforwarded"); continue }
+			let isSame = property.isBuilder ? try? gives(value, the: expected, property) : try same(value, expected)
+			switch isSame {
+			case true?: count("forwarded")
+			case false?: found("OLDER", edge.way, "\(object.nominal.name).\(property.label)", in: edge.home, found: origin(value, property.key, edge.home), expected: "what the builder is opened with")
+			case nil: count("unforwarded")
+			}
+		}
+	}
+
+	/// Whether a builder gives what a made-up one gives; nil where the second isn't made up.
+	private func gives(_ value: Value, the madeUp: Value, _ property: Rules.Property) throws -> Bool? {
+		guard case let .builder(one) = value, case let .builder(other) = madeUp else { return nil }
+		if one.closure === other.closure {
+			return true
+		}
+		let arguments = try arguments(property)
+		guard case let .token(second) = try interpreter.call(other.closure, arguments) else { return nil }
+		guard case let .token(first) = try interpreter.call(one.closure, arguments) else { return false }
+		return first === second
 	}
 
 	private func isMadeBySafeDI(_ object: Object) -> Bool {
@@ -570,14 +636,32 @@ final class Walk {
 			if value.isNone {
 				count("bothNil"); continue
 			}
+			// What a test passes stands for the nearest value wherever nothing nearer is declared.
+			if let passed, nearest.isForeign, property.from == passed.key {
+				if try (property.isBuilder ? gives(value, the: passed.value, property) : same(value, passed.value)) == true {
+					count("arrived"); continue
+				}
+				// A value for one thread can't stand where one for every thread is asked for.
+				if property.fromForm.contains("Sendable"), !passed.form.contains("Sendable") {
+					count("otherForm"); continue
+				}
+				found("IGNORED", way, name, in: above, found: origin(value, property.from, above), expected: "what the test passes")
+				continue
+			}
 			if property.isBuilder {
 				if !nearest.isForeign {
 					queue.append(Edge(property: property, value: value, home: nearest.home, way: Way(property.label + "^", way)))
 					count("builders")
-				} else if try same(value, nearest.value) == true {
-					count("checked")
 				} else {
-					count("foreign")
+					// A builder from outside the app is told by what it gives.
+					switch try? gives(value, the: nearest.value, property) {
+					case true?: count("checked")
+					case false?:
+						count("checked")
+						found("OLDER", way, name, in: above, found: origin(value, property.from, above), expected: place(nearest, property.from))
+						isWrong = true
+					case nil: count("foreign")
+					}
 				}
 			} else {
 				switch try same(value, nearest.value) {
@@ -1129,12 +1213,15 @@ public func read(_ modules: [ModuleSource], conditions: Set<String> = [], stateL
 }
 
 /// Reads every mock SafeDI wrote for an app, each from its own type on, by name.
-public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], stateLimit: Int = 20_000) -> [(name: String, reading: Reading)] {
+public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], passingEach: Bool = false, stateLimit: Int = 20_000) -> [(name: String, reading: Reading)] {
 	do {
 		let program = try Program(modules, conditions: conditions.union(["DEBUG"])), rules = try Rules(program), interpreter = Interpreter(program)
-		return Walk.mocks(of: program).map { mock in
-			interpreter.startOver()
-			return (mock.name, Walk(program, rules, interpreter, stateLimit: stateLimit).read(mock))
+		return Walk.mocks(of: program).flatMap { mock -> [(name: String, reading: Reading)] in
+			let passed: [Parameter?] = passingEach ? mock.code.parameters.filter { $0.initial != nil && $0.name != "safeDIOverrides" } : [nil]
+			return passed.map { parameter in
+				interpreter.startOver()
+				return (mock.name + (parameter.map { "(\($0.name))" } ?? ""), Walk(program, rules, interpreter, stateLimit: stateLimit).read(mock, passing: parameter))
+			}
 		}
 	} catch {
 		var reading = Reading()

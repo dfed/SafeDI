@@ -169,7 +169,7 @@ func judge(_ app: App, tool: String, scratch: String) -> [Row] {
 			}
 		}
 		if readsMocks {
-			return readMocks(sources, conditions: conditions, stateLimit: stateLimit).map { name, reading in
+			return readMocks(sources, conditions: conditions, passingEach: passesEach, stateLimit: stateLimit).map { name, reading in
 				var one = row
 				one.id += "#" + name
 				one.fill(reading)
@@ -252,6 +252,8 @@ let scratch = NSTemporaryDirectory() + "/read-generated-code-\(ProcessInfo.proce
 let work = Work(input, output)
 let tool = arguments[1]
 /// With MOCKS=1 the mocks are read instead of the app, a row for each: "id#Module.Type.mock".
+/// With MOCKS=passed a row is one mock with one of its optional parameters given: "id#Module.Type.mock(leaf)".
+let passesEach = ProcessInfo.processInfo.environment["MOCKS"] == "passed"
 let readsMocks = ProcessInfo.processInfo.environment["MOCKS"] != nil
 let stateLimit = ProcessInfo.processInfo.environment["STATES"].flatMap(Int.init) ?? 20_000
 /// FORMS=FILE holds a form a line, and LEARN=FILE is where to write those of the apps read now.
