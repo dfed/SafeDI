@@ -244,17 +244,24 @@ extension StoredPublicMockPlan {
 		)
 	}
 
-	/// The plan as a module reads it from the file of the module that declares the mock. A module that is given that module's
-	/// source computes the plan itself, whose places then stand in the order of the mock's tree, and the names in the code
-	/// that calls the mock follow the order of the places.
-	func asItsModulesFileHoldsIt() -> Self {
-		Self(
+	/// The plan with its places in the order in which a module reads them from the file of the module that declares the mock. A
+	/// module that is given that module's source computes the plan itself, whose places then stand in the order of the mock's
+	/// tree, and the names in the code that calls the mock follow the order of the places. The file holds a place that several
+	/// ways lead to with the shortest alone, so the others come last. All else stays as computed, since the file says less of
+	/// where a value is declared than an error names.
+	func orderingPlacesAsItsModulesFile() -> Self {
+		let positionByFill = Dictionary(levelsRecord.placesHandedToCallers().holes.enumerated().map { ($0.element.fillKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		return Self(
 			mockedType: mockedType,
 			parameters: parameters,
 			noTierParameters: noTierParameters,
 			tiers: tiers,
 			guardTypeName: guardTypeName,
-			levelsRecord: levelsRecord,
+			holes: holes.enumerated().map { (position: positionByFill[$0.element.fillKey, default: positionByFill.count], offset: $0.offset, hole: $0.element) }
+				.sorted { ($0.position, $0.offset) < ($1.position, $1.offset) }
+				.map(\.hole),
+			builders: builders,
+			scopeEnums: scopeEnums,
 			receivers: receivers,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 		)

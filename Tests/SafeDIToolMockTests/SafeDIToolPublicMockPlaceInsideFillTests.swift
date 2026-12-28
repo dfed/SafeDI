@@ -1021,9 +1021,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
-		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(stepsFound == [172, 188, 204])
+		#expect(stepsFound == [129, 141, 153])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
@@ -1074,9 +1072,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
-		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(stepsFound == [36, 36, 36])
+		#expect(stepsFound == [27, 27, 27])
 	}
 
 	/// `Keeper` instantiates every type of the ring that `Vault`’s mock builds, whose last type owns the place. An error
@@ -1102,9 +1098,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
-		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(stepsFound == [3_096, 6_696, 13_896])
+		#expect(stepsFound == [2_322, 5_022, 10_422])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
@@ -2001,9 +1995,8 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		// 56 of each count are the one judgement of `Middle`’s own four mocks. Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
-		// full, whether it had read them from their files or computed them from source, since the error names declarations.
-		#expect(fillTreesRead == [764, 1_036, 1_580])
+		// 56 of each count are the one judgement of `Middle`’s own four mocks.
+		#expect(fillTreesRead == [587, 791, 1_199])
 	}
 
 	/// As above, where `LiveGadget` receives nothing, so that no mock reports an error: a run that succeeds is followed by none
