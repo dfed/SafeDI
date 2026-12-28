@@ -113,6 +113,14 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		#expect(stepsAddedByTitles == [[246, 492], [414, 828], [750, 1_500], [366, 732], [606, 1_212]])
 	}
 
+	/// `Nook`, `Attic` and `Hall` lead back to one another through `Sendable` builders, and each may hold a leaf of its own.
+	/// Beneath `Hall` stands the place of `Deep`, whose `Motor` receives nothing, so no round misses a leaf there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenTheTypesOfTheLoopMakeLeavesThatTheFillDoesNotRead(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.leavesBesideThePlace, reversed: reversed)
+	}
+
 	/// `Passage` reads the level that `Attic`’s `@Sendable` function made, which can’t take the `sign` of `Room`. No type of the
 	/// library receives a `sign`, so the library isn’t refused for a value that `Pane` doesn’t read either.
 	@Test(arguments: [false, true])
@@ -520,6 +528,25 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		"""
 		return LibraryOwnTreeApp(name: "title-beside-the-place-\(paneReadsTitle)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
+
+	private static let leavesBesideThePlace = LibraryOwnTreeApp(name: "leaves-beside-the-place", text: """
+	// module: Houses package: Port
+	public protocol Engine: AnyObject, Sendable {}
+	\(type("Token", "", []))
+	\(type("Leaf", "", ["@Received public let token: Token"]))
+	\(type("Deep", "", ["@Instantiated public let engine: any Engine"]))
+	\(type("Reader", "", ["@Received(onlyIfAvailable: true) public let leaf: Leaf?"]))
+	\(type("Clerk", "", ["@Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<Leaf>?"]))
+	\(type("Hall", "", ["@Instantiated public let nookBuilder: SendableInstantiator<Nook>", "@Instantiated public let deep: Deep"]))
+	\(type("Nook", "", ["@Instantiated public let token: Token", "@Instantiated(onlyIfAvailable: true) public let leaf: Leaf?", "@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let hall: Hall", "@Instantiated public let reader: Reader"]))
+	\(type("Attic", "", ["@Instantiated public let leaf: SendableLazilyInstantiated<Leaf>", "@Instantiated public let hall: Hall"]))
+	\(type("Room", "", ["@Instantiated public let hall: LazilyInstantiated<Hall>", "@Instantiated public let hallBuilder: Instantiator<Hall>", "@Instantiated public let clerk: Clerk"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let token: Token", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+	// module: App package: Port
+	import Houses
+	\(type("Motor", "fulfillingAdditionalTypes: [Engine.self]", conformance: "Engine", []))
+	\(type("Root", "isRoot: true", ["@Instantiated public let leaf: SendableLazilyInstantiated<Leaf>", "@Instantiated public let token: Token", "@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
 	private static let roomHeldTwice = LibraryOwnTreeApp(name: "room-held-twice", text: """
 	// module: Doors package: Port

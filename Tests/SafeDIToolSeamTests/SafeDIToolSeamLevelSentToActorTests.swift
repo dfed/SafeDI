@@ -481,6 +481,29 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// `Home` reads the level that leads to the badge for the function that builds the actor. Where Swift lets it hand the actor
+	/// none, nothing reads the level, and a constant kept for it would draw a warning in the library.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_drawsNoWarning_whenHomeHoldsBuilderOfActorAndTitledRowLeavesOptionalPlaceOpen(isInLoop: Bool, reversed: Bool) async throws {
+		for swiftLanguageMode in ["5", "6"] {
+			let app = Self.appWhoseSealStandsBeneathActor(PlaceBeneathActor(isOnlyIfAvailable: true, isInsideFillOfFrame: false, isInLoop: isInLoop), isListInBuilder: true, sharedWithActor: nil, swiftLanguageMode: swiftLanguageMode)
+			var files = [URL]()
+			defer { filesToDelete += files }
+			try await withKnownIssue("The builder of an actor keeps what its library offers the place alive, here `Home`’s clock.") {
+				try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+			} when: {
+				compileVerificationIsEnabled
+			} matching: { issue in
+				String(describing: issue).contains("keeps Clock alive holding home.listBuilder")
+			}
+			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+			guard compileVerificationIsEnabled else { continue }
+			#expect(try messagesOfGeneratedCodeWarnings(in: #require(output.compilation)) == [])
+		}
+	}
+
 	/// Swift 5 doesn’t check what an actor shares, so the `Seal` reads the same clock as the rest of the app, as in one module.
 	@Test(arguments: PlaceBeneathActor.all, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2857,10 +2880,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// Two libraries, or three, and an app: the actor `List` leaves its row open, `Home`’s module fills it with `TitledRow`, a
-	/// class that leaves a badge open, and the app fills that with `Seal`, which reads the clock that `clock` keeps, if any.
-	private static func appWhoseSealStandsBeneathActor(_ place: PlaceBeneathActor, sharedWithActor clock: ClockKeeper?, swiftLanguageMode: String) -> LibraryOwnTreeApp {
+	/// class that leaves a badge open, and the app fills that with `Seal`, which reads the clock that `clock` keeps, if any. `Home`
+	/// holds the actor, or its builder where `isListInBuilder`.
+	private static func appWhoseSealStandsBeneathActor(_ place: PlaceBeneathActor, isListInBuilder: Bool = false, sharedWithActor clock: ClockKeeper?, swiftLanguageMode: String) -> LibraryOwnTreeApp {
 		let badge = place.isOnlyIfAvailable ? "(any Badge)?" : "any Badge"
-		let held = place.isInsideFillOfFrame ? (label: "frame", type: "Frame") : (label: "list", type: "List")
+		let held = place.isInsideFillOfFrame ? (label: "frame", type: "Frame") : isListInBuilder ? (label: "listBuilder", type: "Instantiator<List>") : (label: "list", type: "List")
 		let importOfFrames = place.isInsideFillOfFrame ? "\nimport Frames" : ""
 		let seal = switch clock {
 		case .library: "public init(clock: Clock) { self.clock = clock }\n\t@Received public let clock: Clock"
