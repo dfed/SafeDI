@@ -1224,9 +1224,8 @@ extension DependencyTreeGenerator {
 	/// the component is never settled while places come and go. It is settled as if every fill were made, which finds each
 	/// place whose fill can be an error, and then with those places `nil` from the first pass on, which finds the fills that are
 	/// errors whatever the others ask for. `FillsRefusedInTurn` works out what follows from these for the rest, and settling
-	/// checks it. Where it isn’t right, the first step is repeated with the places `nil` that are errors in any case and finds
-	/// fewer, until both agree. A place that is still in doubt then stays `nil`, as SafeDI 2.4.6 left it: its fill is an error only
-	/// while another one in doubt is made. Each step only adds parameters, so what it finds depends on no order.
+	/// checks it. Where settling doesn’t confirm that, each place whose fill can be an error stays `nil`, as SafeDI 2.4.6 left it.
+	/// Each step only adds parameters, so what it finds depends on no order.
 	///
 	/// A seam with an error keeps the signature it had, so where the seams are read one at a time, which of them have an error
 	/// depends on which was read first. A loop with an error is therefore settled again, each pass reading all of its seams from
@@ -1249,10 +1248,10 @@ extension DependencyTreeGenerator {
 			guard !refusedPlaces.isEmpty else { return settledWithEveryFill.placesFoundNil }
 			return refusedPlaces + (try settle(makingRefusedFills: true, leavingNil: refusedPlaces)).placesFoundNil
 		}
-		var places = settledWithEveryFill.placesFoundNil
+		let places = settledWithEveryFill.placesFoundNil
 		guard !places.isEmpty else { return settledWithEveryFill }
-		var settled = try settle(makingRefusedFills: false, leavingNil: places)
-		var confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
+		let settled = try settle(makingRefusedFills: false, leavingNil: places)
+		let confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
 		if confirmed.changedInitializers {
 			let placesLeft = FillsRefusedInTurn(
 				placesInDoubt: places,
@@ -1268,15 +1267,10 @@ extension DependencyTreeGenerator {
 				guard confirmedInTurn.changedInitializers else { return confirmedInTurn }
 				guard try !Self.arePlacesTheSame(placesInDoubt(leavingNil: confirmedInTurn.placesFoundNil), placesLeft) else { return settledInTurn }
 			}
+			return settled
+		} else {
+			return confirmed
 		}
-		while confirmed.changedInitializers {
-			let placesFound = try placesInDoubt(leavingNil: confirmed.placesFoundNil)
-			guard placesFound.count < places.count else { return settled }
-			places = placesFound
-			settled = try settle(makingRefusedFills: false, leavingNil: places)
-			confirmed = try settle(makingRefusedFills: false, startingFrom: settled)
-		}
-		return confirmed
 	}
 
 	private static func arePlacesTheSame(_ first: [PlaceOfCallLeftNil], _ second: [PlaceOfCallLeftNil]) -> Bool {
