@@ -614,6 +614,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			#endif
 
 			extension Screen {
+			    public typealias __safeDI_UserServiceBuilt = any UserService
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public struct __safeDI_Values2 {
 			        public let image: Image
@@ -637,13 +639,15 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_image image: Image, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+			    public init(__safeDI_image image: Image, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<__safeDI_UserServiceBuilt>) {
 			        let cache = Cache()
 			        let __safeDI__values2 = __safeDI_Values2(image: image, cache: cache)
 			        let service: any UserService = __safeDI_userServiceBuilder.service(__safeDI__values2)
 			        self.init(image: image, service: service, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_F1D802A503A635E2 {}
@@ -673,6 +677,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			#endif
 
 			extension Screen {
+			    public typealias __safeDI_RendererBuilt = any Renderer
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public struct __safeDI_Values1 {
 			        internal let cache: Cache
@@ -694,13 +700,15 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			    // SafeDI counts `Renderer` as `public`: no module it reads declares it narrower. If `Renderer` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_rendererBuilder: __safeDI_RendererCarrier<any Renderer>) {
+			    public init(__safeDI_rendererBuilder: __safeDI_RendererCarrier<__safeDI_RendererBuilt>) {
 			        let cache = Cache()
 			        let __safeDI__values1 = __safeDI_Values1(cache: cache)
 			        let renderer: any Renderer = __safeDI_rendererBuilder.renderer(__safeDI__values1)
 			        self.init(renderer: renderer, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_40E57C412AD7B892 {}
@@ -5968,6 +5976,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			#endif
 
 			extension Screen {
+			    public typealias __safeDI_UserServiceBuilt = any UserService
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public struct __safeDI_Values5 {
 			        public let badgeBuilder: Instantiator<Badge>.Builder
@@ -5996,13 +6006,15 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_badgeBuilder badgeBuilder: @escaping Instantiator<Badge>.Builder, __safeDI_sendableBadgeBuilder sendableBadgeBuilder: @escaping SendableInstantiator<Badge>.Builder, __safeDI_erasedBadgeBuilder erasedBadgeBuilder: @escaping ErasedInstantiator<(), Badge>.Builder, __safeDI_sendableErasedBadgeBuilder sendableErasedBadgeBuilder: @escaping SendableErasedInstantiator<(), Badge>.Builder, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+			    public init(__safeDI_badgeBuilder badgeBuilder: @escaping Instantiator<Badge>.Builder, __safeDI_sendableBadgeBuilder sendableBadgeBuilder: @escaping SendableInstantiator<Badge>.Builder, __safeDI_erasedBadgeBuilder erasedBadgeBuilder: @escaping ErasedInstantiator<(), Badge>.Builder, __safeDI_sendableErasedBadgeBuilder sendableErasedBadgeBuilder: @escaping SendableErasedInstantiator<(), Badge>.Builder, __safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<__safeDI_UserServiceBuilt>) {
 			        let cache = Cache()
 			        let __safeDI__values5 = __safeDI_Values5(badgeBuilder: badgeBuilder, sendableBadgeBuilder: sendableBadgeBuilder, erasedBadgeBuilder: erasedBadgeBuilder, sendableErasedBadgeBuilder: sendableErasedBadgeBuilder, cache: cache)
 			        let service: any UserService = __safeDI_userServiceBuilder.service(__safeDI__values5)
 			        self.init(badgeBuilder: badgeBuilder, sendableBadgeBuilder: sendableBadgeBuilder, erasedBadgeBuilder: erasedBadgeBuilder, sendableErasedBadgeBuilder: sendableErasedBadgeBuilder, service: service, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_2F181DDDC8B0ED96 {}

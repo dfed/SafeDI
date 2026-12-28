@@ -1629,6 +1629,8 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 		)
 		#expect(output.modules["Feature"]?.generatedFiles["Service+SafeDI.swift"] == generatedFileHeader + """
 		extension Service {
+		    public typealias __safeDI_UserServiceBuilt = any UserService
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_UserServiceCarrier<__safeDI_Built> {
 		        public let userService: () -> __safeDI_Built
@@ -1640,7 +1642,7 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(userServiceBuilder: @escaping () -> any UserService) {
-		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Service_SafeDICarrierScope_UserService<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<__safeDI_Built> {
 		            .init(userService: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_userServiceBuilder: __safeDI_noScope_Service_SafeDICarrierScope_UserService(userServiceBuilder))
@@ -1648,11 +1650,13 @@ struct SafeDIToolSeamPlainInitializerTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
-		    public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+		    public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<__safeDI_UserServiceBuilt>) {
 		        let userService: any UserService = __safeDI_userServiceBuilder.userService()
 		        self.init(userService: userService)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Service = Service
 
 		extension Service {
 		    public enum __safeDI_Service_3AB0D4BFE5B82066 {}

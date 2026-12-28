@@ -54,6 +54,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		CarrierCells.expectGeneratedFiles(output.modules["Seam"]?.generatedFiles, ["Seam.swift": generatedFileHeader + """
 		extension First {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let mid: () -> __safeDI_ApiCarrier_Mid<__safeDI_Built>
@@ -65,17 +67,17 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier_Mid<__safeDI_Built> {
-		        public let secondBuilder: () -> Second.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let secondBuilder: () -> __safeDI_Seam_Second.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(secondBuilder: @escaping () -> Second.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(secondBuilder: @escaping () -> __safeDI_Seam_Second.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.secondBuilder = secondBuilder
 		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_secondBuilder(up: Second.__safeDI_ApiCarrier<any Api>) -> Second {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) func __safeDI_secondBuilder(up: __safeDI_Seam_Second.__safeDI_ApiCarrier<any Api>) -> Second {
 		            _ = Second.__safeDI_Second_65EDB0DFB850B578.self
 		            return Second(__safeDI_apiBuilder: up)
 		        }
@@ -90,17 +92,21 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_First = First
+
 		extension First {
 		    public enum __safeDI_First_65EDB0DFB850B578 {}
 		}
 
 		extension Second {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (Instantiator<First>) -> __safeDI_Built
-		        public let firstBuilder: () -> First.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let firstBuilder: () -> __safeDI_Seam_First.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (Instantiator<First>) -> __safeDI_Built, firstBuilder: @escaping () -> First.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (Instantiator<First>) -> __safeDI_Built, firstBuilder: @escaping () -> __safeDI_Seam_First.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.firstBuilder = firstBuilder
 		        }
@@ -108,8 +114,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_firstBuilder(up: First.__safeDI_ApiCarrier<any Api>) -> First {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) func __safeDI_firstBuilder(up: __safeDI_Seam_First.__safeDI_ApiCarrier<any Api>) -> First {
 		            _ = First.__safeDI_First_65EDB0DFB850B578.self
 		            return First(__safeDI_apiBuilder: up)
 		        }
@@ -121,6 +127,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		        self.init(api: api, firstBuilder: firstBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Seam_Second = Second
 
 		extension Second {
 		    public enum __safeDI_Second_65EDB0DFB850B578 {}
@@ -139,6 +147,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		CarrierCells.expectGeneratedFiles(output.modules["Seam"]?.generatedFiles, ["Seam.swift": generatedFileHeader + """
 		extension First {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiSendableCarrier<__safeDI_Built>: Sendable {
 		        public let mid_Sendable: @Sendable () -> __safeDI_ApiSendableCarrier_Mid<__safeDI_Built>
@@ -150,10 +160,10 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiSendableCarrier_Mid<__safeDI_Built>: Sendable {
-		        public let secondBuilder: @Sendable () -> Second.__safeDI_ApiCarrier<__safeDI_Built>
-		        public let secondBuilder_Sendable: @Sendable () -> Second.__safeDI_ApiSendableCarrier<__safeDI_Built>
+		        public let secondBuilder: @Sendable () -> __safeDI_Seam_Second.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let secondBuilder_Sendable: @Sendable () -> __safeDI_Seam_Second.__safeDI_ApiSendableCarrier<__safeDI_Built>
 
-		        public init(secondBuilder: @escaping @Sendable () -> Second.__safeDI_ApiCarrier<__safeDI_Built>, secondBuilder_Sendable: @escaping @Sendable () -> Second.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
+		        public init(secondBuilder: @escaping @Sendable () -> __safeDI_Seam_Second.__safeDI_ApiCarrier<__safeDI_Built>, secondBuilder_Sendable: @escaping @Sendable () -> __safeDI_Seam_Second.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
 		            self.secondBuilder = secondBuilder
 		            self.secondBuilder_Sendable = secondBuilder_Sendable
 		        }
@@ -161,8 +171,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_secondBuilder(up: Second.__safeDI_ApiCarrier<any Api>, up_above: Second.__safeDI_ApiSendableCarrier<any Api>) -> Second {
+		    public convenience init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_secondBuilder(up: __safeDI_Seam_Second.__safeDI_ApiCarrier<any Api>, up_above: __safeDI_Seam_Second.__safeDI_ApiSendableCarrier<any Api>) -> Second {
 		            _ = Second.__safeDI_Second_3B1EC6CD5520D2F2.self
 		            return Second(__safeDI_apiBuilder: up, __safeDI_apiSendableBuilder: up_above)
 		        }
@@ -179,11 +189,15 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_First = First
+
 		extension First {
 		    public enum __safeDI_First_DEFB40E03FD8B994 {}
 		}
 
 		extension Second {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (SendableInstantiator<First>) -> __safeDI_Built
@@ -195,17 +209,17 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiSendableCarrier<__safeDI_Built>: Sendable {
-		        public let firstBuilder_Sendable: @Sendable () -> First.__safeDI_ApiSendableCarrier<__safeDI_Built>
+		        public let firstBuilder_Sendable: @Sendable () -> __safeDI_Seam_First.__safeDI_ApiSendableCarrier<__safeDI_Built>
 
-		        public init(firstBuilder_Sendable: @escaping @Sendable () -> First.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
+		        public init(firstBuilder_Sendable: @escaping @Sendable () -> __safeDI_Seam_First.__safeDI_ApiSendableCarrier<__safeDI_Built>) {
 		            self.firstBuilder_Sendable = firstBuilder_Sendable
 		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_firstBuilder(up: First.__safeDI_ApiSendableCarrier<any Api>) -> First {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_firstBuilder(up: __safeDI_Seam_First.__safeDI_ApiSendableCarrier<any Api>) -> First {
 		            _ = First.__safeDI_First_DEFB40E03FD8B994.self
 		            return First(__safeDI_apiSendableBuilder: up)
 		        }
@@ -216,6 +230,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		        self.init(api: api, firstBuilder: firstBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Seam_Second = Second
 
 		extension Second {
 		    public enum __safeDI_Second_3B1EC6CD5520D2F2 {}

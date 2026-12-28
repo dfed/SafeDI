@@ -63,19 +63,21 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		CarrierCells.expectGeneratedFiles(output.modules["Seam"]?.generatedFiles, ["Seam.swift": generatedFileHeader + """
 		extension Home {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
-		        public let inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let inner: __safeDI_Seam_Inner.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(inner: __safeDI_Seam_Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) func __safeDI_inner(up: __safeDI_Seam_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 		            _ = Inner.__safeDI_Inner_D0290D5B0174CE2A.self
 		            return Inner(__safeDI_apiBuilder: up)
 		        }
@@ -84,11 +86,15 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_91005CD3AB44FD5C {}
 		}
 
 		extension Inner {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let detailBuilder: __safeDI_ApiCarrier_Detail<__safeDI_Built>
@@ -109,7 +115,7 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 		            let logger: any Logger = LoggerImpl(id: id)
 		            let api: any Api = up.api(id, logger)
@@ -122,6 +128,8 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Inner = Inner
+
 		extension Inner {
 		    public enum __safeDI_Inner_D0290D5B0174CE2A {}
 		}
@@ -133,13 +141,13 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<__safeDI_Seam_Home.__safeDI_ApiBuilt> {
 		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_Seam_Inner.__safeDI_ApiCarrier<__safeDI_Seam_Inner.__safeDI_ApiBuilt> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_detailBuilder() -> Inner.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder() -> __safeDI_Seam_Inner.__safeDI_ApiCarrier_Detail<__safeDI_Seam_Inner.__safeDI_ApiBuilt> {
 		            .init(api: { values_id, values_logger in ApiImpl(id: values_id) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -175,6 +183,8 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		CarrierCells.expectGeneratedFiles(output.modules["Seam"]?.generatedFiles, ["Seam.swift": generatedFileHeader + """
 		extension Home {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let screenBuilder: __safeDI_ApiCarrier_Screen<__safeDI_Built>
@@ -186,17 +196,17 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier_Screen<__safeDI_Built> {
-		        public let inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let inner: __safeDI_Seam_Inner.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(inner: __safeDI_Seam_Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
 		    }
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
+		        @inline(never) func __safeDI_inner(up: __safeDI_Seam_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 		            _ = Inner.__safeDI_Inner_376D77FD9EAB6893.self
 		            return Inner(__safeDI_apiBuilder: up)
 		        }
@@ -212,11 +222,15 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_004836A90DE4B635 {}
 		}
 
 		extension Inner {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let detailBuilder: __safeDI_ApiCarrier_Detail<__safeDI_Built>
@@ -237,7 +251,7 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 		            let api: any Api = up.api(id)
 		            return Detail(id: id, api: api)
@@ -248,6 +262,8 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		        self.init(detailBuilder: detailBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Seam_Inner = Inner
 
 		extension Inner {
 		    public enum __safeDI_Inner_376D77FD9EAB6893 {}
@@ -260,16 +276,16 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<__safeDI_Seam_Home.__safeDI_ApiBuilt> {
 		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<__safeDI_Seam_Home.__safeDI_ApiBuilt> {
 		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_Seam_Inner.__safeDI_ApiCarrier<__safeDI_Seam_Inner.__safeDI_ApiBuilt> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_detailBuilder() -> Inner.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder() -> __safeDI_Seam_Inner.__safeDI_ApiCarrier_Detail<__safeDI_Seam_Inner.__safeDI_ApiBuilt> {
 		            .init(api: { values_id in ApiImpl(id: values_id) })
 		        }
 		        func __safeDI_home() -> Home {

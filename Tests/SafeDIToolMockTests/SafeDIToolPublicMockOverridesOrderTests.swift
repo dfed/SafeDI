@@ -59,6 +59,8 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 		#endif
 
 		extension Banner {
+		    public typealias __safeDI_PaymentServiceBuilt = any PaymentService
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_PaymentServiceCarrier<__safeDI_Built> {
 		        public let payments: () -> __safeDI_Built
@@ -70,11 +72,13 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_paymentServiceBuilder: __safeDI_PaymentServiceCarrier<any PaymentService>) {
+		    public convenience init(__safeDI_paymentServiceBuilder: __safeDI_PaymentServiceCarrier<__safeDI_PaymentServiceBuilt>) {
 		        let payments: any PaymentService = __safeDI_paymentServiceBuilder.payments()
 		        self.init(payments: payments)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Banner = Banner
 
 		extension Banner {
 		    public enum __safeDI_Banner_A99D80A9F942B3F9 {}

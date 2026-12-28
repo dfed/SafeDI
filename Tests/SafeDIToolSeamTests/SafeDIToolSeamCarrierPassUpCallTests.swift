@@ -61,6 +61,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature0Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier<__safeDI_Built> {
 		        public let firstScreenBuilder: (Network) -> __safeDI_AnalyticsClientCarrier_FirstScreen0<__safeDI_Built>
@@ -120,7 +122,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<any AnalyticsClient>) {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<__safeDI_AnalyticsClientBuilt>) {
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient>) -> Detail0 {
 		            let viewModel: ViewModel0 = __safeDI_viewModel(id: id, up: up.viewModel(id))
 		            return Detail0(id: id, viewModel: viewModel)
@@ -161,6 +163,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F0_Feature0Entry = Feature0Entry
+
 		extension Feature0Entry {
 		    public enum __safeDI_Feature0Entry_8B16125A03853C52 {}
 		}
@@ -174,13 +178,15 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature1Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier<__safeDI_Built> {
 		        public let firstScreenBuilder: (Network, Instantiator<Feature0Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen1<__safeDI_Built>
 		        public let secondScreenBuilder: (Network, Instantiator<Feature0Entry>, Instantiator<FirstScreen1>) -> __safeDI_AnalyticsClientCarrier_SecondScreen1<__safeDI_Built>
-		        public let feature0Builder: Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>
+		        public let feature0Builder: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>
 
-		        public init(firstScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>, Instantiator<FirstScreen1>) -> __safeDI_AnalyticsClientCarrier_SecondScreen1<__safeDI_Built>, feature0Builder: Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>) {
+		        public init(firstScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>, Instantiator<FirstScreen1>) -> __safeDI_AnalyticsClientCarrier_SecondScreen1<__safeDI_Built>, feature0Builder: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>) {
 		            self.firstScreenBuilder = firstScreenBuilder
 		            self.secondScreenBuilder = secondScreenBuilder
 		            self.feature0Builder = feature0Builder
@@ -235,8 +241,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<any AnalyticsClient>) {
-		        @inline(never) func __safeDI_feature0Builder(up: Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient>) -> Feature0Entry {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<__safeDI_AnalyticsClientBuilt>) {
+		        @inline(never) func __safeDI_feature0Builder(up: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient>) -> Feature0Entry {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_8B16125A03853C52.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: up)
 		        }
@@ -284,6 +290,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F1_Feature1Entry = Feature1Entry
+
 		extension Feature1Entry {
 		    public enum __safeDI_Feature1Entry_824FA1E88641FD73 {}
 		}
@@ -291,6 +299,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		CarrierCells.expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Network
 		#endif
 		#if canImport(F0)
 		import F0
@@ -302,40 +311,40 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let network = Network()
-		        func __safeDI_analyticsClientBuilder() -> Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		        func __safeDI_analyticsClientBuilder() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder: { values_network, values_feature0Builder in __safeDI_firstScreenBuilder(network: values_network) }, secondScreenBuilder: { values_network, values_feature0Builder, values_firstScreenBuilder in __safeDI_secondScreenBuilder(network: values_network) }, feature0Builder: __safeDI_feature0Builder())
 		        }
-		        func __safeDI_firstScreenBuilder(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
+		        func __safeDI_firstScreenBuilder(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
 		        }
-		        func __safeDI_detailBuilder(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		        func __safeDI_detailBuilder(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel(network: network) })
 		        }
-		        func __safeDI_viewModel(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		        func __safeDI_viewModel(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository(network: network))
 		        }
-		        func __safeDI_repository(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		        func __safeDI_repository(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        func __safeDI_secondScreenBuilder(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
+		        func __safeDI_secondScreenBuilder(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
 		        }
-		        func __safeDI_feature0Builder() -> Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		        func __safeDI_feature0Builder() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder: { values_network in __safeDI_firstScreenBuilder_(network: values_network) }, secondScreenBuilder: { values_network, values_firstScreenBuilder in __safeDI_secondScreenBuilder_(network: values_network) })
 		        }
-		        func __safeDI_firstScreenBuilder_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
+		        func __safeDI_firstScreenBuilder_(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
 		        }
-		        func __safeDI_detailBuilder_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		        func __safeDI_detailBuilder_(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel_(network: network) })
 		        }
-		        func __safeDI_viewModel_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		        func __safeDI_viewModel_(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository_(network: network))
 		        }
-		        func __safeDI_repository_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		        func __safeDI_repository_(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        func __safeDI_secondScreenBuilder_(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
+		        func __safeDI_secondScreenBuilder_(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
 		        }
 		        func __safeDI_feature() -> Feature1Entry {
@@ -364,6 +373,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature0Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier_Detail0<__safeDI_Built> {
 		        public let viewModel: (Int) -> __safeDI_AnalyticsClientCarrier_ViewModel0<__safeDI_Built>
@@ -423,7 +434,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<__safeDI_AnalyticsClientBuilt>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient>) -> Detail0 {
 		            let viewModel: ViewModel0 = __safeDI_viewModel(id: id, up: up.viewModel(id))
 		            return Detail0(id: id, viewModel: viewModel)
@@ -464,6 +475,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F0_Feature0Entry = Feature0Entry
+
 		extension Feature0Entry {
 		    public enum __safeDI_Feature0Entry_D3596DAC6DF7FC8E {}
 		}
@@ -477,6 +490,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature1Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier_Detail1<__safeDI_Built> {
 		        public let viewModel: (Int) -> __safeDI_AnalyticsClientCarrier_ViewModel1<__safeDI_Built>
@@ -508,9 +523,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    nonisolated public final class __safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>: Sendable {
 		        public let firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen1<__safeDI_Built>
 		        public let secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<__safeDI_Built>
-		        public let feature0Builder_Sendable: Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>
+		        public let feature0Builder_Sendable: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>
 
-		        public init(firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<__safeDI_Built>, feature0Builder_Sendable: Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>) {
+		        public init(firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<__safeDI_Built>, feature0Builder_Sendable: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>) {
 		            self.firstScreenBuilder_Sendable = firstScreenBuilder_Sendable
 		            self.secondScreenBuilder_Sendable = secondScreenBuilder_Sendable
 		            self.feature0Builder_Sendable = feature0Builder_Sendable
@@ -538,8 +553,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_feature0Builder(up: Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) -> Feature0Entry {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<__safeDI_AnalyticsClientBuilt>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_feature0Builder(up: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) -> Feature0Entry {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_D3596DAC6DF7FC8E.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: up)
 		        }
@@ -587,6 +602,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F1_Feature1Entry = Feature1Entry
+
 		extension Feature1Entry {
 		    public enum __safeDI_Feature1Entry_CF8DB3BC69D52074 {}
 		}
@@ -605,40 +622,40 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let network = Network()
-		        @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable(), feature0Builder_Sendable: __safeDI_feature0Builder_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel() })
 		        }
-		        @Sendable nonisolated func __safeDI_viewModel() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_viewModel() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository())
 		        }
-		        @Sendable nonisolated func __safeDI_repository() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_repository() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_feature0Builder_Sendable() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_feature0Builder_Sendable() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable_(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable_())
 		        }
-		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder_() })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_detailBuilder_() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel_() })
 		        }
-		        @Sendable nonisolated func __safeDI_viewModel_() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_viewModel_() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository_())
 		        }
-		        @Sendable nonisolated func __safeDI_repository_() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_repository_() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder_() })
 		        }
 		        func __safeDI_feature() -> Feature1Entry {
@@ -669,6 +686,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature0Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier<__safeDI_Built> {
 		        public let firstScreenBuilder: (Network) -> __safeDI_AnalyticsClientCarrier_FirstScreen0<__safeDI_Built>
@@ -728,7 +747,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<any AnalyticsClient>) {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<__safeDI_AnalyticsClientBuilt>) {
 		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient>) -> Detail0 {
 		            let viewModel: ViewModel0 = __safeDI_viewModel(id: id, up: up.viewModel(id))
 		            return Detail0(id: id, viewModel: viewModel)
@@ -769,6 +788,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F0_Feature0Entry = Feature0Entry
+
 		extension Feature0Entry {
 		    public enum __safeDI_Feature0Entry_8B16125A03853C52 {}
 		}
@@ -782,13 +803,15 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature1Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier<__safeDI_Built> {
 		        public let firstScreenBuilder: (Network, Instantiator<Feature0Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen1<__safeDI_Built>
 		        public let secondScreenBuilder: (Network, Instantiator<Feature0Entry>, Instantiator<FirstScreen1>) -> __safeDI_AnalyticsClientCarrier_SecondScreen1<__safeDI_Built>
-		        public let feature0Builder: Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>
+		        public let feature0Builder: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>
 
-		        public init(firstScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>, Instantiator<FirstScreen1>) -> __safeDI_AnalyticsClientCarrier_SecondScreen1<__safeDI_Built>, feature0Builder: Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>) {
+		        public init(firstScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder: @escaping (Network, Instantiator<Feature0Entry>, Instantiator<FirstScreen1>) -> __safeDI_AnalyticsClientCarrier_SecondScreen1<__safeDI_Built>, feature0Builder: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>) {
 		            self.firstScreenBuilder = firstScreenBuilder
 		            self.secondScreenBuilder = secondScreenBuilder
 		            self.feature0Builder = feature0Builder
@@ -843,8 +866,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<any AnalyticsClient>) {
-		        @inline(never) func __safeDI_feature0Builder(up: Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient>) -> Feature0Entry {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<__safeDI_AnalyticsClientBuilt>) {
+		        @inline(never) func __safeDI_feature0Builder(up: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient>) -> Feature0Entry {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_8B16125A03853C52.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: up)
 		        }
@@ -892,6 +915,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F1_Feature1Entry = Feature1Entry
+
 		extension Feature1Entry {
 		    public enum __safeDI_Feature1Entry_824FA1E88641FD73 {}
 		}
@@ -908,13 +933,15 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature2Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier<__safeDI_Built> {
 		        public let firstScreenBuilder: (Network, Instantiator<Feature1Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen2<__safeDI_Built>
 		        public let secondScreenBuilder: (Network, Instantiator<Feature1Entry>, Instantiator<FirstScreen2>) -> __safeDI_AnalyticsClientCarrier_SecondScreen2<__safeDI_Built>
-		        public let feature1Builder: Feature1Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>
+		        public let feature1Builder: __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>
 
-		        public init(firstScreenBuilder: @escaping (Network, Instantiator<Feature1Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen2<__safeDI_Built>, secondScreenBuilder: @escaping (Network, Instantiator<Feature1Entry>, Instantiator<FirstScreen2>) -> __safeDI_AnalyticsClientCarrier_SecondScreen2<__safeDI_Built>, feature1Builder: Feature1Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>) {
+		        public init(firstScreenBuilder: @escaping (Network, Instantiator<Feature1Entry>) -> __safeDI_AnalyticsClientCarrier_FirstScreen2<__safeDI_Built>, secondScreenBuilder: @escaping (Network, Instantiator<Feature1Entry>, Instantiator<FirstScreen2>) -> __safeDI_AnalyticsClientCarrier_SecondScreen2<__safeDI_Built>, feature1Builder: __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier<__safeDI_Built>) {
 		            self.firstScreenBuilder = firstScreenBuilder
 		            self.secondScreenBuilder = secondScreenBuilder
 		            self.feature1Builder = feature1Builder
@@ -969,8 +996,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<any AnalyticsClient>) {
-		        @inline(never) func __safeDI_feature1Builder(up: Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient>) -> Feature1Entry {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientBuilder: __safeDI_AnalyticsClientCarrier<__safeDI_AnalyticsClientBuilt>) {
+		        @inline(never) func __safeDI_feature1Builder(up: __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient>) -> Feature1Entry {
 		            _ = Feature1Entry.__safeDI_Feature1Entry_824FA1E88641FD73.self // If this line does not compile, compile the code SafeDI generates for module F1 into F1: under Bazel, add F1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientBuilder: up)
 		        }
@@ -1018,6 +1045,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F2_Feature2Entry = Feature2Entry
+
 		extension Feature2Entry {
 		    public enum __safeDI_Feature2Entry_FCB1BD22856BD623 {}
 		}
@@ -1025,6 +1054,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		CarrierCells.expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Network
 		#endif
 		#if canImport(F0)
 		import F0
@@ -1039,58 +1069,58 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let network = Network()
-		        func __safeDI_analyticsClientBuilder() -> Feature2Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		        func __safeDI_analyticsClientBuilder() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder: { values_network, values_feature1Builder in __safeDI_firstScreenBuilder(network: values_network) }, secondScreenBuilder: { values_network, values_feature1Builder, values_firstScreenBuilder in __safeDI_secondScreenBuilder(network: values_network) }, feature1Builder: __safeDI_feature1Builder())
 		        }
-		        func __safeDI_firstScreenBuilder(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_FirstScreen2<any AnalyticsClient> {
+		        func __safeDI_firstScreenBuilder(network: Network) -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_FirstScreen2<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
 		        }
-		        func __safeDI_detailBuilder(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
+		        func __safeDI_detailBuilder(network: Network) -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel(network: network) })
 		        }
-		        func __safeDI_viewModel(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
+		        func __safeDI_viewModel(network: Network) -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository(network: network))
 		        }
-		        func __safeDI_repository(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
+		        func __safeDI_repository(network: Network) -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        func __safeDI_secondScreenBuilder(network: Network) -> Feature2Entry.__safeDI_AnalyticsClientCarrier_SecondScreen2<any AnalyticsClient> {
+		        func __safeDI_secondScreenBuilder(network: Network) -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_SecondScreen2<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder(network: network))
 		        }
-		        func __safeDI_feature1Builder() -> Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		        func __safeDI_feature1Builder() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder: { values_network, values_feature0Builder in __safeDI_firstScreenBuilder_(network: values_network) }, secondScreenBuilder: { values_network, values_feature0Builder, values_firstScreenBuilder in __safeDI_secondScreenBuilder_(network: values_network) }, feature0Builder: __safeDI_feature0Builder())
 		        }
-		        func __safeDI_firstScreenBuilder_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
+		        func __safeDI_firstScreenBuilder_(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_FirstScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
 		        }
-		        func __safeDI_detailBuilder_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		        func __safeDI_detailBuilder_(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel_(network: network) })
 		        }
-		        func __safeDI_viewModel_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		        func __safeDI_viewModel_(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository_(network: network))
 		        }
-		        func __safeDI_repository_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		        func __safeDI_repository_(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        func __safeDI_secondScreenBuilder_(network: Network) -> Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
+		        func __safeDI_secondScreenBuilder_(network: Network) -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_SecondScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder_(network: network))
 		        }
-		        func __safeDI_feature0Builder() -> Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
+		        func __safeDI_feature0Builder() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder: { values_network in __safeDI_firstScreenBuilder_3(network: values_network) }, secondScreenBuilder: { values_network, values_firstScreenBuilder in __safeDI_secondScreenBuilder_3(network: values_network) })
 		        }
-		        func __safeDI_firstScreenBuilder_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
+		        func __safeDI_firstScreenBuilder_3(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_FirstScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder_3(network: network))
 		        }
-		        func __safeDI_detailBuilder_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		        func __safeDI_detailBuilder_3(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel_3(network: network) })
 		        }
-		        func __safeDI_viewModel_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		        func __safeDI_viewModel_3(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository_3(network: network))
 		        }
-		        func __safeDI_repository_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		        func __safeDI_repository_3(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        func __safeDI_secondScreenBuilder_3(network: Network) -> Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
+		        func __safeDI_secondScreenBuilder_3(network: Network) -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_SecondScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: __safeDI_detailBuilder_3(network: network))
 		        }
 		        func __safeDI_feature() -> Feature2Entry {
@@ -1119,6 +1149,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature0Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier_Detail0<__safeDI_Built> {
 		        public let viewModel: (Int) -> __safeDI_AnalyticsClientCarrier_ViewModel0<__safeDI_Built>
@@ -1178,7 +1210,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<__safeDI_AnalyticsClientBuilt>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(id: Int, up: __safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient>) -> Detail0 {
 		            let viewModel: ViewModel0 = __safeDI_viewModel(id: id, up: up.viewModel(id))
 		            return Detail0(id: id, viewModel: viewModel)
@@ -1219,6 +1251,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F0_Feature0Entry = Feature0Entry
+
 		extension Feature0Entry {
 		    public enum __safeDI_Feature0Entry_D3596DAC6DF7FC8E {}
 		}
@@ -1232,6 +1266,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature1Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier_Detail1<__safeDI_Built> {
 		        public let viewModel: (Int) -> __safeDI_AnalyticsClientCarrier_ViewModel1<__safeDI_Built>
@@ -1263,9 +1299,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    nonisolated public final class __safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>: Sendable {
 		        public let firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen1<__safeDI_Built>
 		        public let secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<__safeDI_Built>
-		        public let feature0Builder_Sendable: Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>
+		        public let feature0Builder_Sendable: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>
 
-		        public init(firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<__safeDI_Built>, feature0Builder_Sendable: Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>) {
+		        public init(firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen1<__safeDI_Built>, secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen1<__safeDI_Built>, feature0Builder_Sendable: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>) {
 		            self.firstScreenBuilder_Sendable = firstScreenBuilder_Sendable
 		            self.secondScreenBuilder_Sendable = secondScreenBuilder_Sendable
 		            self.feature0Builder_Sendable = feature0Builder_Sendable
@@ -1293,8 +1329,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_feature0Builder(up: Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) -> Feature0Entry {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<__safeDI_AnalyticsClientBuilt>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_feature0Builder(up: __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) -> Feature0Entry {
 		            _ = Feature0Entry.__safeDI_Feature0Entry_D3596DAC6DF7FC8E.self // If this line does not compile, compile the code SafeDI generates for module F0 into F0: under Bazel, add F0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature0Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: up)
 		        }
@@ -1342,6 +1378,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F1_Feature1Entry = Feature1Entry
+
 		extension Feature1Entry {
 		    public enum __safeDI_Feature1Entry_CF8DB3BC69D52074 {}
 		}
@@ -1358,6 +1396,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		#endif
 
 		extension Feature2Entry {
+		    public typealias __safeDI_AnalyticsClientBuilt = any AnalyticsClient
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_AnalyticsClientCarrier_Detail2<__safeDI_Built> {
 		        public let viewModel: (Int) -> __safeDI_AnalyticsClientCarrier_ViewModel2<__safeDI_Built>
@@ -1389,9 +1429,9 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    nonisolated public final class __safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>: Sendable {
 		        public let firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen2<__safeDI_Built>
 		        public let secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen2<__safeDI_Built>
-		        public let feature1Builder_Sendable: Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>
+		        public let feature1Builder_Sendable: __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>
 
-		        public init(firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen2<__safeDI_Built>, secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen2<__safeDI_Built>, feature1Builder_Sendable: Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>) {
+		        public init(firstScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_FirstScreen2<__safeDI_Built>, secondScreenBuilder_Sendable: __safeDI_AnalyticsClientSendableCarrier_SecondScreen2<__safeDI_Built>, feature1Builder_Sendable: __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<__safeDI_Built>) {
 		            self.firstScreenBuilder_Sendable = firstScreenBuilder_Sendable
 		            self.secondScreenBuilder_Sendable = secondScreenBuilder_Sendable
 		            self.feature1Builder_Sendable = feature1Builder_Sendable
@@ -1419,8 +1459,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    // SafeDI counts `AnalyticsClient` as `public`: no module it reads declares it narrower. If `AnalyticsClient` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_feature1Builder(up: Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) -> Feature1Entry {
+		    public convenience init(__safeDI_network network: Network, __safeDI_analyticsClientSendableBuilder: __safeDI_AnalyticsClientSendableCarrier<__safeDI_AnalyticsClientBuilt>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_feature1Builder(up: __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient>) -> Feature1Entry {
 		            _ = Feature1Entry.__safeDI_Feature1Entry_CF8DB3BC69D52074.self // If this line does not compile, compile the code SafeDI generates for module F1 into F1: under Bazel, add F1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Feature1Entry(__safeDI_network: network, __safeDI_analyticsClientSendableBuilder: up)
 		        }
@@ -1468,6 +1508,8 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_F2_Feature2Entry = Feature2Entry
+
 		extension Feature2Entry {
 		    public enum __safeDI_Feature2Entry_0CD1DB196F4B45E0 {}
 		}
@@ -1489,58 +1531,58 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let network = Network()
-		        @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_analyticsClientSendableBuilder() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable(), feature1Builder_Sendable: __safeDI_feature1Builder_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen2<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen2<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_Detail2<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel() })
 		        }
-		        @Sendable nonisolated func __safeDI_viewModel() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_viewModel() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_ViewModel2<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository())
 		        }
-		        @Sendable nonisolated func __safeDI_repository() -> Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_repository() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientCarrier_Repository2<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable() -> Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen2<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable() -> __safeDI_F2_Feature2Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen2<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_feature1Builder_Sendable() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_feature1Builder_Sendable() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable_(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable_(), feature0Builder_Sendable: __safeDI_feature0Builder_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder_() })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_detailBuilder_() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Detail1<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel_() })
 		        }
-		        @Sendable nonisolated func __safeDI_viewModel_() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_viewModel_() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_ViewModel1<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository_())
 		        }
-		        @Sendable nonisolated func __safeDI_repository_() -> Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_repository_() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientCarrier_Repository1<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_() -> Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_() -> __safeDI_F1_Feature1Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen1<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder_() })
 		        }
-		        @Sendable nonisolated func __safeDI_feature0Builder_Sendable() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_feature0Builder_Sendable() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier<any AnalyticsClient> {
 		            .init(firstScreenBuilder_Sendable: __safeDI_firstScreenBuilder_Sendable_3(), secondScreenBuilder_Sendable: __safeDI_secondScreenBuilder_Sendable_3())
 		        }
-		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_3() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_firstScreenBuilder_Sendable_3() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_FirstScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder_3() })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_3() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_detailBuilder_3() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Detail0<any AnalyticsClient> {
 		            .init(viewModel: { values_id in __safeDI_viewModel_3() })
 		        }
-		        @Sendable nonisolated func __safeDI_viewModel_3() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_viewModel_3() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_ViewModel0<any AnalyticsClient> {
 		            .init(repository: __safeDI_repository_3())
 		        }
-		        @Sendable nonisolated func __safeDI_repository_3() -> Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_repository_3() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientCarrier_Repository0<any AnalyticsClient> {
 		            .init(analytics: { values_formatter in LiveAnalytics(network: network) })
 		        }
-		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_3() -> Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
+		        @Sendable nonisolated func __safeDI_secondScreenBuilder_Sendable_3() -> __safeDI_F0_Feature0Entry.__safeDI_AnalyticsClientSendableCarrier_SecondScreen0<any AnalyticsClient> {
 		            .init(detailBuilder: { __safeDI_detailBuilder_3() })
 		        }
 		        func __safeDI_feature() -> Feature2Entry {
