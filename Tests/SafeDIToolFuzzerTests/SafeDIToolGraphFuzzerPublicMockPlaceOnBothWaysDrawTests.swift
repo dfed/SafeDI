@@ -35,4 +35,25 @@ struct SafeDIToolGraphFuzzerPublicMockPlaceOnBothWaysDrawTests {
 			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
 		}
 	}
+
+	/// The fault is SafeDI's, and its repair is still to come. A cell that passes fails this test, and then belongs to `cells` under
+	/// the plugin's integration too.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDoesNotCompile_forEachCellWithAFaultUnderThePlugin() async throws {
+		let cells = GraphFuzzerPublicMockPlaceOnBothWaysDraw.cellsWithAFaultUnderThePlugin
+		#expect(cells.map(\.number) == [0, 1, 2, 3, 24, 25, 26, 27, 36, 37, 38, 39])
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerPublicMockPlaceOnBothWaysDraw.graphUnderThePlugin(of:)))
+		for (cell, outcome) in zip(cells, outcomes) {
+			withKnownIssue("The calling mock holds a function that nothing calls and that returns `nil` for a required lamp") {
+				#expect(outcome == .passed, "\(cell) fails: \(outcome)")
+			} matching: { _ in
+				if case .generatedCodeDoesNotCompile = outcome {
+					true
+				} else {
+					false
+				}
+			}
+		}
+	}
 }

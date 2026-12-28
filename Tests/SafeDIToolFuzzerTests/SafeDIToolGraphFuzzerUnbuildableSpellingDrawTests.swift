@@ -29,7 +29,8 @@ import Testing
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `outcomes_pass_inTheFloorsSeeds` expects
 ///   SafeDI to accept every seed in both property orders, and the draw has no known issue.
 /// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
-///   floor's seeds to pass, and only a judged graph passes. The suite names no seed that fails without the repair.
+///   floor's seeds to pass, and only a judged graph passes. The seeds that fail without the repair are among them: before SafeDI
+///   passed `nil` for an array only if available, it refused `Library` of each of the seeds 0 to 5.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
