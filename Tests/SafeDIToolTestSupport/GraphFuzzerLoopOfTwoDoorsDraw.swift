@@ -25,8 +25,7 @@ import Foundation
 /// is then built by plain code and by `@Sendable` code, so the library’s initializer takes both of its builders. SafeDI
 /// once took the plain one alone where the plain way was declared first, and refused the app. Where `Hallway` and `Porch` open
 /// their `Room` through an instantiator, SafeDI also once gave a later round’s place the level of the thread-safe way, which
-/// left a place built only if available silently `nil`. `House`’s public mock takes the `Sendable` builder alone for some of
-/// these graphs, and was refused, since plain code reads the place there too.
+/// left a place built only if available silently `nil`.
 ///
 /// `Kit`’s seams `Front` and `Back` have the places `hall` and `yard`. `Feature`’s `Room` opens `Front` through a `Sendable`
 /// builder and `Back` through a plain one. `Hallway` fills `hall`, `Porch` fills `yard`, and each holds a `Room` again.
@@ -45,14 +44,12 @@ import Foundation
 /// - How `Hallway` and `Porch` hold their `Room`: drawn, by value and through an instantiator.
 /// - Integrations: both are drawn.
 /// - Two parents: always. `House`, `Hallway` and `Porch` build `Room`.
-/// - Trees: `Root()`, and `Root.mock()` (`Tree.mock`), which calls the public mock of `House`, and that those of `Front` and
-///   `Back`, whose initializers are `internal`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A place on the way through the `Sendable` builder: only `@Sendable` code builds it, so its initializer takes one builder.
 /// - Two ways that are both plain or both `Sendable`: one builder again.
 /// - A value that a round binds: `GraphFuzzerLaterRoundValueDraw` and `GraphFuzzerValueHandedOnDraw` draw those.
-/// - A public mock that a test calls itself: `SafeDIToolPublicMockPlainLevelFromSendableBuilderTests` does.
+/// - A mock: `mock()` takes a library type’s places as its own parameters, and hands them nothing.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
 /// (`GraphFuzzerTemplateOracle`).
@@ -74,16 +71,6 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		let integration: MultiModuleIntegration
 	}
 
-	/// What a graph of a draw declares and its probes build.
-	enum Tree {
-		/// `Root()`, where three modules declare the types.
-		case production
-		/// `Root.mock()`, where three modules declare the types and each library type has a public mock.
-		case mock
-		/// `Root()`, where one module declares all of the types, none of them a library’s.
-		case oneModule
-	}
-
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		return Draw(
@@ -98,31 +85,27 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 	}
 
 	/// The graph of `draw` for the template's oracle.
+	/// - Parameter isOneModule: Whether one module declares all of the types, none of them a library’s.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func graph(of draw: Draw, as tree: Tree = .production) -> GraphFuzzerTemplateOracle.Graph {
+	static func graph(of draw: Draw, isOneModule: Bool = false) -> GraphFuzzerTemplateOracle.Graph {
 		GraphFuzzerTemplateOracle.Graph(
-			name: "loop of two doors seed \(draw.seed)\(nameSuffix(of: tree))",
-			modules: modules(of: draw, as: tree),
+			name: "loop of two doors seed \(draw.seed)\(isOneModule ? " in one module" : "")",
+			modules: modules(of: draw, isOneModule: isOneModule),
 			integration: draw.integration,
-			probePaths: probePaths(of: draw, as: tree),
+			probePaths: probePaths(of: draw, isOneModule: isOneModule),
 		)
 	}
 
 	/// The modules of `draw`: `Kit`, `Feature` above it and `App` above both, each in a package of its own.
-	static func modules(of draw: Draw, as tree: Tree = .production) -> [ModuleFixture] {
-		let prefix = typePrefix(of: draw, as: tree)
-		let library = switch tree {
-		case .production: "@Instantiable(generateDependencyTree: true)"
-		case .mock: "@Instantiable(generateDependencyTree: true, generateMock: .public)"
-		case .oneModule: "@Instantiable"
-		}
+	static func modules(of draw: Draw, isOneModule: Bool = false) -> [ModuleFixture] {
+		let prefix = typePrefix(of: draw, isOneModule: isOneModule)
+		let library = isOneModule ? "@Instantiable" : "@Instantiable(generateDependencyTree: true)"
 		func declaration(of type: String, macro: String = "@Instantiable", fulfilling place: String? = nil, _ members: [Member] = []) -> String {
-			let initializerAccess = macro == library && tree == .mock ? "" : "public "
 			let macro = place.map { "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)\($0)).self])" } ?? macro
 			return """
 			\(macro)
 			public final class \(prefix)\(type): Instantiable\(place.map { ", \(prefix)\($0)" } ?? ""), @unchecked Sendable {
-			    \(initializerAccess)init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 			\(members.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
 
 			\(members.map { "    \($0.attribute) public let \($0.label): \($0.type)\n" }.joined())}
@@ -157,7 +140,7 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		let app = [
 			declaration(of: "Value"),
 			declaration(of: "Pane", fulfilling: "Window", [Member(attribute: "@Received", label: "value", type: "\(prefix)Value")]),
-			declaration(of: "Root", macro: tree == .mock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)", [
+			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", [
 				instantiated("value", "\(prefix)Value"),
 				instantiated("house", "\(prefix)House"),
 			]),
@@ -166,7 +149,7 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			let imports = (dependencies + ["SafeDI"]).sorted().map { "import \($0)\n" }.joined()
 			return ModuleFixture(name: name, packageName: "\(name.lowercased())package", swiftFileContentByFilePath: ["\(name).swift": ([imports] + content).joined(separator: "\n")], dependencies: dependencies)
 		}
-		return tree == .oneModule
+		return isOneModule
 			? [module("App", kit + feature + app, dependencies: [])]
 			: [
 				module("Kit", kit, dependencies: []),
@@ -176,8 +159,8 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 	}
 
 	/// The probes of `draw`'s graph: one whose rounds go on through each door.
-	static func probePaths(of draw: Draw, as tree: Tree = .production) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		let prefix = typePrefix(of: draw, as: tree)
+	static func probePaths(of draw: Draw, isOneModule: Bool = false) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = typePrefix(of: draw, isOneModule: isOneModule)
 		let room = draw.opensRoom ? "room.instantiate()" : "room"
 		let pane = "\(draw.hasFrame ? "frame." : "")window"
 		return [
@@ -192,28 +175,15 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			]
 			return GraphFuzzerTemplateDraw.ProbePath(
 				name: "windows of three rounds through the \(door.name) door",
-				expression: "{ (root: \(prefix)Root) -> String in \(statements.joined(separator: "; ")) }(\(prefix)Root\(tree == .mock ? ".mock" : "")())",
+				expression: "{ (root: \(prefix)Root) -> String in \(statements.joined(separator: "; ")) }(\(prefix)Root())",
 				expected: "3 of 3",
 			)
 		}
 	}
 
 	/// What starts the name of each of the graph's types.
-	private static func typePrefix(of draw: Draw, as tree: Tree) -> String {
-		switch tree {
-		case .production: "S\(draw.seed)_"
-		case .mock: "K\(draw.seed)_"
-		case .oneModule: "M\(draw.seed)_"
-		}
-	}
-
-	/// What a graph’s name says of its tree.
-	private static func nameSuffix(of tree: Tree) -> String {
-		switch tree {
-		case .production: ""
-		case .mock: " as a mock"
-		case .oneModule: " in one module"
-		}
+	private static func typePrefix(of draw: Draw, isOneModule: Bool) -> String {
+		"\(isOneModule ? "M" : "S")\(draw.seed)_"
 	}
 
 	private struct Member {

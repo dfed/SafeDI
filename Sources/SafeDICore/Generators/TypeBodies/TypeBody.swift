@@ -950,19 +950,6 @@ struct TypeBody: Sendable {
 			return MadeLevel(parts: parts)
 		}
 
-		/// The plain level `key` as a type makes it of the `Sendable` family’s level for the same places, which `ways` lead to.
-		/// Both name a member by the property it leads through and by the family of what it returns, so each member of the plain
-		/// one returns what the member of that name does. `nil` where nothing leads to the `Sendable` level, and where a member
-		/// of that name is missing or takes a value.
-		func plainLevel(_ key: SeamSignature.ScopeEnum.Key, leadingOn ways: inout LevelWays) -> MadeLevel? {
-			guard let scopeEnum = enumsByKey[key], let sendableEnum = enumsByKey[key.ofSendableFamily], let way = ways.way(to: sendableEnum.key, in: self) else { return nil }
-			GenerationWork.record(scopeEnum.cases.count + sendableEnum.cases.count, by: .answeringReadsFromAbove)
-			let steps = sendableEnum.cases.indices.filter { takesNothingToRead(sendableEnum.cases[$0], of: sendableEnum) }.map { (sendableEnum.cases[$0].name, (sendableEnum, $0)) }
-			let stepByName = Dictionary(steps, uniquingKeysWith: { first, _ in first })
-			let members = scopeEnum.cases.compactMap { stepByName[$0.name] }.map { MadeLevel.Member.read(way: way + [$0]) }
-			return members.count == scopeEnum.cases.count ? MadeLevel(parts: [MadeLevel.Part(scopeEnum: scopeEnum, members: members)]) : nil
-		}
-
 		/// The library's own level, or that of a type of its tree, that the places of `level` hold, which a function hands on by
 		/// forming the levels around it; `nil` where the library has no such level. A root (`isReadByRoot`) is handed only the
 		/// library's own, and only a type of the tree that of a type. No enum of the library publishes a way there: only a library
