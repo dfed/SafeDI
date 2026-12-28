@@ -2808,6 +2808,9 @@ struct TypeBodies: Sendable {
 	/// Marks each call of a plain function that a loop of types goes on around through a `Sendable` wrapper and makes again, for
 	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
 	///
+	/// A loop that another module's library type closes, since the module's types fill its place, is none here: what the mock
+	/// builds before that library type stands outside each round, so it gets what a test passes for the value.
+	///
 	/// The work grows with the bodies and their calls, in a module where a type declares a value that nothing provides.
 	private mutating func markCallsRepeatedInSendableFunctions() {
 		guard bodies.contains(where: \.declaresUnprovidedValue), bodies.contains(where: \.isSendable) else { return }
@@ -2819,7 +2822,7 @@ struct TypeBodies: Sendable {
 			return type
 		}
 		var arrows = [Set<Int>](repeating: [], count: typesByIdentity.count)
-		for (index, body) in bodies.enumerated() {
+		for (index, body) in bodies.enumerated() where Self.bindsItems(body.kind) {
 			arrows[typeByBody[index]].formUnion(body.calls.lazy.map { typeByBody[Int($0.body)] })
 		}
 		let loopByType = ScopeGenerator.stronglyConnectedComponents(of: arrows)
