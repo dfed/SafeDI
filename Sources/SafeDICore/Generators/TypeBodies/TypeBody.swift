@@ -522,26 +522,6 @@ struct TypeBody: Sendable {
 				labelsOfMemos: [],
 				parameterNames: Set(builders.builders.map(\.internalName)),
 			)
-			var levelsToRead = [SeamSignature.ScopeEnum.Key]()
-			for scopeEnum in builders.scopeEnums where scopeEnum.key.seamType == type {
-				for enumCase in scopeEnum.cases {
-					guard case let .fill(_, _, heldKey, _, _) = enumCase.kind else { continue }
-					levelsToRead.append(heldKey)
-				}
-			}
-			while let key = levelsToRead.popLast() {
-				guard levelsInFills.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
-				for enumCase in scopeEnum.cases {
-					switch enumCase.kind {
-					case let .nested(heldKey, _, _),
-					     let .inner(heldKey, _, _),
-					     let .fill(_, _, heldKey, _, _):
-						levelsToRead.append(heldKey)
-					case .place:
-						break
-					}
-				}
-			}
 		}
 
 		private init(type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], builders: [SeamSignature.Builder], positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], holes: [SeamSignature.Hole], labelsOfMemos: Set<String>, parameterNames: Set<String>) {
@@ -673,9 +653,6 @@ struct TypeBody: Sendable {
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
 		/// own last: those the library's own levels return, and those that these lead to.
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
-		/// The levels a public mock's builders hand the types inside the fills of its calls. What `mock()` takes for a place
-		/// doesn't reach a type there on a way around a loop that a lazily instantiated property closes.
-		private var levelsInFills = Set<SeamSignature.ScopeEnum.Key>()
 
 		/// Those of `levelsHolding` that a member of the library's own levels returns, for a type of the tree to hand on. Only the
 		/// function of a level of another library can read the rest, of the level it is handed itself.
@@ -693,11 +670,6 @@ struct TypeBody: Sendable {
 		/// where the body is the root's, and where `type` builds itself again beneath the level its caller hands.
 		func describedType(ofBodyBuilding builtType: TypeDescription, isRoot: Bool) -> TypeDescription? {
 			isRoot || builtType == type && labelsHandedByLabel[type] == nil ? nil : builtType
-		}
-
-		/// Whether some way into a fill of a public mock's calls hands `type` a level of `holeType`'s places.
-		func handsLevelInFill(to type: TypeDescription, of holeType: SeamSignature.HoleType) -> Bool {
-			[false, true].contains { levelsInFills.contains(SeamSignature.ScopeEnum.Key(seamType: self.type, holeType: holeType, isSendable: $0, describedType: describedType(ofBodyBuilding: type, isRoot: false))) }
 		}
 
 		private struct LabelInEnum: Hashable {
