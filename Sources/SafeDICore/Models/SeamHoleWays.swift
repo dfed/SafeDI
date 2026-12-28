@@ -346,16 +346,31 @@ extension SeamSignature.Hole {
 		}
 		labels.formUnion(cycleReentryDeclarations.lazy.map(\.property.label))
 		labels.formUnion(reenteringCallDeclarations.lazy.map(\.property.label))
-		var notHanded = LabelsNotHanded()
+		var notHanded = LabelsNotHanded(labels)
 		if !labels.isEmpty {
-			notHanded.add(labels, ofWayBinding: propertiesBound)
+			// Each list is read where it stands: joined into one, every value that the place is handed would be copied.
+			for field in fields {
+				notHanded.bind(field.property)
+			}
+			for declaration in uncarriedDeclarations {
+				notHanded.bind(declaration.property)
+			}
+			for declaration in cycleReentryDeclarations {
+				notHanded.bind(declaration.property)
+			}
+			for declaration in reenteringCallDeclarations {
+				notHanded.bind(declaration.property)
+			}
+			for field in reenteringPlaceFields {
+				notHanded.bind(field.carried.field.property)
+			}
 		}
 		for facts in factsOfOtherWays {
 			if !facts.cycleReentryDeclarations.isEmpty
 				|| !facts.reenteringCallDeclarations.isEmpty
 				|| facts.uncarriedDeclarations.contains(where: { facts.fields.isEmpty ? !$0.isBoundFromCallersArgument : isNearerThanFields($0) })
 			{
-				notHanded.add([facts.label], ofWayBinding: Self.propertiesBound(fields: facts.fields, uncarriedDeclarations: facts.uncarriedDeclarations, cycleReentryDeclarations: facts.cycleReentryDeclarations, reenteringCallDeclarations: facts.reenteringCallDeclarations, reenteringPlaceFields: facts.reenteringPlaceFields))
+				notHanded.add(facts.label, ofWayBinding: Self.propertiesBound(fields: facts.fields, uncarriedDeclarations: facts.uncarriedDeclarations, cycleReentryDeclarations: facts.cycleReentryDeclarations, reenteringCallDeclarations: facts.reenteringCallDeclarations, reenteringPlaceFields: facts.reenteringPlaceFields))
 			}
 		}
 		for way in waysFromOtherRoot {
@@ -366,8 +381,16 @@ extension SeamSignature.Hole {
 
 	/// The labels that no fill of a place is handed on some way to it, each with what those ways bind of it.
 	struct LabelsNotHanded {
-		/// By label, the properties under it that a way which hands no value of it binds, carried or not.
-		private var boundByLabel = [String: Set<Property>]()
+		/// By label, the properties under it that a way which hands no value of it binds, carried or not, each once. A label has
+		/// few of them, so they are compared with one another rather than hashed, which would read each type's whole name.
+		private var boundByLabel = [String: [Property]]()
+
+		/// - Parameter labels: The labels that one way hands no value of. What that way binds follows (`bind(_:)`).
+		init(_ labels: Set<String> = []) {
+			for label in labels {
+				boundByLabel[label] = []
+			}
+		}
 
 		var isEmpty: Bool {
 			boundByLabel.isEmpty
@@ -385,18 +408,28 @@ extension SeamSignature.Hole {
 			boundByLabel[property.label]?.contains { ScopeGenerator.provides($0, aFormReadBy: property) } == true
 		}
 
-		/// Adds `labels`, which a way that binds `properties` hands no value of.
-		fileprivate mutating func add(_ labels: Set<String>, ofWayBinding properties: [Property]) {
-			for label in labels where boundByLabel[label] == nil {
-				boundByLabel[label] = []
-			}
-			for property in properties where labels.contains(property.label) {
-				boundByLabel[property.label]?.insert(property)
+		/// Adds `label`, which a way that binds `properties` hands no value of.
+		fileprivate mutating func add(_ label: String, ofWayBinding properties: [Property]) {
+			boundByLabel[label] = boundByLabel[label] ?? []
+			for property in properties where property.label == label {
+				bind(property)
 			}
 		}
 
 		fileprivate mutating func formUnion(_ other: Self) {
-			boundByLabel.merge(other.boundByLabel) { $0.union($1) }
+			for (label, properties) in other.boundByLabel {
+				boundByLabel[label] = boundByLabel[label] ?? []
+				for property in properties {
+					bind(property)
+				}
+			}
+		}
+
+		/// Adds `property`, which a way binds, unless a value of its label is handed on every way.
+		fileprivate mutating func bind(_ property: Property) {
+			if let index = boundByLabel.index(forKey: property.label), !boundByLabel.values[index].contains(property) {
+				boundByLabel.values[index].append(property)
+			}
 		}
 	}
 
@@ -408,11 +441,6 @@ extension SeamSignature.Hole {
 		properties += reenteringCallDeclarations.lazy.map(\.property)
 		properties += reenteringPlaceFields.lazy.map(\.carried.field.property)
 		return properties
-	}
-
-	/// What the place's own way binds, carried to the place or not.
-	private var propertiesBound: [Property] {
-		Self.propertiesBound(fields: fields, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: cycleReentryDeclarations, reenteringCallDeclarations: reenteringCallDeclarations, reenteringPlaceFields: reenteringPlaceFields)
 	}
 
 	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
