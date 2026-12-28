@@ -710,7 +710,7 @@ extension TypeFactsGraph {
 					work += 1
 					let isBehind = behind.contains(state)
 					for step in steps(of: state) {
-						if isBehind || isBuiltInSendableFunctionOfItsOwn(stateKeys[step.target].declaration) {
+						if isBehind || isBuiltInSendableFunctionOfItsOwn(states.stateKeys[step.target].declaration) {
 							if behind.insert(step.target).inserted {
 								pending.append(step.target)
 							}

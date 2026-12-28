@@ -420,6 +420,33 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		}
 	}
 
+	/// `Stocked`’s mock calls `F`’s as `Root`’s does, but instantiates the `db` that the fill reads, so only `Root`’s call is an error.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenOnlyOneOfTwoMocksThatCallThePublicMockHasTheValue() async {
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .seamAndPublicMock,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: """
+			@Instantiable(generateMock: true)
+			final class Stocked: Instantiable {
+				init(db: Db, f: F) { self.db = db; self.f = f }
+				@Instantiated let db: Db
+				@Instantiated let f: F
+			}
+			""",
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: SendablePlaceCaller.allCases, CalledTypeDeclaration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_fillsSendablePlaceAsTwin_whenCalledTypesModuleFulfillsPlace(caller: SendablePlaceCaller, calledTypes: CalledTypeDeclaration) async throws {
