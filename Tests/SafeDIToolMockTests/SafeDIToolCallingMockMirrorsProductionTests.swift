@@ -394,6 +394,21 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		}
 	}
 
+	/// Only `Town`’s mock reaches `Yard` through `Estate`, which builds a `sign`; `Yard`’s own mock has nothing to report. The
+	/// module’s declarations find the read for both, and each mock’s own world then tells them apart.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsSignOfCalledMocksCaller_whenOnlyOneOfTwoMocksReachesTheFillThroughIt() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):40:5: error: `Yard` receives `sign: Sign?`, which `Estate` builds where it calls `Garden`, but `Estate` passes the builder for `Garden`’s `doorBuilder: ErasedInstantiator<(), any Door>` (`doorBuilder` of `doorBuilder`) on from its own caller, which cannot hand it `Estate`’s values. Declare `@Received(onlyIfAvailable: true) let sign: Sign?` on `Garden`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `any Door` in module `Estates` or a module it lists among its SafeDI dependencies, so `Estate` fills the builder itself.
+			\(fixtures["Estates"]!["EstatesTypes.swift"]):12:5: note: `Estate` declares `sign: Sign` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.fillReachedByTwoMocksModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – each error’s remedies work for the calling mock
 
 	/// What the error of `generate_throwsFillReadsForwardedLampSendableBuilderLeavesOut_whenMockFillsTheSamePlaceBesideIt` advises,
@@ -6658,6 +6673,108 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 				}
 				""",
 			], dependencies: ["Checkout", "Order", "Store"]),
+		]
+	}
+
+	/// `Estate` passes `Garden`’s place on from its caller and builds a `sign`, which `Yard` in that place receives. `Town`’s mock
+	/// reaches `Yard` through `Estate`, and `Yard`’s own mock without it.
+	private static var fillReachedByTwoMocksModules: [ModuleFixture] {
+		[
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+				"CoreTypes.swift": """
+				import SafeDI
+
+				public protocol Gate {}
+				public protocol Door {}
+
+				@Instantiable
+				public final class Sign: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Fence: Instantiable {
+				    public init(gateBuilder: ErasedInstantiator<(), any Gate>) {
+				        self.gateBuilder = gateBuilder
+				    }
+
+				    @Instantiated let gateBuilder: ErasedInstantiator<(), any Gate>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Garden: Instantiable {
+				    init(doorBuilder: ErasedInstantiator<(), any Door>) {
+				        self.doorBuilder = doorBuilder
+				    }
+
+				    @Instantiated let doorBuilder: ErasedInstantiator<(), any Door>
+				}
+				""",
+			]),
+			ModuleFixture(name: "Estates", packageName: "Estates", swiftFileContentByFilePath: [
+				"EstatesTypes.swift": """
+				import SafeDI
+				import Core
+
+				@Instantiable(generateMock: .public)
+				public final class Estate: Instantiable {
+				    init(sign: Sign, fence: LazilyInstantiated<Fence>, gardenBuilder: Instantiator<Garden>) {
+				        self.sign = sign
+				        self.fence = fence
+				        self.gardenBuilder = gardenBuilder
+				    }
+
+				    @Instantiated let sign: Sign
+				    @Instantiated let fence: LazilyInstantiated<Fence>
+				    @Instantiated let gardenBuilder: Instantiator<Garden>
+				}
+				""",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import SafeDI
+				import Core
+				import Estates
+
+				@Instantiable(fulfillingAdditionalTypes: [Gate.self])
+				public final class Keeper: Instantiable, Gate {
+				    public init(estateBuilder: Instantiator<Estate>) {
+				        self.estateBuilder = estateBuilder
+				    }
+
+				    @Instantiated let estateBuilder: Instantiator<Estate>
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Door.self])
+				public final class Shed: Instantiable, Door {
+				    public init(yardBuilder: Instantiator<Yard>) {
+				        self.yardBuilder = yardBuilder
+				    }
+
+				    @Instantiated let yardBuilder: Instantiator<Yard>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Town: Instantiable {
+				    public init(estateBuilder: Instantiator<Estate>) {
+				        self.estateBuilder = estateBuilder
+				    }
+
+				    @Instantiated let estateBuilder: Instantiator<Estate>
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Yard: Instantiable {
+				    public init(gardenBuilder: Instantiator<Garden>, sign: Sign?) {
+				        self.gardenBuilder = gardenBuilder
+				        self.sign = sign
+				    }
+
+				    @Instantiated let gardenBuilder: Instantiator<Garden>
+				    @Received(onlyIfAvailable: true) let sign: Sign?
+				}
+				""",
+			], dependencies: ["Core", "Estates"]),
 		]
 	}
 
