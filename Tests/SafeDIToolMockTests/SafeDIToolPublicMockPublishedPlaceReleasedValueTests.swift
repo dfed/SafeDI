@@ -1090,6 +1090,23 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The place gets the value made for the type beneath for each of two labels, and an override of one label leaves the other’s
+	/// value alone.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceBothValues_whenMockedTypeReceivesTwoLabelsInOtherFormsThanTypeBeneath(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideTwoLabelsReceivedInTwoForms,
+			order: order,
+			printed: """
+			Porch.mock: room [7, 8], motor [1], porch’s own nil nil
+			Porch.mock, wick 5: room [7, 5], motor [1], porch’s own nil nil
+			House.mock: room [7, 8], motor [7, 8], porch’s own nil nil
+			House.mock, lamp 6: room [6, 8], motor [6, 8], porch’s own nil nil
+			""",
+		)
+	}
+
 	/// Beside a lazy lamp that may be missing, a type that takes the lamp by value would silently get `nil`, so the mock is
 	/// refused.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, MockLibraryTypesApplication.LampReader.allCases.filter { $0.missingValue != nil })
