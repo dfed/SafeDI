@@ -4194,7 +4194,10 @@ struct TypeBodies: Sendable {
 	/// An `actor` in a loop that leads back through another library type (`actorsOpenedAgainThroughLibraries(among:countingStepsIn:)`)
 	/// takes every level so that can’t go to it as `sending`, whatever it holds: the level comes back through that library’s
 	/// carrier, which can’t say that it gives the level away. The closure’s result is plain there too. A mock’s doesn’t, for the
-	/// reason below.
+	/// reason below. Where every builder of the loop is a plain `Instantiator`, and the one that opens it too, Swift 6.2 then
+	/// reports no race: an app whose filled place shares an object that isn’t `Sendable` with the actor compiles, as with SafeDI
+	/// 2.4.6. A level that says `sending` would stop the safe apps with the same error. Where a builder is `Sendable`, the app’s
+	/// function captures the object, and Swift refuses it.
 	///
 	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
 	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it

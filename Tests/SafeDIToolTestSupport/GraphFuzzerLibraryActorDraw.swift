@@ -52,7 +52,10 @@ import Foundation
 /// - Whether the app's root holds a `House`, a library type whose `Room` a `Pole` builds again: drawn. The `Pole` stands in the
 ///   place of the other library's `Gate`, which the room holds, so the loop leads back through that library. Drawn with it: the
 ///   house holds the room or its builder, each of `Room` and `Pole` is an actor or a class, and the room's place for a `Blind`
-///   is left open, or filled by the app and asked for only if available or always.
+///   is left open, or filled by the app and asked for only if available or always. The house and the pole each build a room by a
+///   plain or a `Sendable` builder.
+/// - Whether the app's `Shade`, which fills that place, reads a tally that the app's root keeps: drawn, a `Sendable` one. Each
+///   seed has a neighbor whose tally isn't `Sendable` (`sharingTally(in:)`): there an actor of the loop and the root would share it.
 /// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
@@ -76,6 +79,8 @@ import Foundation
 /// - A mock: it hands the place's value on, and no level.
 /// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
 ///   library's code, as it refuses SafeDI 2.4.6's.
+/// - A tally that isn't `Sendable` where the loop of `Room` and `Pole`, and what opens it, has only plain builders: Swift
+///   takes such an app, as with SafeDI 2.4.6 (item 141 of the list for 2.4.8). No test holds that.
 /// - A sheet that builds the page again and a ledger that isn't `Sendable`: Swift takes some of these apps, as with SafeDI 2.4.6
 ///   (item 141 of the list for 2.4.8), so `sharingLedger(in:)` draws no such loop.
 ///
@@ -144,6 +149,19 @@ enum GraphFuzzerLibraryActorDraw {
 		let isRoomActor: Bool
 		let isPoleActor: Bool
 		let blind: Blind
+		/// How the pole builds the next room.
+		let poleBuilder: Again
+		/// How the house builds the first room, where it doesn't hold it.
+		let houseBuilder: Again
+		/// The tally of the app's root that `Shade` reads, or `nil` where it reads none.
+		var tally: Ledger?
+
+		/// Whether Swift sees the race of an app whose root shares a tally that isn't `Sendable` with an actor of the loop: where the
+		/// loop, or what opens it, has a `Sendable` builder, whose function captures the tally.
+		var showsSwiftTheRace: Bool {
+			(isRoomActor || isPoleActor) && blind != .leftOpen
+				&& (poleBuilder == .sendableInstantiator || !isHeldByHouse && houseBuilder == .sendableInstantiator)
+		}
 	}
 
 	/// Where the app's root is, whose page a sheet builds again.
@@ -187,7 +205,7 @@ enum GraphFuzzerLibraryActorDraw {
 		/// Whether the app's `Cup` is an actor that builds a `Coaster`.
 		let isCupActor: Bool
 		/// The loop of the `House` that the root holds, or `nil` where the graph has none.
-		let roomLoop: RoomLoop?
+		var roomLoop: RoomLoop?
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -231,12 +249,23 @@ enum GraphFuzzerLibraryActorDraw {
 			shelf: random.percentChance(50) ? random.element(of: Shelf.allCases) : nil,
 			shelfHoldsRack: random.percentChance(50),
 			isCupActor: random.percentChance(50),
-			roomLoop: random.percentChance(50) ? RoomLoop(
-				isHeldByHouse: random.percentChance(50),
-				isRoomActor: random.percentChance(50),
-				isPoleActor: random.percentChance(50),
-				blind: random.element(of: RoomLoop.Blind.allCases),
-			) : nil,
+			roomLoop: random.percentChance(50) ? roomLoop(from: &random) : nil,
+		)
+	}
+
+	/// Draws the loop of a `House`, after everything else of its seed.
+	private static func roomLoop(from random: inout GraphFuzzerRandomNumberGenerator) -> RoomLoop {
+		let (isHeldByHouse, isRoomActor, isPoleActor) = (random.percentChance(50), random.percentChance(50), random.percentChance(50))
+		let blind = random.element(of: RoomLoop.Blind.allCases)
+		return RoomLoop(
+			isHeldByHouse: isHeldByHouse,
+			isRoomActor: isRoomActor,
+			isPoleActor: isPoleActor,
+			blind: blind,
+			poleBuilder: random.element(of: Again.allCases),
+			houseBuilder: random.element(of: Again.allCases),
+			// Only the app's `Shade` reads the tally.
+			tally: blind != .leftOpen && random.percentChance(50) ? .sendable : nil,
 		)
 	}
 
@@ -245,6 +274,13 @@ enum GraphFuzzerLibraryActorDraw {
 		var draw = draw
 		draw.ledger = .notSendable
 		draw.loopThroughPage = nil
+		return draw
+	}
+
+	/// The neighbor of `draw` whose `Shade` reads a tally that isn't `Sendable` and that the root keeps.
+	static func sharingTally(in draw: Draw) -> Draw {
+		var draw = draw
+		draw.roomLoop?.tally = .notSendable
 		return draw
 	}
 
@@ -263,6 +299,8 @@ enum GraphFuzzerLibraryActorDraw {
 			// SafeDI sees a room’s builder that isn’t `Sendable`, and only the probes, which read it alone, are told otherwise.
 			func modifier(of type: String) -> String {
 				guard !isActor || type != "Instantiator<\(prefix)Room>" else { return "nonisolated(unsafe) " }
+				guard !isActor || type != "SendableInstantiator<\(prefix)Room>" else { return "nonisolated " }
+				guard draw.roomLoop?.tally != .notSendable || !type.contains("\(prefix)Blind") else { return "" }
 				return isActor && (!type.contains("Instantiator<") || type.hasSuffix("<\(prefix)Shelf>")) && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
 			}
 			return """
@@ -379,7 +417,7 @@ enum GraphFuzzerLibraryActorDraw {
 				("@Instantiated", "blind", "any \(prefix)Blind")
 			}
 			return """
-			public protocol \(prefix)Blind: Sendable {}
+			public protocol \(prefix)Blind\(loop.tally == .notSendable ? "" : ": Sendable") {}
 
 
 			""" + declaration(
@@ -391,11 +429,11 @@ enum GraphFuzzerLibraryActorDraw {
 				"\(prefix)Pole: Instantiable, \(prefix)Post\(loop.isPoleActor ? "" : ", @unchecked Sendable")",
 				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Post).self])",
 				isActor: loop.isPoleActor,
-				members: [(attribute: "@Instantiated", label: "roomBuilder", type: "Instantiator<\(prefix)Room>")],
+				members: [(attribute: "@Instantiated", label: "roomBuilder", type: loop.poleBuilder.spelling(of: "\(prefix)Room"))],
 			) + "\n" + declaration(
 				"\(prefix)House: Instantiable",
 				macro: libraryMacro,
-				members: [(attribute: "@Instantiated", label: loop.isHeldByHouse ? "room" : "roomBuilder", type: loop.isHeldByHouse ? "\(prefix)Room" : "Instantiator<\(prefix)Room>")],
+				members: [(attribute: "@Instantiated", label: loop.isHeldByHouse ? "room" : "roomBuilder", type: loop.isHeldByHouse ? "\(prefix)Room" : loop.houseBuilder.spelling(of: "\(prefix)Room"))],
 			) + "\n"
 		} ?? ""
 		let social = """
@@ -491,15 +529,23 @@ enum GraphFuzzerLibraryActorDraw {
 
 
 		"""
-		let shade = draw.roomLoop == nil || draw.roomLoop?.blind == .leftOpen ? "" : """
-		@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Blind).self])
-		public final class \(prefix)Shade: Instantiable, \(prefix)Blind {
-		    public init() {}
+		let tally = draw.roomLoop?.tally.map { tally in
+			"""
+			@Instantiable
+			public final class \(prefix)Tally: Instantiable\(tally == .sendable ? ", Sendable" : "") {
+			    public init() {}
+			\(tally == .sendable ? "" : "    public var entries = 0\n")}
+
+
+			"""
 		}
-
-
-		"""
-		var rootMembers = ledgerMembers.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
+		let tallyMembers = tally == nil ? [] : [(label: "tally", type: "\(prefix)Tally")]
+		let shade = draw.roomLoop == nil || draw.roomLoop?.blind == .leftOpen ? "" : declaration(
+			"\(prefix)Shade: Instantiable, \(prefix)Blind",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Blind).self])",
+			members: tallyMembers.map { (attribute: "@Received", label: $0.label, type: $0.type) },
+		) + "\n"
+		var rootMembers = (ledgerMembers + tallyMembers).map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
 		rootMembers.append((attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>"))
 		switch draw.shelf {
 		case nil:
@@ -518,7 +564,7 @@ enum GraphFuzzerLibraryActorDraw {
 		import Social
 
 
-		""" + (ledger ?? "") + quill + card + cup + shade + declaration(
+		""" + (ledger ?? "") + (tally ?? "") + quill + card + cup + shade + declaration(
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
@@ -561,16 +607,18 @@ enum GraphFuzzerLibraryActorDraw {
 	static func probePathsToRooms(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		return draw.roomLoop.map { loop in
-			[GraphFuzzerTemplateDraw.ProbePath(
+			let readsTally = loop.tally == nil ? "" : " && (next.blind as! \(prefix)Shade).tally === root.tally"
+			return [GraphFuzzerTemplateDraw.ProbePath(
 				name: "house",
 				expression: """
 				{ () -> String in
-				    var room = \(prefix)Root().house.\(loop.isHeldByHouse ? "room" : "roomBuilder.instantiate()")
+				    let root = \(prefix)Root()
+				    var room = root.house.\(loop.isHeldByHouse ? "room" : "roomBuilder.instantiate()")
 				    var read = [Bool]()
 				    for _ in 1...2 {
 				        let next = (room.gate.post as! \(prefix)Pole).roomBuilder.instantiate()
 				        read.append(next !== room)
-				        read.append(\(loop.blind == .leftOpen ? "next.blind == nil" : "(next.blind as! \(prefix)Shade) !== (room.blind as! \(prefix)Shade)"))
+				        read.append(\(loop.blind == .leftOpen ? "next.blind == nil" : "(next.blind as! \(prefix)Shade) !== (room.blind as! \(prefix)Shade)\(readsTally)"))
 				        room = next
 				    }
 				    return read.description
