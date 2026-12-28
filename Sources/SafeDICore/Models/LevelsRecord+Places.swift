@@ -125,21 +125,31 @@ private struct LevelsRecordReader {
 		for reachedLevel in reached.levels {
 			let level = record.levels[reachedLevel.opening.level]
 			let formsInLevel = withholding(labelsOfLevelAt: reachedLevel.opening.level, from: reachedLevel.forms)
-			for (position, member) in level.members.enumerated() {
+			for member in level.members {
 				guard case .place(_?) = member.kind else { continue }
 				let caseKey = level.fillCaseKey(of: member)
 				guard var ofPlace = remaining[caseKey] else { continue }
-				GenerationWork.record(1 + ofPlace.count, by: .readingLevelsRecords)
-				let forms = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
+				// What the member itself says of a label decides alone, so it's read as two sets: a tree of its forms would hold a node
+				// for each label at each place, for one look at each.
+				let labelsBound = Set((member.values?.fields ?? []).map(\.property.label))
+				let labelsHidden = Set(member.values?.labelsBoundLater ?? []).subtracting(labelsBound)
+				GenerationWork.record(2 + ofPlace.count + labelsBound.count + labelsHidden.count, by: .readingLevelsRecords)
+				/// The forms the levels above the member hand on of a label it says nothing of.
+				func formsAbove(_ label: String) -> Forms? {
+					numberByLabel[label].flatMap { formsInLevel[$0] }
+				}
 				// The levels hand on what a passing-up library's own levels bind too, which the place doesn't carry: the value is
 				// there, and is not the one a fill may read. A level that the plain and the `@Sendable` builder both lead to is
 				// reached once for each, and what one of them doesn't carry says nothing of the other's way.
 				let withheldWithoutField = ofPlace.withheldWithoutField[record.builders[reachedLevel.opening.builder].enumKey] ?? []
 				ofPlace.replaced.formUnion(withheldWithoutField.filter { label in
-					guard let ofLabel = numberByLabel[label].flatMap({ forms[$0] }) else { return false }
-					return !ofLabel.isHidden && !ofLabel.fields.isEmpty
+					guard !labelsHidden.contains(label) else { return false }
+					guard !labelsBound.contains(label) else { return true }
+					return formsAbove(label).map { !$0.isHidden && !$0.fields.isEmpty } == true
 				})
-				ofPlace.withheld = ofPlace.withheld.filter { !ofPlace.replaced.contains($0) && numberByLabel[$0].flatMap { forms[$0] }?.isHidden != true }
+				ofPlace.withheld = ofPlace.withheld.filter { label in
+					!labelsHidden.contains(label) && !ofPlace.replaced.contains(label) && (labelsBound.contains(label) || formsAbove(label)?.isHidden != true)
+				}
 				remaining[caseKey] = ofPlace
 			}
 		}

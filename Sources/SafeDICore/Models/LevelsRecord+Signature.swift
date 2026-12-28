@@ -159,13 +159,16 @@ extension LevelsRecord {
 		private(set) var wrappersHiddenByFields = Set<Property>()
 		/// By label, the first of those withheld that a public mock binds from its caller's argument on some way.
 		private var boundFromArgumentOnSomeWay = [String: Property]()
-		/// The labels of which some way binds a declaration otherwise, or another declaration from the argument.
-		private var labelsBoundOtherwise = Set<String>()
+		/// The labels of which some way binds a declaration otherwise, or another declaration from the argument, each as often as
+		/// a way does. Most places have one for each value around them, and no declaration from the argument to compare them with.
+		private var labelsBoundOtherwise = [String]()
 
 		/// The declarations that every way which withholds them binds from the argument of the mock's caller. Two of one label
 		/// tell nothing apart at the place, so neither is among them.
 		var boundFromCallersArgument: [Property] {
-			boundFromArgumentOnSomeWay.values.filter { !labelsBoundOtherwise.contains($0.label) }
+			guard !boundFromArgumentOnSomeWay.isEmpty else { return [] }
+			let labelsBoundOtherwise = Set(labelsBoundOtherwise)
+			return boundFromArgumentOnSomeWay.values.filter { !labelsBoundOtherwise.contains($0.label) }
 		}
 
 		/// Adds what every way to `hole` says.
@@ -183,10 +186,10 @@ extension LevelsRecord {
 							withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
 						}
 						if !declaration.isBoundFromCallersArgument {
-							labelsBoundOtherwise.insert(declaration.property.label)
+							labelsBoundOtherwise.append(declaration.property.label)
 						} else if let bound = boundFromArgumentOnSomeWay[declaration.property.label] {
 							if bound != declaration.property {
-								labelsBoundOtherwise.insert(declaration.property.label)
+								labelsBoundOtherwise.append(declaration.property.label)
 							}
 						} else {
 							boundFromArgumentOnSomeWay[declaration.property.label] = declaration.property
