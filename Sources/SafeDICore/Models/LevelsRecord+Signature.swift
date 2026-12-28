@@ -157,42 +157,50 @@ extension LevelsRecord {
 		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		private(set) var replaced = Set<String>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
-		/// Those withheld that a public mock binds from its caller's argument on some way, and the labels of the others.
-		private var boundFromArgumentOnSomeWay = Set<Property>()
+		/// By label, the first of those withheld that a public mock binds from its caller's argument on some way.
+		private var boundFromArgumentOnSomeWay = [String: Property]()
+		/// The labels of which some way binds a declaration otherwise, or another declaration from the argument.
 		private var labelsBoundOtherwise = Set<String>()
 
 		/// The declarations that every way which withholds them binds from the argument of the mock's caller. Two of one label
 		/// tell nothing apart at the place, so neither is among them.
 		var boundFromCallersArgument: [Property] {
-			Dictionary(grouping: boundFromArgumentOnSomeWay, by: \.label).values.compactMap { $0.count == 1 && !labelsBoundOtherwise.contains($0[0].label) ? $0[0] : nil }
+			boundFromArgumentOnSomeWay.values.filter { !labelsBoundOtherwise.contains($0.label) }
 		}
 
 		/// Adds what every way to `hole` says.
 		mutating func add(_ hole: SeamSignature.Hole) {
 			for way in hole.ways {
 				let carriedFields = Dictionary(way.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-				let carried = carriedFields.mapValues(\.property)
+				var labelsWithoutField = Set<String>()
 				for declaration in way.uncarriedDeclarations {
 					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
 						replaced.insert(declaration.property.label)
-					} else if carried[declaration.property.label] != declaration.property {
+					} else if carriedFields[declaration.property.label]?.property != declaration.property {
 						if declaration.isReadFromRecord {
 							withheldByFiles.insert(declaration.property.label)
 						} else {
 							withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
 						}
-						if declaration.isBoundFromCallersArgument {
-							boundFromArgumentOnSomeWay.insert(declaration.property)
-						} else {
+						if !declaration.isBoundFromCallersArgument {
 							labelsBoundOtherwise.insert(declaration.property.label)
+						} else if let bound = boundFromArgumentOnSomeWay[declaration.property.label] {
+							if bound != declaration.property {
+								labelsBoundOtherwise.insert(declaration.property.label)
+							}
+						} else {
+							boundFromArgumentOnSomeWay[declaration.property.label] = declaration.property
 						}
-						if carried[declaration.property.label] == nil {
-							withheldWithoutField[SeamSignature.ScopeEnum.rootKey(of: hole), default: []].insert(declaration.property.label)
+						if carriedFields[declaration.property.label] == nil {
+							labelsWithoutField.insert(declaration.property.label)
 						}
 						if case .boundByPassingUpSeam = declaration.reason, carriedFields[declaration.property.label]?.isSeamParameter == true {
 							addHidden(declaration.property)
 						}
 					}
+				}
+				if !labelsWithoutField.isEmpty {
+					withheldWithoutField[SeamSignature.ScopeEnum.rootKey(of: hole), default: []].formUnion(labelsWithoutField)
 				}
 				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
 				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
