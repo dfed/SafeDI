@@ -113,6 +113,49 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
+	/// `Side` receives the entry that `Vault` declares too, so the function that builds `Shelf` captures it. `Lamp` isn’t
+	/// `Sendable`, and Swift 5 lets the function hold it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToSendableFunction_whenValueIsNotSendableAndModuleIsInSwift5(reversed: Bool) async throws {
+		let fixtureFiles = Self.fixtureFilesOfReaderInSendableBuilder(reversed: reversed)
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixtureFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5"),
+		)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles), swiftLanguageMode: "5"),
+			running: """
+			let lamp = Lamp()
+			let room = Room.mock(safeDIOverrides: .init(lamp: lamp))
+			print([room.side.lamp, room.vault.lamp, room.vault.shelfBuilder.instantiate().lamp].map { $0 === lamp })
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == "[true, true, true]\n")
+	}
+
+	/// The same types in Swift 6, which lets no `@Sendable` function capture a value that isn’t `Sendable`. SafeDI can’t tell
+	/// whether a type is `Sendable`, so Swift reports it, as with the code of SafeDI 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesCodeSwiftRefuses_whenValueInSendableFunctionIsNotSendableAndModuleIsInSwift6(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: Self.fixtureFilesOfReaderInSendableBuilder(reversed: reversed))],
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("capture of 'lamp' with non-Sendable type 'Lamp?' in a '@Sendable' local function"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	@Test(arguments: shapesWithoutAnOverride)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_givesNilToTypeThatDeclaresValue_whenMockOffersNoOverride(_ shape: Shape) async throws {
@@ -331,6 +374,34 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Side` receives `lamp`, and `Vault` beside it declares the lamp itself, which nothing builds, and makes `Shelf`, which
+	/// receives it, in a `Sendable` builder.
+	private static func fixtureFilesOfReaderInSendableBuilder(reversed: Bool) -> [String: String] {
+		func type(_ name: String, arguments: String = "", _ properties: [(macro: String, label: String, type: String)]) -> String {
+			let properties = reversed ? properties.reversed() : properties
+			return """
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable {
+			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+
+			"""
+		}
+		return ["Types.swift": """
+		import SafeDI
+		public final class Lamp { public init() {} }
+
+		""" + [
+			type("Room", arguments: "(generateMock: true)", [("@Instantiated", "side", "Side"), ("@Instantiated", "vault", "Vault")]),
+			type("Side", [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+			type("Vault", [("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"), ("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>")]),
+			type("Shelf", [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+		].joined()]
+	}
 
 	/// The types of a module, one a line: a name, `!` where it has a mock, `^` where it is an actor and `+` where its
 	/// initializer takes a parameter with a default value, `*` where that is a `@Sendable` autoclosure and `&` for a library type, then its properties.
