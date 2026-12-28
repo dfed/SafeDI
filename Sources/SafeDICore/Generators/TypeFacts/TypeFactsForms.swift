@@ -49,6 +49,7 @@ struct TypeFactsForms {
 		var rootByForm = [Int]()
 		for (root, walk) in walks.enumerated() {
 			let nodes = walk.graph.nodes
+			// A mock keeps the order declared: only a library type’s own tree builds a property first (`settle(_:context:baseFrozenScopeMap:)`).
 			let carrierEdges = TypeFactsGraph.carrierEdges(
 				of: walk.graph,
 				propertiesBuiltFirst: PropertiesBuiltFirst(),

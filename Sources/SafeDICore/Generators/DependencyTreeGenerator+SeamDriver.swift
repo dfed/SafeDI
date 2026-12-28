@@ -1209,8 +1209,8 @@ extension DependencyTreeGenerator {
 	///
 	/// Where a loop of a component leaves a place `nil` that it wouldn't if some type built another property first, the
 	/// component is settled once more with those properties first (`PropertiesBuiltFirst`), so that whether an app builds doesn't
-	/// follow the order in which a type declares its properties. Every other component keeps its order. A component that leaves
-	/// as many places `nil` either way keeps it too.
+	/// follow the order in which a type declares its properties. Every other component keeps its order, and so does one where an app
+	/// that built could stop building (`PropertiesBuiltFirst.leavesFewerPlacesNil(_:than:)`).
 	private static func settle(_ inputs: [SeamComponentInput], context: SeamComponentContext, baseFrozenScopeMap: FrozenScopeMap) throws -> [SettledSeamComponent] {
 		func settle(group: [SeamComponentInput]) throws -> [SettledSeamComponent] {
 			if isLoop(group[0], context: context) {
@@ -1221,13 +1221,12 @@ extension DependencyTreeGenerator {
 		}
 		return try groups(of: inputs, context: context).flatMap { group in
 			try zip(group, settle(group: group)).map { input, settled in
-				let countOfPlacesLeftNil = PropertiesBuiltFirst.countOfPlacesLeftNil(in: settled.seamRoots)
-				guard countOfPlacesLeftNil > 0, context.leavesNoPlaceNil || !settlesAgainLeavingNoPlaceNil(settled.seamRoots) else { return settled }
+				guard PropertiesBuiltFirst.countOfPlacesLeftNil(in: settled.seamRoots) > 0, context.leavesNoPlaceNil || !settlesAgainLeavingNoPlaceNil(settled.seamRoots) else { return settled }
 				var input = input
 				input.propertiesBuiltFirst = PropertiesBuiltFirst(leavingFewerPlacesNilIn: settled.seamRoots, instantiables: context.instantiables)
 				guard !input.propertiesBuiltFirst.isEmpty else { return settled }
 				let settledAgain = try settle(group: [input])[0]
-				return if settledAgain.errors.isEmpty, PropertiesBuiltFirst.countOfPlacesLeftNil(in: settledAgain.seamRoots) < countOfPlacesLeftNil {
+				return if settledAgain.errors.isEmpty, PropertiesBuiltFirst.leavesFewerPlacesNil(settledAgain.seamRoots, than: settled.seamRoots) {
 					settledAgain
 				} else {
 					settled

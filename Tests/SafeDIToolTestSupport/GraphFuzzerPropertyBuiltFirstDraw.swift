@@ -28,13 +28,20 @@
 /// no level, so it makes the level that leads to the next window anew, which works only where no type on that way built
 /// something before. Every type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
-/// What each probe reads: how many windows are missing on all ways of so many rounds, none in every graph.
+/// In some graphs the app leaves every window empty and fills `shade` instead, a place of the first type between a `Pole` and
+/// its `Room`, with a `Blind` that may read the flag of the `Pole` above. Such an app builds in every property order: SafeDI may
+/// not build the way first there, since the `Blind` would lose the flag.
+///
+/// What each probe reads: how many windows are missing on all ways of so many rounds, or how many shades are missing or hold
+/// another flag than their `Pole`’s, none in every graph.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Declaration order: drawn, a permutation of each type’s properties.
 /// - What a `Pole` and the types between it and its `Room` build besides: drawn (`makesFlags`), a value of their own.
 /// - How many types stand between a `Pole` and its `Room`: drawn (`cellars`), up to two.
 /// - What holds a window: every `Attic`, and a `Room` too (`roomHoldsWindow`).
+/// - Whether the app fills `shade` instead of the windows, and how its `Blind` reads the flag (`shade`).
+/// - A second type of a `Pole` that leads to a `Room`, a way as long as the other one or shorter: drawn (`poleHoldsCloset`).
 /// - A plain way round beside the `Sendable` ones: drawn (`poleHoldsPorch`).
 /// - Integrations: both are drawn.
 ///
@@ -50,6 +57,15 @@
 enum GraphFuzzerPropertyBuiltFirstDraw {
 	/// "BuiltFir" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4275696C74466972
+
+	/// What fills `shade` where the app leaves the windows empty.
+	enum Shade: CaseIterable {
+		/// There is no such place, and the app fills the windows.
+		case none
+		case readsNothing
+		case readsFlag
+		case readsFlagOnlyIfAvailable
+	}
 
 	/// One seed’s draw, before it is spelled as source.
 	struct Draw: Equatable {
@@ -67,6 +83,9 @@ enum GraphFuzzerPropertyBuiltFirstDraw {
 		let labelsOfBolt: [String]
 		let labelsOfRoom: [String]
 		let labelsOfAttic: [String]
+		let shade: Shade
+		/// Whether a `Pole` builds a `Closet` too, which builds a `Room`.
+		let poleHoldsCloset: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
@@ -91,18 +110,29 @@ enum GraphFuzzerPropertyBuiltFirstDraw {
 			var remaining = labels
 			return labels.map { _ in remaining.remove(at: random.integer(in: 0...(remaining.count - 1))) }
 		}
+		let labelsOfPole = inDrawnOrder(["way", "attic"] + (poleHoldsPorch ? ["porch"] : []) + (makesFlags ? ["flag"] : []))
+		let labelsOfCellar = inDrawnOrder(["way"] + (makesFlags ? ["flag"] : []))
+		let labelsOfBolt = inDrawnOrder(["way", "attic"])
+		let labelsOfRoom = inDrawnOrder(["gate", "attic"] + (roomHoldsWindow ? ["window"] : []))
+		let labelsOfAttic = inDrawnOrder(["porch", "window"])
+		let integration = random.percentChance(50) ? MultiModuleIntegration.moduleInfo : .swiftPackagePlugin
+		let shade = makesFlags && cellars > 0 ? random.element(of: Shade.allCases) : .none
+		let poleHoldsCloset = random.percentChance(40)
+		let positionOfCloset = random.integer(in: 0...labelsOfPole.count)
 		return Draw(
 			seed: seed,
 			cellars: cellars,
 			makesFlags: makesFlags,
 			poleHoldsPorch: poleHoldsPorch,
 			roomHoldsWindow: roomHoldsWindow,
-			labelsOfPole: inDrawnOrder(["way", "attic"] + (poleHoldsPorch ? ["porch"] : []) + (makesFlags ? ["flag"] : [])),
-			labelsOfCellar: inDrawnOrder(["way"] + (makesFlags ? ["flag"] : [])),
-			labelsOfBolt: inDrawnOrder(["way", "attic"]),
-			labelsOfRoom: inDrawnOrder(["gate", "attic"] + (roomHoldsWindow ? ["window"] : [])),
-			labelsOfAttic: inDrawnOrder(["porch", "window"]),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			labelsOfPole: Array(labelsOfPole.prefix(positionOfCloset)) + (poleHoldsCloset ? ["closet"] : []) + labelsOfPole.dropFirst(positionOfCloset),
+			labelsOfCellar: labelsOfCellar,
+			labelsOfBolt: labelsOfBolt,
+			labelsOfRoom: labelsOfRoom,
+			labelsOfAttic: labelsOfAttic,
+			shade: shade,
+			poleHoldsCloset: poleHoldsCloset,
+			integration: integration,
 		)
 	}
 
@@ -126,6 +156,8 @@ enum GraphFuzzerPropertyBuiltFirstDraw {
 					"way": way ?? room,
 					"attic": instantiated("attic", "\(prefix)Attic"),
 					"flag": instantiated("flag", "\(prefix)Flag"),
+					"closet": instantiated("closet", "\(prefix)Closet"),
+					"shade": Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "shade", type: "(any \(prefix)Shade)?"),
 					"porch": instantiated("porch", "\(porch)<\(prefix)Porch>"),
 					"gate": instantiated("gate", "SendableInstantiator<\(prefix)Gate>"),
 					"window": window,
@@ -149,6 +181,7 @@ enum GraphFuzzerPropertyBuiltFirstDraw {
 		let middle = [
 			"import Feature\nimport SafeDI\n",
 			"public protocol \(prefix)Window: Sendable {}\n",
+			"public protocol \(prefix)Shade: Sendable {}\n",
 			declaration(of: "Flag"),
 			declaration(of: "Pole", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Post).self])", conformances: ", \(prefix)Post", members: members(draw.labelsOfPole, way: way(after: 0), porch: "Instantiator")),
 			declaration(of: "Bolt", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Latch).self])", conformances: ", \(prefix)Latch", members: members(draw.labelsOfBolt)),
@@ -156,11 +189,20 @@ enum GraphFuzzerPropertyBuiltFirstDraw {
 			declaration(of: "Attic", members: members(draw.labelsOfAttic)),
 			declaration(of: "House", macro: library, members: [instantiated("pole", "\(prefix)Pole")]),
 		] + (0..<draw.cellars).map { index in
-			declaration(of: "Cellar\(index)", members: members(draw.labelsOfCellar, way: way(after: index + 1)))
+			// The first type makes no flag of its own where it holds the shade, which reads the `Pole`’s.
+			declaration(of: "Cellar\(index)", members: members(index == 0 && draw.shade != .none ? ["shade", "way"] : draw.labelsOfCellar, way: way(after: index + 1)))
+		} + (draw.poleHoldsCloset ? [declaration(of: "Closet", members: [room])] : [])
+		let fill = switch draw.shade {
+		case .none:
+			declaration(of: "Pane", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Window).self])", conformances: ", \(prefix)Window")
+		case .readsNothing, .readsFlag, .readsFlagOnlyIfAvailable:
+			declaration(of: "Blind", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Shade).self])", conformances: ", \(prefix)Shade", members: draw.shade == .readsNothing ? [] : [
+				draw.shade == .readsFlag ? Member(attribute: "@Received", label: "flag", type: "\(prefix)Flag") : Member(attribute: "@Received(onlyIfAvailable: true)", label: "flag", type: "\(prefix)Flag?"),
+			])
 		}
 		let app = [
 			"import Middle\nimport SafeDI\n",
-			declaration(of: "Pane", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Window).self])", conformances: ", \(prefix)Window"),
+			fill,
 			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", members: [instantiated("house", "\(prefix)House")]),
 		]
 		return [("Feature", feature), ("Middle", middle), ("App", app)].enumerated().map { index, module in
@@ -173,20 +215,30 @@ enum GraphFuzzerPropertyBuiltFirstDraw {
 		}
 	}
 
-	/// The probes of `draw`’s graph: how many windows are missing on every way of up to three rounds.
+	/// The probes of `draw`’s graph: how many windows are missing on every way of up to three rounds, or how many shades are
+	/// missing or hold another flag than their `Pole`’s.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let roomOfPole = "pole." + String(repeating: "cellar.", count: draw.cellars) + "room"
-		let missingInPole = "missing(attic: pole.attic, rounds) + missing(room: \(roomOfPole), rounds)" + (draw.poleHoldsPorch ? " + (rounds == 0 ? 0 : missing(pole: pole.porch.instantiate().post as! \(prefix)Pole, rounds - 1))" : "")
+		let missingAtPole = switch draw.shade {
+		case .none:
+			"0"
+		case .readsNothing:
+			"(pole.cellar.shade is \(prefix)Blind ? 0 : 1)"
+		case .readsFlag, .readsFlagOnlyIfAvailable:
+			"((pole.cellar.shade as? \(prefix)Blind)?.flag === pole.flag ? 0 : 1)"
+		}
+		let missingInPole = "\(missingAtPole) + missing(attic: pole.attic, rounds) + missing(room: \(roomOfPole), rounds)" + (draw.poleHoldsCloset ? " + missing(room: pole.closet.room, rounds)" : "") + (draw.poleHoldsPorch ? " + (rounds == 0 ? 0 : missing(pole: pole.porch.instantiate().post as! \(prefix)Pole, rounds - 1))" : "")
+		let fillsWindows = draw.shade == .none
 		let functions = [
-			"func missing(attic: \(prefix)Attic, _ rounds: Int) -> Int { (attic.window == nil ? 1 : 0) + (rounds == 0 ? 0 : missing(pole: attic.porch.instantiate().post as! \(prefix)Pole, rounds - 1)) }",
-			"func missing(room: \(prefix)Room, _ rounds: Int) -> Int { \(draw.roomHoldsWindow ? "(room.window == nil ? 1 : 0) + " : "")missing(attic: room.attic, rounds) + (rounds == 0 ? 0 : missing(bolt: room.gate.instantiate().latch as! \(prefix)Bolt, rounds - 1)) }",
+			"func missing(attic: \(prefix)Attic, _ rounds: Int) -> Int { \(fillsWindows ? "(attic.window == nil ? 1 : 0) + " : "")(rounds == 0 ? 0 : missing(pole: attic.porch.instantiate().post as! \(prefix)Pole, rounds - 1)) }",
+			"func missing(room: \(prefix)Room, _ rounds: Int) -> Int { \(draw.roomHoldsWindow && fillsWindows ? "(room.window == nil ? 1 : 0) + " : "")missing(attic: room.attic, rounds) + (rounds == 0 ? 0 : missing(bolt: room.gate.instantiate().latch as! \(prefix)Bolt, rounds - 1)) }",
 			"func missing(bolt: \(prefix)Bolt, _ rounds: Int) -> Int { missing(attic: bolt.attic, rounds) + missing(room: bolt.room, rounds) }",
 			"func missing(pole: \(prefix)Pole, _ rounds: Int) -> Int { \(missingInPole) }",
 		]
 		return (0...3).map { rounds in
 			GraphFuzzerTemplateDraw.ProbePath(
-				name: "windows missing within \(rounds) rounds",
+				name: "missing within \(rounds) rounds",
 				expression: "{ (root: \(prefix)Root) -> String in \(functions.joined(separator: "; ")); return \"\\(missing(pole: root.house.pole, \(rounds)))\" }(\(prefix)Root())",
 				expected: "0",
 			)

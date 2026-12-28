@@ -57,6 +57,10 @@ struct SafeDIToolGraphFuzzerPropertyBuiltFirstDrawTests {
 			#expect(draws.count { $0.poleHoldsPorch == isDrawn } >= 10, "pole holds a porch \(isDrawn)")
 			#expect(draws.count { $0.roomHoldsWindow == isDrawn } >= 10, "room holds a window \(isDrawn)")
 			#expect(draws.count { $0.declaresTheWayLater == isDrawn } >= 10, "declares the way later \(isDrawn)")
+			#expect(draws.count { $0.poleHoldsCloset == isDrawn } >= 10, "pole holds a closet \(isDrawn)")
+		}
+		for shade in GraphFuzzerPropertyBuiltFirstDraw.Shade.allCases {
+			#expect(draws.count { $0.shade == shade } >= 5, "shade \(shade)")
 		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.count { $0.integration == integration } >= 10, "\(integration)")
