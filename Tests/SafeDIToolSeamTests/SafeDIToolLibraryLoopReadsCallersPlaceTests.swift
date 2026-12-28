@@ -41,24 +41,18 @@ struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// `House` and `Hall` both hold the loop behind a `Sendable` builder, whose function can’t capture the plain level that holds
-	/// the `Flame`.
+	/// `House` and `Hall` both hold the loop behind a `Sendable` builder, so each round is built in a `@Sendable` function that
+	/// is handed its own `Flame`.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsUnhandedPlace_whenHallReadsPlaceAndLoopComesBackInSendableFunction(reversed: Bool) async {
-		let modules = Self.app(
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsFlame_whenHallReadsPlaceAndLoopComesBackInSendableFunction(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(
 			name: "hall-reads-flame",
 			hall: ["@Instantiated let stairBuilder: SendableInstantiator<Stair>", "@Instantiated let lamp: any Lamp", Self.optionalFlame],
 			stair: ["@Instantiated let hallBuilder: Instantiator<Hall>"],
 			candle: ["@Instantiated let stairBuilder: Instantiator<Stair>"],
 			house: ["@Instantiated let stairBuilder: SendableInstantiator<Stair>"],
-		).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
-			"""
-			\(fixtures["Houses"]!["Houses.swift"]):5:2: error: SafeDI cannot hand every `Hall` in `Hall`’s dependency tree what the caller of `Hall` builds for `flame: (any Flame)?`: the tree builds `Hall` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flame` in module `Houses` or a module it lists among its SafeDI dependencies, so `Hall`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		), reversed: reversed)
 	}
 
 	/// The type that fills `Hall`’s place reads the `Flame`, and opens the next `Hall` in a `@Sendable` function.
@@ -95,6 +89,16 @@ struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 			house: ["@Instantiated let landing: Landing"],
 			landing: ["@Instantiated let upperHall: Hall", "@Instantiated let stairBuilder: Instantiator<Stair>"],
 		)
+		try await compareWithOneModule(app, reversed: reversed)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Compiles `app` in its modules and in one, and expects the same objects in every round.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
@@ -106,10 +110,6 @@ struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 			filesToDelete: &files,
 		)
 	}
-
-	// MARK: Private
-
-	private var filesToDelete: [URL]
 
 	private static let optionalFlame = "@Instantiated(onlyIfAvailable: true) let flame: (any Flame)?"
 
