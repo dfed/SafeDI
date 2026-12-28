@@ -575,7 +575,7 @@ struct TypeBodies: Sendable {
 	/// How a mock builds `declaration`, no root. A type is configured where it builds another type or its construction takes
 	/// a field of its configuration (`NodeRecords.isOverriddenByConfiguration(_:in:)`).
 	/// - Parameter isBuiltInFill: Whether a fill of a call builds it, where no overrides reach: its defaults are its
-	///   function's own, but for those a configuration of its type holds (`NodeRecords.mockFieldArgumentsReadAfresh`).
+	///   function's own.
 	private mutating func mockConstruction(of declaration: Int, isBuiltInFill: Bool, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
 		let node = declarations.graph.nodes[declaration]
 		let construction = TypeFactsGraph.construction(of: node, forMockGeneration: true)
@@ -593,15 +593,14 @@ struct TypeBodies: Sendable {
 					mockConstruction.override = call.takesOverrides ? .overridesOfCalledMock : .closureInPlaceOfCall
 				}
 			} else {
-				mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
+				// No configuration reaches what a fill builds: its function's own defaults are its defaults, as in SafeDI 2.4.6.
 				if !isBuiltInFill {
+					mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
 					let hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
 						let child = declarations.graph.nodes[Int(child)]
 						return child.key.leaf == .none && !child.scope.isUnavailableDependency
 					}
 					mockConstruction.override = hasConfiguration ? .configuration : .closure
-				} else if NodeRecords.mockFieldArgumentsReadAfresh(of: node.scope.instantiable, usesHandWrittenMock: usesHandWrittenMock, among: mockConstruction.fieldArguments).isEmpty {
-					mockConstruction.fieldArguments = []
 				}
 			}
 			mockConstructions[key] = mockConstruction

@@ -190,7 +190,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		case .configuration:
 			break
 		case .none:
-			return ([], spelledInFill(construction, ofBody: index))
+			return ([], construction.expression.spelled)
 		case .overridesOfCalledMock:
 			return ([], Self.handingOverridesOfCalledMock(to: construction))
 		case .closure, .closureInPlaceOfCall:
@@ -236,7 +236,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall) -> String {
 		switch bodies[index].mockConstruction.override {
 		case .none:
-			return spelledInFill(construction, ofBody: index)
+			return construction.expression.spelled
 		case .overridesOfCalledMock:
 			return Self.handingOverridesOfCalledMock(to: construction)
 		case .configuration, .closure, .closureInPlaceOfCall:

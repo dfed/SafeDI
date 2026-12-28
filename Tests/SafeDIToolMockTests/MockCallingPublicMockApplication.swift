@@ -5265,4 +5265,178 @@ extension MockLibraryTypesApplication {
 		reportWhetherLogArrives(at: StartingRoot.mock(safeDIOverrides: .init(\#(order.arranged("startingHouseBuilder: .init()", "log: { log }")))))
 		"""# },
 	)
+
+	/// A type whose hand-written mock returns another type than the places ask for, so that mocks build it with
+	/// `instantiate()`: in the fills of a library type and of a public mock, beneath a fill, and beside them. The default of
+	/// its mock’s `name` stands in its configuration alone, which reaches nothing that a fill builds.
+	static let fillsBuildTypeWhoseMockReturnsAnotherType = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Marked {}
+			public protocol Hung {}
+
+			@Instantiable(generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, sign: any Hung) {
+			        self.label = label
+			        self.sign = sign
+			    }
+			    @Instantiated let label: any Labeled
+			    @Instantiated let sign: any Hung
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Cabinet: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf, cabinet: Cabinet, label: any Labeled) {
+			        self.shelf = shelf
+			        self.cabinet = cabinet
+			        self.label = label
+			    }
+			    @Instantiated let shelf: Shelf
+			    @Instantiated let cabinet: Cabinet
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Hung.self])
+			public final class Sign: Instantiable, Hung {
+			    public init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+
+			public struct Tag: Labeled, Marked {
+			    let name: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self, Marked.self])
+			extension Tag: Instantiable {
+			    public static func instantiate(name: String = "tag") -> Tag {
+			        Tag(name: name)
+			    }
+			    public static func mock(name: String = "mocked tag") -> any Marked {
+			        Tag(name: name)
+			    }
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 1)
+		"""# },
+	)
+
+	/// The mock of `Lamp` omits `level`, whose type `Feature` can’t name, and `Reader` receives a value of another module’s type
+	/// of the same name under the same label.
+	static let mockOmitsValueOfTypeNamedAsAnotherReadersType = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			final class Level: Sendable {
+			    init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(level: Level?) {
+			        self.level = level
+			    }
+			    @Received(onlyIfAvailable: true) let level: Level?
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public final class Level: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(level: Level) {
+			        self.level = level
+			    }
+			    @Received let level: Level
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(lamp: Lamp, reader: Reader) {
+			        self.lamp = lamp
+			        self.reader = reader
+			    }
+			    @Instantiated let lamp: Lamp
+			    @Instantiated let reader: Reader
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(level: Level()), rounds: 1)
+		"""# },
+	)
+
+	/// `Tag` fills the place of `Shelf`’s mock and builds `Rack`, whose own place nothing fills: `mock()` takes one builder for
+	/// both `Rack`s, the one that the mock of `Shelf` builds and the one in its fill.
+	static let fillBuildsPublicMockTypeWhosePlaceNothingFills = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Hinged {}
+
+			@Instantiable(generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled, rack: Rack) {
+			        self.label = label
+			        self.rack = rack
+			    }
+			    @Instantiated let label: any Labeled
+			    @Instantiated let rack: Rack
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Rack: Instantiable {
+			    public init(door: any Hinged) {
+			        self.door = door
+			    }
+			    @Instantiated let door: any Hinged
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public final class TestDoor: Hinged {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(rack: Rack) {
+			        self.rack = rack
+			    }
+			    @Instantiated let rack: Rack
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(hingedBuilder: { TestDoor() }), rounds: 1)
+		"""# },
+	)
 }
