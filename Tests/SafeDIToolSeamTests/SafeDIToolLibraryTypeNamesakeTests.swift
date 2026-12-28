@@ -1586,6 +1586,7 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		case typeInTypeAndTypeWithUnderscore
 		case underscoreAtEndAndAtStart
 		case underscoreOfModuleAndOfType
+		case zeroAtStartAndUnderscore
 	}
 
 	private static func appWithLibraryTypesNamedAlike(_ types: TypesNamedAlike) -> LibraryOwnTreeApp {
@@ -1620,6 +1621,13 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 				"import Plans\nimport Plans_",
 				"Block",
 				"_Block",
+			)
+		case .zeroAtStartAndUnderscore:
+			(
+				"public enum Plans {\n\(block(named: "`0Block`", hands: "window"))\n}\n\(block(named: "Plans_Block", hands: "door"))",
+				"",
+				"Plans.`0Block`",
+				"Plans_Block",
 			)
 		}
 		return app("library-types-named-alike", """
