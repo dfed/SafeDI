@@ -495,16 +495,15 @@ struct TypeBodies: Sendable {
 	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. Where the library’s signature lists the
 	/// values as handed on at each such place, no module that fills it could tell, so the library itself is refused.
 	private var holeTypesReadWithoutValues = [TypeDescription: Set<SeamSignature.HoleType>]()
-	/// `TypeBody.Library.plainLevels(readingFromAbove:among:)`, by what it is asked.
+	/// `TypeBody.Library.levels(readingFromAbove:among:)`, by what it is asked.
 	private var levelsReadingFromAbove = [ReadFromAbove: Set<SeamSignature.ScopeEnum.Key>]()
-	/// `TypeBody.Library.casesOfPlainLevels()`, by the library.
-	private var casesOfPlainLevels = [TypeDescription: [SeamSignature.HoleType: [TypeBody.Library.PlainCase]]]()
+	/// `TypeBody.Library.casesOnWaysToPlaces()`, by the library.
+	private var casesOnWaysToPlaces = [TypeDescription: [TypeBody.Library.CaseOnWay]]()
 	/// `TypeBody.Library.labelsRefusedByHoleType()`, by the library.
 	private var labelsRefusedByHoleType = [TypeDescription: [SeamSignature.HoleType: Set<String>]]()
 
 	private struct ReadFromAbove: Hashable {
 		let library: TypeDescription
-		let holeType: SeamSignature.HoleType
 		let label: String
 	}
 
@@ -784,9 +783,10 @@ struct TypeBodies: Sendable {
 
 	/// Notes the places of the hole type of `member`, a member of the `Sendable` family that returns `returned`, whose types
 	/// would read a value that only `plainMember`, the plain family’s, takes. A value that every way on to a place declares
-	/// anew is no loss. Nor is one that no type of the module’s trees receives: the loop hands it on for the app alone, and most
-	/// apps read none, so refusing the library would refuse apps that are right. Nor is one that the
-	/// signature lists as lost at a place of the hole type: the app that reads it there is refused, and any other is right.
+	/// anew is no loss, also where a type of a library that the way leads through declares it. Nor is one that no type of the
+	/// module’s trees receives: the loop hands it on for the app alone, and most apps read none, so refusing the library would
+	/// refuse apps that are right. Nor is one that the signature lists as lost at a place of the hole type: the app that reads
+	/// it there is refused, and any other is right.
 	private mutating func noteValuesLost(reading member: TypeBody.LevelStep, inPlaceOf plainMember: TypeBody.LevelStep?, returning returned: TypeBody.Level?, in library: TypeBody.Library) {
 		let holeType = member.scopeEnum.key.holeType
 		guard let plainMember, holeTypesReadWithoutValues[library.type]?.contains(holeType) != true else { return }
@@ -795,13 +795,13 @@ struct TypeBodies: Sendable {
 			let labelsRefused = labelsRefusedByHoleType[library.type] ?? library.labelsRefusedByHoleType()
 			labelsRefusedByHoleType[library.type] = labelsRefused
 			guard labelsRefused[holeType]?.contains(field.property.label) != true else { continue }
-			if let levelReturned = returned?.keys.last {
-				let read = ReadFromAbove(library: library.type, holeType: holeType, label: field.property.label)
-				let cases = casesOfPlainLevels[library.type] ?? library.casesOfPlainLevels()
-				casesOfPlainLevels[library.type] = cases
-				let levels = levelsReadingFromAbove[read] ?? TypeBody.Library.plainLevels(readingFromAbove: read.label, among: cases[holeType] ?? [])
+			if let returned {
+				let read = ReadFromAbove(library: library.type, label: field.property.label)
+				let cases = casesOnWaysToPlaces[library.type] ?? library.casesOnWaysToPlaces()
+				casesOnWaysToPlaces[library.type] = cases
+				let levels = levelsReadingFromAbove[read] ?? TypeBody.Library.levels(readingFromAbove: read.label, among: cases)
 				levelsReadingFromAbove[read] = levels
-				guard levels.contains(levelReturned) else { continue }
+				guard library.isRead(through: returned, among: levels) else { continue }
 			}
 			holeTypesReadWithoutValues[library.type, default: []].insert(holeType)
 		}

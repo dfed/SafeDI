@@ -722,48 +722,72 @@ struct TypeBody: Sendable {
 			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
 		}
 
-		/// What each case of the library’s plain levels binds, by the hole type of the places that the levels lead to, for
-		/// `plainLevels(readingFromAbove:among:)` to ask of each label. The work is the cases and the values they take.
-		func casesOfPlainLevels() -> [SeamSignature.HoleType: [PlainCase]] {
-			var cases = [SeamSignature.HoleType: [PlainCase]]()
+		/// What each case on the ways that the library’s plain levels lead to places binds, for
+		/// `levels(readingFromAbove:among:)` to ask of each label: the cases of the plain levels, and those of the libraries
+		/// that they lead through, plain and `Sendable`. The work is the cases and the values they take.
+		func casesOnWaysToPlaces() -> [CaseOnWay] {
+			var cases = [CaseOnWay]()
 			var steps = 0
-			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable {
+			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable || scopeEnum.key.seamType != type {
 				for enumCase in scopeEnum.cases {
 					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
 					steps += 1 + labels.count
-					cases[scopeEnum.key.holeType, default: []].append(PlainCase(level: scopeEnum.key, levelHeld: enumCase.levelsHeld.last, labels: labels))
+					// What the file of a library that the case leads through doesn’t say counts as reading from above.
+					let levelsHeld = enumCase.levelsHeld.enumerated().filter { $0.offset == enumCase.levelsHeld.count - 1 || enumsByKey[$0.element] != nil }.map(\.element)
+					cases.append(CaseOnWay(level: scopeEnum.key, levelsHeld: levelsHeld, labels: labels))
 				}
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
 			return cases
 		}
 
-		/// A case of a plain level, by what `plainLevels(readingFromAbove:among:)` asks of it.
-		struct PlainCase {
+		/// A case on the ways to a library’s places, by what `levels(readingFromAbove:among:)` asks of it.
+		struct CaseOnWay {
 			let level: SeamSignature.ScopeEnum.Key
-			/// The level that the case leads to, or `nil` for a place.
-			let levelHeld: SeamSignature.ScopeEnum.Key?
+			/// The levels that the case leads through, in turn: those of the libraries that hand on its last. None for a place.
+			let levelsHeld: [SeamSignature.ScopeEnum.Key]
 			/// The labels whose values the case takes or its type binds later.
 			let labels: Set<String>
 		}
 
-		/// The plain levels that lead to a place on some way whose types declare no value `label`, so that what fills the place
-		/// reads the one that stands above the level. The work is the `cases` of the place’s hole type.
-		static func plainLevels(readingFromAbove label: String, among cases: [PlainCase]) -> Set<SeamSignature.ScopeEnum.Key> {
-			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
-			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
-			for enumCase in cases where !enumCase.labels.contains(label) {
-				if let levelHeld = enumCase.levelHeld {
-					holders[levelHeld, default: []].append(enumCase.level)
+		/// Whether what the library hands on in `level`, which the libraries of the level lead to in turn, reads a value from
+		/// above it, by the levels that do (`levels(readingFromAbove:among:)`). A type of a library on the way that declares the
+		/// value on every way through hides the one above.
+		func isRead(through level: Level, among levelsReading: Set<SeamSignature.ScopeEnum.Key>) -> Bool {
+			level.keys.enumerated().allSatisfy { position, key in
+				levelsReading.contains(key) || position < level.keys.count - 1 && enumsByKey[key] == nil
+			}
+		}
+
+		/// The levels that lead to a place on some way whose types declare no value `label`, those of the libraries on the way
+		/// included, so that what fills the place reads the one that stands above the level. The work is the `cases` and the
+		/// levels they hold.
+		static func levels(readingFromAbove label: String, among cases: [CaseOnWay]) -> Set<SeamSignature.ScopeEnum.Key> {
+			var casesByLevelHeld = [SeamSignature.ScopeEnum.Key: [Int]]()
+			// How many of the levels that each case holds aren’t known to lead to a place yet.
+			var levelsLeft = cases.map(\.levelsHeld.count)
+			var pending = [SeamSignature.ScopeEnum.Key]()
+			var steps = 0
+			for (index, enumCase) in cases.enumerated() where !enumCase.labels.contains(label) {
+				steps += enumCase.levelsHeld.count
+				if enumCase.levelsHeld.isEmpty {
+					pending.append(enumCase.level)
 				} else {
-					levelsLeft.append(enumCase.level)
+					for level in enumCase.levelsHeld {
+						casesByLevelHeld[level, default: []].append(index)
+					}
 				}
 			}
-			GenerationWork.record(cases.count, by: .answeringReadsFromAbove)
+			GenerationWork.record(cases.count + steps, by: .answeringReadsFromAbove)
 			var levels = Set<SeamSignature.ScopeEnum.Key>()
-			while let level = levelsLeft.popLast() {
+			while let level = pending.popLast() {
 				guard levels.insert(level).inserted else { continue }
-				levelsLeft += holders[level] ?? []
+				for index in casesByLevelHeld[level] ?? [] {
+					levelsLeft[index] -= 1
+					if levelsLeft[index] == 0 {
+						pending.append(cases[index].level)
+					}
+				}
 			}
 			return levels
 		}
