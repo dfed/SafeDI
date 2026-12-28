@@ -26,7 +26,7 @@ extension AttributeListSyntax {
 		contains {
 			switch $0 {
 			case let .attribute(attribute):
-				["available", "_spi"].contains(attribute.attributeName.trimmedDescription)
+				["available", "_spi"].contains(attribute.attributeName.as(IdentifierTypeSyntax.self)?.name.text)
 			case let .ifConfigDecl(ifConfigDeclaration):
 				ifConfigDeclaration.clauses.contains { $0.elements?.as(AttributeListSyntax.self)?.limitUse == true }
 			}

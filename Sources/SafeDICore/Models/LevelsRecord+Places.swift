@@ -149,7 +149,7 @@ private struct LevelsRecordReader {
 		return record.levels.enumerated().map { index, level in
 			var scopeEnum = SeamSignature.ScopeEnum(
 				key: level.key,
-				seamTypeAliasName: level.seamTypeAliasName,
+				moduleNameOfSeamTypeAlias: level.moduleNameOfSeamTypeAlias,
 				typeName: level.typeName,
 				rootTypeName: level.rootTypeName,
 				builderLabel: level.builderLabel,

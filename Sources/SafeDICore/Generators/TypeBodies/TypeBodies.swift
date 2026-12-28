@@ -345,8 +345,34 @@ struct TypeBodies: Sendable {
 	private(set) var values = [TypeBody.ReadValue]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
 	private(set) var spellings = [Property]()
-	/// The types that a file imports by themselves where a parameter in it names them, by name.
-	private(set) var typesToImport = [String: FulfillerImports.Fulfiller]()
+	/// The type that a file imports by itself where a parameter in it names it `name`, or `nil` where it imports none.
+	func typeToImport(named name: String) -> FulfillerImports.Fulfiller? {
+		guard let typesOfOtherModules else { return nil }
+		guard !typesOfOtherModules.namesOfSeveralModules.contains(name) else { return typesToImport[name] }
+		let type = TypeDescription.simple(name: name, generics: [])
+		guard let instantiable = instantiables[type], instantiable.concreteInstantiable == type, !instantiable.declarationType.isExtension,
+		      let moduleName = typesOfOtherModules.declaredTypeNames.onlyModuleName(declaring: name), moduleName != typesOfOtherModules.callingModuleName
+		else { return nil }
+		return typesOfOtherModules.typeToImport(named: name, declaredInModuleNamed: moduleName)
+	}
+
+	/// What tells which type of another module a file imports by itself, or `nil` where no body has a module of its own.
+	private var typesOfOtherModules: TypesOfOtherModules?
+
+	private struct TypesOfOtherModules {
+		let callingModuleName: String
+		let declaredTypeNames: DeclaredTypeNames
+		let namesOfSeveralModules: Set<String>
+
+		func typeToImport(named name: String, declaredInModuleNamed moduleName: String) -> FulfillerImports.Fulfiller? {
+			declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
+				FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
+			}
+		}
+	}
+
+	/// The types among those that several modules have a type of the name of, by name.
+	private var typesToImport = [String: FulfillerImports.Fulfiller]()
 
 	/// What makes two bodies one: facts of what the body is made of, never the way to it. `library` is the library whose own
 	/// tree the body is built in, where it leads to an open place of it: the levels it is handed are that library's types.
@@ -3595,7 +3621,7 @@ struct TypeBodies: Sendable {
 	/// Settles what the functions that take values name their types by, where another module has a type of the name too: SafeDI
 	/// 2.4.6 wrote no such type, as its functions captured the value.
 	///
-	/// A file that names the type of a parameter imports it by itself (`typesToImport`), so that the name means that type there
+	/// A file that names the type of a parameter imports it by itself (`typeToImport(named:)`), so that the name means that type there
 	/// even beside one of a module that SafeDI doesn’t read. That holds for a type that an `@Instantiable` declaration of
 	/// another module declares, and for every type of a name that SafeDI sees in two modules, as long as the parameters of this
 	/// module mean one of them alone. Where they mean two, or the module has a type of the name itself, which hides every
@@ -3605,27 +3631,14 @@ struct TypeBodies: Sendable {
 	/// stays as written where two reads of a row mean two types, and where SafeDI can't tell what a read means. SafeDI knows a
 	/// type without `@Instantiable` only where an `@Instantiable` declaration mentions it.
 	///
-	/// Each row is visited once, and where several modules have its type's name at most twice for each call that hands it on:
-	/// once for what its first read means, and once where another read means something else.
+	/// No row is visited where every type is known in one module. Otherwise each is visited once, and where several modules have
+	/// its type's name at most twice for each call that hands it on: once for what its first read means, and once where another
+	/// read means something else.
 	private mutating func nameTypesOfRows(declaredTypeNames: DeclaredTypeNames) {
 		guard let callingModuleName = roots.first.flatMap({ bodies[$0].scope.instantiable.moduleName }) else { return }
 		let namesToFollow = declaredTypeNames.namesOfSeveralModules
+		typesOfOtherModules = TypesOfOtherModules(callingModuleName: callingModuleName, declaredTypeNames: declaredTypeNames, namesOfSeveralModules: namesToFollow)
 		var steps = 0
-		var valuesSeen = Set<Int32>()
-		for body in bodies {
-			for row in body.rows where valuesSeen.insert(Int32(row.value)).inserted {
-				steps += 1
-				let value = values[Int(row.value)]
-				let type = value.property.typeDescription.unwrapped
-				guard value.level == nil, let name = type.outermostTypeName, !namesToFollow.contains(name), typesToImport[name] == nil,
-				      let instantiable = instantiables[type], instantiable.concreteInstantiable == type, !instantiable.declarationType.isExtension,
-				      let moduleName = declaredTypeNames.onlyModuleName(declaring: name), moduleName != callingModuleName
-				else { continue }
-				typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
-					FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
-				}
-			}
-		}
 		if !namesToFollow.isEmpty {
 			nameTypesOfRows(writtenWith: namesToFollow, callingModuleName: callingModuleName, declaredTypeNames: declaredTypeNames, steps: &steps)
 		}
@@ -3682,9 +3695,7 @@ struct TypeBodies: Sendable {
 		}
 		for (name, modules) in modulesOfName {
 			guard modules.count == 1, let moduleName = modules.first.flatMap(\.self), !declaredTypeNames.isDeclared(name, inModuleNamed: callingModuleName) else { continue }
-			typesToImport[name] = declaredTypeNames.importKind(ofTypeNamed: name, declaredInModuleNamed: moduleName).map { kind in
-				FulfillerImports.Fulfiller(importingByItself: name, ofModuleNamed: moduleName, kind: kind)
-			}
+			typesToImport[name] = typesOfOtherModules?.typeToImport(named: name, declaredInModuleNamed: moduleName)
 		}
 		for index in bodies.indices {
 			for row in bodies[index].rows.indices {

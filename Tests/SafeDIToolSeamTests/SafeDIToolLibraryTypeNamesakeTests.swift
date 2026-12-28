@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
+@testable import SafeDICore
 import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
@@ -169,6 +169,179 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 			spellingRemovedInOneModule: "Social.",
 			reversed: reversed,
 		)
+	}
+
+	/// A library type's code is made after that of the library types that it reaches, some of them only through a type that is
+	/// listed for a protocol under its module's name. Each app holds 24 such rows of types, named so that half of the library
+	/// types come before those they reach in the order of names, and half after them.
+	@Test(arguments: FulfillerOfProtocolUnderItsModulesName.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsEveryPlace_whateverTheNamesOfTheLibraryTypesThatTheListedTypesReach(fulfiller: FulfillerOfProtocolUnderItsModulesName, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithRowsOfLibraryTypes(fulfiller: fulfiller, namesake: $0) },
+			namesake: "Hall",
+			spellingRemovedInOneModule: "Doors.",
+			reversed: reversed,
+		)
+	}
+
+	@Test
+	mutating func generate_throwsSignatureComputedAfterCallersError_whenLibraryTypesAreTakenCallersFirst() async {
+		// No input takes them so, since the order is found over what the look-up reads: the test turns the order round.
+		await assertThrowsMultiModuleError(inModule: "Homes", diagnostics: { fixtures in
+			"""
+			\(fixtures["Homes"]!["Homes.swift"]):1:1: error: SafeDI cannot generate the dependency tree of `Porch`: it worked out the generated initializers of `Home`, which build `Porch`, before the one of `Porch` itself. This is a defect in SafeDI; report it with these types’ declarations.
+			"""
+		}) {
+			try await DependencyTreeGenerator.$putsCallersFirstOverride.withValue(true) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: Self.app("callers-first", """
+					// module: Homes package: Shop
+					@Instantiable(generateDependencyTree: true)
+					public final class Porch: Instantiable {
+						public init() {}
+					}
+					@Instantiable(generateDependencyTree: true)
+					public final class Home: Instantiable {
+						public init(porch: Porch) { self.porch = porch }
+						@Instantiated public let porch: Porch
+					}
+					""").modules(reversed: false),
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+	}
+
+	/// The library's `Door` means its own protocol, which the app's of the name refines, so the app's `Passage` fills it. The
+	/// `Step` of another module spells that protocol with its module, and nothing is listed for it so spelled: production gives
+	/// `Step` no `hall`, and neither does the mock.
+	@Test(arguments: ["Root()", "Root.mock()"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPropertyOfTypeSpelledWithItsModuleEmpty_whenAppsTypeOfTheNameFillsAnotherModulesProperty(openedValues: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ namesake in
+				// One module can't hold two protocols of one name, so there `Door` names the one that `Passage` is listed for.
+				Self.app("mock-of-type-spelled-with-its-module", openedValues: openedValues, """
+				// module: Doors package: Shop
+				public protocol Hall {}
+				@Instantiable
+				public final class Door: Instantiable {
+					public init(hall: (any \(namesake))?) { self.hall = hall }
+					@Instantiated(onlyIfAvailable: true) public let hall: (any \(namesake))?
+				}
+				// module: Porches package: Shop
+				import Doors
+				@Instantiable
+				public final class Step: Instantiable {
+					public init(hall: (any Doors.Hall)?) { self.hall = hall }
+					@Instantiated(onlyIfAvailable: true) public let hall: (any Doors.Hall)?
+				}
+				// module: App package: Shop
+				import Doors
+				import Porches
+				public protocol \(namesake): Doors.Hall {}
+				@Instantiable(fulfillingAdditionalTypes: [(any \(namesake)).self])
+				public final class Passage: Instantiable, \(namesake) {
+					public init() {}
+				}
+				@Instantiable(isRoot: true, generateMock: true)
+				public final class Root: Instantiable {
+					public init(door: Door, step: Step) { self.door = door; self.step = step }
+					@Instantiated public let door: Door
+					@Instantiated public let step: Step
+				}
+				""")
+			},
+			namesake: "Hall",
+			spellingRemovedInOneModule: "Doors.",
+			reversed: reversed,
+		)
+	}
+
+	/// The mock of `Door` is called in another package, which can't reach its initializer. The app lists `Passage` for its own
+	/// protocol and `Hallway` for the library's; whether `Hallway` is of the app's protocol too decides only what Swift accepts.
+	@Test(arguments: ["(any Hall)?", "any Hall"].flatMap { place in ["Hall", "Doors.Hall"].map { (place, $0) } }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfPublicMockWithTypeListedForTheLibrarysProtocol_whenAppListsAnotherForItsOwnOfTheName(placeAndHallway: (place: String, protocolOfHallway: String), reversed: Bool) async throws {
+		for openedValues in ["Root()", "Root.mock()"] {
+			try await expectSameValuesAsOneModule(
+				{ namesake in
+					Self.app("public-mock-of-door", openedValues: openedValues, """
+					// module: Doors package: Doors
+					public protocol Hall {}
+					@Instantiable(generateDependencyTree: true, generateMock: .public)
+					public final class Door: Instantiable {
+						init(hall: \(placeAndHallway.place)) { self.hall = hall }
+						@Instantiated\(placeAndHallway.place.hasSuffix("?") ? "(onlyIfAvailable: true)" : "") public let hall: \(placeAndHallway.place)
+					}
+					// module: App package: Shop
+					import Doors
+					public protocol \(namesake): Doors.Hall {}
+					@Instantiable(fulfillingAdditionalTypes: [(any \(namesake)).self])
+					public final class Passage: Instantiable, \(namesake) {
+						public init() {}
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Doors.Hall).self])
+					public final class Hallway: Instantiable, \(placeAndHallway.protocolOfHallway == "Hall" ? namesake : placeAndHallway.protocolOfHallway) {
+						public init() {}
+					}
+					@Instantiable(isRoot: true, generateMock: true)
+					public final class Root: Instantiable {
+						public init(door: Door) { self.door = door }
+						@Instantiated public let door: Door
+					}
+					""")
+				},
+				namesake: "Hall",
+				spellingRemovedInOneModule: "Doors.",
+				reversed: reversed,
+			)
+		}
+	}
+
+	/// `Holder` builds as many types as it declares values that each of them receives, so that a scan of its declarations for
+	/// each value would take steps by the square of their number.
+	@Test(arguments: [false, true])
+	mutating func generate_comparesValuesOfOneLabelInStepsThatGrowWithTheirNumber_whenOneTypeDeclaresAndBuildsEach(isMocked: Bool) async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32] {
+			let numbers = 0..<count
+			let app = Self.app("many-values-of-one-name", """
+			// module: Doors package: Shop
+			public protocol Hall {}
+			\(numbers.map { number in
+				"""
+				@Instantiable
+				public final class Door\(number): Instantiable {
+					public init(hall\(number): any Hall) { self.hall\(number) = hall\(number) }
+					@Received public let hall\(number): any Hall
+				}
+				"""
+			}.joined(separator: "\n"))
+			// module: App package: Shop
+			import Doors
+			protocol Hall: Doors.Hall {}
+			@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+			final class Passage: Instantiable, Hall {
+				init() {}
+			}
+			@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+			public final class Holder: Instantiable {
+				init(\(numbers.map { "hall\($0): any Hall, door\($0): Door\($0)" }.joined(separator: ", "))) {
+					\(numbers.map { "self.hall\($0) = hall\($0); self.door\($0) = door\($0)" }.joined(separator: "\n\t\t"))
+				}
+				\(numbers.map { "@Instantiated let hall\($0): any Hall\n\t@Instantiated let door\($0): Door\($0)" }.joined(separator: "\n\t"))
+			}
+			""")
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			steps.append(work.recorded.filter { $0.step == .comparingValuesOfOneLabel }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(steps == (isMocked ? [80, 160, 320] : [40, 80, 160]))
 	}
 
 	@Test
@@ -1526,6 +1699,70 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 			@Instantiated public let home: Home
 		}
 		""" : "")
+		""")
+	}
+
+	/// What the type is that is listed for the library's protocol under its module's name.
+	enum FulfillerOfProtocolUnderItsModulesName: CaseIterable {
+		case buildsLibraryType
+		case isLibraryType
+		case opensTheLibraryTypeWhosePlaceItFillsAgain
+	}
+
+	private static func appWithRowsOfLibraryTypes(fulfiller: FulfillerOfProtocolUnderItsModulesName, namesake: String) -> LibraryOwnTreeApp {
+		let letters = "ABCDEFGHIJKLMNOPQRSTUVWX".map(String.init)
+		return app("rows-of-library-types", """
+		// module: Doors package: Shop
+		\(letters.map { row in
+			"""
+			public protocol Hall\(row) {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Door\(row): Instantiable {
+				public init(hall: (any Hall\(row))?) { self.hall = hall }
+				@Instantiated(onlyIfAvailable: true) public let hall: (any Hall\(row))?
+			}
+			"""
+		}.joined(separator: "\n"))
+		// module: Aisles package: Shop
+		import Doors
+		\(letters.map { row in
+			let aisle = "\(row)Aisle"
+			let (attributes, held) = switch fulfiller {
+			case .buildsLibraryType: ("", "bench: MiddleBench\(row)")
+			case .isLibraryType: ("generateDependencyTree: true, ", "bench: MiddleBench\(row)")
+			case .opensTheLibraryTypeWhosePlaceItFillsAgain: ("generateDependencyTree: true, ", "aisleBuilder: Instantiator<\(aisle)>")
+			}
+			let label = held.components(separatedBy: ":")[0]
+			return """
+			@Instantiable
+			public final class \(namesake)\(row): Instantiable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class \(aisle): Instantiable {
+				public init(door: Door\(row)) { self.door = door }
+				@Instantiated public let door: Door\(row)
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class MiddleBench\(row): Instantiable {
+				public init() {}
+			}
+			@Instantiable(\(attributes)fulfillingAdditionalTypes: [(any Doors.Hall\(row)).self])
+			public final class MiddlePassage\(row): Instantiable, Doors.Hall\(row) {
+				public init(\(held)) { self.\(label) = \(label) }
+				@Instantiated public let \(held)
+			}
+			"""
+		}.joined(separator: "\n"))
+		// module: App package: Shop
+		import Aisles
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(\(letters.map { "aisle\($0): \($0)Aisle" }.joined(separator: ", "))) {
+				\(letters.map { "self.aisle\($0) = aisle\($0)" }.joined(separator: "\n\t\t"))
+			}
+			\(letters.map { "@Instantiated public let aisle\($0): \($0)Aisle" }.joined(separator: "\n\t"))
+		}
 		""")
 	}
 

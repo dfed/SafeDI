@@ -316,17 +316,22 @@ public enum ReservedName: Hashable, Sendable {
 	/// so no two types share an alias: a nested type `Plans.Block` and a type `Plans_Block`, `A_.B` and `A._B`, or ``A.`0B` ``
 	/// and `A_B`, have names apart.
 	///
-	/// `nil` where the seam's module is unknown, where no other module's code can name the seam, where the alias itself
-	/// would be a warning or an error (`Instantiable.refusesTypeAlias`), and for the scope enums of a public mock, whose
-	/// module declares no alias. A project raises SafeDI in all its modules at once, so these names can be removed again.
-	static func seamTypeAliasName(ofSeam seam: Instantiable, rootEnumNamed rootEnumName: String) -> String? {
-		guard let moduleName = seam.moduleName, seam.effectiveTypeAccess >= .package, !seam.refusesTypeAlias, stem(ofSeamsRootEnumNamed: rootEnumName) != nil else { return nil }
-		let names = [moduleName] + seam.concreteInstantiable.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
+	/// A project raises SafeDI in all its modules at once, so these names can be removed again.
+	static func seamTypeAliasName(ofSeamType seamType: TypeDescription, inModuleNamed moduleName: String) -> String {
+		let names = [moduleName] + seamType.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
 		let spelledNames = names.map { name in
 			let spelledName = name.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "_0")
 			return spelledName.hasPrefix("0") ? "_1\(spelledName.dropFirst())" : spelledName
 		}
 		return "\(builderFunctionNamePrefix)\(spelledNames.joined(separator: "_"))".spelledAsIdentifier
+	}
+
+	/// The name of the module that declares the type alias `seamTypeAliasName(ofSeamType:inModuleNamed:)` of `seam`: `nil` where
+	/// the seam's module is unknown, where no other module's code can name the seam, where the alias itself would be a warning
+	/// or an error (`Instantiable.refusesTypeAlias`), and for the scope enums of a public mock, whose module declares no alias.
+	static func moduleNameOfSeamTypeAlias(ofSeam seam: Instantiable, rootEnumNamed rootEnumName: String) -> String? {
+		guard seam.effectiveTypeAccess >= .package, !seam.refusesTypeAlias, stem(ofSeamsRootEnumNamed: rootEnumName) != nil else { return nil }
+		return seam.moduleName
 	}
 
 	/// The name of the type alias, declared in the seam's extension, of what the builders of a hole type build, by which

@@ -2125,7 +2125,7 @@ extension DependencyTreeGenerator {
 					// A type of another module that keeps the name it writes is built with what fills a library's place of it.
 					let typeToBuild = typeToBuild(for: dependency, declaredBy: scope.instantiable)
 					if let instantiatedScope = (typeToBuild == dependency.asInstantiatedType ? nil : typeDescriptionToScopeMap[typeToBuild]) ?? Self.mockScope(
-						instantiating: dependency.property,
+						instantiatingPropertyOf: dependency.property.typeDescription.asInstantiatedType,
 						as: dependency.asInstantiatedType,
 						in: typeDescriptionToScopeMap,
 					) {
@@ -2214,13 +2214,13 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The scope a mock builds `hole`'s property with, in `typeDescriptionToScopeMap`, a mock scope map: the one the mock's
-	/// tree built inline would build it with (`mockScope(instantiating:as:in:)`), so a hand-written mock, or a `mockOnly`
+	/// tree built inline would build it with (`mockScope(instantiatingPropertyOf:as:in:)`), so a hand-written mock, or a `mockOnly`
 	/// fake that alone fulfills the hole, builds it. `nil` when no declaration the module sees fulfills the hole.
 	private static func fulfillingMockScope(of hole: SeamSignature.Hole, in typeDescriptionToScopeMap: [TypeDescription: Scope]) -> Scope? {
-		mockScope(instantiating: hole.property, as: hole.instantiatedType, in: typeDescriptionToScopeMap)
+		mockScope(instantiatingPropertyOf: hole.propertyTypeToFulfill, as: hole.typeToFulfill, in: typeDescriptionToScopeMap)
 	}
 
-	/// The scope in `typeDescriptionToScopeMap`, a mock scope map, that a mock builds the `@Instantiated` `property` with.
+	/// The scope in `typeDescriptionToScopeMap`, a mock scope map, that a mock builds an `@Instantiated` property with.
 	///
 	/// A property whose declaration names another type with `fulfilledByType:` is built as the type it names, as
 	/// production builds it, not as another type that fulfills the property's type – unless the property's type's entry
@@ -2235,16 +2235,15 @@ extension DependencyTreeGenerator {
 	/// taking it as a parameter; with no such entry either, there is no scope: the mock takes the property as a
 	/// parameter, or a public mock a builder.
 	/// - Parameters:
-	///   - property: The property, as its owner declares it.
+	///   - propertyInstantiatedType: The property's own instantiated type.
 	///   - instantiatedType: The type the property is built as: the dependency's `asInstantiatedType`, which is the type
 	///     `fulfilledByType:` names, or the property's own instantiated type.
 	///   - typeDescriptionToScopeMap: A mock scope map.
 	private static func mockScope(
-		instantiating property: Property,
+		instantiatingPropertyOf propertyInstantiatedType: TypeDescription,
 		as instantiatedType: TypeDescription,
 		in typeDescriptionToScopeMap: [TypeDescription: Scope],
 	) -> Scope? {
-		let propertyInstantiatedType = property.typeDescription.asInstantiatedType
 		let propertyTypeScope = typeDescriptionToScopeMap[propertyInstantiatedType]
 		guard instantiatedType != propertyInstantiatedType else {
 			return propertyTypeScope
@@ -2311,7 +2310,7 @@ extension DependencyTreeGenerator {
 					Self.inaccessibleConstructions(
 						Self.constructions(
 							inTreeRootedAt: fulfillingScope,
-							rootIsConstructedWithMockMethod: fulfillingScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: hole.property.typeDescription.asInstantiatedType),
+							rootIsConstructedWithMockMethod: fulfillingScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: hole.propertyTypeToFulfill),
 							rootReferenceLocation: nil,
 							isMock: true,
 							emittingModule: emittingModule,

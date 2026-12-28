@@ -71,8 +71,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(growsNoFasterThanTheChain)
 		}
-		// Measured: 2,960, 4,520 and 8,167 bytes, the names that each library declares for its types included.
-		#expect(bytes[2] <= 8_800)
+		// Measured: 2,778, 4,166 and 7,399 bytes.
+		#expect(bytes[2] <= 8_000)
 	}
 
 	/// The work of the last middle library is what a chain takes beyond the chain one library shorter.
@@ -149,8 +149,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// beneath each call also says of every builder bound on the way to the call that a caller can’t read it.
 		#expect(Set(stepsThatGrowFaster) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays, .presentingPassedUpPlaces])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == Self.lengths.map { 22 * $0 * $0 + 56 * $0 })
-		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [34, 72, 196])
-		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [34, 72, 196])
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [27, 61, 177])
+		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [27, 61, 177])
 	}
 
 	/// `Row` fills the place of each of the lists, so its level in `Home`’s tree has a member for each. Where the places share a
@@ -188,7 +188,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [418, 1_354, 4_762])
-		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [48, 102, 258])
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
 	}
 
@@ -214,7 +214,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
 			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [26, 64, 188],
-			.answeringReadsFromAbove: [66, 132, 312],
+			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],
 			.listingLabelsOutOfReach: [24, 76, 276],
@@ -240,7 +240,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [236, 436, 1_028] : [156, 272, 600]))
-		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [152, 360, 968] : [78, 186, 498]))
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
 	}
 

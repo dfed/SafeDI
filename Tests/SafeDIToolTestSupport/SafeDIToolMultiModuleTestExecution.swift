@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
+@testable import SafeDICore
 import SafeDIToolLibrary
 import Testing
 
@@ -1006,6 +1006,7 @@ enum UnobservedRun {
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let writesMocksFromTypeBodies = NodeRecordsObservation.writesMocksFromTypeBodies
+		let putsCallersFirst = DependencyTreeGenerator.putsCallersFirstOverride
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -1035,6 +1036,11 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(writesMocksFromTypeBodies) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await DependencyTreeGenerator.$putsCallersFirstOverride.withValue(putsCallersFirst) {
 						try await generate()
 					}
 				}

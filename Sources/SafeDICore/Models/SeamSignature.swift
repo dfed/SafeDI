@@ -1413,13 +1413,16 @@ public struct SeamSignature: Sendable {
 			let builtType: TypeDescription
 			/// `Hole.instantiatedType`, so spelled.
 			let instantiatedType: TypeDescription
+			/// The instantiated type of `Hole.property`, so spelled: another than `instantiatedType` where the declaration names the
+			/// type that fulfills it.
+			let instantiatedTypeOfProperty: TypeDescription
 			/// Why a type that fulfills another type of the name fills the place, or `nil`
 			/// (`TypesOfLibraryPlaces.reasonFilled(for:writtenIn:)`).
 			let reasonFilled: String?
 		}
 
 		/// How the module that fills the place or passes it up spells its types, or `nil` where it can write them as the library
-		/// does (`DependencyTreeGenerator.spellingPlaces(of:readBy:declaredTypeNames:mentionedDeclarations:)`).
+		/// does (`TypesOfLibraryPlaces.typesSpelledWithModule(of:)`).
 		var typesSpelledWithModule: TypesSpelledWithModule? {
 			get { storage.fields.typesSpelledWithModule }
 			set {
@@ -1444,6 +1447,16 @@ public struct SeamSignature: Sendable {
 		/// name of the library's fulfills another type.
 		var typeToFulfill: TypeDescription {
 			typesSpelledWithModule?.instantiatedType ?? instantiatedType
+		}
+
+		/// The name of the module whose declaration opens the place, which writes its types.
+		var nameOfModuleThatWritesIt: String? {
+			typesToOwner.last?.moduleName ?? scopeSeamModule.moduleName
+		}
+
+		/// The instantiated type of `property` as the module that fills the place finds a declaration by.
+		var propertyTypeToFulfill: TypeDescription {
+			typesSpelledWithModule?.instantiatedTypeOfProperty ?? property.typeDescription.asInstantiatedType
 		}
 
 		/// `builtType` as the module that fills the place or passes it up writes it.
@@ -2336,9 +2349,10 @@ public struct SeamSignature: Sendable {
 			var isLevelOfLoopTakenByActor = false
 		}
 
-		public init(key: Key, seamTypeAliasName: String?, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {
+		public init(key: Key, moduleNameOfSeamTypeAlias: String?, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], describesActor: Bool, takesValuesPositionally: Bool = false) {
 			self.key = key
-			self.seamTypeAliasName = seamTypeAliasName
+			self.moduleNameOfSeamTypeAlias = moduleNameOfSeamTypeAlias
+			seamTypeAliasName = moduleNameOfSeamTypeAlias.map { ReservedName.seamTypeAliasName(ofSeamType: key.seamType, inModuleNamed: $0) }
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
@@ -2348,9 +2362,12 @@ public struct SeamSignature: Sendable {
 		}
 
 		public let key: Key
-		/// The name of the type alias of the seam's type its module declares (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`),
-		/// or `nil` where it declares none.
-		public let seamTypeAliasName: String?
+		/// The name of the module that declares a type alias of the seam's type
+		/// (`ReservedName.moduleNameOfSeamTypeAlias(ofSeam:rootEnumNamed:)`), or `nil` where it declares none. A file holds it in
+		/// place of the alias's name, which is longer and follows from it.
+		public let moduleNameOfSeamTypeAlias: String?
+		/// The name of that type alias, or `nil` where the seam's module declares none.
+		let seamTypeAliasName: String?
 		public let typeName: String
 		/// The name of the root enum this one is nested in, or `nil` for a root enum.
 		public let rootTypeName: String?
@@ -2514,6 +2531,27 @@ public struct SeamSignature: Sendable {
 		/// The label the initializer only generated code calls at `tier` takes the builder under.
 		func generatedOnlyArgumentLabel(inTierAt tier: AccessLevel) -> String {
 			ReservedName.seamGeneratedOnlyArgumentLabel(of: label(inTierAt: tier))
+		}
+
+		/// The builder with its types as another module writes them: `respelled` hands a type back as that module spells it, or
+		/// `nil` where it writes it as the module that declares the builder does.
+		func respellingTypes(_ respelled: (TypeDescription) -> TypeDescription?) -> Builder {
+			let respelledParameterType = respelled(parameterType)
+			let respelledReadableParameterType = respelled(readableParameterType)
+			guard respelledParameterType != nil || respelledReadableParameterType != nil else { return self }
+			return Builder(
+				enumKey: enumKey,
+				label: label,
+				internalName: internalName,
+				parameterType: respelledParameterType ?? parameterType,
+				readableParameterType: respelledReadableParameterType ?? readableParameterType,
+				takesBuilderStruct: takesBuilderStruct,
+				tierAccess: tierAccess,
+				accessCause: accessCause,
+				narrowingInnerSeam: narrowingInnerSeam,
+				narrowerTierLabels: narrowerTierLabels,
+				leadsOnlyThroughFulfillersLevels: leadsOnlyThroughFulfillersLevels,
+			)
 		}
 
 		/// The builder as the tier at `tier` takes it, which a call of that tier passes by `label`.

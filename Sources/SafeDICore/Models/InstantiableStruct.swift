@@ -544,7 +544,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 
 	/// Whether a type alias of the type would be a warning or an error: `@available` or `@_spi` stands on its declaration, or
 	/// one of the declarations around it does so or is generic. SafeDI declares no type alias for such a type
-	/// (`ReservedName.seamTypeAliasName(ofSeam:rootEnumNamed:)`). For a declaration in an extension of a type, what the
+	/// (`ReservedName.moduleNameOfSeamTypeAlias(ofSeam:rootEnumNamed:)`). For a declaration in an extension of a type, what the
 	/// type’s own declaration spells counts once the module’s declarations are read together (`TypesRefusingAliases`).
 	public var refusesTypeAlias: Bool {
 		get { storage.fields.refusesTypeAlias }

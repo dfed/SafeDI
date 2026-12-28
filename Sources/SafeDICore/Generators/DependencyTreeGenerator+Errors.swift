@@ -1180,6 +1180,9 @@ extension DependencyTreeGenerator {
 				/// input reaches: a guard against a shape the argument misses, which is then reported rather than
 				/// computed with a stale signature.
 				case signaturesDidNotSettle(seams: [TypeDescription])
+				/// `callers`, whose trees reach the seam, were computed before it, which the order in `seamSignatures` rules out:
+				/// a guard, so that a caller is never computed with a signature that isn’t final, nor `generate` stopped by a trap.
+				case signatureComputedAfterCallers(callers: [TypeDescription])
 				/// The seam's signature, computed over the declarations the modules that call it see, differs from the one
 				/// computed over what this run sees, and `declaration` is one the callers cannot see: the build system's
 				/// target graph attributes it to no module, since it is in a directory this module's configuration adds.
@@ -1297,6 +1300,9 @@ extension DependencyTreeGenerator {
 				case let .signaturesDidNotSettle(seams):
 					receivers = []
 					message = "SafeDI cannot generate the dependency tree of \(seamName): the generated initializers of \(seams.map { "`\($0.asSource)`" }.joined(separator: ", ")), which reach one another, took a parameter from one another on every pass up to the limit. This is a defect in SafeDI; report it with these types’ declarations."
+				case let .signatureComputedAfterCallers(callers):
+					receivers = []
+					message = "SafeDI cannot generate the dependency tree of \(seamName): it worked out the generated initializers of \(callers.map { "`\($0.asSource)`" }.joined(separator: ", ")), which build \(seamName), before the one of \(seamName) itself. This is a defect in SafeDI; report it with these types’ declarations."
 				case let .treeReachesDeclarationCallersCannotSee(declaration):
 					receivers = []
 					message = "SafeDI cannot generate the dependency tree of \(seamName): the initializer SafeDI generates for it depends on `\(declaration.asSource)`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call that initializer cannot see that declaration, so their calls would not match the initializer. Declare `\(declaration.asSource)` in a file of this module, or of a module it depends on."

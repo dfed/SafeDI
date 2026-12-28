@@ -53,7 +53,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("key", \.key),
 				BinaryLayoutField("moduleName", \.moduleName),
-				BinaryLayoutField("seamTypeAliasName", \.seamTypeAliasName),
+				BinaryLayoutField("moduleNameOfSeamTypeAlias", \.moduleNameOfSeamTypeAlias),
 				BinaryLayoutField("typeName", \.typeName),
 				BinaryLayoutField("rootTypeName", \.rootTypeName),
 				BinaryLayoutField("builderLabel", \.builderLabel),
@@ -71,7 +71,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 		try self.init(
 			key: reader.read(),
 			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
-			seamTypeAliasName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			moduleNameOfSeamTypeAlias: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			typeName: reader.read(),
 			rootTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			builderLabel: reader.read(),
@@ -88,7 +88,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 		let fieldsStart = writer.startFields()
 		writer.write(key)
 		writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
-		writer.writeOptional(seamTypeAliasName, flaggedIn: &fieldFlags)
+		writer.writeOptional(moduleNameOfSeamTypeAlias, flaggedIn: &fieldFlags)
 		writer.write(typeName)
 		writer.writeOptional(rootTypeName, flaggedIn: &fieldFlags)
 		writer.write(builderLabel)

@@ -109,7 +109,7 @@ extension DependencyTreeGenerator {
 			let foreignSeams = moduleName.map { seams.foreignDeclarations(seenByModuleNamed: $0).seams } ?? seams.foreignSeams
 			// A reached key is looked up through the map, so a seam reached as one of its additional types counts,
 			// and a key the map does not hold – a type the module cannot see – reaches nothing.
-			let reachedModuleNames = Set(Self.typesReachable(fromRoots: roots, in: instantiables).compactMap { instantiables[$0].flatMap { foreignSeams[$0.concreteInstantiable]?.declaringModule.moduleName } }).subtracting([moduleName].compactMap(\.self))
+			let reachedModuleNames = Set(Self.typesReachable(fromRoots: roots, in: InstantiatedTypes(of: instantiables)).compactMap { instantiables[$0].flatMap { foreignSeams[$0.concreteInstantiable]?.declaringModule.moduleName } }).subtracting([moduleName].compactMap(\.self))
 			return foreignModulesByName.filter { reachedModuleNames.contains($0.moduleName) }.sorted { $0.moduleName < $1.moduleName }
 		}
 		var computedModules = Set<String>()
@@ -230,16 +230,10 @@ extension DependencyTreeGenerator {
 		for case let (type, .some(seamRoot)) in seamRoots {
 			var isAnyPlaceSpelled = false
 			let holes = seamRoot.signature.holes.map { hole in
-				let libraryModuleName = hole.typesToOwner.last?.moduleName ?? hole.scopeSeamModule.moduleName
+				let libraryModuleName = hole.nameOfModuleThatWritesIt
 				var spelled = hole
-				if let builtType = typesOfPlaces.spelled(hole.builtType, writtenIn: libraryModuleName),
-				   let instantiatedType = typesOfPlaces.typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName)
-				{
-					spelled.typesSpelledWithModule = SeamSignature.Hole.TypesSpelledWithModule(
-						builtType: builtType,
-						instantiatedType: instantiatedType,
-						reasonFilled: typesOfPlaces.reasonFilled(for: hole.instantiatedType, writtenIn: libraryModuleName),
-					)
+				if let typesSpelledWithModule = typesOfPlaces.typesSpelledWithModule(of: hole, writtenIn: libraryModuleName) {
+					spelled.typesSpelledWithModule = typesSpelledWithModule
 				} else if typesOfPlaces.isFilledUnderUncertainName(hole.instantiatedType, writtenIn: libraryModuleName) {
 					spelled.isFilledUnderUncertainName = true
 				} else {
@@ -407,7 +401,7 @@ extension DependencyTreeGenerator {
 		}) {
 			return provingDeclaration
 		} else {
-			let reachedTypes = Self.typesReachable(fromRoots: [seam.concreteInstantiable], in: typeDescriptionToFulfillingInstantiableMap)
+			let reachedTypes = Self.typesReachable(fromRoots: [seam.concreteInstantiable], in: InstantiatedTypes(of: typeDescriptionToFulfillingInstantiableMap))
 			return earliestUnseen(reachedTypes.compactMap { typeDescriptionToFulfillingInstantiableMap[$0]?.concreteInstantiable })
 		}
 	}
@@ -837,6 +831,10 @@ extension DependencyTreeGenerator {
 	/// `seamSignatureComputationLimit(forComponentOf:)` computes; `nil`, as outside a test, keeps that bound.
 	@TaskLocal static var seamSignatureComputationLimitOverride: Int?
 
+	/// Whether the task that sets it computes a component before those it reaches, which no input makes happen: so a test
+	/// reaches `signatureComputedAfterCallers`.
+	@TaskLocal static var putsCallersFirstOverride = false
+
 	/// The signatures of `seamTypes`, the seams one module declares, computed over `instantiables`, the declarations
 	/// that module sees, with the seams of other modules among them built from `fixedSignatures`. The module's seams
 	/// can reach one another, and a seam's parameters change what its tree receives, so each is computed from trees
@@ -935,31 +933,38 @@ extension DependencyTreeGenerator {
 		// Each seam's position in `seamInstantiables`, so that a component's seams are listed in that order without a
 		// scan of every seam per component.
 		let seamIndicesBySeamType = Dictionary(grouping: seamInstantiables.indices, by: { seamInstantiables[$0].concreteInstantiable })
-		let seamComponents = Self.stronglyConnectedComponents(of: seamInstantiables, in: instantiables, among: ownSeamTypes)
+		// The order of the components and what each is computed from are read from one list of types.
+		let instantiatedTypes = InstantiatedTypes(of: instantiables)
+		let seamComponents = Self.stronglyConnectedComponents(of: seamInstantiables, in: instantiatedTypes, among: ownSeamTypes)
 		// The components come in reverse topological order: a component after every component it reaches. A component
 		// whose trees reach no other component's seam is in level 0, and every other one in the level after the latest
 		// level of a component it reaches, so the components of one level reach none of one another and are computed at
 		// once, each from what the levels before it settled. Each reads only the seams its own trees reach
 		// (`createSeamScopeMapping` reads the signature of a reached seam alone, and `seamRoot(of:)` the enums of the
 		// seams the builders reach), so each computes what it would one after another.
+		let components = putsCallersFirstOverride ? seamComponents.components.reversed() : seamComponents.components
 		var componentIndexBySeamType = [TypeDescription: Int]()
-		for (index, component) in seamComponents.components.enumerated() {
+		for (index, component) in components.enumerated() {
 			for seamType in component {
 				componentIndexBySeamType[seamType] = index
 			}
 		}
-		let typesFulfilledUnderModuleName = typesFulfilledUnderModuleName(in: instantiables)
 		var plans = [SeamComponentPlan]()
 		var levelOfComponent = [Int]()
-		for (index, component) in seamComponents.components.enumerated() {
-			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiables, typesFulfilledUnderModuleName: typesFulfilledUnderModuleName)
+		for (index, component) in components.enumerated() {
+			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiatedTypes)
 			GenerationWork.record(reachableTypeDescriptions.count, by: .listingTypesBeneathLibraryTypes)
 			var level = 0
 			var reachedSeamTypes = [TypeDescription]()
 			for typeDescription in reachableTypeDescriptions.sorted() {
-				guard let concreteType = instantiables[typeDescription]?.concreteInstantiable, knownSeamRoots[concreteType] != nil else { continue }
+				guard let reachedSeam = instantiables[typeDescription], knownSeamRoots[reachedSeam.concreteInstantiable] != nil else { continue }
+				let concreteType = reachedSeam.concreteInstantiable
 				reachedSeamTypes.append(concreteType)
 				if let reachedComponent = componentIndexBySeamType[concreteType], reachedComponent != index {
+					guard levelOfComponent.indices.contains(reachedComponent) else {
+						errors.append(.seam(.init(seam: reachedSeam, kind: .signatureComputedAfterCallers(callers: component.sorted()))))
+						return SeamSignatureComputation(seamRoots: seamRoots, errors: errors, failedSeams: ownSeamTypes, placesLeftNil: [], proof: proof)
+					}
 					level = max(level, levelOfComponent[reachedComponent] + 1)
 				}
 			}
@@ -1825,20 +1830,18 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The strongly connected components of the graph in which a seam reaches another when its tree, built from
-	/// `instantiables` without entering any seam of `seamTypes`, instantiates it, in reverse topological order: a
+	/// `instantiatedTypes` without entering any seam of `seamTypes`, can instantiate it, in reverse topological order: a
 	/// component after every component it reaches (Tarjan's algorithm on an explicit stack), and the seams that reach
 	/// themselves, which Tarjan's algorithm returns as a component of one seam like any other.
-	static func stronglyConnectedComponents(of seams: [Instantiable], in instantiables: [TypeDescription: Instantiable], among seamTypes: Set<TypeDescription>) -> SeamComponents {
+	static func stronglyConnectedComponents(of seams: [Instantiable], in instantiatedTypes: InstantiatedTypes, among seamTypes: Set<TypeDescription>) -> SeamComponents {
 		var reachedSeamsBySeam = [TypeDescription: [TypeDescription]]()
 		for seam in seams {
 			var reachedSeams = Set<TypeDescription>()
 			var visited: Set<TypeDescription> = [seam.concreteInstantiable]
 			var typesToVisit = [seam.concreteInstantiable]
 			while let type = typesToVisit.popLast() {
-				guard let instantiable = instantiables[type] else { continue }
-				for dependency in instantiable.dependencies where dependency.isInstantiated {
-					let instantiatedType = dependency.asInstantiatedType
-					guard let instantiated = instantiables[instantiatedType] else { continue }
+				for instantiatedType in instantiatedTypes.types(instantiatedBy: type) {
+					guard let instantiated = instantiatedTypes.instantiables[instantiatedType] else { continue }
 					if seamTypes.contains(instantiated.concreteInstantiable) {
 						reachedSeams.insert(instantiated.concreteInstantiable)
 					} else if visited.insert(instantiated.concreteInstantiable).inserted {
@@ -2021,23 +2024,39 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The types the trees rooted at `roots` reach among `instantiables`, each seam's included: a seam's signature is
+	/// The types that each declaration of a module's view can instantiate: the one list that every walk over the library types
+	/// of a module reads. When the walk that orders the library types read a shorter list than the one that says what each is
+	/// computed from, a library type could be computed before one that it reads, depending on the types' names.
+	struct InstantiatedTypes {
+		init(of instantiables: [TypeDescription: Instantiable]) {
+			self.instantiables = instantiables
+			typesFulfilledUnderModuleName = DependencyTreeGenerator.typesFulfilledUnderModuleName(in: instantiables)
+		}
+
+		/// The declarations, by the types they fulfill.
+		let instantiables: [TypeDescription: Instantiable]
+
+		/// The types that the declaration that fulfills `type` instantiates, each followed by those that fulfill it under a name
+		/// spelled with its module (`typesFulfilledUnderModuleName(in:)`).
+		func types(instantiatedBy type: TypeDescription) -> [TypeDescription] {
+			(instantiables[type]?.dependencies ?? []).flatMap { dependency -> [TypeDescription] in
+				guard dependency.isInstantiated else { return [] }
+				let instantiatedType = dependency.asInstantiatedType
+				return [instantiatedType] + typesFulfilledUnderModuleName[instantiatedType, default: []]
+			}
+		}
+
+		private let typesFulfilledUnderModuleName: [TypeDescription: [TypeDescription]]
+	}
+
+	/// The types the trees rooted at `roots` reach among `instantiatedTypes`, each seam's included: a seam's signature is
 	/// computed from the trees beneath the seams it reaches too.
-	/// - Parameter typesFulfilledUnderModuleName: What `typesFulfilledUnderModuleName(in:)` finds in `instantiables`.
-	static func typesReachable(
-		fromRoots roots: Set<TypeDescription>,
-		in instantiables: [TypeDescription: Instantiable],
-		typesFulfilledUnderModuleName: [TypeDescription: [TypeDescription]] = [:],
-	) -> Set<TypeDescription> {
+	static func typesReachable(fromRoots roots: Set<TypeDescription>, in instantiatedTypes: InstantiatedTypes) -> Set<TypeDescription> {
 		var reachableTypeDescriptions = Set<TypeDescription>()
 		var typeDescriptionsToVisit = Array(roots)
 		while let reachableTypeDescription = typeDescriptionsToVisit.popLast() {
 			guard reachableTypeDescriptions.insert(reachableTypeDescription).inserted else { continue }
-			typeDescriptionsToVisit += typesFulfilledUnderModuleName[reachableTypeDescription] ?? []
-			guard let instantiable = instantiables[reachableTypeDescription] else { continue }
-			for dependency in instantiable.dependencies where dependency.isInstantiated {
-				typeDescriptionsToVisit.append(dependency.asInstantiatedType)
-			}
+			typeDescriptionsToVisit += instantiatedTypes.types(instantiatedBy: reachableTypeDescription)
 		}
 		return reachableTypeDescriptions
 	}

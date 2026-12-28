@@ -195,14 +195,20 @@ extension DependencyTreeGenerator {
 			let passedParameters: [PublicMockCall.PassedParameter] = tierParameters.compactMap { parameter in
 				switch parameter.role {
 				case let .forwarded(property):
-					PublicMockCall.PassedParameter(name: parameter.name, type: parameter.type, dependency: Dependency(property: property, source: .forwarded, declarationLocation: declarationLocation), isBuiltWhenNil: false, builder: nil)
-				case let .received(property, isRequired):
+					return PublicMockCall.PassedParameter(name: parameter.name, type: parameter.type, dependency: Dependency(property: property, source: .forwarded, declarationLocation: declarationLocation), isBuiltWhenNil: false, builder: nil)
+				case let .received(declaredProperty, isRequired):
+					// A builder returns what this module fills its places with, whose types it writes as this module's code does.
+					func respelled(_ type: TypeDescription) -> TypeDescription? {
+						guard parameter.builder != nil else { return nil }
+						return typesOfLibraryPlaces.spelled(type, writtenIn: foreignPublicMock.declaringModule.moduleName)
+					}
+					let property = declaredProperty.withUpdatedTypeDescription(respelled(declaredProperty.typeDescription) ?? declaredProperty.typeDescription)
 					// A required parameter the declaring module named apart from another of its label – a dependency it cannot
 					// build – has no default to leave it to, so the leaf receives it under the parameter's name, which the
 					// calling mock then takes it by.
-					PublicMockCall.PassedParameter(
+					return PublicMockCall.PassedParameter(
 						name: parameter.name,
-						type: parameter.type,
+						type: respelled(parameter.type) ?? parameter.type,
 						dependency: Dependency(
 							property: isRequired && parameter.name != property.label ? Property(label: parameter.name, typeDescription: property.typeDescription) : property,
 							source: .received(onlyIfAvailable: !isRequired),
@@ -210,10 +216,10 @@ extension DependencyTreeGenerator {
 						),
 						isBuiltWhenNil: parameter.isBuiltWhenNil,
 						builtWrapper: parameter.builtWrapper,
-						builder: parameter.builder,
+						builder: parameter.builder?.respellingTypes(respelled),
 					)
 				case .constructionDefault, .overrides, .optionalBuilder:
-					nil
+					return nil
 				}
 			}
 			// A builder's `Builder` type, which a calling internal mock that passes its places up takes, is a function too.
@@ -245,8 +251,14 @@ extension DependencyTreeGenerator {
 				receiversByLabel: plan.receiversByLabel,
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				calledBuilders: CalledBuilders(
-					holes: plan.holes.map { $0.atTier(tier) },
-					builders: plan.builders.map { $0.atTier(tier) },
+					holes: plan.holes.map { hole in
+						var hole = hole.atTier(tier)
+						hole.typesSpelledWithModule = typesOfLibraryPlaces.typesSpelledWithModule(of: hole, writtenIn: hole.nameOfModuleThatWritesIt)
+						return hole
+					},
+					builders: plan.builders.map { builder in
+						builder.atTier(tier).respellingTypes { typesOfLibraryPlaces.spelled($0, writtenIn: foreignPublicMock.declaringModule.moduleName) }
+					},
 					scopeEnums: plan.scopeEnums,
 				),
 				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),
@@ -408,7 +420,7 @@ extension DependencyTreeGenerator {
 		let fulfillingTypes = differingParameters.compactMap { typeDescriptionToFulfillingInstantiableMap[$0.type.unwrapped.asInstantiatedType]?.concreteInstantiable }
 		// A type the tree reaches is built as the declaration that fulfills it, which can be another type: a protocol's
 		// fulfiller, which builds a place of this mock's tree or of a public mock it calls.
-		let reachedTypes = Self.typesReachable(fromRoots: [type], in: typeDescriptionToFulfillingInstantiableMap)
+		let reachedTypes = Self.typesReachable(fromRoots: [type], in: InstantiatedTypes(of: typeDescriptionToFulfillingInstantiableMap))
 			.compactMap { typeDescriptionToFulfillingInstantiableMap[$0]?.concreteInstantiable }
 		return if let declaration = earliest(receivingTypes) ?? earliest(fulfillingTypes) ?? earliest(reachedTypes) {
 			PublicMockFinding.callersCannotSee(declaration, of: instantiable)

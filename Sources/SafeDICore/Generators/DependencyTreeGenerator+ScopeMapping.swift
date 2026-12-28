@@ -100,7 +100,8 @@ extension DependencyTreeGenerator {
 	/// The types that a declaration of `instantiables` fulfills by a name spelled with its module (`any Social.Badge`), by the
 	/// same type spelled without it (`any Badge`). A library names the type of its place without the module, so a walk that
 	/// meets the short name goes on to these too: they fill the place where the short name means another type here
-	/// (`SeamSignature.Hole.typeToFulfill`). A type reached so that fills no place adds no code.
+	/// (`SeamSignature.Hole.typeToFulfill`). A type reached so that fills no place adds no code, but it
+	/// has a place in the order of the module's library types, which is found over the same edges (`InstantiatedTypes`).
 	static func typesFulfilledUnderModuleName(in instantiables: [TypeDescription: Instantiable]) -> [TypeDescription: [TypeDescription]] {
 		let moduleNames = Set(instantiables.values.compactMap(\.moduleName))
 		return Dictionary(
@@ -225,20 +226,34 @@ extension DependencyTreeGenerator {
 	/// So does a property whose value a library type takes from its caller, since the module above looks for the value by the type
 	/// that the library's signature writes. Spelled apart from it, a value that this module hands another module's library type
 	/// would be silently lost where the library reads it only if available.
+	///
+	/// In mocks, neither is a type spelled with its module where the app's own type of the name fulfills it and a declaration
+	/// writes that very spelling itself. A mock looks up what builds a value by the type that it writes, so the declaration would
+	/// be handed the app's type where production finds none for it.
 	func makePropertiesKeepingTheirTypes(isInMock: Bool) -> PropertiesKeepingTheirTypes {
 		guard typesOfLibraryPlaces.hasNamesOfSeveralModules else { return PropertiesKeepingTheirTypes() }
 		var modulesByName = [PropertiesKeepingTheirTypes.LabeledTypeName: TypeDescription?]()
 		var propertiesByLabel = [String: [PropertiesKeepingTheirTypes.SpelledProperty]]()
 		var labelsSpelledApart = Set<String>()
+		// The types that the declarations write themselves. Read only where a type spelled with its module is looked up as written.
+		lazy var typesWritten = Set(typeDescriptionToFulfillingInstantiableMap.values.flatMap { $0.dependencies.flatMap(\.propertiesHeldOrReceived).map(\.typeDescription.asInstantiatedType) })
 		let libraryTypes = isInMock ? [] : generatedSeamTypes.union(typeDescriptionToFulfillingInstantiableMap.values.lazy.filter(\.generatesDependencyTree).map(\.concreteInstantiable))
 		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
 			let isSpelled = isSpelledForThisModule(instantiable, isInMock: isInMock)
 			let labelsLeftOpen = isSpelled && !isInMock ? labelsLeftOpen(by: instantiable) : []
 			for property in instantiable.dependencies.flatMap(\.propertiesHeldOrReceived) where typesOfLibraryPlaces.holdsNameOfSeveralModules(property.typeDescription) {
-				let modulesSpelled = isSpelled && !labelsLeftOpen.contains(property.label) && typesSpelledForThisModule(of: property, declaredBy: instantiable) != nil
+				let typesSpelled = isSpelled && !labelsLeftOpen.contains(property.label) ? typesSpelledForThisModule(of: property, declaredBy: instantiable) : nil
+				let modulesSpelled = typesSpelled != nil
 					? typesOfLibraryPlaces.modulesSpelled(in: property.typeDescription, writtenIn: instantiable.moduleName)
 					: [:]
-				var spelledProperty = PropertiesKeepingTheirTypes.SpelledProperty(declaringType: type, modulesByName: [:])
+				var spelledProperty = PropertiesKeepingTheirTypes.SpelledProperty(declaringType: type, modulesByName: [:], isKeptAsWritten: false)
+				if isInMock, let typesSpelled {
+					let spelledType = typesSpelled.type.asInstantiatedType
+					if typesSpelled.typeToFulfill != spelledType, typesWritten.contains(spelledType) {
+						spelledProperty.isKeptAsWritten = true
+						labelsSpelledApart.insert(property.label)
+					}
+				}
 				_ = property.typeDescription.nestingOutermostNames { name in
 					let module = modulesSpelled[name] ?? nil
 					spelledProperty.modulesByName.updateValue(module, forKey: name)

@@ -135,6 +135,10 @@ public struct GenerationWork: Sendable {
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
+		/// Finding which values of one label can be one value, where several modules declare types of one name
+		/// (`PropertiesKeepingTheirTypes`): the dependencies of each declaration once, and the declarations that build a type
+		/// that takes a value from above once for each such label.
+		case comparingValuesOfOneLabel
 		/// Naming the scope value each call of an inner seam hands a fill (`DependencyTreeGenerator.innerScopeNames`): each
 		/// call and builder takes the names it must avoid.
 		case namingInnerScopes

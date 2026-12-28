@@ -225,6 +225,7 @@ struct RootReads {
 	}
 
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
+		capturesItemsForLibraryCalls = step == .settlingReadsOfRoot
 		bodies = module.bodies
 		values = module.values
 		self.handsUnprovidedValues = handsUnprovidedValues
@@ -282,6 +283,9 @@ struct RootReads {
 	}
 
 	private var rowSteps = 0
+
+	/// Whether the functions of library calls capture items (`findItemsCapturedByLibraryCalls()`).
+	private let capturesItemsForLibraryCalls: Bool
 	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
 	private var rowsTakingMakers = [(function: Int, row: Int32)]()
 	/// The types of the children that take a value beside an `actor` and that the actor takes, by the value. Where all of them
@@ -655,8 +659,10 @@ struct RootReads {
 	/// call, where they capture the items they read: a parameter spells its value's type, and a type of that name in another
 	/// module the app imports makes the name ambiguous, though the app's own code never spells it.
 	///
-	/// A function that several types' functions reach takes its values, as a type's function does.
+	/// A function that several types' functions reach takes its values, as a type's function does. So does every function of a
+	/// mock: SafeDI 2.4.6 wrote the values' types there too.
 	private mutating func findItemsCapturedByLibraryCalls() {
+		guard capturesItemsForLibraryCalls else { return }
 		let mayCapture = functions.indices.map { index in
 			let body = bodies[functions[index].body]
 			return switch body.kind {

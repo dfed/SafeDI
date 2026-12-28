@@ -50,20 +50,23 @@ struct PropertiesKeepingTheirTypes {
 		// A value of a label goes from the type that holds it down to those that receive it, through every type between them that
 		// neither holds nor receives it. Each type stands once for each label that it receives or passes on.
 		var valuesInReach = ValuesInReach()
+		// The labels that a type declares, read once: each value beneath the type asks for its own.
+		let labelsDeclaredByType = Dictionary(uniqueKeysWithValues: declarations.map { ($0.concreteInstantiable, $0.labelsDeclared(among: labels)) })
 		var receivers = [HeldLabel]()
 		var visitedReceivers = Set<HeldLabel>()
 		for declaration in declarations {
-			for label in declaration.labelsReceivedFromAbove.intersection(labels) {
+			for label in declaration.labelsReceivedFromAbove(among: labels, declaring: labelsDeclaredByType[declaration.concreteInstantiable, default: []]) {
 				let receiver = HeldLabel(type: declaration.concreteInstantiable, label: label)
 				visitedReceivers.insert(receiver)
 				receivers.append(receiver)
 			}
 		}
 		while let receiver = receivers.popLast() {
+			GenerationWork.record(1 + typesBuildingType[receiver.type, default: []].count, by: .comparingValuesOfOneLabel)
 			for parent in typesBuildingType[receiver.type, default: []] {
 				let label = HeldLabel(type: parent.concreteInstantiable, label: receiver.label)
 				valuesInReach.join(receiver, with: label)
-				if !parent.declaresValue(labeled: receiver.label), visitedReceivers.insert(label).inserted {
+				if !labelsDeclaredByType[parent.concreteInstantiable, default: []].contains(receiver.label), visitedReceivers.insert(label).inserted {
 					receivers.append(label)
 				}
 			}
@@ -78,7 +81,7 @@ struct PropertiesKeepingTheirTypes {
 				let value = valuesInReach.representative(of: HeldLabel(type: property.declaringType, label: label))
 				for (name, module) in property.modulesByName {
 					let heldName = HeldTypeName(heldLabel: value, name: name)
-					if valuesFromCaller.contains(value) {
+					if property.isKeptAsWritten || valuesFromCaller.contains(value) {
 						namesSpelledApart.insert(heldName)
 					} else if let otherModule = modulesByName.updateValue(module, forKey: heldName), otherModule != module {
 						namesSpelledApart.insert(heldName)
@@ -102,6 +105,8 @@ struct PropertiesKeepingTheirTypes {
 	struct SpelledProperty {
 		let declaringType: TypeDescription
 		var modulesByName: [String: TypeDescription?]
+		/// Whether the type stays as written whatever other types the property's value reaches.
+		var isKeptAsWritten: Bool
 	}
 
 	/// The outermost name of a type that the type of a property of `label` holds.
@@ -174,25 +179,28 @@ extension Dependency {
 }
 
 extension Instantiable {
-	fileprivate func declaresValue(labeled label: String) -> Bool {
-		dependencies.contains { $0.property.label == label }
+	/// The labels among `labels` that the type declares a dependency under.
+	fileprivate func labelsDeclared(among labels: Set<String>) -> Set<String> {
+		GenerationWork.record(dependencies.count, by: .comparingValuesOfOneLabel)
+		return Set(dependencies.lazy.map(\.property.label).filter(labels.contains))
 	}
 
-	/// The labels of the values that the type takes from the types above it.
-	fileprivate var labelsReceivedFromAbove: Set<String> {
-		var labels = Set<String>()
+	/// The labels among `labels` of the values that the type, which declares `declaredLabels` of them, takes from the types above
+	/// it.
+	fileprivate func labelsReceivedFromAbove(among labels: Set<String>, declaring declaredLabels: Set<String>) -> Set<String> {
+		var labelsReceived = Set<String>()
 		for dependency in dependencies {
 			switch dependency.source {
 			case .received:
-				labels.insert(dependency.property.label)
+				labelsReceived.insert(dependency.property.label)
 			case let .aliased(fulfillingProperty, _, _):
-				if !declaresValue(labeled: fulfillingProperty.label) {
-					labels.insert(fulfillingProperty.label)
+				if !declaredLabels.contains(fulfillingProperty.label) {
+					labelsReceived.insert(fulfillingProperty.label)
 				}
 			case .forwarded, .instantiated:
 				break
 			}
 		}
-		return labels
+		return labelsReceived.intersection(labels)
 	}
 }

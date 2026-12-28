@@ -1276,7 +1276,7 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("key", \.key),
-				BinaryLayoutField("seamTypeAliasName", \.seamTypeAliasName),
+				BinaryLayoutField("moduleNameOfSeamTypeAlias", \.moduleNameOfSeamTypeAlias),
 				BinaryLayoutField("typeName", \.typeName),
 				BinaryLayoutField("rootTypeName", \.rootTypeName),
 				BinaryLayoutField("builderLabel", \.builderLabel),
@@ -1284,14 +1284,14 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 				BinaryLayoutField("describesActor", \.describesActor),
 				BinaryLayoutField("takesValuesPositionally", \.takesValuesPositionally),
 			],
-			unwrittenProperties: ["labelsWithheld"],
+			unwrittenProperties: ["seamTypeAliasName", "labelsWithheld"],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			key: reader.read(),
-			seamTypeAliasName: reader.read() as String?,
+			moduleNameOfSeamTypeAlias: reader.read() as String?,
 			typeName: reader.read(),
 			rootTypeName: reader.read() as String?,
 			builderLabel: reader.read(),
@@ -1303,7 +1303,7 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(key)
-		writer.write(seamTypeAliasName)
+		writer.write(moduleNameOfSeamTypeAlias)
 		writer.write(typeName)
 		writer.write(rootTypeName)
 		writer.write(builderLabel)

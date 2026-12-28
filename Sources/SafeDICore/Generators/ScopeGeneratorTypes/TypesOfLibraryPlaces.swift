@@ -115,6 +115,21 @@ struct TypesOfLibraryPlaces {
 		}
 	}
 
+	/// The types of `hole`, a place that the module named `libraryModuleName` writes, as the calling module looks them up and
+	/// writes them, or `nil` where it does both as the library does.
+	mutating func typesSpelledWithModule(of hole: SeamSignature.Hole, writtenIn libraryModuleName: String?) -> SeamSignature.Hole.TypesSpelledWithModule? {
+		guard let builtType = spelled(hole.builtType, writtenIn: libraryModuleName),
+		      let instantiatedType = typeToFulfill(for: hole.instantiatedType, writtenIn: libraryModuleName)
+		else { return nil }
+		let instantiatedTypeOfProperty = hole.property.typeDescription.asInstantiatedType
+		return SeamSignature.Hole.TypesSpelledWithModule(
+			builtType: builtType,
+			instantiatedType: instantiatedType,
+			instantiatedTypeOfProperty: typeToFulfill(for: instantiatedTypeOfProperty, writtenIn: libraryModuleName) ?? instantiatedTypeOfProperty,
+			reasonFilled: reasonFilled(for: hole.instantiatedType, writtenIn: libraryModuleName),
+		)
+	}
+
 	/// Why a type that fulfills another type of the name fills a place whose type the module named `libraryModuleName` writes as
 	/// `type`, and what to do where Swift refuses it, or `nil` where that isn't so. It reads as the comment of the generated
 	/// code that fills the place.

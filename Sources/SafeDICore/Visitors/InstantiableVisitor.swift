@@ -1125,10 +1125,28 @@ extension InstantiableVisitor {
 	/// Whether what `declaration` spells, or what a declaration around it spells, makes a type alias of the type a warning or
 	/// an error (`Instantiable.refusesTypeAlias`).
 	static func refusesTypeAlias(of declaration: some SyntaxProtocol) -> Bool {
-		sequence(first: Syntax(declaration), next: \.parent).contains {
-			// Every declaration that can be generic can have attributes. Each cast of a node takes time.
-			guard let declaration = $0.asProtocol((any WithAttributesSyntax).self) else { return false }
-			return declaration.attributes.limitUse || declaration.asProtocol((any WithGenericParametersSyntax).self)?.genericParameterClause != nil
+		sequence(first: Syntax(declaration), next: \.parent).contains(where: spellsWhatRefusesTypeAlias)
+	}
+
+	/// Asks for each kind of declaration that can hold the declaration of a type SafeDI records. A cast to a protocol, such as
+	/// `WithAttributesSyntax`, would make the runtime search every conformance of the executable, once for each kind of node.
+	private static func spellsWhatRefusesTypeAlias(_ node: Syntax) -> Bool {
+		if let declaration = node.as(ClassDeclSyntax.self) {
+			declaration.genericParameterClause != nil || declaration.attributes.limitUse
+		} else if let declaration = node.as(StructDeclSyntax.self) {
+			declaration.genericParameterClause != nil || declaration.attributes.limitUse
+		} else if let declaration = node.as(EnumDeclSyntax.self) {
+			declaration.genericParameterClause != nil || declaration.attributes.limitUse
+		} else if let declaration = node.as(ActorDeclSyntax.self) {
+			declaration.genericParameterClause != nil || declaration.attributes.limitUse
+		} else if let declaration = node.as(TypeAliasDeclSyntax.self) {
+			declaration.genericParameterClause != nil || declaration.attributes.limitUse
+		} else if let declaration = node.as(ExtensionDeclSyntax.self) {
+			declaration.attributes.limitUse
+		} else if let declaration = node.as(ProtocolDeclSyntax.self) {
+			declaration.attributes.limitUse
+		} else {
+			false
 		}
 	}
 

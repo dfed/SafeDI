@@ -300,7 +300,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
-		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [54, 170, 594])
+		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
 		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps.allSatisfy { $0.ways > 0 })
 		#expect(workOfApps[2].ways - workOfApps[1].ways <= 2 * (workOfApps[1].ways - workOfApps[0].ways))
@@ -345,7 +345,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// limits, today’s counts. A change may lower them and never raise them.
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
-			.answeringReadsFromAbove: [218, 452, 968],
+			.answeringReadsFromAbove: [190, 396, 856],
 			.findingValuesMadeAnew: [6_250, 13_090, 28_690],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
