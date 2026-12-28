@@ -520,19 +520,33 @@ struct SeamPlaceWays {
 	private func stepsForReceivers(ofPublicMockOf type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum]) -> [Step] {
 		let root = Stop(type: type, seamType: type)
 		// The mocked type can instantiate a label as another type than a type of its tree receives it as.
-		let instantiatedTypesByLabel = instantiatedSteps(from: root, inTreeOf: type).reduce(into: [String: Set<TypeDescription>]()) { typesByLabel, step in
-			typesByLabel[step.property.label, default: []].formUnion([step.stop?.type].compactMap(\.self))
-		}
+		let instantiated = instantiatedSteps(from: root, inTreeOf: type)
+		let instantiatedProperties = Set(instantiated.map(\.property))
+		let instantiatedTypesByLabel = Dictionary(grouping: instantiated, by: \.property.label).mapValues { Set($0.compactMap(\.stop?.type)) }
+		let instantiatedByType = Dictionary(grouping: instantiated.filter { $0.stop != nil }, by: \.stop?.type)
 		var builtTypesByLabel = [String: Set<TypeDescription>]()
-		for enumCase in scopeEnums.filter({ $0.key.describedType == nil && $0.key.seamType == type }).flatMap(\.cases) {
-			switch enumCase.kind {
-			case let .nested(enumKey, _, _), let .inner(enumKey, _, _):
-				let builtType = enumKey.describedType ?? enumKey.seamType
-				if instantiatedTypesByLabel[enumCase.name]?.contains(builtType) != true {
-					builtTypesByLabel[enumCase.name, default: []].insert(builtType)
+		for scopeEnum in scopeEnums where scopeEnum.key.describedType == nil && scopeEnum.key.seamType == type {
+			var casesByBuiltType = [TypeDescription: [String]]()
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .nested(enumKey, _, _), let .inner(enumKey, _, _):
+					casesByBuiltType[enumKey.describedType ?? enumKey.seamType, default: []].append(enumCase.name)
+				case .place, .fill:
+					continue
 				}
-			case .place, .fill:
-				continue
+			}
+			for (builtType, names) in casesByBuiltType {
+				for name in names where instantiatedTypesByLabel[name]?.contains(builtType) != true {
+					builtTypesByLabel[name, default: []].insert(builtType)
+				}
+				// Or as the same type in another form. The mock then builds both, and names the case of the one that is received apart
+				// from the label that they share.
+				let steps = instantiatedByType[builtType, default: []]
+				if names.count > steps.count {
+					for step in steps {
+						builtTypesByLabel[step.property.label, default: []].insert(builtType)
+					}
+				}
 			}
 		}
 		guard !builtTypesByLabel.isEmpty else { return [] }
@@ -551,7 +565,7 @@ struct SeamPlaceWays {
 				guard let next = step.stop else { continue }
 				// What the mock builds for a receiver can lead to no place itself and receive what does.
 				built.append(next)
-				if builtTypesByLabel[property.label]?.contains(next.type) == true, foundProperties.insert(property).inserted {
+				if builtTypesByLabel[property.label]?.contains(next.type) == true, !instantiatedProperties.contains(property), foundProperties.insert(property).inserted {
 					found.append(step)
 				}
 			}
