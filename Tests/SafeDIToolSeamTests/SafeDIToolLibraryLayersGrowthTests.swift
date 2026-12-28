@@ -390,6 +390,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [3_960, 10_848, 33_264],
 			.listingFieldsOfEveryWay: [52, 136, 400],
+			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
