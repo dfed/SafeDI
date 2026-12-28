@@ -4139,14 +4139,12 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for a level's
-	/// values never says so itself; the struct of what a library type is forwarded does, where all of its fields are `public`.
+	/// values never says so itself. The struct of what a library type is forwarded does, but only an instantiator takes one, and
+	/// no caller asks about a place that an instantiator holds.
 	private func takesOnlySendableValues(_ member: TypeBody.LevelStep) -> Bool {
 		let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
 		let takesStruct = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) == nil ? ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) == nil : !member.scopeEnum.takesValuesPositionally
-		let mayTakeStructNotSendable = member.scopeEnum.key.isSendable && SeamCarrierValues.takesForwardedValuesInStruct(fields)
-			? !fields.allSatisfy { AccessLevel.normalized($0.access) == .public }
-			: takesStruct
-		return fields.isEmpty || !mayTakeStructNotSendable && fields.allSatisfy { isKnownToBeSendable($0, takenBy: member) }
+		return fields.isEmpty || !takesStruct && fields.allSatisfy { isKnownToBeSendable($0, takenBy: member) }
 	}
 
 	/// Whether SafeDI knows that what `member` is handed for `field`, whose type the library of the member’s level spells, is

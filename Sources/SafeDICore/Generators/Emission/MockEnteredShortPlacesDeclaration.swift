@@ -79,12 +79,29 @@ extension MockEnteredSlot {
 			isSendable ? "handed()" : "\(made)<Handed>(handed)"
 		}
 
-		private let indent = ScopeGenerator.standardIndent
-		private let made = ReservedName.mockEnteredMadeTypeName
-		private let configuration = ReservedName.mockEnteredConfigurationMemberName
-		private let isLeftOut = ReservedName.mockEnteredIsLeftOutMemberName
-		private let sharedWalkKey = ReservedName.mockEnteringSharingWalkKeyArgumentLabel
-		private let builtAlike = ReservedName.mockEnteringBuiltAlikeArgumentLabel
+		private var indent: String {
+			ScopeGenerator.standardIndent
+		}
+
+		private var made: String {
+			ReservedName.mockEnteredMadeTypeName
+		}
+
+		private var configuration: String {
+			ReservedName.mockEnteredConfigurationMemberName
+		}
+
+		private var isLeftOut: String {
+			ReservedName.mockEnteredIsLeftOutMemberName
+		}
+
+		private var sharedWalkKey: String {
+			ReservedName.mockEnteringSharingWalkKeyArgumentLabel
+		}
+
+		private var builtAlike: String {
+			ReservedName.mockEnteringBuiltAlikeArgumentLabel
+		}
 
 		/// The numbers a call of a slot hands beside it, which its place keeps: of the walk key it shares, and of the way it
 		/// builds its type.
@@ -292,7 +309,9 @@ extension MockEnteredSlot {
 			return lines + (use.sharesWalkKeys ? repeatsFunction : []) + (use.tellsConstructionsApart ? nearestFunction(tellsConstructionsApart: true) : [])
 		}
 
-		private let repeatsFunctionName = "isEntered"
+		private var repeatsFunctionName: String {
+			"isEntered"
+		}
 
 		/// The function that says whether a place whose slot shares the walk key it is handed is entered above.
 		private var repeatsFunction: [String] {

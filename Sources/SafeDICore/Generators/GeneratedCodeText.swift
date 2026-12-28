@@ -82,44 +82,6 @@ enum GeneratedCodeText {
 		return String(decoding: result, as: UTF8.self)
 	}
 
-	/// Whether `code` holds `identifier` as a whole run of letters, numbers and underscores: the same answer as
-	/// `code.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_") }).contains(Substring(identifier))`.
-	/// Where both are ASCII it compares bytes: each ASCII byte is a `Character` of its own but for `"\r\n"`, which is no
-	/// letter, number or underscore, so a run is a span of `[A-Za-z0-9_]` bytes, and two ASCII runs are equal exactly
-	/// when their bytes are. Anywhere else it asks that expression, since `Character`s compare by canonical equivalence:
-	/// `"é"` equals `"e\u{301}"`, and the Kelvin sign equals `"K"`, though their bytes differ.
-	static func containsIdentifier(_ identifier: String, in code: String) -> Bool {
-		let needle = Array(identifier.utf8)
-		let haystack = Array(code.utf8)
-		if needle.allSatisfy({ $0 < 0x80 }), haystack.allSatisfy({ $0 < 0x80 }) {
-			// Splitting omits empty runs, so no run is empty, and no run is longer than `code`.
-			guard !needle.isEmpty, needle.allSatisfy(isASCIIIdentifierByte), haystack.count >= needle.count else { return false }
-			return haystack.indices.dropLast(needle.count - 1).contains { start in
-				let end = start + needle.count
-				return (start == 0 || !isASCIIIdentifierByte(haystack[start - 1]))
-					&& (end == haystack.count || !isASCIIIdentifierByte(haystack[end]))
-					&& haystack[start..<end].elementsEqual(needle)
-			}
-		} else {
-			// safedi-source-rule: allow stringScan — only for code or an identifier with a byte outside ASCII, which the byte search above cannot match as `Character`s do.
-			return code.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "_") }).contains(Substring(identifier))
-		}
-	}
-
-	/// Whether an ASCII byte is a letter, a digit or an underscore: the ASCII `Character`s that are letters, numbers or
-	/// `"_"`.
-	private static func isASCIIIdentifierByte(_ byte: UInt8) -> Bool {
-		switch byte {
-		case UInt8(ascii: "a")...UInt8(ascii: "z"),
-		     UInt8(ascii: "A")...UInt8(ascii: "Z"),
-		     UInt8(ascii: "0")...UInt8(ascii: "9"),
-		     UInt8(ascii: "_"):
-			true
-		default:
-			false
-		}
-	}
-
 	/// The range of each line of `bytes`, empty ones included, as splitting on `"\n"` finds them: `"\r\n"` is one
 	/// `Character`, which is no `"\n"`, so its line feed ends no line. A line feed is a `Character` of its own everywhere else.
 	private static func lineRanges(in bytes: UnsafeBufferPointer<UInt8>) -> [Range<Int>] {
@@ -133,32 +95,6 @@ enum GeneratedCodeText {
 		}
 		ranges.append(lineStart..<bytes.endIndex)
 		return ranges
-	}
-
-	/// The name a mock gives what it reads from the override at `nodePath`, a path of labels below
-	/// `safeDIOverrides` joined by `.`: the path without each `safeDIOverrides.`, its labels joined by `_`. The same bytes
-	/// as Foundation’s replacing every `"safeDIOverrides."` with `""` and then every `"."` with `"_"`, unless a `.` forms
-	/// one `Character` with the scalar after it: a label may start with a scalar that extends the character before it
-	/// (U+064B, a zero-width joiner, or a raw identifier’s combining accent). Foundation’s search, which matches whole
-	/// `Character`s, kept such a `.`, which left the name uncompilable; this pass rewrites every `.`, as intended.
-	static func overrideRelativePath(of nodePath: String) -> String {
-		let period = UInt8(ascii: ".")
-		let underscore = UInt8(ascii: "_")
-		let removedPrefix = Array("\(ReservedName.mockOverridesParameterName).".utf8)
-		let bytes = Array(nodePath.utf8)
-		var result = [UInt8]()
-		result.reserveCapacity(bytes.count)
-		var index = bytes.startIndex
-		while index < bytes.endIndex {
-			if bytes[index...].starts(with: removedPrefix) {
-				index += removedPrefix.count
-			} else {
-				let byte = bytes[index]
-				result.append(byte == period ? underscore : byte)
-				index += 1
-			}
-		}
-		return String(decoding: result, as: UTF8.self)
 	}
 
 	/// `text` without what an integration or a checkout spells its own way, for the text a name is hashed from: on each
