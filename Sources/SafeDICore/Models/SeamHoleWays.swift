@@ -43,12 +43,6 @@ extension SeamSignature.Hole {
 			self.init(label: label, fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])
 		}
 
-		/// The facts of `label` where `field` alone is handed under it, or nothing where there is none.
-		init(label: String, field: Field?) {
-			self.init(label: label)
-			fields = field.map { [$0] } ?? []
-		}
-
 		/// What tells most forms of a label apart: how long each list is, what its declarations are and what a loop comes back to.
 		/// Every form that a way tells is hashed, and the whole path of each declaration costs more than all else about it.
 		public func hash(into hasher: inout Hasher) {
@@ -183,6 +177,8 @@ extension SeamSignature.Hole {
 			var hasher = Hasher()
 			for field in facts.fields {
 				hasher.combine(field.property)
+				hasher.combine(field.declaringType)
+				hasher.combine(field.declarationLocation)
 			}
 			for declaration in facts.uncarriedDeclarations {
 				hasher.combine(declaration.property)
