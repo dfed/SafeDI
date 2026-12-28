@@ -43,7 +43,7 @@ struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenPublicMockBuildsItsTypeAgainInsideSendableFunction() async throws {
 		try await expectReleasedValues(
