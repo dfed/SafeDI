@@ -241,7 +241,7 @@ extension NodeRecords {
 			caseKeyByFillOrdinal.append(hole.enumPlace == nil ? nil : hole.fillCaseKey)
 		}
 		func caseKey(ofEdge edgeOffset: Int) -> String? {
-			let fillOrdinal = edgeOffset - scope.propertiesToGenerate.count
+			let fillOrdinal = edgeOffset - scope.propertyToGenerateCount
 			return caseKeyByFillOrdinal.indices.contains(fillOrdinal) ? caseKeyByFillOrdinal[fillOrdinal] : nil
 		}
 		var firstEdgeOffsetByCaseKey = [String: Int]()

@@ -367,6 +367,9 @@ public struct GenerationWork: Sendable {
 		/// Listing the fields that a place carries on any way to it (`SeamSignature.Hole.fieldsOfEveryWay`): each field, each time
 		/// a reader asks for the list, which is made anew.
 		case listingFieldsOfEveryWay
+		/// Making the list of the properties that a scope generates (`ConstructionScope.propertiesToGenerate`): each property,
+		/// each time a reader asks for the list.
+		case listingPropertiesOfScopes
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamPlaceTrees.placesByScope(of:)`): each
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
 		/// list of what it builds, and a loop's scopes share one.
