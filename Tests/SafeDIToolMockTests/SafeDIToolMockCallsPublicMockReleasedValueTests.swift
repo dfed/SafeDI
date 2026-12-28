@@ -2661,7 +2661,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			showing: """
 			let home = Home.mock()
 			let log = home.log.instance
-			func show(_ way: String, _ feed: Feed) { print("\\(way): \\((feed.api as! LiveApi).log === log)") }
+			@MainActor func show(_ way: String, _ feed: Feed) { print("\\(way): \\((feed.api as! LiveApi).log === log)") }
 			let archived = home.feed.archive.feedBuilder.instantiate()
 			show("feed", home.feed)
 			show("archive", archived)

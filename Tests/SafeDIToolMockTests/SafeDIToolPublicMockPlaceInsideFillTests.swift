@@ -1030,6 +1030,9 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 					    public init(innerBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder }
 					    @Instantiated public let innerBuilder: Instantiator<Feed>
 					}
+					""",
+					"""
+					import Kit
 					@Instantiable(generateMock: true)
 					public final class Home: Instantiable {
 					    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
