@@ -1905,10 +1905,11 @@ struct RootCode {
 		let found = source(of: use.answer, given: [.exists], in: function)
 		// The way leads to the level that another is made around, where one is.
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
+		let foundLevel = found.expression + (use.callsClosure ? "()" : "")
 		let handed = (use.levelMadeAround.map { level in
-			let held = Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library)
+			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, writtenIn: body.library)
 			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofMade: $0, of: held, opensLevelFromValues: false, in: body) } ?? held : nil, in: body)
-		} ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
+		} ?? foundLevel) + (use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }
 		let enumCase = scopeEnum.cases[position]
