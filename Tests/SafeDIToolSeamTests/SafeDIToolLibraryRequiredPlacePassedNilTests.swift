@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-@testable import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -111,7 +111,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	/// An app’s run reads a library that it never calls only where a place would stay `nil`, and once.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesNoLibraryItDoesNotCall_whenNoPlaceWouldStayNil() async throws {
+	mutating func generate_settlesNoLibraryItDoesNotCall_whenNoPlaceWouldStayNil() async {
 		let modules = Self.app(.calledByNobodyInModuleOfItsOwn, paneReadsLamp: false).modules(reversed: false)
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -123,7 +123,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesLibraryItDoesNotCallOnce_whenPlaceWouldStayNil() async throws {
+	mutating func generate_settlesLibraryItDoesNotCallOnce_whenPlaceWouldStayNil() async {
 		let modules = Self.app(.calledByNobodyInModuleOfItsOwn).modules(reversed: false)
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -136,7 +136,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	/// The module of the `Shop` is settled again without places left `nil`, and no other.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesOnlyModuleThatLeftPlaceNilTwice_whenItSeesLibraryTypeOfModuleWithRequiredPlace() async throws {
+	mutating func generate_settlesOnlyModuleThatLeftPlaceNilTwice_whenItSeesLibraryTypeOfModuleWithRequiredPlace() async {
 		let modules = Self.appWithRootBesideLibraryType(fillsStove: true).modules(reversed: false)
 		var files = [URL]()
 		defer { filesToDelete += files }
