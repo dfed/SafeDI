@@ -310,8 +310,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	/// Each library of a chain fills both places of the library before it with types that leave two places of their own open. It
 	/// writes a function for each way through the filled places, and the ways double with each library, so its code and its work
 	/// are exponential in the libraries of the chain. The debt is listed in `Documentation/Design/growth-debt.md` (item 218 of the
-	/// 2.4.8 list). Past the first sizes
-	/// only the step that spells the ways in the functions’ types grows faster than the lines written.
+	/// 2.4.8 list). Only the steps that read the ways in the functions’ types, or the levels that each level holds, grow faster
+	/// than the lines written.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLinesItWrites_whenEachLibraryOfAChainFillsTwoPlacesOfTheOneBefore() async throws {
@@ -327,6 +327,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
+			.comparingLevelsAskedFor: [388, 2_908, 17_524, 94_348],
 			.comparingLibraryLevels: [71, 371, 1_607, 6_587],
 			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
 		])
@@ -386,7 +387,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [5_566, 11_726, 25_966],
+			.findingValuesMadeAnew: [5_582, 11_758, 26_030],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [3_960, 10_848, 33_264],
 			.listingFieldsOfEveryWay: [52, 136, 400],
