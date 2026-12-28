@@ -1418,12 +1418,12 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
-				            let inner: Inner = __safeDI_inner(authToken: authToken)
+				            @inline(never) func __safeDI_inner() -> Inner {
+				                _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
+				                return Inner(__safeDI_authToken: authToken)
+				            }
+				            let inner: Inner = __safeDI_inner()
 				            return Detail(authToken: authToken, inner: inner)
-				        }
-				        @inline(never) func __safeDI_inner(authToken: Secret?) -> Inner {
-				            _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
-				            return Inner(__safeDI_authToken: authToken)
 				        }
 				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
@@ -1480,12 +1480,12 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
-				            let inner: Inner = __safeDI_inner(authToken: authToken)
+				            @inline(never) func __safeDI_inner() -> Inner {
+				                _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
+				                return Inner(__safeDI_authToken: authToken)
+				            }
+				            let inner: Inner = __safeDI_inner()
 				            return Detail(authToken: authToken, inner: inner)
-				        }
-				        @inline(never) func __safeDI_inner(authToken: Secret?) -> Inner {
-				            _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
-				            return Inner(__safeDI_authToken: authToken)
 				        }
 				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
@@ -1542,12 +1542,12 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token)
 				        @inline(never) func __safeDI_detail() -> Detail {
 				            let authToken: Secret? = token.instance // Declared as Detail.authToken
-				            let inner: Inner = __safeDI_inner(authToken: authToken)
+				            @inline(never) func __safeDI_inner() -> Inner {
+				                _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
+				                return Inner(__safeDI_authToken: authToken)
+				            }
+				            let inner: Inner = __safeDI_inner()
 				            return Detail(authToken: authToken, inner: inner)
-				        }
-				        @inline(never) func __safeDI_inner(authToken: Secret?) -> Inner {
-				            _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
-				            return Inner(__safeDI_authToken: authToken)
 				        }
 				        @inline(never) func __safeDI_left() -> Left {
 				            let detail: Detail = __safeDI_detail()
@@ -1710,12 +1710,12 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
-			            let inner: Inner = __safeDI_inner(authToken: authToken)
+			            @inline(never) func __safeDI_inner() -> Inner {
+			                _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
+			                return Inner(__safeDI_authToken: authToken)
+			            }
+			            let inner: Inner = __safeDI_inner()
 			            return Detail(authToken: authToken, inner: inner)
-			        }
-			        @inline(never) func __safeDI_inner(authToken: Secret?) -> Inner {
-			            _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self
-			            return Inner(__safeDI_authToken: authToken)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
@@ -1877,6 +1877,7 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			integration == .moduleInfo ? "Feature.swift" : "Screen+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Core)
 			import Core
+			import class Core.Secret
 			#endif
 
 			extension Screen {
@@ -1950,12 +1951,12 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
-			            let inner: Inner = __safeDI_inner(authToken: authToken)
+			            @inline(never) func __safeDI_inner() -> Inner {
+			                _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self\(integration.seamCallComment(type: "Inner", declaringModule: "Core"))
+			                return Inner(__safeDI_authToken: authToken)
+			            }
+			            let inner: Inner = __safeDI_inner()
 			            return Detail(authToken: authToken, inner: inner)
-			        }
-			        @inline(never) func __safeDI_inner(authToken: Secret?) -> Inner {
-			            _ = Inner.__safeDI_Inner_A9C51D76FF594AA6.self\(integration.seamCallComment(type: "Inner", declaringModule: "Core"))
-			            return Inner(__safeDI_authToken: authToken)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()

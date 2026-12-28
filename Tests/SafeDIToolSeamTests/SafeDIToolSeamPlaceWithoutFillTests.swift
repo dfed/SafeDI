@@ -77,14 +77,14 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPlaceNil_whenAppDoesNotListModuleOnTheWayToOnlyIfAvailablePlace(unlisted: UnlistedModule) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(handing: "nil"))
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(filledWith: nil))
 	}
 
 	@Test(arguments: UnlistedModule.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPlace_whenAppListsEveryModuleOnTheWayToOnlyIfAvailablePlace(unlisted: UnlistedModule) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(handing: "DefaultUserService()"))
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(filledWith: "DefaultUserService()"))
 	}
 
 	/// SafeDI follows the way to a place that nothing fills until it meets a type it can't see, so the work grows with the way.
@@ -144,8 +144,8 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 			}
 		}
 
-		/// The app's code, whose place gets `value`.
-		fileprivate func code(handing value: String) -> String {
+		/// The app’s code, whose place gets `fill`, or `nil` where there is none.
+		fileprivate func code(filledWith fill: String?) -> String {
 			switch self {
 			case .ofOwner:
 				"""
@@ -165,11 +165,11 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_userServiceOptionalBuilder() -> Service.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
+				        func __safeDI_userServiceOptionalBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
 				            .init(profile: __safeDI_profile())
 				        }
-				        func __safeDI_profile() -> Service.__safeDI_UserServiceOptionalCarrier_Profile<(any UserService)?> {
-				            .init(userService: { \(value) })
+				        func __safeDI_profile() -> __safeDI_Feature_Service.__safeDI_UserServiceOptionalCarrier_Profile<(any UserService)?> {
+				            .init(userService: { \(fill ?? "nil") })
 				        }
 				        func __safeDI_service() -> Service {
 				            _ = Service.__safeDI_Service_ED902D8106026B0B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -198,11 +198,11 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_userServiceOptionalBuilder() -> Shell.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
+				        func __safeDI_userServiceOptionalBuilder() -> __safeDI_Mid_Shell.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
 				            .init(service: __safeDI_service())
 				        }
-				        func __safeDI_service() -> Service.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
-				            .init(userService: { \(value) })
+				        func __safeDI_service() -> __safeDI_Feature_Service.__safeDI_UserServiceOptionalCarrier<(any UserService)?> {
+				            .init(userService: { \(fill ?? "nil") })
 				        }
 				        func __safeDI_shell() -> Shell {
 				            _ = Shell.__safeDI_Shell_76001D6CA4AAC0CD.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

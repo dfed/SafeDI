@@ -128,12 +128,13 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 		#expect(warnings.allSatisfy { $0.contains("Fixture+SafeDI.swift:") && $0.contains(": warning: use of protocol 'Service' as a type must be written 'any Service'") }, "Unexpected warnings \(warnings)")
 	}
 
-	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: ["Service", "Door.__safeDI_ServiceBuilt"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verifyModulesCompile_omitsGeneratedCodeWarning_whenFixtureOfModuleItImportsDrawsTheSameMessage() async throws {
-		// `Feature`'s fixture spells `Service` without `any`, and `App`'s generated code spells it as `Feature` does.
+	func verifyModulesCompile_omitsGeneratedCodeWarning_whenFixtureOfModuleItImportsDrawsTheSameMessage(type: String) async throws {
+		// `Feature`'s fixture spells `Service` without `any`, and `App`'s generated code spells it as `Feature` does, or through the type
+		// alias that a library type’s generated extension declares.
 		let featureFixture = directory.appendingPathComponent("Feature.swift")
-		try "public protocol Service {}\n\npublic func use(_ service: Service) {}\n".write(to: featureFixture, atomically: true, encoding: .utf8)
+		try "public protocol Service {}\n\npublic func use(_ service: Service) {}\n\npublic enum Door {}\n".write(to: featureFixture, atomically: true, encoding: .utf8)
 		let appFixture = directory.appendingPathComponent("App.swift")
 		try "import Feature\n".write(to: appFixture, atomically: true, encoding: .utf8)
 		var filesToDelete = [URL]()
@@ -150,7 +151,7 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 					packageName: nil,
 					dependencyModuleNames: [],
 					inputSwiftFiles: [featureFixture],
-					generatedFiles: [:],
+					generatedFiles: ["Feature+SafeDI.swift": "extension Door {\n    public typealias __safeDI_ServiceBuilt = Service\n}\n"],
 					activeCompilationConditions: [],
 					mockConditionalCompilation: nil,
 				),
@@ -159,7 +160,7 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 					packageName: nil,
 					dependencyModuleNames: ["Feature"],
 					inputSwiftFiles: [appFixture],
-					generatedFiles: ["App+SafeDI.swift": "import Feature\n\nfunc generated(_ service: Service) {}\n"],
+					generatedFiles: ["App+SafeDI.swift": "import Feature\n\nfunc generated(_ service: \(type)) {}\n"],
 					activeCompilationConditions: [],
 					mockConditionalCompilation: nil,
 				),

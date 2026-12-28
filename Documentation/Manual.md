@@ -485,6 +485,8 @@ Receiving a property [only if available](#conditionally-receiving-dependencies) 
 
 SafeDI ignores `any` when it matches types: `any SessionsApi` and `SessionsApi` are one type, also in [renames](#renaming-and-retyping-dependencies) and `fulfillingAdditionalTypes`.
 
+Two modules can each declare a type of one name, such as a protocol `Hall`. A library’s `Hall` is then fulfilled by a type that lists the library’s, spelled with its module: `(any Doors.Hall).self`. Where none does, a type listed for its own module’s `Hall` fulfills it, and Swift reports an error in the generated code if that type doesn’t conform to the library’s too.
+
 A `@Received` property can also receive a dependency only when it is available, as [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes, or under another name and type, as [Renaming and retyping dependencies](#renaming-and-retyping-dependencies) describes.
 
 ### #SafeDIConfiguration
@@ -955,6 +957,8 @@ Here, `Service` instantiates a `Profile`, which instantiates a `UserService` tha
 ```swift
 // Generated in module Feature, where `Profile` instantiates `userService: any UserService`.
 extension Service {
+    public typealias __safeDI_UserServiceBuilt = any UserService
+
     /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
     nonisolated public final class __safeDI_UserServiceCarrier<__safeDI_Built> {
         public let profile: (Analytics) -> __safeDI_UserServiceCarrier_Profile<__safeDI_Built>
@@ -975,7 +979,7 @@ extension Service {
 
     /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
     /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-    public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+    public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<__safeDI_UserServiceBuilt>) {
         let analytics = Analytics()
         @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
             let userService: any UserService = up.userService()
@@ -991,10 +995,10 @@ A tree that calls the seam fills the builder when its module can see an implemen
 
 ```swift
 // Generated in module App, which declares `DefaultUserService`, an implementation of `UserService`.
-func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<__safeDI_Feature_Service.__safeDI_UserServiceBuilt> {
     .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 }
-func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+func __safeDI_profile(analytics: Analytics) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier_Profile<__safeDI_Feature_Service.__safeDI_UserServiceBuilt> {
     .init(userService: { DefaultUserService(analytics: analytics) })
 }
 func __safeDI_service() -> Service {
@@ -2069,6 +2073,8 @@ The files SafeDI generates import the modules that your files declaring `@Instan
 
 - the module of a type it builds through a [`fulfilledByType`](#making-protocols-instantiable) string or a `fulfillingAdditionalTypes` entry;
 - in a generated mock, the module of a type a flat `mock()` parameter defaults to, of the type an `additionalMocksToGenerate` entry names, and of a `mockOnly` declaration whose hand-written mock it calls.
+
+A generated file whose functions take a value of another module’s type can also import that type by itself, as `import class Alerts.Notification` beside `import Alerts`. The name then means that type, though another module the file imports, such as Foundation, has a `Notification` too.
 
 An added import spells an access level, chosen as described below, when another file of your module imports that module below `public`, even a file with no SafeDI content. It is `@_implementationOnly` when another file’s import of that module is. SafeDI adds no import when your module declares a type of the same name that other files can see, since that is the type the generated code finds.
 

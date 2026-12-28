@@ -87,6 +87,10 @@ struct RootReads {
 		/// The item of the function that would bind the captured value again, under the same name and type: it is not written, and
 		/// what reads it reads the root's value.
 		var itemStoodInFor: Int32?
+		/// The item that every call's value is, of the one type's function that reaches the call through functions of a library's
+		/// call alone, and in place of taking which the function captures it (`findItemsCapturedByLibraryCalls()`).
+		var itemOfCaller = ItemOfCaller.notAsked
+		var capturedItem: LoopMember?
 		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
 		var origin = Origin.notAsked
 		/// Whether some call hands a value that no function of its caller makes.
@@ -115,7 +119,7 @@ struct RootReads {
 
 		/// Whether the function takes the value as a parameter.
 		var isParameter: Bool {
-			exists && capturedValue == nil && madeMember == nil && !isUnneeded
+			exists && capturedValue == nil && capturedItem == nil && madeMember == nil && !isUnneeded
 		}
 	}
 
@@ -129,7 +133,16 @@ struct RootReads {
 		case other
 	}
 
-	/// A member of a loop of builders: the function whose body binds the loop and the item's index in that body.
+	/// Which item of the function that makes a library's call every call's value of a row is.
+	enum ItemOfCaller: Equatable {
+		/// No call was asked yet.
+		case notAsked
+		case item(LoopMember)
+		/// The calls hand different values, or one that is no such item.
+		case other
+	}
+
+	/// An item that a function's body binds, such as a member of a loop of builders: the function and the item's index in its body.
 	struct LoopMember: Hashable {
 		let function: Int
 		let item: Int
@@ -261,6 +274,7 @@ struct RootReads {
 			findRowsKeptOutsideActors()
 			findRowsWhoseWrapperIsKept()
 			findRootValues()
+			findItemsCapturedByLibraryCalls()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
 		}
@@ -334,10 +348,17 @@ struct RootReads {
 			rows[row].form = []
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
+			rows[row].itemOfCaller = .notAsked
+			rows[row].capturedItem = nil
 		}
+		for function in functionsCapturingItems {
+			places[function] = nil
+		}
+		functionsCapturingItems.removeAll()
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		findRootValues()
+		findItemsCapturedByLibraryCalls()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
@@ -447,12 +468,14 @@ struct RootReads {
 	/// Visits every row of a function that the calls of its callers answer from a row of theirs, as the callers' rows
 	/// change, from what the calls answer themselves. `answer` merges one call's answer into the called row and says whether
 	/// that changed it.
-	private mutating func settle(_ merge: (_ reads: inout RootReads, _ caller: Int, _ call: TypeBody.Call, _ row: Int, _ called: Int) -> Bool) {
+	///
+	/// `isAsked` says for each function whether what its calls hand it is asked for, where that isn't so for all.
+	private mutating func settle(functionsWhere isAsked: [Bool]? = nil, _ merge: (_ reads: inout RootReads, _ caller: Int, _ call: TypeBody.Call, _ row: Int, _ called: Int) -> Bool) {
 		var changed = [(function: Int, row: Int)]()
 		for (caller, function) in functions.enumerated() where function.sharedName == nil {
 			for call in bodies[function.body].calls where !call.isInPlace {
 				let called = self.function(ofBody: call.body)
-				guard !functions[called].takesRowsAsShared else { continue }
+				guard !functions[called].takesRowsAsShared, isAsked?[called] ?? true else { continue }
 				for row in call.answers.indices {
 					rowSteps += 1
 					if merge(&self, caller, call, row, functions[called].firstRow + row) {
@@ -468,6 +491,7 @@ struct RootReads {
 				for use in usesByParameter[parameter] ?? [] {
 					rowSteps += 1
 					let called = function(ofBody: use.call.body)
+					guard isAsked?[called] ?? true else { continue }
 					if merge(&self, use.caller, use.call, use.row, functions[called].firstRow + use.row) {
 						changed.append((called, use.row))
 					}
@@ -478,7 +502,7 @@ struct RootReads {
 				let call = bodies[body].calls[Int(use.call)]
 				guard !call.isInPlace else { continue }
 				let called = function(ofBody: call.body)
-				guard !functions[called].takesRowsAsShared else { continue }
+				guard !functions[called].takesRowsAsShared, isAsked?[called] ?? true else { continue }
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
@@ -490,6 +514,7 @@ struct RootReads {
 				guard let caller = functionByBody[Int(use.body)] else { continue }
 				let call = bodies[Int(use.body)].calls[Int(use.call)]
 				let called = function(ofBody: call.body)
+				guard isAsked?[called] ?? true else { continue }
 				if merge(&self, caller, call, Int(use.row), functions[called].firstRow + Int(use.row)) {
 					changed.append((called, Int(use.row)))
 				}
@@ -619,6 +644,91 @@ struct RootReads {
 				if isForwarded {
 					forwardedPositionsCaptured.insert(value - root.items.count)
 				}
+			}
+		}
+	}
+
+	/// The functions declared inside the function of a type because one of them captures an item of it.
+	private var functionsCapturingItems = [Int]()
+
+	/// Declares the function of a library's call, and those that form its levels, inside the function of the type that makes the
+	/// call, where they capture the items they read: a parameter spells its value's type, and a type of that name in another
+	/// module the app imports makes the name ambiguous, though the app's own code never spells it.
+	///
+	/// A function that several types' functions reach takes its values, as a type's function does.
+	private mutating func findItemsCapturedByLibraryCalls() {
+		let mayCapture = functions.indices.map { index in
+			let body = bodies[functions[index].body]
+			return switch body.kind {
+			case .libraryCall, .level: !functions[index].takesRowsAsShared && !body.isDeclaredOncePerModule && !body.isBeneathActor && !functionsRunByActors.contains(index) && places[index] == nil
+			case .type, .placeBuilder: false
+			}
+		}
+		guard mayCapture.contains(true) else { return }
+		var functionsHandedItems = Set<Int>()
+		settle(functionsWhere: mayCapture) { reads, caller, call, row, called in
+			guard reads.rows[called].exists, reads.rows[called].itemOfCaller != .other else { return false }
+			let function = reads.function(ofBody: call.body)
+			let callerBody = reads.bodies[reads.functions[caller].body]
+			let callerIsType = if case .type = callerBody.kind {
+				true
+			} else {
+				false
+			}
+			let isCapturedAlready = !reads.isSendable(function: function) || callerBody.captures(call.answers[row], for: call) || mayCapture[caller] && reads.isSendable(function: caller)
+			let item: ItemOfCaller
+			switch call.answers[row] {
+			case let .item(position) where mayCapture[function] && isCapturedAlready && caller > 0 && callerIsType:
+				item = .item(LoopMember(function: caller, item: Int(position)))
+			case let .row(above) where mayCapture[function] && isCapturedAlready && mayCapture[caller]:
+				let above = reads.rows[reads.index(ofRow: above, in: caller)]
+				// A caller that has no value hands `nil`, so another type's function reaches it.
+				item = above.exists ? above.itemOfCaller : .other
+			case .item, .row, .forwarded, .made, .nothing, .field, .handed, .level, .notBoundYet:
+				item = .other
+			}
+			guard item != .notAsked, item != reads.rows[called].itemOfCaller else { return false }
+			reads.rows[called].itemOfCaller = reads.rows[called].itemOfCaller == .notAsked ? item : .other
+			if reads.rows[called].itemOfCaller != .other {
+				functionsHandedItems.insert(function)
+			}
+			return true
+		}
+		// The type's function that reaches each one: a value of its every call hands says that no other does.
+		var callersByFunction = [Int: Int]()
+		for index in functionsHandedItems.sorted() {
+			let function = functions[index]
+			rowSteps += bodies[function.body].rows.count
+			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
+				if case let .item(item) = rows[row].itemOfCaller {
+					callersByFunction[index] = item.function
+				}
+			}
+		}
+		for caller in Set(callersByFunction.values).sorted() {
+			let body = bodies[functions[caller].body]
+			var toVisit = body.calls.filter { !$0.isInPlace }.map { call in
+				(function: function(ofBody: call.body), item: Int(body.items[Int(call.spot)].loop >= 0 ? body.items[Int(call.spot)].loop : call.spot))
+			}.sorted { ($0.item, $0.function) > ($1.item, $1.function) }
+			while let (index, item) = toVisit.popLast() {
+				rowSteps += 1
+				guard callersByFunction[index] == caller, places[index] == nil else { continue }
+				places[index] = Place(function: caller, item: item)
+				functionsCapturingItems.append(index)
+				toVisit += bodies[functions[index].body].calls.filter { !$0.isInPlace }.map { (function(ofBody: $0.body), item) }
+			}
+		}
+		for index in functionsCapturingItems {
+			guard let place = places[index] else { continue }
+			let function = functions[index]
+			let body = bodies[function.body]
+			rowSteps += body.rows.count
+			for row in function.firstRow..<(function.firstRow + body.rows.count) {
+				guard case let .item(item) = rows[row].itemOfCaller, item.item < place.item, rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor else { continue }
+				let property = bodies[functions[item.function].body].items[item.item].property
+				guard !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				rows[row].capturedItem = item
+				rows[row].capturedValue = nil
 			}
 		}
 	}

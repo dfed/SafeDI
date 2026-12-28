@@ -700,6 +700,7 @@ extension DependencyTreeGenerator {
 			}
 			result.enums.append(SeamSignature.ScopeEnum(
 				key: key(of: current),
+				seamTypeAliasName: ReservedName.seamTypeAliasName(ofSeam: seam, rootEnumNamed: rootTypeName(isSendable: current.isSendable)),
 				typeName: typeName,
 				rootTypeName: current.type == seamType ? nil : rootTypeName(isSendable: current.isSendable),
 				builderLabel: current.isSendable ? builderLabels.sendable : builderLabels.plain,
