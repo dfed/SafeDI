@@ -1243,7 +1243,11 @@ struct SeamSiteWalk {
 			declarationsInTrees[key] = declarationInTree
 			return declarationInTree
 		}
-		let keepsFirstReading = if case .keepsFirstReading = givenWalk.sitesRead { true } else { false }
+		let keepsFirstReading = if case .keepsFirstReading = givenWalk.sitesRead {
+			true
+		} else {
+			false
+		}
 		let placedSites = sites.enumerated().map { index, entry in
 			let (placed, contents, fillContexts) = entry
 			let path = namingPathByFirstPath[placed.path] ?? placed.path
