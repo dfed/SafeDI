@@ -280,6 +280,9 @@ private struct LevelsRecordReader {
 				bindsEachLabel = forms.map { !$0.isPassed } ?? (even?.bindsEachLabel == true && odd?.bindsEachLabel == true)
 			}
 
+			/// The leaf of every label that is hidden and nothing more, of which a place can have one for each value around it.
+			static let hiddenLabel = Node(forms: .hidden)
+
 			let forms: Forms?
 			let even: Node?
 			let odd: Node?
@@ -299,17 +302,28 @@ private struct LevelsRecordReader {
 		/// The forms of `labels`, of which the last with a number counts.
 		init(_ labels: [(number: Int, forms: Forms)], labelCount: Int) {
 			self.init(labelCount: labelCount)
-			root = Self.node(of: labels, bit: 0, depth: depth)
+			var indices = Array(labels.indices)
+			root = Self.node(of: labels, at: &indices, in: labels.indices, bit: 0, depth: depth)
 		}
 
-		private static func node(of labels: [(number: Int, forms: Forms)], bit: Int, depth: Int) -> Node? {
-			guard let last = labels.last else { return nil }
+		/// The tree over the labels at `indices[range]` of `labels`, which share the bits below `bit` of their numbers. Orders
+		/// that range of `indices` by the next bits, so that no list of labels is copied on the way down.
+		private static func node(of labels: [(number: Int, forms: Forms)], at indices: inout [Int], in range: Range<Int>, bit: Int, depth: Int) -> Node? {
+			guard !range.isEmpty else { return nil }
 			if bit == depth {
-				return Node(forms: last.forms)
+				return indices[range].max().map { last in
+					let forms = labels[last].forms
+					return forms.isHidden && !forms.isPassed && forms.fields.isEmpty ? .hiddenLabel : Node(forms: forms)
+				}
 			} else {
+				var firstOdd = range.lowerBound
+				for position in range where labels[indices[position]].number >> bit & 1 == 0 {
+					indices.swapAt(position, firstOdd)
+					firstOdd += 1
+				}
 				return Node(
-					even: node(of: labels.filter { $0.number >> bit & 1 == 0 }, bit: bit + 1, depth: depth),
-					odd: node(of: labels.filter { $0.number >> bit & 1 == 1 }, bit: bit + 1, depth: depth),
+					even: node(of: labels, at: &indices, in: range.lowerBound..<firstOdd, bit: bit + 1, depth: depth),
+					odd: node(of: labels, at: &indices, in: firstOdd..<range.upperBound, bit: bit + 1, depth: depth),
 				)
 			}
 		}
