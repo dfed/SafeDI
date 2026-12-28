@@ -323,7 +323,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_engineBuilder_Values())) })
 		        }
 		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
-		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Motor", declaringModule: "Motors"))
+		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self // If this line does not compile, compile the code SafeDI generates for module Motors into Motors: under Bazel, add Motors’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
 		        }
 		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
@@ -338,7 +338,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		            return Rack(spark: spark)
 		        }
 		        @inline(never) func __safeDI_car(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
-		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Car", declaringModule: "Cars"))
+		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self // If this line does not compile, compile the code SafeDI generates for module Cars into Cars: under Bazel, add Cars’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
 		        }
 		        let car: Car = __safeDI_car(up: __safeDI_sparkOptionalBuilder.car_driveBuilder(SafeDIScope_SparkOptional.car_driveBuilder_Values()))
@@ -436,7 +436,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_engineBuilder_Values())) })
 		        }
 		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
-		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Motor", declaringModule: "Motors"))
+		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self // If this line does not compile, compile the code SafeDI generates for module Motors into Motors: under Bazel, add Motors’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
 		        }
 		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
@@ -447,7 +447,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		            return Piston(rack: rack)
 		        }
 		        @inline(never) func __safeDI_car(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
-		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Car", declaringModule: "Cars"))
+		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self // If this line does not compile, compile the code SafeDI generates for module Cars into Cars: under Bazel, add Cars’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
 		        }
 		        let car: Car = __safeDI_car(up: __safeDI_sparkOptionalBuilder.car_driveBuilder(SafeDIScope_SparkOptional.car_driveBuilder_Values(rack: rack)))
