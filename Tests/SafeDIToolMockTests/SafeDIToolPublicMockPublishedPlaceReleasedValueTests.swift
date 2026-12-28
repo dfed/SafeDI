@@ -1074,6 +1074,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
 		(receivedType: "Instantiator<Lamp>?", readType: "Lamp?", lampRead: "lamp?.number"),
 		(receivedType: "Candle?", readType: "Lamp?", lampRead: "lamp?.number"),
+		(receivedType: "Instantiator<Lamp>?", readType: "LazilyInstantiated<Lamp>?", lampRead: "lamp?.instance.number"),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsPlaceValueMadeForTypeBeneath_whenMockedTypeReceivesItsLabelInAnotherFormOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder, forms: (receivedType: String, readType: String, lampRead: String)) async throws {
@@ -1090,11 +1091,12 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 	}
 
 	/// Beside a lazy lamp that may be missing, a type that takes the lamp by value would silently get `nil`, so the mock is
-	/// refused. It is refused too where nobody takes the lamp by value.
-	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, MockLibraryTypesApplication.LampReader.allCases)
-	mutating func mock_throwsError_whenTypeBeneathRequiresLazyValueThatMayBeMissingBesidePlace(order: MockLibraryTypesApplication.PropertyOrder, reader: MockLibraryTypesApplication.LampReader) async {
+	/// refused.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, MockLibraryTypesApplication.LampReader.allCases.filter { $0.missingValue != nil })
+	mutating func mock_throwsError_whenTypeReadsInstanceOfLazyValueThatMayBeMissingBesidePlace(order: MockLibraryTypesApplication.PropertyOrder, reader: MockLibraryTypesApplication.LampReader) async throws {
+		let missingValue = try #require(reader.missingValue)
 		await assertThrowsMultiModuleError(inModule: "Kit", diagnostics: { fixtures in
-			"\(fixtures["Kit"]!["Types.swift"]):14:1: error: SafeDI cannot yet generate code for `Porch`: mock value missing (`\(reader.missingValue)` for `Porch`). Please file an issue with this graph."
+			"\(fixtures["Kit"]!["Types.swift"]):14:1: error: SafeDI cannot yet generate code for `Porch`: mock value missing (`\(missingValue)` for `Porch`). Please file an issue with this graph."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
 				modules: MockLibraryTypesApplication.publishedPlaceBesideLazyValueThatMayBeMissing(readBy: reader).moduleFixtures(order: order),
@@ -1102,6 +1104,18 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	/// Nothing hands the place the lamp here, so the mock is built, and a type that takes the lamp only if available gets the
+	/// `nil` it gets in an app.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWithoutInstanceOfLazyValue_whenPlaceIsHandedNoValueOfItsLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideLazyValueThatMayBeMissing(readBy: .typeBeneathBesideBuilder),
+			order: order,
+			printed: "porch nil, room lamp, attic lamp, nook nil",
+		)
 	}
 
 	// MARK: Private
