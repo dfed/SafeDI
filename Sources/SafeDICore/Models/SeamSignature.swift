@@ -3456,12 +3456,13 @@ public struct SeamResolution: Sendable {
 		public let storedSignatures: StoredSeamSignatures?
 	}
 
-	/// Whether a foreign seam carries the signature its module's run stored.
+	/// Whether a foreign seam carries the signature its module's run stored, or a foreign public mock's plan is read as its
+	/// module's file holds it.
 	public var readsStoredSignature: Bool {
 		foreignSeams.values.contains { $0.storedSignatures != nil }
-			|| foreignPublicMocks.values.contains { $0.storedPlans != nil }
+			|| foreignPublicMocks.values.contains { $0.storedPlans != nil || $0.readsComputedPlansAsStored }
 			|| (foreignDeclarationsSeenByModule ?? [:]).values.contains { declarations in
-				declarations.seams.values.contains { $0.storedSignatures != nil } || declarations.publicMocks.values.contains { $0.storedPlans != nil }
+				declarations.seams.values.contains { $0.storedSignatures != nil } || declarations.publicMocks.values.contains { $0.storedPlans != nil || $0.readsComputedPlansAsStored }
 			}
 	}
 
@@ -3482,7 +3483,7 @@ public struct SeamResolution: Sendable {
 	/// A type another module declares with `generateMock: .public`, whose `mock()` that module's run of `generate`
 	/// generated, and which a mock tree of this module calls where it cannot build the type's tree itself.
 	public struct ForeignPublicMock: Sendable {
-		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition, storedPlans: StoredPublicMockPlans? = nil) {
+		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition, storedPlans: StoredPublicMockPlans? = nil, readsComputedPlansAsStored: Bool = false) {
 			self.declaringModule = declaringModule
 			self.visibleDeclarations = {
 				GenerationWork.record(1, by: .resolvingWhatAPublicMocksModuleSees)
@@ -3491,6 +3492,7 @@ public struct SeamResolution: Sendable {
 			self.callComment = callComment
 			self.declaringModuleMockCondition = declaringModuleMockCondition
 			self.storedPlans = storedPlans
+			self.readsComputedPlansAsStored = readsComputedPlansAsStored
 		}
 
 		/// The module that declares the type, whose name is known: a type whose module is unknown is built inline.
@@ -3509,6 +3511,10 @@ public struct SeamResolution: Sendable {
 		/// read the module's files, under the SwiftPM plugin's target graph. Every public mock of one module holds the
 		/// same.
 		public let storedPlans: StoredPublicMockPlans?
+		/// Whether a plan this run computes of the module's public mocks is read as the module's file would hold it, so that
+		/// the generated code is the same whether a build system hands this run that file or the module's source. A file says
+		/// less of what a value's declaration is, so a run that throws computes the plans again with all that an error names.
+		public let readsComputedPlansAsStored: Bool
 	}
 
 	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {

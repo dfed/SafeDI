@@ -1719,6 +1719,7 @@ public struct Generate: AsyncParsableCommand {
 				callComment: resolver.readsModuleInfo(ofModuleNamed: moduleName) ? .moduleInfo(declaringModuleName: moduleName) : .plugin,
 				declaringModuleMockCondition: resolver.mockCondition(ofModuleNamed: moduleName),
 				storedPlans: storedPlans,
+				readsComputedPlansAsStored: readsStoredSeamSignatures,
 			)
 		}
 		for seam in seamInstantiables {
