@@ -738,7 +738,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				testDescription: "\(cellarCount) cellars above the loop",
 				types: [
 					("Lamp", []),
-					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", window]),
+					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", Self.window]),
 					("Pole", ["@Instantiated let room: Instantiator<Room>"]),
 					("Bolt", []),
 				] + (0..<cellarCount).map { cellar in
