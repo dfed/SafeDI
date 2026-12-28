@@ -94,8 +94,8 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			Loop.readingTypeThatFillsPlace[1].app,
 			reversed: reversed,
 			probe: """
-			(0..<18).reduce((Root().house.room.instantiate().attic.instantiate().gate.latch as! Bolt).hall.instantiate()) { hall, _ in
-				((hall.next.attic.instantiate().gate.latch as! Bolt).hall.instantiate().porch.instantiate().post as! Pole).bolt.instantiate().hall.instantiate()
+			(0..<18).reduce((Root().house.room.instantiate().attic.instantiate().gate.instance.latch as! Bolt).hall.instantiate()) { hall, _ in
+				((hall.next.instance.attic.instantiate().gate.instance.latch as! Bolt).hall.instantiate().porch.instantiate().post as! Pole).bolt.instantiate().hall.instantiate()
 			}
 			""",
 		)
