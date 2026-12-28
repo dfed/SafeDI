@@ -195,7 +195,7 @@ extension TypeBodies {
 			let dependencies = body.scope.instantiable.dependencies
 			let neededByType = neededFromAbove(by: body)
 			let namesOfOverrides = namesOfOverrides(ofRoot: body)
-			steps += dependencies.count + namesOfOverrides.count
+			steps += dependencies.count + (body.isRoot && body.offersOverridesOfOnlyIfAvailable ? body.forwarded.count : 0)
 			for call in body.calls {
 				steps += call.answers.count
 				for (row, answer) in call.answers.enumerated() {
