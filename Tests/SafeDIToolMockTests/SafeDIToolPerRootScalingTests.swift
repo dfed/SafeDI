@@ -357,6 +357,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingValuesOfLaterRounds: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.joiningWhatSeamSitesReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -383,6 +384,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
 		.readingMockRootInputs: Unit(of: .world, asserting: .noInteraction),
 		.workingOutMockParameters: Unit(of: .world, asserting: .noInteraction),
+		.listingRowsOfMockParameters: Unit(of: .world, asserting: .noInteraction),
 		// Only `query needs` lists a root's built nodes, one list per queried root; generate never reads them.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
 		.scanningMockWorldForErased: Unit(of: .world, asserting: .noInteraction),

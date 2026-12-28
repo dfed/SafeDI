@@ -435,6 +435,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.walkingMockWorldsRows,
 			.walkingTreeForFills,
 			.workingOutMockParameters,
+			.listingRowsOfMockParameters,
 			.writingLoopsOfRoot,
 			.writingMockWorldsRowColumns,
 			.walkingBackFromPlacesBeneath,

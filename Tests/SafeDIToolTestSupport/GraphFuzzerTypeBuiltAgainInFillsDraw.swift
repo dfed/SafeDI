@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 
 /// The draw of a public mock that builds a type again inside what fills other public mocks’ places. `House` (module `Feature`,
@@ -44,7 +43,7 @@ import Foundation
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerTypeBuiltAgainInFillsDraw {
 	/// "BuiltAgn" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4275_696C_7441_676E
+	static let randomSeedMask: UInt64 = 0x4275696C7441676E
 
 	/// How a type holds a `Room`.
 	enum Form: CaseIterable, Equatable {
@@ -160,7 +159,8 @@ enum GraphFuzzerTypeBuiltAgainInFillsDraw {
 		func opened(_ form: Form) -> String {
 			form == .value ? "room" : "room.instantiate()"
 		}
-		let label = draw.windowIsOptional ? "windowOptional" : "window"
+		// A builder’s label follows the name of its type.
+		let label = "\(prefix.lowercased())\(draw.windowIsOptional ? "WindowOptional" : "Window")"
 		let arguments = [draw.takesPlainBuilder ? "\(label)Builder" : nil, draw.takesSendableBuilder ? "\(label)SendableBuilder" : nil]
 			.compactMap(\.self)
 			.map { "\($0): { TestWindow() }" }

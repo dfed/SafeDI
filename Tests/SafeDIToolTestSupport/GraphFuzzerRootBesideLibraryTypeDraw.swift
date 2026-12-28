@@ -52,7 +52,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerRootBesideLibraryTypeDraw {
 	/// "RootBesi" in ASCII.
-	static let randomSeedMask: UInt64 = 0x526F_6F74_4265_7369
+	static let randomSeedMask: UInt64 = 0x526F6F7442657369
 
 	/// Where the root `Demo` stands.
 	enum DemoModule: CaseIterable, Equatable {

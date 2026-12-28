@@ -869,45 +869,15 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 
 	/// The actor `Sheet` keeps the app’s `Pin`, which reads the root’s ledger under a label that is a keyword of Swift.
 	private static func appWhoseLedgersLabelIsKeyword(isLedgerSendable: Bool) -> LibraryOwnTreeApp {
-		LibraryOwnTreeApp(
+		let app = app(.heldByActor, isLedgerSendable: isLedgerSendable, isRootOnMainActor: false)
+		return LibraryOwnTreeApp(
 			name: "ledger-labeled-with-keyword",
-			text: """
-			// module: Pages package: Shop
-			public protocol Badge {}
-			@Instantiable(generateDependencyTree: true)
-			public actor Sheet: Instantiable {
-				public init(badge: any Badge) { self.badge = badge }
-				@Instantiated public let badge: any Badge
-			}
-			@Instantiable(generateDependencyTree: true)
-			public final class Page: Instantiable {
-				public init(sheet: Sheet) { self.sheet = sheet }
-				@Instantiated public let sheet: Sheet
-			}
-			// module: App package: Shop
-			import Pages
-			@Instantiable
-			public final class Ledger: Instantiable\(isLedgerSendable ? ", Sendable" : "") {
-				public init() {}
-				\(isLedgerSendable ? "public let entries = 0" : "public var entries = 0")
-			}
-			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
-			public final class Pin: Instantiable, Badge {
-				public init(`default`: Ledger) { self.`default` = `default` }
-				@Received public let `default`: Ledger
-			}
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(`default`: Ledger, pageBuilder: Instantiator<Page>) { self.`default` = `default`; self.pageBuilder = pageBuilder }
-				@Instantiated public let `default`: Ledger
-				@Instantiated public let pageBuilder: Instantiator<Page>
-			}
-			""",
+			text: app.text.replacingOccurrences(of: "ledger", with: "`default`"),
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,
 			rejection: nil,
 			reversedRejection: nil,
-			openedValues: "Root()",
+			openedValues: app.openedValues,
 		)
 	}
 

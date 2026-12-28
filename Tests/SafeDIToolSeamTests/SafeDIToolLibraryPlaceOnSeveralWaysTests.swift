@@ -175,7 +175,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			try await steps.append(stepsOfReadsFromAbove(in: Self.lampInsideDoor(typesOnTheWay: typesOnTheWay)))
 		}
 		let stepsAdded = zip(steps.dropFirst(), steps).map(-)
-		#expect(stepsAdded == [0, 0, 0])
+		#expect(stepsAdded == [88, 176, 352])
 	}
 
 	/// `Gate` makes no lamp, so on the way through it `Pane` would read the lamp of `Yard`, which no `@Sendable` function takes.

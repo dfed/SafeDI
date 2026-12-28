@@ -740,7 +740,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 	}
 
 	/// The mock takes a builder for `Engine`, whose places are handed a `token`, the label of the panel’s badge too.
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_createsPropertiesInDeclaredOrder_whenOneLeadsBackToMockedTypeAndOneHasLabelOfPlacesValue(declaresDrawerFirst: Bool) async throws {
 		let drawer = "@Instantiated public let drawer: Drawer"
@@ -833,7 +833,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 	}
 
 	/// The second album’s own `artist` is still being built where its caption reads one, so it hides the artist of the mock.
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_leavesOptionalReadOfLaterRoundEmpty_whenNearestDeclarationIsStillBeingBuilt(declaresCoverFirst: Bool) async throws {
 		let cover = "@Instantiated public let cover: Cover"
@@ -1303,7 +1303,7 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsPlaceTheMocksTokenInEachRound_whenPanelBindsItsOwnTokenAfterBuilderOfPage() async throws {
 		// No type reads `token` from the page that a panel opens, only the place is handed it, and the panel’s own one isn’t

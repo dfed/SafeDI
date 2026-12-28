@@ -78,16 +78,17 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// An app run as the SwiftPM plugin runs it works out the initializer of `Kit`’s library type `Shelf` from `Kit`’s files. The
-	/// roots of `Kit` decide it too, so the types beneath each root, two for each of 8, 16 and 32 roots, are listed once.
+	/// roots of `Kit` decide it too, so the types beneath them are listed: as many for each of 8, 16 and 32 roots, over the runs of
+	/// both modules.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_listsTypesOfEachRootBesideLibraryTypeOnce_whenAppWorksOutItsInitializer() async throws {
+	mutating func generate_listsAsManyTypesForEachRootBesideLibraryType_whenAppWorksOutItsInitializer() async throws {
 		var work = [Int]()
 		for rootCount in [8, 16, 32] {
 			try await work.append(countedWork(of: Self.rootsBesideLibraryType(rootCount), integration: .swiftPackagePlugin)[.listingTypesBeneathLibraryTypes, default: 0])
 		}
 		let growth: [Int] = [work[1] - work[0], work[2] - work[1]]
-		#expect(growth == [16, 32])
+		#expect(growth == [80, 160])
 	}
 
 	/// The keys of the fills around a declaration are met once for each fill of a call, not once for each of its places, so

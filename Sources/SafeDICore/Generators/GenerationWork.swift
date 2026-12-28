@@ -325,6 +325,10 @@ public struct GenerationWork: Sendable {
 		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
 		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
 		case findingScopesOnSeveralRoutes
+		/// Finding which loops and which fills of a library's tree come again beneath each of its types, along every call and along
+		/// those that pass no fill (`SeamSiteWalk.joiningIntoCallers(_:wordCount:of:callers:)`): a word for every 64 loops and fills,
+		/// at each call of a type each time that what the type reaches has grown.
+		case joiningWhatSeamSitesReach
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters and the types on it that
@@ -431,6 +435,9 @@ public struct GenerationWork: Sendable {
 		/// declaration and what it builds, each word a fold over them reads, each type of a loop once for each way into the
 		/// loop that is judged, and each state the walk that lists one root's parameters enters.
 		case workingOutMockParameters
+		/// Listing what a tree holds where the parameters of `mock()` are worked out (`MockParameterStates.Rows.columns(of:)`): each
+		/// item of its row, each time it is listed.
+		case listingRowsOfMockParameters
 		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
 		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
 		case readingMockRootBuiltNodes

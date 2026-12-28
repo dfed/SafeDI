@@ -366,6 +366,23 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_holdsWhenEachChildStartsAsFlatColumn_whenLibraryTypeLeavesPlaceOpen() async throws {
+		// `House` starts its `Page`, which leads to the open place, after the `Lamp` beside it.
+		let report = try await report(ofRoot: "House", in: [
+			"public protocol Window {}",
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page: Page", "@Instantiated let lamp: Lamp"]),
+			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let window: any Window"]),
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
+		])
+		try Self.expectFlatColumns(of: report.graph)
+		let storage = try #require(Mirror(reflecting: report.graph).children.first { $0.label == "storage" }?.value)
+		let fields = try #require(Mirror(reflecting: storage).children.first { $0.label == "fields" }?.value)
+		let edgeStarts = try #require(Mirror(reflecting: fields).children.first { $0.label == "edgeStarts" }?.value)
+		#expect(Mirror(reflecting: edgeStarts).children.count == report.edgeCount)
+	}
+
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLabelInWorkLinearInItsBindings_whenTypesSharingLabelGrow() async throws {
 		// Each `Screen<i>` binds `model` and builds a `Panel` that receives it only if available, and a `Holder<i>` that binds

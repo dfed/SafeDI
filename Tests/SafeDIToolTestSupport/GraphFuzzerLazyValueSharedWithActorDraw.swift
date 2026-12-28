@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a library’s `actor` whose open place the app fills with an object that
@@ -52,7 +51,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerLazyValueSharedWithActorDraw {
 	/// "LazyShar" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4C61_7A79_5368_6172
+	static let randomSeedMask: UInt64 = 0x4C617A7953686172
 
 	/// What of the `Pin` reads the ledger.
 	enum Reader: CaseIterable, Equatable {

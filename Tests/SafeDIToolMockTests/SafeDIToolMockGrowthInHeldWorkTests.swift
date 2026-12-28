@@ -354,6 +354,6 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 	/// The steps that only mocks take.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static var stepsOfMocks: [GenerationWork.Step] {
-		[.workingOutMockParameters, .findingReceivesHandedOnInLoops, .passingOptionalReads, .findingInlinePlacesOfMockTypes, .settlingReadsOfMock, .judgingPublicMockTierOmissionsFromPlaces]
+		[.workingOutMockParameters, .listingRowsOfMockParameters, .findingReceivesHandedOnInLoops, .passingOptionalReads, .findingInlinePlacesOfMockTypes, .settlingReadsOfMock, .judgingPublicMockTierOmissionsFromPlaces]
 	}
 }

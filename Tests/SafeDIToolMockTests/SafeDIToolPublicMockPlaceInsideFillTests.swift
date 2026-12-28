@@ -1178,6 +1178,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			let lamps = (0..<count).map { index in
 				seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: index > 0 ? ["@Received public let lamp\(index - 1): Lamp\(index - 1)"] : [])
 			}
+			// macro-check: rejected on purpose, since only a mock that takes too little has the scopes built several times
 			let desk = """
 			@Instantiable
 			public final class Desk: Instantiable {

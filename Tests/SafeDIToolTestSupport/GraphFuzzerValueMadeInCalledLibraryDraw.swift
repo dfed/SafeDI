@@ -44,6 +44,8 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - A way to the place on which nothing makes a nearer lamp: SafeDI refuses it, which `SafeDIToolLibraryPlaceOnSeveralWaysTests`
 ///   tests.
+/// - A `Keep` that doesn’t receive the lamp made above it: `Door` can’t hand that lamp to the place of a library it calls, so SafeDI
+///   refuses it and asks for the receive. SafeDI 2.4.6 refuses it too.
 /// - A nearer declaration of the label with another type: SafeDI refuses it too, since it hides the lamp. The same tests have it.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
 ///
@@ -51,7 +53,7 @@ import Foundation
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerValueMadeInCalledLibraryDraw {
 	/// "MadeInLi" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4D61_6465_496E_4C69
+	static let randomSeedMask: UInt64 = 0x4D616465496E4C69
 
 	/// The type that makes the lamp nearest above the place.
 	enum Maker: CaseIterable, Equatable {
@@ -137,6 +139,7 @@ enum GraphFuzzerValueMadeInCalledLibraryDraw {
 		let library = "@Instantiable(generateDependencyTree: true)"
 		let lamp = instantiated("lamp", "\(prefix)Lamp")
 		let nearerLamp = draw.lampIsLazy ? instantiated("lamp", "LazilyInstantiated<\(prefix)Lamp>") : lamp
+		let receivedLamp = Member(attribute: "@Received", label: "lamp", type: nearerLamp.type)
 		let hall = instantiated("hall", "any \(prefix)Hall")
 		let ways = Array(zip(draw.typesOnTheWay, Array(draw.typesOnTheWay.dropFirst()).map(Optional.some) + [nil]))
 		func declarations(where isOfModule: (Maker) -> Bool) -> [String] {
@@ -144,7 +147,7 @@ enum GraphFuzzerValueMadeInCalledLibraryDraw {
 				declaration(
 					of: type.name,
 					macro: type == .keep ? library : "@Instantiable",
-					members: (type == draw.maker ? [nearerLamp] : []) + [next.map { instantiated($0.name.lowercased(), prefix + $0.name) } ?? hall],
+					members: (type == draw.maker ? [nearerLamp] : type == .keep ? [receivedLamp] : []) + [next.map { instantiated($0.name.lowercased(), prefix + $0.name) } ?? hall],
 				)
 			}
 		}
@@ -157,7 +160,6 @@ enum GraphFuzzerValueMadeInCalledLibraryDraw {
 		let window = draw.windowIsOnlyIfAvailable
 			? Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "window", type: "(any \(prefix)Window)?")
 			: instantiated("window", "any \(prefix)Window")
-		let receivedLamp = Member(attribute: "@Received", label: "lamp", type: "\(prefix)Lamp")
 		let modules: [(name: String, sources: [String])] = [
 			("Gates", ["public protocol \(prefix)Hall: Sendable {}\n", declaration(of: "Lamp")] + declarations { $0 == .keep }),
 			("Doors", declarations { $0 != .keep }
@@ -170,7 +172,7 @@ enum GraphFuzzerValueMadeInCalledLibraryDraw {
 				declaration(of: "House", macro: library, members: (draw.houseMakesLamp ? [lamp] : []) + [instantiated("yard", "Instantiator<\(prefix)Yard>")]),
 			]),
 			("App", [
-				declaration(of: "Pane", conformance: "Window", members: [draw.lampIsLazy ? Member(attribute: "@Received", label: "lamp", type: "LazilyInstantiated<\(prefix)Lamp>") : receivedLamp]),
+				declaration(of: "Pane", conformance: "Window", members: [receivedLamp]),
 				declaration(of: "Root", macro: "@Instantiable(isRoot: true)", members: [instantiated("house", "\(prefix)House")]),
 			]),
 		]

@@ -103,7 +103,7 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 			case .mocksOnLoop:
 				[(.findingFunctionsWithoutOverrides, [60, 220, 840])]
 			case .typesBuiltPlainlyAndInSendableBuilders:
-				[(.numberingFormsOfPublicMocks, [325, 645, 1285])]
+				[(.numberingFormsOfPublicMocks, [325, 645, 1_285])]
 			case .ringThatDeclaresLabelsNobodyReceives:
 				[(.mergingLabelsOfLoopBodies, [32, 117, 437])]
 			case .actorAboveMentionsOfNameThatManyModulesDeclare:

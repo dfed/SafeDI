@@ -950,12 +950,11 @@ extension DependencyTreeGenerator {
 		}
 		// The module's roots call library types too, whose calls share the scopes of these. A caller that computes the signatures
 		// itself reads those roots' as well, or it would call another initializer than the module's own run writes.
-		let calledFixedSignatures: [ScopeGenerator.SeamRoot?]
-		switch construction {
+		let calledFixedSignatures: [ScopeGenerator.SeamRoot?] = switch construction {
 		case .ownSeams:
-			calledFixedSignatures = Array(fixedSignatures.values)
+			Array(fixedSignatures.values)
 		case let .foreignModule(typesReached):
-			calledFixedSignatures = typesReached.map { type in
+			typesReached.map { type in
 				instantiables[type].flatMap { fixedSignatures[$0.concreteInstantiable] }
 			}
 		}

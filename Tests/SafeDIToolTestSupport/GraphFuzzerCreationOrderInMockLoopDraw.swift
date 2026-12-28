@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import Foundation
 
 /// The small apps in which a type in a public mock’s loop builds a property that leads back to the mocked type beside one whose
@@ -151,8 +150,8 @@ enum GraphFuzzerCreationOrderInMockLoopDraw {
 	/// The probe of `cell`’s graph: what each of two rounds of the loop creates, in order.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
-		// A place that only `@Sendable` functions build takes a `@Sendable` builder alone.
-		let engineLabel = cell.sendableBuilder == .none ? "engineBuilder" : "engineSendableBuilder"
+		// A place that only `@Sendable` functions build takes a `@Sendable` builder alone. Its label follows the name of its type.
+		let engineLabel = "\(prefix.lowercased())\(cell.sendableBuilder == .none ? "EngineBuilder" : "EngineSendableBuilder")"
 		let creations = "\(prefix)Creations.shared.names"
 		let statements = [
 			"let page = \(prefix)Page.mock(\(engineLabel): { \(creations).append(\"engine\"); return \(prefix)Engine() })",

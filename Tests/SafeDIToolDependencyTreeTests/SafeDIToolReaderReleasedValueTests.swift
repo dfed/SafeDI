@@ -317,7 +317,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Mid` renames `theme`, which one parent declares as a value and the other lazily, and `Leaf` renames it again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachParentsOwn_whenATypeAndItsChildRenameAValueOneAfterTheOther() async throws {
 		try await expectReleasedValues(
@@ -350,7 +350,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Child` receives `x` only if available: `First` declares it lazily and `Second` doesn’t.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNilToOneParentsChild_whenTheOtherParentDeclaresTheValueLazily() async throws {
 		try await expectReleasedValues(
@@ -378,7 +378,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Child` receives `x` only if available: `First` declares it and `Second` doesn’t.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNilToOneParentsChild_whenTheOtherParentDeclaresTheValue() async throws {
 		try await expectReleasedValues(
@@ -405,7 +405,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// The root’s lazy `analytics` builds a `Logger` that receives it back, and `Screen` beside it builds another.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheRootsLazyValue_whenATypeInsideItAndATypeBesideItReceiveIt() async throws {
 		try await expectReleasedValues(
@@ -442,7 +442,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with `Other`, beside `Screen`, receiving the instance of the lazy `analytics`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheRootsLazyValueInBothForms_whenATypeOutsideItsTreeReceivesItsInstance() async throws {
 		try await expectReleasedValues(
@@ -481,7 +481,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` receives a lazy `theme` only if available, which only `Mid`, beneath it, declares; `Theme` builds `A` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNilOnEveryLap_whenALazyValueInTheLoopIsReceivedAboveItsDeclaration() async throws {
 		try await expectReleasedValues(
@@ -517,7 +517,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Child` receives `firstBuilder` beneath `First`, which that builder builds, and beneath `Second`, which it doesn’t.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheRootsBuilder_whenAChildReceivesTheBuilderThatIsBuildingIt() async throws {
 		try await expectReleasedValues(
@@ -557,7 +557,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 
 	/// `Leaf` receives `home` only if available beneath the `Home` that builds it, which `First` declares as a value and
 	/// `Second` lazily.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNilForTheValueBeingBuilt_whenTwoParentsDeclareItAsAValueAndLazily() async throws {
 		try await expectReleasedValues(
@@ -587,7 +587,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with `Leaf` also receiving `theme`, a value under `First` and lazy under `Second`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachParentsTheme_whenTheValueBeingBuiltIsReceivedBesideIt() async throws {
 		try await expectReleasedValues(
@@ -619,7 +619,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Leaf` receives `home` only if available, and only the `Home` that is building it has that name.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsNil_whenAChildReceivesTheConstantThatIsBuildingIt() async throws {
 		try await expectReleasedValues(
@@ -644,7 +644,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Ring0` receives `mark` only if available from `Entry0`, on the first lap and on each later one.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheValueRoundTheLoop_whenOnlyTheTypeThatOpensTheLoopDeclaresIt() async throws {
 		try await expectReleasedValues(
@@ -679,7 +679,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 
 	/// Each layer’s left type declares a token and its right type doesn’t, and `Reader` at the bottom receives every token
 	/// only if available.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachRouteTheTokensOfItsLeftTypes_whenEveryLayerDoublesTheRoutes() async throws {
 		try await expectReleasedValues(
@@ -721,7 +721,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// Each member declares a label and builds `Hub` again, whose `Leaf` receives every label only if available.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachMembersLabelToTheHubsLeaf_whenHubIsBuiltAgainByEveryMember() async throws {
 		try await expectReleasedValues(
@@ -771,7 +771,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 
 	/// `Reader` receives the builder of every layer’s left type, on a route that runs through `Left0` and on one that
 	/// doesn’t.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryLayersBuilder_whenTheReaderIsBuiltInsideAndOutsideIt() async throws {
 		try await expectReleasedValues(
@@ -828,7 +828,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Leaf` is built beneath an `Instantiator` and beneath a `SendableInstantiator`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenOneTypeIsBuiltByAPlainAndByASendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -854,7 +854,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Preview`, which a `SendableInstantiator` builds, declares `editor` again as a `SendableLazilyInstantiated`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsANewEditorPerLap_whenSendableLazyValueClosesTheLoop() async throws {
 		try await expectReleasedValues(
@@ -884,7 +884,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with `Status`, beside the lazy `editor`, receiving its instance.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheNearestLazyValue_whenATypeBesideASendableLazyValueInALoopReceivesItsInstance() async throws {
 		try await expectReleasedValues(
@@ -917,7 +917,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with `editor` declared as a value.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheNearestValue_whenATypeBesideAConstantThatClosesALoopReceivesIt() async throws {
 		try await expectReleasedValues(
@@ -948,7 +948,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `First` declares `theme` as a `SendableLazilyInstantiated` and `Second` as a `LazilyInstantiated`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenOneTypeIsASendableAndAPlainLazyValue() async throws {
 		try await expectReleasedValues(
@@ -974,7 +974,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `C` builds `B` again with a `SendableInstantiator`; `A`, above, builds it with an `Instantiator`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenASendableBuilderClosesALoopOnATypeAPlainBuilderBuilds() async throws {
 		try await expectReleasedValues(
@@ -1010,7 +1010,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 
 	/// `Screen3` receives `model` and then `service`, and `Screen4` the other way round, in a loop that builds `Screen0` and
 	/// its `model` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsBothValuesInTheRightPlaces_whenTypesInALoopReceiveThemInOppositeOrders() async throws {
 		try await expectReleasedValues(
@@ -1055,7 +1055,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Ring0` receives `zeta` and its `Leaf` `alpha`; `Early`, built before them, receives `alpha`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsBothValuesRoundTheLoop_whenAnEarlierSiblingReceivesTheSecondOneFirst() async throws {
 		try await expectReleasedValues(
@@ -1096,7 +1096,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with `Ring0` receiving `zeta` under another name.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsBothValuesRoundTheLoop_whenTheLoopsTypeRenamesOneOfThem() async throws {
 		try await expectReleasedValues(
@@ -1137,7 +1137,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// Each `Feature` declares `m` with a type of its own, and `Reader` beneath the first receives it under another name.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheReaderItsParentsModel_whenEveryParentDeclaresTheLabelWithATypeOfItsOwn() async throws {
 		try await expectReleasedValues(
@@ -1167,7 +1167,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with a reader beneath each `Feature`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachReaderItsParentsModel_whenEveryParentHasAReaderOfItsOwnType() async throws {
 		try await expectReleasedValues(
@@ -1202,7 +1202,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 
 	/// A small app with what real ones hold: a shared value, a loop of screens, a `Sendable` builder, a lazy value, a rename
 	/// and a value nothing declares.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenAppHoldsASharedValueALoopALazyValueARenameAndAMissingOptional() async throws {
 		try await expectReleasedValues(
@@ -1240,7 +1240,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// Each layer builds the next twice as a constant, and all receive the root’s `session`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAValuePerRoute_whenEveryLayerBuildsTheNextTwice() async throws {
 		try await expectReleasedValues(
@@ -1270,7 +1270,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 	}
 
 	/// The root declares `credential` and builds `Alpha`, whose loop with `Beta` declares it again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheNearestCredential_whenALoopWithASendableBuilderDeclaresItAgain() async throws {
 		try await expectReleasedValues(
@@ -1303,7 +1303,7 @@ struct SafeDIToolReaderReleasedValueTests: ~Copyable {
 
 	/// Each of three links builds the one above and the one below again, and the last builds `Tail` by a
 	/// `SendableInstantiator`, which builds it again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenASendableBuilderEndsAChainWhereEachTypeBuildsTheOneAbove() async throws {
 		try await expectReleasedValues(

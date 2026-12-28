@@ -41,7 +41,7 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesBothBuildersAndFillsEveryWindow_whenFillsHoldTypeThatIsBuiltAgain(reversed: Bool) async throws {
 		// What is built outside every `@Sendable` function comes from the plain builder, each later round from the `Sendable` one.
@@ -65,7 +65,7 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesSendableBuilderAloneAndFillsEveryWindow_whenFillsHoldBuilderOfTypeThatIsBuiltAgain(reversed: Bool) async throws {
 		// The mock of SafeDI 2.4.6 takes this one builder too, and fills the same windows.

@@ -57,7 +57,9 @@ struct MockParameterStates {
 		fileprivate let nodeByState: [Int32]
 
 		func columns(of state: Int32) -> [Int32] {
-			rows.columns(inRow: Int(nodeByState[Int(state)]))
+			let columns = rows.columns(inRow: Int(nodeByState[Int(state)]))
+			GenerationWork.record(columns.count, by: .listingRowsOfMockParameters)
+			return columns
 		}
 
 		func columnCount(of state: Int32) -> Int {
