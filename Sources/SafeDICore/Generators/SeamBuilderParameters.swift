@@ -1758,9 +1758,9 @@ extension DependencyTreeGenerator {
 				continue
 			}
 			var firstSpanWithFinding: FillTreeReads.SourceSpan?
-			// The first finding that stands at a library type's declaration, wherever in the fill its label is received, with what
-			// this case's fill receives. It is the reason only where none stands in the fill.
-			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
+			// The first finding of each label that stands at a library type's declaration, wherever in the fill its label is
+			// received, with what this case's fill receives. They are the reasons only where none stands in the fill.
+			var findingsAtLibraryType = [DependencyTreeGeneratorError.FillFinding]()
 			var receivesOfCase = SeamTreeReceives()
 			// Labels that start together stay in the order in which the types that receive them declare them, whatever their names.
 			let labelsInSourceOrder = judgedLabels
@@ -1778,12 +1778,12 @@ extension DependencyTreeGenerator {
 				if !findingsInFill.isEmpty {
 					findings += findingsInFill
 					firstSpanWithFinding = firstSpanWithFinding ?? span
-				} else if findingAtLibraryType == nil {
-					findingAtLibraryType = findingsOfLabel.first
+				} else if let findingAtLibraryType = findingsOfLabel.first {
+					findingsAtLibraryType.append(findingAtLibraryType)
 				}
 			}
-			if firstSpanWithFinding == nil, let findingAtLibraryType {
-				findings.append(receivesOfCase.completing(findingAtLibraryType))
+			if firstSpanWithFinding == nil {
+				findings += findingsAtLibraryType.map(receivesOfCase.completing)
 			}
 		}
 		return findings
@@ -2557,6 +2557,32 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			     .publicMockHandsOptionalWrapperOfRequiredValue,
 			     .placeInsideFillOfCaseOfBothRootEnums:
 				false
+			}
+		}
+
+		/// The receive in the fill's tree that the finding is about, by the type that receives and the label, or `nil` where it is
+		/// about none. Of a library type's call, the type is the library type.
+		var receive: (type: TypeDescription, label: String)? {
+			switch kind {
+			case let .fieldNotReadable(reader, _, _, _, _),
+			     let .fieldHeldOnlyOptionally(reader, _, _),
+			     let .fieldHeldOnSomeWaysOnly(reader, _, _),
+			     let .declarationHiddenByField(reader, _, _, _),
+			     let .sendableWrapperReadBesidePlainMemo(reader, _, _, _),
+			     let .declarationBoundOnCycleReentry(reader, _, _),
+			     let .declarationBoundAfterSite(reader, _, _),
+			     let .receivesInstantiatorBuildingSite(reader, _, _),
+			     let .declarationBoundOnPathToReenteringCall(reader, _, _, _, _, _),
+			     let .fieldOfReenteringPlace(reader, _, _, _, _, _):
+				(reader.type, reader.property.label)
+			case let .parameterReceivedInAnotherForm(label, receivers, _, _, _),
+			     let .publicMockHandsOptionalWrapperOfRequiredValue(label, _, receivers, _, _):
+				receivers.last.map { ($0.declaringType, label) }
+			case .leftNilOnCycleReentry,
+			     .closesCycleInSeamTree,
+			     .fieldFormsDifferBetweenPlaces,
+			     .placeInsideFillOfCaseOfBothRootEnums:
+				nil
 			}
 		}
 
