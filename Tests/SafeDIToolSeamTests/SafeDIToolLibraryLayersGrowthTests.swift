@@ -309,6 +309,48 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
 	}
 
+	/// Each library of a chain fills both places of the library before it with types that leave two places of their own open. It
+	/// writes a function for each way through the filled places, and the ways double with each library, so its code and its work
+	/// are exponential in the libraries of the chain. The debt is listed in `Documentation/Design/growth-debt.md` (item 218 of the
+	/// 2.4.8 list). Past the first sizes
+	/// only the step that spells the ways in the functions’ types grows faster than the lines written.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLinesItWrites_whenEachLibraryOfAChainFillsTwoPlacesOfTheOneBefore() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for libraries in [4, 6, 8, 10] {
+			try await work.append(countedWork(of: chainOfLibraries(libraries)))
+		}
+		let lines = work.map { $0[.writingFunctionLines, default: 0] }
+		#expect(lines == [156, 724, 3_020, 12_228])
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return zip(zip(counts.dropFirst(), counts), zip(lines.dropFirst(), lines)).contains { counts, lines in counts.0 * lines.1 * 10 > counts.1 * lines.0 * 11 }
+		}
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
+			.comparingLibraryLevels: [71, 371, 1_607, 6_587],
+			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
+		])
+	}
+
+	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of
+	/// the module before and hold two places each, which the next module fills.
+	private func chainOfLibraries(_ count: Int) -> [ModuleFixture] {
+		(0..<count).map { index in
+			let places = (0..<2).map { "@Instantiated let place\($0): any Place\(index)x\($0)" }
+			let library = seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: index == 0 ? places : ["@Instantiated let library\(index - 1): Library\(index - 1)"])
+			let fills = (0..<(index == 0 ? 0 : 2)).map { LibraryAppType("Fill\(index)x\($0)", .fulfilling("Place\(index - 1)x\($0)"), places).source(reversed: false, isInOneModule: false, isSendable: false) }
+			let imports = (0..<index).map { "import Lib\($0)\n" }.joined()
+			return ModuleFixture(
+				name: "Lib\(index)",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Place\(index)x0: AnyObject {}\n\npublic protocol Place\(index)x1: AnyObject {}"] + ([library] + fills).map { imports + "\n" + $0 },
+				dependencies: (0..<index).map { "Lib\($0)" },
+			)
+		}
+	}
+
 	/// Each loop has three types and a place of the app’s, and leads through a place of another library that a fourth type of
 	/// this library fills. The loops share nothing but the lamp that each makes anew.
 	@Test
