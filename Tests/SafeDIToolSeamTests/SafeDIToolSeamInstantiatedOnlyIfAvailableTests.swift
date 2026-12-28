@@ -147,10 +147,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -244,7 +244,7 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -364,13 +364,13 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Shell.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Shell.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
 			            .init(screenBuilder: __safeDI_screenBuilder())
 			        }
-			        func __safeDI_screenBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_screenBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_shell() -> Shell {
@@ -516,10 +516,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension FeatureRoot {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -688,10 +688,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_analyticsOptionalSendableBuilder() -> Screen.__safeDI_AnalyticsOptionalSendableCarrier<Analytics?> {
+			        @Sendable nonisolated func __safeDI_analyticsOptionalSendableBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalSendableCarrier<__safeDI_Built> {
 			            .init(detailBuilder: { __safeDI_detailBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_detailBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        @Sendable nonisolated func __safeDI_detailBuilder<__safeDI_Built: ExpressibleByNilLiteral & SendableMetatype>() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {

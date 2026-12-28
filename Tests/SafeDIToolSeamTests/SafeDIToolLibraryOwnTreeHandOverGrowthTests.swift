@@ -208,7 +208,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
-			.bindingTypeBodies: [190, 386, 970],
+			.bindingTypeBodies: [196, 396, 988],
 			.comparingLibraryLevels: [26, 64, 188],
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
@@ -234,7 +234,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// initializer asks for them, and are held to the exact counts.
 		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
-		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [230, 430, 1_022] : [123, 223, 519]))
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [234, 434, 1_026] : [125, 225, 521]))
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
 	}

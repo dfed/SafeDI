@@ -2126,7 +2126,7 @@ struct FileVisitorTests {
 			declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 		)
 		#expect(fileVisitor.plainTypeDeclarations == [
-			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Middle", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(
@@ -2134,6 +2134,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 5),
 				),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "struct",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Deep", parentType: .nested(name: "Inner", parentType: .simple(name: "Outer"))),
@@ -2150,16 +2151,19 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 4, column: 5),
 					),
 				],
+				importKind: "enum",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Platform", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(level: .internal, declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 9, column: 5)),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "enum",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Platform", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(level: .internal, declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 11, column: 5)),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "enum",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Extended", parentType: .simple(name: "Outer")),
@@ -2171,6 +2175,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 14, column: 1),
 					isExtension: true,
 				),
+				importKind: "enum",
 			),
 		])
 	}
@@ -2206,8 +2211,9 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 				),
 				enclosingTypeAccess: [],
+				importKind: "protocol",
 			),
-			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Outer"), access: outerAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Nested", parentType: .simple(name: "Outer")),
 				access: AccessDeclaration(
@@ -2215,6 +2221,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 5),
 				),
 				enclosingTypeAccess: [outerAccess],
+				importKind: "protocol",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Extended", parentType: .simple(name: "Outer")),
@@ -2225,13 +2232,14 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 8, column: 1),
 					isExtension: true,
 				),
+				importKind: "protocol",
 			),
 		])
 	}
 
 	@Test
 	func walk_recordsTypealiasDeclarations_atTopLevelInTypeBodiesAndInsideExtensions_andNotInsideClausesTheConditionsSkip() {
-		// C9: a typealias is recorded as any plain type is, with its spelled chain; `DEBUG` is not active, so `Debug` is not.
+		// C9: a typealias is recorded as any plain type is, with its spelled chain, and with the type it stands for; `DEBUG` is not active, so `Debug` is not.
 		let syntaxTree = Parser.parse(source: """
 		public typealias UserID = String
 		package enum Space {
@@ -2260,8 +2268,10 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 1, column: 1),
 				),
 				enclosingTypeAccess: [],
+				aliasedType: .simple(name: "String"),
+				importKind: "typealias",
 			),
-			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: []),
+			PlainTypeDeclaration(typeDescription: .simple(name: "Space"), access: spaceAccess, enclosingTypeAccess: [], importKind: "enum"),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "ID", parentType: .simple(name: "Space")),
 				access: AccessDeclaration(
@@ -2270,6 +2280,8 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 3, column: 5),
 				),
 				enclosingTypeAccess: [spaceAccess],
+				aliasedType: .simple(name: "Int"),
+				importKind: "typealias",
 			),
 			PlainTypeDeclaration(
 				typeDescription: .nested(name: "Handler", parentType: .simple(name: "Space")),
@@ -2280,6 +2292,8 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 5, column: 1),
 					isExtension: true,
 				),
+				aliasedType: .unknown(text: ""),
+				importKind: "typealias",
 			),
 		])
 	}
@@ -2357,6 +2371,7 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 6, column: 1),
 					),
 					enclosingTypeAccess: [],
+					importKind: "struct",
 				),
 				PlainTypeDeclaration(
 					typeDescription: .simple(name: "Endpoint"),
@@ -2366,6 +2381,7 @@ struct FileVisitorTests {
 						declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 8, column: 1),
 					),
 					enclosingTypeAccess: [],
+					importKind: "struct",
 				),
 			])
 			#expect(fileVisitor.conditionalCompilationDecisions.isEmpty)
@@ -2575,6 +2591,7 @@ struct FileVisitorTests {
 					declarationStartLocation: Dependency.DeclarationLocation(filePath: "File.swift", line: 2, column: 1),
 				),
 				enclosingTypeAccess: [],
+				importKind: "struct",
 			),
 		])
 		#expect(fileVisitor.plainTypeDeclarationDecisions == [
@@ -2958,5 +2975,61 @@ struct FileVisitorTests {
 		fileVisitor.walk(syntaxTree)
 		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule", "OnActorOfThatName", "OnOtherGlobalActor", "InClause", "Inherited"])
 		#expect(fileVisitor.instantiables.filter(\.attributesNameMainActor).map(\.concreteInstantiable.asSource) == ["Plain", "WithModule", "WithOtherModule"])
+	}
+
+	@Test
+	func walk_recordsThatTypeRefusesTypeAlias_whenAttributeOrGenericParametersStandOnItOrTypeAroundIt() {
+		let syntaxTree = Parser.parse(source: """
+		@Instantiable
+		public final class Plain: Instantiable {
+		    @available(*, deprecated)
+		    public init() {}
+		}
+		@available(*, deprecated, message: "Use Plain.")
+		@Instantiable
+		public final class Deprecated: Instantiable {
+		    public init() {}
+		}
+		@_spi(Internals)
+		@Instantiable
+		public final class Internal: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@available(iOS 18, *)
+		#endif
+		@Instantiable
+		public final class InClause: Instantiable {
+		    public init() {}
+		}
+		#if os(iOS)
+		@MainActor
+		#endif
+		@Instantiable
+		public final class OtherAttributeInClause: Instantiable {
+		    public init() {}
+		}
+		@available(iOS 18, *)
+		public enum Outer {
+		    @Instantiable
+		    public final class Inner: Instantiable {
+		        public init() {}
+		    }
+		}
+		public enum Box<Content> {
+		    public enum Lid {
+		        @Instantiable
+		        public final class Hinge: Instantiable {
+		            public init() {}
+		        }
+		    }
+		}
+		""")
+		let fileVisitor = FileVisitor(sourceLocationConverter: SourceLocationConverter(fileName: "File.swift", tree: syntaxTree))
+		fileVisitor.walk(syntaxTree)
+		#expect(fileVisitor.instantiables.map(\.concreteInstantiable.asSource) == ["Plain", "Deprecated", "Internal", "InClause", "OtherAttributeInClause", "Outer.Inner", "Box.Lid.Hinge"])
+		#expect(fileVisitor.instantiables.filter(\.refusesTypeAlias).map(\.concreteInstantiable.asSource) == ["Deprecated", "Internal", "InClause", "Outer.Inner", "Box.Lid.Hinge"])
+		#expect(fileVisitor.plainTypeDeclarations.map(\.typeDescription.asSource) == ["Outer", "Box", "Box.Lid"])
+		#expect(fileVisitor.plainTypeDeclarations.map(\.refusesTypeAlias) == [true, true, true])
 	}
 }

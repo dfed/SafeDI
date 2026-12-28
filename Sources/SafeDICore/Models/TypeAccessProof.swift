@@ -121,10 +121,7 @@ public struct TypeAccessProof: Sendable {
 					)
 				}
 			} else if let enclosingExtension = entry.enclosingExtensionAccess {
-				var extendedType: TypeDescription? = entry.concreteInstantiable
-				for _ in 0...entry.enclosingTypeAccess.count {
-					extendedType = extendedType?.popNested
-				}
+				let extendedType = entry.typeExtendedAroundIt
 				let ownLevel = AccessLevel.normalized(AccessLevel.effective(ofTypeDeclaredBy: entry))
 				let candidates = extendedType.map { plainTypeDeclarations.candidates(named: $0, mentionedFrom: .declaration(entry)) } ?? []
 				if let extendedType,
@@ -1306,7 +1303,17 @@ extension TypeAccessProof {
 		///     one a mention can name; an extension declares no type, and a `mockOnly` declaration names one declared elsewhere.
 		///   - plainTypeDeclarations: The plain declarations of the run, each with its module.
 		///   - reach: Which declarations a mention in each module can name.
-		public init(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], reach: ModuleReach) {
+		///   - names: The names that a mention is asked about, or `nil` for every name. Only the declarations that one of them
+		///     can lead to are read, those a `typealias` of the name stands for included.
+		public init(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration], reach: ModuleReach, names: Set<String>? = nil) {
+			let moduleNames = Set(instantiables.compactMap(\.moduleName)).union(plainTypeDeclarations.compactMap(\.moduleName))
+			let namesReached = names.map { Self.namesReached(from: $0, plainTypeDeclarations: plainTypeDeclarations) }
+			func isRead(_ type: TypeDescription) -> Bool {
+				guard let namesReached else { return true }
+				return type.outermostTypeName.map(namesReached.contains) ?? false
+			}
+			let instantiables = instantiables.filter { isRead($0.concreteInstantiable) }
+			let plainTypeDeclarations = plainTypeDeclarations.filter { isRead($0.typeDescription) }
 			let instantiableTypeDeclarations = instantiables
 				.filter { !$0.mockOnly && !$0.declarationType.isExtension }
 				.map {
@@ -1323,16 +1330,66 @@ extension TypeAccessProof {
 			declarations = PlainTypeDeclarations(
 				plainTypeDeclarations + instantiableTypeDeclarations,
 				entryTypes: Set(instantiables.map(\.concreteInstantiable)),
-				moduleNames: Set(instantiables.compactMap(\.moduleName)),
+				moduleNames: moduleNames,
 				isOwnFile: nil,
 				reach: reach,
 			)
+		}
+
+		/// `names` and every name on the way of a type alias of one of them, whose first may be a module's.
+		private static func namesReached(from names: Set<String>, plainTypeDeclarations: [PlainTypeDeclaration]) -> Set<String> {
+			var aliasedTypesByName = [String: [TypeDescription]]()
+			for declaration in plainTypeDeclarations {
+				if let aliasedType = declaration.aliasedType, let name = declaration.typeDescription.outermostTypeName {
+					aliasedTypesByName[name, default: []].append(aliasedType)
+				}
+			}
+			var namesReached = names
+			var namesToFollow = Array(names)
+			while let name = namesToFollow.popLast() {
+				for aliasedType in aliasedTypesByName[name] ?? [] {
+					var type: TypeDescription? = aliasedType
+					while let typeToRead = type {
+						if let name = typeToRead.outermostTypeName, namesReached.insert(name).inserted {
+							namesToFollow.append(name)
+						}
+						type = typeToRead.droppingOutermostType
+					}
+				}
+			}
+			return namesReached
 		}
 
 		/// What a mention of `type` in `mentioningModule` means, as `PlainTypeDeclarations.meaning(of:mentionedFrom:)` finds
 		/// it for the proof too.
 		public func meaning(of type: TypeDescription, mentionedFrom mentioningModule: MentioningModule) -> MentionMeaning {
 			declarations.meaning(of: type, mentionedFrom: mentioningModule)
+		}
+
+		/// The type a mention of `type` in `mentioningModule` means once every `typealias` on the way is followed, each in the
+		/// module that declares it, or `nil` where SafeDI can’t tell: where it knows no single declaration of a name, or an alias
+		/// stands for more than a type’s name.
+		func declaredType(meantBy type: TypeDescription, mentionedFrom mentioningModule: MentioningModule) -> DeclaredType? {
+			var type = type
+			var mentioningModule = mentioningModule
+			var followedAliases = Set<DeclaredType>()
+			while true {
+				let meaning = meaning(of: type, mentionedFrom: mentioningModule)
+				guard meaning.isSingleKnownDeclaration, let moduleName = meaning.moduleNames.first, let declaration = meaning.declarations.first else { return nil }
+				let declaredType = DeclaredType(moduleName: moduleName, name: declaration.typeDescription.plainDeclarationKey)
+				let aliasedTypes = Set(meaning.declarations.map(\.aliasedType))
+				guard aliasedTypes.count == 1, let aliasedType = aliasedTypes.first else { return nil }
+				guard let aliasedType else { return declaredType }
+				guard followedAliases.insert(declaredType).inserted else { return nil }
+				type = aliasedType
+				mentioningModule = .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: false)
+			}
+		}
+
+		/// A type by the module that declares it and its name there, with the types enclosing it.
+		struct DeclaredType: Hashable {
+			let moduleName: String
+			let name: String
 		}
 
 		private let declarations: PlainTypeDeclarations

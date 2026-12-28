@@ -297,7 +297,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		for libraries in [5, 10, 20] {
 			await steps.append(stepsAnsweringReads(of: Self.librariesKeepingTypeOfTheNameOfOneInTheLoop(count: libraries), countedAs: .bindingTypeBodies))
 		}
-		#expect(steps == [483, 858, 1_608])
+		#expect(steps == [519, 924, 1_734])
 	}
 
 	@Test(arguments: [1, 3])

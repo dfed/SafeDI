@@ -88,13 +88,15 @@ extension DependencyTreeGenerator {
 		passedUpHole.reenteringPlaceFields = inner.reenteringPlaceFields
 		passedUpHole.declarationsHiddenByFields = inner.declarationsHiddenByFields
 		passedUpHole.factsOfOtherWays = inner.factsOfOtherWays
+		passedUpHole.typesSpelledWithModule = inner.typesSpelledWithModule
+		passedUpHole.isFilledUnderUncertainName = inner.isFilledUnderUncertainName
 		return passedUpHole
 	}
 
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
 	/// when none does (`productionInstantiable(fulfilling:in:)`).
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
-		productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)
+		productionInstantiable(fulfilling: hole.typeToFulfill, in: instantiables)
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills
@@ -1351,7 +1353,7 @@ extension DependencyTreeGenerator {
 								callerModuleName: callerModuleName,
 								unlistedModuleNames: unlistedModuleNames,
 								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
-								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
+								fulfilledByMockOnlyDeclaration: instantiables[hole.typeToFulfill]?.mockOnly == true,
 							))
 						}
 					}
@@ -1428,7 +1430,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		let fulfilledByMockOnlyDeclaration: Bool
 
 		var sourceDiagnostics: [SourceDiagnostic] {
-			let typeName = "`\(hole.instantiatedType.asSource)`"
+			let typeName = "`\(hole.typeToFulfill.asSource)`"
 			let seamName = "`\(hole.scopeSeamType.asSource)`"
 			let callerModule = callerModuleName.map { "module `\($0)`" } ?? "this module"
 			let reference = "\(typeName), which @\(Dependency.Source.instantiatedRawValue) property `\(hole.property.asSource)` instantiates in chain: \(chain.map(\.asSource).joined(separator: " -> "))\(isOnlyWay ? "" : ", and other ways to the same place")"

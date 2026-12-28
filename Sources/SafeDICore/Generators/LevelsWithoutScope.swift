@@ -57,7 +57,6 @@ extension ScopeGenerator {
 			self.knownTypes = knownTypes
 			enumsByHoleType = Dictionary(grouping: scopeEnums, by: \.key.holeType)
 			enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-			calledRootsTakingValue = Self.calledRootsTakingValue(amongEnumsOf: scopeEnums, filledBy: scopeEnums)
 			carrierValuesBySeam = SeamCarrierValues.bySeam(of: scopeEnums)
 		}
 
@@ -129,9 +128,13 @@ extension ScopeGenerator {
 
 		/// The builder that the function of the level `key` takes, which returns `value` whatever a place of the level forwards.
 		mutating func builder(ofLevel key: SeamSignature.ScopeEnum.Key, returning value: String) -> String {
+			"{ \(takesValue(builderOfLevel: key) ? "_ in " : "")\(value) }"
+		}
+
+		/// Whether the builder that the level of `key` is built from takes a value, found once for each level.
+		private mutating func takesValue(builderOfLevel key: SeamSignature.ScopeEnum.Key) -> Bool {
 			readForms(ofLevel: key)
-			let takesValue = levelForms[key.holeType]?.form(ofLevel: key).forwardedValue != nil
-			return "{ \(takesValue ? "_ in " : "")\(value) }"
+			return levelForms[key.holeType]?.form(ofLevel: key).forwardedValue != nil
 		}
 
 		/// The local function that builds `scopeEnum`'s level memberwise from one builder. It is `@Sendable` and
@@ -144,6 +147,15 @@ extension ScopeGenerator {
 			readForms(ofLevel: scopeEnum.key)
 			var forms = levelForms[holeType] ?? LevelBuilderForms(enumsOfHoleType: [])
 			let builderType = Self.builderType(ofLevel: scopeEnum.key, levelForms: &forms)
+			levelForms[holeType] = forms
+			// Asked for the levels whose functions are written alone: a root knows many levels and builds few of them.
+			var calledRootsTakingValue = Set<SeamSignature.ScopeEnum.Key>()
+			for enumCase in scopeEnum.cases {
+				if case let .fill(innerKey, _?, _, _, _) = enumCase.kind, takesValue(builderOfLevel: innerKey) {
+					calledRootsTakingValue.insert(innerKey)
+				}
+			}
+			forms = levelForms[holeType] ?? forms
 			let levelType = ReservedName.levelType(ofEnum: scopeEnum.type, built: .simple(name: builtTypeName, generics: []))
 			let enumsByKey = enumsByKey
 			let arguments = Self.memberArgumentsWithoutScope(
@@ -168,13 +180,12 @@ extension ScopeGenerator {
 		}
 
 		private static func functionName(ofLevel key: SeamSignature.ScopeEnum.Key, in enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]) -> String {
-			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.type ?? key.seamType)
+			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.typeForGeneratedNames ?? key.seamType)
 		}
 
 		var knownTypes: KnownTypes?
 		private let enumsByHoleType: [SeamSignature.HoleType: [SeamSignature.ScopeEnum]]
 		private let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
-		private let calledRootsTakingValue: Set<SeamSignature.ScopeEnum.Key>
 		private let carrierValuesBySeam: [TypeDescription: SeamCarrierValues]
 		private var levelForms = [SeamSignature.HoleType: LevelBuilderForms]()
 

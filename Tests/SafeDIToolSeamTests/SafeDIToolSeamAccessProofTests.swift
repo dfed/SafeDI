@@ -2942,13 +2942,13 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_shell(session: Session?, theme: Theme?) -> Shell {
-			            _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Shell(__safeDI_session: session, __safeDI_theme: theme)
-			        }
 			        func __safeDI_holderBuilder(theme: Theme) -> Holder {
 			            let session = Session()
-			            let shell: Shell = __safeDI_shell(session: session, theme: theme)
+			            func __safeDI_shell(theme: Theme?) -> Shell {
+			                _ = Shell.__safeDI_Shell_4376E198933DD11D.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                return Shell(__safeDI_session: session, __safeDI_theme: theme)
+			            }
+			            let shell: Shell = __safeDI_shell(theme: theme)
 			            return Holder(theme: theme, session: session, shell: shell)
 			        }
 			        let holderBuilder = Instantiator<Holder> {

@@ -249,8 +249,10 @@ extension DependencyTreeGenerator {
 		// The map's values can hold the same instantiable under several keys, so collect into sets.
 		var referencingPropertiesByType = [TypeDescription: Set<DependencyTreeGeneratorError.LocatedProperty>]()
 		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
-			for dependency in instantiable.dependencies where dependency.isInstantiated && unbuildableTypeDescriptions.contains(dependency.asInstantiatedType) {
-				referencingPropertiesByType[dependency.asInstantiatedType, default: []].insert(
+			for dependency in instantiable.dependencies where dependency.isInstantiated {
+				let typeToBuild = typeToBuild(for: dependency, declaredBy: instantiable)
+				guard unbuildableTypeDescriptions.contains(typeToBuild) else { continue }
+				referencingPropertiesByType[typeToBuild, default: []].insert(
 					DependencyTreeGeneratorError.LocatedProperty(property: dependency.property, declarationLocation: dependency.declarationLocation),
 				)
 			}

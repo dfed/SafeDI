@@ -505,12 +505,13 @@ extension DependencyTreeGenerator {
 			for isSendable in [false, true] {
 				let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: isSendable)
 				let typeName = isSendable ? rootTypeNames.sendable : rootTypeNames.plain
+				let seamTypeAliasName = ReservedName.seamTypeAliasName(ofSeam: seam, rootEnumNamed: typeName)
 				let nestedEnums = byType.enums.filter { $0.key.isSendable == isSendable && $0.rootTypeName != nil }
 				let cases = byType.rootEnum(isSendable: isSendable)?.cases ?? []
 				// A root with no case of its own takes no builder, and is declared only where the `@Sendable` enum holds an enum
 				// nested in it.
 				guard !cases.isEmpty || !nestedEnums.isEmpty else { continue }
-				ownEnums.append(SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: label(of: holeType, isSendable: isSendable), cases: cases, describesActor: isActor))
+				ownEnums.append(SeamSignature.ScopeEnum(key: key, seamTypeAliasName: seamTypeAliasName, typeName: typeName, builderLabel: label(of: holeType, isSendable: isSendable), cases: cases, describesActor: isActor))
 				ownEnums += nestedEnums
 				guard !cases.isEmpty else { continue }
 				let builderLabel = label(of: holeType, isSendable: isSendable)
@@ -520,7 +521,7 @@ extension DependencyTreeGenerator {
 				// at the seam.
 				// The enums the builder reaches: its root, then the enums nested by type its cases lead to, in their order.
 				var narrowest: (level: AccessLevel, cause: TypeAccessProof.Cause?, seam: TypeDescription?) = (seamTypeAccess, nil, nil)
-				let rootEnum = SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: builderLabel, cases: cases, describesActor: isActor)
+				let rootEnum = SeamSignature.ScopeEnum(key: key, seamTypeAliasName: seamTypeAliasName, typeName: typeName, builderLabel: builderLabel, cases: cases, describesActor: isActor)
 				let nestedByTypeEnums = byType.enums.filter { $0.rootTypeName != nil }
 				let reachedKeys = Self.enumKeysReached(from: key, in: Dictionary(([rootEnum] + nestedByTypeEnums).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
 				// The places the builder reaches, each by its own access: each place is a case of its own.
@@ -1632,7 +1633,7 @@ extension Sequence<SeamSignature.Hole> {
 		var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 		for hole in self {
 			let holeType = hole.holeType
-			builtTypeByHoleType[holeType] = builtTypeByHoleType[holeType].map { $0.mostExplicitSpelling(among: [hole.builtType]) } ?? hole.builtType
+			builtTypeByHoleType[holeType] = builtTypeByHoleType[holeType].map { $0.mostExplicitSpelling(among: [hole.builtTypeInReadingModule]) } ?? hole.builtTypeInReadingModule
 		}
 		return builtTypeByHoleType
 	}

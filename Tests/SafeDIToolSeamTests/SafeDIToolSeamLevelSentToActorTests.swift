@@ -520,6 +520,20 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWithClassInLibraryAroundActor(named: "Sheet"), oneModuleOf: Self.appWithClassInLibraryAroundActor(named: "Folder"), reversed: reversed)
 	}
 
+	/// The badge that a type in the place of the actor's library leaves open is filled too, not only the actor's own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlacesOfActorAndOfTheTypeItHolds_whenRootIsOnMainActor(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWithRootOnMainActorAndPlacesOfActorAndTab, reversed: reversed)
+	}
+
+	/// The library whose initializers are written for code by hand sees only the library beneath it, not the actor's module.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceOfActorEmpty_whenLibraryWithPlainInitializersDoesNotSeeTheActorsModule(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWithPlainInitializersAboveActor, reversed: reversed)
+	}
+
 	/// An actor that a library builds, which isn’t a library type itself, builds itself again and keeps the level for that.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -982,6 +996,110 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 		""", "Unexpected output \(output.modules["Pages"]?.generatedFiles["Pages+SafeDI.swift"] ?? "")")
 	}
+
+	private static let appWithRootOnMainActorAndPlacesOfActorAndTab = LibraryOwnTreeApp(name: "root-on-main-actor", text: """
+	// module: Frames package: Shop
+	public protocol Content {}
+	@Instantiable(generateDependencyTree: true)
+	public final class Frame: Instantiable {
+		public init(content: ErasedInstantiator<(), any Content>) { self.content = content }
+		@Instantiated(fulfilledByType: "Sheet") public let content: ErasedInstantiator<(), any Content>
+	}
+	// module: Sheets package: Shop
+	import Frames
+	public protocol Item: Sendable {}
+	public protocol Badge {}
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+	public actor Sheet: Instantiable, Content {
+		public init(badge: (any Badge)?, item: any Item) { self.badge = badge; self.item = item }
+		@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		@Instantiated(fulfilledByType: "Tab") public let item: any Item
+	}
+	// module: Social package: Shop
+	import Frames
+	import Sheets
+	@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
+	public final class Tab: Instantiable, Item, @unchecked Sendable {
+		public init(badge: (any Badge)?) { self.badge = badge }
+		@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+	}
+	@Instantiable(generateDependencyTree: true)
+	public final class Page: Instantiable {
+		public init(frame: Frame) { self.frame = frame }
+		@Instantiated public let frame: Frame
+	}
+	// module: App package: Shop
+	import Frames
+	import Sheets
+	import Social
+	@Instantiable
+	public final class Ledger: Instantiable {
+		public init() {}
+	}
+	@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+	public final class Pin: Instantiable, Badge {
+		public init() {}
+	}
+	@Instantiable(isRoot: true)
+	@MainActor
+	public final class Root: Instantiable {
+		public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+		@Instantiated public let ledger: Ledger
+		@Instantiated public let page: Page
+	}
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	private static let appWithPlainInitializersAboveActor = LibraryOwnTreeApp(name: "plain-initializers-above-actor", text: """
+	// module: Core package: Shop
+	public struct User: Sendable {
+		public let id: Int
+		public init(_ id: Int) { self.id = id }
+	}
+	// module: Sheets package: Shop
+	import Core
+	public protocol Badge: Sendable {}
+	@Instantiable(generateDependencyTree: true)
+	public actor Sheet: Instantiable {
+		public init(user: User, badge: (any Badge)?) { self.user = user; self.badge = badge }
+		@Received public let user: User
+		@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+	}
+	// module: Social package: Shop
+	import Sheets
+	import Core
+	@Instantiable(generateDependencyTree: true)
+	public final class Page: Instantiable {
+		public init(user: User, sheet: Sheet) { self.user = user; self.sheet = sheet }
+		@Forwarded public let user: User
+		@Instantiated public let sheet: Sheet
+	}
+	// module: Streets package: Shop
+	import Core
+	import Social
+	@Instantiable(generateDependencyTree: true)
+	public final class Street: Instantiable {
+		public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+		@Instantiated public let pageBuilder: Instantiator<Page>
+	}
+	// module: Cities package: Shop
+	import Streets
+	#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+	@Instantiable(generateDependencyTree: true)
+	public final class City: Instantiable {
+		public init(street: Street) { self.street = street }
+		@Instantiated public let street: Street
+	}
+	// module: App package: Shop
+	import Core
+	import Cities
+	import Sheets
+	import Social
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(city: City) { self.city = city }
+		@Instantiated public let city: City
+	}
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: "Root().city.street.pageBuilder.instantiate(User(1))", dependsOnlyOnImports: true)
 
 	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, inModule refusedModule: String = "App", reversed: Bool) async throws {
 		for (modules, refusedModule) in [(app.modules(reversed: reversed), refusedModule), (app.oneModule(reversed: reversed), "App")] {
