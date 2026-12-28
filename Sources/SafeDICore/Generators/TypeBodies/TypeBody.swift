@@ -813,7 +813,7 @@ struct TypeBody: Sendable {
 		/// With `includingValuesOfOtherModules`, a member counts too that only the module which declares its values’ struct can
 		/// call: such ways tell why no other leads to a level.
 		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false) -> WaysThroughFills {
-			let ways = WaysThroughFills(from: key) { key in
+			WaysThroughFills(from: key, countedAs: includingValuesOfOtherModules ? .findingPlacesAskedForBefore : .answeringReadsFromAbove) { key in
 				guard let scopeEnum = enumsByKey[key] else { return [] }
 				return scopeEnum.cases.enumerated().compactMap { position, enumCase in
 					let levelsHeld = enumCase.levelsHeld
@@ -827,8 +827,6 @@ struct TypeBody: Sendable {
 					return (position, levelsHeld)
 				}
 			}
-			GenerationWork.record(ways.steps, by: includingValuesOfOtherModules ? .findingPlacesAskedForBefore : .answeringReadsFromAbove)
-			return ways
 		}
 
 		/// The levels that the members of the enum `key` for the property `label` return, in the order of its cases.
