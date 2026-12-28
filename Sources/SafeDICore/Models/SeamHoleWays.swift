@@ -157,7 +157,6 @@ extension SeamSignature.Hole {
 			// A declaration can name every place of the tree it builds, each with its path, and the set hashes a form again
 			// whenever it grows. So a form is hashed once, by what tells forms apart, and only equal hashes compare the rest.
 			var hasher = Hasher()
-			var countOfPropertiesOnPaths = 0
 			for field in facts.fields {
 				hasher.combine(field.property)
 			}
@@ -167,12 +166,17 @@ extension SeamSignature.Hole {
 				hasher.combine(declaration.declarationLocation)
 				hasher.combine(declaration.reason)
 				hasher.combine(declaration.placesInTree.count)
-				// Ways through many types to one place tell of its own declaration alike but for the way itself.
+				// Ways through many types to one place tell of its own declaration alike but for the way itself. Its length and a
+				// few properties at each end are hashed, never all of it: a way round a loop is as long as the loop, and as many
+				// ways as the loop’s square can lead round it.
 				let firstPath = declaration.placesInTree.first?.path ?? []
-				for property in firstPath {
+				hasher.combine(firstPath.count)
+				for property in firstPath.prefix(Self.mostPropertiesHashedAtEachEnd) {
 					hasher.combine(property)
 				}
-				countOfPropertiesOnPaths += firstPath.count
+				for property in firstPath.suffix(Self.mostPropertiesHashedAtEachEnd) {
+					hasher.combine(property)
+				}
 			}
 			for declaration in facts.cycleReentryDeclarations {
 				hasher.combine(declaration.declaringType)
@@ -185,7 +189,7 @@ extension SeamSignature.Hole {
 			hasher.combine(facts.reenteringPlaceFields.count)
 			hasher.combine(facts.declarationsHiddenByFields.count)
 			hashOfContents = hasher.finalize()
-			GenerationWork.record(facts.fields.count + facts.uncarriedDeclarations.count + facts.cycleReentryDeclarations.count + countOfPropertiesOnPaths, by: .hashingFormsOfSeamWays)
+			GenerationWork.record(facts.fields.count + facts.uncarriedDeclarations.count + facts.cycleReentryDeclarations.count, by: .hashingFormsOfSeamWays)
 		}
 
 		static func == (left: Self, right: Self) -> Bool {
@@ -199,6 +203,8 @@ extension SeamSignature.Hole {
 		func hash(into hasher: inout Hasher) {
 			hasher.combine(hashOfContents)
 		}
+
+		private static let mostPropertiesHashedAtEachEnd = 4
 
 		private let facts: FactsOfOtherWay
 		private let hashOfContents: Int
