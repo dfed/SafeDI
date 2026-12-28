@@ -29,8 +29,8 @@ struct PropertiesKeepingTheirTypes {
 	/// - Parameters:
 	///   - propertiesByLabel: The properties of each label that has some whose types aren't spelled alike for this module.
 	///   - instantiables: The declarations that the module sees, by the types they fulfill.
-	///   - typesTakingValuesFromCaller: The library types of the module, whose callers hand them what their trees receive from
-	///     above.
+	///   - typesTakingValuesFromCaller: The library types that the module declares or sees, whose callers hand them what their trees
+	///     receive from above.
 	///   - typesBuilt: The types that a declaration instantiates.
 	init(
 		propertiesByLabel: [String: [SpelledProperty]],

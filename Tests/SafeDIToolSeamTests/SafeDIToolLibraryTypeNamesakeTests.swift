@@ -563,6 +563,79 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		)
 	}
 
+	/// `Frame` makes the hall that the library beneath it reads, so the two spell its type alike, whatever the name means in the app.
+	@Test(arguments: HallsReader.allCases.flatMap { reader in ["any Hall", "LazilyInstantiated<any Hall>"].map { (reader, $0) } }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheValueOfPlainLibraryType_whenAppsTypeAliasOfItsNameStandsForTheLibrarysType(readerAndHeld: (reader: HallsReader, held: String), reversed: Bool) async throws {
+		for isBeneathAnotherLibraryType in [false, true] {
+			try await expectSameValuesAsOneModule(
+				{ Self.appWithHallMadeAboveTheLibrary(readBy: readerAndHeld.reader, heldAs: readerAndHeld.held, isBeneathAnotherLibraryType: isBeneathAnotherLibraryType, appsDeclaration: "public typealias \($0) = Doors.Hall", mentionedAs: "any \($0)") },
+				namesake: "Hall",
+				spellingRemovedInOneModule: "Doors.",
+				reversed: reversed,
+			)
+		}
+	}
+
+	/// The app's code would have to write the library's name for the hall, so the app stops instead of losing the hall silently.
+	@Test(arguments: HallsReader.allCases, [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenPlainLibraryTypeMakesLibrarysValueAndAppHasAnotherTypeOfItsName(reader: HallsReader, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.appWithHallMadeAboveTheLibrary(readBy: reader, heldAs: "any Hall", isBeneathAnotherLibraryType: false, appsDeclaration: "public struct Hall {}", mentionedAs: "Hall"),
+			message: "cannot convert value of type 'Big' to specified type 'Hall'",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibraryTheValueFromAbove_whenItsModuleHasTypeAliasOfTheValuesName(isRenamed: Bool, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithLibraryWhoseModuleHasTypeAlias(isRenamed: isRenamed, appsHall: "any Hall", named: $0) },
+			namesake: "Hall",
+			spellingRemovedInOneModule: "Doors.",
+			reversed: reversed,
+		)
+	}
+
+	@Test
+	mutating func generate_throwsUnfulfilledPropertyWithTheSpellingToWrite_whenAppHandsLibraryValueUnderItsModulesName() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Doors"]!["Doors.swift"]):5:2: error: @Received property `hall: any Hall` is not @Instantiated or @Forwarded in chain: Root -> Room -> Door. Did you mean `hall: any Doors.Hall`?
+			\(fixtures["Doors"]!["Doors.swift"]):5:29-5:37: fixit: any Doors.Hall
+			"""
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.appWithLibraryWhoseModuleHasTypeAlias(isRenamed: false, appsHall: "any Doors.Hall", named: "Hall").modules(reversed: false),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// `Door`, whose hall `Wall` receives by the app's name for the protocol, keeps the name, and `Big` is found by the module's.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsHallThatAppsTypeReceives_whenItIsListedUnderItsModulesNameAndReceivedByTypeAlias(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithHallReceivedByTypeAlias(named: $0) },
+			namesake: "Hall",
+			spellingRemovedInOneModule: "Doors.",
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsHandWrittenMockOfLibrarysTypeTheValue_whenAppHasTypeOfTheValuesName(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithHandWrittenMockTakingHall(namesake: $0) },
+			namesake: "Hall",
+			reversed: reversed,
+		)
+	}
+
 	/// Foundation declares a `Notification` and a `Unit`. `Quiet`’s function captures the value of its one call, so its file
 	/// names no type.
 	@Test(arguments: ["", "internal "])
@@ -1886,6 +1959,190 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 			public init(\(callers.map { "\($0.lowercased()): \($0), " }.joined())shade: Shade) { \(callers.map { "self.\($0.lowercased()) = \($0.lowercased()); " }.joined())self.shade = shade }
 			\(callers.map { "@Instantiated public let \($0.lowercased()): \($0)" }.joined(separator: "\n\t"))
 			@Instantiated public let shade: Shade
+		}
+		""")
+	}
+
+	/// How `Door`, which a library's tree builds, reads the hall made above the library.
+	enum HallsReader: CaseIterable {
+		case onlyIfAvailable
+		case lazyOnlyIfAvailable
+		case renamed
+
+		var property: String {
+			switch self {
+			case .onlyIfAvailable: "@Received(onlyIfAvailable: true) public let hall: (any Hall)?"
+			case .lazyOnlyIfAvailable: "@Received(onlyIfAvailable: true) public let hall: LazilyInstantiated<any Hall>?"
+			case .renamed: "@Received(fulfilledByDependencyNamed: \"hall\", ofType: (any Hall).self, onlyIfAvailable: true) public let hallway: (any Hall)?"
+			}
+		}
+
+		var parameter: String {
+			property.components(separatedBy: "public let ")[1]
+		}
+
+		var label: String {
+			parameter.components(separatedBy: ":")[0]
+		}
+	}
+
+	/// The app builds `Frame`, which makes the hall, and `Room`'s tree, or that of `House` above it, takes it from there.
+	private static func appWithHallMadeAboveTheLibrary(readBy reader: HallsReader, heldAs held: String, isBeneathAnotherLibraryType: Bool, appsDeclaration: String, mentionedAs mentioned: String) -> LibraryOwnTreeApp {
+		app("hall-made-above-the-library", """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+		public final class Big: Instantiable, Hall {
+			public init() {}
+		}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(\(reader.parameter)) { self.\(reader.label) = \(reader.label) }
+			\(reader.property)
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Room: Instantiable {
+			public init(door: Door) { self.door = door }
+			@Instantiated public let door: Door
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+			public init(room: Room) { self.room = room }
+			@Instantiated public let room: Room
+		}
+		@Instantiable
+		public final class Frame: Instantiable {
+			public init(hall: \(held), held: \(isBeneathAnotherLibraryType ? "House" : "Room")) { self.hall = hall; self.held = held }
+			@Instantiated public let hall: \(held)
+			@Instantiated public let held: \(isBeneathAnotherLibraryType ? "House" : "Room")
+		}
+		// module: App package: Shop
+		import Doors
+		\(appsDeclaration)
+		@Instantiable
+		public final class Uses: Instantiable {
+			public init(used: (\(mentioned))?) { self.used = used }
+			@Received(onlyIfAvailable: true) public let used: (\(mentioned))?
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(frame: Frame) { self.frame = frame }
+			@Instantiated public let frame: Frame
+		}
+		""")
+	}
+
+	/// `Room`'s module calls the hall of `Doors` by a type alias of its name too, and the app makes the hall.
+	private static func appWithLibraryWhoseModuleHasTypeAlias(isRenamed: Bool, appsHall: String, named name: String) -> LibraryOwnTreeApp {
+		app("library-with-a-type-alias-of-the-name", """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(\(isRenamed ? "hallway" : "hall"): any Hall) { self.\(isRenamed ? "hallway" : "hall") = \(isRenamed ? "hallway" : "hall") }
+			\(isRenamed ? "@Received(fulfilledByDependencyNamed: \"hall\", ofType: (any Hall).self) public let hallway" : "@Received public let hall"): any Hall
+		}
+		// module: Walls package: Shop
+		import Doors
+		public typealias \(name) = Doors.Hall
+		@Instantiable
+		public final class Uses: Instantiable {
+			public init(used: (any \(name))?) { self.used = used }
+			@Received(onlyIfAvailable: true) public let used: (any \(name))?
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Room: Instantiable {
+			public init(door: Door, uses: Uses) { self.door = door; self.uses = uses }
+			@Instantiated public let door: Door
+			@Instantiated public let uses: Uses
+		}
+		// module: App package: Shop
+		import Doors
+		import Walls
+		@Instantiable(fulfillingAdditionalTypes: [(\(appsHall)).self])
+		public final class Big: Instantiable, Doors.Hall {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(hall: \(appsHall), room: Room) { self.hall = hall; self.room = room }
+			@Instantiated public let hall: \(appsHall)
+			@Instantiated public let room: Room
+		}
+		""")
+	}
+
+	private static func appWithHallReceivedByTypeAlias(named name: String) -> LibraryOwnTreeApp {
+		app("hall-received-by-type-alias", """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		public protocol Panel {}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(hall: any Hall, panel: any Panel) { self.hall = hall; self.panel = panel }
+			@Instantiated public let hall: any Hall
+			@Instantiated public let panel: any Panel
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Room: Instantiable {
+			public init(name: String?) { self.name = name }
+			@Received(onlyIfAvailable: true) public let name: String?
+		}
+		// module: App package: Shop
+		import Doors
+		public typealias \(name) = Doors.Hall
+		@Instantiable(fulfillingAdditionalTypes: [(any Doors.Hall).self])
+		public final class Big: Instantiable, Doors.Hall {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Panel).self])
+		public final class Wall: Instantiable, Panel {
+			public init(hall: any Hall) { self.hall = hall }
+			@Received public let hall: any Hall
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(door: Door, room: Room) { self.door = door; self.room = room }
+			@Instantiated public let door: Door
+			@Instantiated public let room: Room
+		}
+		""")
+	}
+
+	private static func appWithHandWrittenMockTakingHall(namesake: String) -> LibraryOwnTreeApp {
+		app("hand-written-mock-taking-a-hall", openedValues: "Root.mock()", """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+		public final class Big: Instantiable, Hall {
+			public init() {}
+		}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(hall: any Hall) { self.hall = hall }
+			@Received public let hall: any Hall
+			#if DEBUG
+			public static func mock(hall: any Hall) -> Door { Door(hall: hall) }
+			#endif
+		}
+		@Instantiable
+		public final class Frame: Instantiable {
+			public init(hall: any Hall, door: Door) { self.hall = hall; self.door = door }
+			@Instantiated public let hall: any Hall
+			@Instantiated public let door: Door
+		}
+		// module: App package: Shop
+		import Doors
+		public struct \(namesake) {}
+		@Instantiable
+		public final class Uses: Instantiable {
+			public init(used: \(namesake)?) { self.used = used }
+			@Received(onlyIfAvailable: true) public let used: \(namesake)?
+		}
+		@Instantiable(isRoot: true, generateMock: true)
+		public final class Root: Instantiable {
+			public init(frame: Frame) { self.frame = frame }
+			@Instantiated public let frame: Frame
 		}
 		""")
 	}
