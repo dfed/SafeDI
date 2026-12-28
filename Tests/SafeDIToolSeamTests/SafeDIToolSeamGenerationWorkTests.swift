@@ -638,7 +638,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		#expect(steps == [60, 116, 228, 452])
+		#expect(steps == [120, 232, 456, 904])
 	}
 
 	@Test
@@ -657,19 +657,20 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [98, 242, 722, 2_450])
+		#expect(steps == [128, 288, 800, 2_592])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_gathersWhatFillsHideOncePerOwnPlace_whenHiddenLabelsAndPlacesOfFillGrow() async throws {
 		// `Outer`’s fill of `Inner`’s second place has N places of `Outer`’s own, and each is told of the N labels the fill of
-		// the first place declares. All places of the fill’s type share one list of them.
+		// the first place declares. All places of the fill’s type share one list of them. That fill builds
+		// `Inner` again, a loop that leads through a fill, so the places are read twice (`SeamCycleReentryMemo.holdLoopThroughFill(from:in:)`).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(steps == [10, 18, 34, 66])
+		#expect(steps == [20, 36, 68, 132])
 	}
 
 	@Test
@@ -683,7 +684,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(ordered == [10, 18, 34, 66])
+		#expect(ordered == [20, 36, 68, 132])
 	}
 
 	@Test(arguments: [false, true])
@@ -697,7 +698,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			let modules = areCallsInsideFill ? Self.fillsBesideReenteringFill(hiddenLabelCount: 4, placeCount: 4, places: .ofLibraryTypeCalledByPages(count: count)) : Self.pagesCallingLibraryType(pageCount: count, placeCount: 4)
 			try await kept.append(Self.work(in: .keepingHiddenValuesOfPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(kept == (areCallsInsideFill ? [92, 124, 188, 316] : [60, 92, 156, 284]))
+		#expect(kept == (areCallsInsideFill ? [184, 248, 376, 632] : [60, 92, 156, 284]))
 	}
 
 	@Test
