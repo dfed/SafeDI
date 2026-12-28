@@ -103,14 +103,13 @@ extension SeamSiteWalk {
 				// A public mock's root binds what its mocked type receives from its caller's argument, and a type beneath it
 				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
 				// own, which is all `declarationsBound(by:…)` lists. Nor is what a library type hands the
-				// fill of its place of what it receives itself, or of what a library type that it calls receives from above
-				// both: the value comes from above its call.
+				// fill of its place of what it receives itself: the value comes from above its call.
 				let levelType = (variant ?? callFilled).map(instantiable(of:))
 				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
 				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
 					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
-						&& (declaration.isFieldOfSeamParameter || declaration.field.declaringType == levelType?.concreteInstantiable
-							&& receivedProperties.contains(declaration.field.property))
+						&& declaration.field.declaringType == levelType?.concreteInstantiable
+						&& receivedProperties.contains(declaration.field.property)
 				}
 				var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 				for declaration in ordered where !(isRoot && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
