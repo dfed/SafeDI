@@ -118,6 +118,8 @@ extension TypeFactsGraph {
 			let target: Int
 			let entersFill: Bool
 			let addedDeclarations: [Int]
+			/// The first of `addedDeclarations` of each label.
+			let firstDeclarationByLabel: [String: Int]
 		}
 
 		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
@@ -163,6 +165,8 @@ extension TypeFactsGraph {
 		fileprivate var stepsByState = [[Step]?]()
 		fileprivate var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		fileprivate var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
+		/// The place of each child of a declaration, by the child's label, among what the declaration's body builds in order.
+		fileprivate var buildPositionsByDeclaration = [DeclarationID: [String: Int32]]()
 		/// By a declaration, by its index in `declarations`, the same one where a call can't hand it on, and the indices of
 		/// those: its type builds the value only after the call, or a `@Sendable` function stands between the two, whose level
 		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
@@ -268,9 +272,24 @@ extension TypeFactsGraph {
 		/// The place of the child `property` of `declaration` among what its body builds in order, or -1 for a forwarded property
 		/// or an alias, which is no child and is declared before every child.
 		func buildPosition(ofPropertyLabeled label: String, in declaration: DeclarationID) -> Int32 {
-			let children = edges(from: declaration)
-			let edgeFacts = edgeFacts(from: Int(declaration))
-			return children.firstIndex { property(of: $0)?.label == label }.map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition } ?? -1
+			if let positions = states.buildPositionsByDeclaration[declaration] {
+				return positions[label] ?? -1
+			} else {
+				var positions = [String: Int32]()
+				for (child, edgeFact) in zip(edges(from: declaration), edgeFacts(from: Int(declaration))) {
+					work += 1
+					states.work += 1
+					if let property = property(of: child), positions[property.label] == nil {
+						positions[property.label] = edgeFact.buildPosition
+					}
+				}
+				states.buildPositionsByDeclaration[declaration] = positions
+				return positions[label] ?? -1
+			}
+		}
+		/// The first of the declarations at `indices` of each label.
+		func firstByLabel(_ indices: [Int]) -> [String: Int] {
+			Dictionary(indices.map { (states.declarations[$0].property.label, $0) }, uniquingKeysWith: { first, _ in first })
 		}
 		func notHandedOn(_ index: Int) -> Int {
 			if states.indicesNotHandedOn.contains(index) {
@@ -288,7 +307,7 @@ extension TypeFactsGraph {
 		/// The type of `state` can't hand on what it builds only after the step's child, nor that child's own value, which isn't
 		/// built yet where it is called: a builder that leads to a type receiving the same builder.
 		func addedDeclaration(of label: String, by step: Step, from state: Int) -> Int? {
-			guard let index = step.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { return nil }
+			guard let index = step.firstDeclarationByLabel[label] else { return nil }
 			let scope = states.stateKeys[state].declaration
 			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) >= buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
@@ -308,12 +327,13 @@ extension TypeFactsGraph {
 				let key = states.stateKeys[state]
 				let fillEdges = reentryFillEdges(of: key.declaration)
 				let scopeDeclarations = indices(of: reentryScopeDeclarations(of: key.declaration))
+				let firstInScopeByLabel = firstByLabel(scopeDeclarations)
 				work += 1 + scopeDeclarations.count
 				states.work += 1 + scopeDeclarations.count
 				var steps = [Step]()
 				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
-					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
+					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations, firstDeclarationByLabel: firstInScopeByLabel))
 				}
 				let enclosingKeys = states.keySets[key.keySet]
 				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) }
@@ -329,7 +349,8 @@ extension TypeFactsGraph {
 					for position in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
 						let nestedFill = nestedFills[position]
 						recordPath(of: nestedFill)
-						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
+						let addedDeclarations = scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])
+						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: addedDeclarations, firstDeclarationByLabel: firstByLabel(addedDeclarations)))
 					}
 				}
 				states.stepsByState[state] = steps
@@ -690,7 +711,7 @@ extension TypeFactsGraph {
 				for member in membersByComponent[component] {
 					work += 1
 					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
-					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { continue }
+					guard let index = stepsIntoSet.first?.firstDeclarationByLabel[label] else { continue }
 					let scope = states.stateKeys[member].declaration
 					// A forwarded property or an alias, which is no child, is declared before every child.
 					let labelPosition = buildPosition(ofPropertyLabeled: label, in: scope)
