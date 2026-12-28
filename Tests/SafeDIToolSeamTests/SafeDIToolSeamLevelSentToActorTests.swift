@@ -507,7 +507,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			} when: {
 				compileVerificationIsEnabled
 			} matching: { issue in
-				String(describing: issue).contains("keeps Clock alive holding home.listBuilder")
+				issue.comments.contains { $0.rawValue.contains("keeps Clock alive holding home.listBuilder") }
 			}
 			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 
