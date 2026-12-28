@@ -129,6 +129,21 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// What the mock is passed comes before the entry, and the entry before what the mock builds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesOutPassedBuilder_whenItsLabelIsKeywordAndMemberOfLoopIsNamedSelf(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .membersNamedDefaultAndSelfInLoop,
+			order: order,
+			printed: """
+			own: own, made, made
+			set: the test’s, the entry’s, the entry’s
+			passed: passed
+			""",
+		)
+	}
+
 	/// The loop through the place is built, round after round.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

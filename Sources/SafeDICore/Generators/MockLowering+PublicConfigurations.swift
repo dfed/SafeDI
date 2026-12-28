@@ -70,7 +70,8 @@ extension MockLowering {
 			"",
 			"\(indent)/// These overrides without those of what a test passes to `mock()` itself, which comes first.",
 			"\(indent)fileprivate func \(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutMembers.map { "\($0.spelledAsAssigningParameter(labeled: $0)): Bool" }.joined(separator: ", "))) -> Self {",
-			"\(memberIndent)Self(",
+			// Beside a member or a parameter labeled `Self`, a bare `Self` names that one.
+			"\(memberIndent)\(members.contains { $0.name.spelledWithoutBackticks == "Self" } ? ".init" : "Self")(",
 			members.map { member in
 				// A member’s bare name is hidden by a parameter of it, and `self` is the overrides themselves.
 				let read = "self.\(member.name.spelledAsMemberReference)"

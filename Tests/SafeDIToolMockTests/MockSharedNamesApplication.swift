@@ -379,6 +379,59 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// The public mock on this loop takes a builder labeled `default` itself, which its overrides leave out, beside a member
+	/// labeled `Self`.
+	static let membersNamedDefaultAndSelfInLoop = Self(
+		modules: [
+			Module(name: "App", dependencies: [], types: #"""
+			@Instantiable
+			public struct Kind: Instantiable, Sendable {
+			    public init() {
+			        self.init(name: "own")
+			    }
+			    public init(name: String) {
+			        self.name = name
+			    }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class A: Instantiable, @unchecked Sendable {
+			    public init(`default`: Instantiator<B>, `Self`: Kind) {
+			        self.default = `default`
+			        self.`Self` = `Self`
+			    }
+			    @Received public let `default`: Instantiator<B>
+			    @Instantiated public let `Self`: Kind
+			}
+
+			@Instantiable
+			public final class B: Instantiable, @unchecked Sendable {
+			    public convenience init(aBuilder: Instantiator<A>) {
+			        self.init(aBuilder: aBuilder, name: "made")
+			    }
+			    public init(aBuilder: Instantiator<A>, name: String) {
+			        self.aBuilder = aBuilder
+			        self.name = name
+			    }
+			    @Received public let aBuilder: Instantiator<A>
+			    public let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ mock: A) -> String {
+			let b = mock.default.instantiate()
+			return "\(mock.`Self`.name), \(b.name), \(b.aBuilder.instantiate().default.instantiate().name)"
+		}
+		let entry = A.SafeDIOverrides(Self: { Kind(name: "the test’s") }, default: { B(aBuilder: $0, name: "the entry’s") })
+		let ends = Instantiator<A> { fatalError("Nobody opens this builder.") }
+		print("own:", names(A.mock()))
+		print("set:", names(A.mock(safeDIOverrides: entry)))
+		print("passed:", A.mock(default: Instantiator<B> { B(aBuilder: ends, name: "passed") }, safeDIOverrides: entry).default.instantiate().name)
+		"""# },
+	)
+
 	/// `Harbor` fills a place that stands beneath `Queue`, a public mock that forwards a value the place doesn’t hold, on a loop
 	/// through `Harbor` itself.
 	static let libraryPlaceBeneathCalledMockThatForwardsValue = Self(
