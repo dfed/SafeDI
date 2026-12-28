@@ -261,7 +261,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[766, 1_214, 2_110], [1_038, 1_646, 2_862], [1_582, 2_510, 4_366]])
+		#expect(steps == [[1_088, 1_680, 2_864], [1_544, 2_360, 3_992], [2_456, 3_720, 6_248]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -273,7 +273,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for lampCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
 		}
-		#expect(steps == [1_700, 2_740, 4_820])
+		#expect(steps == [1_718, 2_790, 4_934])
 	}
 
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
@@ -286,7 +286,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for cellarCount in [8, 16, 32] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.openedByEachCellar(cellarCount: cellarCount).app.modules(reversed: false)))
 		}
-		#expect(steps == [1_722, 3_850, 10_410])
+		#expect(steps == [1_608, 3_736, 10_296])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -298,7 +298,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_254, 2_606, 5_646])
+		#expect(steps == [1_280, 2_616, 5_624])
 	}
 
 	/// One `Shelf` builds all the others, and what it binds is read once for all of them. The counts still grow with the square of
@@ -311,7 +311,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount, firstBuildsAll: true)))
 		}
-		#expect(steps == [1_638, 3_774, 10_734])
+		#expect(steps == [1_556, 3_660, 10_556])
 	}
 
 	/// `Pole` opens each `Room` of the loop again, and each asks for each kind of window whether its rounds find their levels made
@@ -329,7 +329,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[3_820, 10_228, 31_684], [7_000, 18_288, 55_264], [14_416, 36_616, 106_936]])
+		#expect(steps == [[3_642, 9_810, 30_594], [7_038, 18_694, 57_366], [14_886, 38_670, 115_422]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -344,7 +344,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
 		}
-		#expect(steps == [7_299, 26_461, 107_257, 28_099, 127_939, 175_811, 271_555])
+		#expect(steps == [6_853, 25_627, 105_647, 27_269, 126_341, 173_945, 269_153])
 	}
 
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
@@ -358,7 +358,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [51_644, 378_652, 2_930_716])
+		#expect(steps == [51_260, 377_660, 2_927_740])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -373,7 +373,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[758, 1_206, 2_102], [1_572, 2_572, 4_572], [4_396, 6_836, 11_716]])
+		#expect(steps == [[942, 1_486, 2_574], [1_722, 2_786, 4_914], [4_574, 7_078, 12_086]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.

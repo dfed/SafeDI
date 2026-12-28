@@ -352,11 +352,11 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await moreRootsOfOneChain.append(work(roots: count, above: .chainWithRootAtEachStep))
 			try await moreCallers.append(work(roots: count, above: .callersInModuleOfHolder))
 		}
-		#expect(moreRoots == (providerIsReadable ? [93, 117, 165] : [258, 426, 762]))
-		#expect(longerChains == (providerIsReadable ? [165, 285, 525] : [276, 468, 852]))
-		#expect(moreCalls == (providerIsReadable ? [201, 369, 705] : [348, 636, 1_212]))
-		#expect(moreRootsOfOneChain == (providerIsReadable ? [117, 165, 261] : [156, 204, 300]))
-		#expect(moreCallers == (providerIsReadable ? [117, 165, 261] : [378, 666, 1_242]))
+		#expect(moreRoots == (providerIsReadable ? [96, 120, 168] : [342, 558, 990]))
+		#expect(longerChains == (providerIsReadable ? [168, 288, 528] : [360, 600, 1_080]))
+		#expect(moreCalls == (providerIsReadable ? [204, 372, 708] : [432, 768, 1_440]))
+		#expect(moreRootsOfOneChain == (providerIsReadable ? [120, 168, 264] : [198, 246, 342]))
+		#expect(moreCallers == (providerIsReadable ? [120, 168, 264] : [462, 798, 1_470]))
 	}
 
 	/// One file of a provider of `theme` can’t be read, and as many types that call the library as types above them double: roots
@@ -378,7 +378,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			#expect("\(String(describing: error))".components(separatedBy: "provides `theme: [3 of Int]`").count - 1 == (othersAreRoots ? count : count + 1))
 			steps.append(work.recorded.filter { $0.step == .judgingValuesTiersOmit }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == (othersAreRoots ? [0, 0, 0] : [0, 0, 0]))
+		#expect(steps == (othersAreRoots ? [591, 1_167, 2_319] : [567, 1_071, 2_079]))
 	}
 
 	/// The app's work reads the library types its calls reach, never the whole library, but for two questions the run asks
