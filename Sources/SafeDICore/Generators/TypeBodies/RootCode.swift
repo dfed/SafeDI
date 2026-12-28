@@ -1368,7 +1368,7 @@ struct RootCode {
 			let property = body.items[spot].property
 			let isShared = body.isBeneathActor
 			guard !property.propertyType.isConstant, !body.calls[Int(call)].isInPlace else {
-				let made = shared(constructed(at: spot, in: function), erasedTo: isErased ? property.typeDescription.unwrapped : nil, withActor: isShared, at: spot, in: function)
+				let made = shared(constructed(built, by: call, in: function), erasedTo: isErased ? property.typeDescription.unwrapped : nil, withActor: isShared, at: spot, in: function)
 				return form.built(made, atPlace: spot, ofBody: reads.functions[function].body) ?? made
 			}
 			let called = reads.function(ofBody: built)
@@ -1384,7 +1384,7 @@ struct RootCode {
 			} else {
 				// A lazy place takes the instance: the library wraps it itself.
 				let instanceType = property.asLazilyInstantiatedInstanceProperty?.typeDescription ?? property.typeDescription
-				return shared(constructed(at: spot, in: function), erasedTo: isErased ? instanceType.unwrapped : nil, withActor: isShared, at: spot, in: function)
+				return shared(constructed(built, by: call, in: function), erasedTo: isErased ? instanceType.unwrapped : nil, withActor: isShared, at: spot, in: function)
 			}
 		}
 	}
@@ -1754,7 +1754,7 @@ struct RootCode {
 			let place = TypeCodeCall(caller: reads.functions[function].body, call: call)
 			let call = body.calls[Int(call)]
 			guard !call.isInPlace, !property.propertyType.isConstant else {
-				return constructed(at: spot, in: function, erasedTo: isErased ? property.typeDescription.unwrapped : nil).spelled
+				return constructed(built, by: place.call, in: function, erasedTo: isErased ? property.typeDescription.unwrapped : nil).spelled
 			}
 			let called = reads.function(ofBody: built)
 			let arguments = arguments(of: call, at: place, calling: called, in: function).map(\.spelled)
@@ -1772,11 +1772,10 @@ struct RootCode {
 		}
 	}
 
-	/// What makes the object of the item at `spot`, which isn’t held in an instantiator: the construction of its type, or a
-	/// call of the function that builds it, erased to `eraser` where there is one.
-	private func constructed(at spot: Int, in function: Int, erasedTo eraser: TypeDescription? = nil) -> Expression {
+	/// What makes the object of the body `built` that the call `index` builds, which isn’t held in an instantiator: the
+	/// construction of its type, or a call of the function that builds it, erased to `eraser` where there is one.
+	private func constructed(_ built: Int32, by index: Int32, in function: Int, erasedTo eraser: TypeDescription? = nil) -> Expression {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .built(built, index, _) = body.items[spot].kind else { return .spelledConstruction("nil") }
 		let place = TypeCodeCall(caller: reads.functions[function].body, call: index)
 		let call = body.calls[Int(index)]
 		guard call.isInPlace else {
@@ -1785,7 +1784,7 @@ struct RootCode {
 			return eraser.map { made.erased(to: $0, where: true) } ?? made
 		}
 		let constructed = module.bodies[Int(built)]
-		return .spelledConstruction(form.spelled(construction(of: Int(built), erasedTo: eraser ?? (constructed.mockConstruction.isErasedToBuiltAs ? body.items[spot].property.typeDescription.unwrapped : nil)) { read in
+		return .spelledConstruction(form.spelled(construction(of: Int(built), erasedTo: eraser ?? (constructed.mockConstruction.isErasedToBuiltAs ? body.items[Int(call.spot)].property.typeDescription.unwrapped : nil)) { read in
 			guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
 			return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
 		}, ofBody: Int(built), inPlaceAt: place))

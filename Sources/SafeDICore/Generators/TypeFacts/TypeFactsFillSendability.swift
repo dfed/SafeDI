@@ -123,11 +123,6 @@ enum TypeFactsFillSendability {
 		let node: Int32
 		let fills: [Fill]
 		let dispatchers: [Dispatcher]
-
-		/// The key of each of its fills and dispatchers, once.
-		var keys: Set<Int32> {
-			Set(fills.map(\.key) + dispatchers.map(\.key))
-		}
 	}
 
 	/// What a fill's tree refers to.
