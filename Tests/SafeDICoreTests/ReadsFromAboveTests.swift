@@ -56,17 +56,35 @@ struct ReadsFromAboveTests {
 		let rows = BitRows(rowCount: 3, columnCount: 130) { row, insert in
 			[[3, 129], [3, 70], [70]][row].forEach(insert)
 		}
-		func answer(inRow row: Int, lackedBy held: [UInt64]) -> String {
+		func answer(inRow row: Int, afterMeeting columns: [Int32]) -> String {
+			var held = BitRows.HeldColumns(ofRows: [0, 1, 2], in: rows)
+			for column in columns {
+				_ = held.insert(column)
+			}
 			var passedWordCount = 0
 			var readWordCount = 0
 			let first = rows.firstColumn(inRow: row, lackedBy: held, passedWordCount: &passedWordCount, readWordCount: &readWordCount)
 			return "\(first.map { "\($0.column) \($0.isOnlyOne)" } ?? "none"), passed \(passedWordCount), read \(readWordCount)"
 		}
 
-		#expect(answer(inRow: 0, lackedBy: [0, 0, 0]) == "3 false, passed 0, read 2")
-		#expect(answer(inRow: 0, lackedBy: [1 << 3, 0, 0]) == "129 true, passed 1, read 2")
-		#expect(answer(inRow: 1, lackedBy: [0, 1 << 6, 0]) == "3 true, passed 0, read 2")
-		#expect(answer(inRow: 2, lackedBy: [0, 1 << 6, 0]) == "none, passed 1, read 1")
+		#expect(answer(inRow: 0, afterMeeting: []) == "3 false, passed 0, read 2")
+		#expect(answer(inRow: 0, afterMeeting: [3]) == "129 true, passed 1, read 2")
+		#expect(answer(inRow: 1, afterMeeting: [70]) == "3 true, passed 0, read 2")
+		#expect(answer(inRow: 2, afterMeeting: [70]) == "none, passed 1, read 1")
+	}
+
+	@Test
+	func heldColumns_setsAsideOneWordForEachWordOfItsRows_whenTheRowsHoldFewOfManyColumns() {
+		let rows = BitRows(rowCount: 3, columnCount: 100_000) { row, insert in
+			[[99_999, 3, 5], [70], [70, 6_400]][row].forEach(insert)
+		}
+		var ofOneRow = BitRows.HeldColumns(ofRows: [0], in: rows)
+		let ofTwoRows = BitRows.HeldColumns(ofRows: [2, 1], in: rows)
+
+		#expect(ofOneRow.wordCount == 2)
+		#expect(ofTwoRows.wordCount == 2)
+		#expect([99_999, 3, 99_999, 70].map { ofOneRow.insert($0) } == [true, true, false, false])
+		#expect([0, 1, 1_562].map { ofOneRow.bits(ofWord: $0) } == [1 << 3, 0, 1 << 31])
 	}
 
 	@Test
