@@ -1890,7 +1890,10 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		let read = levelHeld(use, in: function, callingMember: callingMember)
 		guard callingMember else { return read }
-		return body.levelUses[Int(use)].made.map { source(ofMade: $0, of: read, opensLevelFromValues: !body.levelUses[Int(use)].fields.isEmpty, in: body) } ?? read
+		let use = body.levelUses[Int(use)]
+		// Where another level is made around the one that the use makes, `levelHeld(_:in:callingMember:)` has read both.
+		guard use.levelMadeAround == nil else { return read }
+		return use.made.map { source(ofMade: $0, of: read, opensLevelFromValues: !use.fields.isEmpty, in: body) } ?? read
 	}
 
 	/// The level that the use `use` of a level by the body of `function` reads, of which the body may make another one.
@@ -1902,7 +1905,10 @@ struct RootCode {
 		let found = source(of: use.answer, given: [.exists], in: function)
 		// The way leads to the level that another is made around, where one is.
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
-		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library) : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
+		let handed = (use.levelMadeAround.map { level in
+			let held = Self.source(readingAlong: wayToHeldLevel, from: found.expression, writtenIn: body.library)
+			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofMade: $0, of: held, opensLevelFromValues: false, in: body) } ?? held : nil, in: body)
+		} ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }
 		let enumCase = scopeEnum.cases[position]

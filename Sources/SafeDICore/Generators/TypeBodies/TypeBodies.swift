@@ -815,7 +815,8 @@ struct TypeBodies: Sendable {
 		guard returned.keys.count > 1, returned.forwarded.isEmpty, let type = body.library, let library = libraries[type] else { return nil }
 		let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: holeType, isSendable: true, describedType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable)
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
-		for start in 1..<returned.keys.count where member == nil {
+		// A member returns the type's own level alone, or in one level of the library whose place the type fills there.
+		for start in max(1, returned.keys.count - 2)..<returned.keys.count where member == nil {
 			GenerationWork.record(1, by: .findingMembersOfFillersLevels)
 			member = library.member(returning: TypeBody.Level(keys: Array(returned.keys[start...])), for: label, of: key)
 		}
@@ -2213,6 +2214,13 @@ struct TypeBodies: Sendable {
 						} else if level.keys.count > 1, let way = ways.way(to: TypeBody.Level(keys: [level.keys[level.keys.count - 1]]), in: library) {
 							// No way leads through the called library's place itself, so its level is made around the one that a way leads to.
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
+						} else if level.keys.count > 1 {
+							// Every way to the level inside takes values that no type has built yet where the loop is entered, so that level is
+							// made too, of the ones beneath it that a way without values leads to.
+							let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
+							if let madeLevel = library.level(level.keys[level.keys.count - 1], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]), !madeLevel.leavesOutValues {
+								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, spot: made.spot)
+							}
 						}
 					}
 				}

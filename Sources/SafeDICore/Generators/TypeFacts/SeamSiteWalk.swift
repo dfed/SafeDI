@@ -624,12 +624,16 @@ struct SeamSiteWalk {
 		/// The way to the place in a round that enters one of the fills around it again in a `@Sendable` function, where the
 		/// place reads a label this way's fields hold and `declarationsOutside` says is bound outside that function
 		/// (`declarationsOutside(outsideReenteredFills:)`), or one that `declarationsOutsideLevelsMadeAnew` names, which this way
-		/// binds; `nil` where there is none but `labelsRefused`. `firstSite` is the index of the place's first site.
-		func inLaterRound(declarationsOutside: [String: SeamSignature.Hole.UncarriedDeclaration], declarationsOutsideLevelsMadeAnew: [String: SeamSignature.Hole.UncarriedDeclaration], labelsRefused: Set<String>, firstSite: Int) -> PlacedSite? {
+		/// binds; `nil` where there is none but `labelsRefused`, which is asked only where there is one. `firstSite` is the index
+		/// of the place's first site.
+		func inLaterRound(declarationsOutside: [String: SeamSignature.Hole.UncarriedDeclaration], declarationsOutsideLevelsMadeAnew: [String: SeamSignature.Hole.UncarriedDeclaration], labelsRefused: () -> Set<String>, firstSite: Int) -> PlacedSite? {
 			guard let contents, !declarationsOutside.isEmpty || !declarationsOutsideLevelsMadeAnew.isEmpty else { return nil }
-			let outside = GenerationWork.taking(contents.fields, by: .findingValuesOfLaterRounds).compactMap { field in
-				labelsRefused.contains(field.property.label) || declarationsOutsideLevelsMadeAnew[field.property.label] != nil ? nil : declarationsOutside[field.property.label]
-			} + GenerationWork.taking(declarationsOutsideLevelsMadeAnew, by: .findingValuesOfLaterRounds).filter { !labelsRefused.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
+			let outsideOnThisWay = GenerationWork.taking(contents.fields, by: .findingValuesOfLaterRounds).compactMap { field in
+				declarationsOutsideLevelsMadeAnew[field.property.label] != nil ? nil : declarationsOutside[field.property.label]
+			} + GenerationWork.taking(declarationsOutsideLevelsMadeAnew, by: .findingValuesOfLaterRounds).sorted { $0.key < $1.key }.map(\.value)
+			guard !outsideOnThisWay.isEmpty else { return nil }
+			let labelsRefused = labelsRefused()
+			let outside = outsideOnThisWay.filter { !labelsRefused.contains($0.property.label) }
 			guard !outside.isEmpty else { return nil }
 			return PlacedSite(
 				site: site,
@@ -979,6 +983,7 @@ struct SeamSiteWalk {
 					cycleParameterLabelsAtPosition: places.cycleParametersAtPosition(of: walk, to: reentered.level)?.map(\.labels),
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
 				)
+				lazy var positionByLevel = route.lastPositionByLevel
 				for answer in answers.uncarried {
 					let label = places.places.label(of: answer)
 					guard answers.labelsBoundOutsideSendableFunction.contains(label), !labelsPassed.contains(label), outsideReenteredFills[fillEntered]?[label] == nil else { continue }
@@ -987,7 +992,7 @@ struct SeamSiteWalk {
 						SeamSignature.Places.SendableFunctionOpened(property: reenteredHole.property, function: .other)
 					}
 					outsideReenteredFills[fillEntered, default: [:]][label] = uncarried
-					if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
+					if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
 						buildableTreesOutsideReenteredFills.append((fillEntered, label, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
 					}
 				}
@@ -1004,15 +1009,16 @@ struct SeamSiteWalk {
 				}
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				// The walk reaches the sites in one order both times.
-				let siteRead = firstReading.dropFirst(sites.count).first.flatMap(\.self) ?? route.map { route in
+				let siteRead = firstReading.dropFirst(sites.count).first.flatMap(\.self) ?? route.map { (route: SeamSignature.Places.Route) in
 					var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
+					lazy var positionByLevel: [Int: Int] = route.lastPositionByLevel
 					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 					for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
 						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
 						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 						// scope of the answer's level declares it.
-						if graphDeclaration.buildability != nil, let position = route.levels.lastIndex(of: level), scopesOnRoute.indices.contains(position) {
+						if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
 							buildableTrees.append((uncarriedDeclarations.count, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
 						}
 						uncarriedDeclarations.append(uncarried)
@@ -1222,10 +1228,19 @@ struct SeamSiteWalk {
 			)
 		}
 		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty else { return placedSites }
-		// A read that another way to a place refuses already needs no second error.
-		var labelsRefusedBySite = [Int: Set<String>]()
-		for (index, placed) in placedSites.enumerated() {
-			labelsRefusedBySite[placed.firstSite ?? index, default: []].formUnion(GenerationWork.taking(placed.contents?.uncarriedDeclarations ?? [], by: .findingValuesOfLaterRounds).lazy.map(\.property.label))
+		let waysByFirstSite = Dictionary(grouping: placedSites.indices) { placedSites[$0].firstSite ?? $0 }
+		var labelsRefusedByFirstSite = [Int: Set<String>]()
+		/// The labels that some way to the place refuses already: a read of one needs no second error.
+		func labelsRefused(onWaysTo firstSite: Int) -> Set<String> {
+			if let known = labelsRefusedByFirstSite[firstSite] {
+				return known
+			} else {
+				let labels = Set((waysByFirstSite[firstSite] ?? []).flatMap { way in
+					GenerationWork.taking(placedSites[way].contents?.uncarriedDeclarations ?? [], by: .findingValuesOfLaterRounds).lazy.map(\.property.label)
+				})
+				labelsRefusedByFirstSite[firstSite] = labels
+				return labels
+			}
 		}
 		// A round that enters a fill again in a `@Sendable` function is another way to the places beneath the fill.
 		var declarationsOutsideByOwnerVisit = [Int: [String: SeamSignature.Hole.UncarriedDeclaration]]()
@@ -1233,7 +1248,7 @@ struct SeamSiteWalk {
 			let firstSite = placed.firstSite ?? index
 			let declarationsOutside = declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? placed.declarationsOutside(outsideReenteredFills: outsideReenteredFills)
 			declarationsOutsideByOwnerVisit[placed.ownerVisit] = declarationsOutside
-			return placed.inLaterRound(declarationsOutside: declarationsOutside, declarationsOutsideLevelsMadeAnew: outsideLevelsMadeAnew[index] ?? [:], labelsRefused: labelsRefusedBySite[firstSite, default: []], firstSite: firstSite)
+			return placed.inLaterRound(declarationsOutside: declarationsOutside, declarationsOutsideLevelsMadeAnew: outsideLevelsMadeAnew[index] ?? [:], labelsRefused: { labelsRefused(onWaysTo: firstSite) }, firstSite: firstSite)
 		}
 	}
 

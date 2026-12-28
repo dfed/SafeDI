@@ -170,7 +170,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// at most eight calls read for each pair of screens.
 		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 868, 1_716, 2_928])
 		// What the loop hands each fill on a way grows as its calls do.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [40, 74, 106, 140])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [38, 68, 98, 128])
 		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
 	}
 
@@ -307,6 +307,58 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(workOfApps.map(\.fields) == [49, 225, 961])
 		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
+	}
+
+	/// Each loop has three types and a place of the app’s, and leads through a place of another library that a fourth type of
+	/// this library fills. The loops share nothing but the lamp that each makes anew.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_staysWithinLimitsOfItsWork_whenLibraryHoldsManySeparateLoops() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for loops in [4, 8, 16] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: (0..<loops).map { "public protocol Post\($0): AnyObject, Sendable {}\n\n" + seamFixtureType(named: "Porch\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post\($0)"]) },
+			)
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Window: AnyObject, Sendable {}",
+					seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp"] + (0..<loops).map { "@Instantiated let room\($0)Builder: Instantiator<Room\($0)>" }),
+				] + (0..<loops).flatMap { loop in
+					[
+						seamFixtureType(named: "Room\(loop)", isFinalClass: true, declarations: ["@Instantiated let window: any Window", "@Instantiated let atticBuilder: Instantiator<Attic\(loop)>"]),
+						seamFixtureType(named: "Attic\(loop)", isFinalClass: true, declarations: ["@Instantiated let hallBuilder: Instantiator<Hall\(loop)>", "@Instantiated let window: any Window"]),
+						"import Porches\n\n" + seamFixtureType(named: "Hall\(loop)", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let next: LazilyInstantiated<Room\(loop)>", "@Instantiated let porchBuilder: SendableInstantiator<Porch\(loop)>"]),
+						"import Porches\n\n" + LibraryAppType("Pole\(loop)", .fulfilling("Post\(loop)"), ["@Instantiated let atticBuilder: SendableInstantiator<Attic\(loop)>"]).source(reversed: false, isInOneModule: false, isSendable: true),
+					]
+				},
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
+		}
+		#expect(work.allSatisfy { $0[.findingSeamReentrySteps, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
+		// `House` holds a builder of each loop, so the walk of a loop’s places looks at a label of each other loop. These are upper
+		// limits, today’s counts. A change may lower them and never raise them.
+		let limits: [GenerationWork.Step: [Int]] = [
+			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
+			.answeringReadsFromAbove: [190, 396, 856],
+			.findingValuesMadeAnew: [6_250, 13_090, 28_690],
+			.findingSeamWays: [190, 428, 1_048],
+			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
+			.listingFieldsOfEveryWay: [52, 136, 400],
+		]
+		for step in GenerationWork.Step.allCases {
+			let counts = work.map { $0[step, default: 0] }
+			if let limits = limits[step] {
+				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
+			} else {
+				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
+			}
+		}
 	}
 
 	// MARK: Private

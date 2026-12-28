@@ -476,6 +476,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
 		.findingEntriesOfGroupsJoinedByTwins: Unit(of: .world, asserting: .noInteraction),
+		.makingStatesInsideFills: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamRouteChildren: Unit(of: .seam, asserting: .noInteraction),
 		.readingPlacesOfEveryHoleType: Unit(of: .seam, asserting: .noInteraction),
 		.walkingTreeForBuilders: Unit(of: .seam, asserting: .noInteraction),
