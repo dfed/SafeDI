@@ -57,13 +57,13 @@ def verdict(r,M):
         if v=='NO-MOCK' or 'NOT-READ' in v:
             un[x['mock']].add(x['against'])
             if v.startswith('NOT-READ'): I.append((5,'NOT-READ',x['mock'],x['set'],'',v))
-    diff={}; at4=set(); rel={}; new=collections.defaultdict(set)
+    diff={}; worse={}; at4=set(); rel={}; new=collections.defaultdict(set)
     own={x['mock']:x['differences'][1] for x in O if x['verdict']=='READ' and len(x['differences'])>1}
     for x in O:
         if x['mock'].endswith('__safeDI_mockBuilder'): continue
         if x['verdict']=='DIFFERS':
             for w,p,a,b,t in x['differences']:
-                k=(x['mock'],x['set'],w,p,t); rel[k]=(REL.findall(a) or [''])[0]; diff.setdefault(k,{})['ours']=PLAIN(a); diff[k][x['against']]=PLAIN(b)
+                k=(x['mock'],x['set'],w,p,t); worse[k]=worse.get(k) or x['against']=='412' and b.endswith(('older','other')); rel[k]=(REL.findall(a) or [''])[0]; diff.setdefault(k,{})['ours']=PLAIN(a); diff[k][x['against']]=PLAIN(b)
                 if x['against']=='412': at4.add((x['mock'],x['set'],p))
                 if x['against']=='412' and p.startswith('opening ') and a=='yes': new[x['mock'],x['set']].add(w+'/'+p[8:])
         if x['verdict']=='REACHES-NOBODY':
@@ -108,7 +108,7 @@ def verdict(r,M):
                 if mine and not (nil and '.' not in mine[0] and how in('nearest','from the mock') and declarer(tf,r['text'],m,w,p.split('.')[-1]) is None): return 1 if o.startswith('SET') and e(o) in mine else 8
             if how=='nearest':
                 # what 412 (or 2.4.6) leaves nil and only the mock's own parameter holds: no type above the reader has it
-                if nil and declarer(tf,r['text'],m,w,o.split(' ')[0] if not o.startswith('SET') else p.split('.')[-1]) is None: return 7
+                if nil and o.split(' ')[0] not in('object','lazy','builder','closure') and declarer(tf,r['text'],m,w,o.split(' ')[0] if not o.startswith('SET') else p.split('.')[-1]) is None: return 7
                 return 1
             if how in('older','other'): return 5 if o.split(' ')[0] in('builder','lazy','closure') else 8  # a builder may be another object that makes the same
             if how=='from the mock' and o.startswith('SET') and '.' not in e(o): return 7 if nil else 1
@@ -141,7 +141,7 @@ def verdict(r,M):
                 continue # else told at the type's own ()
             ra=a1.split(' ')[-1]; rb=b1.split(' ')[-1]
             if s!='nothing' and (m,w,p) in base: continue
-            bad={'other','older','nil'}
+            bad={'other','older','nil','shared'}
             if ra in bad and rb not in bad: I.append((8,'WRONG VALUE',m,s,place,f'{a1}; 412: {b1}'+(' ; '+nt if nt else '')))
             elif rb=='nil' and handed(a1,True)!=1: h=handed(a1,True); I.append((h,KIND[h],m,s,place,f'{a1}; 412: {b1}, and what is right can\'t be told' if h==5 else f'{a1}; 412: {b1}'))
             elif rb in bad and ra not in bad: I.append((1,'BETTER',m,s,place,f'{a1}; 412: {b1}'))
@@ -153,6 +153,8 @@ def verdict(r,M):
             four=not no4 and st(f)[1].startswith('SET'); two=not no2 and st(g)[1].startswith('SET'); above=re.search(r'\^/?(\(\))?$',w)
             d=declarer(tf,r['text'],m,w,p.split('.')[-1])
             if t=='received' and a1.endswith('nearest') and '.' not in e(b1) and d=='Forwarded': I.append((1,'BETTER',m,s,place,f'{a1}, forwarded by a type in between; 412: {b1}'))
+            elif p=='()' and e(b1).endswith('.()') and None not in(typeat(tf,m,'/'+m+'.'+e(b1)[:-3]),typeat(tf,m,w)) and typeat(tf,m,'/'+m+'.'+e(b1)[:-3])!=typeat(tf,m,w): I.append((1,'BETTER',m,s,place,f'{a1}; 412: {b1}, a setting for another type'))
+            elif t.startswith('received') and a1.endswith(' nearest') and (four and worse.get(k)): I.append((1,'BETTER',m,s,place,f'{a1}; 412: {b1}, an older one'))
             elif onpath(tf,m,w,p,e(b1)) or due and not above: I.append((9,'LOST',m,s,place,f'{a1}; 412: {b1}'))
             elif four and (two or no2): I.append((9 if due=='' and p=='()' else 5,'LOST' if due=='' and p=='()' else 'NOT-READ',m,s,place,f'{a1}; 412: {b1}, and the setting belongs elsewhere by its way'))
             elif four and g!=o and g!='not there': I.append((5,'NOT-READ',m,s,place,f'{a1}; 412: {b1}; 2.4.6: {g}'))
@@ -161,7 +163,7 @@ def verdict(r,M):
         elif aS and not bS:
             if b1=='nil':
                 h=handed(a1,True); I.append((h,KIND.get(h,'GAIN'),m,s,place,f'{a1} {how}; 412: nil'))
-            elif onpath(tf,m,w,p,e(a1)): I.append((1,'BETTER',m,s,place,f'{a1}; 412: {b1}'))
+            elif onpath(tf,m,w,p,e(a1)) or '^' in w and expected(tf,r['text'],m,w,p,own.get(m,[]) if s=='everything' else [s])==e(a1): I.append((1,'BETTER',m,s,place,f'{a1}; 412: {b1}'))
             elif not both: I.append((1,'AS 2.4.6',m,s,place,f'{a1}; 412: {b1}'))
             elif no4 and not any(onpath(tf,m,w,p,q) for q in own.get(m,[])): I.append((5,'NOT-READ',m,s,place,f'{a1}; 2.4.6: {b1}, 412 has no such mock, and the place has no setting of its own'))
             else: I.append((9,'REACHES TOO FAR',m,s,place,f'{a1}; 412: {b1}'))
