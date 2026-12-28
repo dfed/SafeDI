@@ -102,7 +102,7 @@ struct SafeDIToolLibraryLoopHandsOnThroughSendablePlaceTests: ~Copyable {
 			}
 			try await totals.append(steps(of: .readingPlacesOfEveryHoleType, in: loop))
 		}
-		#expect(totals == [726, 1_206, 2_166])
+		#expect(totals == [738, 1_218, 2_178])
 	}
 
 	// MARK: Loop

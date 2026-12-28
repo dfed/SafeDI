@@ -336,7 +336,7 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [662, 1_078, 1_910])
+		#expect(steps == [674, 1_090, 1_922])
 	}
 
 	/// `House` opens a loop at each of its types, so the app’s call of `House` has a level for each, and a level holds a field for

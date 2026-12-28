@@ -663,7 +663,14 @@ enum SeamDeclarationGraph {
 					nodesToVisit.append(target)
 				}
 			}
-			let typesWithSendableLevel = Set(nodesBehindSendableFunctions.compactMap { types[$0] })
+			var typesWithSendableLevel = Set(nodesBehindSendableFunctions.compactMap { types[$0] })
+			// A type has one level for all its declarations, so the level of each leads on to all that the type builds.
+			var typesToLeadOnFrom = Array(typesWithSendableLevel)
+			while let type = typesToLeadOnFrom.popLast() {
+				let builtTypes = typesInOwnLevel[type, default: []]
+				declarationsRead += 1 + builtTypes.count
+				typesToLeadOnFrom += builtTypes.filter { typesWithSendableLevel.insert($0).inserted }
+			}
 			let loops = Set(loopsThroughFills.loops.lazy.filter { node, _ in
 				reachesPlain[node] && loopsThroughFills.isBuiltInPlainCode.contains(node) && types[node].map { !typesWithSendableLevel.contains($0) } ?? false
 			}.map(\.value))
