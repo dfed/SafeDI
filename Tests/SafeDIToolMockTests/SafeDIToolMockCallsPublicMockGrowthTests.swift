@@ -107,6 +107,20 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		#expect(steps == work)
 	}
 
+	/// Many types each call the public mock of `Shelf` with a property of their own. A chain of as many types leads to them from
+	/// `Home`, which declares the `Name` that the place leaves to the caller, and another way from `Lobby`, whose mock takes it.
+	/// The chain is walked once, whichever way is met first, not again for each call beneath it: twice the types are twice the
+	/// work.
+	@Test(arguments: ["Lobby", "Annex"])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksWayToValueOnce_whenManyCallsStandBeneathAnotherWayWithoutIt(rootWithoutValue: String) async throws {
+		var steps = [Int]()
+		for count in [10, 20, 40] {
+			try await steps.append(elementCount(of: .readingFillTrees, generating: Self.callsBeneathTwoWays(rootWithoutValue: rootWithoutValue, count: count)))
+		}
+		#expect(steps == [371, 711, 1391])
+	}
+
 	/// `Shelf` and `Box` have public mocks of a module whose last of 4, 8 and 16 types holds as many places of protocols of
 	/// their own. The types above the places are walked once for each protocol, so twice the types and twice the protocols
 	/// together are about four times the work.
@@ -221,6 +235,34 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 				dependencies: ["Kit"],
 			),
 		]
+	}
+
+	/// `count` types of `Feature` that each build a `Shelf` of their own label, beneath a chain of `count` types that the mock of
+	/// `Home` builds beside a `Name`, and beneath `Hall`, which the mock of `rootWithoutValue` builds alone.
+	private static func callsBeneathTwoWays(rootWithoutValue: String, count: Int) -> [ModuleFixture] {
+		let pages = (0..<count).map { (label: "page\(padded($0))", type: "Page\(padded($0))") }
+		var modules = callers(.sideBySide, count: 1)
+		modules[1] = ModuleFixture(
+			name: "Feature",
+			packageName: "Shop",
+			swiftFileContent: ["""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init() {}
+			}
+			"""]
+				+ (0..<count).map { type(pages[$0].type, building: [("shelf\(padded($0))", "Shelf")], importing: ["Kit"]) }
+				+ (0..<count).map { type("Link\(padded($0))", building: $0 + 1 == count ? pages : [("next", "Link\(padded($0 + 1))")]) }
+				+ [
+					type("Hall", building: pages),
+					type(rootWithoutValue, building: [("hall", "Hall")], mock: "generateMock: true"),
+					type("Home", building: [("link", "Link00"), ("name", "Name")], importing: ["Kit"], mock: "generateMock: true"),
+				],
+			dependencies: ["Kit"],
+		)
+		return modules
 	}
 
 	/// `Kit` declares a chain of `chainLength` types whose last has a place of each of `protocolCount` protocols, and two
