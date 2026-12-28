@@ -153,7 +153,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// What the loop hands each fill on a way grows with the fills and their labels.
 		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [14, 20, 26])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [714, 2_062, 4_818])
 	}
 
 	/// Each screen opens the next two, the last ones the first again, so the ways around the loop grow by a factor with each
@@ -299,7 +299,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
 		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [602, 2_234, 8_570])
 		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
 		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps.allSatisfy { $0.ways > 0 })

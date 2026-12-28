@@ -91,7 +91,7 @@ struct SeamSiteWays {
 		let step: SeamSiteWalkStep?
 		/// The form each label reaches the scope in, before the scope binds anything itself, both by number: where a loop is
 		/// entered at each of its types, there are as many visits as pairs of types, each with every label above.
-		let forms: [Int32: Int32]
+		let forms: FormsByLabel
 		/// The fills the route enters, by number.
 		let fills: Int
 		/// The types on the route, the scope's own among them, that a loop through what fills another library type's place comes
@@ -127,6 +127,104 @@ struct SeamSiteWays {
 		/// The type nearest to the root, beneath the declaration, that a loop through what fills another library type's place comes
 		/// back to with the label bound anew.
 		var reentryThroughFill = none
+	}
+
+	/// The forms of the labels that reach a scope, both by number, in the order of the labels. A loop is entered at each of its
+	/// types, so there are as many visits as pairs of types, each with every label above: such a list is copied as a whole, and
+	/// two are compared from their starts.
+	private struct FormsByLabel {
+		struct Row {
+			let label: Int32
+			var form: Int32
+		}
+
+		private(set) var rows = [Row]()
+
+		subscript(label: Int32) -> Int32? {
+			let position = position(of: label)
+			return rows.indices.contains(position) && rows[position].label == label ? rows[position].form : nil
+		}
+
+		mutating func set(_ form: Int32, for label: Int32) {
+			let position = position(of: label)
+			if rows.indices.contains(position), rows[position].label == label {
+				rows[position].form = form
+			} else {
+				rows.insert(Row(label: label, form: form), at: position)
+			}
+		}
+
+		mutating func mapForms(_ transform: (Int32) -> Int32) {
+			for position in rows.indices {
+				rows[position].form = transform(rows[position].form)
+			}
+		}
+
+		/// Sets the forms of `others`, which stand in the order of their labels, each label once.
+		mutating func merge(_ others: [Row]) {
+			var merged = [Row]()
+			merged.reserveCapacity(rows.count + others.count)
+			var position = 0
+			for other in others {
+				while position < rows.count, rows[position].label < other.label {
+					merged.append(rows[position])
+					position += 1
+				}
+				if position < rows.count, rows[position].label == other.label {
+					position += 1
+				}
+				merged.append(other)
+			}
+			merged.append(contentsOf: rows[position...])
+			rows = merged
+		}
+
+		/// Calls `body` with each label that reaches the scope in another form here than in `other`, or in one of them only.
+		func forEachDifference(from other: FormsByLabel, _ body: (_ label: Int32, _ form: Int32?) -> Void) {
+			var position = 0
+			for row in rows {
+				while position < other.rows.count, other.rows[position].label < row.label {
+					body(other.rows[position].label, nil)
+					position += 1
+				}
+				if position < other.rows.count, other.rows[position].label == row.label {
+					if other.rows[position].form != row.form {
+						body(row.label, row.form)
+					}
+					position += 1
+				} else {
+					body(row.label, row.form)
+				}
+			}
+			for row in other.rows[position...] {
+				body(row.label, nil)
+			}
+		}
+
+		/// How many labels reach either scope.
+		func labelCount(with other: FormsByLabel) -> Int {
+			var count = rows.count
+			var position = 0
+			for row in other.rows {
+				while position < rows.count, rows[position].label < row.label {
+					position += 1
+				}
+				if position == rows.count || rows[position].label != row.label {
+					count += 1
+				}
+			}
+			return count
+		}
+
+		/// Where the row of `label` stands, or would.
+		private func position(of label: Int32) -> Int {
+			var candidates = rows.startIndex..<rows.endIndex
+			while !candidates.isEmpty {
+				let middle = candidates.lowerBound + candidates.count / 2
+				candidates = rows[middle].label < label ? middle + 1..<candidates.upperBound : candidates.lowerBound..<middle
+			}
+			return candidates.lowerBound
+		}
 	}
 
 	/// What of a declaration a scope's levels bind a label by, read off the scope's list once: a scope has a level for each
@@ -246,23 +344,22 @@ struct SeamSiteWays {
 		/// enters other fills than that.
 		mutating func labelsToldAnew(on visit: Int, of ways: SeamSiteWays) -> Set<String>? {
 			let visit = ways.visits[visit]
-			GenerationWork.record(visit.forms.count + visit.typesOfLoopsThroughFills.count, by: .comparingFormsOfSeamWays)
 			guard let first else {
 				first = visit
 				return nil
 			}
 			guard visit.fills == first.fills else { return nil }
+			GenerationWork.record(visit.forms.rows.count + visit.typesOfLoopsThroughFills.count, by: .comparingFormsOfSeamWays)
 			// Of two visits, no third asks what the second told.
 			let isAskedAgain = ways.visitCountByScope[visit.scope] > 2
 			var labels = Set<String>()
-			for (label, form) in visit.forms where form != first.forms[label] && (!isAskedAgain || laterForms.insert(ToldForm(label: label, form: form)).inserted) {
-				labels.insert(ways.labels[Int(label)])
+			visit.forms.forEachDifference(from: first.forms) { label, form in
+				if !isAskedAgain || laterForms.insert(ToldForm(label: label, form: form)).inserted {
+					labels.insert(ways.labels[Int(label)])
+				}
 			}
 			for type in visit.typesOfLoopsThroughFills where !first.typesOfLoopsThroughFills.contains(type) && (!isAskedAgain || laterTypesOfLoopsThroughFills.insert(type).inserted) {
 				labels.formUnion(ways.labelsBoundOnLoopsByType[type, default: []])
-			}
-			for label in first.forms.keys where visit.forms[label] == nil && (!isAskedAgain || laterForms.insert(ToldForm(label: label, form: nil)).inserted) {
-				labels.insert(ways.labels[Int(label)])
 			}
 			return labels
 		}
@@ -336,6 +433,11 @@ struct SeamSiteWays {
 		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
 		/// earlier visit again.
 		private var broughtByScope = [Int: Set<Int>]()
+		/// By scope and by the fills around it, the visit whose labels `broughtByScope` leaves out, since no other route has
+		/// entered those fills so far.
+		private var visitsByFillsEnteredOnce = [Int: [Int: Int]]()
+		/// By level, the forms it binds its labels in, where they depend on nothing above.
+		private var formsBoundByLevel = [Int: [FormsByLabel.Row]]()
 		/// What visits bring. Routes that each bring every value above a scope bring routes times values, so each thing is
 		/// hashed by its content once and compared by its number from there on.
 		private var thingsBrought = Numbered<Brought>()
@@ -441,7 +543,7 @@ struct SeamSiteWays {
 				} else {
 					let root = graph.scopes[scope]
 					let builtLoopTypes = cycleOfLoop(built: root.key).map { cyclesOnRoutes.adding($0, to: CyclesOnRoutes.none) } ?? CyclesOnRoutes.none
-					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: [:], fills: Form.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
+					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: FormsByLabel(), fills: Form.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
 				}
 				routesByScope[scope] = []
 				isVisited[scope] = true
@@ -479,7 +581,7 @@ struct SeamSiteWays {
 
 		/// What `visit` brings that neither `first`, the scope's first visit, nor `broughtBefore` does, each once, by number: with
 		/// other fills around the scope, every label.
-		private mutating func broughtUnlike(_ first: Visit, by visit: Visit, notIn broughtBefore: Set<Int>) -> [Int] {
+		private mutating func broughtUnlike(_ first: Visit, by visit: Visit, notIn broughtBefore: Set<Int>, listsLabels: Bool = true) -> [Int] {
 			var brought = [Int]()
 			func bring(_ something: Brought, _ builder: inout Self) {
 				let number = builder.thingsBrought.number(of: something)
@@ -491,11 +593,17 @@ struct SeamSiteWays {
 			if hasOtherFills {
 				bring(.fills(visit.fills), &self)
 			}
-			for (label, form) in visit.forms where hasOtherFills || first.forms[label] != form {
-				bring(.label(label, form: form, fills: visit.fills), &self)
-			}
-			for label in first.forms.keys where visit.forms[label] == nil {
-				bring(.label(label, form: nil, fills: visit.fills), &self)
+			if listsLabels {
+				if hasOtherFills {
+					for row in visit.forms.rows {
+						bring(.label(row.label, form: row.form, fills: visit.fills), &self)
+					}
+				}
+				visit.forms.forEachDifference(from: first.forms) { label, form in
+					if form == nil || !hasOtherFills {
+						bring(.label(label, form: form, fills: visit.fills), &self)
+					}
+				}
 			}
 			if visit.goesRoundNoLoop, !first.goesRoundNoLoop {
 				bring(.routeRoundNoLoop, &self)
@@ -568,17 +676,27 @@ struct SeamSiteWays {
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
 			var brought = [[Int]]()
+			// The labels beneath fills that no other route enters are this route's alone: they are only counted, and listed once
+			// another route enters the same fills.
+			var countsOfOwnLabels = [Int]()
+			let routeCountsByFills = Dictionary(candidates.map { ($0.visit.fills, 1) }, uniquingKeysWith: +)
 			for candidate in candidates {
-				brought.append(broughtUnlike(firstVisit, by: candidate.visit, notIn: broughtBefore))
+				let fills = candidate.visit.fills
+				if let earlier = visitsByFillsEnteredOnce[scope]?.removeValue(forKey: fills) {
+					broughtBefore.formUnion(broughtUnlike(firstVisit, by: visits[earlier], notIn: []))
+				}
+				let isAlone = fills != firstVisit.fills && routeCountsByFills[fills] == 1 && !broughtBefore.contains(thingsBrought.number(of: .fills(fills)))
+				brought.append(broughtUnlike(firstVisit, by: candidate.visit, notIn: broughtBefore, listsLabels: !isAlone))
+				countsOfOwnLabels.append(isAlone ? candidate.visit.forms.labelCount(with: firstVisit.forms) : 0)
 			}
-			GenerationWork.record(candidates.reduce(firstVisit.forms.count) { $0 + $1.visit.forms.count }, by: .comparingFormsOfSeamWays)
+			GenerationWork.record(candidates.reduce(firstVisit.forms.rows.count) { $0 + $1.visit.forms.rows.count }, by: .comparingFormsOfSeamWays)
 			var routesByBrought = [Int: [Int]]()
 			for (route, brought) in brought.enumerated() {
 				for something in brought {
 					routesByBrought[something, default: []].append(route)
 				}
 			}
-			var newCounts = brought.map(\.count)
+			var newCounts = zip(brought, countsOfOwnLabels).map { $0.count + $1 }
 			var routesByCount = [[Int]](repeating: [], count: (newCounts.max() ?? 0) + 1)
 			for (route, count) in newCounts.enumerated() {
 				routesByCount[count].append(route)
@@ -588,7 +706,10 @@ struct SeamSiteWays {
 			for count in routesByCount.indices.reversed() where count > 0 {
 				for route in routesByCount[count].sorted() {
 					if newCounts[route] == count {
-						_ = enter(candidates[route], of: &walk)
+						let visit = enter(candidates[route], of: &walk)
+						if countsOfOwnLabels[route] > 0 {
+							visitsByFillsEnteredOnce[scope, default: [:]][candidates[route].visit.fills] = visit
+						}
 						for something in brought[route] {
 							broughtBefore.insert(something)
 							for other in routesByBrought.removeValue(forKey: something) ?? [] {
@@ -619,7 +740,7 @@ struct SeamSiteWays {
 			if case let .fill(fill, _) = step.kind {
 				fills = fillsOnRoutes.number(of: FillsOnRoute(above: fills, fill: fill))
 			}
-			let forms: [Int32: Int32]
+			let forms: FormsByLabel
 			var typesOfLoopsThroughFills = parent.typesOfLoopsThroughFills
 			if !leadsToSharedScope.indices.contains(scope) || leadsToSharedScope[scope] {
 				let declarationsAbove = declarationsAbove(scopeOf: route.parent)
@@ -627,9 +748,9 @@ struct SeamSiteWays {
 				if let comingBack = loopsThroughFills(comingBackTo: child.key.variant), comingBack.isInSendableFunction || !comingBack.labelsBoundOnLoops.isSubset(of: comingBack.labelsBoundByType), typesOfLoopsThroughFills.insert(comingBack.type).inserted {
 					labelsBoundOnLoopsByType[comingBack.type] = comingBack.labelsBoundOnLoops
 				}
-				GenerationWork.record(forms.count + 1 + declarationsAbove.count + typesOfLoopsThroughFills.count, by: .comparingFormsOfSeamWays)
+				GenerationWork.record(forms.rows.count + 1 + declarationsAbove.count + typesOfLoopsThroughFills.count, by: .comparingFormsOfSeamWays)
 			} else {
-				forms = [:]
+				forms = FormsByLabel()
 			}
 			let loopType = cycleOfLoop(built: child.key)
 			let goesRoundNoLoop = parent.goesRoundNoLoop && !(loopType.map { cyclesOnRoutes.contains($0, on: parent.builtLoopTypes) } ?? false)
@@ -678,32 +799,21 @@ struct SeamSiteWays {
 		/// The forms the labels reach the scope of `variant` in after `step`, given those they reach the scope of `visit` in, which
 		/// the step leaves: what that scope binds, then what a cycle that closes on the scope of `variant` hands on.
 		/// `declarationsAbove` are those above the scope of `visit` (`declarationsAbove(scopeOf:)`).
-		private mutating func formsHandedOn(by variant: VariantID, after step: SeamSiteWalkStep, fromScopeOf visit: Int, beneath declarationsAbove: [DeclarationID?]) -> [Int32: Int32] {
+		private mutating func formsHandedOn(by variant: VariantID, after step: SeamSiteWalkStep, fromScopeOf visit: Int, beneath declarationsAbove: [DeclarationID?]) -> FormsByLabel {
 			var numbers = visits[visit].forms
 			if let levels = places.levels(of: [step]) {
 				let labelsTaken = cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove)
 				for (position, level) in levels.enumerated() {
 					if let function = places.places.levels[level].opensSendableFunction {
 						let number = sendableFunctions.number(of: function)
-						numbers = numbers.mapValues {
+						numbers.mapForms {
 							var form = forms.values[Int($0)]
 							form.sendableFunction = number
 							form.isInFunctionBeneathReentry = true
 							return Int32(forms.number(of: form))
 						}
 					}
-					let bindingLevel = places.places.levels[level]
-					let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
-					for (index, bound) in declarations(ofList: bindingLevel.declarationList).enumerated() {
-						if bound.isCycleParameter, position == 0, !bindingLevel.isMadeSendableByClosingCall, let labelsTaken, !labelsTaken.contains(bound.label) {
-							continue
-						}
-						let label = Int32(labels.number(of: bound.label))
-						numbers[label] = Int32(forms.number(of: Form(
-							declaration: (firstDeclaration + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + bound.placement(in: bindingLevel).rawValue,
-							hiddenDeclaration: bound.hides ? form(of: label, in: numbers).declaration : Form.none,
-						)))
-					}
+					numbers.merge(formsBound(by: level, isFirst: position == 0, labelsTaken: labelsTaken, beneath: numbers))
 				}
 			}
 			if let comingBack = loopsThroughFills(comingBackTo: variant), !comingBack.labelsBoundOnLoops.isEmpty {
@@ -713,7 +823,7 @@ struct SeamSiteWays {
 					var form = form(of: label, in: numbers)
 					if form.reentryThroughFill == Form.none {
 						form.reentryThroughFill = type
-						numbers[label] = Int32(forms.number(of: form))
+						numbers.set(Int32(forms.number(of: form)), for: label)
 					}
 				}
 			}
@@ -727,15 +837,43 @@ struct SeamSiteWays {
 					if form.reentry == Form.none {
 						form.reentry = reentries.number(of: Reentry(closedOnType: closedOnType, closedOnDeclaringDeclaration: step.declaringDeclaration, property: between.property, declaringType: between.declaringType, declarationLocation: between.declarationLocation, parameterTakingType: between.parameterTakingType, reenteringType: between.reenteringType))
 						form.isInFunctionBeneathReentry = false
-						numbers[label] = Int32(forms.number(of: form))
+						numbers.set(Int32(forms.number(of: form)), for: label)
 					}
 				}
 			}
 			return numbers
 		}
 
+		/// The forms that `level` binds its labels in beneath `numbers`, in the order of the labels.
+		private mutating func formsBound(by level: Int, isFirst: Bool, labelsTaken: Set<String>?, beneath numbers: FormsByLabel) -> [FormsByLabel.Row] {
+			if let known = formsBoundByLevel[level] {
+				return known
+			}
+			let bindingLevel = places.places.levels[level]
+			let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
+			var dependsOnRoute = false
+			var formsByLabel = [Int32: Int32]()
+			for (index, bound) in declarations(ofList: bindingLevel.declarationList).enumerated() {
+				dependsOnRoute = dependsOnRoute || bound.isCycleParameter || bound.hides
+				if bound.isCycleParameter, isFirst, !bindingLevel.isMadeSendableByClosingCall, let labelsTaken, !labelsTaken.contains(bound.label) {
+					continue
+				}
+				let label = Int32(labels.number(of: bound.label))
+				let hidden = bound.hides ? formsByLabel[label].map { forms.values[Int($0)] } ?? form(of: label, in: numbers) : nil
+				formsByLabel[label] = Int32(forms.number(of: Form(
+					declaration: (firstDeclaration + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + bound.placement(in: bindingLevel).rawValue,
+					hiddenDeclaration: hidden?.declaration ?? Form.none,
+				)))
+			}
+			let bound = formsByLabel.map { FormsByLabel.Row(label: $0.key, form: $0.value) }.sorted { $0.label < $1.label }
+			if !dependsOnRoute {
+				formsBoundByLevel[level] = bound
+			}
+			return bound
+		}
+
 		/// The form that `numbers` holds for `label`, or that of a label nothing above declares.
-		private func form(of label: Int32, in numbers: [Int32: Int32]) -> Form {
+		private func form(of label: Int32, in numbers: FormsByLabel) -> Form {
 			numbers[label].map { forms.values[Int($0)] } ?? Form()
 		}
 
