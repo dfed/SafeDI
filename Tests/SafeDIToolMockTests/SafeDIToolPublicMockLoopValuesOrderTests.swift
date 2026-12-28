@@ -43,10 +43,10 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsTokenBeforePageBuilder_whenPanelLeadsBackToMockedPageWhosePlaceIsHandedToken() async throws {
+	mutating func mock_bindsPageBuilderBeforeToken_whenPanelDeclaresItFirstAndLeadsBackToMockedPageWhosePlaceIsHandedToken() async throws {
 		// `Engine` can’t be built, so it is the mock’s place, and `mock()` binds the `token` that `Twin` receives before its
-		// tree. A `Page` that a `Panel` opens hands the place that panel’s `token`, so the panel builds it first, though it
-		// declares `pageBuilder` before it.
+		// tree. A `Page` that a `Panel` opens hands the place a `token` too. The panel builds its properties in the order it
+		// declares them all the same, as SafeDI 2.4.6 does, so that page hands on the mock’s `token`.
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [ModuleFixture(name: "App", packageName: "app", swiftFileContent: ["""
 			public final class Engine {
@@ -195,10 +195,10 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		        let token = if let token { token } else { if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() } }
 		        let twin = if let twin { twin } else { if let safeDIBuilder = safeDIOverrides.twin { safeDIBuilder(token) } else { Twin(token: token) } }
 		        func __safeDI_panelBuilder(up: SafeDIMockScope_Engine.Panel_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Panel_MockConfiguration>) -> Panel {
-		            let token = if let safeDIBuilder = __safeDI_entered.configuration.token { safeDIBuilder() } else { Token() }
 		            let pageBuilder = Instantiator<Page> {
 		                __safeDI_pageBuilder(token: token, up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Page_MockConfiguration()))
 		            }
+		            let token = if let safeDIBuilder = __safeDI_entered.configuration.token { safeDIBuilder() } else { Token() }
 		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Panel_Scope.engine_Values(pageBuilder: pageBuilder, token: token))
 		            return Panel.__safeDI_init(pageBuilder: pageBuilder, token: token, engine: engine, twin: twin, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
@@ -737,6 +737,99 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		#endif
 
 		""")
+	}
+
+	/// The mock takes a builder for `Engine`, whose places are handed a `token`, the label of the panel’s badge too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_createsPropertiesInDeclaredOrder_whenOneLeadsBackToMockedTypeAndOneHasLabelOfPlacesValue(declaresDrawerFirst: Bool) async throws {
+		let drawer = "@Instantiated public let drawer: Drawer"
+		let token = "@Instantiated public let token: Badge"
+		try await expectReleasedValues(
+			of: [
+				"""
+				public final class Creations: @unchecked Sendable {
+				    public static let shared = Creations()
+				    public var names = [String]()
+				}
+				""",
+				"""
+				public final class Engine {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Badge: Instantiable {
+				    public init() {
+				        Creations.shared.names.append("badge")
+				    }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Twin: Instantiable {
+				    public init(token: Token) {
+				        self.token = token
+				    }
+				    @Received public let token: Token
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Page: Instantiable {
+				    public init(panelBuilder: Instantiator<Panel>) {
+				        self.panelBuilder = panelBuilder
+				    }
+				    @Instantiated public let panelBuilder: Instantiator<Panel>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Drawer: Instantiable {
+				    public init(pageBuilder: Instantiator<Page>) {
+				        self.pageBuilder = pageBuilder
+				        Creations.shared.names.append("drawer")
+				    }
+				    @Instantiated public let pageBuilder: Instantiator<Page>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Panel: Instantiable {
+				    public init(drawer: Drawer, token: Badge, engine: Engine, twin: Twin) {
+				        self.drawer = drawer
+				        self.token = token
+				        self.engine = engine
+				        self.twin = twin
+				    }
+				    \(declaresDrawerFirst ? drawer : token)
+				    \(declaresDrawerFirst ? token : drawer)
+				    @Instantiated public let engine: Engine
+				    @Received public let twin: Twin
+				}
+				""",
+			],
+			showing: """
+			let page = Page.mock(engineBuilder: { Engine() })
+			let panel = page.panelBuilder.instantiate()
+			walk.show("the first round", Creations.shared.names)
+			Creations.shared.names = []
+			_ = panel.drawer.pageBuilder.instantiate().panelBuilder.instantiate()
+			walk.show("the second round", Creations.shared.names)
+			""",
+			printed: """
+			the first round = \(declaresDrawerFirst ? #"["drawer", "badge"]"# : #"["badge", "drawer"]"#)
+			the second round = \(declaresDrawerFirst ? #"["drawer", "badge"]"# : #"["badge", "drawer"]"#)
+			""",
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// The second album’s own `artist` is still being built where its caption reads one, so it hides the artist of the mock.

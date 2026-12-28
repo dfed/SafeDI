@@ -361,7 +361,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 	}
 
-	/// The app's pages stand in a loop. Each opens a library type of its own, and what fills that library's place opens the next
+	/// The pages of a library stand in a loop. Each opens a library type of its own, and what fills that library's place opens the next
 	/// two pages. The code grows by as much with each page, and yet each further page nearly doubles these two steps
 	/// (`growth-debt.md`, item 254 of the 2.4.8 list).
 	@Test(arguments: [false, true])
@@ -384,7 +384,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 						"import Feature\n\n" + seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page): Screen\(page)"]),
 						"import Feature\n\n" + LibraryAppType("Depot\(page)", .fulfilling("Stock\(page)"), nextTwo).source(reversed: reversed, isInOneModule: false, isSendable: false),
 					]
-				} + ["import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])],
+				} + ["import Feature\n\n" + seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])],
 				dependencies: ["Feature"],
 			)
 			try await work.append(countedWork(of: [library, app]))
