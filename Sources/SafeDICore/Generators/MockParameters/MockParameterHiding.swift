@@ -259,12 +259,17 @@ struct MockParameterHiding {
 		/// ways they follow, and what they leave open where that is too many, never depend on the order in which types are
 		/// declared or a type declares its properties.
 		func searched(_ questionsByEntry: [[Question]]) -> [(entry: Int, found: [Int32], leftOpen: [Int32])] {
-			var tables = [Int32: QuestionTable]()
+			var isDeclarerByColumn = [Int32: [Bool]]()
+			// The columns of the questions that each type is an end of, so that a way asks nothing of the other questions.
+			var columnsByEnd = [[Int32]](repeating: [], count: targets.count)
 			var searches = [Search]()
 			for (entry, questions) in questionsByEntry.enumerated() where !questions.isEmpty {
 				searches.append(Search(entry: entry, openColumns: Set(questions.map(\.column))))
-				for question in questions where tables[question.column] == nil {
-					tables[question.column] = QuestionTable(isDeclarer: positions(question.declarers), isEnd: positions(question.ends))
+				for question in questions where isDeclarerByColumn[question.column] == nil {
+					isDeclarerByColumn[question.column] = positions(question.declarers)
+					for end in question.ends {
+						columnsByEnd[Int(end)].append(question.column)
+					}
 				}
 			}
 			var wayCount = searches.count
@@ -275,7 +280,7 @@ struct MockParameterHiding {
 				isAnyOpen = false
 				var foundByEachSearch = [Set<Int32>]()
 				for index in searches.indices {
-					let found = searches[index].follow(targets, asking: tables, wayCount: &wayCount, limit: Self.waysOfAllSearches, steps: &steps)
+					let found = searches[index].follow(targets, declarers: isDeclarerByColumn, columnsByEnd: columnsByEnd, wayCount: &wayCount, limit: Self.waysOfAllSearches, steps: &steps)
 					guard wayCount <= Self.waysOfAllSearches else {
 						return searches.map { ($0.entry, $0.foundColumns.sorted(), $0.openColumns.sorted()) }
 					}
@@ -298,12 +303,6 @@ struct MockParameterHiding {
 			return isOne
 		}
 
-		/// The types that `Question` names, by position.
-		private struct QuestionTable {
-			let isDeclarer: [Bool]
-			let isEnd: [Bool]
-		}
-
 		/// The ways from one entry that pass no type twice, each a type and the way it goes on from.
 		private struct Search {
 			init(entry: Int, openColumns: Set<Int32>) {
@@ -323,7 +322,7 @@ struct MockParameterHiding {
 
 			/// Follows each of the newest ways one type further, and gives the columns whose question a new way answers. Stops
 			/// where the searches together follow more than `limit` ways.
-			mutating func follow(_ targets: [[Int32]], asking tables: [Int32: QuestionTable], wayCount: inout Int, limit: Int, steps: inout Int) -> Set<Int32> {
+			mutating func follow(_ targets: [[Int32]], declarers isDeclarerByColumn: [Int32: [Bool]], columnsByEnd: [[Int32]], wayCount: inout Int, limit: Int, steps: inout Int) -> Set<Int32> {
 				var found = Set<Int32>()
 				guard !isDone else { return found }
 				let newWays = firstNewWay..<ways.count
@@ -341,9 +340,9 @@ struct MockParameterHiding {
 						wayCount += 1
 						guard wayCount <= limit else { return found }
 						ways.append((target, Int32(way)))
-						steps += openColumns.count
-						for column in openColumns {
-							if let table = tables[column], table.isEnd[Int(target)], passed.contains(where: { table.isDeclarer[Int($0)] }) {
+						steps += columnsByEnd[Int(target)].count
+						for column in columnsByEnd[Int(target)] where openColumns.contains(column) {
+							if let isDeclarer = isDeclarerByColumn[column], passed.contains(where: { isDeclarer[Int($0)] }) {
 								found.insert(column)
 							}
 						}

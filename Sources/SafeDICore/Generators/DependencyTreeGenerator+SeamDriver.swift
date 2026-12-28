@@ -173,7 +173,7 @@ extension DependencyTreeGenerator {
 			// A module's reached modules are pushed above it on its first visit only; on its second it is computed
 			// with the signatures found by then, so the loop ends whatever the module infos claim to reach.
 			if expandedModules.insert(module.moduleName).inserted {
-				let dependencies = foreignModules(reachedFrom: Set(module.seams.map(\.type)), in: visible.instantiables, seenBy: module.moduleName)
+				let dependencies = foreignModules(reachedFrom: Self.roots(among: visible.instantiables).union(module.seams.map(\.type)), in: visible.instantiables, seenBy: module.moduleName)
 					.filter { !computedModules.contains($0.moduleName) }
 				if !dependencies.isEmpty {
 					modulesToCompute.append(contentsOf: dependencies.reversed())
@@ -940,10 +940,18 @@ extension DependencyTreeGenerator {
 				reachedSeamTypes: reachedSeamTypes,
 			))
 		}
-		// A run of the module itself reads the library types that its roots reach too, whose calls share the scopes of these.
-		let calledFixedSignatures: [ScopeGenerator.SeamRoot?] = switch construction {
-		case .ownSeams: Array(fixedSignatures.values)
-		case .foreignModule: Set(plans.flatMap(\.reachedSeamTypes)).map { fixedSignatures[$0] }
+		// The module's roots call library types too, whose calls share the scopes of these. A caller that computes the signatures
+		// itself reads those roots' as well, or it would call another initializer than the module's own run writes.
+		let calledFixedSignatures: [ScopeGenerator.SeamRoot?]
+		switch construction {
+		case .ownSeams:
+			calledFixedSignatures = Array(fixedSignatures.values)
+		case .foreignModule:
+			let typesOfModule = Self.typesReachable(fromRoots: Self.roots(among: instantiables).union(ownSeamTypes), in: instantiables)
+			GenerationWork.record(typesOfModule.count, by: .listingTypesBeneathLibraryTypes)
+			calledFixedSignatures = typesOfModule.map { type in
+				instantiables[type].flatMap { fixedSignatures[$0.concreteInstantiable] }
+			}
 		}
 		let leavesNoPlaceNil = knownToLeaveNoPlaceNil || Self.leavesNoPlaceNil(calling: calledFixedSignatures)
 		let context = SeamComponentContext(
@@ -1983,6 +1991,11 @@ extension DependencyTreeGenerator {
 		case .internal, .fileprivate, .private, nil:
 			.internal
 		}
+	}
+
+	/// The concrete types among `instantiables` that are roots, whichever module declares them.
+	static func roots(among instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+		Set(instantiables.values.lazy.filter(\.isRoot).map(\.concreteInstantiable))
 	}
 
 	/// The types the trees rooted at `roots` reach among `instantiables`, each seam's included: a seam's signature is

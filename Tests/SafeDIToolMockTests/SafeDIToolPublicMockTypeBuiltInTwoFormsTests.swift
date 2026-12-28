@@ -199,6 +199,7 @@ struct SafeDIToolPublicMockTypeBuiltInTwoFormsTests: ~Copyable {
 		    }
 		}
 		#endif
+
 		""")
 	}
 
