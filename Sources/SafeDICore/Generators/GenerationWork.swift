@@ -377,7 +377,8 @@ public struct GenerationWork: Sendable {
 		case listingFieldsOfEveryWay
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamPlaceTrees.placesByScope(of:)`): each
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
-		/// list of what it builds, and a loop's scopes share one.
+		/// list of what it builds, and a loop's scopes share one. Also each property of the types that a fill of a mock's call
+		/// builds, read once for the places the mock takes builders for (`MockParameterFills`).
 		case listingPlacesInTrees
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
