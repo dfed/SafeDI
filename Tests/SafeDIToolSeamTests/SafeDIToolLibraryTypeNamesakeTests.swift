@@ -308,6 +308,23 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 		}
 	}
 
+	/// The app lists a type for each of the two protocols, and beside the library's plain `Door`, whose place is open, stands a
+	/// type with a tree of its own. The place gets the type that it gets without that type.
+	@Test(arguments: TypeWithOwnTreeBesideDoor.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfPlainLibraryType_whenTypeWithOwnTreeStandsBesideItAndAppListsTypeForEachProtocolOfTheName(typeBesideDoor: TypeWithOwnTreeBesideDoor, reversed: Bool) async throws {
+		for isOptional in [false, true] {
+			for isMocked in [false, true] {
+				try await expectSameValuesAsOneModule(
+					{ Self.appWithTypeWithOwnTree(typeBesideDoor, isOptional: isOptional, isMocked: isMocked, named: $0) },
+					namesake: "Hall",
+					spellingRemovedInOneModule: "Doors.",
+					reversed: reversed,
+				)
+			}
+		}
+	}
+
 	/// Only the app says that `Passage` conforms to the library's protocol, which SafeDI doesn’t read.
 	@Test
 	mutating func generate_saysWhyTypeFillsPlace_whenItIsListedForAnotherModulesProtocolOfTheName() async throws {
@@ -1039,6 +1056,74 @@ struct SafeDIToolLibraryTypeNamesakeTests: ~Copyable {
 			public init(\(rootHoldsItsOwn ? "hall: any \(name), " : "")door: Door) { \(rootHoldsItsOwn ? "self.hall = hall; " : "")self.door = door }
 			\(rootHoldsItsOwn ? "@Instantiated public let hall: any \(name)" : "")
 			@Instantiated public let door: Door
+		}
+		""")
+	}
+
+	/// The type with a tree of its own that stands beside `Door`, a library type without one.
+	enum TypeWithOwnTreeBesideDoor: CaseIterable {
+		case unusedWithoutProperties
+		case unusedReceivingHall
+		case builtBesideDoor
+		case builtByUnusedType
+		case unusedMakingDoor
+		case makingDoorAndBuiltByUnusedType
+		case inAppMakingDoor
+	}
+
+	private static func appWithTypeWithOwnTree(_ type: TypeWithOwnTreeBesideDoor, isOptional: Bool, isMocked: Bool, named name: String) -> LibraryOwnTreeApp {
+		let placeType = isOptional ? "(any Hall)?" : "any Hall"
+		let shedMakesDoor = switch type {
+		case .inAppMakingDoor, .makingDoorAndBuiltByUnusedType, .unusedMakingDoor: true
+		case .builtBesideDoor, .builtByUnusedType, .unusedReceivingHall, .unusedWithoutProperties: false
+		}
+		let shedReceivesHall = type != .unusedWithoutProperties && type != .inAppMakingDoor
+		let rootHoldsShed = type == .builtBesideDoor || type == .inAppMakingDoor
+		let isHeldByUnusedType = type == .builtByUnusedType || type == .makingDoorAndBuiltByUnusedType
+		let shed = """
+		@Instantiable(generateDependencyTree: true)
+		public final class Shed: Instantiable {
+			public init(\([shedReceivesHall ? "hall: (any Hall)?" : nil, shedMakesDoor ? "door: Door" : nil].compactMap(\.self).joined(separator: ", "))) {
+				\(shedReceivesHall ? "self.hall = hall" : "")
+				\(shedMakesDoor ? "self.door = door" : "")
+			}
+			\(shedReceivesHall ? "@Received(onlyIfAvailable: true) public let hall: (any Hall)?" : "")
+			\(shedMakesDoor ? "@Instantiated public let door: Door" : "")
+		}
+		"""
+		return app("type-with-own-tree-beside-door", openedValues: isMocked ? "Root.mock()" : nil, """
+		// module: Doors package: Shop
+		public protocol Hall {}
+		@Instantiable
+		public final class Desk: Instantiable {
+			public init(hall: \(placeType)) { self.hall = hall }
+			@Received\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(placeType)
+		}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(hall: \(placeType), desk: Desk) { self.hall = hall; self.desk = desk }
+			@Instantiated\(isOptional ? "(onlyIfAvailable: true)" : "") public let hall: \(placeType)
+			@Instantiated public let desk: Desk
+		}
+		\(type == .inAppMakingDoor ? "" : shed)
+		// module: App package: Shop
+		import Doors
+		public protocol \(name): Doors.Hall {}
+		@Instantiable(fulfillingAdditionalTypes: [(any \(name)).self])
+		public final class Passage: Instantiable, \(name) {
+			public init() {}
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Doors.Hall).self])
+		public final class Hallway: Instantiable, Doors.Hall {
+			public init() {}
+		}
+		\(type == .inAppMakingDoor ? shed : "")
+		\(isHeldByUnusedType ? "@Instantiable\npublic final class Unused: Instantiable {\n\tpublic init(shed: Shed) { self.shed = shed }\n\t@Instantiated public let shed: Shed\n}" : "")
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(door: Door\(rootHoldsShed ? ", shed: Shed" : "")) { self.door = door\(rootHoldsShed ? "; self.shed = shed" : "") }
+			@Instantiated public let door: Door
+			\(rootHoldsShed ? "@Instantiated public let shed: Shed" : "")
 		}
 		""")
 	}
