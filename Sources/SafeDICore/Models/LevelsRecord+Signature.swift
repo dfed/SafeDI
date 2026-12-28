@@ -62,11 +62,7 @@ extension LevelsRecord {
 					builderLabel: scopeEnum.builderLabel,
 					describesActor: scopeEnum.describesActor,
 					takesValuesPositionally: scopeEnum.takesValuesPositionally,
-					labelsWithheld: labelsWithheld.filter { label in
-						scopeEnum.cases.contains { enumCase in
-							enumCase.values.map { values in !values.labelsBoundLater.contains(label) && !values.fields.contains { $0.property.label == label } } ?? true
-						}
-					}.sorted(),
+					labelsWithheld: Self.labels(labelsWithheld, leftUnsaidBySomeCaseOf: scopeEnum).sorted(),
 					members: scopeEnum.cases.compactMap { enumCase in
 						guard let property = enumCase.property ?? enumCase.placeSites.first?.path.last else { return nil }
 						return Member(
@@ -91,6 +87,26 @@ extension LevelsRecord {
 			},
 		)
 		self = record.listing(labelsNotHanded)
+	}
+
+	/// Those of `labels` that some case of `scopeEnum` neither holds a field of nor lists as bound later. The lists of each case
+	/// are read once for all labels: a type with many places lists as many labels in each of its cases.
+	private static func labels(_ labels: Set<String>, leftUnsaidBySomeCaseOf scopeEnum: SeamSignature.ScopeEnum) -> Set<String> {
+		var saidByEachCase = labels
+		for enumCase in scopeEnum.cases where !saidByEachCase.isEmpty {
+			if let values = enumCase.values {
+				var unsaid = saidByEachCase.filter { !values.labelsBoundLater.contains($0) }
+				for field in values.fields where !unsaid.isEmpty {
+					unsaid.remove(field.property.label)
+				}
+				for label in unsaid {
+					saidByEachCase.remove(label)
+				}
+			} else {
+				saidByEachCase = []
+			}
+		}
+		return labels.subtracting(saidByEachCase)
 	}
 
 	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
