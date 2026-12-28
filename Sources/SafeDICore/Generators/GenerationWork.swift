@@ -330,8 +330,8 @@ public struct GenerationWork: Sendable {
 		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
 		case comparingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
-		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once. The places
-		/// in the tree of a declaration are not read, only counted.
+		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
+		/// comparison of two forms of one hash. The places in the tree of a declaration are not read, only counted.
 		case hashingFormsOfSeamWays
 		/// Making a hole of a place for each way that leads to it, where a reader judges the ways one by one
 		/// (`SeamSignature.Hole.ways`): each value that the library hands the place on each way after the first. A place is

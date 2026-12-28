@@ -194,6 +194,8 @@ extension SeamSignature.Hole {
 			for declaration in facts.cycleReentryDeclarations {
 				hasher.combine(declaration.declaringType)
 				hasher.combine(declaration.closedOnBuiltType)
+				// Where many types open one type again, the ways through them differ in nothing else.
+				hasher.combine(declaration.closedOnDeclaringType)
 				hasher.combine(declaration.reenteringType)
 			}
 			hasher.combine(facts.reenteringCallDeclarations.count)
@@ -204,7 +206,8 @@ extension SeamSignature.Hole {
 		}
 
 		static func == (left: Self, right: Self) -> Bool {
-			left.facts.tellsAlike(right.facts)
+			GenerationWork.record(1, by: .hashingFormsOfSeamWays)
+			return left.facts.tellsAlike(right.facts)
 		}
 
 		func hash(into hasher: inout Hasher) {
