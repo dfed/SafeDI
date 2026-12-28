@@ -131,7 +131,32 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 			}
 			steps.append(stepsOfMats)
 		}
-		#expect(steps == Array(repeating: [324, 500, 852], count: 3))
+		#expect(steps == Array(repeating: [300, 412, 636], count: 3))
+	}
+
+	/// `House` builds many a `Foyer` itself, after the `Yard` that the loop comes back to, and each comes back to it. Whichever of them
+	/// a way leads through, the loop is walked round once for all, and once more only without the types that it told something of.
+	/// Walked for each set of them that a way leads through, it took 146 walks instead of 16 for eight.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksRoundTheLoopInProportionToTypes_whenTheLibraryBuildsManyTypesOfTheLoopItself() async throws {
+		var steps = [[Int]]()
+		for foyers in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.appWithManyFoyers(count: foyers).modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append([GenerationWork.Step.findingValuesMadeAnew, .findingTypesWithLevel].map { step in
+				work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+			})
+		}
+		// The `Door` in each `Passage` opens every `Foyer`, so twice as many have four times as many sites. The types with a level are
+		// looked up a fixed number of times at each. What a loop binds is compared at each site with every label above it, and there
+		// is one for each `Foyer`.
+		#expect(steps == [[46_862, 15_524], [213_938, 57_664], [1_211_086, 228_148]])
 	}
 
 	// MARK: Apps
@@ -139,6 +164,70 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 	private enum ModuleOfPane {
 		case homes
 		case app
+	}
+
+	private static func appWithManyFoyers(count: Int) -> LibraryOwnTreeApp {
+		func initializer(_ properties: [(label: String, type: String)]) -> String {
+			"public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }"
+		}
+		func instantiated(_ properties: [(label: String, type: String)]) -> String {
+			properties.map { "@Instantiated public let \($0.label): \($0.type)" }.joined(separator: "\n    ")
+		}
+		let halls = (0..<count).map { (label: "hall\($0)", type: "any Hall\($0)") }
+		let propertiesOfHouse = [(label: "yard", type: "Yard")] + (0..<count).map { (label: "foyer\($0)", type: "Foyer\($0)") }
+		let foyerDeclarations = (0..<count).map { foyer in
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [Hall\(foyer).self])
+			public final class Foyer\(foyer): Instantiable, Hall\(foyer) {
+			    public init(yard: Yard) { self.yard = yard }
+			    @Instantiated public let yard: Yard
+			}
+			"""
+		}
+		return LibraryOwnTreeApp(name: "many-foyers", text: """
+		// module: Doors package: shop
+		import SafeDI
+		\((0..<count).map { "public protocol Hall\($0): AnyObject {}" }.joined(separator: "\n"))
+		@Instantiable(generateDependencyTree: true)
+		public final class Door: Instantiable {
+		    \(initializer(halls))
+		    \(instantiated(halls))
+		}
+		// module: Homes package: shop
+		import Doors
+		import SafeDI
+		public protocol Window: AnyObject {}
+		@Instantiable
+		public final class Yard: Instantiable {
+		    public init(passage: Instantiator<Passage>) { self.passage = passage }
+		    @Instantiated public let passage: Instantiator<Passage>
+		}
+		@Instantiable
+		public final class Passage: Instantiable {
+		    public init(window: any Window, door: Instantiator<Door>) { self.window = window; self.door = door }
+		    @Instantiated public let window: any Window
+		    @Instantiated public let door: Instantiator<Door>
+		}
+		\(foyerDeclarations.joined(separator: "\n"))
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable {
+		    \(initializer(propertiesOfHouse))
+		    \(instantiated(propertiesOfHouse))
+		}
+		// module: App package: shop
+		import Doors
+		import Homes
+		import SafeDI
+		@Instantiable(fulfillingAdditionalTypes: [Window.self])
+		public final class Pane: Instantiable, Window {
+		    public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(house: House) { self.house = house }
+		    @Instantiated public let house: House
+		}
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static func app(declaringPaneIn pane: ModuleOfPane, foyerMakesMatThatPaneReads readsMat: Bool = false, foyerBuildsYardInPorch buildsYardInPorch: Bool = false, houseDeclaresFoyerFirst declaresFoyerFirst: Bool = false, houseMakesMatThatPaneRequires requiresMat: Bool = false, matsOfFoyer mats: Int = 0, corridors: Int = 0) -> LibraryOwnTreeApp {

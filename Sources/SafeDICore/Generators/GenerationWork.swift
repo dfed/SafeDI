@@ -843,11 +843,11 @@ public struct GenerationWork: Sendable {
 		/// times the reads. No step where no call makes a loop's member again.
 		case spellingAnswersMadeAgain
 		/// Finding which types of a library hold a level when a loop through a fill comes back to them (`SeamTypesWithLevel`), for each
-		/// kind of place: each step between the library's levels once, and once more those that hand the library's own level on.
-		/// For each type that neither these reach, nor a route leads through, nor the loop hands a level to, also the steps that
-		/// hand its level on, and the declarations of each route down to where the loop comes back.
+		/// kind of place: each step between the library's levels once, once more those without a value that the library's own level
+		/// leads along, and for each route down to where a loop comes back its declarations and the steps without a value that they
+		/// lead along.
 		/// Once for each type that a route leads through, each step of the tree that builds it (`stepsBuildingAgain(_:)`).
-		/// And for each route, once at each of its types and kinds of place, the steps back to that type that no loop of levels holds.
+		/// And for each set of types left without a level that the ways round a loop are walked with, the steps back from them.
 		/// No step where a library fills no other's place.
 		case findingTypesWithLevel
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
