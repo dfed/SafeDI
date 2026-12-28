@@ -789,6 +789,25 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The actor and the `Tab` that fills another place of it both leave a `Badge` open, and the app fills both. Swift refuses
+	/// the one module of SafeDI’s known-right code where its root is on the main actor.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsBothPlaces_whenActorAndTypeInItLeaveBadgeOpenAndRootIsOnMainActor(sheet: String, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(
+			Self.appWhoseActorAndItsTabLeaveBadgeOpen(sheet: sheet, isLedgerRead: false, isRootOnMainActor: true),
+			oneModuleOf: Self.appWhoseActorAndItsTabLeaveBadgeOpen(sheet: sheet, isLedgerRead: false, isRootOnMainActor: false),
+			reversed: reversed,
+		)
+	}
+
+	/// The same app, whose `Pin` reads the root’s ledger, which isn’t `Sendable`.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorAndTypeInItWouldShareTheLedgerOfTheRoot(sheet: String, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(Self.appWhoseActorAndItsTabLeaveBadgeOpen(sheet: sheet, isLedgerRead: true, isRootOnMainActor: true), reversed: reversed)
+	}
+
 	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>", "ErasedInstantiator<(), any Content>"].flatMap { [($0, "5"), ($0, "6")] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorThePin_whenActorThatFillsPlaceOfAnotherLibraryLeavesItsOwnOpen(contentAndMode: (content: String, swiftLanguageMode: String), reversed: Bool) async throws {
@@ -2644,6 +2663,60 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: "Root()",
 			swiftLanguageMode: swiftLanguageMode,
+		)
+	}
+
+	/// Two libraries and an app: the actor `Sheet` leaves an item and a badge open, `Page`’s module fills the item with `Tab`,
+	/// which leaves a badge open too, and the app’s `Pin` goes into both.
+	private static func appWhoseActorAndItsTabLeaveBadgeOpen(sheet: String, isLedgerRead: Bool, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-and-its-tab-leave-badge-open",
+			text: """
+			// module: Sheets package: Shop
+			public protocol Badge {}
+			public protocol Item {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(badge: (any Badge)?, item: any Item) { self.badge = badge; self.item = item }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+				@Instantiated public let item: any Item
+			}
+			// module: Pages package: Shop
+			import Sheets
+			@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
+			public final class Tab: Instantiable, Item {
+				public init(badge: (any Badge)?) { self.badge = badge }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: \(sheet)) { self.sheet = sheet }
+				@Instantiated public let sheet: \(sheet)
+			}
+			// module: App package: Shop
+			import Sheets
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				\(isLedgerRead ? "public init(ledger: Ledger) { self.ledger = ledger }\n\t@Received public let ledger: Ledger" : "public init() {}")
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
+				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
 		)
 	}
 
