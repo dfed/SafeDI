@@ -231,15 +231,13 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}
 	}
 
-	/// Only a type without a configuration is constructed in place: at most a closure overrides it, which the caller reads
-	/// there.
+	/// Only a type without a configuration is constructed in place, never a call of another module's mock: at most a closure
+	/// overrides it, which the caller reads there.
 	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall) -> String {
 		switch bodies[index].mockConstruction.override {
 		case .none:
 			return spelledInFill(construction, ofBody: index)
-		case .overridesOfCalledMock:
-			return Self.handingOverridesOfCalledMock(to: construction)
-		case .configuration, .closure, .closureInPlaceOfCall:
+		case .configuration, .closure, .closureInPlaceOfCall, .overridesOfCalledMock:
 			guard !types.places.calls[call.caller][Int(call.call)].isCut, bodiesWithoutOverrides?.contains(call.caller) != true else { return construction.expression.spelled }
 			return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 		}
