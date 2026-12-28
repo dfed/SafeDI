@@ -1557,6 +1557,8 @@ extension MockLibraryTypesApplication {
 		case mockedType
 		/// A type that the mocked type builds.
 		case typeBeneath
+		/// A type that the mocked type builds, beside a type that requires the lazy lamp in its thread-safe form.
+		case typeBeneathBesideThreadSafeLazyValue
 		/// A type that the mocked type builds, where the type that nothing provides is built beneath a candle labeled `lamp`.
 		case typeBeneathBesidePlaceUnderCandle
 		/// A type that the mocked type builds, where another requires a builder of the lamp too, so nothing refuses the mock for
@@ -1571,6 +1573,7 @@ extension MockLibraryTypesApplication {
 		var missingValue: String? {
 			switch self {
 			case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "lamp: LazilyInstantiated<Lamp>"
+			case .typeBeneathBesideThreadSafeLazyValue: "lamp: SendableLazilyInstantiated<Lamp>"
 			case .typeBeneathBesideSecondLabel: "wick: Wick"
 			case .typeBeneathBesideBuilder: nil
 			}
@@ -1586,10 +1589,14 @@ extension MockLibraryTypesApplication {
 		let cellar = "cellar: Cellar"
 		let (received, instantiated) = switch reader {
 		case .mockedType: (["lamp: Lamp?"], [motor, room])
-		case .typeBeneath: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
+		case .typeBeneath, .typeBeneathBesideThreadSafeLazyValue: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
 		case .typeBeneathBesidePlaceUnderCandle: (["lamp: Instantiator<Lamp>?"], [room, nook, cellar])
 		case .typeBeneathBesideSecondLabel: (["lamp: Candle?", "wick: Candle?"], [motor, room, "hall: Hall", nook])
 		case .typeBeneathBesideBuilder: (["lamp: Candle?"], [motor, room, "attic: Attic", nook])
+		}
+		let lazyLamp = switch reader {
+		case .typeBeneathBesideThreadSafeLazyValue: "SendableLazilyInstantiated<Lamp>?"
+		case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle, .typeBeneathBesideSecondLabel, .typeBeneathBesideBuilder: "LazilyInstantiated<Lamp>?"
 		}
 		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: [String], instantiating instantiated: [String]) -> String {
 			let dependencies = received.map { "@Received(onlyIfAvailable: true) let \($0)" } + instantiated.map { "@Instantiated let \($0)" }
@@ -1623,10 +1630,10 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable
 				public final class Room: Instantiable {
-				    init(lamp: LazilyInstantiated<Lamp>?) {
+				    init(lamp: \(lazyLamp)) {
 				        self.lamp = lamp
 				    }
-				    @Received let lamp: LazilyInstantiated<Lamp>?
+				    @Received let lamp: \(lazyLamp)
 				}
 
 				\(declaration(of: "Nook", receiving: ["lamp: Lamp?"], instantiating: []))
