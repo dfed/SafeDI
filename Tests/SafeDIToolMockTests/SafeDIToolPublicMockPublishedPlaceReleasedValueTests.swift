@@ -1090,6 +1090,26 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Each override arrives where its value is read, whether the others are set or not.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsEachOverride_whenMockedTypeReceivesItsLabelInAnotherFormOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideLabelReceivedInTwoFormsWithEachOverride,
+			order: order,
+			printed: """
+			Porch.mock, lamp: room 5, motor 1
+			Porch.mock, room: room 8, motor 1
+			Porch.mock, all: room 8, motor 1
+			House.mock, lamp: room 5, motor 5
+			House.mock, room: room 8, motor 7
+			House.mock, motor: room 7, motor 9
+			House.mock, lamp and room: room 8, motor 5
+			House.mock, all: room 8, motor 9
+			""",
+		)
+	}
+
 	/// The place gets the value made for the type beneath for each of two labels, and an override of one label leaves the other’s
 	/// value alone.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
