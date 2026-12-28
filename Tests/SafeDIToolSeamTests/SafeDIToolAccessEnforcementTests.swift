@@ -1198,6 +1198,8 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 			#expect(output.modules["Feature"]?.generatedFiles == [
 				integration == .moduleInfo ? "Feature.swift" : "Service+SafeDI.swift": generatedFileHeader + """
 				extension Service {
+				    public typealias __safeDI_UserServiceBuilt = any UserService
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_UserServiceCarrier<__safeDI_Built> {
 				        public let userService: () -> __safeDI_Built
@@ -1209,11 +1211,13 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+				    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<__safeDI_UserServiceBuilt>) {
 				        let userService: any UserService = __safeDI_userServiceBuilder.userService()
 				        self.init(userService: userService)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Service = Service
 
 				extension Service {
 				    public enum __safeDI_Service_3AB0D4BFE5B82066 {}
@@ -1247,7 +1251,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<__safeDI_Feature_Service.__safeDI_UserServiceBuilt> {
 			            .init(userService: { __safeDI_userService() })
 			        }
 			        func __safeDI_userService() -> DefaultUserService {
@@ -1267,6 +1271,8 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 			#expect(output.modules["Feature"]?.generatedFiles == [
 				integration == .moduleInfo ? "Feature.swift" : "Service+SafeDI.swift": generatedFileHeader + """
 				extension Service {
+				    public typealias __safeDI_UserServiceBuilt = any UserService
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_UserServiceCarrier<__safeDI_Built> {
 				        public let userService: () -> __safeDI_Built
@@ -1278,11 +1284,13 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+				    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<__safeDI_UserServiceBuilt>) {
 				        let userService: any UserService = __safeDI_userServiceBuilder.userService()
 				        self.init(userService: userService)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Service = Service
 
 				extension Service {
 				    public enum __safeDI_Service_3AB0D4BFE5B82066 {}
@@ -1316,7 +1324,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<__safeDI_Feature_Service.__safeDI_UserServiceBuilt> {
 			            .init(userService: { __safeDI_userService() })
 			        }
 			        func __safeDI_userService() -> DefaultUserService {

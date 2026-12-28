@@ -49,6 +49,8 @@ struct SafeDIToolSeamSendableMemberCallTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
 			"Feature.swift": generatedFileHeader + """
 			extension Host {
+			    public typealias __safeDI_GadgetBuilt = any Gadget
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_GadgetCarrier_Screen<__safeDI_Built> {
 			        public let rowA: __safeDI_GadgetCarrier_RowA<__safeDI_Built>
@@ -98,7 +100,7 @@ struct SafeDIToolSeamSendableMemberCallTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
+			    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<__safeDI_GadgetBuilt>) {
 			        @inline(never) @Sendable nonisolated func __safeDI_rowA(up: __safeDI_GadgetCarrier_RowA<any Gadget>) -> RowA {
 			            let cell: Cell = __safeDI_cell(up: up.cell)
 			            return RowA(cell: cell)
@@ -122,6 +124,8 @@ struct SafeDIToolSeamSendableMemberCallTests: ~Copyable {
 			        self.init(screenBuilder: screenBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_3338D9797C4C6CD3 {}

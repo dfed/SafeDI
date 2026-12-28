@@ -143,6 +143,8 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			// Please refrain from editing this file directly.
 
 			extension Beta {
+			    public typealias __safeDI_BannerBuilt = any Banner
+
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_BannerCarrier<__safeDI_Built> {
 			        public let session: __safeDI_BannerCarrier_Session<__safeDI_Built>
@@ -183,7 +185,7 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public init(__safeDI_bannerBuilder: __safeDI_BannerCarrier<any Banner>) {
+			    public init(__safeDI_bannerBuilder: __safeDI_BannerCarrier<__safeDI_BannerBuilt>) {
 			        @inline(never) func __safeDI_session(up: __safeDI_BannerCarrier_Session<any Banner>) -> Session {
 			            let up_panelBuilder = up.panelBuilder
 			            let panelBuilder = Instantiator<Panel> {
@@ -211,6 +213,8 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			        self.init(session: session)
 			    }
 			}
+
+			public typealias __safeDI_App_Beta = Beta
 
 			extension Beta {
 			    public enum __safeDI_Beta_ECAC36E89623F930 {}

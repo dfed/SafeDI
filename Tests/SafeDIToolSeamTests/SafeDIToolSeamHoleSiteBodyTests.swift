@@ -62,6 +62,8 @@ struct SafeDIToolSeamHoleSiteBodyTests: ~Copyable {
 		let generated: String? = output.modules["Feature"]?.generatedFiles["Feature.swift"]
 		let expected: String = generatedFileHeader + """
 		extension Office {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let panel: __safeDI_ApiCarrier_Panel<__safeDI_Built>
@@ -86,7 +88,7 @@ struct SafeDIToolSeamHoleSiteBodyTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
 		            let api: any Api = up.api()
 		            return Panel(api: api)
@@ -103,6 +105,8 @@ struct SafeDIToolSeamHoleSiteBodyTests: ~Copyable {
 		        self.init(panel: panel, panelBuilder: panelBuilder, lazyPanel: lazyPanel)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_2A9E2C96B2DC0CA1 {}

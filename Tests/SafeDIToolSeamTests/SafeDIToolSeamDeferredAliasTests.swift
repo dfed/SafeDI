@@ -51,17 +51,18 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.aliasOfX0], callerX0: "X0"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_innerHoleBuilder() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
 		        }
-		        func __safeDI_c0() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		        func __safeDI_c0() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier_C0<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(t0: __safeDI_t0())
 		        }
-		        func __safeDI_t0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_t0() -> __safeDI_Feature_T0.__safeDI_InnerHoleCarrier<__safeDI_Feature_T0.__safeDI_InnerHoleBuilt> {
 		            .init(innerHole: { values_x0, values_renamedT00 in __safeDI_innerHole(x0: values_x0) })
 		        }
 		        func __safeDI_innerHole(x0: LazilyInstantiated<X0?>) -> InnerHoleImpl {
@@ -91,6 +92,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.aliasOfX0], callerX0: "LazilyInstantiated<X0>"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {
@@ -98,13 +100,13 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		        func __safeDI_x0() -> X0 {
 		            X0()
 		        }
-		        func __safeDI_innerHoleBuilder() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
 		        }
-		        func __safeDI_c0() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		        func __safeDI_c0() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier_C0<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(t0: __safeDI_t0())
 		        }
-		        func __safeDI_t0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_t0() -> __safeDI_Feature_T0.__safeDI_InnerHoleCarrier<__safeDI_Feature_T0.__safeDI_InnerHoleBuilt> {
 		            .init(innerHole: { values_x0, values_renamedT00 in __safeDI_innerHole(x0: values_x0) })
 		        }
 		        func __safeDI_innerHole(x0: LazilyInstantiated<X0?>) -> InnerHoleImpl {
@@ -138,13 +140,13 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_innerHoleBuilder() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
 		        }
-		        func __safeDI_c0() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		        func __safeDI_c0() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier_C0<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(t0: __safeDI_t0())
 		        }
-		        func __safeDI_t0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_t0() -> __safeDI_Feature_T0.__safeDI_InnerHoleCarrier<__safeDI_Feature_T0.__safeDI_InnerHoleBuilt> {
 		            .init(innerHole: { values_x0, values_renamedT00 in InnerHoleImpl(x0: values_x0.instance) })
 		        }
 		        func __safeDI_p0() -> P0 {
@@ -189,17 +191,18 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.plainX0, Self.aliasOfX0], callerX0: "X0"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {
 		    public init() {
-		        func __safeDI_innerHoleBuilder() -> S0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_innerHoleBuilder() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(c0: { values_x0, values_renamedS0 in __safeDI_c0() })
 		        }
-		        func __safeDI_c0() -> S0.__safeDI_InnerHoleCarrier_C0<any InnerHole> {
+		        func __safeDI_c0() -> __safeDI_Feature_S0.__safeDI_InnerHoleCarrier_C0<__safeDI_Feature_S0.__safeDI_InnerHoleBuilt> {
 		            .init(t0: __safeDI_t0())
 		        }
-		        func __safeDI_t0() -> T0.__safeDI_InnerHoleCarrier<any InnerHole> {
+		        func __safeDI_t0() -> __safeDI_Feature_T0.__safeDI_InnerHoleCarrier<__safeDI_Feature_T0.__safeDI_InnerHoleBuilt> {
 		            .init(innerHole: { values_x0, values_renamedT00 in __safeDI_innerHole(x0: values_x0) })
 		        }
 		        func __safeDI_innerHole(x0: LazilyInstantiated<X0?>) -> InnerHoleImpl {

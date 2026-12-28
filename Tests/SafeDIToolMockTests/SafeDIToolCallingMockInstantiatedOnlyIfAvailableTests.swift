@@ -750,22 +750,22 @@ struct SafeDIToolCallingMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        analyticsOptionalBuilder: (() -> (any Analytics)?)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_screen(config: Config, safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
-		            _ = Screen.__safeDI_Screen_mock_619EB7E40DC508C0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(analyticsOptionalBuilder: analyticsOptionalBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsOptionalBuilder(config: config), safeDIOverrides: safeDIOverrides)
-		        }
-		        func __safeDI_analyticsOptionalBuilder(config: Config) -> Screen.SafeDIMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?> {
-		            .init(middle: { _ in __safeDI_middle(config: config) })
-		        }
-		        func __safeDI_middle(config: Config) -> Screen.SafeDIMockScope_AnalyticsOptional.Middle_Scope.__safeDI_Builder<(any Analytics)?> {
-		            .init(child: { _ in __safeDI_child(config: config) })
-		        }
-		        func __safeDI_child(config: Config) -> Screen.SafeDIMockScope_AnalyticsOptional.Child_Scope.__safeDI_Builder<(any Analytics)?> {
-		            .init(analytics: { _ in AnalyticsImpl(config: config) })
-		        }
 		        func __safeDI_shell(safeDIOverrides: Shell.SafeDIMockConfiguration) -> Shell {
 		            let config = if let safeDIBuilder = safeDIOverrides.config { safeDIBuilder() } else { Config() }
-		            let screen: Screen = __safeDI_screen(config: config, safeDIOverrides: safeDIOverrides.screen)
+		            func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+		                _ = Screen.__safeDI_Screen_mock_619EB7E40DC508C0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return Screen.__safeDI_mock(analyticsOptionalBuilder: analyticsOptionalBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsOptionalBuilder(), safeDIOverrides: safeDIOverrides)
+		            }
+		            func __safeDI_analyticsOptionalBuilder() -> Screen.SafeDIMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?> {
+		                .init(middle: { _ in __safeDI_middle() })
+		            }
+		            func __safeDI_middle() -> Screen.SafeDIMockScope_AnalyticsOptional.Middle_Scope.__safeDI_Builder<(any Analytics)?> {
+		                .init(child: { _ in __safeDI_child() })
+		            }
+		            func __safeDI_child() -> Screen.SafeDIMockScope_AnalyticsOptional.Child_Scope.__safeDI_Builder<(any Analytics)?> {
+		                .init(analytics: { _ in AnalyticsImpl(config: config) })
+		            }
+		            let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(config, screen) } else { Shell(config: config, screen: screen) }
 		        }
 		        let shell: Shell = __safeDI_shell(safeDIOverrides: safeDIOverrides.shell)

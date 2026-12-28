@@ -341,10 +341,10 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let tag = Tag()
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 		            .init(aBuilder: { __safeDI_aBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		        @Sendable nonisolated func __safeDI_aBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_A<__safeDI_Feature_Hub.__safeDI_ApiBuilt> {
 		            .init(api: { values in LiveApi(tag: values.tag) })
 		        }
 		        func __safeDI_hub() -> Hub {
@@ -352,10 +352,10 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
 		        }
 		        let hub: Hub = __safeDI_hub()
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> Upper.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> __safeDI_Outer_Upper.__safeDI_ApiSendableCarrier<__safeDI_Outer_Upper.__safeDI_ApiBuilt> {
 		            .init(kept_Sendable: __safeDI_kept_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_kept_Sendable() -> Upper.__safeDI_ApiSendableCarrier_A<any Api> {
+		        @Sendable nonisolated func __safeDI_kept_Sendable() -> __safeDI_Outer_Upper.__safeDI_ApiSendableCarrier_A<__safeDI_Outer_Upper.__safeDI_ApiBuilt> {
 		            .init(hub_Sendable: __safeDI_apiSendableBuilder())
 		        }
 		        func __safeDI_upper() -> Upper {
@@ -412,7 +412,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
 			]))
 		}
-		#expect(steps == [78, 78, 78])
+		#expect(steps == [87, 87, 87])
 	}
 
 	@Test
@@ -424,7 +424,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		for count in [4, 8, 16] {
 			await steps.append(stepsAnsweringReads(of: Self.loop(ofPlaces: count)))
 		}
-		#expect(steps == [186, 326, 606])
+		#expect(steps == [201, 349, 645])
 	}
 
 	// MARK: Fixtures

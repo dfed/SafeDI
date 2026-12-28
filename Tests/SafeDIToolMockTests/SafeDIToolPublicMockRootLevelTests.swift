@@ -2674,6 +2674,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			case .forwarded:
 				"""
 				extension Detail {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let api: (Int) -> __safeDI_Built
@@ -2685,11 +2687,13 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_id id: Int, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_id id: Int, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        let api: any Api = __safeDI_apiBuilder.api(id)
 				        self.init(id: id, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_5BF800DF64AF87BC {}
@@ -2741,6 +2745,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			case .receivedThatMockCannotBuild:
 				"""
 				extension Detail {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let api: (Session) -> __safeDI_Built
@@ -2752,11 +2758,13 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_session session: Session, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_session session: Session, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        let api: any Api = __safeDI_apiBuilder.api(session)
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_4B1BB82FBB5FCB74 {}
@@ -2808,6 +2816,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			case .receivedOnlyIfAvailable:
 				"""
 				extension Detail {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let api: (Token?) -> __safeDI_Built
@@ -2819,11 +2829,13 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_token token: Token?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_token token: Token?, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        let api: any Api = __safeDI_apiBuilder.api(token)
 				        self.init(token: token, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_1E431DCF4CE7D9F8 {}
@@ -2875,6 +2887,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			case .receivedLazilyInstantiated:
 				"""
 				extension Detail {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let api: (LazilyInstantiated<Session>) -> __safeDI_Built
@@ -2886,11 +2900,13 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_session session: LazilyInstantiated<Session>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_session session: LazilyInstantiated<Session>, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        let api: any Api = __safeDI_apiBuilder.api(session)
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_DCB57C82D400ADD0 {}
@@ -2942,6 +2958,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			case .receivedLazilyInstantiatedOnlyIfAvailable:
 				"""
 				extension Detail {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let api: (LazilyInstantiated<Session>?) -> __safeDI_Built
@@ -2953,11 +2971,13 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_session session: LazilyInstantiated<Session>?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_session session: LazilyInstantiated<Session>?, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        let api: any Api = __safeDI_apiBuilder.api(session)
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_6DF06B279E8F6E82 {}

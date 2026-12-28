@@ -72,12 +72,14 @@ struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 
 		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
 		extension Feature {
+		    public typealias __safeDI_ApiBuilt = any Api
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (Instantiator<Feature>) -> __safeDI_Built
-		        public let featureBuilder: () -> Feature.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let featureBuilder: () -> __safeDI_Feature_Feature.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (Instantiator<Feature>) -> __safeDI_Built, featureBuilder: @escaping () -> Feature.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (Instantiator<Feature>) -> __safeDI_Built, featureBuilder: @escaping () -> __safeDI_Feature_Feature.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.featureBuilder = featureBuilder
 		        }
@@ -85,7 +87,7 @@ struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 		        @inline(never) func __safeDI_featureBuilder(up: __safeDI_ApiCarrier<any Api>) -> Feature {
 		            _ = Feature.__safeDI_Feature_57C4DCF55CDC41B4.self
 		            return Feature(__safeDI_apiBuilder: up)
@@ -98,6 +100,8 @@ struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 		        self.init(api: api, featureBuilder: featureBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Feature = Feature
 
 		extension Feature {
 		    public enum __safeDI_Feature_57C4DCF55CDC41B4 {}

@@ -250,6 +250,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				#endif
 
 				extension D {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let leaf: (SendableInstantiator<D>) -> __safeDI_ApiCarrier_Leaf<__safeDI_Built>
@@ -270,7 +272,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_d d: SendableInstantiator<D>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_d d: SendableInstantiator<D>, __safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        @inline(never) func __safeDI_leaf(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
 				            let api: any Api = up.api()
 				            return Leaf(api: api, d: d)
@@ -279,6 +281,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        self.init(leaf: leaf)
 				    }
 				}
+
+				public typealias __safeDI_Feat_D = D
 
 				extension D {
 				    public enum __safeDI_D_47FC6CF11998EC83 {}
@@ -2986,6 +2990,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				#endif
 
 				extension Other {
+				    public typealias __safeDI_ApiBuilt = any Api
+
 				    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 				        public let api: () -> __safeDI_Built
@@ -2997,11 +3003,13 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<__safeDI_ApiBuilt>) {
 				        let api: any Api = __safeDI_apiBuilder.api()
 				        self.init(api: api)
 				    }
 				}
+
+				public typealias __safeDI_Base_Other = Other
 
 				extension Other {
 				    public enum __safeDI_Other_D0DF39ED60BA8025 {}

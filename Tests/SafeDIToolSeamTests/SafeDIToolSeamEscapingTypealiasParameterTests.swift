@@ -441,6 +441,8 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		let file = try generatedFile(ofModuleNamed: "Feature", typeName: "Screen", in: output, under: integration)
 		#expect(file == generatedFileHeader + """
 		extension Screen {
+		    public typealias __safeDI_ServiceBuilt = any Service
+
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ServiceCarrier<__safeDI_Built> {
 		        public let owner: (@escaping OnTap, LazilyInstantiated<Config>) -> __safeDI_ServiceCarrier_ServiceOwner<__safeDI_Built>
@@ -461,7 +463,7 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_config: @autoclosure @escaping () -> Config, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
+		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_config: @autoclosure @escaping () -> Config, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<__safeDI_ServiceBuilt>) {
 		        let config = LazilyInstantiated<Config>(__safeDI_config)
 		        @inline(never) func __safeDI_owner(up: __safeDI_ServiceCarrier_ServiceOwner<any Service>) -> ServiceOwner {
 		            let service: any Service = up.service()
@@ -471,6 +473,8 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		        self.init(onForward: onForward, owner: owner)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_43C302479340C61B {}

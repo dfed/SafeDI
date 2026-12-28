@@ -322,7 +322,7 @@ struct SafeDIToolSeamHiddenTypeNameTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_spellsPublicProtocolAsWritten_whenFulfillersModuleDeclaresTheProtocol(integration: MultiModuleIntegration) async throws {
+	mutating func generate_spellsPublicProtocolWithItsModule_whenAnotherModuleDeclaresInternalOneOfTheName(integration: MultiModuleIntegration) async throws {
 		// `ModB`'s protocol of the name is `internal`, so only `ModA`'s is one the app can write.
 		func modules(secondProtocolName: String) -> [ModuleFixture] {
 			[
@@ -332,7 +332,8 @@ struct SafeDIToolSeamHiddenTypeNameTests: ~Copyable {
 			]
 		}
 
-		try await expectAppMatchesBuildWithDistinctNames(hidden: modules(secondProtocolName: "Logger"), visible: modules(secondProtocolName: "OtherLogger"), integration: integration)
+		// Two modules declare a `Logger`, so the app says which one it means.
+		try await expectAppMatchesBuildWithDistinctNames(hidden: modules(secondProtocolName: "Logger"), visible: modules(secondProtocolName: "OtherLogger"), integration: integration, spelling: (hidden: "logger: ModA.Logger", visible: "logger: Logger"))
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -468,7 +469,8 @@ struct SafeDIToolSeamHiddenTypeNameTests: ~Copyable {
 			]
 		}
 
-		try await expectAppMatchesBuildWithDistinctNames(hidden: modules(secondStoreName: "Store"), visible: modules(secondStoreName: "OtherStore"), integration: integration)
+		// Both spellings mean `Feature`’s type, the one `Store` that the app can name.
+		try await expectAppMatchesBuildWithDistinctNames(hidden: modules(secondStoreName: "Store"), visible: modules(secondStoreName: "OtherStore"), integration: integration, spelling: (hidden: "logger: Store", visible: "logger: Feature.Store"))
 	}
 
 	// MARK: Tests – What a mention in another module means
@@ -760,7 +762,8 @@ struct SafeDIToolSeamHiddenTypeNameTests: ~Copyable {
 			]
 		}
 
-		try await expectAppMatchesBuildWithDistinctNames(hidden: modules(secondStoreName: "Store"), visible: modules(secondStoreName: "OtherStore"), integration: integration)
+		// Both spellings mean `Feature`’s type, the one `Outer.Store` that the app can name.
+		try await expectAppMatchesBuildWithDistinctNames(hidden: modules(secondStoreName: "Store"), visible: modules(secondStoreName: "OtherStore"), integration: integration, spelling: (hidden: "logger: Outer.Store", visible: "logger: Feature.Outer.Store"))
 	}
 
 	// MARK: Tests – A mention in a module that reads a module SafeDI does not
@@ -1698,11 +1701,15 @@ struct SafeDIToolSeamHiddenTypeNameTests: ~Copyable {
 		hidden: [ModuleFixture],
 		visible: [ModuleFixture],
 		integration: MultiModuleIntegration,
+		spelling: (hidden: String, visible: String)? = nil,
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		let hiddenOutput = try await executeSafeDIToolMultiModuleTest(modules: hidden, integration: integration, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		let visibleOutput = try await executeSafeDIToolMultiModuleTest(modules: visible, integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
-		#expect(hiddenOutput.modules["App"]?.generatedFiles == visibleOutput.modules["App"]?.generatedFiles, sourceLocation: sourceLocation)
+		let expectedFiles = try #require(visibleOutput.modules["App"]?.generatedFiles, sourceLocation: sourceLocation).mapValues { code in
+			spelling.map { code.replacingOccurrences(of: $0.visible, with: $0.hidden) } ?? code
+		}
+		#expect(hiddenOutput.modules["App"]?.generatedFiles == expectedFiles, sourceLocation: sourceLocation)
 	}
 
 	/// How two modules keep a type of one name from an app that uses both.

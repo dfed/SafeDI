@@ -139,7 +139,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 			}
 			steps.append(workLog.recorded.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [115, 155, 235])
+		#expect(steps == [122, 162, 242])
 	}
 
 	@Test(arguments: [false, true])
