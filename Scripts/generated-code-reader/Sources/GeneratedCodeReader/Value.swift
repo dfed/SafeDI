@@ -42,6 +42,8 @@ final class Object {
 	var owner: String?
 	/// The app keeps it in a static property, so it may hand it to several places on purpose.
 	var isKept = false
+	/// Generated code keeps it in a static property, so every app of the program gets the same one.
+	var isMadeOnce = false
 	/// The entry of `safeDIOverrides` whose closure made it.
 	var setBy: String?
 	init(identifier: Int, nominal: Nominal) {
@@ -128,6 +130,8 @@ final class LazyValue {
 	var state = State.unread
 	/// The object and property that declare it, once the walk has met it there.
 	var owner: String?
+	/// Generated code keeps it in a static or global property, so that every app of the program reads the same one.
+	var isMadeOnce = false
 	init(identifier: Int, closure: Closure) {
 		self.identifier = identifier
 		self.closure = closure

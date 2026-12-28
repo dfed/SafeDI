@@ -1025,6 +1025,19 @@ final class Interpreter {
 		return nil
 	}
 
+	/// Marks what a static or global property holds. What generated code keeps there is made once where each type should get its own.
+	private func keep(_ value: Value, madeBy code: Code) {
+		if case let .lazy(lazy) = value {
+			lazy.isMadeOnce = code.isGenerated
+		}
+		guard case let .object(object) = value else { return }
+		if code.isGenerated {
+			object.isMadeOnce = true
+		} else {
+			object.isKept = true
+		}
+	}
+
 	private func ofType(_ nominal: Nominal, _ name: String, from module: Module? = nil) throws -> Value? {
 		for nominal in ancestors(nominal) {
 			if let value = nominal.staticValues[name] {
@@ -1033,9 +1046,7 @@ final class Interpreter {
 			if let property = nominal.staticStored[name] {
 				guard let code = property.initialCode else { return Value.none }
 				let value = try run(code, Frame(count: code.slotCount, parent: nil, currentSelf: .metatype(nominal, [], bindings: [:]), identifier: next()), expected: nil)
-				if case let .object(object) = value {
-					object.isKept = true
-				}
+				keep(value, madeBy: code)
 				nominal.staticValues[name] = value
 				return value
 			}
@@ -1086,6 +1097,7 @@ final class Interpreter {
 			}
 			if let property = module.variables[name], let initial = property.initialCode {
 				let value = try run(initial, Frame(count: initial.slotCount, parent: nil, currentSelf: nil, identifier: next()), expected: nil)
+				keep(value, madeBy: initial)
 				module.variableValues[name] = value
 				return value
 			}

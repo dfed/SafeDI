@@ -143,6 +143,14 @@ final class Lowering {
 		conditional.clauses.first { clause in clause.condition.map { holds($0) } ?? true }
 	}
 
+	/// The condition that stands for a module in Swift 5's language mode. Without it, `#if swift(>=6)` holds.
+	static let swiftFive = "swift 5"
+
+	/// Whether `>=5.9` or the like holds for Swift 5 too.
+	private func isBelowSix(_ version: String) -> Bool {
+		version.drop { !$0.isNumber }.first.map { $0 < "6" } ?? false
+	}
+
 	private func holds(_ condition: ExprSyntax) -> Bool {
 		if let name = condition.as(DeclReferenceExprSyntax.self) {
 			return conditions.contains(name.baseName.text)
@@ -161,7 +169,8 @@ final class Lowering {
 			switch call.calledExpression.trimmedDescription {
 			case "canImport": return moduleNames.contains(argument) || ["SafeDI", "Foundation", "Dispatch", "Synchronization"].contains(argument)
 			case "os": return argument == "macOS"
-			case "swift", "compiler": return true
+			case "swift": return !conditions.contains(Self.swiftFive) || isBelowSix(argument)
+			case "compiler": return true
 			default: return false
 			}
 		}

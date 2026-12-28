@@ -36,6 +36,11 @@ public struct Reading {
 	/// Statements of the app's own initializers that were passed over, because they set nothing and use something unknown.
 	public var passedOver: Set<String> = []
 	public init() {}
+
+	init(unreadable error: any Error) {
+		verdict = .notRead
+		reason = "\(error)"
+	}
 }
 
 /// The declarations above a place, which types beneath it can receive.
@@ -136,6 +141,8 @@ final class Walk {
 	private var stateOf: [Fingerprint: Int] = [:], state = 0, edges = 0, stateWay: Way?
 	fileprivate var traits: [String: String] = [:]
 	private lazy var entriesHeld = EntriesHeld(interpreter)
+	/// Values that builders were opened with.
+	private var forwarded: Set<Int> = []
 	private var handedOn: [Int: [Value]] = [:]
 	private static let places = ProcessInfo.processInfo.environment["PLACES"] != nil
 	private var handed: [(String, Value)] = []
@@ -535,7 +542,9 @@ final class Walk {
 					return false
 				}
 			} else {
-				guard try seen.insert(fingerprint(edge)).inserted else { continue }
+				guard try seen.insert(fingerprint(edge)).inserted else {
+					claimBeneath(edge); continue
+				}
 			}
 			if seenBefore + seen.count > stateLimit {
 				reading.verdict = .cut
@@ -788,7 +797,22 @@ final class Walk {
 		return name
 	}
 
+	/// What the walk opens a builder with.
 	private func arguments(_ property: Rules.Property) throws -> [Value] {
+		let values = try forwardedValues(property)
+		for value in values {
+			if case let .token(token) = value {
+				forwarded.insert(token.identifier)
+			} else if case let .tuple(elements) = value {
+				for case let .token(token) in elements.map(\.value) {
+					forwarded.insert(token.identifier)
+				}
+			}
+		}
+		return values
+	}
+
+	private func forwardedValues(_ property: Rules.Property) throws -> [Value] {
 		if let forwarded = property.forwarded {
 			// The macro declares `ForwardedProperties`, so the type comes without it here.
 			if case let .named(path) = forwarded.expression.withoutOptional, path.count > 1, path.last?.name == "ForwardedProperties",
@@ -840,10 +864,7 @@ final class Walk {
 			if let object = object(first) {
 				try expect(object, edge.property)
 				try checkForwarded(handedOver, object, edge)
-				if let owner = object.owner, object.nominal.kind == .reference, isMadeBySafeDI(object) {
-					found("SAME-TWICE", edge.way, "\(object.nominal.name) of \(edge.property.label), also \(owner)")
-				}
-				object.owner = "opened by \(edge.property.label)"
+				claim(object, openedBy: edge)
 				let key = edge.property.kind == .received ? edge.property.from : edge.property.key
 				var entries = edge.home.entries
 				if block(&entries, edge.home, key) {
@@ -864,6 +885,7 @@ final class Walk {
 			if overriding != nil {
 				states[state].seen["()"] = describe(first, nil, edge.home)
 			}
+			claim(first, for: lazy.owner ?? edge.way.text, edge.way, in: edge.home)
 			try enterDeclared(first, edge.property, edge.home, edge.way)
 		}
 	}
@@ -876,7 +898,7 @@ final class Walk {
 				let value = try interpreter.call(builder.closure, arguments(edge.property))
 				var here: [String: String] = [:]
 				if let object = object(value) {
-					if object.nominal.kind == .reference, isMadeBySafeDI(object) {
+					if isMadeBySafeDI(object) {
 						here["@\(object.identifier)"] = "\(object.nominal.name) of \(edge.property.label)"
 					}
 					try collectDeclared(object, [], into: &here)
@@ -908,7 +930,7 @@ final class Walk {
 				declared["t\(token.identifier)"] = name
 			}
 			guard let inner = self.object(value) else { continue }
-			if inner.nominal.kind == .reference, isMadeBySafeDI(inner), inner.setBy == nil {
+			if isMadeBySafeDI(inner), inner.setBy == nil {
 				declared["@\(inner.identifier)"] = name
 			}
 			try collectDeclared(inner, building + [nominal], into: &declared)
@@ -950,6 +972,80 @@ final class Walk {
 		guard case let .token(second) = try interpreter.call(other.closure, arguments) else { return nil }
 		guard case let .token(first) = try interpreter.call(one.closure, arguments) else { return false }
 		return first === second
+	}
+
+	// MARK: Owners
+
+	/// Notes who declares a value. Two types that each declare their own never hold one object, one wrapper or one value that the caller made, whatever it gives.
+	private func claim(_ value: Value, for own: String, _ way: Way, in above: Surroundings) {
+		let name = String(own.prefix { $0 != " " }), everyOtherApp = "every other app of the program"
+		func check(_ owner: String?, _ what: String) {
+			if let owner, owner != own {
+				found("SHARED", way, "\(name), also \(owner)", in: above, found: "\(what) \(owner)", expected: "one of its own")
+			}
+		}
+		if case let .lazy(lazy) = value {
+			if !isInvented(value) {
+				check(lazy.isMadeOnce ? lazy.owner ?? everyOtherApp : lazy.owner, "the wrapper of")
+			}
+			lazy.owner = own
+		} else if case let .token(token) = value {
+			if forwarded.contains(token.identifier) {
+				found("SHARED", way, name, in: above, found: "what a builder is opened with", expected: "one of its own")
+			} else if madeOutside.contains(token.identifier) {
+				check(tokenOwners[token.identifier], "what the caller made for")
+				tokenOwners[token.identifier] = own
+			}
+		} else if let made = object(value), isMadeBySafeDI(made) {
+			check(made.isMadeOnce ? made.owner ?? everyOtherApp : made.owner, "the object of")
+			made.owner = own
+		}
+	}
+
+	private func claim(_ object: Object, openedBy edge: Edge) {
+		if let owner = object.owner ?? (object.isMadeOnce ? "in every other app" : nil), isMadeBySafeDI(object) {
+			found("SAME-TWICE", edge.way, "\(object.nominal.name) of \(edge.property.label), also \(owner)")
+		}
+		object.owner = "opened by \(edge.property.label)"
+	}
+
+	/// A place that looks like an earlier one isn't followed again, but what it holds may be an object that the earlier one holds too.
+	private func claimBeneath(_ edge: Edge) {
+		guard !isInvented(edge.value) else { return }
+		do {
+			if case let .builder(builder) = edge.value {
+				if let object = try object(interpreter.call(builder.closure, arguments(edge.property))) {
+					claim(object, openedBy: edge)
+					try claimBeneath(object, [], edge.way, edge.home)
+				}
+			} else if case let .lazy(lazy) = edge.value {
+				let value = try interpreter.read(lazy)
+				claim(value, for: lazy.owner ?? edge.way.text, edge.way, in: edge.home)
+				if let object = object(value) {
+					try claimBeneath(object, [], edge.way, edge.home)
+				}
+			}
+			count("lookedInto")
+		} catch {
+			count("notLookedInto")
+		}
+	}
+
+	private func claimBeneath(_ object: Object, _ building: [ObjectIdentifier], _ way: Way, _ above: Surroundings) throws {
+		let nominal = ObjectIdentifier(object.nominal)
+		guard let kind = rules.kind(object.nominal), !building.contains(nominal), !object.isFromOwnMock else { return }
+		for property in kind.properties where property.kind == .instantiated && !property.isBuilder {
+			guard var value = object.fields[property.label] ?? object.given[property.label] else { continue }
+			let own = "\(object.nominal.name).\(property.label) #\(object.identifier)", next = Way(property.label, way)
+			claim(value, for: own, next, in: above)
+			if case let .lazy(lazy) = value {
+				value = try interpreter.read(lazy)
+				claim(value, for: own, next, in: above)
+			}
+			if let inner = self.object(value) {
+				try claimBeneath(inner, building + [nominal], next, above)
+			}
+		}
 	}
 
 	private func isMadeBySafeDI(_ object: Object) -> Bool {
@@ -1201,28 +1297,10 @@ final class Walk {
 			if property.isBuilder {
 				enqueue(Edge(property: property, value: value, home: here, way: next))
 			} else {
-				if case let .lazy(lazy) = value {
-					// Two types that each declare their own never hold one wrapper, whatever it makes.
-					let own = "\(name) #\(object.identifier)"
-					if let owner = lazy.owner, owner != own, !isInvented(value) {
-						found("SHARED", way, "\(name), also \(owner)", in: above, found: "the wrapper of \(owner)", expected: "one of its own")
-					}
-					lazy.owner = own
+				let own = "\(name) #\(object.identifier)"
+				claim(value, for: own, next, in: above)
+				if case .lazy = value {
 					enqueue(Edge(property: property, value: value, home: here, way: next)); continue
-				}
-				if case let .token(token) = value, madeOutside.contains(token.identifier) {
-					// What the caller makes at one call can't stand in two places that each declare their own.
-					let own = "\(name) #\(object.identifier)"
-					if let owner = tokenOwners[token.identifier], owner != own {
-						found("SHARED", way, "\(name), also \(owner)", in: above, found: "what the caller made for \(owner)", expected: "one of its own")
-					}
-					tokenOwners[token.identifier] = own
-				}
-				if let made = self.object(value), made.nominal.kind == .reference, isMadeBySafeDI(made) {
-					if let owner = made.owner {
-						found("SHARED", way, "\(name), also \(owner)", in: above, found: "the object of \(owner)", expected: "one of its own")
-					}
-					made.owner = "\(name) #\(object.identifier)"
 				}
 				reading.deepest = max(reading.deepest, next.length)
 				try enterDeclared(value, property, here, next)
@@ -1935,14 +2013,23 @@ struct OpenedState {
 
 /// Reads one app: its modules in the order they're built, each with the code SafeDI generated for it.
 public func read(_ modules: [ModuleSource], conditions: Set<String> = [], stateLimit: Int = 20_000) -> Reading {
-	do {
-		return try Walk(Program(modules, conditions: conditions), stateLimit: stateLimit).read()
-	} catch {
-		var reading = Reading()
-		reading.verdict = .notRead
-		reading.reason = "\(error)"
-		return reading
+	func read(_ conditions: Set<String>) -> Reading {
+		do {
+			return try Walk(Program(modules, conditions: conditions), stateLimit: stateLimit).read()
+		} catch {
+			return Reading(unreadable: error)
+		}
 	}
+	return withSwiftFive(modules, read(conditions)) { read(conditions.union([Lowering.swiftFive])) }
+}
+
+/// Code that differs between Swift 6 and Swift 5 is read once for each. Swift 5's reading counts where Swift 6's has no fault of its own.
+private func withSwiftFive(_ modules: [ModuleSource], _ six: Reading, _ readFive: () -> Reading) -> Reading {
+	guard six.verdict == .right, modules.contains(where: { $0.generated.contains("#if swift(") }) else { return six }
+	var five = readFive()
+	guard five.verdict != .right else { return six }
+	five.reason = five.reason.isEmpty ? "in Swift 5" : "in Swift 5: \(five.reason)"
+	return five
 }
 
 /// Which of a mock's parameters are followed one by one to the types that receive them.
@@ -1956,25 +2043,28 @@ public enum FollowedParameters: String, Sendable {
 
 /// Reads every mock SafeDI wrote for an app, each from its own type on, by name.
 public func readMocks(_ modules: [ModuleSource], conditions: Set<String> = [], following: FollowedParameters = .none, stateLimit: Int = 20_000) -> [(name: String, reading: Reading)] {
-	do {
-		let program = try Program(modules, conditions: conditions.union(["DEBUG"])), rules = try Rules(program), interpreter = Interpreter(program)
-		return Walk.mocks(of: program).flatMap { mock -> [(name: String, reading: Reading)] in
-			let passed: [Parameter?] = switch following {
-			case .none: [nil]
-			case .optional: mock.code.parameters.filter { $0.initial != nil && $0.name != "safeDIOverrides" }
-			case .required: mock.code.parameters.filter { $0.initial == nil }
+	func read(_ conditions: Set<String>) -> [(name: String, reading: Reading)] {
+		do {
+			let program = try Program(modules, conditions: conditions.union(["DEBUG"])), rules = try Rules(program), interpreter = Interpreter(program)
+			return Walk.mocks(of: program).flatMap { mock -> [(name: String, reading: Reading)] in
+				let passed: [Parameter?] = switch following {
+				case .none: [nil]
+				case .optional: mock.code.parameters.filter { $0.initial != nil && $0.name != "safeDIOverrides" }
+				case .required: mock.code.parameters.filter { $0.initial == nil }
+				}
+				return passed.map { parameter in
+					interpreter.startOver()
+					return (mock.name + (parameter.map { "(\($0.name))" } ?? ""), Walk(program, rules, interpreter, stateLimit: stateLimit).read(mock, passing: parameter))
+				}
 			}
-			return passed.map { parameter in
-				interpreter.startOver()
-				return (mock.name + (parameter.map { "(\($0.name))" } ?? ""), Walk(program, rules, interpreter, stateLimit: stateLimit).read(mock, passing: parameter))
-			}
+		} catch {
+			return [("", Reading(unreadable: error))]
 		}
-	} catch {
-		var reading = Reading()
-		reading.verdict = .notRead
-		reading.reason = "\(error)"
-		return [("", reading)]
 	}
+	let six = read(conditions)
+	guard modules.contains(where: { $0.generated.contains("#if swift(") }) else { return six }
+	let five = Dictionary(read(conditions.union([Lowering.swiftFive])).map { ($0.name, $0.reading) }, uniquingKeysWith: { first, _ in first })
+	return six.map { name, reading in (name, withSwiftFive(modules, reading) { five[name] ?? reading }) }
 }
 
 /// How one version's mock differs from another's when a test sets something.
