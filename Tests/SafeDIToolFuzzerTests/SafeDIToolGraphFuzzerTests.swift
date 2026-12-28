@@ -8414,8 +8414,8 @@ struct SafeDIToolGraphFuzzerTests {
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 931,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 46,
-		drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount: 550,
-		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount: 56,
+		drawnMocksMatchingOnlyAfterReadingPlacesAsOneMocksCount: 557,
+		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount: 57,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
 		overridePairCount: 9_260,
@@ -8531,7 +8531,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
-	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 260, judgedWithNamed: 233, named: 3_290, conversions: 0, fills: 0)
+	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 260, judgedWithNamed: 233, named: 3_297, conversions: 0, fills: 0)
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
