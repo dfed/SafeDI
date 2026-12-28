@@ -77,6 +77,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(Loop.chainedLoops(), reversed: reversed)
 	}
 
+	/// Three library types stand in one another’s trees: the pole that fills `Porch0`’s place opens `Porch1`, whose pole opens
+	/// `Porch2`, whose pole opens `Porch1` again. Each porch makes a lamp, which the pole that fills its place reads.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenPlaceOfInnermostLibraryLeadsBackToTheMiddleOne(builder: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.librariesInOneAnother(openedWith: builder), reversed: reversed)
+	}
+
 	/// `Pole` opens `Bolt` again, which fills `Gate`’s place in the loop. The lamp was missing only where `Room` declares its
 	/// window before the way on.
 	@Test(arguments: Loop.readingTypeThatFillsPlace)
@@ -1040,6 +1048,31 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 			"""
 			return LibraryOwnTreeApp(name: "chained-loops", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+
+		/// Three library types, where the type of the app that fills each one’s place opens the next with `builder`, and the
+		/// last one’s opens the second again.
+		static func librariesInOneAnother(openedWith builder: String) -> LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let porches = (0..<3).map { index in
+				"""
+				public protocol Post\(index): Sendable {}
+				\(type.type("Porch\(index)", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let post\(index): any Post\(index)"]))
+				"""
+			}
+			let poles = [1, 2, 1].enumerated().map { index, next in
+				type.type("Pole\(index)", conformance: "Post\(index)", fulfilling: "Post\(index)", ["@Received let lamp: Lamp", "@Instantiated let porch\(next): \(builder)<Porch\(next)>"])
+			}
+			let text = """
+			// module: Porches package: shop
+			\(type.type("Lamp", []))
+			\(porches.joined(separator: "\n"))
+			// module: App package: shop
+			import Porches
+			\(poles.joined(separator: "\n"))
+			\(type.type("Root", isRoot: true, ["@Instantiated let porch0: Porch0"]))
+			"""
+			return LibraryOwnTreeApp(name: "libraries-in-one-another", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 
 		private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
