@@ -1021,7 +1021,9 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(stepsFound == [105, 117, 129])
+		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
+		// full, whether it had read them from their files or computed them from source, since the error names declarations.
+		#expect(stepsFound == [140, 156, 172])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
@@ -1072,7 +1074,9 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [24, 24, 24])
+		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
+		// full, whether it had read them from their files or computed them from source, since the error names declarations.
+		#expect(stepsFound == [32, 32, 32])
 	}
 
 	/// `Keeper` instantiates every type of the ring that `Vault`’s mock builds, whose last type owns the place. An error
@@ -1098,7 +1102,9 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [1_632, 3_132, 6_132])
+		// Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
+		// full, whether it had read them from their files or computed them from source, since the error names declarations.
+		#expect(stepsFound == [2_176, 4_176, 8_176])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
@@ -1995,8 +2001,42 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		// 56 of each count are the one judgement of `Middle`’s own four mocks.
-		#expect(fillTreesRead == [587, 791, 1_199])
+		// 56 of each count are the one judgement of `Middle`’s own four mocks. Each of the four runs reads them: a run that throws is followed by one that computes the called modules’ plans in
+		// full, whether it had read them from their files or computed them from source, since the error names declarations.
+		#expect(fillTreesRead == [764, 1_036, 1_580])
+	}
+
+	/// As above, where `LiveGadget` receives nothing, so that no mock reports an error: a run that succeeds is followed by none
+	/// that computes the plans again, whether it read them from the called modules’ files or computed them from source.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_judgesFillsOncePerWayOfReadingPlans_whenNoMockReportsAnError() async throws {
+		var fillTreesRead = [Int]()
+		for mocks in [2, 4, 8] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let outers = ["Outer0", "Outer1", "Outer2", "Outer3"]
+			let outerMocks = outers.map { outer in
+				Self.publicMockType(named: outer, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let inner: Inner"], conformances: ", Sendable")
+			}
+			let roots = (0..<mocks).map { mock in
+				Self.mockedRoot(declarations: outers.map { outer in "@Instantiated public let \(outer.lowercased()): \(outer)" }).replacingOccurrences(of: "struct Root", with: "struct Root\(mock)")
+			}
+			let modules = Self.modules(
+				feature: Self.inner(screen: ["@Forwarded public let id: Int"], innerScreenBuilder: "SendableInstantiator<Screen>", conformances: ", Sendable"),
+				middle: [
+					seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				] + outerMocks,
+				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: [], conformances: ", Sendable")] + roots,
+			)
+			try await GenerationWork.$observer.withValue(work.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(fillTreesRead == [162, 186, 234])
 	}
 
 	@Test
