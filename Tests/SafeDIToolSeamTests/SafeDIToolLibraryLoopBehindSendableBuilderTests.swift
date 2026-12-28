@@ -194,6 +194,34 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
 	}
 
+	/// `Town` opens each `Hut`, whose library type’s post a `Pole` holds, which leads back to that `Hut`: the library type is handed a
+	/// level of its own around one of `Town`’s. Twice the library types may be twice the work, whether each has a post of a type of
+	/// its own or one `Pole` stands for all of them.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachLibrarysLevelsOnce_whenMoreLibrariesAreHandedLevelsAroundTheCallers(sharesPost: Bool) async throws {
+		var work = [Int]()
+		for size in [4, 8, 16] {
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await GenerationWork.$observer.withValue(totals.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modulesOfTown(rooms: size, sharesPost: sharesPost),
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					checksEveryWorldReport: false,
+					filesToDelete: &files,
+				)
+			}
+			let code = output.modules["Towns"]?.generatedFiles["Towns.swift"] ?? ""
+			#expect(code.components(separatedBy: "return __safeDI_noScope_").count - 1 == size)
+			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .declaringLevelsOfHoleTypes ? $1.elementCount : 0) })
+		}
+		#expect(work == (sharesPost ? [185, 337, 641] : [251, 491, 971]))
+		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+	}
+
 	// MARK: Apps
 
 	/// How `Deck` holds its `Crew`, and a `Sailor` its `Cabin`.
@@ -320,6 +348,32 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Plans", packageName: "Port", swiftFileContent: [(flags + plans).joined(separator: "\n")]),
 			ModuleFixture(name: "Ships", packageName: "Port", swiftFileContent: [(["import Plans"] + cabins + [ship]).joined(separator: "\n")], dependencies: ["Plans"]),
+		]
+	}
+
+	/// `size` library types `Room`, each with an open `Lamp` and a post that `Town` fills with a `Pole`, of a type each or of one, which
+	/// opens the `Hut` that holds the room again, or the `Hall` that holds them all.
+	private static func modulesOfTown(rooms size: Int, sharesPost: Bool) -> [ModuleFixture] {
+		func post(_ index: Int) -> String {
+			sharesPost ? "Post" : "Post\(index)"
+		}
+		let posts = sharesPost ? ["public protocol Post: Sendable {}"] : (0..<size).map { "public protocol \(post($0)): Sendable {}" }
+		let rooms = (0..<size).map { type("Room\($0)", "(generateDependencyTree: true)", ["@Instantiated public let post: any \(post($0))", "@Instantiated(onlyIfAvailable: true) public let lamp: (any Lamp)?"]) }
+		let huts = sharesPost
+			? [
+				type("Hall", "", (0..<size).map { "@Instantiated public let room\($0): Room\($0)" }),
+				type("Pole", "(fulfillingAdditionalTypes: [(any Post).self])", conformances: ", Post", ["@Instantiated public let hall: Instantiator<Hall>"]),
+				type("Town", "(generateDependencyTree: true)", ["@Instantiated public let hall: Instantiator<Hall>"]),
+			]
+			: (0..<size).flatMap { index in
+				[
+					type("Hut\(index)", "", ["@Instantiated public let room: Room\(index)"]),
+					type("Pole\(index)", "(fulfillingAdditionalTypes: [(any \(post(index))).self])", conformances: ", \(post(index))", ["@Instantiated public let hut\(index): Instantiator<Hut\(index)>"]),
+				]
+			} + [type("Town", "(generateDependencyTree: true)", (0..<size).map { "@Instantiated public let hut\($0): Instantiator<Hut\($0)>" })]
+		return [
+			ModuleFixture(name: "Rooms", packageName: "Land", swiftFileContent: [(["public protocol Lamp: Sendable {}"] + posts + rooms).joined(separator: "\n")]),
+			ModuleFixture(name: "Towns", packageName: "Land", swiftFileContent: [(["import Rooms"] + huts).joined(separator: "\n")], dependencies: ["Rooms"]),
 		]
 	}
 

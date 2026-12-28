@@ -976,12 +976,9 @@ struct TypeBody: Sendable {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
 		}
 
-		/// The library's enums and those of each library the tree calls, for the levels of `keys`.
-		func scopeEnums(for keys: [SeamSignature.ScopeEnum.Key]) -> [SeamSignature.ScopeEnum] {
-			var seen = Set<TypeDescription>()
-			return keys.lazy.map(\.seamType).filter { seen.insert($0).inserted }.flatMap { library in
-				library == type ? scopeEnums : enumsOfCalledLibraries[library] ?? []
-			}
+		/// The enums of the library that the level of `key` is of: this one, or one that the tree calls.
+		func scopeEnums(for key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum] {
+			key.seamType == type ? scopeEnums : enumsOfCalledLibraries[key.seamType] ?? []
 		}
 
 		/// The type of `level`, as the library's extension spells it.

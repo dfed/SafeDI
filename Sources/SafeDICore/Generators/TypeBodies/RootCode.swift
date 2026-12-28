@@ -109,12 +109,16 @@ struct RootCode {
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
-				let libraries = Self.libraries(ofLevel: level, in: body)
-				if levelsWithoutScope[libraries] == nil {
-					levelsWithoutScope[libraries] = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [], knownTypes: nil)
-				}
 				for key in level.keys {
-					levelsWithoutScope[libraries]?.readForms(ofLevel: key)
+					// Each library's levels are read once, however many levels hold them: read for each list of libraries that a level is
+					// made of, those of a library that many others stand around would be read again for each.
+					let source = LevelsWithoutScopeSource(library: body.library, seamType: key.seamType)
+					if levelsWithoutScope[source] == nil {
+						let scopeEnums = body.library.flatMap { module.libraries[$0]?.scopeEnums(for: key) } ?? []
+						GenerationWork.record(scopeEnums.count, by: .declaringLevelsOfHoleTypes)
+						levelsWithoutScope[source] = ScopeGenerator.LevelsWithoutScope(scopeEnums: scopeEnums, knownTypes: nil)
+					}
+					levelsWithoutScope[source]?.readForms(ofLevel: key)
 				}
 			}
 		}
@@ -527,11 +531,13 @@ struct RootCode {
 	/// it leaves `nil`, so the libraries' enums and the forms of their builders are read once here, not once for each of those
 	/// places. It holds a reference to each of those enums and a form for each, while the root's code is written. Only the root of
 	/// a library type has such levels, so the lookups that the runtime makes for a new type of key cost no other root.
-	private var levelsWithoutScope = [[TypeDescription?]: ScopeGenerator.LevelsWithoutScope]()
+	private var levelsWithoutScope = [LevelsWithoutScopeSource: ScopeGenerator.LevelsWithoutScope]()
 
-	/// The library whose tree `body` is of, and then those whose levels `level` is made of.
-	private static func libraries(ofLevel level: TypeBody.Level, in body: TypeBody) -> [TypeDescription?] {
-		[body.library] + level.keys.map(\.seamType)
+	/// Where the enums of some levels come from: the library whose tree a body is of, and the library that the levels are of, as the
+	/// first one reads it.
+	private struct LevelsWithoutScopeSource: Hashable {
+		let library: TypeDescription?
+		let seamType: TypeDescription
 	}
 
 	/// The functions declared in another function, by that function and the item they stand before.
@@ -2010,20 +2016,30 @@ struct RootCode {
 		}
 	}
 
+	/// What builds the levels of `key`’s library from one builder. The initializer made it, which it does for every level that a use
+	/// names.
+	private func levelsWithoutScope(ofLevel key: SeamSignature.ScopeEnum.Key, in body: TypeBody) -> ScopeGenerator.LevelsWithoutScope {
+		levelsWithoutScope[LevelsWithoutScopeSource(library: body.library, seamType: key.seamType)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
+	}
+
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
 	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
 	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
-		var levelsWithoutScope = levelsWithoutScope[Self.libraries(ofLevel: level, in: body)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
-		// The initializer made the entry, which it does for every level that a use names.
-		// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
-		levelsWithoutScope.knownTypes = held == nil ? knownTypes : nil
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
-		let value = keys.reversed().reduce(held) { held, key in
-			levelsWithoutScope.call(ofLevel: key, handing: levelsWithoutScope.builder(ofLevel: key, returning: held ?? "nil"))
-		} ?? "nil"
 		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
-		let functions = levelsWithoutScope.functionDeclarations(reachedFrom: Array(keys), indent: bodyIndent).joined(separator: "\n")
+		var value = held ?? "nil"
+		for key in keys.reversed() {
+			var levels = levelsWithoutScope(ofLevel: key, in: body)
+			value = levels.call(ofLevel: key, handing: levels.builder(ofLevel: key, returning: value))
+		}
+		var declaredKeys = Set<SeamSignature.ScopeEnum.Key>()
+		let functions = keys.flatMap { key in
+			var levels = levelsWithoutScope(ofLevel: key, in: body)
+			// `held` may hold what the app goes on using, so Swift has to see what an actor of another module is given.
+			levels.knownTypes = held == nil ? knownTypes : nil
+			return levels.functions(reachedFrom: [key], declaredKeys: &declaredKeys, indent: bodyIndent).map(\.declaration)
+		}.joined(separator: "\n")
 		let ownKey = level.keys[level.keys.count - 1]
 		let comment = if held == nil, let describedType = ownKey.describedType {
 			"\(bodyIndent)// `\(describedType.asSource)`’s tree gets `nil` for each `\(ownKey.holeType.instantiatedType.asSource)` that the caller of `\(ownKey.seamType.asSource)` builds, as no builder for it can be handed on to here.\n"
