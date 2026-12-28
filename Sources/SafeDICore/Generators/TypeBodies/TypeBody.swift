@@ -1448,10 +1448,10 @@ struct TypeBody: Sendable {
 
 	/// The names a mock's root binds among `forwarded` that neither its own code nor what it builds reads. The mocked type's own
 	/// initializer reads each label that it receives, which no read of the body says. Only a mock with an override that a type
-	/// reads if available may have such names. The work grows with the root's reads, what its calls hand and its type's
-	/// dependencies.
+	/// reads if available, or with a lazy wrapper around a value it takes, may have such names. The work grows with the root's
+	/// reads, what its calls hand and its type's dependencies.
 	var namesOfValuesUnread: Set<String> {
-		guard offersOverridesOfOnlyIfAvailable else { return [] }
+		guard offersOverridesOfOnlyIfAvailable || wrapsValueInLazyWrapper else { return [] }
 		let labelsReceived = Set(scope.instantiable.dependencies.compactMap { dependency -> String? in
 			switch dependency.source {
 			case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
@@ -1466,6 +1466,13 @@ struct TypeBody: Sendable {
 		}
 		GenerationWork.record(reads.count + calls.reduce(0) { $0 + $1.answers.count } + namesOfValues.count + scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
 		return Set(namesOfValues).subtracting(read)
+	}
+
+	/// Whether `mock()` wraps a value that it takes for a type that receives it lazily, which it binds under a name apart.
+	private var wrapsValueInLazyWrapper: Bool {
+		zip(forwarded, namesOfValues).contains { value, name in
+			name != value.label && value.asLazilyInstantiatedInstanceProperty != nil
+		}
 	}
 
 	/// The name the body binds the value `forwarded` holds at `position` under.
