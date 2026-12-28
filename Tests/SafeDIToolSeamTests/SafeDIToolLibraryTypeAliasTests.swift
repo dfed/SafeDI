@@ -99,7 +99,61 @@ struct SafeDIToolLibraryTypeAliasTests: ~Copyable {
 		try await expectSameValuesAsOneModule({ _ in Self.appWithLibraryTypeInExtension(of: typeAround) }, namesake: nil, spellingRemovedInOneModule: "@_spi(Drafts) ", reversed: reversed)
 	}
 
+	/// An alias that says less than the type about where it can be used draws an error or a warning of Swift’s own. What stands in
+	/// an `#if` block SafeDI can’t repeat, and a type inside another one has the limits of both.
+	@Test(arguments: LimitedType.all)
+	mutating func generate_declaresAliasWithTheAttributesThatLimitTheType_whenLibraryTypeHasAPlace(type: LimitedType) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Social", swiftFileContentByFilePath: ["Page.swift": """
+				public protocol Badge {}
+				\(type.declaration("""
+				@Instantiable(generateDependencyTree: true)
+				public final class Page: Instantiable {
+				    public init(badge: any Badge) { self.badge = badge }
+				    @Instantiated public let badge: any Badge
+				}
+				"""))
+				"""]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		let generated = try #require(output.modules["Social"]?.generatedFiles.values.first)
+		#expect(generated.components(separatedBy: "\n").filter { $0.contains("typealias") } == type.aliases)
+	}
+
 	// MARK: Private
+
+	struct LimitedType: CustomTestStringConvertible, Sendable {
+		static let all = [
+			LimitedType(before: "", alias: "public typealias __safeDI_Social_Page = Page"),
+			LimitedType(before: "@available(macOS 13, *)\n", alias: "@available(macOS 13, *) public typealias __safeDI_Social_Page = Page"),
+			LimitedType(before: "@_spi(Drafts) @available(macOS 13, *)\n", alias: "@_spi(Drafts) @available(macOS 13, *) public typealias __safeDI_Social_Page = Page"),
+			LimitedType(before: "@MainActor\n", alias: "public typealias __safeDI_Social_Page = Page"),
+			LimitedType(before: "#if os(Linux)\n@available(macOS 13, *)\n#endif\n", alias: nil),
+			LimitedType(before: "@available(macOS 13, *)\npublic enum Screens {\n", after: "\n}", alias: "@available(macOS 13, *) public typealias __safeDI_Social_Screens_Page = Screens.Page"),
+			LimitedType(before: "public enum Screens<Kind> {\n", after: "\n}", alias: nil),
+			LimitedType(before: "public enum Screens {}\nextension Screens {\n", after: "\n}", alias: nil),
+		]
+
+		let before: String
+		var after = ""
+		let alias: String?
+
+		var aliases: [String] {
+			alias.map { [$0] } ?? []
+		}
+
+		var testDescription: String {
+			before
+		}
+
+		func declaration(_ declaration: String) -> String {
+			before + declaration + after
+		}
+	}
 
 	private var filesToDelete: [URL]
 
@@ -174,8 +228,8 @@ struct SafeDIToolLibraryTypeAliasTests: ~Copyable {
 		}
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
-		public init(profile: Profile) { self.profile = profile }
-		@Instantiated public let profile: Profile
+			public init(profile: Profile) { self.profile = profile }
+			@Instantiated public let profile: Profile
 		}
 		""")
 	}
