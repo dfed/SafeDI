@@ -118,10 +118,7 @@ struct WaysToPlaces {
 	/// a loop entered as a lazily instantiated property, and entered again as the constant the property stands for, start before
 	/// the others: a place may read what they build. A library's own bodies take their order from its signature instead
 	/// (`TypeFactsGraph.propertiesStartingLast(in:)`).
-	///
-	/// `leadingBackToRoot` holds the properties of each type through which a mock builds its mocked type again
-	/// (`TypeBody.Library.propertiesLeadingBackToMockedType`).
-	func propertiesStartingLast(beneath root: Int) -> (startingLast: [TypeDescription: [Property: SiblingOrder.Start]], leadingBackToRoot: [TypeDescription: Set<Property>]) {
+	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
 		var next = 0
@@ -161,8 +158,8 @@ struct WaysToPlaces {
 				}
 			}
 		}
-		func leading(along sources: [[Int]], to isTarget: (Int) -> Bool) -> [Bool] {
-			var toVisit = declarations.indices.filter { isTarget(declarations[$0]) }
+		func leading(along sources: [[Int]]) -> [Bool] {
+			var toVisit = declarations.indices.filter { holdsPlace[declarations[$0]] }
 			var leads = [Bool](repeating: false, count: declarations.count)
 			while let declaration = toVisit.popLast() {
 				if !leads[declaration] {
@@ -172,11 +169,11 @@ struct WaysToPlaces {
 			}
 			return leads
 		}
-		let leads = leading(along: sources) { holdsPlace[$0] }
+		let leads = leading(along: sources)
 		var leadsAlongWaysClosingApart = leads
 		if sourcesOfWaysClosingApart.contains(where: { !$0.isEmpty }) {
 			let sourcesWithThoseClosingApart = zip(sources, sourcesOfWaysClosingApart).map { $0 + $1 }
-			leadsAlongWaysClosingApart = leading(along: sourcesWithThoseClosingApart) { holdsPlace[$0] }
+			leadsAlongWaysClosingApart = leading(along: sourcesWithThoseClosingApart)
 			GenerationWork.record(declarations.count + sourcesWithThoseClosingApart.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 		}
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
@@ -189,19 +186,7 @@ struct WaysToPlaces {
 			}
 		}
 		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
-		var propertiesLeadingBack = [TypeDescription: Set<Property>]()
-		let rootType = builds[root].type
-		if declarations.contains(where: { $0 != root && !holdsPlace[$0] && builds[$0].type == rootType }) {
-			let leadsBack = leading(along: sources) { $0 != root && !holdsPlace[$0] && builds[$0].type == rootType }
-			GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
-			for declaration in declarations where builds[declaration].type != rootType {
-				for way in ways[declaration] {
-					guard let property = way.property, let target = indexByDeclaration[way.target], leadsBack[target] else { continue }
-					propertiesLeadingBack[builds[declaration].type, default: []].insert(property)
-				}
-			}
-		}
-		return (properties, propertiesLeadingBack)
+		return properties
 	}
 
 	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder. A call
