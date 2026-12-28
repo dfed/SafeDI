@@ -497,11 +497,12 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 
 	/// `Pole`, the fill of another library’s place, opens many cellars, and each opens `Room` again, where the place stands. A place
 	/// has to hear of each cellar that a loop comes back to, but the way from one cellar to another only passes that on: one
-	/// way to `Room` for each cellar is enough, not one for each pair.
+	/// way to `Room` for each cellar is enough, not one for each pair. The ways through the cellars differ in the cellar alone, so each
+	/// is told apart from the others by that and compared with a few of them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_followsWaysInProportionToTheCellars_whenEachOpensTheRoomAgainThatOpensAllOfThem() async throws {
-		var counts = [Int]()
+		var work = [[GenerationWork.Step: Int]]()
 		for cellars in [8, 16, 32] {
 			let porches = ModuleFixture(
 				name: "Porches",
@@ -522,9 +523,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				],
 				dependencies: ["Porches"],
 			)
-			try await counts.append(countedWork(of: [porches, houses])[.findingSeamWays, default: 0])
+			try await work.append(countedWork(of: [porches, houses]))
 		}
-		#expect(counts == [164, 308, 596])
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
+		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [6_916, 20_468, 68_308])
 	}
 
 	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each
