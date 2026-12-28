@@ -418,6 +418,14 @@ struct RootReads {
 		leavesOut(row, handedBy: call, of: caller) ? .nothing : call.answers[row]
 	}
 
+	/// The names that the root binds and nothing under it reads (`TypeBody.namesOfValuesUnread(where:)`).
+	var namesUnreadByRoot: Set<String> {
+		bodies[functions[0].body].namesOfValuesUnread { row, call in
+			let value = values[Int(bodies[Int(call.body)].rows[row].value)]
+			return !leavesOut(row, handedBy: call, of: 0) && (!value.isUnprovidedInSendableFunction || handsUnprovided(value, answeredBy: call.answers[row], in: 0))
+		}
+	}
+
 	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
 	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
 	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {

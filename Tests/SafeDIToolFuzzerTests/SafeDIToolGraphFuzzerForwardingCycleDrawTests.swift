@@ -24,6 +24,16 @@ import Testing
 
 /// The draw of a library type that enters a cycle, which forwards a value, under a label of its own
 /// (`GraphFuzzerForwardingCycleDraw`), judged by which value each round’s place holds (`GraphFuzzerTemplateOracle`).
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`: `outcomes_pass_inTheFloorsSeeds` expects every seed of the floor to
+///   pass, so each one is accepted and judged.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
+/// - `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`: the seeds that find the fault again, 1, 5, 7, 10 and 11,
+///   are among the floor’s, which are all judged.
+/// - `outcomes_sayNoProbes…`, `isJudged_isFalse…`, `outcomes_sayGeneratedCodeDoesNotCompile…`,
+///   `outcomes_sayGeneratedCodeDrawsWarning…` and `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the
+///   template’s own, in `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerForwardingCycleDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

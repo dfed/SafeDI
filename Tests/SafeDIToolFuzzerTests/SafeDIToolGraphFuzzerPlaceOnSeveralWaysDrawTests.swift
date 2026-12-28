@@ -25,6 +25,16 @@ import Testing
 /// The "place on several ways" draw (`GraphFuzzerPlaceOnSeveralWaysDraw`): a public mock that leads to one place on several
 /// ways, and an app that fills it with a type that builds the mock's types again. The tool must refuse the graphs that
 /// release 2.4.6 refuses: where it doesn't, the mock hands the app's type another instance without a word.
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `outcomes_failOnlyAsKnownIssues…`, `knownIssues_…`:
+///   `outcome_refusesWhatRelease246Refuses_forEveryJudgedSeed` judges all 200 seeds, by name, and the draw has no known issue.
+/// - `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`: the seeds that find the fault again are among those 200, named at
+///   `seedsRelease246RefusesInApp`.
+/// - `outcomes_sayNoProbes…`, `outcomes_sayValuesWereNotJudged…`, `isJudged_isFalse…`: the oracle
+///   (`GraphFuzzerPlaceOnSeveralWaysOracle`) reads which graphs SafeDI refuses and runs no probe, so it has no such outcome.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`:
+///   `outcome_tellsGeneratedCodeThatDrawsAWarning_fromCodeThatIsAcceptedOrDoesNotCompile` is both.
 struct SafeDIToolGraphFuzzerPlaceOnSeveralWaysDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -45,6 +55,7 @@ struct SafeDIToolGraphFuzzerPlaceOnSeveralWaysDrawTests {
 		}
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.placeIsBuilder == isDrawn && $0.hasMiddleModule }, "builder \(isDrawn) beside a middle module")
+			#expect(draws.contains { $0.placeIsOptional == isDrawn && !$0.placeIsBuilder }, "a value only if available \(isDrawn)")
 			#expect(draws.contains { $0.hasMiddleModule == isDrawn && $0.receives }, "middle module \(isDrawn) beside received properties")
 		}
 	}

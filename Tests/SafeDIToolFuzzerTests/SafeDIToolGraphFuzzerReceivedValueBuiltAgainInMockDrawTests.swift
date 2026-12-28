@@ -22,9 +22,30 @@ import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// `GraphFuzzerReceivedValueBuiltAgainInMockDraw`'s floors and judge. Every seed is judged, so the floors count judged
-/// graphs, and the draw has no known issue.
+/// `GraphFuzzerReceivedValueBuiltAgainInMockDraw`'s floors and judge.
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`: `outcomes_pass_forEverySeed` expects every seed to pass, so each
+///   one is accepted and judged, and the floors count judged graphs.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
+/// - `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`: the graphs that find the fault again, a `Stage` that holds the place while
+///   both builders are `Sendable`, are among those that `outcomes_pass_forEverySeed` judges, and
+///   `draw_choosesEveryValue_atLeastAsOftenAsTheFloor` counts them.
+/// - `outcomes_sayNoProbes…`, `isJudged_isFalse…`, `outcomes_sayGeneratedCodeDoesNotCompile…`,
+///   `outcomes_sayGeneratedCodeDrawsWarning…`, `outcomes_sayValuesWereNotJudged…`: those outcomes belong to
+///   `GraphFuzzerNilMockArgumentsOracle`, which `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
 struct SafeDIToolGraphFuzzerReceivedValueBuiltAgainInMockDrawTests {
+	@Test
+	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
+		for seed in Self.seeds {
+			let first = GraphFuzzerReceivedValueBuiltAgainInMockDraw.draw(seed: seed)
+			let second = GraphFuzzerReceivedValueBuiltAgainInMockDraw.draw(seed: seed)
+			#expect(first == second, "Seed \(seed)")
+			#expect(GraphFuzzerReceivedValueBuiltAgainInMockDraw.modules(of: first).map(\.swiftFileContentByFilePath) == GraphFuzzerReceivedValueBuiltAgainInMockDraw.modules(of: second).map(\.swiftFileContentByFilePath), "Seed \(seed)")
+			#expect(GraphFuzzerReceivedValueBuiltAgainInMockDraw.probePaths(of: first) == GraphFuzzerReceivedValueBuiltAgainInMockDraw.probePaths(of: second), "Seed \(seed)")
+		}
+	}
+
 	@Test
 	func draw_choosesEveryValue_atLeastAsOftenAsTheFloor() {
 		let draws = Self.seeds.map(GraphFuzzerReceivedValueBuiltAgainInMockDraw.draw(seed:))

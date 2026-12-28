@@ -40,6 +40,7 @@ import Foundation
 /// - Whether the place is built only if available, and whether `LiveBadge` receives only if available: drawn.
 /// - What else `Page` holds: drawn, a type that leads to no place, and a second place, whose fill receives nothing.
 /// - Declaration order: each type’s properties as drawn, with the place before the way back, and in reverse.
+/// - Two parents: always. `Shelf` builds the type at which it enters the loop, and a type of the loop builds it too.
 ///
 /// Cells not drawn, each with its reason:
 /// - A way back held by value behind a `SendableInstantiator`: the `@Sendable` function can’t hand on a plain class.

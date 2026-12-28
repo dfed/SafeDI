@@ -431,7 +431,9 @@ public struct GenerationWork: Sendable {
 		/// loop that is judged, and each state the walk that lists one root's parameters enters.
 		case workingOutMockParameters
 		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
-		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
+		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed. Also finding the first wrong erased instantiator
+		/// beneath each declaration of a module that holds one, once for all its mock roots
+		/// (`MockParameterFacts.firstErasedInstantiatorErrorByRoot(declaredTypeNames:)`): each edge read.
 		case readingMockRootBuiltNodes
 		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
 		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
@@ -804,9 +806,9 @@ public struct GenerationWork: Sendable {
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
 		/// its trees, in a world that opens a `@Sendable` function.
 		case findingLoopsEnteredWithSendableWay
-		/// Telling apart the levels of libraries that a module's bodies ask their callers for (`TypeBodies.LevelAskedForInVain`):
-		/// each key of each level that a library publishes, and of each level asked for, from its innermost one as far as a library
-		/// publishes them. No step where the module has no library type.
+		/// Telling apart two levels that a body asks its callers for around one innermost level
+		/// (`TypeBodies.LevelAskedForInVain`): each key of each level that a library publishes, once, and of each level asked for,
+		/// from its innermost one as far as a library publishes them. No step where no body asks for two.
 		case comparingLevelsAskedFor
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
@@ -928,7 +930,9 @@ public struct GenerationWork: Sendable {
 		/// (`RootReads.findFunctionsRunByActors()`). Where there is such a function, also each call of a level and each row a call
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function an `actor`’s initializer takes a level from, or such a function calls, once for each such call, to find its
-		/// `@Sendable` copy (`RootCode.declareLevelsOfActorsOnce()`). It grows with what the root writes.
+		/// `@Sendable` copy (`RootCode.declareLevelsOfActorsOnce()`). And the names of each function that builds an `actor` with a
+		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). It
+		/// grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for

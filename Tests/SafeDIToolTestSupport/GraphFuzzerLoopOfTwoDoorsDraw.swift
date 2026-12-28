@@ -44,6 +44,7 @@ import Foundation
 /// - Whether `window` is built only if available: drawn.
 /// - How `Hallway` and `Porch` hold their `Room`: drawn, by value and through an instantiator.
 /// - Integrations: both are drawn.
+/// - Two parents: always. `House`, `Hallway` and `Porch` build `Room`.
 /// - Trees: `Root()`, and `Root.mock()` (`Tree.mock`), which calls the public mock of `House`, and that those of `Front` and
 ///   `Back`, whose initializers are `internal`.
 ///

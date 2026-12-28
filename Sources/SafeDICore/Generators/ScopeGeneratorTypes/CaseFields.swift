@@ -29,4 +29,12 @@ struct CaseFields: Sendable {
 	/// The labels a level holds on some route to the case and none holds on another, where inline reads the caller's
 	/// declaration: the root dispatcher hands the fill the caller's.
 	var callerReadLabels = Set<String>()
+	/// By label, where a parameter of the called type gives the field of `fields`: the field that a type beneath the called
+	/// one gives on another way, the first of them. One fill serves every way, so whether it can be handed that value has to be
+	/// asked too.
+	///
+	/// Another way counts where it gives the same instance: the two properties are compared without a lazy wrapper and without
+	/// optionality, which only say how each way hands the value on. A field of the same label and another type isn’t what the
+	/// fill reads. Several ways may give one, but the error names one declaration, the first.
+	var fieldsMadeBeneathByLabel = [String: SeamSignature.Hole.Field]()
 }

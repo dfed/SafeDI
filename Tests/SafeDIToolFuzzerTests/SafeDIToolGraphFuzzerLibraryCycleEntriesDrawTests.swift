@@ -24,6 +24,16 @@ import Testing
 
 /// The draw of a library type that enters a dependency cycle in several ways (`GraphFuzzerLibraryCycleEntriesDraw`), judged by
 /// which value each round’s place holds (`GraphFuzzerTemplateOracle`).
+///
+/// The template's tests this suite does without:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `outcomes_pass_inTheFloorsSeeds` expects
+///   SafeDI to accept every seed in both property orders, and the draw has no known issue.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
+///   floor's seeds to pass, and only a judged graph passes. The suite names no seed that fails without the repair.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerLibraryCycleEntriesDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -50,6 +60,7 @@ struct SafeDIToolGraphFuzzerLibraryCycleEntriesDrawTests {
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.shadeReceivesNote == isDrawn }, "a value of the cycle \(isDrawn)")
 			#expect(draws.contains { $0.hasStair == isDrawn }, "three types \(isDrawn)")
+			#expect(draws.count { $0.shadeReceivesNote && $0.shadeReadsOnlyIfAvailable == isDrawn } >= 5, "a value of the cycle read only if available \(isDrawn)")
 		}
 	}
 

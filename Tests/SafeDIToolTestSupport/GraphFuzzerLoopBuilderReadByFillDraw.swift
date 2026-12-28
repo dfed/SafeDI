@@ -43,6 +43,7 @@ import Foundation
 /// - How `Loader` is held: drawn, by value and through an instantiator.
 /// - Which type leaves the second place open: drawn.
 /// - Declaration order: each type’s properties as drawn and in reverse.
+/// - Two parents: always, `Courier` beneath `Mixer` and `Cache` (seeds 0, 1 and 2), so no graph has one alone.
 ///
 /// Cells not drawn, each with its reason:
 /// - A `Detector` that fills `Loader`’s place and reads the builder where `Loader` doesn’t receive it: SafeDI refuses it, as
@@ -55,7 +56,6 @@ import Foundation
 /// - A `Sendable` builder on the way: its `@Sendable` function would capture the loop’s plain builder.
 /// - A mock: `mock()` takes a library type’s places as its own parameters, and a public mock of `Mixer` takes the builder in
 ///   its optional form from its own inputs, which count what fills read.
-/// - One parent: `Courier` always has two, `Mixer` and `Cache`.
 ///
 /// Seeds 2, 5, 19, 22 and 31 draw the shape whose generated code didn’t compile, in both orders.
 enum GraphFuzzerLoopBuilderReadByFillDraw {

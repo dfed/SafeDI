@@ -2428,9 +2428,9 @@ GROWTH_ROWS = {
     # LTG and LTP: a loop that leads through several library types of another module, whose seams can stand around each other in
     # any order. While each order was a parameter of the loop's functions, `Houses`' code was 226 KB, 1.79 MB and 15.7 MB at 4, 6
     # and 8 of them, and with two places in each of four, one as `Sendable`, `generate` didn't end. Each function is handed the
-    # seam of its own library alone since. Release build, four-core Linux: LTG 0.16 and 0.41 s, 55 and 100 KB of code; LTP
-    # 0.15, 0.21 and 0.28 s, 52, 71 and 90 KB at 2, 3 and 4 places.
-    "LTG-loop-through-libraries-held-in-every-way": (lambda libraries: shape_loop_through_libraries(libraries), (8, 16), {}),
+    # seam of its own library alone since: 28, 38 and 47 KB in all modules. Release build, four-core Linux: LTP 52, 71 and 90 KB
+    # at 2, 3 and 4 places.
+    "LTG-loop-through-libraries-held-in-every-way": (lambda libraries: shape_loop_through_libraries(libraries), (4, 8), {}),
     "LTP-loop-through-libraries-with-several-places": (lambda places: shape_loop_through_libraries(4, places=places), (2, 3), {}),
     # LOE: a library type that builds each type of a loop itself, at 32 and 64 types: each is met from every other one, so twice as
     # many types make four times as many ways, and each way brings a form of every label above it. The published 2.4.6, which

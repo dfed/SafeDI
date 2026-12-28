@@ -132,6 +132,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			for size in [3, 6, 12] {
 				try await lines.append(work(of: shape.modules(size, size)).1)
 			}
+			#expect(lines[0] > 0)
 			#expect(zip(lines, linesOfLastRelease).allSatisfy { $0 <= $1 }, "\(lines)")
 		}
 	}
@@ -385,7 +386,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
 		.readingMockRootInputs: Unit(of: .world, asserting: .noInteraction),
 		.workingOutMockParameters: Unit(of: .world, asserting: .noInteraction),
-		// Only `query needs` lists a root's built nodes, one list per queried root; generate never reads them.
+		// Only `query needs` lists a root's built nodes, one list per queried root; `generate` reads them only for a module that
+		// holds a wrong erased instantiator, once for all its mock roots, which SafeDIToolMockErasedInstantiatorInFillTests counts.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
 		.scanningMockWorldForErased: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),

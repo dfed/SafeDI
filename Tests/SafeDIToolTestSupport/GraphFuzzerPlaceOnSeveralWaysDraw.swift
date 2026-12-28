@@ -27,6 +27,19 @@ import Testing
 /// again, also where the shortest way doesn't, where the mock builds that type only because another receives it, and where
 /// a public mock of a module in between calls `Hub`’s.
 ///
+/// The axes of the shape matrix the draw draws:
+/// - Declaration order: drawn, since each type’s properties are drawn one after another from the types not chosen yet.
+/// - Two parents: drawn, `Hub` beneath `Aisle`, `Keeper` and `Screen` (seeds 3, 5 and 6), `Aisle` beneath `Hub` and `Keeper` (seeds
+///   2, 15 and 19).
+/// - Wrappers: drawn, an `Instantiator`, a `SendableInstantiator` or a value for each property.
+/// - Whether a type of the library receives a property that its mock then builds: drawn.
+/// - Whether the place holds a value or a builder: drawn, and a value only if available (seeds 4, 10 and 12) or required.
+/// - A module between the library and the app: drawn.
+/// - Integrations: every graph is judged under both.
+///
+/// Cells not drawn, each with its reason:
+/// - A type spelling other than `any Keeping` for the place: SafeDI finds the ways by the types, however they are spelled.
+///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge compares what the
 /// tool refuses with what release 2.4.6 refuses (`GraphFuzzerPlaceOnSeveralWaysOracle`).
 enum GraphFuzzerPlaceOnSeveralWaysDraw {
@@ -74,6 +87,8 @@ enum GraphFuzzerPlaceOnSeveralWaysDraw {
 		let hasMiddleModule: Bool
 		/// Whether some properties of the library's types are received.
 		let receives: Bool
+		/// Whether the place is filled only if available, as only a place of a value can be.
+		let placeIsOptional: Bool
 
 		static func == (lhs: Self, rhs: Self) -> Bool {
 			GraphFuzzerPlaceOnSeveralWaysDraw.modules(of: lhs).map(\.swiftFileContentByFilePath) == GraphFuzzerPlaceOnSeveralWaysDraw.modules(of: rhs).map(\.swiftFileContentByFilePath)
@@ -104,19 +119,28 @@ enum GraphFuzzerPlaceOnSeveralWaysDraw {
 		let types = names.enumerated().map { position, name in
 			(name: name, edges: edges(to: names.filter { $0 != name }, positionOfOwner: position, labelPrefix: name.lowercased(), mayReceive: true))
 		}
+		let placeOwner = random.element(of: Array(names.dropFirst()))
+		let placeIsBuilder = random.percentChance(30)
 		return Draw(
 			seed: seed,
 			types: types,
-			placeOwner: random.element(of: Array(names.dropFirst())),
-			placeIsBuilder: random.percentChance(30),
+			placeOwner: placeOwner,
+			placeIsBuilder: placeIsBuilder,
 			fillEdges: edges(to: names, positionOfOwner: nil, labelPrefix: "kept", mayReceive: false),
 			hasMiddleModule: random.percentChance(40),
 			receives: receives,
+			placeIsOptional: random.percentChance(50) && !placeIsBuilder,
 		)
 	}
 
 	static func modules(of draw: Draw) -> [ModuleFixture] {
-		let keeper = draw.placeIsBuilder ? "ErasedInstantiator<(), any Keeping>" : "any Keeping"
+		let keeper = if draw.placeIsBuilder {
+			"ErasedInstantiator<(), any Keeping>"
+		} else if draw.placeIsOptional {
+			"(any Keeping)?"
+		} else {
+			"any Keeping"
+		}
 		var library = ["import SafeDI\n\npublic protocol Keeping: Sendable {}\n"]
 		for type in draw.types {
 			library.append(declaration(
@@ -150,7 +174,7 @@ enum GraphFuzzerPlaceOnSeveralWaysDraw {
 		if let placeType {
 			parameters.append("keeper: \(placeType)")
 			labels.append("keeper")
-			properties.append("    @Instantiated(fulfilledByType: \"Keeper\") let keeper: \(placeType)")
+			properties.append("    @Instantiated(fulfilledByType: \"Keeper\"\(placeType.hasSuffix("?") ? ", onlyIfAvailable: true" : "")) let keeper: \(placeType)")
 		}
 		var lines = [
 			attribute,

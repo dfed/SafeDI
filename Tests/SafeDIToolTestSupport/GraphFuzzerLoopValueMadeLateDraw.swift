@@ -35,6 +35,7 @@ import Foundation
 /// The axes of the shape matrix the draw draws:
 /// - The types at which `House` enters the loop, and how it holds them: drawn, by value and in builders.
 /// - Declaration order: drawn, of what each type makes and what it leads to, and of all that `House` declares.
+/// - Two parents: drawn, `Lamp` made by `House` and `Room` (seeds 0, 3 and 4), and `Hall` held by both (seeds 1, 2 and 5).
 /// - Which steps of the loop are builders: drawn, one at least; all of them plain or all `Sendable`.
 /// - Whether the type at another library type's place leads back into the loop: drawn.
 /// - What makes the value on the loop, and where the place stands: drawn.

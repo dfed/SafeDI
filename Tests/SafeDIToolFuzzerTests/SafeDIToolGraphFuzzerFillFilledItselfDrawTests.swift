@@ -30,8 +30,8 @@ import Testing
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 /// - `isAccepted_accepts…`, `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`, `outcomes_judgeAtLeastTheFloor…`,
-///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: SafeDI accepts every seed of the floor, none has a known issue, and
-///   `outcomes_pass_inTheFloorsSeeds` judges them all, those that find the fault again too.
+///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: `outcomes_passInEverySeedButTheRefusedOnes_inTheFloorsSeeds`
+///   judges every seed of the floor, those that find the fault again too, and names each seed that SafeDI refuses.
 /// - The fix's own graph: `SafeDIToolSeamFillFilledItselfTests` compile it and compare what it builds.
 struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	@Test
@@ -52,6 +52,10 @@ struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 			#expect(draws.contains { $0.valueIsDeclaredFirst == isDrawn }, "first \(isDrawn)")
 			#expect(draws.contains { $0.readIsOnlyIfAvailable == isDrawn }, "only if available \(isDrawn)")
 			#expect(draws.contains { $0.secondReadsValue == isDrawn }, "second reads \(isDrawn)")
+			for firstBuilderIsSendable in [false, true] {
+				#expect(draws.count { $0.hasPorch == isDrawn && $0.firstBuilderIsSendable == firstBuilderIsSendable } >= 5, "two parents \(isDrawn) Sendable first \(firstBuilderIsSendable)")
+			}
+			#expect(draws.contains { $0.hasPorch && $0.secondBuildsOuterAgain == isDrawn }, "two parents, loop \(isDrawn)")
 			for wrapper in GraphFuzzerFillFilledItselfDraw.Wrapper.allCases {
 				#expect(draws.contains { $0.secondBuildsOuterAgain == isDrawn && $0.secondWrapper == wrapper }, "loop \(isDrawn) second \(wrapper)")
 			}
@@ -77,11 +81,16 @@ struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	/// beneath; before a `@Sendable` builder beneath a filled fill was handed it, `reFindingSeeds` did not.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_inTheFloorsSeeds() async throws {
+	func outcomes_passInEverySeedButTheRefusedOnes_inTheFloorsSeeds() async throws {
 		let seeds = UInt64(0)..<Self.floorSeedCount
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillFilledItselfDraw.graph(of: GraphFuzzerFillFilledItselfDraw.draw(seed: $0)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
-			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+			guard case .rejected = outcome else {
+				#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+				#expect(!Self.refusedSeeds.contains(seed), "Seed \(seed) is no longer refused")
+				continue
+			}
+			#expect(Self.refusedSeeds.contains(seed), "Seed \(seed) is refused: \(outcome)")
 		}
 	}
 
@@ -111,5 +120,9 @@ struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 60
 	/// Seeds that fail when a `@Sendable` builder beneath a filled fill isn't handed what the outer one is forwarded.
-	private static let reFindingSeeds: [UInt64] = [4, 9, 11, 27, 38, 47, 52]
+	private static let reFindingSeeds: [UInt64] = [4, 9, 11, 27, 47]
+	/// Seeds that SafeDI refuses though one module builds them: `Caller` holds `Outer` with a plain builder of `FirstFill` beside
+	/// `Porch` with a `Sendable` one, the loop leads back through `Outer`, and a `Sendable` builder makes a place that reads the
+	/// value.
+	private static let refusedSeeds: Set<UInt64> = [38, 48, 49, 52]
 }

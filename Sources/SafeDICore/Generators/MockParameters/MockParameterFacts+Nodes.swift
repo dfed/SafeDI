@@ -73,10 +73,13 @@ extension MockParameterFacts {
 		return FillFindingsFromFacts.haveFindings(roots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 	}
 
-	/// The error of each declaration built as an erased instantiator whose first generic argument is not the `@Forwarded`
-	/// properties of the type it builds, by the declaration's `Edge.key`.
-	func erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: DeclaredTypeNames) -> [Int64: ErasedInstantiatorForwardedPropertiesMismatchError] {
+	/// The error of each edge along which `graph` builds a type for an erased instantiator whose first generic argument is not
+	/// the `@Forwarded` properties of that type, by the edge's `Edge.key`: a declaration's own property, or a place of another
+	/// module's public mock or library, which a fill of the call builds.
+	private func erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: DeclaredTypeNames) -> [Int64: ErasedInstantiatorForwardedPropertiesMismatchError] {
 		var errors = [Int64: ErasedInstantiatorForwardedPropertiesMismatchError]()
+		// The fill edges, in the order of the declarations they leave.
+		var fillHoles = (fillJudgeWorld?.fillHoles ?? [])[...]
 		for (node, declaration) in graph.nodes.enumerated() {
 			let parent = declaration.scope.instantiable
 			for child in children[node].built {
@@ -91,7 +94,86 @@ extension MockParameterFacts {
 					declaredTypeNames: declaredTypeNames,
 				)
 			}
+			let edges = graph.edgeIndices(from: node)
+			while let (fillEdge, hole) = fillHoles.first, Int(fillEdge) < edges.upperBound {
+				fillHoles.removeFirst()
+				let filler = Int(graph.edgeTargets[Int(fillEdge)])
+				let edge = Edge(parent: node, child: filler).key
+				errors[edge] = errors[edge] ?? ErasedInstantiatorForwardedPropertiesMismatchError(
+					property: hole.property,
+					declarationLocation: hole.declarationLocation,
+					parent: hole.ownerType,
+					builtInstantiable: graph.nodes[filler].scope.instantiable,
+					declaringModuleNames: hole.declaringModuleNames,
+					declaredTypeNames: declaredTypeNames,
+				)
+			}
 		}
 		return errors
+	}
+
+	/// The first error of `erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames:)` that the mock of each of
+	/// `roots` meets: what the fills of its calls build is read too, each fill where the call it belongs to is built.
+	///
+	/// First is depth first, what a declaration builds in the order it declares it and then its fills. In a loop, a
+	/// declaration reports the first error it or a declaration beneath the loop holds, and one without such an error reports
+	/// that of the nearest declaration of the loop that has one.
+	///
+	/// The first error beneath each declaration is found once, for all of `roots`, and only where the module holds one.
+	func firstErasedInstantiatorErrorByRoot(declaredTypeNames: DeclaredTypeNames) -> [ErasedInstantiatorForwardedPropertiesMismatchError?] {
+		let errors = erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
+		guard !errors.isEmpty else { return roots.map { _ in nil } }
+		let targets = graph.nodes.indices.map { node in
+			let declared = Dictionary(graph.nodes[node].scope.instantiable.dependencies.enumerated().map { ($0.element.property, $0.offset) }, uniquingKeysWith: { first, _ in first })
+			// What a root builds for a type beneath it comes after what it declares.
+			let built = children[node].built.enumerated().sorted { first, second in
+				(declared[first.element.property] ?? declared.count, first.offset) < (declared[second.element.property] ?? declared.count, second.offset)
+			}
+			return built.map(\.element.node) + fills.fillTargets(ofCallAt: node).map(Int.init)
+		}
+		var readEdgeCount = 0
+		defer { GenerationWork.record(readEdgeCount, by: .readingMockRootBuiltNodes) }
+		// The edge that holds the first error beneath each declaration, by its `Edge.key`.
+		var firstByNode = [Int64?](repeating: nil, count: targets.count)
+		func first(beneath node: Int) -> Int64? {
+			for target in targets[node] {
+				readEdgeCount += 1
+				let edge = Edge(parent: node, child: target).key
+				if errors[edge] != nil {
+					return edge
+				} else if let first = firstByNode[target] {
+					return first
+				}
+			}
+			return nil
+		}
+		var membersByComponent = [[Int]](repeating: [], count: graph.componentCount)
+		for node in graph.nodes.indices {
+			membersByComponent[Int(graph.componentByNode[node])].append(node)
+		}
+		// Components are numbered callees first, so what a component reaches is known before its callers ask.
+		for members in membersByComponent {
+			var callersByMember = [Int: [Int]]()
+			if members.count > 1 {
+				for member in members {
+					for target in targets[member] where graph.componentByNode[target] == graph.componentByNode[member] {
+						readEdgeCount += 1
+						callersByMember[target, default: []].append(member)
+					}
+				}
+			}
+			var waiting = Set(members)
+			var asked = members
+			while !asked.isEmpty {
+				let found = asked.compactMap { member in first(beneath: member).map { (member: member, edge: $0) } }
+				for (member, edge) in found {
+					firstByNode[member] = edge
+					waiting.remove(member)
+				}
+				var next = Set<Int>()
+				asked = found.flatMap { callersByMember[$0.member, default: []] }.filter { waiting.contains($0) && next.insert($0).inserted }
+			}
+		}
+		return roots.map { firstByNode[$0].flatMap { errors[$0] } }
 	}
 }

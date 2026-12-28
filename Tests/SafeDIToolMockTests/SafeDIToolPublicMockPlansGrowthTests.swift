@@ -129,9 +129,77 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(visits[2] <= 4 * visits[1])
 	}
 
+	/// Each type of a chain beneath a public mock receives a value that the mock can't take as a parameter. The lists of who
+	/// receives it hold one word per 64 receivers and type, which at these lengths adds less than a tenth.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsReceiversInProportionToTheChain_whenPublicMockOmitsValueThatEveryTypeReceives() async throws {
+		var steps = [Int]()
+		for length in [128, 256, 512] {
+			try await steps.append(work(at: .workingOutMockParameters, in: [Self.chainReceivingOmittedValue(length: length)]))
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[1] * 10 <= steps[0] * 22, "\(steps)")
+		#expect(steps[2] * 10 <= steps[1] * 22, "\(steps)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private enum DependencyKind: String {
+		case instantiated = "@Instantiated"
+		case receivedOnlyIfAvailable = "@Received(onlyIfAvailable: true)"
+	}
+
+	private struct Dependency {
+		init(_ kind: DependencyKind, _ label: String, _ type: String) {
+			self.kind = kind
+			self.label = label
+			self.type = type
+		}
+
+		let kind: DependencyKind
+		let label: String
+		let type: String
+	}
+
+	private static func type(_ name: String, attribute: String = "@Instantiable", access: String = "public ", _ dependencies: [Dependency] = []) -> String {
+		"""
+		\(attribute)
+		\(access)final class \(name): Instantiable {
+		    \(access)init(\(dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(dependencies.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(dependencies.map { "    \($0.kind.rawValue) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	private static func chainReceivingOmittedValue(length: Int) -> ModuleFixture {
+		let links = (0..<length).map { index in
+			var dependencies = [Dependency(.receivedOnlyIfAvailable, "cache", "Hidden?")]
+			if index + 1 < length {
+				dependencies.insert(Dependency(.instantiated, "link\(index + 1)", "Link\(index + 1)"), at: 0)
+			}
+			return type("Link\(index)", access: "", dependencies)
+		}
+		return ModuleFixture(name: "Chain", packageName: "chain", swiftFileContentByFilePath: ["Chain.swift": """
+		import SafeDI
+
+		struct Hidden {}
+
+		@Instantiable(generateMock: .public)
+		public final class Store: Instantiable {
+		    init(link0: Link0) { self.link0 = link0 }
+
+		    @Instantiated let link0: Link0
+		}
+
+		\(links.joined(separator: "\n\n"))
+		"""])
+	}
 
 	/// The elements `step` records while every module of `modules(mockCount:chainLength:)` is generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

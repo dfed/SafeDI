@@ -348,12 +348,55 @@ struct SafeDIToolCompileVerifierTests: ~Copyable {
 		#expect(error.description.hasPrefix("The Swift compiler used 1 seconds of CPU time on module `Slow` without finishing, and was stopped."))
 	}
 
+	/// Each way the compiler was seen to end once it caught the signal at the limit and wrote its crash report.
+	@Test(arguments: ["exit 0", "exit 1", "trap - ABRT; kill -ABRT $$"])
+	func runSwiftCompiler_throwsAnErrorThatNamesWhatWasCompiled_whenTheCompilerCatchesTheSignalAtItsCPUTimeAndReportsACrash(ending: String) async throws {
+		let compiler = try compiler(running: """
+		trap 'echo "Please submit a bug report (https://swift.org/contributing/#reporting-bugs)" >&2; \(ending)' XCPU
+		while :; do :; done
+		""")
+
+		let error = try await #require(throws: SwiftCompilerTimeLimitError.self) {
+			try await runSwiftCompiler(compiler, arguments: [], compiling: "module `Slow`", cpuTimeLimitInSeconds: 1)
+		}
+		#expect(error.description.hasPrefix("The Swift compiler used 1 seconds of CPU time on module `Slow` without finishing, and was stopped."))
+	}
+
+	@Test
+	func runSwiftCompiler_returnsAFailure_whenTheCompilerReportsACrashAndExitsWithStatusZero() async throws {
+		let report = "Please submit a bug report (https://swift.org/contributing/#reporting-bugs)\n"
+		let compiler = try compiler(running: "printf '\(report.dropLast())\\n' >&2; exit 0")
+
+		let result = try await runSwiftCompiler(compiler, arguments: [], compiling: "module `Crash`")
+
+		#expect(result.exitCode == 1)
+		#expect(result.stderr == report)
+	}
+
+	@Test
+	func runSwiftCompiler_returnsASuccess_whenTheCompilerExitsWithStatusZeroAndReportsNoCrash() async throws {
+		let compiler = try compiler(running: "echo 'warning: unused' >&2; exit 0")
+
+		let result = try await runSwiftCompiler(compiler, arguments: [], compiling: "module `Fine`")
+
+		#expect(result.exitCode == 0)
+		#expect(result.stderr == "warning: unused\n")
+	}
+
 	// MARK: Private
 
 	private let directory: URL
 
 	private var inputFile: URL {
 		directory.appendingPathComponent("input_0_Fixture.swift")
+	}
+
+	/// A program that runs `script`, to stand in for the compiler.
+	private func compiler(running script: String) throws -> URL {
+		let file = directory.appendingPathComponent("compiler")
+		try "#!/bin/sh\n\(script)\n".write(to: file, atomically: true, encoding: .utf8)
+		try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+		return file
 	}
 
 	private func generatedFile(named fileName: String = "Fixture+SafeDI.swift", containing code: String) throws -> URL {
