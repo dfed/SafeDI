@@ -995,12 +995,13 @@ public actor DependencyTreeGenerator {
 		if findsCaptures, reads.mayCaptureNonSendableWrapper() {
 			reads.leaveOutParametersThatEveryCallHandsNil()
 		}
+		reads.findFunctionsForActors(in: bodies)
 		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch
 		} else {
 			var rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
-			try rootCode.declareLevelsOfActorsOnce()
+			try rootCode.declareFunctionsForActorsOnce()
 			let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
