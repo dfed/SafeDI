@@ -205,7 +205,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 		for halls in [4, 8, 16] {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopEnteredAtTwoTypes(ofHalls: halls)))
 		}
-		#expect(steps == [705, 1_165, 2_085])
+		#expect(steps == [720, 1_200, 2_160])
 	}
 
 	/// Each type of the loop hands on a level without the values that it makes later. Only for a value that `House` makes too
@@ -218,7 +218,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls)))
 		}
 		// Reading which types a loop builds again reads each declaration once more, so each type adds a constant to these steps.
-		#expect(steps == [750, 1_210, 2_130])
+		#expect(steps == [755, 1_215, 2_135])
 	}
 
 	/// `House` makes more and more of the values that the loop makes late, for which the older ones are looked up. All of them
@@ -232,7 +232,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: halls, ofWhichHouseMakes: values)))
 			}
 		}
-		#expect(steps == [1_225, 1_270, 1_330, 2_145, 2_190, 2_250, 3_985, 4_030, 4_090])
+		#expect(steps == [1_230, 1_275, 1_335, 2_150, 2_195, 2_255, 3_990, 4_035, 4_095])
 	}
 
 	/// `Passage` leads to more and more types beneath the loop, whose levels lack the late values too. Each of them adds the same,
@@ -246,7 +246,7 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 				await steps.append(stepsOfValuesMadeAnew(inRefusedApp: .loopMakingValuesLate(ofHalls: 8, ofWhichHouseMakes: values, leadingTo: nooks)))
 			}
 		}
-		#expect(steps == [1_775, 1_880, 2_295, 2_400, 3_335, 3_440])
+		#expect(steps == [1_780, 1_885, 2_300, 2_405, 3_340, 3_445])
 	}
 
 	/// `Passage` has more and more kinds of place, `House` makes more and more of the late values, and more and more types are on
@@ -263,8 +263,8 @@ struct SafeDIToolLibraryLoopPlaceHandsLabelTests: ~Copyable {
 			}
 		}
 		#expect(steps == [
-			1_235, 2_175, 1_275, 2_235, 4_515,
-			1_955, 3_415, 1_995, 3_475, 6_755,
+			1_245, 2_195, 1_285, 2_255, 4_555,
+			1_965, 3_435, 2_005, 3_495, 6_795,
 		])
 	}
 

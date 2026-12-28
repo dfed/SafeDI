@@ -729,6 +729,9 @@ struct SeamLoopsThroughFills {
 		fileprivate(set) var partsHandedEarlierLevel = Set<Int>()
 		/// The types that those parts build.
 		fileprivate(set) var typesHandedEarlierLevel = Set<TypeDescription>()
+		/// The parts whose values a level leaves out that a step hands on: it was made around the level of a type beneath them,
+		/// since the way that enters the loop comes past none of them.
+		fileprivate(set) var partsLeftOutOfLevels = Set<Int>()
 		/// Those of `labels` whose loop some way enters without the type that a step comes back to, so that the step hands the
 		/// type a level that no round of it opened.
 		fileprivate(set) var labelsOfLevelsNoRoundOpened = Set<String>()
@@ -802,11 +805,78 @@ struct SeamLoopsThroughFills {
 			}
 		}
 		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		if !loopsEnteredPastTypeComingBack.isEmpty {
+			labels.partsLeftOutOfLevels = partsLeftOutOfLevels(leadingTo: place, levels: levels)
+		}
 		labels.partsHandedEarlierLevel = partsComingBack
 		labels.typesHandedEarlierLevel = types(ofParts: partsComingBack)
 		labels.partsWithoutLabelBoundLater = partsWithoutLabelBoundLater(leadingTo: place, from: partsLeadingToPlace, levels: levels)
 		labels.partsLeadingToPlace = partsLeadingToPlace
 		return labels
+	}
+
+	/// The parts of the loops whose values a level leaves out that a step hands on for `place`. Where the root enters a loop past the
+	/// type that the step builds again, no function has a level of that type to hand on, so it’s made around the first one on
+	/// each way beneath that every way to the step comes past, whose function hands on its own. A `Sendable` level leads to every
+	/// plain one, so nothing is left out where the root enters the loop with a `Sendable` builder.
+	private mutating func partsLeftOutOfLevels(leadingTo place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps) -> Set<Int> {
+		if let known = partsLeftOutOfLevelsByPlace[place] {
+			return known
+		} else {
+			var steps = 0
+			// The parts that each walk down from a type ended at, and by each part that one came past, those walks.
+			var endsOfWalks = [Set<Int>]()
+			var walksByPart = [Int: [Int]]()
+			if place.handing == .plainLevel {
+				let loopByPart = loopByPart ?? ScopeGenerator.stronglyConnectedComponents(of: parts.map { Set($0.beneath) })
+				self.loopByPart = loopByPart
+				var stepsBack = [Step]()
+				for part in parts.indices where !parts[part].isPlace {
+					guard let type = typeByPart[part], levels.hasLevel(type, leadingTo: place.holeType) else { continue }
+					let stepsWithLevel = levels.steps(to: type, leadingTo: place)
+					for source in partsAbove[part] where loopByPart[source] == loopByPart[part] && comesBackWithoutLevel(from: source, to: part, stepsWithLevel: stepsWithLevel) {
+						steps += 1
+						// The ways that start with a plain step are read only where some way comes past no such type at all.
+						if !isBuiltOnlyBeneathType(ofPart: part, source), isEnteredPastType(ofPart: part, onWayTo: source) {
+							stepsBack.append(Step(source: source, target: part))
+						}
+					}
+				}
+				for stepBack in stepsBack {
+					let (source, part) = (stepBack.source, stepBack.target)
+					var partsOfWalk = Set([part])
+					var ends = Set<Int>()
+					var toVisit = [part]
+					while let part = toVisit.popLast() {
+						steps += 1
+						// A walk that came past this part and ended where this one has to has met all that lies beneath it.
+						let walks = walksByPart[part, default: []]
+						steps += walks.count
+						if let walk = walks.first(where: { endsOfWalks[$0].allSatisfy { isBuiltOnlyBeneathType(ofPart: $0, source) } }) {
+							ends.formUnion(endsOfWalks[walk])
+							partsOfWalk.remove(part)
+							continue
+						}
+						steps += parts[part].beneath.count
+						for target in parts[part].beneath where loopByPart[target] == loopByPart[part] {
+							if isBuiltOnlyBeneathType(ofPart: target, source) {
+								ends.insert(target)
+							} else if partsOfWalk.insert(target).inserted {
+								toVisit.append(target)
+							}
+						}
+					}
+					for part in partsOfWalk {
+						walksByPart[part, default: []].append(endsOfWalks.count)
+					}
+					endsOfWalks.append(ends)
+				}
+			}
+			GenerationWork.record(steps, by: .findingValuesMadeAnew)
+			let partsLeftOut = Set(walksByPart.keys)
+			partsLeftOutOfLevelsByPlace[place] = partsLeftOut
+			return partsLeftOut
+		}
 	}
 
 	/// The parts from which some way leads to one kind of place, and the steps among them. A type of the way that leads to many
@@ -877,7 +947,7 @@ struct SeamLoopsThroughFills {
 		var partsHandedValue = labels.partsHandedEarlierLevel
 		var toVisit = Array(partsHandedValue)
 		while let part = toVisit.popLast() {
-			if !labels.partsHandedEarlierLevel.contains(part) {
+			if !labels.partsHandedEarlierLevel.contains(part), !labels.partsLeftOutOfLevels.contains(part) {
 				let (labelsBound, declarationsRead) = labelsBound(byPart: part)
 				steps += declarationsRead
 				guard !labelsBound.contains(label) else { continue }
@@ -1142,10 +1212,13 @@ struct SeamLoopsThroughFills {
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
 	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
+	private var partsLeftOutOfLevelsByPlace = [SeamLevelsOfSteps.Place: Set<Int>]()
 	/// The loop that each part is on, by the parts' numbers: parts on one lead to each other.
 	private var loopByPart: [Int]?
 	/// Which types every way from the root to a part passes, with the part that stands for all those of its type.
 	private var waysFromRoot: (tree: DominatorTree, firstPart: [Int])?
+	/// The same for the ways that start with a step that isn’t `Sendable`.
+	private var plainWaysFromRoot: (tree: DominatorTree, firstPart: [Int])?
 	private var boundByPart = [Int: [Bound]]()
 	private var labelsBoundByPart = [Int: Set<String>]()
 	/// The type that a part builds, for each that `partsByType` holds.
@@ -1403,6 +1476,17 @@ struct SeamLoopsThroughFills {
 				labelsLost[part] = Set(bound.map(\.property.label))
 				toVisit.append(part)
 			}
+			let partsLeftOut = partsLeftOutOfLevels(leadingTo: place, levels: levels)
+			for part in partsLeftOut.sorted() {
+				let bound = bound(byPart: part)
+				steps += bound.count
+				if lost[part] == nil {
+					toVisit.append(part)
+				}
+				for bound in bound where labelsLost[part, default: []].insert(bound.property.label).inserted {
+					lost[part, default: []].append(bound)
+				}
+			}
 			var handedBack = [TypeDescription: [Bound]]()
 			var labelsHandedBack = [TypeDescription: Set<String>]()
 			// How many of a part’s labels it has handed on, and the labels that each part binds.
@@ -1423,7 +1507,7 @@ struct SeamLoopsThroughFills {
 					let labelsBound = labelsBoundByPart[target] ?? Set(bound(byPart: target).map(\.property.label))
 					labelsBoundByPart[target] = labelsBound
 					var isNew = false
-					for var bound in handedOn where !labelsBound.contains(bound.property.label) && labelsLost[target, default: []].insert(bound.property.label).inserted {
+					for var bound in handedOn where (partsLeftOut.contains(target) || !labelsBound.contains(bound.property.label)) && labelsLost[target, default: []].insert(bound.property.label).inserted {
 						bound.reenteringType = parts[source].type
 						lost[target, default: []].append(bound)
 						isNew = true
@@ -1446,27 +1530,38 @@ struct SeamLoopsThroughFills {
 	/// Whether every way from the root to `source` passes a part that builds the type that `part` does. The ways are read
 	/// once for the tree.
 	private mutating func isBuiltOnlyBeneathType(ofPart part: Int, _ source: Int) -> Bool {
-		let ways: (tree: DominatorTree, firstPart: [Int])
-		if let waysFromRoot {
-			ways = waysFromRoot
-		} else {
-			// The parts that build one type are one here: the first stands for all of them.
-			var firstPart = Array(parts.indices)
-			for sameType in partsByType.values {
-				guard let first = sameType.min() else { continue }
-				for part in sameType {
-					firstPart[part] = first
-				}
-			}
-			var beneath = [[Int]](repeating: [], count: parts.count)
-			for (part, first) in firstPart.enumerated() {
-				beneath[first] += parts[part].beneath
-			}
-			GenerationWork.record(parts.reduce(parts.count) { $0 + $1.beneath.count }, by: .findingValuesMadeAnew)
-			ways = (DominatorTree(immediateDominators: ImmediateDominators.find(from: firstPart[0], successors: beneath) { firstPart[$0] }, root: firstPart[0]), firstPart)
-			waysFromRoot = ways
-		}
+		let ways = waysFromRoot ?? waysFromRoot { _ in true }
+		waysFromRoot = ways
 		return ways.tree.dominates(ways.firstPart[part], ways.firstPart[source])
+	}
+
+	/// Whether some way from the root to `source` starts with a step that isn’t `Sendable` and passes no part that builds the
+	/// type that `part` does. The ways are read once for the tree.
+	private mutating func isEnteredPastType(ofPart part: Int, onWayTo source: Int) -> Bool {
+		let ways = plainWaysFromRoot ?? waysFromRoot { target in
+			levelsByStep[Step(source: 0, target: target), default: []].contains { !$0.property.propertyType.isSendable }
+		}
+		plainWaysFromRoot = ways
+		let source = ways.firstPart[source]
+		return ways.tree.dominates(ways.firstPart[0], source) && !ways.tree.dominates(ways.firstPart[part], source)
+	}
+
+	/// Which types every way passes from the root to a part that starts with a step to a part for which `isTaken`.
+	private func waysFromRoot(where isTaken: (Int) -> Bool) -> (tree: DominatorTree, firstPart: [Int]) {
+		// The parts that build one type are one here: the first stands for all of them.
+		var firstPart = Array(parts.indices)
+		for sameType in partsByType.values {
+			guard let first = sameType.min() else { continue }
+			for part in sameType {
+				firstPart[part] = first
+			}
+		}
+		var beneath = [[Int]](repeating: [], count: parts.count)
+		for (part, first) in firstPart.enumerated() {
+			beneath[first] += part == 0 ? parts[part].beneath.filter(isTaken) : parts[part].beneath
+		}
+		GenerationWork.record(parts.reduce(parts.count) { $0 + $1.beneath.count }, by: .findingValuesMadeAnew)
+		return (DominatorTree(immediateDominators: ImmediateDominators.find(from: firstPart[0], successors: beneath) { firstPart[$0] }, root: firstPart[0]), firstPart)
 	}
 
 	/// The loops among `partsLeadingToPlace` that some way goes round without any of `partsLeftOut`.

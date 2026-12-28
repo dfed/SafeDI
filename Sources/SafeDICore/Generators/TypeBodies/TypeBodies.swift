@@ -61,8 +61,8 @@ struct TypeBodies: Sendable {
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
 	/// the bodies read before in vain, name one of its library's. It makes one that leaves out a value only of `levelsLeftEmpty`,
-	/// which no way into the loop hands on. Each type of a loop is handed a level of `levelsFormedInLoops` alone, and forms the
-	/// levels around it itself.
+	/// which no way into the loop hands on, and only right around its own level. Each type of a loop is handed a level of
+	/// `levelsFormedInLoops` alone, and forms the levels around it itself.
 	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, givenLevelsLacking levelsLacking: Set<TypeBody.Level>, leavingEmpty levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>, formingInLoops levelsFormedInLoops: Set<SeamSignature.ScopeEnum.Key> = []) throws {
 		self.levelsLeftEmpty = levelsLeftEmpty
 		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty && levelsFormedInLoops.isEmpty
@@ -2198,7 +2198,10 @@ struct TypeBodies: Sendable {
 							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).flatMap { madeLevel in
 								// Where a way into the loop hands on a level that holds the value, that one is read, since a level made here
 								// would give what fills its places the value of a round before.
-								guard ownLevelsLacking.contains(level.keys[0]) || levelsLeftEmpty.contains(level.keys[0]) || !madeLevel.leavesOutValues else {
+								//
+								// A level that leaves out values is made only right around the type's own. A type further beneath asks its
+								// caller, so that the types between them open it anew in each round with the values that they bind there.
+								guard madeLevel.parts.count == 1 && (ownLevelsLacking.contains(level.keys[0]) || levelsLeftEmpty.contains(level.keys[0])) || !madeLevel.leavesOutValues else {
 									levelsNotMade.insert(level.keys[0])
 									return nil
 								}
