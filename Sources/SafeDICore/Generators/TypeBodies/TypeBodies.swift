@@ -281,7 +281,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 			leaveOutUnusedRows(rowsNotHandedOn)
-			leaveOutOverridesOfUnprovidedValues()
+			markRowsHiddenFromReaders()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -2740,33 +2740,15 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Answers with `nil`, in each mock's root, what a type instantiates only if available and nothing in the module builds,
-	/// and what is read past such a type, where a type that doesn’t stand beneath one receives the override of that value. In an
-	/// app such a type declares the label itself, so nothing further out reaches it. The override stands in for the type’s own
-	/// value only where no other type receives it, or where the mocked type instantiates the value only if available too, both as
-	/// in 2.4.6. A type that needs the label in another form, itself or beneath it, doesn’t count as one that receives it.
-	///
-	/// The work grows with the bodies’ rows and reads, what their calls hand and the roots’ types’ dependencies.
-	private mutating func leaveOutOverridesOfUnprovidedValues() {
+	/// Marks the rows that no type reads, since each type around the reader needs the label in another form
+	/// (`TypeBody.Row.isHiddenFromReaders`), where some mock offers an override of what is received only if available. The work
+	/// grows with the bodies’ rows and reads and what their calls hand.
+	private mutating func markRowsHiddenFromReaders() {
 		guard roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) else { return }
 		let rowsRead = rowsLeadingToReader()
 		for index in bodies.indices {
 			for row in bodies[index].rows.indices {
 				bodies[index].rows[row].isHiddenFromReaders = !rowsRead.contains(RowOfBody(body: index, row: row))
-			}
-		}
-		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
-			let body = bodies[root]
-			let received = overridesReceived(fromRoot: body)
-			guard !received.isEmpty else { continue }
-			for (call, called) in body.calls.enumerated() {
-				for (row, answer) in called.answers.enumerated() where body.origin(of: answer) == .overrideOfOnlyIfAvailable {
-					let held = bodies[Int(called.body)].rows[row]
-					let value = values[Int(held.value)]
-					guard isUnprovided(held), received.contains(value.property.instanceOrValue) else { continue }
-					bodies[root].calls[call].answers[row] = .nothing
-					bodies[root].calls[call].forms[row] = []
-				}
 			}
 		}
 	}
@@ -3046,7 +3028,13 @@ struct TypeBodies: Sendable {
 		case let .item(item): body.items[Int(item)].property
 		case let .forwarded(position): body.forwarded[Int(position)]
 		}
-		return Set([property, property.asUnwrappedProperty] + (property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []))
+		let instance = property.typeDescription.lazilyInstantiatedInstanceType.map { Property(label: property.label, typeDescription: $0) }
+		let given = Set([property, property.asUnwrappedProperty] + (instance.map { [$0] } ?? []))
+		return if case let .forwarded(position) = binding, let instance, body.isMadeAroundInstance(position) {
+			given.union([instance.asUnwrappedProperty])
+		} else {
+			given
+		}
 	}
 
 	/// The reads and the rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a
@@ -3265,7 +3253,7 @@ struct TypeBodies: Sendable {
 	/// The form that `body` gives `value` in by what it is forwarded at `position`, or `nil` where that does not give it.
 	static func form(of value: TypeBody.ReadValue, givenByForwarded position: Int32, in body: TypeBody) -> ReadForm? {
 		let property = body.forwarded[Int(position)]
-		return (body.labelsOfMemos.contains(property.label) ? form(of: value, givenByInstanceOf: property) : nil) ?? form(of: value, givenBy: property)
+		return (body.isMadeAroundInstance(position) || body.labelsOfMemos.contains(property.label) ? form(of: value, givenByInstanceOf: property) : nil) ?? form(of: value, givenBy: property)
 	}
 
 	/// Lists, for each row of the body, the calls that hand it on, in build order, and the reads it answers.

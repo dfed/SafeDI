@@ -105,11 +105,11 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		""")
 	}
 
-	/// A type that declares the value itself hides what is above it in an app, so only the receivers get the override, as from
-	/// published SafeDI 2.4.6.
+	/// One entry of the overrides stands for each value of its label and type that the mock doesn’t build: the one that types
+	/// outside `Vault` receive, and the one that `Vault` declares. SafeDI 2.4.6 leaves `Vault` without the test’s value there.
 	@Test(arguments: shapesWithAReceiver)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_givesNilToTypeThatDeclaresValue_whenTypeOutsideItReceivesOverride(_ shape: Shape) async throws {
+	mutating func mock_handsOverrideToTypeThatDeclaresValue_whenTypeOutsideItReceivesOverride(_ shape: Shape) async throws {
 		try await expectValues(of: shape)
 	}
 
@@ -1197,8 +1197,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1208,8 +1208,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1219,8 +1219,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1229,8 +1229,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: renamed:?Q?=q/Q? vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 1,
 		),
 		Shape(
@@ -1239,8 +1239,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: q:?Q? vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1251,8 +1251,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1263,8 +1263,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Mid: vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1275,8 +1275,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Vault: q
 			Side: q:?Q?
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 3,
 		),
 		Shape(
@@ -1287,9 +1287,9 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Lamp: q:?Q?
 			Side: q:?Q?
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
-			constructionsWithValue: 2,
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 3,
 		),
 	]
 

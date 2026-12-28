@@ -53,7 +53,7 @@ struct TypeBody: Sendable {
 		var loopEnteredFromOutside: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
-		/// An override does where no other type receives it (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
+		/// An override does, since a test sets it for each value of its label and type that the mock doesn’t build.
 		var passesUnprovided = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
@@ -1398,7 +1398,8 @@ struct TypeBody: Sendable {
 	/// initializer reads each label that it receives, which no read of the body says. Only a mock with an override that a type
 	/// reads if available may have such names. The work grows with the root's reads, what its calls hand and its type's
 	/// dependencies.
-	var namesOfValuesUnread: Set<String> {
+	/// - Parameter isHanded: Whether a call hands the type it builds what answers a row, which a `@Sendable` function may not be.
+	func namesOfValuesUnread(where isHanded: (_ row: Int, _ call: Call) -> Bool) -> Set<String> {
 		guard offersOverridesOfOnlyIfAvailable else { return [] }
 		let labelsReceived = Set(scope.instantiable.dependencies.compactMap { dependency -> String? in
 			switch dependency.source {
@@ -1407,10 +1408,25 @@ struct TypeBody: Sendable {
 			case .instantiated: nil
 			}
 		})
-		var read = Set(forwarded.indices.lazy.filter { labelsReceived.contains(forwarded[$0].label) }.map(boundName(ofForwarded:)))
-		for case let .forwarded(position) in [reads.map(\.answer), calls.flatMap(\.answers)].joined() {
+		// Of a value that an override stands in front of, the initializer reads that binding, and not the override’s own.
+		let valuesBehindOverrides = Set(forwarded.indices.lazy.filter { origin(ofForwarded: Int32($0)) == .declaredByTypeBehindOverride }.map { forwarded[$0] })
+		let readByInitializer = forwarded.indices.lazy.filter { position in
+			guard labelsReceived.contains(forwarded[position].label), !isMadeAroundInstance(Int32(position)) else { return false }
+			return !(origin(ofForwarded: Int32(position)) == .overrideOfOnlyIfAvailable && valuesBehindOverrides.contains(forwarded[position]))
+		}
+		var read = Set(readByInitializer.map(boundName(ofForwarded:)))
+		func readName(of answer: Answer) {
+			guard case let .forwarded(position) = answer else { return }
 			read.insert(boundName(ofForwarded: Int(position)))
 			read.insert(name(ofForwarded: Int(position), isHandedOn: true))
+		}
+		for reading in reads {
+			readName(of: reading.answer)
+		}
+		for call in calls {
+			for (row, answer) in call.answers.enumerated() where isHanded(row, call) {
+				readName(of: answer)
+			}
 		}
 		GenerationWork.record(reads.count + calls.reduce(0) { $0 + $1.answers.count } + namesOfValues.count + scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
 		return Set(namesOfValues).subtracting(read)

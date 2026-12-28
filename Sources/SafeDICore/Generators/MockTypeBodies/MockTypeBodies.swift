@@ -368,11 +368,17 @@ struct MockTypeBodies: Sendable {
 			if override.forwardedParameterName != nil, let position = positionByValue[property] {
 				bindings.namesOfValuesHandedOn[position] = override.name
 				bindings.origins[position] = .declaredByTypeBehindOverride
+				if let name = override.nameBesideForwardedValue {
+					bind(property, as: name, from: .overrideOfOnlyIfAvailable)
+				}
 				continue
 			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
 			// and those it builds read it, and every other type reads the override (`TypeBodies.valuesInOrder`).
 			bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name, from: .overrideOfOnlyIfAvailable)
+			if let name = override.nameOfWrapperAroundInstance, let wrapper = override.typeOfWrapperAroundInstance {
+				bind(Property(label: property.label, typeDescription: wrapper), as: name, from: .overrideOfOnlyIfAvailable)
+			}
 		}
 		let propertiesPassedNil = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: root.rootLevelNodes), receivesPassedNil: root.worldRoot.receivesPassedNil)
 		let overrides = Set(signature.onlyIfAvailableOverrides.map { Property(label: $0.receivedProperty.label, typeDescription: $0.typeDescription).instanceOrValue })
