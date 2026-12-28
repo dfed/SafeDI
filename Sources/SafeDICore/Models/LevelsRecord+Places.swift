@@ -46,13 +46,13 @@ extension LevelsRecord {
 	/// The labels a place's ways declare that a fill of it cannot read: those no way hands on, and those of which a way hands
 	/// another value than one module's.
 	struct LabelsOutOfReach {
-		var withheld = Set<String>()
+		var withheld: Set<String>
 		/// Those of `withheld` under which the place itself carries no value on a way that withholds them, by the root level of
 		/// the builder that builds the place on that way.
-		var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
-		var replaced = Set<String>()
+		let withheldWithoutField: [SeamSignature.ScopeEnum.Key: Set<String>]
+		var replaced: Set<String>
 		/// See `LevelsRecord.Place.wrappersHiddenByFields`.
-		var wrappersHiddenByFields = Set<Property>()
+		let wrappersHiddenByFields: Set<Property>
 
 		var count: Int {
 			withheld.count + replaced.count + wrappersHiddenByFields.count
@@ -377,17 +377,6 @@ private struct LevelsRecordReader {
 			return beneath
 		}
 
-		/// Leaves what a fill of the place binds of each field (`SeamSignature.Hole.Field.boundInFill(ofPlaceHandedUp:)`): the
-		/// label of one it doesn't bind is left to what is above the call.
-		mutating func bindDeferredFieldsInFill(ofPlaceHandedUp isHandedUp: Bool) {
-			for (number, var ofLabel) in found(where: \.holdsFields) where ofLabel.fields.contains(where: \.isDeferredParameter) {
-				let bound = ofLabel.fields.compactMap { $0.boundInFill(ofPlaceHandedUp: isHandedUp) }
-				ofLabel.isPassed = ofLabel.isPassed || bound.count < ofLabel.fields.count
-				ofLabel.fields = bound
-				self[number] = ofLabel
-			}
-		}
-
 		/// The labels that have forms, by number, of the nodes that `isEntered` admits.
 		private func found(where isEntered: (Node) -> Bool) -> [(number: Int, forms: Forms)] {
 			var found = [(number: Int, forms: Forms)]()
@@ -593,8 +582,7 @@ private struct LevelsRecordReader {
 				let formsInLevel = withholding(labelsOfLevelAt: reachedLevel.opening.level, from: reachedLevel.forms)
 				for (position, member) in record.levels[reachedLevel.opening.level].members.enumerated() {
 					guard case .place = member.kind else { continue }
-					var formsOfPlace = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
-					formsOfPlace.bindDeferredFieldsInFill(ofPlaceHandedUp: record.levels[reachedLevel.opening.level].key.seamType != key.seamType)
+					let formsOfPlace = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
 					nearest = nearest ?? (index, position)
 					if forms?.formUnion(formsOfPlace) == nil {
 						forms = formsOfPlace
@@ -604,7 +592,7 @@ private struct LevelsRecordReader {
 				}
 			}
 			// A fill binds a value of the called library's parameter from that library's level: the value is no parameter of the
-			// library whose tree fills the place.
+			// library whose tree fills the place. A public mock takes every value as it is, so no field is a deferred parameter's.
 			var formsForFills = FormsByLabel(labelCount: labels.count)
 			for (number, var ofLabel) in forms?.all ?? [] {
 				ofLabel.fields = ofLabel.fields.map { $0.boundFromParameter(false) }
@@ -615,10 +603,7 @@ private struct LevelsRecordReader {
 			let through = ThroughCalledLibrary(
 				reached: reached,
 				place: nearest,
-				fieldsOnShortestWay: nearest.map { nearest in
-					let isHandedUp = record.levels[reached.levels[nearest.index].opening.level].key.seamType != key.seamType
-					return fieldsOnShortestWay(toMember: nearest.member, ofLevelAt: nearest.index, in: reached).compactMap { $0.boundInFill(ofPlaceHandedUp: isHandedUp)?.boundFromParameter(false) }
-				} ?? [],
+				fieldsOnShortestWay: nearest.map { fieldsOnShortestWay(toMember: $0.member, ofLevelAt: $0.index, in: reached).map { $0.boundFromParameter(false) } } ?? [],
 				forms: formsForFills,
 				labelsHidden: Set(numbersHidden.map { labels[$0] }),
 				formsHidden: FormsByLabel(numbersHidden.map { ($0, .hidden) }, labelCount: labels.count),
@@ -935,18 +920,6 @@ extension LevelsRecord.Kind {
 }
 
 extension SeamSignature.Hole.Field {
-	/// The field as a fill of a called library's place binds it for the places beneath the fill, or `nil` where it doesn't: a
-	/// deferred parameter's, unless the called library hands the place up from another (`SeamPlacesAssembly`).
-	fileprivate func boundInFill(ofPlaceHandedUp isHandedUp: Bool) -> Self? {
-		if !isDeferredParameter {
-			self
-		} else if isHandedUp {
-			Self(property: property, access: access, accessCause: accessCause, declaringType: declaringType, declarationLocation: declarationLocation, isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable, parameterTakingType: parameterTakingType, isSeamParameter: isSeamParameter, isBoundByPublicMockRoot: isBoundByPublicMockRoot, seamParameterOrigin: seamParameterOrigin)
-		} else {
-			nil
-		}
-	}
-
 	/// The field, as one bound from a parameter of the library whose tree holds the place, or as none.
 	fileprivate func boundFromParameter(_ isSeamParameter: Bool) -> Self {
 		if isSeamParameter == self.isSeamParameter {
