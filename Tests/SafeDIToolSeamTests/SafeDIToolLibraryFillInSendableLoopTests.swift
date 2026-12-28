@@ -324,13 +324,15 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	}
 
 	/// `Cabin` opens a room without the lock that `House` or `Shop` binds, in a `@Sendable` function that can’t capture it: the
-	/// first lamp’s shade could read it, and no later one.
+	/// first lamp’s shade could read it, and no later one. `House` stands on the loop, so its error names the step that comes back.
 	@Test(arguments: ["House", "Shop"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenFillLeadsBackThroughSecondLibrary(declaringType: String, reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received(onlyIfAvailable: true) public let lock: Lock?", declaredBy: declaringType, opening: "@Instantiated public let cabinBuilder: SendableInstantiator<Cabin>", reversed: reversed)
 
-		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
+		#expect(diagnostics == (declaringType == "Shop"
+				? "`Shade` receives `lock: Lock?`, which `Shop` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) only what that function binds. Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies."
+				: "`Shade` receives `lock: Lock?`, which `House` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `House` instantiates it again. Inline, the `Lamp` built again receives `House`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies."))
 	}
 
 	/// The later rounds build the lamp in a `@Sendable` function, which can’t capture a lock that needn’t be `Sendable`.
