@@ -155,7 +155,7 @@ struct SeamCycleReentryMemo {
 
 	/// For each frame of a route with `frameCount` frames, the labels whose nearest declaration for the site stands at the frame or
 	/// beneath it, and the site’s own.
-	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, answers: SeamSignature.Places.RouteAnswers, siteLabel: String?) -> [NumberedLabels] {
+	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, answers: SeamSignature.Places.BoundOnRoute, siteLabel: String?) -> [NumberedLabels] {
 		GenerationWork.record(answers.positionBoundAt.count + frameCount, by: .findingValuesMadeAnew)
 		var labels = [NumberedLabels](repeating: NumberedLabels(), count: frameCount)
 		for (label, position) in answers.positionBoundAt {
@@ -597,7 +597,7 @@ extension SeamAssembledPlaces {
 	/// (`SeamBuilderParameters.fields(of:)`): for each scope on the route below the root that a call beneath closes a
 	/// cycle on, outermost first, the declarations between its function and those calls, the first of each label, but the
 	/// site's own label and the labels whose nearest declaration at the site is inside the function, which are bound
-	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.RouteAnswers`).
+	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.BoundOnRoute`).
 	///
 	/// What fills another library type's place is such a scope too where a call beneath builds it again in the seam's own
 	/// function: that function hands every round's places the level the first one was handed. A round that comes back through
@@ -608,7 +608,7 @@ extension SeamAssembledPlaces {
 	///
 	/// Each place's declarations are read once per `memo`, in one pass over the calls of the place's loop, never once per
 	/// way around it.
-	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.RouteAnswers, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.BoundOnRoute, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 		let world = drafts.world
 		func concreteType(of declaration: DeclarationID) -> TypeDescription {
 			world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
