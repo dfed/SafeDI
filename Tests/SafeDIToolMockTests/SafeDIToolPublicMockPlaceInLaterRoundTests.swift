@@ -64,29 +64,43 @@ struct SafeDIToolPublicMockPlaceInLaterRoundTests: ~Copyable {
 		)
 	}
 
-	/// SafeDI 2.4.6 leaves a window read only if available `nil` in every `Desk` but the first.
-	@Test(arguments: [false, true], [false, true])
-	mutating func generate_namesTheTypeBuiltAgainAndTheBuilder_whenLibraryBuildsTheMockedTypeAgainInsideSendableFunction(isWindowRequired: Bool, reversed: Bool) async {
+	/// The `@Sendable` function that builds every later `Desk` can’t capture the plain builder that `mock()` takes, so these
+	/// have no window, as in 2.4.6. An app that provides none has none either.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWindowOfFirstRoundAlone_whenLibraryBuildsTheMockedTypeAgainInsideSendableFunction(reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: Self.modules(isWindowRequired: false, reversed: reversed, queueInstantiator: "SendableInstantiator"),
+			showing: """
+			func next(_ harbor: Harbor) -> Harbor { harbor.desk.queueBuilder.instantiate().beacon as! Harbor }
+			let harbor = Harbor.mock(windowOptionalBuilder: { Pane() })
+			walk.show("the first window", harbor.desk.window as Any)
+			walk.show("the second round’s", next(harbor).desk.window as Any)
+			""",
+			printed: """
+			the first window = Pane#1
+			the second round’s = nil
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_namesTheTypeBuiltAgainAndTheBuilder_whenLibraryBuildsTheMockedTypeAgainInsideSendableFunctionAndTheWindowIsRequired(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["Harbor.swift"]):3:1: error: SafeDI cannot hand every `Harbor` in `Harbor`’s public mock the builder that `mock()` takes for `Window`: the mock builds `Harbor` again inside a `@Sendable` function, which cannot read it. To fix this, use `generateMock: true` on `Harbor`, whose mock then takes no builder, or declare an @Instantiable type that fulfills `Window` in this module or a module it lists among its SafeDI dependencies.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(isWindowRequired: isWindowRequired, reversed: reversed, queueInstantiator: "SendableInstantiator"), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(isWindowRequired: true, reversed: reversed, queueInstantiator: "SendableInstantiator"), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-	}
-
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_compiles_whenLibraryBuildsTheMockedTypeAgainInsideSendableFunctionAndTheMockIsInternalAsTheErrorAdvises(reversed: Bool) async throws {
-		try await executeSafeDIToolMultiModuleTest(modules: Self.modules(isWindowRequired: false, reversed: reversed, queueInstantiator: "SendableInstantiator", generateMock: "true"), integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	private static func modules(isWindowRequired: Bool, reversed: Bool, queueInstantiator: String = "Instantiator", generateMock: String = ".public") -> [ModuleFixture] {
+	private static func modules(isWindowRequired: Bool, reversed: Bool, queueInstantiator: String = "Instantiator") -> [ModuleFixture] {
 		let deskDeclarations = [
 			"@Instantiated public let queueBuilder: \(queueInstantiator)<Queue>",
 			isWindowRequired ? "@Instantiated public let window: any Window" : "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?",
@@ -102,7 +116,7 @@ struct SafeDIToolPublicMockPlaceInLaterRoundTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "AppPackage", swiftFileContentByFilePath: ["Harbor.swift": """
 			import Kit
 
-			\(releasedValueType(named: "Harbor", attribute: "fulfillingAdditionalTypes: [(any Beacon).self], generateMock: \(generateMock)", conformances: ", Beacon", declarations: ["@Instantiated public let desk: Desk"]))
+			\(releasedValueType(named: "Harbor", attribute: "fulfillingAdditionalTypes: [(any Beacon).self], generateMock: .public", conformances: ", Beacon", declarations: ["@Instantiated public let desk: Desk"]))
 
 			\(releasedValueType(named: "Desk", declarations: reversed ? deskDeclarations.reversed() : deskDeclarations))
 			"""], dependencies: ["Kit"]),
