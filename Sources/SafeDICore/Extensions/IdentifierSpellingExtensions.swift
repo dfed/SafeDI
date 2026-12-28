@@ -103,6 +103,13 @@ extension String {
 		return pieces
 	}
 
+	/// The name that this code, which reads a value or a member of it, starts with, as code spells it. A name in backticks may
+	/// hold dots and spaces.
+	var nameAtStartOfAccess: Substring {
+		guard hasPrefix("`"), let closing = dropFirst().firstIndex(of: "`") else { return prefix { $0 != "." && $0 != " " } }
+		return self[...closing]
+	}
+
 	/// This name, in `spelledAsIdentifier` spelling, as a call spells it as an argument label. Swift takes every
 	/// keyword but `inout` as an argument label without backticks, and warns where a call escapes one, so only
 	/// `inout`, `_`, and raw identifiers keep their backticks. A name of letters alone needs backticks only
