@@ -57,6 +57,7 @@ extension LevelsRecord {
 				return Level(
 					key: scopeEnum.key,
 					moduleName: moduleNames[type],
+					moduleNameOfSeamTypeAlias: scopeEnum.moduleNameOfSeamTypeAlias,
 					typeName: scopeEnum.typeName,
 					rootTypeName: scopeEnum.rootTypeName,
 					builderLabel: scopeEnum.builderLabel,
@@ -106,6 +107,7 @@ extension LevelsRecord {
 				Level(
 					key: level.key,
 					moduleName: level.moduleName,
+					moduleNameOfSeamTypeAlias: level.moduleNameOfSeamTypeAlias,
 					typeName: level.typeName,
 					rootTypeName: level.rootTypeName,
 					builderLabel: level.builderLabel,

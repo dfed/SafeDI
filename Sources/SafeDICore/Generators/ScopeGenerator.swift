@@ -957,6 +957,7 @@ actor ScopeGenerator: Sendable {
 		// Every initializer carries the attributes a root's generated `init()` carries: a caller can reach any of them,
 		// and each calls another.
 		let attributesPrefix = instantiable.generatedInitializerAttributes.isEmpty ? "" : "\(instantiable.generatedInitializerAttributes) "
+		let typeAliasAttributes = instantiable.typeAliasAttributes.flatMap { $0.isEmpty ? nil : "\($0) " } ?? ""
 		// Every tier takes every builder, after its parameters: a hole is required. Each tier takes a builder under its own
 		// label (`SeamSignature.Builder.narrowerTierLabels`). An initializer people call declares no underscored name, which
 		// would keep it out of the module's symbol graph.
@@ -1153,10 +1154,17 @@ actor ScopeGenerator: Sendable {
 		)
 		// One blank line between two declarations: the lines of a declaration, then an empty one.
 		let declarations = scopeTypes.map { [$0] } + initializers
+		var lines = ["extension \(typeName) {"]
+		for (index, declaration) in declarations.enumerated() {
+			lines += index == 0 ? declaration : [""] + declaration
+		}
+		lines += ["}", ""]
+		// As visible as the initializers whose callers spell it, which are no wider than the seam's type.
+		if let aliasName = signature.scopeEnums.first(where: { $0.key.seamType == signature.seamType })?.seamTypeAliasName, let widestTier = signature.tiers.first {
+			lines += ["\(typeAliasAttributes)\(widestTier.spelledOnGeneratedDeclaration) typealias \(aliasName) = \(typeName)", ""]
+		}
 		return String(
-			joining: ["extension \(typeName) {"]
-				+ declarations.enumerated().flatMap { index, lines in index == 0 ? lines : [""] + lines }
-				+ ["}", "", Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName)],
+			joining: lines + [Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName)],
 			separator: "\n",
 		)
 	}
