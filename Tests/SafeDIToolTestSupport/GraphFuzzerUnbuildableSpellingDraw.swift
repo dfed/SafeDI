@@ -36,10 +36,11 @@ import Foundation
 /// The axes of the shape matrix the draw draws:
 /// - The type that declares the property: the library type, a type beneath it, a root, a type beside the library type, a fill.
 /// - The spelling: drawn per property, nine of them, two of which hold a type of the library.
-/// - Where the property stands among its type’s: drawn, and every type’s properties in reverse.
+/// - Declaration order: drawn, where the property stands among its type’s, and every type’s properties in reverse.
 /// - A loop: none, through an `Instantiator`, and through a `SendableInstantiator`.
 /// - A type that receives the property only if available: drawn.
 /// - A value of the same label and type above the property: drawn, forwarded.
+/// - Two parents: in part of the graphs. `Root`, `Page` and the shelf before it build `Shelf`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A property typed as a type nothing declares: the base corpus draws it (`addingDependencyInstantiatedOnlyIfAvailable`).

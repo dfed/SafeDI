@@ -39,6 +39,9 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		moduleName: String? = nil,
 		packageName: String? = nil,
 		sourceFilePath: String? = nil,
+		aliasedType: TypeDescription? = nil,
+		importKind: String? = nil,
+		refusesTypeAlias: Bool = false,
 	) {
 		self.typeDescription = typeDescription
 		self.access = access
@@ -47,6 +50,9 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 		self.moduleName = moduleName
 		self.packageName = packageName
 		self.sourceFilePath = sourceFilePath
+		self.aliasedType = aliasedType
+		self.importKind = importKind
+		self.refusesTypeAlias = refusesTypeAlias
 	}
 
 	/// The type the declaration declares, with the types enclosing it in its file, and, for a declaration inside an
@@ -66,6 +72,16 @@ public struct PlainTypeDeclaration: Codable, Hashable, Sendable {
 	public var packageName: String?
 	/// The file that holds the declaration.
 	public var sourceFilePath: String?
+	/// The type a `typealias` stands for, as the declaration spells it but without generic arguments, or `nil` for a
+	/// declaration of a type of its own. A `typealias` of what has no name of its own, as a closure or a tuple, holds
+	/// `.unknown` without the text: nothing reads what it stands for, and a change of it needs no other module's run.
+	public let aliasedType: TypeDescription?
+	/// The word that an import of the type by itself is written with (`import class Module.Type`), which for an actor is
+	/// `class`, or `nil` where the declaration was read for its name alone.
+	public let importKind: String?
+	/// Whether a type alias of the type, or of one declared in an extension of it, would be a warning or an error
+	/// (`Instantiable.refusesTypeAlias`).
+	public let refusesTypeAlias: Bool
 
 	/// Whether code in another file than the declaration's can name the type: a `private` or `fileprivate` level
 	/// anywhere in its chain – its own, or that of a type enclosing it in its file – keeps code in any other file from

@@ -37,6 +37,11 @@
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
+/// The axes of the shape matrix the draw draws, beside those that `Draw` lists:
+/// - Two parents: always, `Kiosk` beneath `Home` and beneath `Stall` (seeds 4, 10 and 12) or itself (seeds 0, 1 and 2). In part of
+///   the graphs `Shelf` too, beneath `Frame` and `Kiosk` (seeds 0, 8 and 12).
+/// - Integrations: both are drawn, the module-info one by seed 0 and the SwiftPM plugin’s by seed 1.
+///
 /// Cells not drawn, each with its reason:
 /// - A `Stall` that receives the label: where it does behind a `Sendable` builder SafeDI refuses the graph, as 2.4.6 does, and
 ///   where it requires the `Leaf` behind a plain one, 2.4.6’s code doesn’t compile.
@@ -202,6 +207,6 @@ enum GraphFuzzerPublicMockPlaceInLoopDraw {
 	}
 
 	static func graph(of draw: Draw) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "place of a public mock in a loop, seed \(draw.seed)", modules: modules(of: draw), probePaths: probePaths(of: draw))
+		.init(name: "place of a public mock in a loop, seed \(draw.seed)", modules: modules(of: draw), integration: draw.seed.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin, probePaths: probePaths(of: draw))
 	}
 }

@@ -38,7 +38,9 @@ import Foundation
 /// - How many types the ring has, which of them have the place, which one `House` opens, which one `Pole` opens and which one
 ///   opens `Porch`: drawn.
 /// - How each type holds the next: drawn, through an instantiator or, but for the last, lazily.
-/// - Whether each type declares its place before the next type: drawn.
+/// - Declaration order: drawn, whether each type declares its place before the next type.
+/// - Two parents: drawn, `Window` beneath two types of the ring (`Attic` and `Room`: seeds 1, 3 and 5), and a type of the ring
+///   beneath the one before it and `House` or `Pole` (`Room`: seeds 5, 7 and 14).
 /// - Whether `window` is built only if available: drawn.
 /// - Integrations: both are drawn.
 ///

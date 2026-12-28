@@ -51,10 +51,26 @@ extension DependencyTreeGenerator {
 		return SeamSignature.Places.BuilderAccess(level: min(builderAccess.level, seamTypeAccess), cause: builderAccess.cause)
 	}
 
+	/// The way from a seam to the place of `passedUp`, and the types on it: to the call, and on as the called seam reaches the
+	/// place. Round a loop, the called seam's way can lead through the same call of this seam, as an earlier reading of this seam
+	/// found it. The way of `holeReadBefore`, the seam's hole of the place as it was read last, is kept then. Each reading of the
+	/// loop would otherwise make the way longer, so a library's file would tell how often SafeDI read the loop. A way that is
+	/// kept changes no other one, so a change goes round the loop once at most.
+	private static func way(to passedUp: PassedUpHole, holeReadBefore: SeamSignature.Hole?) -> (route: [SeamSignature.Hole.DeclaredProperty], typesToOwner: [SeamSignature.Hole.PathType]) {
+		if let holeReadBefore, holeReadBefore.passedUpRoute.starts(with: passedUp.route) {
+			(holeReadBefore.passedUpRoute, holeReadBefore.typesToOwner)
+		} else {
+			(passedUp.route + passedUp.hole.passedUpRoute, passedUp.typesToCall + passedUp.hole.typesToOwner)
+		}
+	}
+
 	/// The seam's hole of a place a call of its tree passes up, `passedUp`, labeled `builderLabel`: the called seam's hole,
 	/// reached along the route to the call, which keeps every declaration of every call that presents the place.
-	static func passedUpHole(_ passedUp: PassedUpHole, builderLabel: String, internalName: String, access: SeamSignature.Places.BuilderAccess) -> SeamSignature.Hole {
+	/// - Parameter holeReadBefore: The seam's hole of the place as the seam was read last, where the called seam's way to the
+	///   place leads through this call.
+	static func passedUpHole(_ passedUp: PassedUpHole, holeReadBefore: SeamSignature.Hole?, builderLabel: String, internalName: String, access: SeamSignature.Places.BuilderAccess) -> SeamSignature.Hole {
 		let inner = passedUp.hole
+		let way = way(to: passedUp, holeReadBefore: holeReadBefore)
 		var passedUpHole = SeamSignature.Hole(
 			ownerType: inner.ownerType,
 			// The module that fills the place spells its type, as it does where a seam in another module than the owner holds it.
@@ -71,7 +87,7 @@ extension DependencyTreeGenerator {
 			internalName: internalName,
 			scopeSeamType: inner.scopeSeamType,
 			scopeSeamModule: inner.scopeSeamModule,
-			typesToOwner: passedUp.typesToCall + inner.typesToOwner,
+			typesToOwner: way.typesToOwner,
 			scopeTypeName: inner.scopeTypeName,
 			fields: inner.fields,
 			tierAccess: access.level,
@@ -79,7 +95,7 @@ extension DependencyTreeGenerator {
 			uncarriedDeclarations: inner.uncarriedDeclarations,
 			cycleReentryDeclarations: inner.cycleReentryDeclarations,
 			innerSeamType: passedUp.innerSeamType,
-			passedUpRoute: passedUp.route + inner.passedUpRoute,
+			passedUpRoute: way.route,
 			isSendable: inner.isSendable,
 			enumPlace: inner.enumPlace,
 		)
@@ -88,13 +104,15 @@ extension DependencyTreeGenerator {
 		passedUpHole.reenteringPlaceFields = inner.reenteringPlaceFields
 		passedUpHole.declarationsHiddenByFields = inner.declarationsHiddenByFields
 		passedUpHole.factsOfOtherWays = inner.factsOfOtherWays
+		passedUpHole.typesSpelledWithModule = inner.typesSpelledWithModule
+		passedUpHole.isFilledUnderUncertainName = inner.isFilledUnderUncertainName
 		return passedUpHole
 	}
 
 	/// The type that fulfills `hole` in `instantiables`, the declarations a module calling the seam sees, or `nil`
 	/// when none does (`productionInstantiable(fulfilling:in:)`).
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
-		productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)
+		productionInstantiable(fulfilling: hole.typeToFulfill, in: instantiables)
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills
@@ -123,6 +141,7 @@ extension DependencyTreeGenerator {
 	///   - siteWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`), which the caller shapes the
 	///     seam's builders from too (`SeamFactsNode.root(of:walk:)`), so that the seam makes its tables once.
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
+	///   - holesReadBefore: The seam's holes as the seam was read last, none at first.
 	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
 	///     enums and not in a public mock's.
 	///   - refusal: Why `seam`, or the public mock of it, is not laid out where its facts don't give its places.
@@ -137,6 +156,7 @@ extension DependencyTreeGenerator {
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
 		callsSeam: Bool,
+		holesReadBefore: [SeamSignature.Hole],
 		fulfillersHaveLevels: Bool,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
@@ -344,10 +364,15 @@ extension DependencyTreeGenerator {
 				holes.append(hole)
 			}
 		}
+		// Made only round a loop, where the way of a seam's call to a place leads through that call.
+		lazy var holesReadBeforeBySite = Dictionary(holesReadBefore.map { ($0.site, $0) }, uniquingKeysWith: { first, _ in first })
 		for (offset, passedUp) in presented.passedUpHoles.enumerated() {
+			let routeOfCalledSeam = passedUp.hole.passedUpRoute
+			let comesRound = routeOfCalledSeam.indices.contains { routeOfCalledSeam[$0...].starts(with: passedUp.route) }
 			let builderLabel = builderLabels[ownSites.count + namingCandidateByPassedUpHole[offset]]
 			holes.append(Self.passedUpHole(
 				passedUp,
+				holeReadBefore: comesRound ? holesReadBeforeBySite[passedUp.hole.site] : nil,
 				builderLabel: builderLabel,
 				internalName: builderInternalNames.internalName(ofBuilderLabeled: builderLabel),
 				access: Self.accessOfBuilder(passingUp: passedUp.hole, of: seam, seamTypeAccess: seamTypeAccess, proof: proof, instantiables: instantiables),
@@ -1395,7 +1420,7 @@ extension DependencyTreeGenerator {
 								callerModuleName: callerModuleName,
 								unlistedModuleNames: unlistedModuleNames,
 								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
-								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
+								fulfilledByMockOnlyDeclaration: instantiables[hole.typeToFulfill]?.mockOnly == true,
 							))
 						}
 					}
@@ -1472,7 +1497,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		let fulfilledByMockOnlyDeclaration: Bool
 
 		var sourceDiagnostics: [SourceDiagnostic] {
-			let typeName = "`\(hole.instantiatedType.asSource)`"
+			let typeName = "`\(hole.typeToFulfill.asSource)`"
 			let seamName = "`\(hole.scopeSeamType.asSource)`"
 			let callerModule = callerModuleName.map { "module `\($0)`" } ?? "this module"
 			let reference = "\(typeName), which @\(Dependency.Source.instantiatedRawValue) property `\(hole.property.asSource)` instantiates in chain: \(chain.map(\.asSource).joined(separator: " -> "))\(isOnlyWay ? "" : ", and other ways to the same place")"

@@ -40,6 +40,9 @@ import Foundation
 /// - What fills the place: drawn, a type that takes nothing, and one that receives a value of `Room`.
 /// - A second way around, through `Closet`: drawn.
 /// - Declaration order: every type’s properties as drawn and in reverse.
+/// - Two parents: always, `Door` beneath `Hall`, `House` and `Room`, with `Closet` (seeds 0, 1 and 2) or without it (seeds 4, 7
+///   and 9).
+/// - A type at the place that receives a value of `Room` only if available: drawn (seeds 22, 27 and 31).
 ///
 /// Cells not drawn, each with its reason:
 /// - A shade that receives the `door`: SafeDI refuses it where the door keeps its declared position after the place.
@@ -72,6 +75,8 @@ enum GraphFuzzerLazyCycleEntryDraw {
 		let roomBuilderIsSendable: Bool
 		let roomProperties: [RoomProperty]
 		let shadeReceivesValue: Bool
+		/// Whether the shade receives that value only if available.
+		let shadeReadsValueOnlyIfAvailable: Bool
 
 		var valueCount: Int {
 			roomProperties.count { property in
@@ -105,6 +110,7 @@ enum GraphFuzzerLazyCycleEntryDraw {
 			roomBuilderIsSendable: random.percentChance(50),
 			roomProperties: random.percentChance(50) ? roomProperties : roomProperties.reversed(),
 			shadeReceivesValue: random.percentChance(40),
+			shadeReadsValueOnlyIfAvailable: random.percentChance(50),
 		)
 	}
 
@@ -186,9 +192,16 @@ enum GraphFuzzerLazyCycleEntryDraw {
 			type("Hall", [built("door", "\(draw.hallsDoorIsSendable ? "Sendable" : "")LazilyInstantiated<\(prefix)Door>")]),
 			type("House", arguments: "generateDependencyTree: true", [built("hall", "\(prefix)Hall"), built("sideDoor", sideDoor)]),
 		] + (0..<draw.valueCount).map { type("Value\($0)", []) } + (draw.hasCloset ? [type("Closet", [built("door", "\(prefix)Door")])] : [])
+		let shadeProperties: [(attribute: String, label: String, type: String)] = if !draw.shadeReceivesValue {
+			[]
+		} else if draw.shadeReadsValueOnlyIfAvailable {
+			[(attribute: "Received(onlyIfAvailable: true)", label: "value0", type: "\(prefix)Value0?")]
+		} else {
+			[(attribute: "Received", label: "value0", type: "\(prefix)Value0")]
+		}
 		let app = [
 			"import Library\nimport SafeDI",
-			type("LiveShade", arguments: "fulfillingAdditionalTypes: [(any \(prefix)Shading).self]", conformances: ", \(prefix)Shading", draw.shadeReceivesValue ? [(attribute: "Received", label: "value0", type: "\(prefix)Value0")] : []),
+			type("LiveShade", arguments: "fulfillingAdditionalTypes: [(any \(prefix)Shading).self]", conformances: ", \(prefix)Shading", shadeProperties),
 			type("Root", arguments: "isRoot: true", [built("house", "\(prefix)House")]),
 		]
 		return [

@@ -52,6 +52,10 @@ import Foundation
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
+/// The axes of the shape matrix the draw draws, beside those that `Draw` lists:
+/// - Two parents: always, `Hall` and `Plate` beneath `Lobby` and `Screen`, `Reader` beneath `Card` and `Hall`, and `Porch` beneath
+///   `Door` and `Shelf` (seeds 0, 1 and 2).
+///
 /// Cells not drawn, each with its reason:
 /// - A `Porch` on the loop as two properties that the mock makes in one function: the later one hides the value from both, so
 ///   the mock has no use for an override. A `Porch` that `Door` builds in a thread-safe wrapper: the mock takes none either.

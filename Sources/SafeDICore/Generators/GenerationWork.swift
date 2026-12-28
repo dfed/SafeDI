@@ -804,6 +804,10 @@ public struct GenerationWork: Sendable {
 		/// `@Sendable` builder (`TypeFactsGraph.callsEnteringLoops(of:)`): each variant and each call of a world once, for all
 		/// its trees, in a world that opens a `@Sendable` function.
 		case findingLoopsEnteredWithSendableWay
+		/// Telling apart the levels of libraries that a module's bodies ask their callers for (`TypeBodies.LevelAskedForInVain`):
+		/// each key of each level that a library publishes, and of each level asked for, from its innermost one as far as a library
+		/// publishes them. No step where the module has no library type.
+		case comparingLevelsAskedFor
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
@@ -831,6 +835,12 @@ public struct GenerationWork: Sendable {
 		/// alike at every call that makes the set again, so the step grows with the sets and the reads of each, never with the calls
 		/// times the reads. No step where no call makes a loop's member again.
 		case spellingAnswersMadeAgain
+		/// Finding which types of a library hold a level when a loop through a fill comes back to them (`SeamTypesWithLevel`), for each
+		/// kind of place: each step between the library's levels once, and once more those that hand the library's own level on.
+		/// For each type that neither these reach, nor a route leads through, nor the loop hands a level to, also the steps that
+		/// hand its level on, and the declarations of each route down to where the loop comes back.
+		/// No step where a library fills no other's place.
+		case findingTypesWithLevel
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesBefore()`):
 		/// each of its levels and their cases, a fixed number of times. Only where a fill is an error: once a world for each call of
 		/// a library type that the module fills places of, and once a module for each library type called on a way to the error.
@@ -850,6 +860,11 @@ public struct GenerationWork: Sendable {
 		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
 		/// another one is made (`FillsRefusedInTurn`).
 		case settlingLoopsOfLibraryTypes
+		/// Reading the types that library types which call one another build, to settle their signatures
+		/// (`DependencyTreeGenerator.settleLoop`): each type once for each time that a library type of the loop whose tree holds it
+		/// is read, but none beneath a type whose whole tree is built from nothing (`selfContainedTypes(in:)`), and all of them
+		/// once more where the loop is confirmed.
+		case readingTypesOfLoopsOfLibraryTypes
 		/// Finding which receivers each parameter of a library type passes its value to
 		/// (`DependencyTreeGenerator.seamParameters(of:reads:parameterReads:proof:instantiables:)`): each receiver of its tree once
 		/// for each time that the library type is read, and again for each time that its label is asked for, but never for another

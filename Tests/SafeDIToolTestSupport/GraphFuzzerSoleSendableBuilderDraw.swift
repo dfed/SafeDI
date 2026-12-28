@@ -36,6 +36,10 @@ import Testing
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
+/// The axes of the shape matrix the draw draws, beside those that `Draw` lists:
+/// - Two parents: always, `Tour` beneath each `Wing` and beneath `Hall` or its `Porch` (seeds 0, 1 and 2).
+/// - Integrations: both are drawn, the module-info one by seed 0 and the SwiftPM plugin's by seed 1.
+///
 /// Cells not drawn, each with its reason:
 /// - A place deeper than a child of `Hall`: a type built by value between the two hands on what `Hall` hands `Room`.
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation.
@@ -157,6 +161,6 @@ enum GraphFuzzerSoleSendableBuilderDraw {
 	}
 
 	static func graph(of draw: Draw) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "sole Sendable builder, seed \(draw.seed)", modules: modules(of: draw), probePaths: probePaths(of: draw))
+		.init(name: "sole Sendable builder, seed \(draw.seed)", modules: modules(of: draw), integration: draw.seed.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin, probePaths: probePaths(of: draw))
 	}
 }
