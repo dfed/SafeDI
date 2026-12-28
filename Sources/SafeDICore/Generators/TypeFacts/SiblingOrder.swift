@@ -326,16 +326,7 @@ enum SiblingOrder {
 		}
 		var dependencies = graph.dependencies
 		if !waits.isEmpty {
-			let indexByProperty = Dictionary(graph.siblings.lazy.map { ($0.property, $0.index) }, uniquingKeysWith: { first, _ in first })
-			for index in children.indices {
-				guard let properties = waits[children[index].property] else { continue }
-				let siblings = properties.compactMap { indexByProperty[$0] }.filter { $0 != index && !dependencies[index].contains($0) }.sorted()
-				GenerationWork.record(1 + properties.count, by: .orderingSiblings)
-				// Two siblings that wait on each other, each at another declaration of the type, keep the order that the first finds.
-				for sibling in siblings where !reaches(index, from: sibling, dependencies) {
-					dependencies[index].insert(sibling)
-				}
-			}
+			dependencies = Self.dependencies(dependencies, waitingOn: waits, of: children, indexByProperty: Dictionary(graph.siblings.lazy.map { ($0.property, $0.index) }, uniquingKeysWith: { first, _ in first }))
 		}
 		if !membersByUnit.isEmpty {
 			var unitDependencies = children.indices.map { _ in Set<Int>() }
@@ -573,6 +564,53 @@ enum SiblingOrder {
 			reboundByChild[index] = rebound.sorted()
 		}
 		return (loopByChild, reboundByChild)
+	}
+
+	/// `dependencies` with the siblings each child waits on at any declaration of the type, but for those that already wait on
+	/// it: two siblings that wait on each other, each at another declaration, keep the order that the first finds.
+	///
+	/// A wait closes a cycle only between two children of one strongly connected component of all waits together. Which
+	/// siblings wait on a child doesn’t change while the child’s own waits are added, so each such child asks once: the work
+	/// grows with the children and their waits, and with those of a component for each child in it.
+	private static func dependencies(
+		_ dependencies: [Set<Int>],
+		waitingOn waits: [Int32: Set<Int32>],
+		of children: [Child],
+		indexByProperty: [Int32: Int],
+	) -> [Set<Int>] {
+		let waitedOn = children.indices.map { index in
+			(waits[children[index].property] ?? []).compactMap { indexByProperty[$0] }.filter { $0 != index && !dependencies[index].contains($0) }.sorted()
+		}
+		var visits = children.reduce(children.count) { $0 + (waits[$1.property]?.count ?? 0) }
+		defer {
+			GenerationWork.record(visits, by: .orderingSiblings)
+		}
+		guard waitedOn.contains(where: { !$0.isEmpty }) else { return dependencies }
+		let componentByIndex = ScopeGenerator.stronglyConnectedComponents(of: zip(dependencies, waitedOn).map { $0.union($1) })
+		var dependents = [[Int]](repeating: [], count: children.count)
+		for (index, siblings) in dependencies.enumerated() {
+			visits += 1 + siblings.count
+			for sibling in siblings where componentByIndex[sibling] == componentByIndex[index] {
+				dependents[sibling].append(index)
+			}
+		}
+		var joined = dependencies
+		for index in children.indices {
+			let siblingsOutside = waitedOn[index].filter { componentByIndex[$0] != componentByIndex[index] }
+			joined[index].formUnion(siblingsOutside)
+			guard siblingsOutside.count < waitedOn[index].count else { continue }
+			var waiting = Set([index])
+			var toVisit = [index]
+			while let next = toVisit.popLast() {
+				visits += 1 + dependents[next].count
+				toVisit += dependents[next].filter { waiting.insert($0).inserted }
+			}
+			for sibling in waitedOn[index] where componentByIndex[sibling] == componentByIndex[index] && !waiting.contains(sibling) {
+				joined[index].insert(sibling)
+				dependents[sibling].append(index)
+			}
+		}
+		return joined
 	}
 
 	/// Whether `target` is reached from `start` over `arrows`.
