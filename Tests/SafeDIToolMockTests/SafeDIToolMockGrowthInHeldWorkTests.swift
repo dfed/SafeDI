@@ -120,7 +120,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 				[.settlingReadsOfMock: [148, 668, 2_833], .workingOutMockParameters: [342, 842, 2_292]]
 			case .chainOfPublicMocksWithValues:
 				// Each mock asks which modules receive the values it takes, once for each parameter its `mock()` spells.
-				[.settlingReadsOfMock: [85, 670, 5_340], .workingOutMockParameters: [191, 461, 1_226]]
+				[.settlingReadsOfMock: [85, 670, 5_340], .workingOutMockParameters: [188, 458, 1_223]]
 			case .chainOfPublicMocksReceivingOmittedValue:
 				[.settlingReadsOfMock: [122, 387, 1_367]]
 			case .mocksThatReadOneLabelAsTypesOfTheirOwn:

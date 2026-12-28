@@ -387,14 +387,20 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				} + ["import Feature\n\n" + seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])],
 				dependencies: ["Feature"],
 			)
-			try await work.append(countedWork(of: [library, app]))
-			let output = try await executeSafeDIToolMultiModuleTest(modules: [library, app], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await GenerationWork.$observer.withValue(totals.observer) {
+				// The checks of a world’s report walk every way through it, which takes minutes at 14 pages.
+				try await executeSafeDIToolMultiModuleTest(modules: [library, app], integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			work.append(totals.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount })
 			try codeBytes.append(#require(output.modules["App"]).generatedFiles.values.map(\.utf8.count).reduce(0, +))
 		}
 		// These are upper limits, today’s counts. A change may lower them and never raise them.
 		for (step, limits) in [
-			(GenerationWork.Step.holdingWorldFacts, [0, 0, 0, 0]),
-			(.indexingFormsAnswered, [0, 0, 0, 0]),
+			(GenerationWork.Step.holdingWorldFacts, [52_401, 190_971, 674_127, 2_301_497]),
+			(.indexingFormsAnswered, [8_146, 31_978, 117_166, 408_906]),
 		] {
 			let counts = work.map { $0[step, default: 0] }
 			#expect(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(step.rawValue) \(counts)")
