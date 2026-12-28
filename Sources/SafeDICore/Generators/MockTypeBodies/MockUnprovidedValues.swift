@@ -55,7 +55,7 @@
 struct MockUnprovidedValues: Sendable {
 	init(of module: TypeBodies, closuresOfPlainValuesByRoot: [Int: Set<Property>], bodiesBuildingActors: Set<Int>, sendableConfigurationTypeNames: Set<String>) {
 		// Only a `@Sendable` function, and a call that one makes again, is asked what it is handed.
-		guard module.bodies.contains(where: { $0.isSendable && $0.declaresUnprovidedValue }) || module.bodies.contains(where: { $0.calls.contains(where: \.isRepeatedInSendableFunction) }) else { return }
+		guard module.bodies.contains(where: { $0.isSendable && $0.declaresUnprovidedValue }) else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.reduce($1.calls.count) { $0 + $1.answers.count } }, by: .findingHomesOfMockTypes)
 		let callers = MockTypeHomes.callers(in: module)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)

@@ -264,7 +264,6 @@ struct TypeBodies: Sendable {
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
 	private mutating func finish(forMockGeneration: Bool) {
 		if forMockGeneration {
-			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
 			let withoutValue = answersWithoutValue()
@@ -2791,55 +2790,6 @@ struct TypeBodies: Sendable {
 	/// stands beneath a type that does.
 	func isUnprovided(_ row: TypeBody.Row) -> Bool {
 		values[Int(row.value)].passesUnprovided || row.isDeclaredOnlyIfAvailable
-	}
-
-	/// A property as the calls on one loop of types tell it apart from the others that build its type: a constant and both lazy
-	/// wrappers of a label and type are one, and each of the four instantiators is one of its own.
-	private struct CallOnLoop: Hashable {
-		init(of call: TypeBody.Call, from body: TypeBody, building type: Int) {
-			self.type = type
-			property = body.items[Int(call.spot)].property.instanceOrValue
-		}
-
-		let type: Int
-		let property: Property
-	}
-
-	/// Marks each call of a plain function that a loop of types goes on around through a `Sendable` wrapper and makes again, for
-	/// the same property, in a `@Sendable` function (`TypeBody.Call.isRepeatedInSendableFunction`).
-	///
-	/// The work grows with the bodies and their calls, in a module where a type declares a value that nothing provides.
-	private mutating func markCallsRepeatedInSendableFunctions() {
-		guard bodies.contains(where: \.declaresUnprovidedValue), bodies.contains(where: \.isSendable) else { return }
-		GenerationWork.record(bodies.reduce(bodies.count) { $0 + 3 * $1.calls.count }, by: .answeringReadsFromAbove)
-		var typesByIdentity = [ObjectIdentifier: Int]()
-		let typeByBody = bodies.map { body in
-			let type = typesByIdentity[ObjectIdentifier(body.scope.identity)] ?? typesByIdentity.count
-			typesByIdentity[ObjectIdentifier(body.scope.identity)] = type
-			return type
-		}
-		var arrows = [Set<Int>](repeating: [], count: typesByIdentity.count)
-		for (index, body) in bodies.enumerated() {
-			arrows[typeByBody[index]].formUnion(body.calls.lazy.map { typeByBody[Int($0.body)] })
-		}
-		let loopByType = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		var loopsEnteringSendableFunctions = Set<Int>()
-		var callsInSendableFunctions = Set<CallOnLoop>()
-		for (index, body) in bodies.enumerated() {
-			for call in body.calls where bodies[Int(call.body)].isSendable && loopByType[typeByBody[Int(call.body)]] == loopByType[typeByBody[index]] {
-				callsInSendableFunctions.insert(CallOnLoop(of: call, from: body, building: typeByBody[Int(call.body)]))
-				if !body.isSendable {
-					loopsEnteringSendableFunctions.insert(loopByType[typeByBody[index]])
-				}
-			}
-		}
-		for (index, body) in bodies.enumerated() where !body.isSendable {
-			for (call, called) in body.calls.enumerated() where !bodies[Int(called.body)].isSendable {
-				let type = typeByBody[Int(called.body)]
-				bodies[index].calls[call].isRepeatedInSendableFunction = loopsEnteringSendableFunctions.contains(loopByType[type])
-					&& callsInSendableFunctions.contains(CallOnLoop(of: called, from: body, building: type))
-			}
-		}
 	}
 
 	/// Joins the row of what is read past a type that instantiates a value only if available, where nothing builds it

@@ -415,16 +415,7 @@ struct RootReads {
 
 	/// What answers the row `row` of the body that `call`, of the function `caller`, calls, under this root.
 	func answer(toRow row: Int, handedBy call: TypeBody.Call, of caller: Int) -> TypeBody.Answer {
-		leavesOut(row, handedBy: call, of: caller) ? .nothing : call.answers[row]
-	}
-
-	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
-	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
-	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
-		guard call.isRepeatedInSendableFunction else { return false }
-		let held = bodies[Int(call.body)].rows[row]
-		let value = values[Int(held.value)]
-		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
+		call.answers[row]
 	}
 
 	/// Whether a `@Sendable` function gets `value`, which nothing provides, where `answer` finds it in the function `caller`:
@@ -438,7 +429,6 @@ struct RootReads {
 	/// library makes around a value it is handed is no declaration that could be made `Sendable`, so a row a `@Sendable`
 	/// function captures takes its instance.
 	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
-		guard !leavesOut(row, handedBy: call, of: caller) else { return [] }
 		let form = form(of: call.answers[row], given: call.forms[row], in: caller)
 		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
 		return form.subtracting(.isLazy)
