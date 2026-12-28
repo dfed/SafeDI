@@ -1053,26 +1053,29 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		#expect(stepsFound == [1, 1, 1])
 	}
 
-	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. `Keeper`
-	/// closes a cycle on `Shelf`’s own initializer, which is accepted, so the tree of each mock is walked, with the types that
-	/// all of them share: the count grows with the mocks times the types, which `growth-debt.md` lists.
+	/// Each `Panel` receives the `Pen` that its mock then builds, which leads to a chain of types with a place at
+	/// its end. `Keeper`, which fills the place of `Shelf`, opens every `Panel` again, which closes a cycle through each, so the
+	/// tree of each mock is walked, with the types that all of them share: the count grows with the mocks times the types, which `growth-debt.md` lists.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksTypesThatCalledMocksShareForEachMock_whenFillClosesCycle() async throws {
 		var stepsFound = [[Int]]()
 		for (mocks, types) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
-			let panels = (0..<mocks).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Received public let shelfBuilder: Instantiator<Shelf>"]) }
+			let panels = (0..<mocks).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>", "@Received public let pen: Pen"]) }
 			let links = (0..<types).map { index in
-				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: index + 1 < types ? ["@Instantiated public let link\(index + 1): Link\(index + 1)"] : [])
+				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: [index + 1 < types ? "@Instantiated public let link\(index + 1): Link\(index + 1)" : "@Instantiated public let lid: any Lid"])
 			}
 			let modules = Self.modules(
 				feature: [
 					"public protocol Keeping {}",
-					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping", "@Instantiated public let link0: Link0"]),
+					"public protocol Lid {}",
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+					seamFixtureType(named: "Pen", isFinalClass: true, declarations: ["@Instantiated public let link0: Link0"]),
 				] + panels + links,
 				middle: ["public enum Unused {}"],
 				app: [
-					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					Self.fulfillingType(named: "Cork", fulfilling: "Lid", declarations: []),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let pen: Pen"] + (0..<mocks).map { "@Instantiated public let panel\($0)Builder: Instantiator<Panel\($0)>" }),
 					Self.mockedRoot(declarations: (0..<mocks).map { "@Instantiated public let panel\($0): Panel\($0)" }),
 				],
 			)

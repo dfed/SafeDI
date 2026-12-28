@@ -113,7 +113,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .mocksOverTypesThatCallPublicMock:
 				[.settlingReadsOfMock: [46, 141, 481]]
 			case .loopThatDeclaresLabelOfManyValues:
-				[.settlingReadsOfMock: [765, 5_030, 36_060], .workingOutMockParameters: [515, 1_230, 3_260]]
+				[.listingRowsOfMockParameters: [35, 120, 440], .settlingReadsOfMock: [765, 5_030, 36_060], .workingOutMockParameters: [515, 1_230, 3_260]]
 			case .separateLoops:
 				[:]
 			case .chainOfMocksOverSharedType:

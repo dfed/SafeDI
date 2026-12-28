@@ -369,12 +369,28 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_holdsWhenEachChildStartsAsFlatColumn_whenLibraryTypeLeavesPlaceOpen() async throws {
 		// `House` starts its `Page`, which leads to the open place, after the `Lamp` beside it.
-		let report = try await report(ofRoot: "House", in: [
+		let types = [
 			"public protocol Window {}",
 			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page: Page", "@Instantiated let lamp: Lamp"]),
 			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let window: any Window"]),
 			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
-		])
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
+		try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in continuation.yield(report) }) {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Homes", packageName: "Homes", swiftFileContent: types)], integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var reports = [TypeFactsReport]()
+		for await report in stream where report.root == "House" && !report.forMockGeneration {
+			reports.append(report)
+		}
+		let report = try #require(reports.last)
 		try Self.expectFlatColumns(of: report.graph)
 		let storage = try #require(Mirror(reflecting: report.graph).children.first { $0.label == "storage" }?.value)
 		let fields = try #require(Mirror(reflecting: storage).children.first { $0.label == "fields" }?.value)

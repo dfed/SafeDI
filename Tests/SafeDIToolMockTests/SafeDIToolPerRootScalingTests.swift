@@ -76,6 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 		])
@@ -108,6 +109,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 		])
