@@ -269,6 +269,9 @@ struct TypeBodies: Sendable {
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
 	private mutating func finish(forMockGeneration: Bool) {
 		if forMockGeneration {
+			for (body, place) in readersInFills.placesLost(in: bodies) {
+				bodies[body].placesLostInFill.append(place)
+			}
 			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
@@ -505,6 +508,8 @@ struct TypeBodies: Sendable {
 	private var waysToPlaces: WaysToPlaces?
 	/// Each library whose own tree a root builds.
 	private(set) var libraries = [TypeDescription: TypeBody.Library]()
+	/// The places inside a public mock’s fills, until its bodies are all bound.
+	private var readersInFills = ReadersInFills()
 	private var indexByValue = [TypeBody.ReadValue: Int32]()
 	/// By library.
 	private var typesOfHeldLevels = [TypeDescription: TypesOfHeldLevels]()
@@ -973,9 +978,15 @@ struct TypeBodies: Sendable {
 				// the type gets the value (`markCallsRepeatedInSendableFunctions()` for a value passed to `mock()`).
 				let isLeftOut = declarations.forMockGeneration && body.isBuiltInFill && body.isSendable && instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable && body.library.flatMap { libraries[$0] }?.handsLevelInFill(to: instantiable.concreteInstantiable, of: holeType) == false
 				if !isLeftOut, let use = levelUse(ofMemberFor: property.label, returning: nil, isInSendableFunction: property.propertyType.isSendable, holeType: holeType, at: spot, for: dependency, in: &body) {
+					if body.isBuiltInFill {
+						readersInFills.append(index, readingPlaceOf: holeType)
+					}
 					body.items.append(TypeBody.Item(property: property, kind: .place(use: Int32(body.levelUses.count)), dependency: dependency, loop: loop))
 					body.levelUses.append(use)
 				} else {
+					if isLeftOut {
+						readersInFills.append(index, leavingOutPlaceOf: holeType)
+					}
 					body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 				}
 			case .alias:
@@ -2053,6 +2064,8 @@ struct TypeBodies: Sendable {
 		/// values, that a body hands on a function of.
 		var functionOfLevelIsPlain = [Int32: Bool]()
 		var waysByStart = [TypeBody.LevelWays.Start: TypeBody.LevelWays]()
+		/// The plain levels made of a `Sendable` one, by where the ways to that one start: each is made once, however many uses it has.
+		var plainLevelsByStart = [TypeBody.LevelWays.Start: [SeamSignature.ScopeEnum.Key: TypeBody.MadeLevel?]]()
 		/// One entry for each level of a library's own root that a call hands on through fills, dropped when this function returns.
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
 		/// How the body `body` of a public mock's tree, the root's own or one that enters the loop of its item `item`, reads the
@@ -2138,8 +2151,10 @@ struct TypeBodies: Sendable {
 			// The mock takes no plain builder that leads here, so its plain level is made of what the `Sendable` one leads to.
 			let sendableKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: true, describedType: nil)
 			let start = TypeBody.LevelWays.Start(key: sendableKey, leadsThroughFills: false)
-			return library.plainLevel(level.keys[0], leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).map { madeLevel in
-				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, spot: spot)
+			let madeLevel = plainLevelsByStart[start]?[level.keys[0]] ?? library.plainLevel(level.keys[0], leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)])
+			plainLevelsByStart[start, default: [:]].updateValue(madeLevel, forKey: level.keys[0])
+			return madeLevel.map { madeLevel in
+				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, isMadeForEveryUse: true, spot: spot)
 			}
 		}
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.

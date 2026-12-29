@@ -387,7 +387,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_382, 13_422, 29_614],
+			.findingValuesMadeAnew: [6_398, 13_454, 29_678],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],

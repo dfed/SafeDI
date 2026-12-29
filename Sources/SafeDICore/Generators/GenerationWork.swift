@@ -1235,6 +1235,21 @@ public struct GenerationWork: Sendable {
 		/// all these trees once, and each tree's scopes once more where a scope of them declares a label that others receive in
 		/// two forms.
 		case findingLabelsNoParameterCanPass
+		/// Finding the places that a public mock would leave `nil` inside its fills though a type around them reads the builder
+		/// (`ReadersInFills.placesLost(in:)`), where some type reads the builder for a kind of place that another leaves out: each
+		/// body of the module and each call one makes inside a fill, once, and, for each such kind of place, each body that leads
+		/// to a place left out or to a reader, with each of its callers and calls.
+		case findingPlacesLostInFills
+		/// Sharing the marks of `@Sendable` functions among the variants that one function serves, a group's fills apart from its
+		/// others (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:entersLoopWithSendableWay:)`): each variant of a group,
+		/// once each time the calls are walked.
+		case sharingMarksOfOneFunction
+		/// Finding the types of a library type’s tree that every way hands a value which a call beneath a fill took into a
+		/// `@Sendable` function (`SeamValuesTakenIntoFills`), in a tree with a place that misses a label for such a function. Once
+		/// for all labels: each edge of the tree, and for the declarations that lead to such a place, twice each edge, each
+		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
+		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
+		case findingValuesTakenIntoFills
 	}
 
 	/// The step that did the work.

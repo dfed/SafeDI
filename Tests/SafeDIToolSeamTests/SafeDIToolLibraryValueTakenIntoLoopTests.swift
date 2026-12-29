@@ -131,6 +131,29 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
+	/// `Chat` makes a badge before its `Row` and `News` makes none. The builder that opens `Tabs` again is thread-safe, so the function
+	/// that builds the label for both of them has no badge to hand the `News` of a later round, whichever of the two comes first.
+	@Test(arguments: ["@Instantiated public let row: Row", "@Instantiated public let rowBuilder: Instantiator<Row>"], [false, true])
+	mutating func generate_throwsUnfulfillable_whenOnlyOneWayToThePlaceMakesTheBadgeThatASendableBuilderDropsOnTheLoop(rowOfNews: String, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `Chat`, and that builder’s fill instantiates `Tabs` again (`tabsBuilder`). Inline, `BadgeLabel` would read `Chat`’s `badge` inside that `Tabs`, but the call passes the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `BadgeLabel` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: rowOfNews, builder: "SendableInstantiator").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same loop of plain builders, which hand the badge of their own round on, in both orders.
+	@Test(arguments: ["@Instantiated public let row: Row", "@Instantiated public let rowBuilder: Instantiator<Row>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLabelTheBadgeOfTheChatBefore_whenPlainBuildersMakeTheLoopThatOneWayMakesTheBadgeOn(rowOfNews: String, reversed: Bool) async throws {
+		let app = Self.appMakingTheBadgeOnOneWay(rowOfNews: rowOfNews, builder: "Instantiator")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -182,6 +205,30 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		import Pages
 		import Tabs
 		\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", ["@Received\(badgeType == "Badge" ? "" : "(onlyIfAvailable: true)") public let badge: \(badgeType)"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let pages: Pages"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `Tabs` opens `Chat`, which makes a badge, and `News`, which doesn’t, with a `builder` each, and `LiveService` opens `Tabs`
+	/// again with one.
+	private static func appMakingTheBadgeOnOneWay(rowOfNews: String, builder: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "makes-the-badge-on-one-way", text: """
+		// module: Tabs package: Port
+		public protocol Service: AnyObject, Sendable {}
+		\(type("Badge", "", []))
+		\(type("Row", "", ["@Instantiated public let service: any Service"]))
+		\(type("Chat", "", ["@Instantiated public let badge: Badge", "@Instantiated public let row: Row"]))
+		\(type("News", "", [rowOfNews]))
+		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let chatBuilder: \(builder)<Chat>", "@Instantiated public let newsBuilder: \(builder)<News>"]))
+		// module: Pages package: Port
+		import Tabs
+		public protocol Label: AnyObject, Sendable {}
+		\(type("LiveService", "fulfillingAdditionalTypes: [Service.self]", conformance: "Service", ["@Instantiated public let label: any Label", "@Instantiated public let tabsBuilder: \(builder)<Tabs>"]))
+		\(type("Pages", "generateDependencyTree: true", ["@Instantiated public let tabs: Tabs"]))
+		// module: App package: Port
+		import Pages
+		import Tabs
+		\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", ["@Received(onlyIfAvailable: true) public let badge: Badge?"]))
 		\(type("Root", "isRoot: true", ["@Instantiated public let pages: Pages"]))
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}

@@ -391,6 +391,32 @@ extension SeamSignature.Hole {
 		GenerationWork.taking(fields + factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
 	}
 
+	/// The labels the place carries a field of on every way to it.
+	var labelsCarriedOnEveryWay: Set<String> {
+		var labels = Set(fields.map(\.property.label))
+		for facts in factsOfOtherWays where facts.fields.isEmpty {
+			labels.remove(facts.label)
+		}
+		for way in waysFromOtherRoot {
+			labels.formIntersection(way.labelsCarriedOnEveryWay)
+		}
+		return labels
+	}
+
+	/// Takes from every way what calls that open a library type again hide of the labels for which `isLeftOut` holds.
+	mutating func leaveOutReenterings(ofLabels isLeftOut: (String) -> Bool) {
+		if reenteringCallDeclarations.contains(where: { isLeftOut($0.property.label) }) {
+			reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
+		}
+		if reenteringPlaceFields.contains(where: { isLeftOut($0.carried.field.property.label) }) {
+			reenteringPlaceFields.removeAll { isLeftOut($0.carried.field.property.label) }
+		}
+		for index in factsOfOtherWays.indices where isLeftOut(factsOfOtherWays[index].label) && !(factsOfOtherWays[index].reenteringCallDeclarations.isEmpty && factsOfOtherWays[index].reenteringPlaceFields.isEmpty) {
+			factsOfOtherWays[index].reenteringCallDeclarations = []
+			factsOfOtherWays[index].reenteringPlaceFields = []
+		}
+	}
+
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)

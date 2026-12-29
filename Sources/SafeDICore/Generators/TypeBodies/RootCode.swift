@@ -225,7 +225,14 @@ struct RootCode {
 		for function in reads.functions.indices {
 			let body = module.bodies[reads.functions[function].body]
 			for names in [readsFirst.levelNames[function], readsFirst.memberNames[function]] {
+				// The uses that share a level name it alike, and the first in the items' order binds it.
+				var firstUseByName = [String: Int]()
 				for (use, name) in names.enumerated() where !name.isEmpty {
+					if firstUseByName[name].map({ body.levelUses[use].spot < body.levelUses[$0].spot }) ?? true {
+						firstUseByName[name] = use
+					}
+				}
+				for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use {
 					readsFirst.levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
 				}
 			}
@@ -303,7 +310,23 @@ struct RootCode {
 		let namesBoundInEitherMode = sentToActors ? readsFirst.levelNames[function] + readsFirst.memberNames[function] : []
 		let firstItemsReading = firstItemsReadingInstances(in: function)
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] }).union(namesBoundInEitherMode)
+		// How many uses make each level that the function binds once, and the name it binds it under.
+		var usesByLevelMade = [SeamSignature.ScopeEnum.Key: Int]()
+		var nameByLevelMade = [SeamSignature.ScopeEnum.Key: String]()
+		for use in body.levelUses {
+			if let key = Self.levelMadeForEveryUse(by: use, in: body) {
+				usesByLevelMade[key, default: 0] += 1
+			}
+		}
 		return body.levelUses.map { use in
+			if let key = Self.levelMadeForEveryUse(by: use, in: body), let count = usesByLevelMade[key], count > 1 {
+				// The Swift 5 mode has these from the Swift 6 mode's.
+				guard !sentToActors else { return "" }
+				let name = nameByLevelMade[key] ?? InventedName(.level, of: "\(source(of: use.answer, given: [.exists], in: function).expression)_plain").free { taken.contains($0) || namesAround.contains($0) }
+				nameByLevelMade[key] = name
+				taken.insert(name)
+				return name
+			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
 			guard let (scopeEnum, position) = use.member, use.isSentToActor == sentToActors, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
@@ -318,6 +341,13 @@ struct RootCode {
 			taken.insert(name)
 			return name
 		}
+	}
+
+	/// The level that `use` makes as each use of `body` for that level does, where the function can bind it before the first of
+	/// them: not where a loop of builders holds the use, whose functions stand before what the root binds.
+	private static func levelMadeForEveryUse(by use: TypeBody.LevelUse, in body: TypeBody) -> SeamSignature.ScopeEnum.Key? {
+		guard use.isMadeForEveryUse, !use.isMadeInClosure, body.items[Int(use.spot)].loop < 0 else { return nil }
+		return use.made?.parts.first?.scopeEnum.key
 	}
 
 	/// Names the members that the closures of `function`'s wrappers call for the next level, where the level they are of has
