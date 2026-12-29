@@ -2949,8 +2949,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: fixture.sorted { $0.key < $1.key }.map(\.value), generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
 		#expect(warnings == nil || warnings == [
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-		])
+			"using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure",
+		], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	@Test
@@ -3073,8 +3073,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(warnings == nil || Set(warnings ?? []) == [
 			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
 			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in an isolated closure; this is an error in the Swift 6 language mode",
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-		])
+			"using non-Sendable parameter 'ink' in a context expecting a '@Sendable' closure",
+		], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	// MARK: Private
