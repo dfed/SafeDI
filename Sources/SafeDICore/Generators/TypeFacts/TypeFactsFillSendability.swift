@@ -63,8 +63,8 @@ enum TypeFactsFillSendability {
 		let holeIsSendable: Bool
 	}
 
-	/// A dispatcher a call declares, as the tree declares it where no enclosing call declares one of its enum: its key, its
-	/// family, and the keys of the fills and dispatchers its cases hand on to.
+	/// A dispatcher a call declares, as the tree declares it where no enclosing call declares one of its enum: its key, whether
+	/// it is of the `@Sendable` family or a `Sendable` level of a called seam leads to it, and the keys of the fills and dispatchers its cases hand on to.
 	struct Dispatcher {
 		let key: Int32
 		let isSendableFamily: Bool
@@ -100,11 +100,27 @@ enum TypeFactsFillSendability {
 
 	/// What decides the sendability of the fills of a call whose dispatchers are `dispatchers` (`callDispatchers(of:)`).
 	static func recordDispatchers(of dispatchers: [ScopeGenerator.FillDispatcher]) -> [RecordDispatcher] {
-		dispatchers.map { dispatcher in
+		let passesSendableLevelByKey = LevelsPassedThrough(among: dispatchers).passesSendableLevel(countedAs: .foldingFillSendability)
+		var keysReachedFromSendableLevel = Set<String>()
+		var targetsByDispatcher = [[String]]()
+		let ownDispatchers = dispatchers.filter { !$0.isPassedThrough }
+		for dispatcher in ownDispatchers {
+			targetsByDispatcher.append(dispatcher.cases.compactMap { dispatcherCase in
+				guard let target = dispatcherCase.target else { return nil }
+				guard let level = target.levelPassedThrough else { return target.key }
+				// A level that no way leaves leads to nothing the call declares.
+				guard let passesSendableLevel = passesSendableLevelByKey[level] else { return nil }
+				if passesSendableLevel {
+					keysReachedFromSendableLevel.insert(target.key)
+				}
+				return target.key
+			})
+		}
+		return zip(ownDispatchers, targetsByDispatcher).map { dispatcher, targets in
 			RecordDispatcher(
 				key: dispatcher.key,
-				isSendableFamily: dispatcher.isSendableFamily,
-				targets: dispatcher.cases.compactMap { $0.target?.key },
+				isSendableFamily: dispatcher.isSendableFamily || keysReachedFromSendableLevel.contains(dispatcher.key),
+				targets: targets,
 			)
 		}
 	}
