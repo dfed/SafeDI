@@ -18014,12 +18014,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableMockScope_Meter {
-		        nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable {}
+		        nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public struct midBuilder_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Mid_Scope {
-		            nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable {}
+		            nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

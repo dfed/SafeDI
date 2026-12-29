@@ -2866,7 +2866,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Gadget {
-			        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable {}
+			        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

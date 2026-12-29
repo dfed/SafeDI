@@ -438,7 +438,6 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
 	/// ways grow with the cube of the shelves. A way tells what it loses only where it can lose a label that no other way has
 	/// told: reading what all shelves bind for each way would make the work grow with the fourth power, eleven times per doubling.
-	/// The counts are upper limits.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsWhatShelvesBindOnlyForWaysThatLoseMore_whenFillsLeadBackAboveManyShelves() async throws {

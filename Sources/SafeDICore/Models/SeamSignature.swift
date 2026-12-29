@@ -2234,14 +2234,12 @@ public struct SeamSignature: Sendable {
 			}
 
 			/// Whether code of every module can read the member of the case, though it takes a struct: the struct is empty, and its
-			/// initializer is `public`. A module that sees this one's library makes the levels of a loop's later rounds from such
-			/// members, inside `@Sendable` functions, where nothing hands it a struct that this module made.
+			/// initializer is `public`. A module that sees this one's library makes the levels of a loop's later rounds from the
+			/// members that a fill is read through, inside `@Sendable` functions, where nothing hands it a struct that this module
+			/// made.
 			func isReadByOtherModules(inSendableEnum: Bool) -> Bool {
-				guard inSendableEnum, values == nil else { return false }
-				return switch kind {
-				case .inner, .fill: true
-				case .place, .nested: false
-				}
+				guard case .fill = kind else { return false }
+				return inSendableEnum && values == nil
 			}
 
 			/// The sites of the place the case is, or none where it holds a level.

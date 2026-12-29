@@ -2018,7 +2018,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    }
 
 				    nonisolated public enum SafeDISendableScope_Gadget {
-				        nonisolated public struct innerBuilder_serviceBuilder_Values: Sendable {}
+				        nonisolated public struct innerBuilder_serviceBuilder_Values: Sendable { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -2763,7 +2763,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				extension Feature {
 				    nonisolated public enum SafeDISendableScope_Gadget {
-				        nonisolated public struct inner_serviceBuilder_Sendable_Values: Sendable {}
+				        nonisolated public struct inner_serviceBuilder_Sendable_Values: Sendable { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -2894,7 +2894,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				extension Feature {
 				    nonisolated public enum SafeDISendableScope_Gadget {
-				        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable {}
+				        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -3187,7 +3187,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 
 				extension Feature {
 				    nonisolated public enum SafeDISendableScope_Gadget {
-				        nonisolated public struct inner_serviceBuilder_Sendable_Values: Sendable {}
+				        nonisolated public struct inner_serviceBuilder_Sendable_Values: Sendable { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

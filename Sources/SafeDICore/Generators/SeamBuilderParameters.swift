@@ -2365,6 +2365,7 @@ extension DependencyTreeGenerator {
 						declarationLocation: closer.declarationLocation,
 						closedOnDeclaration: closer.closedOnDeclaration,
 						declarationsBeneath: declarationsBeneath,
+						isReceivedInFill: closer.isReceivedInTree,
 					)))
 				}
 			}
@@ -2802,6 +2803,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let declarationLocation: Dependency.DeclarationLocation?
 			let closedOnDeclaration: ScopeGenerator.BuiltDeclaration
 			let declarationsBeneath: Int?
+			/// Whether a type of the fill’s tree receives `closingProperty` as it is declared.
+			let isReceivedInFill: Bool
 		}
 
 		/// The place the message names of its own: for a declaration a seam binds on its path to a call whose builder it
@@ -3030,6 +3033,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				declarationLocation: closer.declarationLocation,
 				closedOnDeclaration: closer.closedOnDeclaration.identity,
 				declarationsBeneath: nil,
+				isReceivedInFill: closer.isReceivedInFill,
 			)
 			guard let (namedHole, way) = closedWays.way(to: hole, closedBy: namedCloser) else { return self }
 			var named = FillFinding(
@@ -3680,11 +3684,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// cannot spell.
 				let seamSpelling = hole.scopeSeamType.strippingGenerics.asSource
 				let seamSimpleName = seamSpelling[(seamSpelling.lastIndex(of: ".").map { seamSpelling.index(after: $0) } ?? seamSpelling.startIndex)...]
-				let advisedProperty = "\(seamSimpleName.prefix(1).lowercased() + seamSimpleName.dropFirst())Builder: \(Dependency.instantiatorType)<\(hole.scopeSeamType.asSource)>"
+				let advisedLabel = "\(seamSimpleName.prefix(1).lowercased() + seamSimpleName.dropFirst())Builder"
+				let advisedProperty = "\(advisedLabel): \(Dependency.instantiatorType)<\(hole.scopeSeamType.asSource)>"
 				var remedies = [String]()
 				// The remedy says nothing to a reader whose closing property is already the one that it spells. A property with another
-				// label, or another kind of builder, isn't: the new one is what makes the cycle re-enter through the initializer.
-				if closingProperty.asSource != advisedProperty {
+				// label, or another kind of builder, isn't: the new one is what makes the cycle re-enter through the initializer. Under the
+				// same label, the new one hides the property from a type that receives it as it is: one of the fill's tree, or the
+				// mocked type itself, whose mock then builds the property.
+				let hidesReceivedProperty = closingProperty.label == advisedLabel && (self.closer?.isReceivedInFill == true || way.closedOnDeclarations.contains { $0.receiver != nil })
+				if closingProperty.asSource != advisedProperty, !hidesReceivedProperty {
 					remedies.append("instantiate `\(hole.scopeSeamType.asSource)` where \(closingTypeName) builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` (`@Instantiated let \(advisedProperty)`), so the cycle re-enters through the initializer SafeDI generates for \(seamName)")
 				}
 				remedies.append(fulfillRemedy(seamModule))
@@ -3934,6 +3942,8 @@ extension DependencyTreeGenerator {
 			let declarationLocation: Dependency.DeclarationLocation?
 			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
 			let closedOnDeclaration: ScopeGenerator.BuiltDeclaration
+			/// Whether a type of the tree receives `property` as it is declared.
+			let isReceivedInTree: Bool
 		}
 
 		enum Read {

@@ -589,6 +589,9 @@ public struct GenerationWork: Sendable {
 		/// And, for a library type's own tree, the ways that its code led to a
 		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
 		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
+		/// Also what the check for a place lost in some property order asks (`TypesReadingFromAbove`): for each property of a type
+		/// on a loop, those that wait for it, each with the properties that read it. That grows with the square of one type's
+		/// properties where each reads the one before.
 		case findingPlacesAskedForBefore
 		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
 		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each

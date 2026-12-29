@@ -95,16 +95,17 @@ extension FillFindingsFromFacts {
 		mutating func propertiesNotHanded(among properties: Set<Property>, at hole: SeamSignature.Hole) -> Set<Property> {
 			let labels = Set(properties.map(\.label))
 			let declarationsOnTheWay = declarationsOnTheWay(to: hole)
-			var valuesByLabel = [String: [(property: Property, declarations: [Declaration])]]()
+			var valuesByLabel = [String: [(value: SeamSignature.Hole.UncarriedDeclaration, declarations: [Declaration])]]()
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			for value in hole.uncarriedDeclarations where labels.contains(value.property.label) {
-				valuesByLabel[value.property.label, default: []].append((value.property, declarations(named: value.declaringType, among: declarationsOnTheWay)))
+				valuesByLabel[value.property.label, default: []].append((value, declarations(named: value.declaringType, among: declarationsOnTheWay)))
 			}
 			return properties.filter { property in
-				// A value that gives the property's readers nothing leaves them `nil`, as in one module.
-				let values = valuesByLabel[property.label, default: []].filter { ScopeGenerator.provides($0.property, aFormReadBy: property) }
-				let isEveryValueHandedOn = values.allSatisfy { value in
-					value.declarations.allSatisfy { propertiesHandedByDeclaration[$0]?.contains(value.property) == true }
+				// A value that gives the property's readers nothing leaves them `nil`, as in one module. One read from a module's record
+				// has no type that says so (`isReadFromRecord`), and counts as one that they read.
+				let values = valuesByLabel[property.label, default: []].filter { $0.value.isReadFromRecord || ScopeGenerator.provides($0.value.property, aFormReadBy: property) }
+				let isEveryValueHandedOn = values.allSatisfy { value, declarations in
+					declarations.allSatisfy { propertiesHandedByDeclaration[$0]?.contains(value.property) == true }
 				}
 				guard !isEveryValueHandedOn else { return false }
 				let levels = levelsWithoutProperty(property)

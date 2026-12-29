@@ -257,11 +257,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        nonisolated public struct room1_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -462,13 +462,13 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        nonisolated public struct room1_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct back_yardBuilder_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

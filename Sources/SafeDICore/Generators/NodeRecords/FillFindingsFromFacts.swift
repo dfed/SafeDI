@@ -1416,6 +1416,7 @@ enum FillFindingsFromFacts {
 				world.property(of: declaration).map { FillAncestor(property: $0, builtType: type(of: declaration), unnamedTypesAboveCount: declaration == source ? unnamedCount : 0) }
 			}
 		}
+		let receivedProperties = Set(closers.isEmpty ? [] : receives.map(\.property))
 		for (property, source, closedOn) in closers {
 			reads.append(.closer(.init(
 				property: property,
@@ -1423,6 +1424,7 @@ enum FillFindingsFromFacts {
 				declarationLocation: declarationLocation(of: property, declaredBy: source),
 				fillAncestors: ancestorsAbove(declaredBy: source, closing: property),
 				closedOnDeclaration: closedOn,
+				isReceivedInTree: receivedProperties.contains(property),
 			)))
 		}
 		// The fill's own scope is first: the walk has met it already wherever a scope beneath builds it again, closing or not.
