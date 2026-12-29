@@ -129,14 +129,18 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		traversalContextLength.map { hasSameGeneratedCode ? 2 : $0 }
 	}
 
-	/// The seeds whose apps hold a type that builds ten others, each of which builds it again. Each two calls lead to ten
-	/// times as many builders, so with five or six calls told apart the probe's text takes more memory than a machine has.
-	/// A comparison on their own tells `callsToldApartAroundHubs` apart.
+	/// The seeds whose apps hold a type that builds ten others, each of which builds it again, or types that open one
+	/// another in so many ways that it comes to the same: of `above`, seed 2922, whose two texts take 5 GB to compare, 2092,
+	/// whose probe needs a quarter of an hour, and 2204, whose probe spends its traversals. Each two calls lead to ten times
+	/// as many builders, so with five or six calls told apart the probe's text takes more memory than a machine has. A
+	/// comparison on their own tells `callsToldApartAroundHubs` apart.
 	var seedsOfHubs: Set<UInt64> {
 		switch self {
 		case .crossModuleFormerTests:
 			[177]
-		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .crossModuleAbove:
+			[2_092, 2_204, 2_922]
+		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
 			[]
 		}
 	}
