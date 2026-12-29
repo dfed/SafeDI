@@ -132,12 +132,20 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
 		let toLastStep = String(repeating: ".next", count: cell.stepCount - 1)
+		// A public mock takes a builder of the value that a type of its tree instantiates, whose name the limit doesn’t change.
+		let valuesHandedOver = if cell.mockIsPublic {
+			"lamp: shade, lampBuilder: { lamp }" + (cell.buildersAreSendable ? ", lampSendableBuilder: { lamp }" : "")
+		} else if cell.isPastLimit {
+			"lamp: shade, lamp_\(prefix)Lamp: lamp"
+		} else {
+			"lamp_\(prefix)Shade: shade, lamp: lamp"
+		}
 		let statements = [
 			"let shade = \(prefix)Shade()",
 			"let lamp = \(prefix)Lamp()",
 			"func isRight(_ far: \(prefix)Far) -> Bool { far.shade.lamp === shade && far.last.lampHolder.lamp === lamp\(cell.severalTypesMakeLamp ? " && far.last.lantern.lamp === lamp" : "") }",
 			"func read(_ step: \(prefix)Step\(cell.stepCount - 1)) -> String { let near = step.nearBuilder.instantiate(); return \"\\(isRight(step.far)) \\(isRight(near.far)) \\(near.shade.lamp === shade)\" }",
-			"let first = \(prefix)Step0.mock(\(cell.isPastLimit ? "lamp: shade, lamp_\(prefix)Lamp: lamp" : "lamp_\(prefix)Shade: shade, lamp: lamp"))\(toLastStep)",
+			"let first = \(prefix)Step0.mock(\(valuesHandedOver))\(toLastStep)",
 			"let second = first.far.last.againBuilder.instantiate()\(toLastStep)",
 			"return read(first) + \" \" + read(second)",
 		]

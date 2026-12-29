@@ -2880,6 +2880,49 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [["names: [String]", "lookup: [String: Int]"], ["lookup: [String: Int]", "names: [String]"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsWhatFillCannotBuild_whenModuleCompilesMocksThatPublicMockItCallsWasGeneratedWithout(defaultServiceProperties: [String]) async {
+		// `App` is built for release, where its mocks aren’t compiled, so its run reports nothing about what `DefaultService`
+		// instantiates. `Top` is built with its mocks, so it works out the mock of `Screen` again as a build that compiles
+		// it would, and reports what no declaration fulfills.
+		let firstLine = 21
+		await assertThrowsMultiModuleError(
+			inModule: "Top",
+			diagnostics: { fixtures in
+				defaultServiceProperties.enumerated().map { index, property in
+					let type = property.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
+					return "\(fixtures["App"]!["AppTypes.swift"]):\(firstLine + index):5: error: No @Instantiable type or extension fulfills `\(type)`, which @Instantiated property `\(property)` instantiates"
+				}.joined(separator: "\n")
+			},
+		) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.fillInstantiatingGizmoModules(
+					caller: CallingMockCaller.public.attribute,
+					callee: CalledTypeDeclaration.publicMockOnly.attribute,
+					defaultServiceProperties: defaultServiceProperties,
+					appIsReleaseConfiguration: true,
+				) + [
+					ModuleFixture(name: "Top", packageName: "Top", swiftFileContentByFilePath: [
+						"TopTypes.swift": """
+						import App
+						import SafeDI
+						import Up
+
+						\(CallingMockCaller.internal.attribute)
+						public final class Home: Instantiable {
+						    public init(screen: Screen) { self.screen = screen }
+						    @Instantiated public let screen: Screen
+						}
+						""",
+					], dependencies: ["Up", "App"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: [MockConditionCaller.internal, .public, .listed], MockConditionInactiveBuild.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesMockWithoutTwinsError_whenBuildLeavesMockConditionInactive(caller: MockConditionCaller, build: MockConditionInactiveBuild) async throws {
