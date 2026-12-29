@@ -46,6 +46,47 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 
 	// MARK: Tests
 
+	/// `Annex` stands beside the loop that keeps the lamp, and its `Nook` is made where `Annex` is.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEntryToReaderBesideLoop_whenTypeOutsideLoopBuildsReader(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+					("@Instantiated", "annex", "Annex"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Received", "lamp", "Shade"),
+					("@Instantiated", "nook", "Nook"),
+					("@Instantiated", "pageBuilder", "Instantiator<Page>"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "nook", "Nook"),
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+				]),
+				FixtureType("Annex", properties: [
+					("@Instantiated", "nook", "Nook"),
+				]),
+				FixtureType("Nook", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func name(_ nook: Nook) -> String { nook.lamp?.name ?? "nil" }
+			let screen = Screen.mock(safeDIOverrides: .init(lamp_Lamp: Lamp("set")))
+			let hall = screen.hallBuilder.instantiate()
+			let page = hall.pageBuilder.instantiate()
+			print(name(screen.annex.nook), name(hall.nook), name(page.nook), name(page.hallBuilder.instantiate().nook))
+			"""#,
+			printed: """
+			set nil nil nil
+			""",
+		)
+	}
+
 	/// `Hall` needs a `Shade` under the label, so the `Nook` of each later `Screen` gets nothing.
 	@Test(arguments: ["5", "6"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
