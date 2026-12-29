@@ -29,7 +29,7 @@ struct SafeDIToolGraphFuzzerActorPageDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func cells_holdEachAppInBothOrders() {
 		let cells = GraphFuzzerActorPageDraw.cells
-		#expect(cells.count == 1728)
+		#expect(cells.count == 1_728)
 		#expect(cells.count { $0.refusal == .inLibrary } == 360)
 		#expect(cells.count { $0.refusal == .inApp } == 486)
 		#expect(cells.count(where: \.isKnownSilentRace) == 54)
