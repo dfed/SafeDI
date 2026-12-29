@@ -1699,7 +1699,7 @@ struct TypeBodies: Sendable {
 	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An
 	/// enum lists its cases as the type it describes declares their properties, and those of one property, one for each
 	/// builder of the call that is filled, by the first place that the builder leads to beneath that call
-	/// (`LevelsOfEveryHoleType.rootEnumKeysInPlaceOrder(of:calledBy:instantiables:)`). A level that several ways lead to can
+	/// (`LevelsOfEveryHoleType.positionsOfRootEnumKeys(of:calledBy:instantiables:)`). A level that several ways lead to can
 	/// have another first place here than there, and what follows the order a level calls its functions in (which place
 	/// names a function that several reach, and which of two functions takes the plain name) follows this call’s places. So
 	/// each run of such cases is ordered by the path to the first place each leads to, as the builders are
@@ -4688,7 +4688,7 @@ struct TypeBodies: Sendable {
 					for (row, answer) in call.answers.enumerated() {
 						// A closure whose result isn’t `sending` may return a level read before: Swift doesn’t check it either way, and
 						// a wrapper that reads the level itself keeps what the member is handed as long as the wrapper lives. A level
-						// whose own member gives it away is still read for each actor, so that no two actors hold the same one.
+						// whose own member gives it away is given as new all the same (`RootCode.isGivenAsNew(_:)`).
 						let taken = bodies[Int(call.body)].rows[row]
 						guard case let .level(use) = answer, taken.isSentToActor || taken.isReadByClosureForActor else { continue }
 						let member = bodies[index].levelUses[Int(use)].member

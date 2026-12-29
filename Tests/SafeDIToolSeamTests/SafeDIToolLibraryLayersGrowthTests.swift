@@ -239,7 +239,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
-		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each. Asking which levels give a value is a step for each call of a level.
+		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.findingPlaceWays: [70, 240, 880],
 			.comparingLibraryLevels: [35, 95, 290],

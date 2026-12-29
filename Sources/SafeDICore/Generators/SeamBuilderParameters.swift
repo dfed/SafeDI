@@ -3173,6 +3173,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// whose tree receives it, and so has no receive to change.
 				let cause = if let parameterTakingType = field.parameterTakingType {
 					"since `\(parameterTakingType.asSource)`’s builder function takes it as a parameter, because a cycle inside `\(parameterTakingType.asSource)`’s tree passes it, and no type \(seamName)’s tree builds in that function requires `\(reader.property.asSource)`. \(readerRemedy.prefix(1).uppercased())\(readerRemedy.dropFirst()), or \(fulfillRemedy(seamModule))."
+				} else if let calledSeamType = field.seamParameterOrigin?.seamType, calledSeamType != hole.scopeSeamType {
+					// The value is the parameter of a seam that this seam's tree calls, whose tree receives it only if available,
+					// whatever this seam receives: a receive on this seam leaves the field as it is, and a type of this module that
+					// fulfills the place would be handed the same optional.
+					"since `\(calledSeamType.asSource)`’s tree receives it only if available. \(readerRemedy.prefix(1).uppercased())\(readerRemedy.dropFirst())."
 				} else {
 					"since \(seamName)’s tree receives it only if available. Declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on `\(field.declaringType.asSource)`, or \(readerRemedy)."
 				}

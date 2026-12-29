@@ -907,6 +907,8 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			"""
 			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>`, which `Guide` receives here.
+			\(fixtures["Library"]!["Library.swift"]):5:1: error: `Vault` receives `guideBuilder: Instantiator<Guide>?`, which `Vault`’s dependency tree builds after `mixerBuilder`, since `Guide` requires `shelfBuilder`, which carries another builder, so SafeDI does not hand it to the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`). Declare `guideBuilder` before `mixerBuilder` in `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Library"]!["Library.swift"]):12:5: note: `Vault` declares `guideBuilder: Instantiator<Guide>` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -1186,7 +1188,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(stepsFound == [129, 141, 153])
+		#expect(stepsFound == [133, 161, 189])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill

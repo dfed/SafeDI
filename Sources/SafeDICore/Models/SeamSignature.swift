@@ -494,9 +494,10 @@ public struct SeamSignature: Sendable {
 				/// properties as an instantiator: a lazy wrapper is handed none.
 				case sendableLazyWrapper(builtType: TypeDescription)
 				/// A function no forwarded value can reach: a `@Sendable` fill, whose fulfiller takes what the hole's type, which
-				/// another module declares, forwards; the `Sendable` wrapper the place is held in; or the builder function of a
+				/// another module declares, forwards; the `Sendable` wrapper the place is held in; the builder function of a
 				/// value built by value, which a cycle makes `@Sendable`, where a forwarded property would need an instantiator the
-				/// cycle cannot build by value.
+				/// cycle cannot build by value; or the builder function of a type that another property of the module builds
+				/// without an instantiator, which would pass it no forwarded value.
 				case other
 			}
 
@@ -1978,6 +1979,11 @@ public struct SeamSignature: Sendable {
 		struct LevelDeclaration: Hashable {
 			let libraryType: TypeDescription
 			let describedType: TypeDescription?
+
+			/// The name of the type whose level it is, which two libraries can each give a type.
+			var typeName: TypeDescription {
+				describedType ?? libraryType
+			}
 		}
 
 		public struct Key: Codable, Hashable, Sendable {
@@ -2655,6 +2661,8 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarried: Set<Property>
+			/// The labels of those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			public let labelsHandedOn: Set<String>
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
 			public let reenteringPlaceFields: Set<Property>
@@ -2670,6 +2678,7 @@ public struct SeamSignature: Sendable {
 		public struct FactsOfOtherWay: Hashable, Sendable {
 			public let label: String
 			public let uncarried: Set<Property>
+			public let isHandedOn: Bool
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
 			public let reenteringPlaceFields: Set<Property>
@@ -2727,6 +2736,7 @@ public struct SeamSignature: Sendable {
 				SettledContent.Hole(
 					callShape: CallShape.Hole(hole),
 					uncarried: Set(hole.uncarriedDeclarations.map(\.property)),
+					labelsHandedOn: Set(hole.uncarriedDeclarations.lazy.filter(\.isHandedOn).map(\.property.label)),
 					reenteredByCycle: Set(hole.cycleReentryDeclarations.map(\.property)),
 					reenteredByCall: Set(hole.reenteringCallDeclarations.map(\.property)),
 					reenteringPlaceFields: Set(hole.reenteringPlaceFields.map(\.carried.field.property)),
@@ -2734,6 +2744,7 @@ public struct SeamSignature: Sendable {
 						SettledContent.FactsOfOtherWay(
 							label: facts.label,
 							uncarried: Set(facts.uncarriedDeclarations.map(\.property)),
+							isHandedOn: facts.uncarriedDeclarations.contains(where: \.isHandedOn),
 							reenteredByCycle: Set(facts.cycleReentryDeclarations.map(\.property)),
 							reenteredByCall: Set(facts.reenteringCallDeclarations.map(\.property)),
 							reenteringPlaceFields: Set(facts.reenteringPlaceFields.map(\.carried.field.property)),

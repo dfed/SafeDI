@@ -49,3 +49,7 @@ final class AppMaker: Maker {
 final class AppReporter: Reporter {
 	init() {}
 }
+
+final class AppWindow: Window {
+	init() {}
+}

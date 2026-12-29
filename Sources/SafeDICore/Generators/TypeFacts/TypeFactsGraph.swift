@@ -299,6 +299,10 @@ struct TypeFactsGraph: Sendable {
 		let edgeRows: TypeFactsWorldEdgeRows
 		let nodeProperties: [Int32]
 		let builtTypes: [Int32]
+		/// By each node, the property that builds the node's type as a value or behind a lazy wrapper, by ID
+		/// (`nodeProperties`): -1 where none does, -2 where several do. Only an instantiator is passed forwarded values, so a
+		/// type with such a property can't take a value forwarded unless that property changes too.
+		let propertyBuildingWithoutForwarding: [Int32]
 		/// What the world holds of each edge whatever the module serves (`TypeFactsEdgeFlags`).
 		let edgeFlags: [TypeFactsEdgeFlags]
 		/// Each edge's entry among its scope's properties to generate, or for a fill among its scope's hole arguments
@@ -373,6 +377,14 @@ struct TypeFactsGraph: Sendable {
 			// Per node: the property it is built as, the type it builds, and its kind.
 			let nodeProperties = nodes.map { node in ids.id(ofPropertyOf: node) ?? -1 }
 			let builtTypes = TypeFactsGraph.builtTypes(of: nodes, ids: &ids)
+			var propertyBuildingWithoutForwardingByType = [Int32: Int32]()
+			for (index, node) in nodes.enumerated() {
+				if let property = node.property, !ScopeGenerator.isBuilder(property) {
+					let known = propertyBuildingWithoutForwardingByType[builtTypes[index], default: nodeProperties[index]]
+					propertyBuildingWithoutForwardingByType[builtTypes[index]] = known == nodeProperties[index] ? known : -2
+				}
+			}
+			let propertyBuildingWithoutForwarding = builtTypes.map { propertyBuildingWithoutForwardingByType[$0] ?? -1 }
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 
@@ -481,6 +493,7 @@ struct TypeFactsGraph: Sendable {
 			self.holesArePlaces = holesArePlaces
 			self.nodeProperties = nodeProperties
 			self.builtTypes = builtTypes
+			self.propertyBuildingWithoutForwarding = propertyBuildingWithoutForwarding
 			cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
 			self.bindings = bindings
 			self.bindingOffsets = bindingOffsets
@@ -2104,6 +2117,14 @@ struct TypeFactsGraph: Sendable {
 	/// The world's ID of the type each node builds: a leaf's, the type its property instantiates.
 	var builtTypes: [Int32] {
 		storage.fields.builtTypes
+	}
+
+	/// Whether every property of the world that builds the type that `node` builds can pass it a forwarded value, leaving out
+	/// the node `otherThanAtNode`’s own property where one is given.
+	func canPassForwardedValues(toTypeOfNode node: Int, otherThanAtNode otherNode: Int? = nil) -> Bool {
+		let property = storage.fields.propertyBuildingWithoutForwarding[node]
+		guard property != -1 else { return true }
+		return otherNode.map { property == nodeProperties[$0] } ?? false
 	}
 
 	/// The position among its scope's properties to generate of the property edge `edge` builds, `nil` for a fill's

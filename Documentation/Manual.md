@@ -557,6 +557,70 @@ In a generated mock, one dependency in each cycle of `@Instantiated` properties 
 
 An actor can receive an instantiator of such a cycle, or build a type that does. In the Swift 6 language mode this may not compile where the actor fills a [hole](#generating-a-dependency-tree-per-module) of a type with `generateDependencyTree: true`: the compiler reports that sending the instantiator “risks causing data races”. Let a type that the actor builds receive the instantiator instead, and declare that type `Sendable`.
 
+The same error appears where such an actor, `Downloads`, instantiates an `Instantiator<PlayerPage>` itself, `PlayerPage` is a `@MainActor` type of the cycle, and `artwork` is a hole of `PlayerPage`. If the initializer of `PlayerPage` needs nothing of the main actor, let the actor build the page off the main actor, with a [`Sendable` wrapper](#sendable-wrappers) and initializers that are `nonisolated`:
+
+```swift
+@Instantiable
+public actor Downloads: Instantiable {
+    public init(artwork: any Artwork, nextPage: SendableInstantiator<PlayerPage>) {
+        self.artwork = artwork
+        self.nextPage = nextPage
+    }
+
+    public func openNext() { _ = nextPage.instantiate() }
+
+    @Instantiated private let artwork: any Artwork
+    @Instantiated private let nextPage: SendableInstantiator<PlayerPage>
+}
+
+@MainActor
+@Instantiable(generateDependencyTree: true, generatedInitializerAttributes: "nonisolated")
+public final class PlayerPage: Instantiable {
+    public nonisolated init(downloads: Downloads) { self.downloads = downloads }
+
+    @Instantiated public let downloads: Downloads
+}
+```
+
+If the page holds the actor in an instantiator, declare that as its `Sendable` twin too.
+
+If the initializer needs the main actor, let a `@MainActor` type that the actor builds open the page:
+
+```swift
+@Instantiable
+public actor Downloads: Instantiable {
+    public init(artwork: any Artwork, pageOpener: PageOpener) {
+        self.artwork = artwork
+        self.pageOpener = pageOpener
+    }
+
+    public func openNext() async { await pageOpener.open() }
+
+    @Instantiated private let artwork: any Artwork
+    @Instantiated private let pageOpener: PageOpener
+}
+
+@MainActor
+@Instantiable
+public final class PageOpener: Instantiable {
+    public init(nextPage: Instantiator<PlayerPage>) { self.nextPage = nextPage }
+
+    func open() { _ = nextPage.instantiate() }
+
+    @Instantiated private let nextPage: Instantiator<PlayerPage>
+}
+
+@MainActor
+@Instantiable(generateDependencyTree: true)
+public final class PlayerPage: Instantiable {
+    public init(downloads: Downloads) { self.downloads = downloads }
+
+    @Instantiated public let downloads: Downloads
+}
+```
+
+Then declare every type that `PlayerPage` receives from outside the actor `Sendable`: the compiler may not report one that is not.
+
 ### ErasedInstantiator
 
 For deferred instantiation of a type-erased dependency, use an [`ErasedInstantiator`](../Sources/SafeDI/DelayedInstantiation/ErasedInstantiator.swift), which combines the deferred construction of [`Instantiator`](#instantiator) with the `fulfilledByType` and `erasedToConcreteExistential` parameters covered in [Making protocols `@Instantiable`](#making-protocols-instantiable).
@@ -925,6 +989,8 @@ No parameter has a default. A property the tree receives from outside it by valu
 A seam with no `@Instantiated` or renamed dependency, and nothing to pass through, gets no generated initializer. Callers then call the seam’s own initializer.
 
 To call the seam from code you write, such as code that does not use SafeDI yet, set `generatePlainDependencyTreeInitializers: true` in the seam’s module’s [`#SafeDIConfiguration`](#safediconfiguration). SafeDI then also generates an initializer with readable labels, here `Screen(user:database:logger:)`, which takes every parameter as a plain value. So a hand-written call creates every argument before the call, even one the tree never reads. The seam keeps nothing of the caller but the builders for its holes, described below, which it can call after the initializer returns. To keep a value lazy, receive it inside the seam as `LazilyInstantiated<X>`; the initializer then takes the wrapper.
+
+A seam has an `init()` without arguments only while nothing in its tree needs a value from the caller. That includes what fills the holes of other seams in its tree, such as a view that receives `lamp: Lamp`. Such a seam’s readable initializer takes the value: `Town(lamp: lamp)`.
 
 A tree that reaches the seam passes `nil` for an optional parameter its own tree does not provide, as for `logger` here, by the usual [availability rule](#conditionally-receiving-dependencies). Each type in the seam’s tree gets the value it would get if the caller built the tree inline, except as [Where a seam differs from building its tree inline](#where-a-seam-differs-from-building-its-tree-inline) lists. Here is the call SafeDI generates:
 
@@ -2076,7 +2142,7 @@ Each of these errors says what to change.
 
 A hand-written call of a seam’s initializer creates every argument at the call. A generated call passes each value so that it is created where it would be inline, with three exceptions. First, say a hole’s implementation reads a value a generated call defers, and the implementation’s own tree builds the seam again beneath another declaration of that value’s label. The implementation then reads the value when the implementation is built, where inline its receiver reads it when that receiver is built. Second, where the implementation reads such a value inside a `@Sendable` function, or hands it to a seam that takes it `@Sendable`, the value is created when the seam builds the property the implementation fills, or the property on its way there, since a `@Sendable` function cannot capture the deferred value. For a property held in an instantiator, that is when the seam builds the instantiator, before anything calls it. Third, where the seam’s own type receives a value, such as `theme: Theme`, that the calling code holds in a `LazilyInstantiated` or `SendableLazilyInstantiated`, the call reads the wrapper’s `instance`. So the value is created before the properties the seam builds, where inline it is created where it is first read.
 
-A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads. There are two exceptions. Where two seams that are both forwarded a value fill holes inside each other, and the hole beneath them is held in a `Sendable` instantiator, the inner builder also keeps the outer one’s forwarded value. And in a module in the Swift 6 language mode, a builder of an `actor` whose tree has a hole keeps the values its seam is forwarded, because Swift 6 lets SafeDI read them only when the builder is called. So don’t let such a forwarded object keep the builder, or a closure that calls it: neither would ever be freed. Capture the builder’s owner weakly instead, as in `router.openSheet = { [weak self] in self?.sheetBuilder.instantiate() }`.
+A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads. There is one exception: where two seams that are both forwarded a value fill holes inside each other, and the hole beneath them is held in a `Sendable` instantiator, the inner builder also keeps the outer one’s forwarded value.
 
 A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A place that another seam in its tree leaves open doesn’t count: a property that leads only to such places keeps its declared order. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
 

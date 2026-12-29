@@ -672,9 +672,8 @@ public struct GenerationWork: Sendable {
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function that builds an `actor` or what an `actor`’s initializer takes, or that such a function calls, once for each
 		/// such call and twice for each of its rows, to have it take what its `@Sendable` copy takes
-		/// (`RootReads.findFunctionsForActors(in:)`). And the names of each function that builds an `actor` with a level, which what
-		/// it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). And each name tried
-		/// for a row (`RootCode.rowNames`). It grows with what the root writes.
+		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). It grows with what the
+		/// root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for

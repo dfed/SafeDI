@@ -491,7 +491,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [14, 26, 50, 98])
+		#expect(steps == [20, 36, 68, 132])
 	}
 
 	@Test(arguments: [true, false])

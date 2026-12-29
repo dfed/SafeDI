@@ -1386,25 +1386,25 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let mark = LazilyInstantiated<Mark> {
 		    __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		}
-		func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: SafeDIMockScope_Engine.T_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T_MockConfiguration>) -> T {
+		func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: SafeDIMockScope_Engine.T_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T_MockConfiguration>) -> T {
 		    let next = Instantiator<C> {
 		        __safeDI_next(up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_C_MockConfiguration(), nearestOfType: true))
 		    }
-		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T_Scope.engine_Values(mark: mark.instance, next: next))
-		    return T.__safeDI_init(mark: mark.instance, next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T_Scope.engine_Values(mark: mark().instance, next: next))
+		    return T.__safeDI_init(mark: mark().instance, next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_next(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		    let up_tBuilder = up.tBuilder(SafeDIMockScope_Engine.C_Scope.tBuilder_Values(mark: mark))
 		    let tBuilder = Instantiator<T> {
-		        __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
+		        __safeDI_tBuilder(mark: { LazilyInstantiated<Mark> { mark } }, up: up_tBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
 		    }
 		    return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let __safeDI_engineBuilder_tBuilder = __safeDI_engineBuilder.tBuilder(SafeDIMockScope_Engine.tBuilder_Values(mark: mark))
 		let __safeDI_engineBuilder_tBuilder2 = SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>(tBuilder: { [level = __safeDI_engineBuilder.tBuilder(SafeDIMockScope_Engine.tBuilder_Values(mark: mark))] _ in level })
 		let tBuilder = Instantiator<T> {
-		    __safeDI_tBuilder(mark: mark, up: __safeDI_engineBuilder_tBuilder, up_above: __safeDI_engineBuilder_tBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder))
+		    __safeDI_tBuilder(mark: { mark }, up: __safeDI_engineBuilder_tBuilder, up_above: __safeDI_engineBuilder_tBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder))
 		}
 		let __safeDI_engineBuilder_cBuilder = __safeDI_engineBuilder.cBuilder(SafeDIMockScope_Engine.cBuilder_Values(mark: mark, tBuilder: tBuilder))
 		let cBuilder = Instantiator<C> {
@@ -2652,26 +2652,26 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let mark = LazilyInstantiated<Mark> {
 		    __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		}
-		func __safeDI_e(mark: LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
+		func __safeDI_e(mark: @escaping () -> LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
 		    let d = Instantiator<T1> {
 		        __safeDI_d(mark: mark, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true))
 		    }
 		    let a = Instantiator<T1> {
 		        __safeDI_d(mark: mark, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.a, nearestOfType: true))
 		    }
-		    return T0.__safeDI_init(d: d, a: a, mark: mark.instance, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    return T0.__safeDI_init(d: d, a: a, mark: mark().instance, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_d(mark: LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
+		func __safeDI_d(mark: @escaping () -> LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
 		    let c = Instantiator<T1> {
 		        __safeDI_d(mark: mark, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T1_MockConfiguration(), nearestOfType: true))
 		    }
 		    let d = Instantiator<T0> {
 		        __safeDI_e(mark: mark, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_T0_MockConfiguration(), nearestOfType: true))
 		    }
-		    return T1.__safeDI_init(mark: mark.instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    return T1.__safeDI_init(mark: mark().instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let e = Instantiator<T0> {
-		    __safeDI_e(mark: LazilyInstantiated<Mark?> { mark.instance }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
+		    __safeDI_e(mark: { LazilyInstantiated<Mark?> { mark.instance } }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
 		}
 		func __safeDI_d_(up: SafeDIMockScope_Engine.T3_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
@@ -2687,7 +2687,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		}
 		func __safeDI_d_3(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
 		    let d = Instantiator<T0> {
-		        __safeDI_e(mark: LazilyInstantiated<Mark?> { mark }, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d, nearestOfType: true))
+		        __safeDI_e(mark: { LazilyInstantiated<Mark?> { mark } }, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d, nearestOfType: true))
 		    }
 		    return T2.__safeDI_init(d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
