@@ -337,7 +337,7 @@ struct TypeBodies: Sendable {
 	private var mentionedDeclarations: TypeAccessProof.MentionedDeclarations?
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()
-	private(set) var bodies = [TypeBody]()
+	var bodies = [TypeBody]()
 	/// Each value some body reads, by its index.
 	private(set) var values = [TypeBody.ReadValue]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
@@ -532,6 +532,20 @@ struct TypeBodies: Sendable {
 		var callers = [(body: Int, call: Int)]()
 		/// Whether a call of another library's initializer is handed the level the body builds.
 		var isHandedToLibraryCall = false
+
+		/// Names each item by its position after `count` more stand before the first.
+		mutating func moveItems(by count: Int32) {
+			func moved(_ bindings: [Binding]) -> [Binding] {
+				bindings.map { binding in
+					switch binding {
+					case let .item(item): .item(item + count)
+					case .forwarded: binding
+					}
+				}
+			}
+			bindingsByLabel = bindingsByLabel.mapValues(moved)
+			bindingsByProperty = bindingsByProperty.mapValues(moved)
+		}
 	}
 
 	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, isBuiltInFill: Bool = false, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
@@ -731,6 +745,11 @@ struct TypeBodies: Sendable {
 			values.append(value)
 			return Int32(values.count - 1)
 		}
+	}
+
+	/// The index of `value`, where some read or row has it.
+	func indexIfKnown(of value: TypeBody.ReadValue) -> Int32? {
+		indexByValue[value]
 	}
 
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
@@ -2509,6 +2528,18 @@ struct TypeBodies: Sendable {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
 			noteLoopsOfMockedTypes(loops)
+			let valuesKeptByLoops = valuesKeptByLoops(loops)
+			for value in valuesKeptByLoops {
+				for body in value.bodies where unsettled[body].rowByValue[value.value] == nil {
+					_ = addRow(of: value.value, isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: value.spelling, in: body)
+				}
+			}
+			handChangedRows()
+			let (rowsNotHandedOn, insertedItemCounts) = handOnValuesKept(valuesKeptByLoops, byLoops: loops)
+			for (body, count) in insertedItemCounts {
+				unsettled[body].moveItems(by: count)
+			}
+			leaveOutUnusedRows(rowsNotHandedOn)
 			var rowsCapturedByBuilders = rowsCapturedByBuilders()
 			func noteSecondRows(_ secondRows: [RowOfBody: Int32]) {
 				for (row, secondRow) in secondRows where rowsCapturedByBuilders.contains(row) {
@@ -2983,7 +3014,7 @@ struct TypeBodies: Sendable {
 			let rowsPast = body.rows.indices.filter { values[Int(body.rows[$0].value)].passesUnprovided && !values[Int(body.rows[$0].value)].isUnprovidedInSendableFunction }
 			guard !rowsPast.isEmpty else { continue }
 			steps += body.rows.count
-			let rowByValue = Dictionary(body.rows.indices.filter { !body.rows[$0].isReadOnlyBeneath }.map { (values[Int(body.rows[$0].value)], $0) }, uniquingKeysWith: { first, _ in first })
+			let rowByValue = Dictionary(body.rows.indices.filter { !body.rows[$0].isReadOnlyBeneath && !body.rows[$0].isEnteredWithLoop }.map { (values[Int(body.rows[$0].value)], $0) }, uniquingKeysWith: { first, _ in first })
 			for row in rowsPast {
 				var own = values[Int(body.rows[row].value)]
 				own.passesUnprovided = false
@@ -4053,7 +4084,13 @@ struct TypeBodies: Sendable {
 			RowOfBody(body: index, row: Int(row))
 		case let .handed(call, row):
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
-		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+		case let .item(item):
+			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
+				row(answering: bodies[index].reads[Int(read)].answer, in: index)
+			} else {
+				nil
+			}
+		case .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
 		}
 	}

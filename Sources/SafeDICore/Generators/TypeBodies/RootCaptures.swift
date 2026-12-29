@@ -233,7 +233,7 @@ struct RootCaptures {
 		if dependenciesTakenFromAboveByBody[index] == nil {
 			steps += body.reads.count
 			var taken = [Property: Int32]()
-			for read in body.reads where instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
+			for read in body.reads where instantiable.dependencies.indices.contains(Int(read.dependency)) && instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
 				taken[instantiable.dependencies[Int(read.dependency)].property.asUnwrappedProperty] = read.dependency
 			}
 			dependenciesTakenFromAboveByBody[index] = taken

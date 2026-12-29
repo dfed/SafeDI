@@ -1144,6 +1144,7 @@ extension DependencyTreeGenerator {
 					readsFieldBeforeNearest: use.readsFieldBeforeNearest,
 					sharesWalkKeys: use.sharesWalkKeys,
 					tellsConstructionsApart: use.tellsConstructionsApart,
+					hidesValues: use.hidesValues,
 					slotCount: use.slotCount,
 				)
 			return declaration.dropLast().joined(separator: "\n")

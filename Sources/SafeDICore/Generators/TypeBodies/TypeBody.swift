@@ -232,7 +232,7 @@ struct TypeBody: Sendable {
 		/// The struct that the call hands over in place of what the body is forwarded, where the function takes that.
 		var structOfForwarded: SeamCarrierValues.Run?
 		/// The item the read is made for.
-		let spot: Int32
+		var spot: Int32
 		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
 		var isMadeInClosure = false
 		/// Whether what the body is handed is a closure that returns the level.
@@ -284,6 +284,10 @@ struct TypeBody: Sendable {
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.
 			case place(use: Int32)
+			/// The value that a loop of a mock's types was entered with, by the read of the given index, or `nil` where the places
+			/// entered say that the value of the given number is hidden (`TypeBodies.valuesKeptByLoops(_:)`). It binds no
+			/// dependency of the type.
+			case keptByLoop(read: Int32, hiddenAs: Int32)
 		}
 
 		let property: Property
@@ -292,7 +296,7 @@ struct TypeBody: Sendable {
 		/// call or level, which binds no dependency of a type, the item's position in place order, so that its calls keep it.
 		let dependency: Int32
 		/// The loop of builders the item is a member of, by the position of the loop's first member, or -1.
-		let loop: Int32
+		var loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
 		var nextInLoop: Int32 = -1
 		/// Whether the item is a value a mock builds for the types beneath it, one of which hands it to a place, or one a type
@@ -343,7 +347,7 @@ struct TypeBody: Sendable {
 	/// A read, with what answers it.
 	struct Read: Sendable {
 		/// The item the read is made for, or the number of items where the type's own initializer reads.
-		let spot: Int32
+		var spot: Int32
 		var value: Int32
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
@@ -369,7 +373,7 @@ struct TypeBody: Sendable {
 	/// A member of a level's body that holds a level whose places hold other levels makes several calls: the first forms the
 	/// level, and each after it is made in the closure the one before it takes for what its places hold.
 	struct Call: Sendable {
-		let spot: Int32
+		var spot: Int32
 		let body: Int32
 		/// The calls of the same member whose closures this one is made in, outermost first.
 		var within = [Int32]()
@@ -379,6 +383,8 @@ struct TypeBody: Sendable {
 		var isInLoopWithSendableWay = false
 		/// Whether the call is on a way around a loop, so that what the caller is handed is what the loop was entered with.
 		var isInLoop = false
+		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
+		var valuesHidden = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -432,6 +438,8 @@ struct TypeBody: Sendable {
 		/// Whether only types beneath the body's, or what fills its open places, read the value here, where the body's own type
 		/// reads it through another row.
 		var isReadOnlyBeneath = false
+		/// Whether the row holds the value that the loop of the body was entered with (`TypeBodies.valuesKeptByLoops(_:)`).
+		var isEnteredWithLoop = false
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
