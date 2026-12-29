@@ -657,6 +657,11 @@ struct TypeBody: Sendable {
 			return labelsByHoleType
 		}
 
+		/// Whether the signature marks a place of `holeType` as `nil` in later rounds of a loop, for the app that fills it.
+		func leavesNilInLaterRounds(at holeType: SeamSignature.HoleType) -> Bool {
+			holes.contains { $0.holeType == holeType && $0.declarationLeavingNil != nil }
+		}
+
 		let type: TypeDescription
 		/// The names under which the library's generated initializer reads its parameters, which none of its functions takes.
 		let parameterNames: Set<String>
