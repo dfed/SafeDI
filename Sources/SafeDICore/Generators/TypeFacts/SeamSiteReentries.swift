@@ -127,19 +127,19 @@ struct SeamCycleReentryMemo {
 		var lost = Set<String>()
 	}
 
-	/// Whether some later round of `type` gets a level without the value of `label`. The types of one loop are asked together
+	/// Whether some later round of `type` gets a level without the value of `label`. The types of one group of loops are asked together
 	/// (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`). Only a type on no loop, which can stand beneath any of
 	/// them, needs the answers of all.
 	private mutating func loses(_ label: String, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [Int32?: [String: Set<TypeDescription>]]]) -> Bool {
 		let place = levels.firstPlace(withSameWaysAs: holeType)
-		if let component = loopsHandingSendableLevel.component(of: type) {
-			return typesLosing(label, onLoopsOf: component, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels).contains(type)
+		if let group = loopsHandingSendableLevel.groupOfLoops(of: type) {
+			return typesLosing(label, onLoopsOf: group, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels).contains(type)
 		} else if let known = typesLosingLabels[place]?[nil]?[label] {
 			return known.contains(type)
 		} else {
 			var types = Set<TypeDescription>()
-			for component in loopsHandingSendableLevel.componentsOfLoops() {
-				types.formUnion(typesLosing(label, onLoopsOf: component, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels))
+			for group in loopsHandingSendableLevel.groupsOfLoops() {
+				types.formUnion(typesLosing(label, onLoopsOf: group, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels))
 			}
 			loopsHandingSendableLevel.addTypesBeneathLoops(to: &types, losing: label, leadingTo: place, levels: levels)
 			typesLosingLabels[place, default: [:]][nil, default: [:]][label] = types
@@ -147,13 +147,13 @@ struct SeamCycleReentryMemo {
 		}
 	}
 
-	/// The types on the loops numbered `component` some later round of which gets a level without the value of `label`.
-	private mutating func typesLosing(_ label: String, onLoopsOf component: Int32, leadingTo place: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [Int32?: [String: Set<TypeDescription>]]]) -> Set<TypeDescription> {
-		if let known = typesLosingLabels[place]?[component]?[label] {
+	/// The types on the loops of `group` some later round of which gets a level without the value of `label`.
+	private mutating func typesLosing(_ label: String, onLoopsOf group: Int32, leadingTo place: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [Int32?: [String: Set<TypeDescription>]]]) -> Set<TypeDescription> {
+		if let known = typesLosingLabels[place]?[group]?[label] {
 			return known
 		} else {
-			let types = loopsHandingSendableLevel.typesLosing(label, onLoopsOf: component, leadingTo: place, levels: levels)
-			typesLosingLabels[place, default: [:]][component, default: [:]][label] = types
+			let types = loopsHandingSendableLevel.typesLosing(label, onLoopsOf: group, leadingTo: place, levels: levels)
+			typesLosingLabels[place, default: [:]][group, default: [:]][label] = types
 			return types
 		}
 	}
@@ -258,34 +258,6 @@ struct SeamCycleReentryMemo {
 			frames[frame].map { world.graph.nodes[Int($0)].scope.instantiable.concreteInstantiable }
 		}
 		var loopsWithoutLevel = [LoopWithoutLevel]()
-		var steps = 0
-		// Per frame, the one whose type takes the level that a step to the frame hands on: the frame itself, or, for a call whose
-		// place is filled, that of the type that fills it.
-		lazy var frameTakingLevel = {
-			var takingLevel = Array(frames.indices)
-			for frame in frames.indices.dropLast(2).reversed() where frames[frame + 1] == nil {
-				takingLevel[frame] = takingLevel[frame + 2]
-			}
-			steps += frames.count
-			return takingLevel
-		}()
-		// Per frame, the last one above it that builds the same type.
-		lazy var frameAboveOfSameType = {
-			var lastFrame = [TypeDescription: Int]()
-			steps += frames.count
-			return frames.indices.map { frame in
-				type(ofFrame: frame).flatMap { lastFrame.updateValue(frame, forKey: $0) }
-			}
-		}()
-		/// The last frame above `index` that builds the type of `frame`, which stands beneath `index`.
-		func frameOfEarlierRound(ofFrame frame: Int, above index: Int) -> Int? {
-			var earlierFrame = frameAboveOfSameType[frame]
-			while let frame = earlierFrame, frame >= index {
-				steps += 1
-				earlierFrame = frameAboveOfSameType[frame]
-			}
-			return earlierFrame
-		}
 		// For each place, the levels of each frame’s type that lead down the route to it, from the owner’s up.
 		let levelsByFrameAndPlace = places.map { place in
 			// `nil` for a frame between two rounds, whose levels the place doesn’t hang on.
@@ -298,16 +270,20 @@ struct SeamCycleReentryMemo {
 			levelsByFrame[route.count] = levels
 			var index = route.count - 1
 			while index >= 0 {
-				steps += 1
 				// What fills a place has its level from the call’s case, which holds it beside the library type’s own.
 				if case .property = route[index].kind, let source = type(ofFrame: index), let property = world.graph.nodes[Int(SeamAssembledPlaces.target(of: route[index].level, in: world))].property {
 					let levelsOfSource = levelsOfSteps.levelsReadInSendableFunctions(of: source, leadingTo: place.holeType, through: property, holding: levels)
 					// A step without a level of its own hands on the `Sendable` one of an earlier round, so the place hangs on that round.
 					let levelsHandedOn = levels.filter(\.isSendable)
-					if levelsOfSource.isEmpty, !levelsHandedOn.isEmpty, let earlierFrame = frameOfEarlierRound(ofFrame: frameTakingLevel[index + 1], above: index) {
+					// The step to a call whose place is filled hands on the level of the type that fills it.
+					var builtFrame = index + 1
+					while builtFrame + 2 < frames.count, frames[builtFrame + 1] == nil {
+						builtFrame += 2
+					}
+					if levelsOfSource.isEmpty, !levelsHandedOn.isEmpty, let builtType = type(ofFrame: builtFrame), let earlierFrame = frames[..<index].indices.last(where: { type(ofFrame: $0) == builtType }) {
 						index = earlierFrame
 						levels = levelsHandedOn
-					} else if levelsOfSource.isEmpty, let builtType = type(ofFrame: frameTakingLevel[index + 1]), !levelsOfSteps.levelsHandedInSendableFunctions(to: builtType, leadingTo: place.holeType, by: .init(type: source, property: property, fill: nil)).madeAnew.isDisjoint(with: levels) {
+					} else if levelsOfSource.isEmpty, let builtType = type(ofFrame: builtFrame), !levelsOfSteps.levelsHandedInSendableFunctions(to: builtType, leadingTo: place.holeType, by: .init(type: source, property: property, fill: nil)).madeAnew.isDisjoint(with: levels) {
 						// A level made anew hangs on no level of the rounds above.
 						break
 					} else {
@@ -319,7 +295,7 @@ struct SeamCycleReentryMemo {
 			}
 			return (place: place, levelsByFrame: levelsByFrame)
 		}
-		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		GenerationWork.record(places.count * route.count, by: .findingValuesMadeAnew)
 		for loop in loops {
 			guard let builtType = type(ofFrame: loop.frame) else { continue }
 			// Where the frame’s own function is a `@Sendable` one, it reads its level itself, also for a call beneath that closes on it.

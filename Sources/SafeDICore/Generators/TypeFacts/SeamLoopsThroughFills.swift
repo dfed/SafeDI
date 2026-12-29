@@ -578,6 +578,7 @@ struct SeamLoopsThroughFills {
 					isInSendableFunction: componentsThroughSendableFunctions.contains(component),
 				), component: component, holdsSendableBuilder: componentsHoldingSendableBuilders.contains(component))
 			}
+			var componentsAskedTogether = [Int32: Set<Int32>]()
 			for (source, part) in parts.enumerated() {
 				guard let component = componentByPart[source], componentsThroughFills.contains(component), componentsThroughSendableFunctions.contains(component) else { continue }
 				steps += part.beneath.count
@@ -597,12 +598,31 @@ struct SeamLoopsThroughFills {
 						loopsByType[type]?.reenteringSteps.formUnion(levels)
 						// A function that builds the library type whose place is filled encloses the fill too.
 						loopsByType[type]?.stepsInSendableFunctions.formUnion(stepsIntoSendableFunctions.contains(step) ? levels : levels.filter(\.property.propertyType.isSendable))
+						// Types on two loops can call one library type with one fill, which only the second loop leads through.
+						for caller in Set(levels.compactMap { loopsByType[$0.type]?.component }) where caller != component {
+							componentsAskedTogether[component, default: []].insert(caller)
+							componentsAskedTogether[caller, default: []].insert(component)
+						}
 					}
 				}
 			}
+			// Of loops that are asked together, the smallest number stands for all.
+			for component in componentsAskedTogether.keys.sorted() where knownGroupByComponent[component] == nil {
+				knownGroupByComponent[component] = component
+				var toVisit = [component]
+				while let visited = toVisit.popLast() {
+					for other in componentsAskedTogether[visited, default: []] where knownGroupByComponent[other] == nil {
+						knownGroupByComponent[other] = component
+						toVisit.append(other)
+					}
+				}
+			}
+			steps += componentsAskedTogether.values.reduce(0) { $0 + $1.count }
 			GenerationWork.record(steps, by: .findingValuesMadeAnew)
 			knownLoopsByType = loopsByType
-			knownTypesByComponent = Dictionary(grouping: loopsByType.map { (component: $0.value.component, type: $0.key) }, by: \.component).mapValues { $0.map(\.type) }
+			for (type, loops) in loopsByType {
+				knownLoopsByGroup[knownGroupByComponent[loops.component] ?? loops.component, default: []].append((type, loops))
+			}
 			return loopsByType
 		}
 	}
@@ -625,9 +645,9 @@ struct SeamLoopsThroughFills {
 	/// outside them that leads on from where `label` is bound. Places with the same ways to them share the answer
 	/// (`SeamLevelsOfSteps.firstPlace(withSameWaysAs:)`).
 	///
-	/// Loops that share no type hand each other nothing. So only the types on the loops numbered `component` are told, and only
-	/// their steps are taken, however many other loops the seam has. `addTypesBeneathLoops(…)` tells those beneath all of them.
-	mutating func typesLosing(_ label: String, onLoopsOf component: Int32, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
+	/// Only the types on the loops of `group` are told, and only their steps are taken, however many other loops the seam has.
+	/// `addTypesBeneathLoops(…)` tells those beneath all of them.
+	mutating func typesLosing(_ label: String, onLoopsOf group: Int32, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
 		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
 		func isBound(_ label: String, by type: TypeDescription) -> Bool {
 			loopsByType[type]?.comingBack.labelsBoundByType.contains(label) == true
@@ -647,8 +667,7 @@ struct SeamLoopsThroughFills {
 				return typesOutsideLoops.contains(type)
 			}
 		}
-		for type in knownTypesByComponent[component, default: []] {
-			guard let loops = loopsByType[type] else { continue }
+		for (type, loops) in knownLoopsByGroup[group, default: []] {
 			steps += loops.reenteringSteps.count
 			for step in loops.reenteringSteps {
 				let isInSendableFunction = loops.stepsInSendableFunctions.contains(step)
@@ -690,15 +709,17 @@ struct SeamLoopsThroughFills {
 		return typesLosing
 	}
 
-	/// The number of the loops through a fill that come back to `type`, which all loops that share a type have in common.
-	mutating func component(of type: TypeDescription) -> Int32? {
-		parts.isEmpty ? nil : findLoopsByType()[type]?.component
+	/// The number of the group of loops through a fill that come back to `type`. Loops are in one group where they share a type, or
+	/// where a type on one takes a step of the other, whose level then makes that of the type built there. Other loops hand each
+	/// other nothing.
+	mutating func groupOfLoops(of type: TypeDescription) -> Int32? {
+		(parts.isEmpty ? nil : findLoopsByType()[type]?.component).map { knownGroupByComponent[$0] ?? $0 }
 	}
 
-	/// The numbers of all loops through a fill (`component(of:)`), in no order.
-	mutating func componentsOfLoops() -> some Collection<Int32> {
+	/// The numbers of all groups of loops through a fill (`groupOfLoops(of:)`), in no order.
+	mutating func groupsOfLoops() -> some Collection<Int32> {
 		_ = parts.isEmpty ? [:] : findLoopsByType()
-		return knownTypesByComponent.keys
+		return knownLoopsByGroup.keys
 	}
 
 	/// A step of the loops into a function that isn’t `@Sendable`, from the type that takes it to `type`.
@@ -1401,8 +1422,10 @@ struct SeamLoopsThroughFills {
 	/// The labels that the called library type hands what fills its place, by the place’s part: those of each such place.
 	private var labelsHandedByPlace = [Int: Set<String>]()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
-	/// The types of `knownLoopsByType` by the number of their loops.
-	private var knownTypesByComponent = [Int32: [TypeDescription]]()
+	/// `knownLoopsByType` by the group of the loops (`groupOfLoops(of:)`).
+	private var knownLoopsByGroup = [Int32: [(type: TypeDescription, loops: LoopsOfType)]]()
+	/// The group of each `LoopsOfType.component` that is asked together with another.
+	private var knownGroupByComponent = [Int32: Int32]()
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
 	private var knownLevelsMadeAnew: SeamLevelsMadeAnew?
 	private var boundLeftOutOfMadeLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
