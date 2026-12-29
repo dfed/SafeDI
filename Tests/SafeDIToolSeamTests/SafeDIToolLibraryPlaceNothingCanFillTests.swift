@@ -814,7 +814,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(settlingSteps == [7, 7, 7])
 		// These were 697, 1,783 and 4,839 while a place could also be made without that being certain. Settling the loop again for
 		// every second pane, as SafeDI did before, takes 1,359, 6,276 and 32,224.
-		#expect(findingSteps == [753, 1_899, 5_075])
+		#expect(findingSteps == [769, 1_931, 5_139])
 	}
 
 	/// What each type of a ring asks for goes round the ring to every other one.

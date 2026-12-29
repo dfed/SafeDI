@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -52,9 +53,56 @@ struct SafeDIToolLibraryFillsPlaceWithItselfTests: ~Copyable {
 		try await compareWithOneModule(windowIsOptional: windowIsOptional, reversed: reversed, modulesBeneath: { $0 })
 	}
 
+	/// `Screen0` settles its signature in two passes however many screens the ring has, and each other screen in one.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheRing_whenEachModuleListsOnlyTheNext() async throws {
+		var steps = [Int]()
+		for count in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.ring(ofScreens: count), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
+		}
+		// Twice the screens take no more than twice the work.
+		#expect(steps[1] <= 2 * steps[0])
+		#expect(steps[2] <= 2 * steps[1])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Library types of `count` modules, each of which opens the next and lists its module alone. The last opens the first.
+	private static func ring(ofScreens count: Int) -> [ModuleFixture] {
+		let base = ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+		\((0..<count).map { "public protocol Page\($0): AnyObject, Sendable {}" }.joined(separator: "\n"))
+		public protocol Window: AnyObject, Sendable {}
+		"""])
+		return [base] + (0..<count).reversed().map { index in
+			let isFirst = index == 0
+			let isLast = index == count - 1
+			let next = isLast ? 0 : index + 1
+			let builder = "\(isFirst ? "" : "Sendable")ErasedInstantiator<(), any Page\(next)>"
+			return ModuleFixture(name: "Screens\(index)", packageName: "shop", swiftFileContentByFilePath: ["Screen\(index).swift": """
+			import Base
+			import SafeDI
+			\(isLast ? "" : "import Screens\(next)")
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Page\(index)).self])
+			public final class Screen\(index): Instantiable, Page\(index), @unchecked Sendable {
+			    public init(next: \(builder)\(isFirst ? ", window: (any Window)?" : "")) {
+			        self.next = next
+			        \(isFirst ? "self.window = window" : "")
+			    }
+			    @Instantiated(fulfilledByType: "Screen\(next)") public let next: \(builder)
+			    \(isFirst ? "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?" : "")
+			}
+			"""], dependencies: isLast ? ["Base"] : ["Base", "Screens\(next)"])
+		}
+	}
 
 	/// `Loft` opens `Office`, which opens `Salon`, which opens `Loft`, and each module imports only the one of the screen it opens.
 	private static func threeScreensInALoop(windowIsOptional: Bool) -> LibraryOwnTreeApp {
