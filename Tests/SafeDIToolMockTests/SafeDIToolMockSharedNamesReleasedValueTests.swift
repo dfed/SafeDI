@@ -152,6 +152,7 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 			""",
 		)
 	}
+
 	/// What the mock is passed comes before the entry where the builder’s label is `self` too.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

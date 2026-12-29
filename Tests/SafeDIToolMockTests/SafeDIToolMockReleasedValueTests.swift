@@ -637,17 +637,18 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		}
 		let runner = "ErasedInstantiator<(title: String, work: () async -> Void), any Screen>"
 		let plain = "ErasedInstantiator<() async -> Void, any Panel>"
+		let properties = ordered(
+			"@Instantiated public let lamp: Lamp",
+			#"@Instantiated(fulfilledByType: "Runner") public let runnerBuilder: \#(runner)"#,
+			#"@Instantiated(fulfilledByType: "Plain") public let plainBuilder: \#(plain)"#,
+		)
 		return #"""
 		public protocol Panel { func run() async }
 		public protocol Screen { var title: String { get } ; func run() async }
 		@Instantiable(generateMock: true)
 		public final class Home: Instantiable {
 		    public init(\#(ordered("lamp: Lamp", "runnerBuilder: \(runner)", "plainBuilder: \(plain)").joined(separator: ", "))) { self.lamp = lamp; self.runnerBuilder = runnerBuilder; self.plainBuilder = plainBuilder }
-		    \#(ordered(
-		        "@Instantiated public let lamp: Lamp",
-		        #"@Instantiated(fulfilledByType: "Runner") public let runnerBuilder: \#(runner)"#,
-		        #"@Instantiated(fulfilledByType: "Plain") public let plainBuilder: \#(plain)"#
-		    ).joined(separator: "\n    "))
+		    \#(properties.joined(separator: "\n    "))
 		}
 		@Instantiable(fulfillingAdditionalTypes: [(any Screen).self])
 		public final class Runner: Instantiable, Screen {

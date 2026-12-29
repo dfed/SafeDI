@@ -410,7 +410,9 @@ extension MockLibraryTypesApplication {
 		let declared: String
 		let argument: String
 
-		var testDescription: String { declared }
+		var testDescription: String {
+			declared
+		}
 
 		static let plain = Self(declared: "bBuilder", argument: "bBuilder")
 		static let defaultKeyword = Self(declared: "`default`", argument: "default")
