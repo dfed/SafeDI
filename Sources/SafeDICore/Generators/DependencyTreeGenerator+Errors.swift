@@ -2177,10 +2177,14 @@ extension DependencyTreeGenerator {
 				/// The type is built again beneath another module's library type, and the library type's level leads to the place
 				/// there only through a member whose values that module alone can make.
 				case throughValuesOfOtherModule
+				/// A dependency loop builds the type again, and a place built only if available would be `nil` there without a word,
+				/// as nothing on the way round hands on what the library type's caller builds.
+				case inLaterRound
 
 				var clause: String {
 					switch self {
 					case .insideSendableFunction: "inside a `@Sendable` function, which cannot read it"
+					case .inLaterRound: "in a dependency loop, where nothing on the way round hands it on"
 					case .throughValuesOfOtherModule: "beneath a type of another module, and only that module’s code can read it there"
 					}
 				}
