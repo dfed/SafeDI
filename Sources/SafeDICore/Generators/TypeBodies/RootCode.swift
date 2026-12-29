@@ -393,7 +393,7 @@ struct RootCode {
 	/// may hold a builder that a test goes on using
 	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
 	///
-	/// It reads each answer of the function’s calls once.
+	/// It reads each answer of the function’s calls, and each of its items, once.
 	private func namesOfRowsReadFirst(in index: Int, apartFrom namesAround: Set<String>) -> [Int: String] {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
@@ -416,6 +416,14 @@ struct RootCode {
 			GenerationWork.record(1 + call.answers.count, by: .writingFunctionLines)
 			for answer in call.answers {
 				read(answer)
+			}
+		}
+		// A lazy value of a place that the app fills is made around the level’s member, not around a call. An instantiator there keeps
+		// the member itself.
+		for item in body.items where !item.property.propertyType.isConstant && !item.property.propertyType.isAnyInstantiator {
+			if case let .place(use) = item.kind {
+				GenerationWork.record(1, by: .writingFunctionLines)
+				read(.level(use))
 			}
 		}
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(levelNames[index]).union(memberNames[index])
