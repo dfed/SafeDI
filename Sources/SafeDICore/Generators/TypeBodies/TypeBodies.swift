@@ -52,6 +52,7 @@ struct TypeBodies: Sendable {
 				try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty, formingInLoops: levelsInManyOrders)
 			}
 			if !levelsLacking.isEmpty {
+				findPlacesLostInSomeOrder()
 				findLevelsBehindValuesOfOtherModules()
 				handNothingForOptionalLevels()
 			}
@@ -127,6 +128,34 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
+	}
+
+	/// Notes the places that a library's own root lacks a level for because each way to it from the library's `Sendable` level
+	/// takes a value in some order of the properties (`notePlacesLostInSomeOrder(of:from:in:)`).
+	private mutating func findPlacesLostInSomeOrder() {
+		for root in roots {
+			guard let library = bodies[root].library.flatMap({ libraries[$0] }) else { continue }
+			for level in bodies[root].rows.compactMap({ values[Int($0.value)].level }) {
+				notePlacesLostInSomeOrder(of: level, from: SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[level.keys.count - 1].holeType, isSendable: true, describedType: nil), in: library)
+			}
+		}
+	}
+
+	/// Notes the places of `level` as lost where `library`’s root makes the level for a `@Sendable` function from its own
+	/// `Sendable` one, `ownKey`, which leads there only through members that take a value in some order of the properties
+	/// along the way. The function has no value to give, so in that order nothing would hand it the level, and its places would
+	/// be `nil` without a word. Whether a library compiles must not depend on the order, so every order is an error. SafeDI
+	/// 2.4.6's code names a builder there that nothing declares, and doesn't compile.
+	///
+	/// The app that fills a place which the signature marks as `nil` in later rounds is refused, so the library isn’t.
+	private mutating func notePlacesLostInSomeOrder(of level: TypeBody.Level, from ownKey: SeamSignature.ScopeEnum.Key, in library: TypeBody.Library) {
+		guard notesValuesLost else { return }
+		var types = typesReadingFromAbove ?? TypesReadingFromAbove(in: instantiables)
+		let levels = levelsInEveryOrder[ownKey] ?? LevelsInEveryOrder(from: ownKey, of: library, typesReadingFromAbove: &types)
+		typesReadingFromAbove = types
+		levelsInEveryOrder[ownKey] = levels
+		guard levels.leadsInEveryOrder(to: level) == false, !levels.isPlaceLeftNil else { return }
+		holeTypesReadWithoutValues[library.type, default: []].insert(ownKey.holeType)
 	}
 
 	/// Fills the places of a level with `nil` where nothing hands a library's own tree the level of places built only if
@@ -425,6 +454,10 @@ struct TypeBodies: Sendable {
 	/// Whether the bodies are of libraries and roots, whose places can be refused for a value they lose
 	/// (`noteValuesLost(reading:inPlaceOf:returning:in:)`). A public mock gives its places what SafeDI 2.4.6 gives them.
 	private let notesValuesLost: Bool
+	/// What the `Sendable` levels of the libraries lead to in every order of the properties, each worked out once.
+	private var levelsInEveryOrder = [SeamSignature.ScopeEnum.Key: LevelsInEveryOrder]()
+	/// The module's types that read each label from above, worked out where `levelsInEveryOrder` needs them.
+	private var typesReadingFromAbove: TypesReadingFromAbove?
 	/// The labels some type the module builds receives as a lazy wrapper.
 	private let labelsReadAsLazyWrappers: Set<String>
 
@@ -2234,6 +2267,9 @@ struct TypeBodies: Sendable {
 						if let way = ways.way(to: level, in: library) {
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, spot: made.spot)
 							use?.isMadeInClosure = level.isReturnedByClosure
+							if ownKey.isSendable {
+								notePlacesLostInSomeOrder(of: level, from: ownKey, in: library)
+							}
 						} else if level.keys.count > 1, let way = ways.way(to: TypeBody.Level(keys: [level.keys[level.keys.count - 1]]), in: library) {
 							// No way leads through the called library's place itself, so its level is made around the one that a way leads to.
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
