@@ -1257,12 +1257,12 @@ extension DependencyTreeGenerator {
 		private var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		/// The index in `declarations` of the declaration of each label.
 		private var indexByLabel = [String: Int]()
-		/// The declarations a fill of the site cannot read of a label that `declarations` holds as another type, the first of each
-		/// type, in the order the calls present them. A type that receives the label only if available is told by the types whether
+		/// The declarations a fill of the site cannot read of a label that `declarations` holds as another type, one of each type, in
+		/// the order the calls present them: the first that no library type on the way hands on, or the first. A type that receives the label only if available is told by the types whether
 		/// one of them would give it a value (`SeamSignature.Hole.bindsNothing(forOnlyIfAvailableReadOf:among:besides:)`).
 		private var declarationsOfOtherTypes = [SeamSignature.Hole.UncarriedDeclaration]()
-		/// The properties of `declarationsOfOtherTypes`.
-		private var propertiesOfOtherTypes = Set<Property>()
+		/// The index in `declarationsOfOtherTypes` of the declaration of each property.
+		private var indexByPropertyOfOtherType = [Property: Int]()
 		/// Whether each of `declarations` is bound on the path to a call that presents the site, or by a fill around it.
 		private var isBoundOnPathToCall = [Bool]()
 		/// The re-entering call declarations of every call that presents the site, each once: every one of a label, which the
@@ -1322,11 +1322,17 @@ extension DependencyTreeGenerator {
 					}
 					declarations[index] = declaration()
 					self.isBoundOnPathToCall[index] = isBoundOnPathToCall
-					if declarationKeptSoFar.property != property, propertiesOfOtherTypes.insert(declarationKeptSoFar.property).inserted {
-						declarationsOfOtherTypes.append(declarationKeptSoFar)
+					if declarationKeptSoFar.property != property {
+						if let place = indexByPropertyOfOtherType.removeValue(forKey: property) {
+							// This one stood there as handed on. The two change places.
+							declarationsOfOtherTypes[place] = declarationKeptSoFar
+							indexByPropertyOfOtherType[declarationKeptSoFar.property] = place
+						} else {
+							addOfOtherType(declarationKeptSoFar.property, isHandedOn: true) { declarationKeptSoFar }
+						}
 					}
-				} else if declarations[index].property != property, propertiesOfOtherTypes.insert(property).inserted {
-					declarationsOfOtherTypes.append(declaration())
+				} else if declarations[index].property != property {
+					addOfOtherType(property, isHandedOn: isHandedOn, declaration: declaration)
 				}
 				if isBoundOnPathToCall, !self.isBoundOnPathToCall[index], otherDeclarationsBoundOnPathsToCalls[label] == nil {
 					otherDeclarationsBoundOnPathsToCalls[label] = declaration()
@@ -1340,6 +1346,20 @@ extension DependencyTreeGenerator {
 			}
 		}
 
+		/// Adds a declaration of a label that `declarations` holds as another type.
+		private mutating func addOfOtherType(_ property: Property, isHandedOn: Bool, declaration: () -> SeamSignature.Hole.UncarriedDeclaration) {
+			if let index = indexByPropertyOfOtherType[property] {
+				if !isHandedOn, declarationsOfOtherTypes[index].isHandedOn {
+					declarationsOfOtherTypes[index] = declaration()
+				}
+			} else {
+				indexByPropertyOfOtherType[property] = declarationsOfOtherTypes.count
+				var added = declaration()
+				added.isHandedOn = isHandedOn
+				declarationsOfOtherTypes.append(added)
+			}
+		}
+
 		/// What the scopes on the paths to the calls that present the site declare under `label`, or the fills around such a
 		/// call bind, the first in the order the calls present them.
 		private func declarationBoundOnPathToCall(_ label: String) -> SeamSignature.Hole.UncarriedDeclaration? {
@@ -1347,6 +1367,15 @@ extension DependencyTreeGenerator {
 				declarations[index]
 			} else {
 				otherDeclarationsBoundOnPathsToCalls[label]
+			}
+		}
+
+		/// The declaration added of `property`.
+		private func declaration(of property: Property) -> SeamSignature.Hole.UncarriedDeclaration? {
+			if let index = indexByLabel[property.label], declarations[index].property == property {
+				declarations[index]
+			} else {
+				indexByPropertyOfOtherType[property].map { declarationsOfOtherTypes[$0] }
 			}
 		}
 
@@ -1389,9 +1418,9 @@ extension DependencyTreeGenerator {
 			}
 			// Another call can lead to the place beneath a value that nothing hands on, which says more.
 			for index in hole.uncarriedDeclarations.indices where hole.uncarriedDeclarations[index].isHandedOn {
-				if let added = indexByLabel[hole.uncarriedDeclarations[index].property.label], !declarations[added].isHandedOn {
+				if let added = declaration(of: hole.uncarriedDeclarations[index].property), !added.isHandedOn {
 					work += 1
-					presented.uncarriedDeclarations[index] = declarations[added]
+					presented.uncarriedDeclarations[index] = added
 				}
 			}
 			for index in presented.uncarriedDeclarations.indices where presented.uncarriedDeclarations[index].isBoundFromCallersArgument {
