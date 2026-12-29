@@ -796,32 +796,6 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		// Any modifications made to this file will be overwritten on subsequent builds.
 		// Please refrain from editing this file directly.
 
-		extension Desk {
-		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
-
-		        public init(sheet: Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
-		            self.sheet = sheet
-		        }
-		    }
-
-		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
-		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-		    public convenience init(__safeDI_panel panel: Instantiator<Panel>, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_sheet(up: sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
-		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
-		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up)
-		        }
-		        let sheet: Sheet = __safeDI_sheet(up: __safeDI_badgeBuilder.sheet)
-		        self.init(sheet: sheet)
-		    }
-		}
-
-		extension Desk {
-		    public enum __safeDI_Desk_1E26743F4BD094E3 {}
-		}
-
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
@@ -2998,11 +2972,13 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				@Received let sheet: Instantiator<Sheet>
 			}
 			""" : "")
+			\(opened.isActorBeneathClass ? """
 			@Instantiable(generateDependencyTree: true)
 			public final class Desk: Instantiable {
 				public init(sheet: Sheet) { self.sheet = sheet }
 				@Instantiated public let sheet: Sheet
 			}
+			""" : "")
 			@Instantiable(generateDependencyTree: true)
 			public final class Page: Instantiable {
 				public init(router: Router, \(users.map { "\($0): User, " }.joined())\(opened.isInLoopOfBuilders ? "panel: Instantiator<Panel>, " : "")sheet: \(opened.property)) {
