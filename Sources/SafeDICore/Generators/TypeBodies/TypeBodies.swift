@@ -4654,7 +4654,7 @@ struct TypeBodies: Sendable {
 				// the closures that read the level say so instead (`isReadUncheckedForActor`). A member of a `Sendable` level
 				// holds nothing that isn’t `Sendable`, and what it is handed is looked at below.
 				guard bodies[index].levelUses[Int(use)].member.map({ HolderOfValue(ofLevelReturnedBy: $0.scopeEnum.cases[$0.position], isStored: false) == .generatedCode || $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor }) != false
-					|| isReadFromSendableLevel(answer, in: index)
+					|| Self.isReadFromSendableLevel(bodies[index].levelUses[Int(use)])
 				else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
@@ -4847,13 +4847,9 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Whether `answer` reads a member of a `Sendable` level.
-	private func isReadFromSendableLevel(_ answer: TypeBody.Answer, in index: Int) -> Bool {
-		if case let .level(use) = answer, let (scopeEnum, _) = bodies[index].levelUses[Int(use)].member {
-			scopeEnum.key.isSendable
-		} else {
-			false
-		}
+	/// Whether `use` reads a member of a `Sendable` level.
+	private static func isReadFromSendableLevel(_ use: TypeBody.LevelUse) -> Bool {
+		use.member?.scopeEnum.key.isSendable == true
 	}
 
 	/// The rows that take a plain level which the library’s caller handed over as a plain one, or which was read with a value
@@ -4878,7 +4874,7 @@ struct TypeBodies: Sendable {
 					}
 					let isMadeInPlainCode = if case let .level(use) = answer {
 						readsMemberHandedMoreThanSendableValues(bodies[caller].levelUses[Int(use)], readingFrom: &sendableDeclarations, countingStepsIn: &steps)
-							|| origin == nil && !isReadFromSendableLevel(answer, in: caller)
+							|| origin == nil && !Self.isReadFromSendableLevel(bodies[caller].levelUses[Int(use)])
 					} else {
 						origin == nil
 					}
