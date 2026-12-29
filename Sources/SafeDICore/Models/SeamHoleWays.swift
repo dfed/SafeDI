@@ -601,21 +601,22 @@ extension SeamSignature.Hole {
 		}
 	}
 
-	/// `holes`, each case's (`fillCaseKey`) with the one that the fewest properties lead to in the place of the case's first. A
-	/// fill of the case stands for all of them, and what its tree passes on names the whole way to the first one: were that a
-	/// way once more round a loop, every library in a chain would double the way of the one before it. The look at the holes is
-	/// one for each.
+	/// `holes`, in their order but for the cases (`fillCaseKey`) whose first way leads once more round a loop: that one changes
+	/// places with the one that the fewest properties lead to. A fill of the case stands for all of them, and what its tree
+	/// passes on names the whole way to the first one: were that a way round, every library in a chain would double the way of
+	/// the one before it. A way that passes no property twice is no longer than the properties there are, so it stays first.
 	static func shortestWayFirst(among holes: [Self]) -> [Self] {
 		var ordered = holes
-		var firstIndexByCase = [String: Int]()
+		var firstByCase = [String: (index: Int, leadsRound: Bool)]()
 		for (index, hole) in holes.enumerated() where hole.enumPlace != nil {
 			let caseKey = hole.fillCaseKey
-			if let first = firstIndexByCase[caseKey] {
-				if hole.propertiesOnWay < ordered[first].propertiesOnWay {
-					ordered.swapAt(first, index)
+			if let first = firstByCase[caseKey] {
+				if first.leadsRound, hole.propertiesOnWay < ordered[first.index].propertiesOnWay {
+					ordered.swapAt(first.index, index)
+					firstByCase[caseKey]?.leadsRound = hole.leadsRound
 				}
 			} else {
-				firstIndexByCase[caseKey] = index
+				firstByCase[caseKey] = (index, hole.leadsRound)
 			}
 		}
 		return ordered
@@ -624,6 +625,12 @@ extension SeamSignature.Hole {
 	/// How many properties lead to the place, the calls that pass it up included.
 	private var propertiesOnWay: Int {
 		passedUpRoute.count + declaredSitePath.count
+	}
+
+	/// Whether the way to the place passes a property twice.
+	private var leadsRound: Bool {
+		var passed = Set<DeclaredProperty>()
+		return declaredSitePath.contains { !passed.insert($0).inserted } || passedUpRoute.contains { !passed.insert($0).inserted }
 	}
 
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):
