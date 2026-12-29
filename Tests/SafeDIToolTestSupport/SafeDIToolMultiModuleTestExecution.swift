@@ -1006,6 +1006,7 @@ enum UnobservedRun {
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let writesMocksFromTypeBodies = NodeRecordsObservation.writesMocksFromTypeBodies
+		let waysOfAllSearches = MockParameterHidingLimit.waysOfAllSearches
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -1030,6 +1031,11 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await MockParameterHidingLimit.$waysOfAllSearches.withValue(waysOfAllSearches) {
 						try await generate()
 					}
 				}
