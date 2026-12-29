@@ -265,6 +265,124 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		}
 	}
 
+	/// Each user keeps the builder that its page opens the next one with. That builder is handed the level of the next page as a
+	/// function of the next user, a member of the level around it, whose other member holds the user of the page itself.
+	@Test(arguments: PageOpeningItself.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_releasesTheUserOfEachPage_whenItKeepsTheBuilderOfTheNextPage(page: PageOpeningItself, reversed: Bool) async throws {
+		for swiftLanguageMode in ["5", "6"] {
+			var app = page.app
+			app.swiftLanguageMode = swiftLanguageMode
+			try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// How a library’s page, which is forwarded a user, opens the next one, and what it holds beside that builder.
+	struct PageOpeningItself: CustomTestStringConvertible {
+		/// The builder of the next page.
+		let next: String
+		/// The property whose place is filled by a `Pin` that reads the user.
+		let place: String
+		/// Whether the page declares a second place, held in no wrapper, which puts a level that isn’t `Sendable` beside the other.
+		var hasPlainPlace = false
+		/// Whether a second page stands between a page and the next of its kind.
+		var isInTurnWithAnotherPage = false
+
+		var testDescription: String {
+			"\(next) beside \(place)\(hasPlainPlace ? " and a plain place" : "")\(isInTurnWithAnotherPage ? ", in turn with another page" : "")"
+		}
+
+		static let all = [
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>"),
+			PageOpeningItself(next: "SendableInstantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>"),
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableLazilyInstantiated<any Badge>"),
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableInstantiator<Sheet>"),
+			PageOpeningItself(next: "Instantiator<Page>", place: "SendableErasedInstantiator<(), any Badge>", hasPlainPlace: true),
+			PageOpeningItself(next: "Instantiator<Detail>", place: "SendableErasedInstantiator<(), any Badge>", isInTurnWithAnotherPage: true),
+			PageOpeningItself(next: "Instantiator<Page>", place: "Instantiator<Sheet>"),
+		]
+
+		var app: LibraryOwnTreeApp {
+			let holdsBadge = place.contains("Badge")
+			func page(named name: String, opening next: String) -> String {
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class \(name): Instantiable, @unchecked Sendable {
+					public init(user: User, badge: \(place), \(hasPlainPlace ? "plainBadge: any Badge, " : "")next: \(next)) {
+						self.user = user
+						self.badge = badge
+						\(hasPlainPlace ? "self.plainBadge = plainBadge" : "")
+						self.next = next
+						user.kept = { next.instantiate(User()) }
+					}
+					@Forwarded public let user: User
+					@Instantiated\(holdsBadge ? "(fulfilledByType: \"Pin\")" : "") public let badge: \(place)
+					\(hasPlainPlace ? "@Instantiated(fulfilledByType: \"Pin\") public let plainBadge: any Badge" : "")
+					@Instantiated public let next: \(next)
+				}
+				"""
+			}
+			return LibraryOwnTreeApp(
+				name: "page-opens-itself",
+				text: """
+				// module: Pages package: Shop
+				public protocol Badge: Sendable {}
+				public final class User: @unchecked Sendable {
+					public init() {}
+					public var kept: (() -> Any)?
+				}
+				@Instantiable(generateDependencyTree: true)
+				public final class Sheet: Instantiable {
+					public init(badge: any Badge) { self.badge = badge }
+					@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+				}
+				\(page(named: "Page", opening: next))
+				\(isInTurnWithAnotherPage ? page(named: "Detail", opening: "Instantiator<Page>") : "")
+				// module: App package: Shop
+				import Pages
+				@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+				public final class Pin: Instantiable, Badge {
+					public init(user: User) { self.user = user }
+					@Received public let user: User
+				}
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+					@Instantiated public let pageBuilder: Instantiator<Page>
+				}
+				""",
+				openAsWrittenUntil: nil,
+				openReversedUntil: nil,
+				rejection: nil,
+				reversedRejection: nil,
+				openedValues: """
+				{
+					let pageBuilder = Root().pageBuilder
+					return (0..<3).map { _ in
+						weak var userOfPage: User?
+						weak var userOfNextPage: User?
+						let readsItsOwnUser = {
+							let page = pageBuilder.instantiate(User())
+							let user = User()
+							let next = page.next.instantiate(user)
+							userOfPage = page.user
+							userOfNextPage = user
+							return \(Self.badge(of: "next", place: place)).user === user
+						}()
+						return [readsItsOwnUser, userOfPage == nil, userOfNextPage == nil]
+					}
+				}()
+				""",
+			)
+		}
+
+		/// The `Pin` in the place of `page`.
+		private static func badge(of page: String, place: String) -> String {
+			let opened = place.contains("Lazily") ? "\(page).badge.instance" : "\(page).badge.instantiate()"
+			return "(\(place.contains("Sheet") ? "\(opened).badge" : opened) as! Pin)"
+		}
+	}
+
 	// MARK: Fixtures
 
 	private static let screenSamples = [DifferentialValueSample(type: "Screen.ForwardedProperties", expression: "7")]
