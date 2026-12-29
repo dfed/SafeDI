@@ -78,7 +78,8 @@ extension TypeBodies {
 			var isHandedOut = false
 			/// Whether a type of the loop reads it.
 			var isReadByType = false
-			/// Whether a call in the loop answers it with nothing, as its caller binds the label after the call.
+			/// Whether a call in the loop answers it with nothing, as its caller binds the label after the call. One that builds the
+			/// value itself is none of these: the value stays hidden from there on, as rows hand on what they were handed.
 			var isAnsweredByNothing = false
 			/// Whether a call answers it with a value of the caller's own, or in a wrapper.
 			var isGiven = false
@@ -126,7 +127,7 @@ extension TypeBodies {
 					case .row:
 						break
 					case .nothing, .notBoundYet:
-						if areMembers.contains(index) {
+						if areMembers.contains(index), !builds(value, at: call, of: bodies[index]) {
 							candidates[value]?.isAnsweredByNothing = true
 						}
 					case .item, .made, .forwarded, .field, .handed, .level:
@@ -195,6 +196,11 @@ extension TypeBodies {
 						bodies[index].calls[call].forms.append([])
 						if isHidden || !isRow(answer, ofValue: value.value, in: bodies[index]) {
 							bodies[index].calls[call].valuesHidden.append(number)
+							if builds(value.value, at: bodies[index].calls[call], of: bodies[index]) {
+								bodies[index].calls[call].valuesBuilt.append(number)
+							} else if !isHidden {
+								bodies[index].calls[call].valuesBoundLater.append(number)
+							}
 						}
 					} else {
 						bodies[index].calls[call].answers.append(isHidden ? .nothing : answer)
@@ -242,6 +248,13 @@ extension TypeBodies {
 			insert(insertedItems[index, default: []], inBody: index)
 		}
 		return (rowsNotHandedOn, insertedItems.mapValues { Int32($0.count) })
+	}
+
+	/// Whether `call` of `body` builds the value of the index `value`, at once or lazily, for the label the type reads it by.
+	private func builds(_ value: Int32, at call: TypeBody.Call, of body: TypeBody) -> Bool {
+		let built = body.items[Int(call.spot)].property
+		let kept = values[Int(value)].property
+		return built.label == kept.label && (built.propertyType.isConstant || built.propertyType.isLazilyInstantiated) && built.typeDescription.asInstantiatedType == kept.typeDescription.asInstantiatedType
 	}
 
 	/// Whether `answer` is the row of `body` that holds the value of the index `value`, and not one read past a type that
