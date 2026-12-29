@@ -267,17 +267,6 @@ actor ScopeGenerator: Sendable {
 		return fieldForms
 	}
 
-	/// The name of the function a caller generates to fill `hole`'s builder, unless a name of the scope it is declared in
-	/// has that name (see `ScopeGeneratorUnderConstruction`).
-	static func fillFunctionName(of hole: SeamSignature.Hole) -> String {
-		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
-		// whose enum `scopeTypeName` names. Joined unspelled, then spelled once: a seam's stem can be a raw identifier's
-		// text. A case nested in the root is named after its enum too.
-		let enumName = hole.enumPlace?.rootEnumTypeName == nil ? "" : "\(hole.scopeTypeName)_"
-		let caseName = hole.enumPlace?.caseName ?? ""
-		return functionName(toBuildPropertyNamed: "\(hole.builderLabel.spelledWithoutBackticks)_\(DependencyTreeGenerator.seamStem(of: hole.scopeSeamType))_\(enumName)\(caseName.spelledWithoutBackticks)".spelledAsIdentifier)
-	}
-
 	/// What identifies a fill: the site it fills, by the seam whose tree holds the site and the name of the site's scope
 	/// struct, never by the seam whose call the fill is declared for, so a call inside the fill of the seam that holds
 	/// the site, or of a seam that passes the site's builder up, passes the fill.
@@ -501,30 +490,7 @@ actor ScopeGenerator: Sendable {
 		return fulfillingProperty.formsReadByOnlyIfAvailableReceive.contains(where: providedForms.contains)
 	}
 
-	/// The declaration of the instantiator `property`, which hands its wrapper the function named `functionName`, called
-	/// with `forwardedArguments`, of a type declared through an extension where `isExtension` is set, erased where
-	/// `isErased` is set. Where `rename` is set, the declaration is
-	/// of that rename of `property`, a member of a loop of builders, with its type annotated: the rename's rebinding, bound to
-	/// the wrapper made again of the member's function (`LoopRebinding`).
-	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, triedFirst: String? = nil) -> String {
-		// A type constructed by annotation spells its generic arguments only in the declaration.
-		let unwrappedTypeDescription = property
-			.typeDescription
-			.unwrapped
-			.spelledForConstruction
-		let expression = instantiatorExpression(of: property, spelledForConstruction: unwrappedTypeDescription, isErased: isErased, handing: functionName, forwardedArguments: forwardedArguments, onOneLine: onOneLine)
-		guard let rename else {
-			let propertyDeclaration = BindingDeclaration(
-				property: property,
-				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
-			)
-			return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)"
-		}
-		return "let \(rename.asSource) = \(expression)"
-	}
-
-	/// The wrapper `instantiatorDeclaration(of:isExtension:isErased:handing:forwardedArguments:onOneLine:declaringRename:triedFirst:)`
-	/// declares: around the function itself where it is handed nothing and erases nothing, and otherwise around a closure
+	/// The wrapper a body declares for `property`: around the function itself where it is handed nothing and erases nothing, and otherwise around a closure
 	/// that calls it, on one line where `onOneLine` holds.
 	///
 	/// `unwrappedTypeDescription` is the property's unwrapped type as a construction spells it (`spelledForConstruction`),
@@ -792,7 +758,7 @@ actor ScopeGenerator: Sendable {
 			// An actor keeps the level: `sending` has Swift check, where the caller writes the member, that the level holds
 			// nothing the caller still reaches and that isn’t `Sendable`. Swift 6.2.3 lets an actor take what a closure returns
 			// without it, with no diagnostic. The mocks’ levels don’t say so (`declaresLevelsWithoutScope`).
-			let returnType = (enumCase.isLevelSentToActor && !declaresLevelsWithoutScope && !isLet ? .attributed(levelType, specifiers: ["sending"], attributes: []) : levelType).asSource
+			let returnType = (declaresLevelsWithoutScope ? .someoneElse : HolderOfValue(ofLevelReturnedBy: enumCase, isStored: isLet)).spelling(levelType).asSource
 			if carrierName != nil {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.
@@ -854,73 +820,6 @@ actor ScopeGenerator: Sendable {
 		return lines.joined(separator: "\n")
 	}
 
-	/// `sharedFillBodyFunction(named:parameters:bodyParameters:arguments:argumentLabels:returnType:body:inPlaceBody:isSendable:)`
-	/// for a fill declared by `declaration`, its first line, whose body calls `calls` by name: the one rule the tree and node
-	/// records both spell a fill's shared body by (`FilledCallRecords.Fill.rootFunctionRecord`), so the two name it alike.
-	static func sharedFillBodyFunction(
-		declaredBy declaration: String,
-		bodyParameters: [String],
-		arguments: [String],
-		argumentLabels: [String]?,
-		returnType: String,
-		body: FillBodyLayout,
-		inPlaceBody: [GeneratedCode],
-		isSendable: Bool,
-		calls: [String],
-	) -> GeneratedCode {
-		let indent = Self.standardIndent
-		let prefix = Self.localFunctionPrefix(isSendable: isSendable)
-		let signatureAfterName = "(\(bodyParameters.joined(separator: ", "))) -> \(returnType) {"
-		// Named after the text of its tree in the path key's layout, which the type key's layout is a function of.
-		let statements = GeneratedCode.lines(body.pathStatements)
-		let heldNames = RootFunctionHoisting.outermostNames(in: [statements])
-		let statementsText = GeneratedCode.omittingRootFunctions(statements, named: heldNames).spelled()
-		var hash = SeamSignatureHash()
-		hash.combine(prefix + signatureAfterName)
-		// The name reads nothing an integration or a checkout spells its own way: a seam call's guard comment, a file's
-		// path. The key keeps the whole text, so two bodies that differ only there are two keys of one name, each kept
-		// where its call declares it.
-		hash.combine(GeneratedCodeText.withoutIntegrationSpellings(statementsText))
-		let bodyName = ReservedName.fillBodyFunctionName(hash: hash.hexadecimal)
-		let labels = argumentLabels ?? arguments
-		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
-		let bodyRecord = RootFunctionRecord(
-			key: RootFunctionKey(
-				calledSeam: nil,
-				level: bodyName,
-				isSendable: isSendable,
-				inlinedFillKeys: [],
-				fillsTakingPayloadFields: [],
-				typesDeclaredEscaping: [],
-				labelsHiddenByReenteringCalls: [],
-				indentation: "",
-				text: prefix + signatureAfterName + "\n" + statementsText,
-			),
-			name: bodyName,
-			declaration: .fillBody(
-				FillBodyFunction(
-					declaration: "\(prefix)func \(bodyName)\(signatureAfterName)",
-					body: body,
-					isSendable: isSendable,
-					call: .text("\(indent)return \(bodyName)(\(argumentList))"),
-					inPlace: .lines(inPlaceBody),
-				),
-				inPlaceIndentation: indent,
-			),
-			isSendable: isSendable,
-			calls: calls,
-		)
-		return Self.fillFunction(declaredBy: declaration, body: [.rootFunction(bodyRecord)], isSendable: isSendable)
-	}
-
-	/// A fill's function, declared by `declaration` around `body`. A `@Sendable` fill's body is marked as a `@Sendable`
-	/// function's (`GeneratedCode.sendableFunction(_:)`), so a root function its tree holds that the root declares at its top
-	/// is declared `@Sendable` too, which the fill can then call (`RootFunctionHoisting`).
-	static func fillFunction(declaredBy declaration: String, body: [GeneratedCode], isSendable: Bool) -> GeneratedCode {
-		let statements = GeneratedCode.lines(body)
-		return .lines([.text(declaration), isSendable ? .sendableFunction(statements) : statements, .text("}")])
-	}
-
 	/// What a seam's narrowest tier declares before its tree's body, which the type key reads as the declarations before a
 	/// root's body: each parameter, a deferred one as the memo bound under its label, then each builder under its internal
 	/// name; and the names bound around the body, which no function the body declares takes: a deferred parameter's
@@ -939,12 +838,12 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierStatements`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
+	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
 	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
-		narrowestTierStatements: [GeneratedCode],
+		narrowestTierBody: String,
 		labelsReadOfParameters: Set<String>,
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -1000,8 +899,8 @@ actor ScopeGenerator: Sendable {
 					unavailableProperties: unavailableProperties,
 				)
 				var bodyLines = memoLines
-				if !narrowestTierStatements.isEmpty {
-					bodyLines.append(GeneratedCode.lines(narrowestTierStatements).spelled())
+				if !narrowestTierBody.isEmpty {
+					bodyLines.append(narrowestTierBody)
 				}
 				bodyLines.append("\(bodyIndent)self.init(\(argumentList))")
 				body = bodyLines
@@ -1479,15 +1378,6 @@ actor ScopeGenerator: Sendable {
 		/// which hides `mock()`'s binding of the label there: `mock()` binds the override under a name apart, which the type
 		/// binds the label from (read review A-19).
 		var unavailableDependencyPropertiesHiddenBeneath = Set<Property>()
-		/// Those of `unavailableDependencyProperties` a visit unsure whether it is inside a `@Sendable` function names
-		/// (`MockTreeNamesFromWorld`), on a cycle whose component holds a `Sendable` wrapper: whether a body of the tree reads
-		/// one outside every such function is its layout's to say, which its lowering asks by laying the root out without it
-		/// (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
-		var unavailableDependencyPropertiesUncertainVisitsName = [Property]()
-		/// Those of `unavailableDependencyPropertiesUncertainVisitsName` that no certain visit outside every `@Sendable`
-		/// function names: `mock()` takes an override of one only where some body reads it. One a certain visit names too,
-		/// that no body reads, refuses the root.
-		var unavailableDependencyPropertiesOnlyUncertainVisitsName = [Property]()
 		/// The places inside the fills of the tree's calls of other modules' public mocks (`FillPlace`), in the order the calls
 		/// are generated, each a place of a builder `mock()` takes. The query and a public mock's promotion read a tree that
 		/// holds no internal mock's call, so their names leave these four empty (`treeNames(of:readsFills:)`).
@@ -1502,28 +1392,8 @@ actor ScopeGenerator: Sendable {
 		var sharedFilledCallBuilders: SharedFilledCallBuilders?
 		/// The family of each builder the tree's calls pass up, by the property each call's leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
-		/// Every node of the tree that builds a type, a node that closes a cycle included, each before its children, depth
-		/// first in generation order.
-		var propertyNodes = [PropertyNode]()
 		/// The properties the sites of holes at the root's level bind, in generation order.
 		var rootHoleSiteProperties = [Property]()
-
-		/// A node of the mock's tree that builds a type: what it builds, and where it is in the tree.
-		struct PropertyNode {
-			/// The index in `propertyNodes` of the node whose type declares this node's property, or `nil` for a node at the
-			/// root's level.
-			let parentIndex: Int?
-			let property: Property
-			/// The declaration the node builds its type from.
-			let instantiable: Instantiable
-			let erasedToConcreteExistential: Bool
-			/// Whether the node closes a cycle, so it builds nothing beneath it.
-			let isPropertyCycle: Bool
-			/// The node's generator.
-			let generator: ScopeGenerator
-			/// Whether the node is built inside a `@Sendable` builder function: its own, or one around it.
-			let isInsideSendableFunction: Bool
-		}
 	}
 
 	/// The parameters of the mock of `instantiable`, classified from what its root receives and declares (`inputs`) and from
@@ -1902,7 +1772,8 @@ actor ScopeGenerator: Sendable {
 			lazilyInstantiatedPropertyByInstanceBesideForwardedProperty: lazilyInstantiatedPropertyByInstanceBesideForwardedProperty,
 			publicMockWrapperParameterByInstance: instantiable.generateMock == .public
 				? Self.publicMockWrapperParameters(
-					replacing: flatReceivedProperties + onlyIfAvailableReceivedProperties,
+					replacing: flatReceivedProperties,
+					replacingOnlyIfAvailable: onlyIfAvailableReceivedProperties,
 					lazilyInstantiatedReceivedProperties: lazilyInstantiatedReceivedProperties,
 					besideForwardedProperties: lazilyInstantiatedPropertiesBesideForwardedProperties,
 					receivedProperties: receivedProperties,
@@ -1921,15 +1792,16 @@ actor ScopeGenerator: Sendable {
 	/// public mock takes such a value as the wrapper, as the type's initializer takes it, optional where the parameter
 	/// is, so a caller hands its own wrapper and nothing builds the value before the tree reads it, as in production.
 	///
-	/// A type of the tree that receives the value by value reads the wrapper's instance where it is built
-	/// (`instancesReadThroughPublicMockWrapperParameters(of:mockDefaults:)`), which only a wrapper the mock requires offers.
+	/// A type of the tree that receives the value by value reads the wrapper's instance where it is built,
+	/// which only a wrapper the mock requires offers.
 	///
 	/// A deliberate gap from that rule, documented in `public-mock-builders.md`: the mock still takes the instance, and
 	/// wraps it, where its tree receives the value in both wrapper kinds, which no one parameter holds; where the mock
 	/// names the instance apart beside a forwarded property of its label; and where its tree receives the value only if
 	/// available and also by value, since an optional wrapper offers no instance.
 	static func publicMockWrapperParameters(
-		replacing parameters: [Property],
+		replacing requiredParameters: [Property],
+		replacingOnlyIfAvailable onlyIfAvailableParameters: [Property],
 		lazilyInstantiatedReceivedProperties: [Property],
 		besideForwardedProperties: Set<Property>,
 		receivedProperties: Set<Property>,
@@ -1940,13 +1812,15 @@ actor ScopeGenerator: Sendable {
 			wrappersByInstance[wrapper.asValidatedForDependencyCycles.asUnwrappedProperty, default: []].insert(wrapper.asUnwrappedProperty)
 		}
 		var wrapperByParameter = [Property: Property]()
-		for parameter in parameters {
+		// `fulfilledByDependencyNamed` can name a type that isn’t optional for a receive only if available, whose parameter is.
+		let parameters = requiredParameters.map { (property: $0, isOptional: $0.typeDescription.isOptional) } + onlyIfAvailableParameters.map { (property: $0, isOptional: true) }
+		for (parameter, isOptional) in parameters {
 			let instance = parameter.asUnwrappedProperty
 			guard let wrappers = wrappersByInstance[instance],
 			      wrappers.count == 1,
 			      let wrapper = wrappers.first
 			else { continue }
-			if parameter.typeDescription.isOptional {
+			if isOptional {
 				guard !receivedProperties.contains(instance), !receivedProperties.contains(instance.asOptionalProperty) else { continue }
 				wrapperByParameter[parameter] = wrapper.asOptionalProperty
 			} else {
@@ -1954,14 +1828,6 @@ actor ScopeGenerator: Sendable {
 			}
 		}
 		return wrapperByParameter
-	}
-
-	/// The values of `parameters`, a public mock's, taken as a wrapper (`publicMockWrapperParameters(…)`) that its tree,
-	/// which receives `receivedProperties`, also receives by value, and so reads as the wrapper's instance.
-	static func instancesReadThroughPublicMockWrapperParameters(of parameters: MockRootParameters, receivedProperties: Set<Property>) -> Set<Property> {
-		Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
-			receivedProperties.contains(instance) || receivedProperties.contains(instance.asOptionalProperty)
-		})
 	}
 
 	/// The builders an internal mock takes: for `uncoveredParameters`, the `@Instantiated` dependencies the tree of a type
@@ -1975,7 +1841,9 @@ actor ScopeGenerator: Sendable {
 	/// renames the first's builder. Where the forms differ, the builder takes the type the twin takes (`parameterType(of:)`
 	/// below), and a call whose form takes a value the builder does not is handed an adapter (`SeamMockBuilder.adapters`).
 	///
-	/// A builder is labeled from what it builds alone, as a seam's builder is (`DependencyTreeGenerator.stems(of:)`), with
+	/// A builder is labeled from what it builds alone, as a seam's builder is (`DependencyTreeGenerator.stems(of:)`), and as
+	/// the called mocks label it where only a call inside a `@Sendable` builder function makes it `@Sendable`
+	/// (`SeamMockBuilder.Family.isLabeledPlain`), with
 	/// `_` appended while another parameter of `mock()` has the label (`otherParameterLabels`, and the flat received
 	/// properties it is not). The body calls it by its label, unless a name the tree binds at any level has it
 	/// (`namesBoundInTheTree`): then by a name of its own apart from every builder function of the tree, which `mock()`
@@ -2024,9 +1892,27 @@ actor ScopeGenerator: Sendable {
 		}
 		// Every builder the calls pass up joins the builder of its family, in the order of the flat received properties, which
 		// is a sorted order; a family the mock builds no place of is a builder of its own, after those it builds places of.
+		//
+		// A builder that a `@Sendable` builder function captures only for calls inside fills, and that every called mock takes
+		// as a plain one, keeps the plain label: only its type is `@Sendable` (`PassedUpBuilderFamily.isLabeledPlain`). It
+		// stands apart from the builder the called mocks take `@Sendable`, whose label is another, and is one with the plain
+		// builder of its hole type that other calls pass up. Where the mock builds plain places of the hole type or fills of
+		// them itself, that builder has the plain label, and this one the `@Sendable` one’s.
+		let holeTypesOfOwnPlainBuilders = Set((familiesInOrder + filledFamilies.map(\.family)).lazy.filter { !$0.isSendable }.map(\.holeType))
+		let holeTypesLabeledPlain = Set(flatReceivedProperties.compactMap { property -> SeamSignature.HoleType? in
+			guard let passedUp = passedUpBuilders[property], passedUp.isLabeledPlain, passedUp.family.isSendable else { return nil }
+			return passedUp.family.holeType
+		}).subtracting(holeTypesOfOwnPlainBuilders)
+		func family(ofPassedUp property: Property) -> MockRootParameters.SeamMockBuilder.Family? {
+			passedUpBuilders[property].map { passedUp in
+				passedUp.isLabeledPlain && holeTypesLabeledPlain.contains(passedUp.family.holeType)
+					? MockRootParameters.SeamMockBuilder.Family(holeType: passedUp.family.holeType, isSendable: true, isLabeledPlain: true)
+					: passedUp.family
+			}
+		}
 		var passedUpPropertiesByFamily = [MockRootParameters.SeamMockBuilder.Family: [Property]]()
 		for property in flatReceivedProperties {
-			guard let family = passedUpBuilders[property]?.family else { continue }
+			guard let family = family(ofPassedUp: property) else { continue }
 			if placesByFamily[family] == nil, fillPlacesByFamily[family] == nil, passedUpPropertiesByFamily[family] == nil {
 				familiesInOrder.append(family)
 			}
@@ -2076,7 +1962,7 @@ actor ScopeGenerator: Sendable {
 		var labels = GeneratedNameAllocator(reserving: otherParameterLabels.union(flatReceivedProperties.filter { !passedUpProperties.contains($0) }.map(\.label)))
 		var builders = familiesInOrder.map { family in
 			let stem = stems[family.holeType, default: ""]
-			let label = labels.claim(family.isSendable ? DependencyTreeGenerator.sendableBuilderLabel(ofStem: stem) : DependencyTreeGenerator.plainBuilderLabel(ofStem: stem))
+			let label = labels.claim(family.isSendable && !family.isLabeledPlain ? DependencyTreeGenerator.sendableBuilderLabel(ofStem: stem) : DependencyTreeGenerator.plainBuilderLabel(ofStem: stem))
 			var builder = MockRootParameters.SeamMockBuilder(label: label, internalName: label, family: family, places: placesByFamily[family, default: []], fillPlaces: fillPlacesByFamily[family, default: []], passedUpProperties: passedUpPropertiesByFamily[family, default: []], parameterType: parameterType(of: family))
 			builder.filledCallBuilders = filledFamilies.first { $0.family == family }?.callBuilders ?? []
 			return builder
@@ -2455,13 +2341,11 @@ extension Instantiable {
 
 	fileprivate func generateArgumentList(
 		unavailableProperties: Set<Property>? = nil,
-		lazilyInstantiatedInstanceProperties: Set<Property> = [],
 	) throws -> String {
 		try initializer?
 			.createInitializerArgumentList(
 				given: dependencies,
 				unavailableProperties: unavailableProperties,
-				lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,
 			) ?? Self.incorrectlyConfiguredComment
 	}
 }
@@ -2477,23 +2361,6 @@ extension Property.PropertyType {
 }
 
 extension SeamSignature.Hole.Field {
-	/// This field, declaring `property`, a form of its own property, and keeping everything else it holds.
-	func withProperty(_ property: Property) -> SeamSignature.Hole.Field {
-		SeamSignature.Hole.Field(
-			property: property,
-			access: access,
-			accessCause: accessCause,
-			declaringType: declaringType,
-			declarationLocation: declarationLocation,
-			isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable,
-			parameterTakingType: parameterTakingType,
-			deferral: deferral,
-			bindsMemo: bindsMemo,
-			isSeamParameter: isSeamParameter,
-			isBoundByPublicMockRoot: isBoundByPublicMockRoot,
-		)
-	}
-
 	/// The field as a fill that reads it from its struct binds it: a deferred parameter's binds the memo, its
 	/// `LazilyInstantiated` (or `SendableLazilyInstantiated`), under the field's label, so the fill's tree reads its instance
 	/// where it reads the value and the value is created when the tree reads it, as inline. The field keeps its own property,
@@ -2540,17 +2407,10 @@ extension SeamSignature.Hole.Field {
 	}
 
 	/// The field's label in the type a function that is handed it takes it as (`boundTypeAsFunctionParameter`), with no type
-	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it
-	/// (`ScopeGenerator.FillCallerReads.memoArgumentByMemo`).
+	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it.
 	var memoProperty: Property {
 		// safedi-source-rule: allow parameterWithoutEscapingNames — the field is compared with another under this one spelling: it is no parameter’s.
 		Property(label: property.label, typeDescription: boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []))
-	}
-
-	/// The declaration a function that is handed the field as its parameter declares: the memo's where the field
-	/// `bindsMemo`, else the field's own.
-	var takenDeclaration: Property {
-		bindsMemo ? memoProperty : property
 	}
 
 	/// The type a function that is handed the field takes it as: the memo's where the field `bindsMemo`, else the field's own,
@@ -2561,12 +2421,6 @@ extension SeamSignature.Hole.Field {
 		} else {
 			property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)
 		}
-	}
-
-	/// What code reads the field from its struct under: a deferred parameter's memo where the field `bindsMemo`, else the
-	/// field's own name.
-	func memberName(bindingMemo: Bool) -> String {
-		bindingMemo && isDeferredParameter ? memoName : property.label.spelledAsMemberReference
 	}
 }
 

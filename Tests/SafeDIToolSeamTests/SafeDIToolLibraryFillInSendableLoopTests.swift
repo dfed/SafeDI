@@ -364,15 +364,13 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	}
 
 	/// `Cabin` opens a room without the lock that `House` or `Shop` binds, in a `@Sendable` function that can’t capture it: the
-	/// first lamp’s shade could read it, and no later one. `House` stands on the loop, so its error names the step that comes back.
+	/// first lamp’s shade could read it, and no later one.
 	@Test(arguments: ["House", "Shop"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenFillLeadsBackThroughSecondLibrary(declaringType: String, reversed: Bool) async throws {
 		let diagnostics = try await diagnosticsOfShade(receiving: "@Received(onlyIfAvailable: true) public let lock: Lock?", declaredBy: declaringType, opening: "@Instantiated public let cabinBuilder: SendableInstantiator<Cabin>", reversed: reversed)
 
-		#expect(diagnostics == (declaringType == "Shop"
-				? "`Shade` receives `lock: Lock?`, which `Shop` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) only what that function binds. Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies."
-				: "`Shade` receives `lock: Lock?`, which `House` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `House` instantiates it again. Inline, the `Lamp` built again receives `House`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies."))
+		#expect(diagnostics == "`Shade` receives `lock: Lock?`, which `\(declaringType)` declares outside the `@Sendable` function that builds `light: LazilyInstantiated<any Light>`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) only what that function binds. \(declaringType == "Shop" ? "Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare" : "Declare") an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
 	}
 
 	/// The later rounds build the lamp in a `@Sendable` function, which can’t capture a lock that needn’t be `Sendable`.
@@ -588,6 +586,77 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(workByLayerCount == [28, 28, 28])
 	}
 
+	/// `Shop` opens N rooms and the N houses that build them. Each room’s lamp fills a place of `Feature`, opens its house and its
+	/// room again, and reads the room’s lock only if available, so the lamp beneath the house and the one outside it are two
+	/// variants of one function.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_sharesMarksInProportionToTheLoops_whenLampsReadTheLockOnlyIfAvailable() async throws {
+		var work = [Int]()
+		for loopCount in [1, 2, 4, 8, 16] {
+			let modules = [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					seamFixtureType(named: "Lock", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+				] + (0..<loopCount).flatMap { loop in
+					[
+						"public protocol Light\(loop): AnyObject, Sendable {}",
+						seamFixtureType(named: "Room\(loop)", isFinalClass: true, declarations: ["@Instantiated public let lock: Lock", "@Instantiated(fulfilledByType: \"Lamp\(loop)\") public let light: any Light\(loop)"], conformances: ", @unchecked Sendable"),
+						seamFixtureType(named: "House\(loop)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room\(loop)>"], conformances: ", @unchecked Sendable"),
+					]
+				}),
+				ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
+					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: (0..<loopCount).flatMap { ["@Instantiated public let houseBuilder\($0): Instantiator<House\($0)>", "@Instantiated public let roomBuilder\($0): SendableInstantiator<Room\($0)>"] }, conformances: ", @unchecked Sendable"),
+				] + (0..<loopCount).map { loop in
+					seamFixtureType(named: "Lamp\(loop)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let lock: Lock?", "@Instantiated public let houseBuilder: Instantiator<House\(loop)>", "@Instantiated public let roomBuilder: SendableInstantiator<Room\(loop)>"], conformances: ", Light\(loop), @unchecked Sendable")
+				}).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append(totals.recorded.filter { $0.step == .sharingMarksOfOneFunction }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		#expect(work == [10, 20, 40, 80, 160])
+	}
+
+	/// `Shop` opens N houses, whose lamps each lead back through a `Sendable` builder of their own and open one chain of N types
+	/// that they share, which ends in a place. The search for a call that closes on the lamp ends at the first such call. A lamp
+	/// builds its room’s builder before the chain’s in both property orders, since the room leads back to it, and the search goes
+	/// down the chain first, so its work is 22 steps for each fill and 2 for each pair of a fill and a type of the chain.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosingsInWorkThatGrowsWithFills_whenFillsAndTheirSharedChainDoubleTogether(isChainOpenedFirst: Bool) async throws {
+		var work = [[Int]]()
+		for (fillCount, stepCount) in [(2, 2), (4, 2), (2, 4), (4, 4), (8, 8), (16, 16)] {
+			let modules = [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: (0..<fillCount).flatMap { fill in
+					[
+						"public protocol Light\(fill): Sendable {}",
+						seamFixtureType(named: "Room\(fill)", isFinalClass: true, declarations: ["@Instantiated public let light: any Light\(fill)"], conformances: ", @unchecked Sendable"),
+						seamFixtureType(named: "House\(fill)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room\(fill)>"], conformances: ", @unchecked Sendable"),
+					]
+				}),
+				ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
+					"public protocol Shading: Sendable {}",
+					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: (0..<fillCount).map { "@Instantiated public let houseBuilder\($0): Instantiator<House\($0)>" }, conformances: ", @unchecked Sendable"),
+				] + (0..<fillCount).map { fill in
+					let declarations = ["@Instantiated public let roomBuilder: SendableInstantiator<Room\(fill)>", "@Instantiated public let stepBuilder: Instantiator<Step0>"]
+					return "@Instantiable(fulfillingAdditionalTypes: [(any Light\(fill)).self])" + seamFixtureType(named: "Lamp\(fill)", isFinalClass: true, declarations: isChainOpenedFirst ? declarations.reversed() : declarations, conformances: ", Light\(fill), @unchecked Sendable").dropFirst("@Instantiable".count)
+				} + (0..<stepCount).map { step in
+					seamFixtureType(named: "Step\(step)", isFinalClass: true, declarations: [step == stepCount - 1 ? "@Instantiated public let shade: any Shading" : "@Instantiated public let nextBuilder: Instantiator<Step\(step + 1)>"], conformances: ", @unchecked Sendable")
+				}).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			work.append([fillCount, stepCount, totals.recorded.filter { $0.step == .findingSeamRouteChildren }.reduce(0) { $0 + $1.elementCount }])
+		}
+
+		#expect(work == [[2, 2, 52], [4, 2, 100], [2, 4, 64], [4, 4, 120], [8, 8, 304], [16, 16, 864]])
+	}
+
 	/// The lamp leads back through layers that each build both types of the next, and the last opens a room through a second
 	/// library.
 	@Test
@@ -615,10 +684,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 60 for each further layer. 28 of them find the types beneath the loop and the steps that lead to them, so that a type
-		// hanging beneath a loop gets its round’s value too; that adds a fixed number at any size. So do 10 for the loops that come
-		// back through a fill that a call passes on by name.
-		#expect(workByLayerCount == [444, 564, 684, 804])
+		// 104 for each further layer, though each doubles the ways: a straight line.
+		#expect(workByLayerCount == [370, 474, 578, 682])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
@@ -653,8 +720,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [378, 498, 618, 738])
-		#expect(entriesByLayerCount == [120, 168, 216, 264])
+		#expect(workByLayerCount == [252, 332, 412, 492])
+		#expect(entriesByLayerCount == [80, 112, 144, 176])
 	}
 
 	/// The shop holds a lamp and a plain builder of rooms, whose lamps open rooms again with a `Sendable` one. On the way through
@@ -736,8 +803,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLength.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 6n² + 60n + 132: each type of the chain once per type of the loop above it, never once per way through them.
-		#expect(workByLength == [276, 468, 996])
+		// 4n² + 40n + 88: each type of the chain once per type of the loop above it, never once per way through them.
+		#expect(workByLength == [184, 312, 664])
 	}
 
 	/// The lamp holds a chain of types that each open a house of their own, whose room the lamp lights and the shop opens too, so
@@ -773,8 +840,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 48n − 12: the rooms found beneath each type are read once for the library, not once for each call.
-		#expect(workByRoomCount == [84, 132, 180])
+		// 32n − 8: the rooms found beneath each type are read once for the library, not once for each call.
+		#expect(workByRoomCount == [56, 88, 120])
 	}
 
 	/// A later round enters the first library’s fill from a `@Sendable` function, so what each window reads outside it is asked
@@ -784,8 +851,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenFillsNest(app: (everyPassageHasWindow: Bool, work: [Int])) async throws {
 		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: app.everyPassageHasWindow)
 
-		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 191n + 300,
-		// where a straight line from the first two sizes would end at 2,588.
+		// Upper limits. Around one window they are a straight line, 138 more for each fill. With a window per fill they are a square,
+		// where a straight line from the first two sizes would end at 3,114.
 		#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
 	}
 
@@ -796,8 +863,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
 
-		// 4n² + 40n + 100: the square is of the keys of the fills around each fill, one set for each.
-		#expect(workByFillCount == [196, 324, 676])
+		// Each fill refers to the set of the fills around it, so a further one adds about as much, whatever the nesting: 2,112, 4,204
+		// and 8,408 for 16, 32 and 64 fills. A list of the keys for each set was a square, 4n² + 56n + 124.
+		#expect(workByFillCount == [204, 398, 808])
 	}
 
 	/// One library, whose shop opens the loop at its room and holds a lamp of its own. On the way through that lamp the loop

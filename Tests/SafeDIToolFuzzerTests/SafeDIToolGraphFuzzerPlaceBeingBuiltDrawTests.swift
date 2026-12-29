@@ -43,8 +43,7 @@ import Testing
 /// place's label (without `labelBeingBuilt` in `TypeFactsGraph+FieldsReceives.swift`): 4, 6, 11, 13, 15, 16, 19, 21, 23, 26, 28, 30,
 /// 32, 35, 41, 44, 52, 53, 56 and 58. The smallest graph of that repair is in `SafeDIToolSeamFillReadsPlacesLabelTests`.
 ///
-/// Seeds whose mock doesn't compile where a call's fills count as declarations beside each other (`childrenOfLabels` in
-/// `NodeRecords+OnlyIfAvailable.swift` with fills): 3, 7 and 41. The smallest graph is in that suite too.
+/// Seeds whose mock doesn't compile where a call's fills count as declarations beside each other: 3, 7 and 41. The smallest graph is in that suite too.
 struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

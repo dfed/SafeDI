@@ -1260,7 +1260,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			        @inline(never) func __safeDI_service(up: SafeDIScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>) -> DefaultService {
 			            let up_tBuilder = up.tBuilder(SafeDIScope_Api.DefaultService_Scope.tBuilder_Values())
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: mark, up: up_tBuilder)
+			                __safeDI_tBuilder(mark: { mark }, up: up_tBuilder)
 			            }
 			            let up_cBuilder = up.cBuilder(SafeDIScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
 			            let cBuilder = Instantiator<C> {
@@ -1268,20 +1268,20 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            }
 			            return DefaultService(tBuilder: tBuilder, cBuilder: cBuilder)
 			        }
-			        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>, up: SafeDIScope_Api.T_Scope.__safeDI_Builder<any Api>) -> T {
-			            let reader = MarkReader(mark: mark.instance)
-			            let up_cBuilder = up.cBuilder(SafeDIScope_Api.T_Scope.cBuilder_Values(mark: mark.instance, reader: reader))
+			        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: SafeDIScope_Api.T_Scope.__safeDI_Builder<any Api>) -> T {
+			            let reader = MarkReader(mark: mark().instance)
+			            let up_cBuilder = up.cBuilder(SafeDIScope_Api.T_Scope.cBuilder_Values(mark: mark().instance, reader: reader))
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(up: up_cBuilder)
 			            }
-			            let api: any Api = up.api(SafeDIScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
+			            let api: any Api = up.api(SafeDIScope_Api.T_Scope.api_Values(mark: mark().instance, reader: reader, cBuilder: cBuilder))
 			            return T(reader: reader, cBuilder: cBuilder, api: api)
 			        }
 			        @inline(never) func __safeDI_cBuilder(up: SafeDIScope_Api.C_Scope.__safeDI_Builder<any Api>) -> C {
 			            let mark = Mark()
 			            let up_tBuilder = up.tBuilder(SafeDIScope_Api.C_Scope.tBuilder_Values(mark: mark))
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { mark }, up: up_tBuilder)
+			                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { mark } }, up: up_tBuilder)
 			            }
 			            return C(mark: mark, tBuilder: tBuilder)
 			        }
@@ -2572,17 +2572,17 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 		            .init(inner_defaultService_ServiceBuilder: { values in __safeDI_inner_defaultService_ServiceBuilder(up: up.inner_defaultService_ServiceBuilder(values)) })
 		        }
 		        @inline(never) func __safeDI_inner_defaultService_ServiceBuilder(up: __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier<__safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>>) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier<__safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-		            .init(screenBuilder: __safeDI_screenBuilder(up: up.screenBuilder), serviceBuilder: { values_screenBuilder in { [up_builder = up.serviceBuilder(values_screenBuilder)] in __safeDI_serviceBuilder(id: id, up: up_builder($0)) } })
+		            .init(screenBuilder: __safeDI_screenBuilder(up: up.screenBuilder), serviceBuilder: { values_screenBuilder in { [up_builder = up.serviceBuilder(values_screenBuilder)] in __safeDI_serviceBuilder(id: { id }, up: up_builder($0)) } })
 		        }
 		        @inline(never) func __safeDI_screenBuilder(up: __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier_Screen<__safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>>) -> __safeDI_Feature_Inner.__safeDI_DefaultService_ServiceCarrier_Screen<__safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
-		            .init(serviceBuilder: { values_id in { [up_builder = up.serviceBuilder(values_id)] in __safeDI_serviceBuilder(id: LazilyInstantiated<Int?> { values_id }, up: up_builder($0)) } })
+		            .init(serviceBuilder: { values_id in { [up_builder = up.serviceBuilder(values_id)] in __safeDI_serviceBuilder(id: { LazilyInstantiated<Int?> { values_id } }, up: up_builder($0)) } })
 		        }
-		        @inline(never) func __safeDI_serviceBuilder(id: LazilyInstantiated<Int?>, up: __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_serviceBuilder(id: @escaping () -> LazilyInstantiated<Int?>, up: __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { values in __safeDI_gadget(id: id, up: up.gadget(values)) })
 		        }
-		        @inline(never) func __safeDI_gadget(id: LazilyInstantiated<Int?>, up: SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>) -> LiveGadget {
+		        @inline(never) func __safeDI_gadget(id: @escaping () -> LazilyInstantiated<Int?>, up: SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>) -> LiveGadget {
 		            let gear: any Gear = up.gear(SafeDIScope_Gear.LiveGadget_Scope.gear_Values())
-		            return LiveGadget(id: id.instance, gear: gear)
+		            return LiveGadget(id: id().instance, gear: gear)
 		        }
 		        @inline(never) func __safeDI_outer(up: __safeDI_Middle_Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> Outer {
 		            _ = Outer.__safeDI_Outer_AD4C651C0A7C179B.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -2817,17 +2817,17 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			    public init(__safeDI_session: @autoclosure @escaping () -> Session, __safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 			        let session = LazilyInstantiated<Session>(__safeDI_session)
 			        @inline(never) func __safeDI_serviceBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<any Service> {
-			            .init(rowBuilder: __safeDI_rowBuilder(session: session, up: up.rowBuilder), screenBuilder: { values_rowBuilder in __safeDI_screenBuilder(up: up.screenBuilder(values_rowBuilder)) })
+			            .init(rowBuilder: __safeDI_rowBuilder(session: { session }, up: up.rowBuilder), screenBuilder: { values_rowBuilder in __safeDI_screenBuilder(up: up.screenBuilder(values_rowBuilder)) })
 			        }
-			        @inline(never) func __safeDI_rowBuilder(session: LazilyInstantiated<Session>, up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Row<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Row<any Service> {
+			        @inline(never) func __safeDI_rowBuilder(session: @escaping () -> LazilyInstantiated<Session>, up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Row<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Row<any Service> {
 			            .init(service: { __safeDI_service(session: session, up: up.service()) })
 			        }
-			        @inline(never) func __safeDI_service(session: LazilyInstantiated<Session>, up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			        @inline(never) func __safeDI_service(session: @escaping () -> LazilyInstantiated<Session>, up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
 			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
-			            return DefaultService(gadget: gadget, session: session.instance)
+			            return DefaultService(gadget: gadget, session: session().instance)
 			        }
 			        @inline(never) func __safeDI_screenBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<any Service> {
-			            .init(service: { values_session in __safeDI_service(session: LazilyInstantiated<Session> { values_session }, up: up.service(values_session)) }, rowBuilder: { values_session, values_service in __safeDI_rowBuilder(session: LazilyInstantiated<Session> { values_session }, up: up.rowBuilder(values_session, values_service)) })
+			            .init(service: { values_session in __safeDI_service(session: { LazilyInstantiated<Session> { values_session } }, up: up.service(values_session)) }, rowBuilder: { values_session, values_service in __safeDI_rowBuilder(session: { LazilyInstantiated<Session> { values_session } }, up: up.rowBuilder(values_session, values_service)) })
 			        }
 			        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
 			            _ = Inner.__safeDI_Inner_33F92483BC0E49A8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

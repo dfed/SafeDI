@@ -1061,6 +1061,72 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// As `publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder`, with the loop entered at its other type too: that
+	/// entry’s own member already leads to the level that the loop closes on, with no value handed in.
+	static let publishedPlaceInPlainLoopEnteredAtBothTypesBeneathMockedType = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Studio: Instantiable {
+			    public init(desk: Desk) { self.desk = desk }
+			    @Instantiated public let desk: Desk
+			}
+
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(page: Page, previewBuilder: SendableInstantiator<Page>, loader: Loader) {
+			        self.page = page
+			        self.previewBuilder = previewBuilder
+			        self.loader = loader
+			    }
+			    @Instantiated public let page: Page
+			    @Instantiated public let previewBuilder: SendableInstantiator<Page>
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(loader: Loader) { self.loader = loader }
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(nextBuilder: Instantiator<Page>, badge: Badge?) {
+			        self.nextBuilder = nextBuilder
+			        self.badge = badge
+			    }
+			    @Instantiated public let nextBuilder: Instantiator<Page>
+			    @Instantiated(onlyIfAvailable: true) public let badge: Badge?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ loader: Loader) -> String {
+		    var names = [String]()
+		    var loader = loader
+		    for _ in 0..<4 {
+		        names.append(loader.badge?.name ?? "nil")
+		        loader = loader.nextBuilder.instantiate().loader
+		    }
+		    return names.joined(separator: " ")
+		}
+		func show(_ title: String, _ studio: Studio) {
+		    print("\(title), page:", names(studio.desk.page.loader))
+		    print("\(title), loader:", names(studio.desk.loader))
+		    print("\(title), preview:", names(studio.desk.previewBuilder.instantiate().loader))
+		}
+		show("plain", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }))
+		show("thread-safe", Studio.mock(badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		show("both", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }, badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		"""# },
+	)
+
 	/// As `publishedPlaceInPlainLoopBesideThreadSafeBuilder`, with a type between the mocked type and the loop, so that what
 	/// the place of the loop's type is handed beneath that type is a value of the type's own.
 	static let publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder = Self(
@@ -1334,7 +1400,7 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable
 				public final class Room: Instantiable {
-				    init(lamp: \(readType)) {
+				    public init(lamp: \(readType)) {
 				        self.lamp = lamp
 				    }
 				    @Received let lamp: \(readType)
@@ -1375,25 +1441,141 @@ extension MockLibraryTypesApplication {
 		)
 	}
 
+	/// `publishedPlaceBesideLabelReceivedInTwoForms(receivedType:readType:lampRead:)`, whose program sets each override of the
+	/// two mocks alone, and then all at once.
+	static var publishedPlaceBesideLabelReceivedInTwoFormsWithEachOverride: Self {
+		Self(
+			modules: publishedPlaceBesideLabelReceivedInTwoForms(receivedType: "Instantiator<Lamp>?", readType: "Lamp?", lampRead: "lamp?.number").modules,
+			program: { _ in #"""
+			struct Toy: Motor { let number: Int }
+			func report(_ name: String, _ porch: Porch) {
+			    print("\(name): room \(porch.room.number), motor \(porch.motor.number)")
+			}
+			report("Porch.mock, lamp", Porch.mock(motorBuilder: { Toy(number: 1) }, safeDIOverrides: .init(lamp: { Lamp(number: 5) })))
+			report("Porch.mock, room", Porch.mock(motorBuilder: { Toy(number: 1) }, safeDIOverrides: .init(room: { _ in Room(lamp: Lamp(number: 8)) })))
+			report("Porch.mock, all", Porch.mock(motorBuilder: { Toy(number: 1) }, safeDIOverrides: .init(lamp: { Lamp(number: 5) }, room: { _ in Room(lamp: Lamp(number: 8)) })))
+			report("House.mock, lamp", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 5) })).porch)
+			report("House.mock, room", House.mock(safeDIOverrides: .init(porch: .init(room: { _ in Room(lamp: Lamp(number: 8)) }))).porch)
+			report("House.mock, motor", House.mock(motorBuilder: { Toy(number: 9) }).porch)
+			report("House.mock, lamp and room", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 5) }, porch: .init(room: { _ in Room(lamp: Lamp(number: 8)) }))).porch)
+			report("House.mock, all", House.mock(motorBuilder: { Toy(number: 9) }, safeDIOverrides: .init(lamp: { Lamp(number: 5) }, porch: .init(room: { _ in Room(lamp: Lamp(number: 8)) }))).porch)
+			"""# },
+		)
+	}
+
+	/// Like `publishedPlaceBesideLabelReceivedInTwoForms(receivedType:readType:lampRead:)`, with two labels that the mocked type
+	/// receives in another form than the type beneath it, which reads both by value.
+	static var publishedPlaceBesideTwoLabelsReceivedInTwoForms: Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: """
+				public protocol Motor { var numbers: [Int] { get } }
+
+				@Instantiable
+				public final class Lamp: Instantiable, Sendable {
+				    public init() { number = 7 }
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable
+				public final class Wick: Instantiable, Sendable {
+				    public init() { number = 8 }
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable
+				public final class Candle: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Porch: Instantiable {
+				    init(motor: any Motor, lamp: Candle?, wick: Instantiator<Wick>?, room: Room) {
+				        self.motor = motor
+				        self.lamp = lamp
+				        self.wick = wick
+				        self.room = room
+				    }
+				    @Instantiated public let motor: any Motor
+				    @Received(onlyIfAvailable: true) public let lamp: Candle?
+				    @Received(onlyIfAvailable: true) public let wick: Instantiator<Wick>?
+				    @Instantiated public let room: Room
+				}
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    init(lamp: Lamp?, wick: Wick?) {
+				        self.lamp = lamp
+				        self.wick = wick
+				    }
+				    @Received let lamp: Lamp?
+				    @Received let wick: Wick?
+				    public var numbers: [Int] { [lamp?.number ?? 0, wick?.number ?? 0] }
+				}
+				"""),
+				Module(name: "Feature", dependencies: ["Kit"], types: """
+				import Kit
+
+				@Instantiable(generateMock: true)
+				public final class House: Instantiable {
+				    public init(porch: Porch) {
+				        self.porch = porch
+				    }
+				    @Instantiated public let porch: Porch
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Motor.self])
+				public final class Fan: Instantiable, Motor {
+				    public init(lamp: Lamp?, wick: Wick?) {
+				        self.lamp = lamp
+				        self.wick = wick
+				    }
+				    @Received let lamp: Lamp?
+				    @Received let wick: Wick?
+				    public var numbers: [Int] { [lamp?.number ?? 0, wick?.number ?? 0] }
+				}
+				"""),
+			],
+			program: { _ in #"""
+			struct Toy: Motor { let numbers = [1] }
+			func report(_ name: String, _ porch: Porch) {
+			    print("\(name): room \(porch.room.numbers), motor \(porch.motor.numbers), porch’s own \(porch.lamp == nil ? "nil" : "set") \(porch.wick == nil ? "nil" : "set")")
+			}
+			report("Porch.mock", Porch.mock(motorBuilder: { Toy() }))
+			report("Porch.mock, wick 5", Porch.mock(motorBuilder: { Toy() }, safeDIOverrides: .init(wick: { Wick(number: 5) })))
+			report("House.mock", House.mock().porch)
+			report("House.mock, lamp 6", House.mock(safeDIOverrides: .init(lamp: { Lamp(number: 6) })).porch)
+			"""# },
+		)
+	}
+
 	/// Who reads the lamp by value beneath the mocked type of `publishedPlaceBesideLazyValueThatMayBeMissing(readBy:)`.
 	enum LampReader: CaseIterable {
-		/// Nobody: every reader takes the lazy value.
-		case none
 		/// The mocked type’s own property.
 		case mockedType
 		/// A type that the mocked type builds.
 		case typeBeneath
+		/// A type that the mocked type builds, beside a type that requires the lazy lamp in its thread-safe form.
+		case typeBeneathBesideThreadSafeLazyValue
 		/// A type that the mocked type builds, where the type that nothing provides is built beneath a candle labeled `lamp`.
 		case typeBeneathBesidePlaceUnderCandle
 		/// A type that the mocked type builds, where another requires a builder of the lamp too, so nothing refuses the mock for
 		/// `lamp`. It is refused for a second label, `wick`, which the mocked type receives in another form too.
 		case typeBeneathBesideSecondLabel
 
-		/// The value that the error names.
-		var missingValue: String {
+		/// A type that the mocked type builds, where another requires a builder of the lamp too. The place is handed neither, as
+		/// one name can’t stand for both, so nothing refuses the mock.
+		case typeBeneathBesideBuilder
+
+		/// The value that the error names, or `nil` where the mock is built.
+		var missingValue: String? {
 			switch self {
-			case .none, .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "lamp: LazilyInstantiated<Lamp>"
+			case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle: "lamp: LazilyInstantiated<Lamp>"
+			case .typeBeneathBesideThreadSafeLazyValue: "lamp: SendableLazilyInstantiated<Lamp>"
 			case .typeBeneathBesideSecondLabel: "wick: Wick"
+			case .typeBeneathBesideBuilder: nil
 			}
 		}
 	}
@@ -1406,11 +1588,15 @@ extension MockLibraryTypesApplication {
 		let nook = "nook: Nook"
 		let cellar = "cellar: Cellar"
 		let (received, instantiated) = switch reader {
-		case .none: (["lamp: Instantiator<Lamp>?"], [motor, room])
 		case .mockedType: (["lamp: Lamp?"], [motor, room])
-		case .typeBeneath: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
+		case .typeBeneath, .typeBeneathBesideThreadSafeLazyValue: (["lamp: Instantiator<Lamp>?"], [motor, room, nook])
 		case .typeBeneathBesidePlaceUnderCandle: (["lamp: Instantiator<Lamp>?"], [room, nook, cellar])
 		case .typeBeneathBesideSecondLabel: (["lamp: Candle?", "wick: Candle?"], [motor, room, "hall: Hall", nook])
+		case .typeBeneathBesideBuilder: (["lamp: Candle?"], [motor, room, "attic: Attic", nook])
+		}
+		let lazyLamp = switch reader {
+		case .typeBeneathBesideThreadSafeLazyValue: "SendableLazilyInstantiated<Lamp>?"
+		case .mockedType, .typeBeneath, .typeBeneathBesidePlaceUnderCandle, .typeBeneathBesideSecondLabel, .typeBeneathBesideBuilder: "LazilyInstantiated<Lamp>?"
 		}
 		func declaration(of name: String, attribute: String = "@Instantiable", receiving received: [String], instantiating instantiated: [String]) -> String {
 			let dependencies = received.map { "@Received(onlyIfAvailable: true) let \($0)" } + instantiated.map { "@Instantiated let \($0)" }
@@ -1444,10 +1630,10 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable
 				public final class Room: Instantiable {
-				    init(lamp: LazilyInstantiated<Lamp>?) {
+				    init(lamp: \(lazyLamp)) {
 				        self.lamp = lamp
 				    }
-				    @Received let lamp: LazilyInstantiated<Lamp>?
+				    @Received let lamp: \(lazyLamp)
 				}
 
 				\(declaration(of: "Nook", receiving: ["lamp: Lamp?"], instantiating: []))
@@ -1465,12 +1651,24 @@ extension MockLibraryTypesApplication {
 				}
 
 				@Instantiable
+				public final class Attic: Instantiable {
+				    init(lamp: Instantiator<Lamp>?) {
+				        self.lamp = lamp
+				    }
+				    @Received let lamp: Instantiator<Lamp>?
+				}
+
+				@Instantiable
 				public final class Wick: Instantiable {
 				    public init() {}
 				}
 				"""),
 			],
-			program: { _ in "" },
+			program: { _ in #"""
+			struct Toy: Motor {}
+			let porch = Porch.mock(motorBuilder: { Toy() })
+			print("porch \(porch.lamp == nil ? "nil" : "lamp"), room \(porch.room.lamp == nil ? "nil" : "lamp"), attic \(porch.attic.lamp == nil ? "nil" : "lamp"), nook \(porch.nook.lamp == nil ? "nil" : "lamp")")
+			"""# },
 		)
 	}
 }

@@ -128,7 +128,7 @@ extension DependencyTreeGenerator {
 		for (index, record) in reachedRecords.enumerated() {
 			for dependency in record.instantiable.dependencies where !dependency.isForwarded && dependency.canCloseDependencyCycle {
 				let property = (dependency.source.fulfillingProperty ?? dependency.property).asValidatedForDependencyCycles
-				if closingReceive(of: dependency, declaredBy: record.instantiable) != nil, !ScopeGenerator.isBuilder(property) {
+				if closesByReceiving(of: dependency, declaredBy: record.instantiable), !ScopeGenerator.isBuilder(property) {
 					receiversByProperty[property, default: []].append(index)
 				}
 			}

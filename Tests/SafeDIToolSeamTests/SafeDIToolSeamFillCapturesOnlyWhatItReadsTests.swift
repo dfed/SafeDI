@@ -105,8 +105,8 @@ struct SafeDIToolSeamFillCapturesOnlyWhatItReadsTests: ~Copyable {
 		]
 		#expect(try await levelMembers(in: modules) == [
 			".init(one: __safeDI_one(), two: { values_one in __safeDI_two() })",
-			".init(place: { values in __safeDI_place(store: LazilyInstantiated<Store> { [values_store = values.store] in values_store }) })",
-			".init(place: { values in __safeDI_place(store: values.store) })",
+			".init(place: { values in __safeDI_place(store: { [values_store = values.store] in LazilyInstantiated<Store> { values_store } }) })",
+			".init(place: { values in __safeDI_place(store: { [values_store = values.store] in values_store }) })",
 		])
 	}
 

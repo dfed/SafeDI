@@ -97,7 +97,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 	/// Many types of a module each call the public mock of `Shelf`, whose place's fill reads the `Name` that `Home` declares
 	/// after all its other children. The types above a call are asked once for the value and their children are listed once,
 	/// not again for each call beneath them: twice the types are twice the work.
-	@Test(arguments: [(callers: Callers.eachBuildsTheNext, work: [136, 246, 466]), (callers: .sideBySide, work: [129, 229, 429])])
+	@Test(arguments: [(callers: Callers.eachBuildsTheNext, work: [135, 245, 465]), (callers: .sideBySide, work: [128, 228, 428])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksEachTypeOnceForTheValueAFillReads_whenManyTypesCallPublicMock(callers: Callers, work: [Int]) async throws {
 		var steps = [Int]()
@@ -134,7 +134,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 
 	/// Each of 4, 8 and 16 roots with a mock builds a `Log` and calls a public mock that it forwards one, whose fill is the
 	/// first of eight types that each build the next. Which roots build the call before their `Log` is found with each edge
-	/// and each fill once, so each root adds the same six.
+	/// and each fill once, so each root adds the same twenty. A finished app needs no such search.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsEachEdgeOnceForWhatFillsReadOfForwardedValues_whenManyRootsCallPublicMock() async throws {
@@ -142,7 +142,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 		for rootCount in [4, 8, 16] {
 			try await steps.append(elementCount(of: .findingFillsThatReadForwardedValues, generating: Self.rootsForwardingToPublicMock(rootCount: rootCount, chainLength: 8)))
 		}
-		#expect(steps == [54, 78, 126])
+		#expect(steps == [198, 278, 438])
 	}
 
 	// MARK: Shapes

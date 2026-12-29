@@ -62,6 +62,14 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 				#expect(draws.contains { $0.isActor == isActor && $0.ledger == ledger }, "actor \(isActor), \(String(describing: ledger))")
 			}
 		}
+		for isActor in [false, true] {
+			for standing in [GraphFuzzerPlaceBeneathActorDraw.Standing.page, .place] {
+				for opensInSendableFunction in [false, true] {
+					let isDrawn = draws.contains { $0.owner == .tabInLoop && $0.isActor == isActor && $0.standing == standing && $0.opensNextSheetInSendableFunction == opensInSendableFunction }
+					#expect(isDrawn, "actor \(isActor), \(standing), `Sendable` builder \(opensInSendableFunction)")
+				}
+			}
+		}
 		for integration in MultiModuleIntegration.allCases {
 			for isPageInFurtherLibraries in [false, true] {
 				for hasPin in [false, true] {
@@ -110,5 +118,5 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 200
+	private static let floorSeedCount: UInt64 = 250
 }

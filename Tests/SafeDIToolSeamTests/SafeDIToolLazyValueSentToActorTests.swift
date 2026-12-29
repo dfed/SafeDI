@@ -72,13 +72,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		        func __safeDI_shelf() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
-		        func __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
+		        @Sendable nonisolated func __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
 		            let catalog = LazilyInstantiated<Catalog> {
 		                __safeDI_catalog(configuration: configuration)
 		            }
 		            return Cache(catalog: catalog)
 		        }
-		        func __safeDI_catalog(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
+		        @Sendable nonisolated func __safeDI_catalog(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
 		            Catalog(configuration: configuration.instance)
 		        }
 		        @Sendable nonisolated func __safeDI_cachingSendableBuilder() -> __safeDI_Middle_Hall.__safeDI_CachingSendableCarrier<any Caching> {
@@ -88,16 +88,7 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder() }, shelfBuilder_Sendable: { __safeDI_shelf_Sendable() })
 		        }
 		        @Sendable nonisolated func __safeDI_shelfBuilder() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache_(configuration: values_configuration) })
-		        }
-		        @Sendable nonisolated func __safeDI_cache_(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
-		            let catalog = LazilyInstantiated<Catalog> {
-		                __safeDI_catalog_(configuration: configuration)
-		            }
-		            return Cache(catalog: catalog)
-		        }
-		        @Sendable nonisolated func __safeDI_catalog_(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
-		            Catalog(configuration: configuration.instance)
+		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
 		        func __safeDI_hall() -> Hall {
 		            _ = Hall.__safeDI_Hall_F6E49C5B9CCA53ED.self // If this line does not compile, add the SafeDI plugin to the target that declares Hall.
@@ -111,7 +102,7 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder_() }, shelfBuilder_Sendable: { __safeDI_cachingSendableBuilder_() })
 		        }
 		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache_(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
+		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
 		        }
 		        func __safeDI_shelf_() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_5F2B2D3CB28B85C8.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
@@ -156,17 +147,17 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		        func __safeDI_shelf() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
-		        func __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
+		        @Sendable nonisolated func __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
 		            let store: Store = __safeDI_store(configuration: configuration)
 		            return Cache(store: store, configuration: configuration.instance)
 		        }
-		        func __safeDI_store(configuration: SendableLazilyInstantiated<any Configuring>) -> Store {
+		        @Sendable nonisolated func __safeDI_store(configuration: SendableLazilyInstantiated<any Configuring>) -> Store {
 		            let catalog = LazilyInstantiated<Catalog> {
 		                __safeDI_catalog(configuration: configuration)
 		            }
 		            return Store(catalog: catalog)
 		        }
-		        func __safeDI_catalog(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
+		        @Sendable nonisolated func __safeDI_catalog(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
 		            Catalog(configuration: configuration.instance)
 		        }
 		        @Sendable nonisolated func __safeDI_cachingSendableBuilder() -> __safeDI_Middle_Hall.__safeDI_CachingSendableCarrier<any Caching> {
@@ -176,20 +167,7 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder() }, shelfBuilder_Sendable: { __safeDI_shelf_Sendable() })
 		        }
 		        @Sendable nonisolated func __safeDI_shelfBuilder() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache_(configuration: values_configuration) })
-		        }
-		        @Sendable nonisolated func __safeDI_cache_(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
-		            let store: Store = __safeDI_store_(configuration: configuration)
-		            return Cache(store: store, configuration: configuration.instance)
-		        }
-		        @Sendable nonisolated func __safeDI_store_(configuration: SendableLazilyInstantiated<any Configuring>) -> Store {
-		            let catalog = LazilyInstantiated<Catalog> {
-		                __safeDI_catalog_(configuration: configuration)
-		            }
-		            return Store(catalog: catalog)
-		        }
-		        @Sendable nonisolated func __safeDI_catalog_(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
-		            Catalog(configuration: configuration.instance)
+		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
 		        func __safeDI_hall() -> Hall {
 		            _ = Hall.__safeDI_Hall_F6E49C5B9CCA53ED.self // If this line does not compile, add the SafeDI plugin to the target that declares Hall.
@@ -203,7 +181,7 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder_() }, shelfBuilder_Sendable: { __safeDI_cachingSendableBuilder_() })
 		        }
 		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache_(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
+		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
 		        }
 		        func __safeDI_shelf_() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_5F2B2D3CB28B85C8.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.

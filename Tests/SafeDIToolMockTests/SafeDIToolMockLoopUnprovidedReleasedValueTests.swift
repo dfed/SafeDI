@@ -1111,6 +1111,164 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		]
 	}
 
+	/// `Door` declares its own `lamp` in the first round, and the `Reader` of the next round reads it past a thread-safe builder,
+	/// which would capture it. A `Lamp` that isn’t `Sendable` doesn’t compile there, so no `Door` gets the override, whatever
+	/// `Lamp` is, nor does a `Reader` of a later round. Published SafeDI 2.4.6 prints the same for a `Sendable` one, and its code
+	/// for the other doesn’t compile.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToTypeOnLoop_whenThreadSafeBuilderBeneathItWouldCaptureOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hall", "Hall"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "door", "Door"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				]),
+				Self.reader,
+			],
+			isLampSendable: isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			let next = screen.hall.door.hallBuilder.instantiate()
+			print([screen.lamp, screen.hall.reader.lamp, screen.hall.door.lamp, next.reader.lamp, next.door.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "nil", "nil", "nil"]"#,
+		)
+	}
+
+	/// `Door`, which stands on the loop, is an `actor`. A mock can’t hand it a `Lamp` that isn’t `Sendable` and that a test may go
+	/// on using, so no `Door` gets the override, whatever `Lamp` is. Published SafeDI 2.4.6 prints the same.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToTypeOnLoop_whenActorWouldTakeOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hall", "Hall"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "door", "Door"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				], actorsLamp: "lamp"),
+			],
+			isLampSendable: isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			print(screen.lamp != nil, screen.hall.door.hasLamp)
+			""",
+			printed: "true false",
+		)
+	}
+
+	/// `Door` builds the `actor` `Vault`, which receives the `lamp` that `Door` declares, so neither gets the override. Published
+	/// SafeDI 2.4.6 prints the same for a `Sendable` `Lamp`, and its code for the other doesn’t compile.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToTypeOnLoop_whenActorBeneathItWouldTakeOverride(isLampSendable: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hall", "Hall"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "door", "Door"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				], actorsLamp: "lamp"),
+			],
+			isLampSendable: isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			print(screen.lamp != nil, screen.hall.door.lamp != nil, screen.hall.door.vault.hasLamp)
+			""",
+			printed: "true false false",
+		)
+	}
+
+	/// The `actor` `Hall` takes a builder of `Door`, which gets the override where `Screen` builds it. What `Hall`’s builder makes
+	/// gets `nil`, since the builder would carry a `Lamp` that may not be `Sendable` into the `actor`. Published SafeDI 2.4.6
+	/// prints the same.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToTypeOnLoop_whenActorTakesBuilderOfIt(isLampSendable: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "door", "Door"),
+					("@Instantiated", "hall", "Hall"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+				], actorsLamp: "doorBuilder.instantiate().lamp"),
+				FixtureType("Door", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+				]),
+			],
+			isLampSendable: isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			print(screen.lamp != nil, screen.door.lamp != nil, screen.hall.hasLamp)
+			""",
+			printed: "true true false",
+		)
+	}
+
+	/// The `actor` `Lobby`, which stands on no loop, holds a `Hall` that isn’t `Sendable`, itself or in a `Shelf`, and `Hall`
+	/// holds a builder of `Door`. What that builder makes gets `nil`, since it would carry a `Lamp` that may not be `Sendable`
+	/// into the `actor`. Published SafeDI 2.4.6 prints the same.
+	@Test(arguments: [(isLampSendable: false, hasShelf: false), (isLampSendable: false, hasShelf: true), (isLampSendable: true, hasShelf: false), (isLampSendable: true, hasShelf: true)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverrideToTypeOnLoop_whenActorHoldsTypeThatTakesBuilderOfIt(shape: (isLampSendable: Bool, hasShelf: Bool), reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "lobby", "Lobby"),
+				]),
+				FixtureType("Lobby", properties: [
+					shape.hasShelf ? ("@Instantiated", "shelf", "Shelf") : ("@Instantiated", "hall", "Hall"),
+				], actorsLamp: shape.hasShelf ? "shelf.hall.doorBuilder.instantiate().lamp" : "hall.doorBuilder.instantiate().lamp"),
+				FixtureType("Shelf", properties: [
+					("@Instantiated", "hall", "Hall"),
+				], isSendable: false),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+				], isSendable: false),
+				FixtureType("Door", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				], isSendable: false),
+			],
+			isLampSendable: shape.isLampSendable,
+			reversesProperties: reversesProperties,
+			running: """
+			print(screen.lamp != nil, screen.lobby.hasLamp)
+			""",
+			printed: "true false",
+		)
+	}
+
 	/// Reads `lamp` only if available.
 	private static let reader = FixtureType("Reader", properties: [
 		("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
@@ -1124,26 +1282,33 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 
 	/// One type of a fixture: its name and its properties, each its macro, label and type.
 	private struct FixtureType {
-		init(_ name: String, properties: [(macro: String, label: String, type: String)], hasDefaultValue: Bool = false) {
+		init(_ name: String, properties: [(macro: String, label: String, type: String)], hasDefaultValue: Bool = false, isSendable: Bool = true, actorsLamp: String? = nil) {
 			self.name = name
 			self.properties = properties
 			self.hasDefaultValue = hasDefaultValue
+			self.isSendable = isSendable
+			self.actorsLamp = actorsLamp
 		}
 
 		let name: String
 		let properties: [(macro: String, label: String, type: String)]
 		/// Whether the initializer takes one more parameter, with a default value, so that a mock configures it.
 		let hasDefaultValue: Bool
+		/// Whether a class of the type is `Sendable`, unchecked.
+		let isSendable: Bool
+		/// How the initializer of an `actor` finds the `lamp` in what it takes. The `actor` says from outside whether there is one
+		/// (`hasLamp`). `nil` where the type is a class.
+		let actorsLamp: String?
 
 		func source(isMocked: Bool, reversesProperties: Bool) -> String {
 			let properties = reversesProperties ? properties.reversed() : properties
 			return """
 			@Instantiable\(isMocked ? "(generateMock: true)" : "")
-			public final class \(name): Instantiable, @unchecked Sendable {
+			public \(actorsLamp == nil ? "final class \(name): Instantiable\(isSendable ? ", @unchecked Sendable" : "")" : "actor \(name): Instantiable") {
 			    public init(\((properties.map { "\($0.label): \($0.type)" } + (hasDefaultValue ? ["size: Int = 1"] : [])).joined(separator: ", "))) {
-			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			\(((actorsLamp.map { ["        hasLamp = \($0) != nil"] } ?? []) + properties.map { "        self.\($0.label) = \($0.label)" }).joined(separator: "\n"))
 			    }
-			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			\((properties.map { "    \($0.macro) public let \($0.label): \($0.type)" } + (actorsLamp == nil ? [] : ["    public nonisolated let hasLamp: Bool"])).joined(separator: "\n"))
 			}
 
 			"""

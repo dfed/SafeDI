@@ -95,29 +95,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test(arguments: WrapperKind.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootFromNodeRecordsAsTreeWritesIt_whenRootFillsHoleHeldInWrapper(wrapper: WrapperKind) async throws {
-		// The fill of a wrapper's place returns what the seam's builder of the wrapper takes, in place of binding it
-		// (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`): the builder itself for an instantiator, which hands the
-		// fill's function what it forwards.
-		let feature = Self.featureFiles(hostDeclarations: ["@Received let analytics: Analytics", wrapper.declaration])
-		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.rootInstantiatingAnalytics])
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
-	}
-
-	@Test(arguments: WrapperKind.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWrapperAroundBuilderThatReturnsPlainValue_whenHoleIsHeldInWrapper(wrapper: WrapperKind) async throws {
 		let feature = Self.featureFiles(hostDeclarations: ["@Received let analytics: Analytics", wrapper.declaration])
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.rootInstantiatingAnalytics])
@@ -1264,7 +1241,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreesValuesFromNodeRecords_whenSeamFillsInnerSeamsHoleHeldInSendableWrapper() async throws {
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(modules: Self.modulesOfFillInsideSendableWrapper, root: "Host", approvedEntries: [], probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
+		try await FilledCallInlineValueChecks.expectInlineValues(modules: Self.modulesOfFillInsideSendableWrapper, probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
 	}
 
 	/// `Host` fills `Inner`'s hole, held in a `Sendable` wrapper, with `DefaultWidget`, whose own hole `Host` passes up.
@@ -2699,6 +2676,34 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 					],
 					middle: [seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let owner: Owner"])],
 				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// The window of `Corner0` is found round the loop in more rounds than `Corner2` is read in, since what `Corner2` calls stays the
+	/// same. Its error is reported all the same.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchOnce_whenOtherLibraryTypesOfTheLoopAreReadInMoreRounds() async {
+		let corners = (0..<4).map { index in
+			let declarationsBeside = [
+				0: ["@Instantiated let window: any Window"],
+				2: [#"@Instantiated(fulfilledByType: "NamedGadget") let gadgetBuilder: ErasedInstantiator<Int, any Gadget>"#],
+			]
+			return seamFixtureType(named: "Corner\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let cornerBuilder: Instantiator<Corner\((index + 1) % 4)>"] + declarationsBeside[index, default: []])
+		}
+		let feature = ["import SafeDI\n\npublic protocol Gadget {}\npublic protocol Window {}", Self.labelDeclaration]
+			+ [seamFixtureType(named: "NamedGadget", declarations: ["@Forwarded let label: Label"], conformances: ", Gadget").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Gadget.self])")]
+			+ corners
+		await assertThrowsMultiModuleError(inModule: "Feature", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Corner2.swift"]):9:5: error: The first generic argument of `gadgetBuilder: ErasedInstantiator<Int, any Gadget>` on `Corner2` must be the @Forwarded properties of `NamedGadget`, which it builds. Declare it as `ErasedInstantiator<Label, any Gadget>`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)],
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)

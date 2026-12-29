@@ -76,8 +76,6 @@ public struct Generate: AsyncParsableCommand {
 
 	@Option(help: "The desired output location of the DOT file expressing the dependency trees of the roots and the types with `generateDependencyTree: true` this module declares. A module that declares neither writes an empty graph.") var dotFileOutput: String?
 
-	@Option(help: ArgumentHelp("Where to write, a line per root and seam this run generates, what made the run build its place tree; a line per mock root, whether its body is laid out from records or walked from its tree and why; then how many roots built a tree, and how many mock roots were listed. For measuring the move to per-type facts, not for builds.", visibility: .hidden)) var treeForcersOutput: String?
-
 	@Option(help: "The name of the module this run generates code for: the module that compiles the files the input CSV and '--include' name. Each of those files’ declarations, and the '--module-info-output' file, record it, so a module that reads the file knows which module declares each type. Files reached through a #SafeDIConfiguration’s additionalDirectoriesToInclude belong to another module. Without this option and '--package-name', a run with '--swift-manifest' or '--output-directory' reads the module of each file from the target graph the SafeDIGenerator plugin writes beside its input CSV. Either way, the '--module-info-output' file also records, as modules this one depends on, the module each '--dependent-module-info-file-path' file, and each '--transitive-module-info-file-path' file this run reads, records.") var moduleName: String?
 
 	@Option(help: "The package of the module this run generates code for, as the compiler’s '-package-name' names it, recorded as '--module-name' is. Omit it when the compiler receives no '-package-name'.") var packageName: String?
@@ -117,7 +115,6 @@ public struct Generate: AsyncParsableCommand {
 			("combinedOutput", Self.digested(combinedOutput)),
 			("splitCombinedOutputMocks", Self.digested(splitCombinedOutputMocks)),
 			("dotFileOutput", Self.digested(dotFileOutput)),
-			("treeForcersOutput", Self.digested(treeForcersOutput)),
 			("moduleName", Self.digested(moduleName)),
 			("packageName", Self.digested(packageName)),
 			("moduleInfoPositionsInOwnFile", Self.digested(moduleInfoPositionsInOwnFile)),
@@ -819,7 +816,6 @@ public struct Generate: AsyncParsableCommand {
 		var dotGraph: String?
 		// Every file the run writes one per output, with a checksum of its bytes, where the skip admits the run.
 		var writtenOutputs: [GenerateSkip.WrittenOutput]?
-		var treeForcerLines = [String]()
 		// The signatures of the seams the module generates, from that same call, which its module info carries.
 		var storedSeamSignatures = [StoredSeamSignature]()
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
@@ -1029,7 +1025,6 @@ public struct Generate: AsyncParsableCommand {
 						generatesDependencyTrees: true,
 						mocks: nil,
 						generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
-						namesNodeRecordRefusals: treeForcersOutput != nil,
 						endOfTreesWalk: endOfTreesWalk,
 					),
 					mocksGenerator: mockRequest.map { _ in makeGenerator() },
@@ -1037,7 +1032,6 @@ public struct Generate: AsyncParsableCommand {
 						generatesDependencyTrees: false,
 						mocks: mockRequest,
 						generatesDOTTree: false,
-						namesNodeRecordRefusals: treeForcersOutput != nil,
 						endOfTreesWalk: endOfTreesWalk,
 					),
 				)
@@ -1047,14 +1041,13 @@ public struct Generate: AsyncParsableCommand {
 				let mocksResult = mocksGeneration?.mocks
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
-				treeForcerLines = mocksGeneration.map { results.treeForcers.listingMockRoots(of: $0.treeForcers) }?.lines ?? results.treeForcers.lines
 				storedSeamSignatures = results.storedSeamSignatures
 				typesOfCalledSeamsTakingABuilder = results.typesOfCalledSeamsTakingABuilder
 				storedPublicMockPlans = mocksResult?.storedPublicMockPlans ?? []
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
-				for root in results.generatedRoots {
+				for root in results.generatedRoots where !GeneratedCodeLoss.lostRoots.contains(root.typeDescription.asSource) {
 					if let sourceFilePath = root.sourceFilePath, !root.code.isEmpty {
 						sourceFileToExtensions[sourceFilePath, default: []].append(root)
 					}
@@ -1078,7 +1071,12 @@ public struct Generate: AsyncParsableCommand {
 				// Each mock's code alone, in the order the combined output holds them, with the mocked type's spelling,
 				// which '--split-combined-output-mocks' spreads over its files. The mock configuration has none.
 				var mockParts = [(code: String, typeName: String?, fulfillers: Set<FulfillerImports.Fulfiller>)]()
+				// The types whose code the writes hold, which is checked against the declarations before a file is written.
+				var written: DependencyTreeGenerator.WrittenOutput = [:]
 				func appendWrite(destination: URL?, holdsMockCode: Bool, roots: [DependencyTreeGenerator.GeneratedRoot]) {
+					for root in roots where !root.code.isEmpty {
+						written[holdsMockCode ? .mock : .initializer, default: []].insert(root.typeDescription)
+					}
 					if holdsMockCode, splitCombinedOutputMocks {
 						for root in roots.sorted(by: { $0.code < $1.code }) where !root.code.isEmpty {
 							mockParts.append((code: root.code, typeName: root.typeDescription.asSource, fulfillers: Set(root.fulfillers)))
@@ -1126,7 +1124,7 @@ public struct Generate: AsyncParsableCommand {
 				if let mockResult = mocksResult {
 					var sourceFileToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
 					var typeNameToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
-					for mock in mockResult.generatedRoots {
+					for mock in mockResult.generatedRoots where !GeneratedCodeLoss.lostMocks.contains(mock.typeDescription.asSource) {
 						if let sourceFilePath = mock.sourceFilePath {
 							sourceFileToMockExtensions[sourceFilePath, default: []].append(mock)
 						}
@@ -1155,6 +1153,15 @@ public struct Generate: AsyncParsableCommand {
 								holdsMockCode: true,
 								roots: extensions ?? [],
 							)
+						}
+						// A manifest may list a type in additionalMocksToGenerate and declare no file for its mock, which is then
+						// generated and left out as asked: nothing is missing.
+						let inputsWithOutput = Set(manifest.mockGeneration.map(\.inputFilePath))
+						for mock in mockResult.generatedRoots where !mock.code.isEmpty {
+							let typeName = mock.typeDescription.asSource
+							if additionalMockTypeNames.contains(typeName), !inputsWithOutput.contains(typeName), !typeNamesEmittedBySource.contains(typeName) {
+								written[.mock, default: []].insert(mock.typeDescription)
+							}
 						}
 						// Shared mock-configuration file. Declared even
 						// when empty — the build system expects the
@@ -1187,6 +1194,8 @@ public struct Generate: AsyncParsableCommand {
 						}
 					}
 				}
+
+				try await generator.validateEveryDeclarationIsWritten(mocks: mockRequest, written: written)
 
 				// ---- Emission ----
 				if let combinedOutput, splitCombinedOutputMocks {
@@ -1295,9 +1304,6 @@ public struct Generate: AsyncParsableCommand {
 			\(dotGraph)
 			}
 			""".write(toPath: dotFileOutput)
-		}
-		if let treeForcersOutput {
-			try treeForcerLines.map { $0 + "\n" }.joined().write(toPath: treeForcersOutput)
 		}
 		// Written last, once every validation passed, so a run that fails publishes no module info for its dependents to
 		// read; and only when its bytes change, so a dependent whose build compares modification times reruns only when
@@ -1783,8 +1789,12 @@ public struct Generate: AsyncParsableCommand {
 		// among the modules it depends on, read from the views: never this run's global maps, which hold the seams and
 		// public mocks of the modules this run was given alone.
 		let foreignDeclarationsSeenByModule: [String: SeamResolution.ForeignDeclarations]?
+		// Under the target graph, the global maps hold the seams and public mocks of every module that the graph lists, of which
+		// a module sees those of the modules it depends on.
+		let moduleNamesSeenByModule: (@Sendable (String) -> Set<String>)?
 		if membership?.isTargetGraph == true {
 			foreignDeclarationsSeenByModule = nil
+			moduleNamesSeenByModule = { Generate.visibleModuleNames(from: $0, in: membership) }
 		} else {
 			var seenByModule = [String: SeamResolution.ForeignDeclarations]()
 			// In module name order; a module's seams and public mocks are read once, whichever module sees them first.
@@ -1804,6 +1814,7 @@ public struct Generate: AsyncParsableCommand {
 				seenByModule[moduleName] = SeamResolution.ForeignDeclarations(seams: seenSeams, publicMocks: seenPublicMocks)
 			}
 			foreignDeclarationsSeenByModule = seenByModule
+			moduleNamesSeenByModule = nil
 		}
 		return SeamResolution(
 			currentModule: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
@@ -1812,6 +1823,7 @@ public struct Generate: AsyncParsableCommand {
 			foreignSeams: foreignSeams,
 			foreignPublicMocks: foreignPublicMocks,
 			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule,
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
 			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
@@ -2747,4 +2759,12 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 			)
 		}
 	}
+}
+
+/// What a test makes `generate` lose of what it generated, to show that a loss is reported: nothing else sets these.
+enum GeneratedCodeLoss {
+	/// The names of the types whose generated initializers are lost.
+	@TaskLocal static var lostRoots = Set<String>()
+	/// The names of the types whose generated mocks are lost.
+	@TaskLocal static var lostMocks = Set<String>()
 }

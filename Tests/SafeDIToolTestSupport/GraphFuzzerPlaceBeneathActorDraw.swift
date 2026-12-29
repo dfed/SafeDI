@@ -34,7 +34,7 @@ import Foundation
 /// - Where `Sheet` stands: drawn, held by `Page`, in the place of another library's `Frame`, or held by a `Desk` that fills that
 ///   place or the place of a further library’s `Shelf` that fills it, as an instance, lazily or by a builder.
 /// - Who leaves the place open: drawn, `Sheet` itself or the `Tab` that fills a place of `Sheet`.
-/// - Whether such a `Tab` opens the next sheet: drawn.
+/// - Whether such a `Tab` opens the next sheet, and by which builder: drawn, a plain one or a `Sendable` one.
 /// - What the app's `Pin` reads: drawn, nothing or a ledger that the app's root keeps. A ledger that isn't `Sendable` is drawn
 ///   where `Sheet` is a class.
 /// - Whether the app has a `Pin`: drawn, evenly.
@@ -50,6 +50,8 @@ import Foundation
 /// - A place that something has to fill: `GraphFuzzerLibraryActorDraw` draws the actor's own.
 /// - An actor and its `Tab` that both leave a place of one type open: one level of the library's holds both places, so Swift
 ///   refuses an app that shares a value there.
+/// - A ledger that isn't `Sendable` where `Tab` opens the next sheet by a `Sendable` builder: Swift refuses the app, whose
+///   `@Sendable` function captures the ledger.
 /// - A ledger that isn't `Sendable` beneath an actor: Swift refuses the app, which `GraphFuzzerLibraryActorDraw.sharingLedger(in:)`
 ///   draws.
 /// - A mock: it hands the place's value on, and no level.
@@ -109,6 +111,8 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		/// Whether `Page`, `Tab` and the root, in this order, declare their properties in reverse.
 		let isReversed: [Bool]
 		let integration: MultiModuleIntegration
+		/// Whether the `Tab` that opens the next sheet does so by a `Sendable` builder.
+		let opensNextSheetInSendableFunction: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -139,6 +143,7 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			isPageInFurtherLibraries: random.percentChance(50),
 			isReversed: isReversed,
 			integration: integration,
+			opensNextSheetInSendableFunction: random.percentChance(50) && owner == .tabInLoop && ledger != .notSendable,
 		)
 	}
 
@@ -225,7 +230,7 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			"final class \(prefix)Tab: Instantiable, \(prefix)Item, @unchecked Sendable",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Item).self])",
 			isReversed: draw.isReversed[1],
-			members: [badge] + (draw.owner == .tabInLoop ? [(attribute: "@Instantiated", label: "sheetBuilder", type: "Instantiator<\(prefix)Sheet>")] : []),
+			members: [badge] + (draw.owner == .tabInLoop ? [(attribute: "@Instantiated", label: "sheetBuilder", type: "\(draw.opensNextSheetInSendableFunction ? "SendableInstantiator" : "Instantiator")<\(prefix)Sheet>")] : []),
 		)
 		let filledByDesk = draw.standing == .deskOnShelf ? "\(prefix)Load" : "\(prefix)Content"
 		let desk = declaration(

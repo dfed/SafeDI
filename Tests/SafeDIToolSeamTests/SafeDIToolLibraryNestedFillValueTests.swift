@@ -157,6 +157,7 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_badgingOptionalBuilder: SafeDIScope_BadgingOptional.__safeDI_Builder<(any Badging)?>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
 		        let clock = Clock()
 		        @inline(never) func __safeDI_titledRow_RowBuilder(up: __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<any Row> {
 		            .init(row: { __safeDI_row(up: up.row()) })
@@ -169,16 +170,10 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		            _ = List.__safeDI_List_4C902B3FAB106B3A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return List(__safeDI_titledRow_RowBuilder: __safeDI_titledRow_RowBuilder(up: up()))
 		        }
-		        #if swift(>=6)
-		        let listBuilder = Instantiator<List> {
-		            __safeDI_listBuilder(up: { __safeDI_badgingOptionalBuilder.listBuilder_titledRow_RowBuilder(SafeDIScope_BadgingOptional.listBuilder_titledRow_RowBuilder_Values(clock: clock)) })
-		        }
-		        #else
 		        let __safeDI_badgingOptionalBuilder_listBuilder_titledRow_RowBuilder = __safeDI_badgingOptionalBuilder.listBuilder_titledRow_RowBuilder(SafeDIScope_BadgingOptional.listBuilder_titledRow_RowBuilder_Values(clock: clock))
 		        let listBuilder = Instantiator<List> {
-		            __safeDI_listBuilder(up: { __safeDI_badgingOptionalBuilder_listBuilder_titledRow_RowBuilder })
+		            __safeDI_listBuilder(up: { __safeDI_shared { __safeDI_badgingOptionalBuilder_listBuilder_titledRow_RowBuilder } })
 		        }
-		        #endif
 		        self.init(clock: clock, listBuilder: listBuilder)
 		    }
 		}

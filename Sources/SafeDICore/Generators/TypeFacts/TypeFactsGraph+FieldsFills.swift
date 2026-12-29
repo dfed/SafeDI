@@ -25,7 +25,6 @@ extension TypeFactsGraph {
 		let fills: [TypeFactsFill]
 		let fillPathEntries: [TypeFactsFillPathEntry]
 		let fillFields: [TypeFactsFillField]
-		let fillSitePathLabels: [Int32]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		let fillCaseKeys: TypeFactsInterner<String>
 		let fillCaseKeyIDs: [Int32]
@@ -73,7 +72,6 @@ extension TypeFactsGraph {
 		var fillFieldRunStarts = [TypeFactsGraph.FillFieldRunKey: Int32]()
 		// The first position of each label in each run laid out, by where the run starts, which the module made once.
 		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
-		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
 		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
@@ -133,10 +131,6 @@ extension TypeFactsGraph {
 			} else {
 				nil
 			}
-			let sitePathStart = Int32(fillSitePathLabels.count)
-			for property in hole.pathBeforePropertyInItsFill {
-				fillSitePathLabels.append(ids.id(ofLabel: property.label))
-			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
 			for (label, memo) in handedMemoByLabel.sorted(by: { $0.key < $1.key }) {
@@ -153,8 +147,6 @@ extension TypeFactsGraph {
 				fieldStart: fieldStart,
 				fieldCount: fieldCount,
 				refusal: refusal,
-				sitePathStart: sitePathStart,
-				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
@@ -162,7 +154,7 @@ extension TypeFactsGraph {
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))
 		}
-		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
+		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
 	}
 }
 
@@ -224,24 +216,4 @@ private struct FillPathEntries {
 	private let idByEntry: [Entry: Int32]
 	/// The edge of the last fill whose walk reached each node, so that one column serves every fill's walk.
 	private var visitedByFill: [Int]
-}
-
-extension TypeFactsGraph {
-	/// Whether the fill of `edge` builds its tree in a `@Sendable` function: one its edge opens, or one made `@Sendable`
-	/// where a `@Sendable` function that does not enclose it refers to it (`TypeFactsFillSendability`), whose places a mock
-	/// then takes `@Sendable` builders of. The fills are in edge order, so the fill is found by halving.
-	func fillBuildsInSendableFunction(atEdge edge: Int) -> Bool {
-		guard !edgeFacts[edge].opens.isSendable else { return true }
-		var lower = 0
-		var upper = fills.count
-		while lower < upper {
-			let middle = (lower + upper) / 2
-			if Int(fills[middle].edge) < edge {
-				lower = middle + 1
-			} else {
-				upper = middle
-			}
-		}
-		return lower < fills.count && Int(fills[lower].edge) == edge && fills[lower].buildsInSendableFunction
-	}
 }

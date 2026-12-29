@@ -43,7 +43,7 @@ protocol FillJudgeWorld {
 	/// The edge of the fill at `index`, and the index of its argument among its call's `holeArguments(of:)`.
 	func filledEdge(_ index: Int) -> (edge: Int32, holeIndex: Int32)
 	/// The declarations that build `declaration`, each once for each edge to it.
-	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID]
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// The dispatchers of `call`, made once for the call's record; `nil` for a declaration that passes no fill.
 	func callDispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]?
 
@@ -146,25 +146,21 @@ struct ModuleCallerBindings {
 		return binder
 	}
 
-	/// Whether what `declaration` builds, beside the child on the route, or else what its type declares binds `property`,
-	/// `nil` where neither declares its label.
-	private mutating func binds(_ property: Property, by declaration: DeclarationID, building builtDeclaration: DeclarationID?, in world: some FillJudgeWorld, work: inout Int) -> Bool? {
+	/// Whether what `declaration` builds, beside the child on the route, `builtDeclaration`, or else what its type declares
+	/// binds `property`, `nil` where neither declares its label.
+	private mutating func binds(_ property: Property, by declaration: DeclarationID, building builtDeclaration: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool? {
 		work += 1
 		let binder = binder(declaration, in: world, work: &work)
 		if let child = binder.childByLabel[property.label] {
 			return child.declaration != builtDeclaration && CycleParameter.forms(providedBy: child.property).contains(property)
 		}
-		return builtDeclaration.flatMap { _ in
-			binder.dependencyByLabel[property.label].map { CycleParameter.forms(providedBy: $0).contains(property) }
-		}
+		return binder.dependencyByLabel[property.label].map { CycleParameter.forms(providedBy: $0).contains(property) }
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call` declares its fills, binds `property` on every
-	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route.
+	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route. The call itself binds
+	/// none: what it takes is received or forwarded, and it builds only its fills.
 	mutating func bind(_ property: Property, whereCallDeclaresFills call: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool {
-		if let bound = binds(property, by: call, building: nil, in: world, work: &work) {
-			return bound
-		}
 		var met: Set = [call]
 		var childOnRoute = [DeclarationID: DeclarationID]()
 		/// A route that passes the declaration doesn't bind the property, nor does one that goes on from it down to the call.
@@ -180,7 +176,7 @@ struct ModuleCallerBindings {
 		while let declaration = pending.popLast() {
 			guard boundAboveByProperty[property]?.contains(declaration) != true else { continue }
 			guard unboundAboveByProperty[property]?.contains(declaration) != true else { return isUnbound(above: declaration) }
-			let parents = world.parentDeclarations(of: declaration)
+			let parents = world.parents(of: declaration).map(\.parent)
 			guard !parents.isEmpty else { return isUnbound(above: declaration) }
 			for parent in parents {
 				switch binds(property, by: parent, building: declaration, in: world, work: &work) {
@@ -215,16 +211,12 @@ extension TypeFactsGraph: FillJudgeWorld {
 		return (fill.edge, fill.holeIndex)
 	}
 
-	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID] {
-		parents(of: declaration).map(\.parent)
-	}
-
 	func makeCallerRoutes() -> FillJudgeCallerRoutes {
 		var variantsByDeclaration = [DeclarationID: [VariantID]]()
 		for variant in 0..<VariantID(variantCount) {
 			variantsByDeclaration[declaration(of: variant), default: []].append(variant)
 		}
-		return .ofEachVariant(callerSources: FillCallerSources(world: self, makesFactsAhead: false), variantsByDeclaration: variantsByDeclaration)
+		return .ofEachVariant(callerSources: FillCallerSources(world: self), variantsByDeclaration: variantsByDeclaration)
 	}
 
 	/// The layout written from a root's own world passes an enclosing call's fill functions on by name.
@@ -233,8 +225,10 @@ extension TypeFactsGraph: FillJudgeWorld {
 	}
 
 	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, declarationsInsideFills _: [DeclarationID], work: inout Int) -> ReentryHidingsFold {
-		var states = ReentryFoldStates()
-		return fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, states: &states, work: &work)
+		var fillKeySets = FillKeySets(fillCount: fills.count)
+		let enclosingKeySet = fillKeySets.set(of: enclosingKeys)
+		var states = ReentryFoldStates(fillKeySets: fillKeySets)
+		return fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeySet, pathLabels: pathLabels, states: &states, work: &work)
 	}
 }
 
@@ -377,8 +371,9 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		fills[index]
 	}
 
-	func parentDeclarations(of declaration: DeclarationID) -> [DeclarationID] {
-		Array(parentSources[Int(parentOffsets[Int(declaration)])..<Int(parentOffsets[Int(declaration) + 1])])
+	/// The parents name no segment, which nothing reads of the judge’s world.
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
+		parentSources[Int(parentOffsets[Int(declaration)])..<Int(parentOffsets[Int(declaration) + 1])].map { TypeFactsParent(parent: $0, segmentStart: 0, segmentCount: 0) }[...]
 	}
 
 	func callDispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]? {

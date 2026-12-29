@@ -168,6 +168,61 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 		#expect(steps == [541, 793, 701, 953, 1_297])
 	}
 
+	/// Public mocks that each build a type of another module, beside one that builds a type of every module. All those types
+	/// receive one `theme`. A mock looks only at the modules beneath it that receive its parameter’s label, so one more mock
+	/// adds the same steps however many modules of the project receive the label.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsModulesThatReceiveParameterInStepsGrowingWithMocksPlusModules_whenModulesReceiveOneLabel() async throws {
+		var steps = [Int]()
+		for (mockCount, moduleCount) in [(8, 16), (16, 16), (8, 32), (16, 32)] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			let kit = ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["public final class Theme { public init() {} }"])
+			let rows = (0..<moduleCount).map { index in
+				ModuleFixture(
+					name: "Rows\(index)",
+					packageName: "Shop",
+					swiftFileContent: ["""
+					import Kit
+
+					@Instantiable
+					public final class Row\(index): Instantiable {
+					    public init(theme: Theme) { self.theme = theme }
+					    @Received let theme: Theme
+					}
+					"""],
+					dependencies: ["Kit"],
+				)
+			}
+			func screen(_ name: String, rows: Range<Int>) -> String {
+				"""
+				@Instantiable(generateMock: .public)
+				public final class \(name): Instantiable {
+				    public init(\(rows.map { "row\($0): Row\($0)" }.joined(separator: ", "))) { \(rows.map { "self.row\($0) = row\($0)" }.joined(separator: "; ")) }
+				    \(rows.map { "@Instantiated let row\($0): Row\($0)" }.joined(separator: "\n    "))
+				}
+				"""
+			}
+			let screens = ModuleFixture(
+				name: "Screens",
+				packageName: "Shop",
+				swiftFileContent: [
+					(["import Kit"] + (0..<moduleCount).map { "import Rows\($0)" }).joined(separator: "\n") + "\n\n"
+						+ ([screen("Gallery", rows: 0..<moduleCount)] + (0..<mockCount).map { screen("Screen\($0)", rows: $0..<$0 + 1) }).joined(separator: "\n\n"),
+				],
+				dependencies: ["Kit"] + rows.map(\.name),
+			)
+			let modules = [kit] + rows + [screens]
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
+		}
+		#expect(steps == [440, 584, 728, 872])
+	}
+
 	// MARK: Private
 
 	/// The mock of `Orchard` offers `leaf: Orchard`, which only `Bough` reads, beneath the builder `leaf` that `Picker`

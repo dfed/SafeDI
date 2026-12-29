@@ -25,10 +25,12 @@
 /// `Docks`’ library type `Dock` holds the library types `Crane` and `Winch`, with the places `hook` and `drum`. `Yards`’ `Claw`
 /// fills `hook`: it has the place `cable`, a `Tag` of its own, and builds a `Winch` again, itself or through a `Trolley`.
 /// `Yards`’ `Spool` fills `drum` and has the place `motor`, so that calling `Winch` leads to a place too. `App`’s `Wire` fills
-/// `cable` and reads what `Claw` declares beside it. Every type’s name starts with `K<seed>_`, so that the comparator compiles
+/// `cable` and reads what `Claw` declares beside it. `App`’s `Engine` fills `motor` and may read the `Tag`, so that `Claw` has to
+/// build that before it calls `Winch`. Every type’s name starts with `K<seed>_`, so that the comparator compiles
 /// many seeds’ graphs into one batch.
 ///
-/// What each probe reads: whether the `Wire` holds the objects that its `Claw` does, and nothing of the `Winch` in `Dock`.
+/// What each probe reads: whether the `Wire` holds the objects that its `Claw` does, and nothing of the `Winch` in `Dock`, and
+/// whether the `Engine` in what `Claw` builds again holds its `Tag`, and the one in `Dock` none.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Declaration order: each order of `Claw`’s three properties comes up in every six seeds.
@@ -36,6 +38,7 @@
 ///   lazily, each of the six for six seeds in a row.
 /// - How the place is held: drawn, a value, required or only if available, or a lazy value.
 /// - How `Wire` reads: drawn, required, only if available or under another label, the `Winch` or `Trolley`, the `Tag` or both.
+/// - Whether `Engine` reads the `Tag`: drawn, only if available, as nothing declares one above the `Winch` in `Dock`.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
@@ -97,6 +100,8 @@ enum GraphFuzzerPlaceBesideLibraryOpenedAgainDraw {
 		let readingOfTag: Reading?
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether `Engine` reads the `Tag`.
+		let engineReadsTag: Bool
 
 		/// What starts the name of each of the graph’s types.
 		var typePrefix: String {
@@ -140,6 +145,7 @@ enum GraphFuzzerPlaceBesideLibraryOpenedAgainDraw {
 			readingOfBuiltAgain: read.builtAgain ? readingOfBuiltAgain : nil,
 			readingOfTag: read.tag ? readingOfTag : nil,
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			engineReadsTag: random.percentChance(50),
 		)
 	}
 
@@ -184,7 +190,7 @@ enum GraphFuzzerPlaceBesideLibraryOpenedAgainDraw {
 			+ (draw.readingOfTag.map { [Self.received("tag", type: "\(prefix)Tag", $0)] } ?? [])
 		let app = [
 			declaration(of: "\(prefix)Wire", filling: "\(prefix)Cable", received),
-			declaration(of: "\(prefix)Engine", filling: "\(prefix)Motor", []),
+			declaration(of: "\(prefix)Engine", filling: "\(prefix)Motor", draw.engineReadsTag ? [Self.received("tag", type: "\(prefix)Tag", .onlyIfAvailable)] : []),
 			declaration(of: "\(prefix)Root", isRoot: true, [Property(label: "harbor", type: "\(prefix)Harbor")]),
 		]
 		let names = ["Docks", "Yards", "App"]
@@ -199,7 +205,7 @@ enum GraphFuzzerPlaceBesideLibraryOpenedAgainDraw {
 		}
 	}
 
-	/// The probes of `draw`’s graph: one for each value that `Wire` reads.
+	/// The probes of `draw`’s graph: one for each value that `Wire` reads, and one for the `Tag` of each `Engine` that reads it.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let cable = draw.placeForm == .lazy ? "claw.cable.instance" : "claw.cable"
@@ -220,9 +226,28 @@ enum GraphFuzzerPlaceBesideLibraryOpenedAgainDraw {
 			case .lazy: "wire.\(label).instance === claw.\(builtAgain).instance"
 			}
 		} + probe("tag", draw.readingOfTag) { "wire.\($0) === claw.tag" }
+			+ (draw.engineReadsTag ? probesOfEngine(of: draw) : [])
 	}
 
 	// MARK: Private
+
+	/// The probe for the `Tag` of the `Engine` in what `Claw` builds again, and of the one in `Dock`.
+	private static func probesOfEngine(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		let builtAgain = switch draw.form {
+		case .value: "claw.\(draw.labelOfBuiltAgain)"
+		case .instantiator: "claw.\(draw.labelOfBuiltAgain).instantiate()"
+		case .lazy: "claw.\(draw.labelOfBuiltAgain).instance"
+		}
+		func engine(in winch: String) -> String {
+			"(\(winch).drum as? \(prefix)Spool)?.motor as? \(prefix)Engine"
+		}
+		return [GraphFuzzerTemplateDraw.ProbePath(
+			name: "tag of the engines",
+			expression: "{ (harbor: \(prefix)Harbor) -> String in guard let claw = harbor.dock.crane.hook as? \(prefix)Claw, let engine = \(engine(in: "\(builtAgain)\(draw.buildsTrolley ? ".winch" : "")")), let outerEngine = \(engine(in: "harbor.dock.winch")) else { return \"no engine\" }; return \"\\(engine.tag === claw.tag ? \"the claw’s\" : engine.tag == nil ? \"none\" : \"another\"), \\(outerEngine.tag == nil ? \"none\" : \"another\")\" }(\(prefix)Root().harbor)",
+			expected: "the claw’s, none",
+		)]
+	}
 
 	private struct Property {
 		init(attribute: String = "@Instantiated", label: String, type: String) {

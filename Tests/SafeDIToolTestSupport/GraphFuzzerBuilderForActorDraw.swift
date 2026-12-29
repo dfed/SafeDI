@@ -61,6 +61,8 @@ import Foundation
 /// - Whether the actor receives the builder only if available, and whether a type outside the loop builds the actor too, where
 ///   nothing provides the builder: drawn from seed `firstSeedOfBuilderOnlyIfAvailable` on, for a plain builder the actor itself
 ///   takes in the loop of one type. The seeds before it draw what they drew without this axis.
+/// - Which half of an erased child is `Sendable`, and an actor beside the erased children that takes the builder: drawn more often
+///   from seed `firstSeedOfErasedChildren` on, where every seed has an erased child.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - A type reached beneath two parents: drawn, as a loop whose `Screen` two types make a builder of (`LoopOwners.two`). Both
 ///   parents declare the loop's builders.
@@ -96,6 +98,8 @@ enum GraphFuzzerBuilderForActorDraw {
 	static let randomSeedMask: UInt64 = 0x426C644163746F72
 	/// The first seed whose actor receives the builder only if available.
 	static let firstSeedOfBuilderOnlyIfAvailable: UInt64 = 208
+	/// The first seed after those, from which on every graph has erased children in a loop of two types.
+	static let firstSeedOfErasedChildren: UInt64 = 240
 
 	/// Where the actor is beneath the builder of `Screen`.
 	enum Place: CaseIterable, Equatable {
@@ -215,7 +219,7 @@ enum GraphFuzzerBuilderForActorDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		guard seed < firstSeedOfBuilderOnlyIfAvailable else {
-			return drawOfBuilderOnlyIfAvailable(seed: seed)
+			return seed < firstSeedOfErasedChildren ? drawOfBuilderOnlyIfAvailable(seed: seed) : drawOfErasedChildren(seed: seed)
 		}
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let form = random.element(of: Form.allCases)
@@ -301,6 +305,35 @@ enum GraphFuzzerBuilderForActorDraw {
 			sendableHalf: .child,
 			screenMakesActorThatTakesBuilder: false,
 			childTakesBothBuilders: false,
+		)
+	}
+
+	private static func drawOfErasedChildren(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let sendableHalf = random.element(of: SendableHalf.allCases)
+		// As in `draw(seed:)`, 14 children are `Sendable` with what erases them, and one alone has one such half.
+		let erasedChildCount = sendableHalf == .both ? random.element(of: [2, 14]) : random.element(of: [1, 2])
+		let childTakesBothBuilders = random.percentChance(50)
+		return Draw(
+			seed: seed,
+			place: .heldByScreen,
+			form: .instantiator,
+			childTakesBuilder: true,
+			actorTakesBuilderToo: false,
+			builderIsRenamed: random.percentChance(30),
+			maker: .initializer,
+			childSendability: random.element(of: Sendability.allCases),
+			childBuildsActor: random.percentChance(50),
+			outside: .nothing,
+			shared: random.element(of: Shared.allCases),
+			loopOwners: .two,
+			reading: .required,
+			typesAreInLibrary: random.percentChance(50),
+			propertiesAreReversed: random.percentChance(50),
+			erasedChildCount: erasedChildCount,
+			sendableHalf: sendableHalf,
+			screenMakesActorThatTakesBuilder: childTakesBothBuilders || random.percentChance(50),
+			childTakesBothBuilders: childTakesBothBuilders,
 		)
 	}
 

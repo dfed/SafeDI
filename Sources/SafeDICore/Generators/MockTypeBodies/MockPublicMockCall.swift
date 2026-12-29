@@ -108,7 +108,8 @@ extension MockTypeCodeForm {
 		}
 	}
 
-	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody index: Int, forwardsValue: Bool) -> String {
+	func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, ofBody index: Int, calling fill: () -> (value: String, forwardsValue: Bool)?) -> String? {
+		guard bodies[index].mockConstruction.override == .closureInPlaceOfCall, let (fill, forwardsValue) = fill() else { return nil }
 		let taken = buildersRead(for: builder, ofBody: index)
 		let optional = taken.prefix(while: \.isOptional)
 		let required = taken.dropFirst(optional.count).first

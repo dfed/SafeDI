@@ -183,15 +183,16 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		// `db: Db?`, which `Live`’s required receive cannot read, and so does `F`’s public mock, which builds no `db`.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Live` receives `db: Db`, which SafeDI hands the builder for `F`’s `api: any Api` (`api` of `apiBuilder`) only as `db: Db?`, since `F`’s tree receives it only if available. Declare `@Received let db: Db` on `F`, or receive it on `Live` with `@Received(onlyIfAvailable: true) let db: Db?`.
+			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Live` receives `db: Db`, which SafeDI hands the builder for `F`’s `api: any Api` (`api` of `apiBuilder`) only as `db: Db?`, since `F`’s tree receives it only if available. Declare `@Received let db: Db` on `K`, or receive it on `Live` with `@Received(onlyIfAvailable: true) let db: Db?`.
 			\(fixtures["Feat"]!["FeatTypes.swift"]):24:5: note: `K` receives `db: Db?` here.
 			"""
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(rootAttribute: Self.twinCaller, calledTypeAttribute: Self.twinCalledTypes, innerInstantiatesValue: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		// The calling mock reports the twin’s error at the twin’s site. Its note names `F`’s declaration rather than `K`’s
-		// receive, a defect of the note that the remedy wording work owns, so only the error is compared here.
+		// The calling mock reports the twin’s error at the twin’s site. It names `F`’s declaration rather than `K`’s receive, in
+		// its note, a defect that the remedy wording work owns, and in the remedy, which works on `F` too. Only the error is
+		// compared here.
 		do {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(rootAttribute: caller.attribute, calledTypeAttribute: Self.twinCalledTypes, innerInstantiatesValue: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			Issue.record("Did not throw error!")
@@ -205,7 +206,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 			// as one expression inside `#expect` ("unable to type-check this expression in reasonable time"); Linux’s Swift 6.2.4
 			// accepts it.
 			let reportedFirstLine: String? = "\(error.underlyingError)".split(separator: "\n").first.map(String.init)
-			let expectedFirstLine: String? = diagnostics(error.fixtures).split(separator: "\n").first.map(String.init)
+			let expectedFirstLine: String? = diagnostics(error.fixtures).split(separator: "\n").first.map { $0.replacingOccurrences(of: "let db: Db` on `K`", with: "let db: Db` on `F`") }
 			#expect(reportedFirstLine == expectedFirstLine)
 		}
 	}

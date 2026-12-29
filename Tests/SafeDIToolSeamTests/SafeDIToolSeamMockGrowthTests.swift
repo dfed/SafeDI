@@ -24,8 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// How the work of mocks grows with what their modules repeat: in every step for mocks written from the bodies of their types,
-/// and in the steps of their own for mocks laid out from node records.
+/// How the work of mocks, which are written from the bodies of their types, grows with what their modules repeat, in every step.
 struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	// MARK: Initialization
 
@@ -41,66 +40,12 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheCalls_whenMockCallsPublicMocksWhosePlacesTheAppFills() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCalls, by: Self.stepsOfFilledCalls)
+	mutating func generate_listsPlacesInProportionToThem_whenTypeThatFillsPlaceOfPublicMockHoldsMorePlaces() async throws {
+		let work = try await countedWork(ofSizes: [8, 16, 32], in: Self.mockWhoseFillHoldsPlaces, by: [.listingPlacesInTrees])
 
-		#expect(work == [
-			.readingHandedMemosOfFilledCall: [4, 8, 16],
-			.findingCallersOfVariants: [12, 20, 36],
-			.indexingOwnDeclarationsByLabel: [28, 52, 100],
-			.findingRootFunctions: [88, 172, 340],
-			.gatheringFillReferences: [4, 8, 16],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheCalls_whenTypesThatFillThePlacesReadValueOfTheMockedType() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCallsThatReadCaller, by: Self.stepsOfFilledCalls)
-
-		#expect(work == [
-			.readingHandedMemosOfFilledCall: [4, 8, 16],
-			.findingCallersOfVariants: [14, 22, 38],
-			.indexingOwnDeclarationsByLabel: [36, 60, 108],
-			.findingRootFunctions: [20, 36, 68],
-			.gatheringFillReferences: [4, 8, 16],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheDepth_whenEachTypeThatFillsPlaceCallsTheNextPublicMock() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfNestedFills, by: Self.stepsOfFilledCalls)
-
-		#expect(work == [
-			.readingHandedMemosOfFilledCall: [7, 15, 31],
-			.findingCallersOfVariants: [18, 34, 66],
-			.indexingOwnDeclarationsByLabel: [34, 66, 130],
-			.findingRootFunctions: [16, 32, 64],
-			.gatheringFillReferences: [7, 15, 31],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_placesEachPlaceOfPublicMockOnce_whenLayersHoldItOnSeveralPaths() async throws {
-		// A mock asks for a builder per place, and three, four and six layers hold 13, 40 and 364 of them.
-		let work = try await countedWork(ofSizes: [3, 4, 6], in: Self.mockOfPlaceOnSeveralPaths, by: [.placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths])
-
-		#expect(work == [
-			.placingHolesOnSeveralPaths: [12, 39, 363],
-			.placingRoutesToHolesOnSeveralPaths: [13, 40, 364],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheLoops_whenTypeOfEachLoopReadsLazyValueOnlyIfAvailable() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfCyclesThatSeeLazyValue, by: [.foldingOnlyIfAvailableCallContexts])
-
-		#expect(work == [.foldingOnlyIfAvailableCallContexts: [34, 66, 130]])
+		#expect(work == [.listingPlacesInTrees: [35, 67, 131]])
 	}
 
 	/// 4, 8 and 16 of what each shape repeats, whose mocks are written from the bodies of their types.
@@ -142,19 +87,21 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			case .filledCalls, .filledCallsThatReadCaller, .loopsThatSeeLazyValue:
 				[:]
 			case .nestedFills:
-				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth.
-				[.readingFillTrees: [82, 208, 604]]
+				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth. Reading one lists
+				// the properties of each of its types.
+				[.readingFillTrees: [82, 208, 604], .listingPropertiesOfScopes: [19, 53, 169]]
 			case .loopsBesidePlaces:
 				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
 				// the place, so each loop adds a line for each loop before it.
 				[
 					.answeringReadsFromAbove: [178, 482, 1_474],
-					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
+					.comparingFormsOfSeamWays: [1_164, 4_248, 16_176],
 					.findingSeamWays: [336, 1_056, 3_648],
 					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.listingFieldsOfEveryWay: [48, 224, 960],
+					.makingDeclarationsPlacesLack: [288, 768, 2_304],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_304, 4_400, 15_968],
+					.readingLevelsRecords: [1_096, 3_600, 12_832],
 				]
 			case .placeOnSeveralPaths:
 				[
@@ -163,7 +110,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					// which only the lists it found were counted, read 812, 11,540 and 79,652.
 					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above.
-					.readingLevelsRecords: [516, 1_224, 2_928],
+					.readingLevelsRecords: [480, 1_140, 2_748],
 				]
 			}
 		}
@@ -189,10 +136,6 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// The steps that only a mock that calls the public mock of another module records, for a type whose initializer isn’t
-	/// public. Every other mock builds the type itself.
-	private static let stepsOfFilledCalls: [GenerationWork.Step] = [.readingHandedMemosOfFilledCall, .findingCallersOfVariants, .indexingOwnDeclarationsByLabel, .findingRootFunctions, .gatheringFillReferences]
 
 	/// The elements that `generate` counts by each of `steps` over the modules of `shape`, one count for each of `sizes`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -225,6 +168,39 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			app: [
 				fulfillingType("LiveApi", fulfilling: "Api"),
 				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: (0..<count).map { "@Instantiated let seam\($0): Seam" })),
+			],
+		)
+	}
+
+	/// A public mock that calls another module's public mock, whose type it can't build itself, and fills its place with a type
+	/// that leaves `count` places open.
+	private static func mockWhoseFillHoldsPlaces(count: Int) -> [ModuleFixture] {
+		SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Shelf: Instantiable {
+					init(api: any Api) {
+						self.api = api
+					}
+
+					@Instantiated let api: any Api
+				}
+				""",
+			],
+			app: (0..<count).map { "public protocol Part\($0) {}" } + [
+				fulfillingType("LiveApi", fulfilling: "Api", declaring: (0..<count).map { "@Instantiated let part\($0): any Part\($0)" }),
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+					public init(shelf: Shelf) {
+						self.shelf = shelf
+					}
+
+					@Instantiated public let shelf: Shelf
+				}
+				""",
 			],
 		)
 	}

@@ -103,6 +103,9 @@ struct RootCaptures {
 
 	private let reads: RootReads
 	private let module: TypeBodies
+	/// Whether the roots are mocks.
+	private let isOfMocks: Bool
+	private let hiddenValues: MockValuesHiddenInLoops
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
 	private var stateByRow = [VisitedRow: Int]()
@@ -122,9 +125,14 @@ struct RootCaptures {
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
 	/// - Parameter roots: The indexes of the roots' bodies that the walk starts from.
-	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies) {
+	///   - isOfMocks: Whether the roots are mocks.
+	///   - hiddenValues: Where a mock's loops hide the values they keep from the readers outside them: a function that hides one
+	///     hands `nil` on there, and captures nothing for it.
+	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, isOfMocks: Bool, hiddenValues: MockValuesHiddenInLoops) {
 		self.reads = reads
 		self.module = module
+		self.isOfMocks = isOfMocks
+		self.hiddenValues = hiddenValues
 		visitedBodies.formUnion(roots)
 		states = roots.map { State(body: $0, caller: nil) }
 		var next = 0
@@ -137,15 +145,20 @@ struct RootCaptures {
 	}
 
 	init(of reads: RootReads, in module: TypeBodies) {
-		self.init(of: reads, from: [reads.functions[0].body], in: module)
+		self.init(of: reads, from: [reads.functions[0].body], in: module, isOfMocks: false, hiddenValues: MockValuesHiddenInLoops())
 	}
 
-	/// The captures of every root of `module`, each root's own. One walk from all the roots together finds first whether any
-	/// root captures a wrapper, so only a module that is refused walks each root's functions once more.
+	/// The captures of every mock that `module` writes, each mock's own. One walk from all the roots together finds first whether any
+	/// root captures a wrapper, so only a module that is refused walks each root's functions once more, and one whose loops
+	/// hide such a wrapper: where they do depends on the mock.
 	static func captures(ofEveryRootOf module: TypeBodies) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let reads = RootReads(everyRootOf: module)
-		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module).captures.isEmpty else { return [] }
-		return module.roots.flatMap { RootCaptures(of: reads, from: [$0], in: module).captures }
+		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, isOfMocks: true, hiddenValues: MockValuesHiddenInLoops()).captures.isEmpty else { return [] }
+		let valuesKeptByLoops = MockValuesKeptByLoops(of: module)
+		return module.roots.flatMap { root in
+			let hiddenValues = module.numbersOfValuesKept.isEmpty ? MockValuesHiddenInLoops() : valuesKeptByLoops.hidden(inMockWriting: RootReads(root: root, in: module), of: module)
+			return RootCaptures(of: reads, from: [root], in: module, isOfMocks: true, hiddenValues: hiddenValues).captures
+		}
 	}
 
 	private mutating func visit(_ index: Int) {
@@ -181,7 +194,15 @@ struct RootCaptures {
 		}
 		for read in body.reads(ofRow: Int(passed.row)) {
 			steps += 1
-			report(body.reads[Int(read)], of: passed, at: index)
+			// A mock that only hands the wrapper to the builder of a place it publishes captures it for a builder that may never
+			// read it. As in 2.4.6, that is the compiler's to judge: a warning in the Swift 5 language mode, an error in Swift 6.
+			// A type that another module fills the place with and that receives the wrapper is reported in that module's mock.
+			guard !isOfMocks || !body.reads[Int(read)].isHandedToPlace else { continue }
+			if body.reads[Int(read)].dependency >= 0 {
+				report(body.reads[Int(read)], of: passed, at: index)
+			} else {
+				followValueKeptByLoop(boundAt: body.reads[Int(read)].spot, to: passed, at: index)
+			}
 		}
 		// What a mock takes for a type that instantiates it is, to the types beneath, that type's declaration.
 		let declaredAgain = dependencyTakenFromAbove(passed.property, in: state.body)
@@ -216,6 +237,29 @@ struct RootCaptures {
 		}
 	}
 
+	/// Follows the wrapper `passed` at the state of the index `index` through the item at `spot`, which binds it for the readers
+	/// outside a loop that keeps it for its later rounds (`TypeBody.Item.Kind.keptByLoop`).
+	///
+	/// The work grows with what the body reads and its calls hand, once for each value the loop keeps and way it is captured.
+	private mutating func followValueKeptByLoop(boundAt spot: Int32, to passed: Wrapper, at index: Int) {
+		let state = states[index]
+		let body = module.bodies[state.body]
+		guard case let .keptByLoop(_, number) = body.items[Int(spot)].kind, hiddenValues.isHidden(number, inBody: state.body) != true else { return }
+		steps += body.reads.count
+		for read in body.reads where read.answer == .item(spot) {
+			report(read, of: passed, at: index)
+		}
+		for call in body.calls {
+			steps += call.answers.count
+			for (row, answer) in call.answers.enumerated() where answer == .item(spot) {
+				let handed = handing(passed, answering: answer, to: Int32(row), by: call, in: body, ofIndex: state.body)
+				guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, of: module.bodies[Int(call.body)]) else { continue }
+				let reached = reach(handed, in: Int(call.body), from: index)
+				states[reached].callers.append(index)
+			}
+		}
+	}
+
 	/// Whether SafeDI leaves it to the compiler to report a capture of the plain lazy wrapper that a call outside every
 	/// `@Sendable` function hands the row `row` of `body`: the body’s type is in a loop, and what reads the row reads the instance.
 	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
@@ -233,7 +277,7 @@ struct RootCaptures {
 		if dependenciesTakenFromAboveByBody[index] == nil {
 			steps += body.reads.count
 			var taken = [Property: Int32]()
-			for read in body.reads where instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
+			for read in body.reads where read.dependency >= 0 && instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
 				taken[instantiable.dependencies[Int(read.dependency)].property.asUnwrappedProperty] = read.dependency
 			}
 			dependenciesTakenFromAboveByBody[index] = taken
@@ -447,7 +491,12 @@ extension TypeBody {
 		guard form.contains(.isDeclaredLazy) || value.property.propertyType.isNonSendableWrapper else { return nil }
 		switch answer {
 		case let .item(item), let .made(item):
-			return (items[Int(item)].property, items[Int(item)].dependency)
+			// What a loop keeps is declared above the body, which `followValueKeptByLoop(boundAt:to:at:)` follows.
+			return if case .keptByLoop = items[Int(item)].kind {
+				nil
+			} else {
+				(items[Int(item)].property, items[Int(item)].dependency)
+			}
 		case let .forwarded(position):
 			return (forwarded[Int(position)], forwardedDependencies[Int(position)])
 		case let .field(member, field):

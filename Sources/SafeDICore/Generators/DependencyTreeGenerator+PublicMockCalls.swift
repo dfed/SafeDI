@@ -312,8 +312,7 @@ extension DependencyTreeGenerator {
 					currentModuleMockCondition: foreignPublicMock.declaringModuleMockCondition,
 					generatedSeams: [],
 					foreignSeams: [:],
-					// Read from that module's view of the modules it depends on, or, under the target graph, from every
-					// module's.
+					// Read from that module's view of the modules it depends on.
 					foreignPublicMocks: seams.foreignDeclarations(seenByModuleNamed: moduleName).publicMocks.filter { entry in
 						entry.value.declaringModule.moduleName != moduleName && visible.instantiables[entry.key] != nil
 					},
@@ -321,6 +320,7 @@ extension DependencyTreeGenerator {
 					// saw, never what this module's filter left: under module info a public mock two modules beneath this one
 					// is not among the public mocks this module sees.
 					foreignDeclarationsSeenByModule: seams.foreignDeclarationsSeenByModule,
+					moduleNamesSeenByModule: seams.moduleNamesSeenByModule,
 				),
 				plainTypeDeclarations: visible.plainTypeDeclarations,
 			)
@@ -419,58 +419,6 @@ extension DependencyTreeGenerator {
 				PublicMockFinding.callersCannotSeePlainDeclaration($0, of: instantiable)
 			}
 		}
-	}
-
-	/// The findings of the public mock of `instantiable`, a root left unbuilt as `unbuilt`, and the plan its module stores
-	/// for the modules that call it, both read from the root's world with no tree, as `ownPublicMockPlan(of:mockRoot:mockDefaults:publicMockContext:)`
-	/// and `ScopeGenerator.publicMockFindings(of:context:mockDefaults:)` read them from its tree: a world that answers holds
-	/// no call but one that fills every builder it takes (`MockTreeNamesFromWorld`), whose families the plan takes an
-	/// optional builder of each, as the tree's plan does (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`), and the
-	/// plan takes the builders its facts shape for its holes, `builders`
-	/// (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`), or none: generate's own run passes
-	/// the builders its root left unbuilt takes (`UnbuiltMockRoot.takingBuilders(_:of:flatParameterMockDefaults:)`), and a
-	/// plan another module computes those it reads.
-	static func publicMockOfWorld(
-		of instantiable: Instantiable,
-		unbuilt: UnbuiltMockRoot,
-		builders: ShapedBuilders? = nil,
-		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
-		publicMockContext: PublicMockContext,
-		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) -> (findings: [PublicMockFinding], ownPlan: OwnPublicMockPlan) {
-		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
-		var inputs = unbuilt.inputs
-		inputs.mockBuilders = builders
-		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: inputs)
-		let builtInstantiables = MockTreeNamesFromWorld.builtInstantiables(ofWorld: world)
-		let findings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: publicMockContext)
-			?? ScopeGenerator.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: builtInstantiables, context: publicMockContext)
-		var rootLevelProperties = [Property]()
-		for case let .property(property, isUnavailableDependency: false) in unbuilt.rootLevelNodes {
-			rootLevelProperties.append(property)
-		}
-		var plan = ScopeGenerator.publicMockPlan(
-			of: instantiable,
-			parameters: parameters,
-			parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
-			rootLevelProperties: rootLevelProperties,
-			builtInstantiables: builtInstantiables,
-			calls: PublicMockPlanCalls(world: world),
-			filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
-				(families: families, namesInBody: unbuilt.treeNames.names.namesDeclaredInFills.union(MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world)))
-			},
-			context: publicMockContext,
-		)
-		plan.noTierParameters = ScopeGenerator.noTierParameters(ofCalls: unbuilt.omittingPublicMockCalls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
-		return (
-			findings,
-			OwnPublicMockPlan(
-				instantiable: instantiable,
-				plan: plan,
-				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
-				typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-			),
-		)
 	}
 
 	/// The instantiable of the leaf scope through which a mock tree calls `publicMockCall`: `instantiable`, declaring

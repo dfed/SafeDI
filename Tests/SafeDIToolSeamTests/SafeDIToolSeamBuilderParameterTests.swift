@@ -1369,38 +1369,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootFromNodeRecords_whenFillReceivesLabelRootBuildsAfterSeamCallWithRecordsOfFilledCallsOn() async throws {
-		// The shape of `generate_passesNilToReceiveInsideFill_whenRootBuildsLabelAfterSeamCall`, with the records of filled
-		// calls on: `Root` builds `filter` after the call, which no order of its children can move before it, so the records
-		// pass the fill’s receive `nil`, as the tree does.
-		let feature = Self.canonicalFeature + ["public protocol FilterProtocol {}"]
-		let fulfillers = [
-			Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics", "@Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?"]),
-			Self.fulfillingType(named: "AppFilter", fulfilling: "FilterProtocol", declarations: ["@Received let service: Service"]),
-		]
-		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let filter: any FilterProtocol"])
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: fulfillers + [root]), integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var rootReports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Root" {
-			rootReports.append(report)
-		}
-		#expect(rootReports.map(\.refusal) == [nil])
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(rootReports.flatMap(\.differences) == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesEnclosingFillToSeamReenteredInsideIt_whenFulfillerInstantiatesSeam() async throws {
 		// C1.16b, H7 (3): `DefaultRouter`, which fills `Profile`'s `router`, instantiates `Flow` again. The call inside the
 		// fill passes the fill by name, so every `Flow` calls it with its own scope, as inline builds a fresh tree for each.
@@ -1925,27 +1893,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			""",
 		])
 		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: feature + fulfillers, app: [root]))
-	}
-
-	/// The call of `Service` fills its place with `DefaultUserService`, whose `c` leads back through `p1Builder` to the call,
-	/// so the call is on a cycle; records lay `Root` out as the tree does.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromNodeRecords_whenFillsTreeLeadsBackToItsCall() async throws {
-		let feature = [
-			Self.userServiceProtocol,
-			seamFixtureType(named: "C", declarations: ["@Instantiated let p1Builder: Instantiator<P1>"]),
-			seamFixtureType(named: "P1", declarations: ["@Instantiated let a: A"]),
-			seamFixtureType(named: "A", declarations: ["@Instantiated let c: C", "@Instantiated let service: Service"]),
-			seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let userService: any UserService"]),
-		]
-		let fulfillers = [Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Instantiated let c: C"])]
-		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let p1Builder: Instantiator<P1>"])
-		let (_, reports) = try await Self.layingOutRoots(Self.modules(feature: feature, app: fulfillers + [root]), filesToDelete: &filesToDelete)
-
-		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
-		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -4507,6 +4454,220 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		}
 	}
 
+	/// `Page`, which fills `Board`’s `row`, is built where `Board`’s tree holds `title` as the optional it receives. What `Home`,
+	/// which builds `title` itself, receives changes nothing there, so the error doesn’t advise a receive on `Home`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesCalledSeamThatReceivesValueOnlyIfAvailable_whenPlaceIsBeneathItsFill() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:5: error: `RealMark` receives `title: Title`, which SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markBuilder`) only as `title: Title?`, since `Board`’s tree receives it only if available. Declare `@Received let title: Title` on `Board`, or receive it on `RealMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
+			\(fixtures["Boards"]!["Boards.swift"]):18:5: note: `Board` receives `title: Title?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Boards", packageName: "Boards", swiftFileContentByFilePath: [
+						"Boards.swift": """
+						import SafeDI
+
+						public protocol Row: AnyObject {}
+
+						@Instantiable
+						public final class Title: Instantiable, Sendable {
+						    public init() {}
+						}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Board: Instantiable {
+						    public init(row: any Row, title: Title?) {
+						        self.row = row
+						        self.title = title
+						    }
+
+						    @Instantiated let row: any Row
+						    @Received(onlyIfAvailable: true) let title: Title?
+						}
+						""",
+					]),
+					ModuleFixture(name: "Homes", packageName: "Homes", swiftFileContentByFilePath: [
+						"Homes.swift": """
+						import Boards
+						import SafeDI
+
+						public protocol Mark: AnyObject {}
+
+						@Instantiable(fulfillingAdditionalTypes: [Row.self])
+						public final class Page: Instantiable, Row {
+						    public init(mark: any Mark) {
+						        self.mark = mark
+						    }
+
+						    @Instantiated let mark: any Mark
+						}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Home: Instantiable {
+						    public init(board: Board, title: Title) {
+						        self.board = board
+						        self.title = title
+						    }
+
+						    @Instantiated let board: Board
+						    @Instantiated let title: Title
+						}
+						""",
+					], dependencies: ["Boards"]),
+					ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+						"App.swift": """
+						import Boards
+						import Homes
+						import SafeDI
+
+						@Instantiable(fulfillingAdditionalTypes: [Mark.self])
+						public final class RealMark: Instantiable, Mark {
+						    public init(title: Title) {
+						        self.title = title
+						    }
+
+						    @Received let title: Title
+						}
+
+						@Instantiable(isRoot: true)
+						public final class Root: Instantiable {
+						    public init(home: Home) {
+						        self.home = home
+						    }
+
+						    @Instantiated let home: Home
+						}
+						""",
+					], dependencies: ["Boards", "Homes"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// Only an instantiator is passed a forwarded value, so the error advises `@Forwarded` on `Page` only where nothing else in
+	/// the module builds `Page` as a value or lazily.
+	@Test(arguments: ["SendableInstantiator<Page>", "SendableLazilyInstantiated<Page>"], ["Page", "LazilyInstantiated<Page>", "Instantiator<Page>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_advisesForwardingIntoSendableFunction_onlyWhenEveryOtherPropertyBuildsTheTypeWithInstantiator(builderType: String, pageType: String) async {
+		let forwarding = switch (pageType, builderType) {
+		case ("Instantiator<Page>", "SendableInstantiator<Page>"):
+			"Declare `@Forwarded let title: Title` on `Page`, so that function binds it, or declare"
+		case ("Instantiator<Page>", _):
+			"Declare `@Forwarded let title: Title` on `Page`, and `pageBuilder` as `SendableInstantiator<Page>`, so that function binds it, or declare"
+		case (_, _):
+			"Declare"
+		}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):10:5: error: `RealMark` receives `title: Title`, which `Hall` declares outside the `@Sendable` function that builds `pageBuilder: \(builderType)`, and SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. \(forwarding) an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):26:5: note: `Hall` declares `title: Title` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Homes", packageName: "Homes", swiftFileContentByFilePath: [
+						"Homes.swift": """
+						import SafeDI
+
+						public protocol Mark: AnyObject, Sendable {}
+
+						@Instantiable
+						public final class Title: Instantiable, Sendable {
+						    public init() {}
+						}
+
+						@Instantiable
+						public final class Page: Instantiable, Sendable {
+						    public init(mark: any Mark) {
+						        self.mark = mark
+						    }
+
+						    @Instantiated let mark: any Mark
+						}
+
+						@Instantiable
+						public final class Hall: Instantiable {
+						    public init(title: Title, pageBuilder: \(builderType)) {
+						        self.title = title
+						        self.pageBuilder = pageBuilder
+						    }
+
+						    @Instantiated let title: Title
+						    @Instantiated let pageBuilder: \(builderType)
+						}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Home: Instantiable {
+						    public init(hall: Hall, page: \(pageType), title: Title) {
+						        self.hall = hall
+						        self.page = page
+						        self.title = title
+						    }
+
+						    @Instantiated let hall: Hall
+						    @Instantiated let page: \(pageType)
+						    @Instantiated let title: Title
+						}
+						""",
+					]),
+					ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+						"App.swift": """
+						import Homes
+						import SafeDI
+
+						@Instantiable(fulfillingAdditionalTypes: [Mark.self])
+						public final class RealMark: Instantiable, Mark {
+						    public init(title: Title) {
+						        self.title = title
+						    }
+
+						    @Received let title: Title
+						}
+
+						@Instantiable(isRoot: true)
+						public final class Root: Instantiable {
+						    public init(home: Home) {
+						        self.home = home
+						    }
+
+						    @Instantiated let home: Home
+						}
+						""",
+					], dependencies: ["Homes"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesTypeThatReceivesTheValue_whenLibraryTypeWhoseTreeReceivesItMakesOneItself() async {
+		// `Home` makes a `title` of its own, so it has no receive to change. `Board`, whose place leads back to `Ring`, has.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveMark.swift"]):10:5: error: `LiveMark` receives `title: Title`, which SafeDI hands the builder for `Ring`’s `mark: any Mark` (`mark` of `liveMark_MarkSendableBuilder`) only as `title: Title?`, since `Board`’s tree receives it only if available. Declare `@Received let title: Title` on `Board`, or receive it on `LiveMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
+			\(fixtures["Boards"]!["Board.swift"]):9:5: note: `Board` receives `title: Title?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.homeAboveBoardThatLeadsBackToTheRing(board: "@Received(onlyIfAvailable: true) public let title: Title?"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeThatCompiles_whenTypeNamedByTheErrorRequiresTheValue() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homeAboveBoardThatLeadsBackToTheRing(board: "@Received public let title: Title"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles.isEmpty == false)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenFillRequiresValueSeamsTreeReceivesOnlyIfAvailable() async {
@@ -4514,7 +4675,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// `nil` for, while `ThemedUserService` requires `theme: Theme`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["ThemedUserService.swift"]):9:5: error: `ThemedUserService` receives `theme: Theme`, which SafeDI hands the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) only as `theme: Theme?`, since `Service`’s tree receives it only if available. Declare `@Received let theme: Theme` on `Service`, or receive it on `ThemedUserService` with `@Received(onlyIfAvailable: true) let theme: Theme?`.
+			\(fixtures["App"]!["ThemedUserService.swift"]):9:5: error: `ThemedUserService` receives `theme: Theme`, which SafeDI hands the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) only as `theme: Theme?`, since `Service`’s tree receives it only if available. Declare `@Received let theme: Theme` on `Badge`, or receive it on `ThemedUserService` with `@Received(onlyIfAvailable: true) let theme: Theme?`.
 			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: Theme?` here.
 			"""
 		}) {
@@ -6618,28 +6779,6 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	// MARK: Private
 
-	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func layingOutRoots(_ modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> (MultiModuleTestOutput, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
-
 	private var filesToDelete: [URL]
 
 	/// `Feature` (package `Shop`), with `featureConfiguration`'s files, and `App` (package `Other`), which depends on it.
@@ -6898,6 +7037,40 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 				"import Feature\nimport Mid\nimport Outer\n\n" + fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"]),
 				"import Feature\nimport Mid\nimport Outer\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let top: Top"]),
 			], dependencies: appDependencies),
+		]
+	}
+
+	/// `Home` makes a `title` and builds a `Ring`, whose loop opens `Board`, a library type of the module beneath, in a `@Sendable`
+	/// function under another `title`. `Home`’s module fills `Board`’s place with a type that leads back to the `Ring`. The app
+	/// fills the `Ring`’s own place with a type that requires a `title`.
+	///
+	/// - Parameter board: How `Board` receives the `title`.
+	private static func homeAboveBoardThatLeadsBackToTheRing(board: String) -> [ModuleFixture] {
+		func type(named name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilledType: String? = nil, declarations: [String]) -> String {
+			let declared = seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: declarations, conformances: (fulfilledType.map { ", \($0)" } ?? "") + ", @unchecked Sendable")
+			return if let fulfilledType {
+				declared.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilledType).self])\n")
+			} else {
+				declared
+			}
+		}
+		let title = "@Received(onlyIfAvailable: true) public let title: Title?"
+		return [
+			ModuleFixture(name: "Boards", packageName: "Shop", swiftFileContent: [
+				"public protocol Row: Sendable {}",
+				type(named: "Title", declarations: []),
+				type(named: "Board", isSeam: true, declarations: [#"@Instantiated(fulfilledByType: "Page") public let row: any Row"#, board]),
+			]),
+			ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: ["public protocol Mark: Sendable {}"] + [
+				type(named: "Ring", declarations: ["@Instantiated public let next: LazilyInstantiated<Turn>", title, #"@Instantiated(fulfilledByType: "LiveMark") public let mark: any Mark"#]),
+				type(named: "Turn", declarations: ["@Instantiated public let board: SendableInstantiator<Board>", "@Instantiated public let nextRing: Instantiator<Ring>", "@Instantiated public let title: Title"]),
+				type(named: "Page", fulfilling: "Row", declarations: ["@Instantiated public let back: LazilyInstantiated<Ring>", title]),
+				type(named: "Home", isSeam: true, declarations: ["@Instantiated public let title: Title", "@Instantiated public let ring: Ring"]),
+			].map { "import Boards\n\n" + $0 }, dependencies: ["Boards"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				type(named: "LiveMark", fulfilling: "Mark", declarations: ["@Received public let title: Title"]),
+				type(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			].map { "import Boards\nimport Homes\n\n" + $0 }, dependencies: ["Boards", "Homes"]),
 		]
 	}
 

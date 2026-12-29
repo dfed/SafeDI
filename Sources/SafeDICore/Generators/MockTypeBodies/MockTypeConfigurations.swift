@@ -24,7 +24,7 @@
 /// Each body is visited once where a mock's overrides reach it and once where none does, whatever the number of mocks. The
 /// module's public mocks share configurations of their own, so their walks visit a body as often again.
 struct MockTypeConfigurations: Sendable {
-	init(of module: TypeBodies, places: MockTypePlaces, homes: MockTypeHomes, overridesBeforePassedValues: MockOverridesBeforePassedValues, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
+	init(of module: TypeBodies, places: MockTypePlaces, homes: MockTypeHomes, overridesBeforePassedValues: MockOverridesBeforePassedValues, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>) {
 		actorsCalledInHomes = homes.actorsCalledInHomes
 		self.overridesBeforePassedValues = overridesBeforePassedValues
 		// By body, then by whether a call the configurations leave out is above it and whether a public mock reaches it.
@@ -65,7 +65,6 @@ struct MockTypeConfigurations: Sendable {
 							describesConfiguration: !visit.isBeneathCut && !places.readsNoConfiguration[visit.body],
 							in: module,
 							places: places,
-							tellsWhetherSet: overridesBeforePassedValues.configuredTypes.contains(body.scope.instantiable.concreteInstantiable),
 						)
 					}
 					records.append(record)
@@ -73,12 +72,19 @@ struct MockTypeConfigurations: Sendable {
 			}
 			recordsByRoot.append(records)
 		}
+		tellingWhetherSet = MockConfigurationsTellingWhetherSet(
+			asked: overridesBeforePassedValues.configuredTypesOfInternalMocks,
+			askedByPublicMocks: overridesBeforePassedValues.configuredTypes,
+			recordsByRoot: recordsByRoot,
+			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+		)
 		GenerationWork.record(visitCount, by: .recordingConfigurationsOfMockTypes)
 	}
 
 	private let overridesBeforePassedValues: MockOverridesBeforePassedValues
 	/// By the root's position among the module's.
 	private(set) var recordsByRoot = [[MockLowering.ConfigurationRecord]]()
+	let tellingWhetherSet: MockConfigurationsTellingWhetherSet
 	private let actorsCalledInHomes: Set<TypeDescription>
 
 	/// What `mock()` of the root at `position` declares of what it builds.

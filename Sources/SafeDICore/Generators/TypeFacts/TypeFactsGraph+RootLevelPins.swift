@@ -70,7 +70,7 @@ extension TypeFactsGraph {
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no
 	/// sibling and the root neither binds nor offers it. `nil` where the world pins nothing, so the world's own rows
 	/// answer. Only the rows of the root and of the children it builds are filled; the sibling order of the root's level
-	/// and the root's inputs (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`) read them.
+	/// and the root's inputs read them.
 	///
 	/// A pin is a fact of a place, never of a node (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), but what
 	/// reaches the root's level is not: a receive only if available reaches it only along a path on which no type declares
@@ -93,7 +93,6 @@ extension TypeFactsGraph {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		pins: TypeFactsMockRootPins,
 		edgeIsFill: [Bool],
-		isFrontier: (_ node: Int) -> Bool,
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
@@ -212,10 +211,6 @@ extension TypeFactsGraph {
 		}
 		let exactBeneathOwnLabel = beneathOwnLabel(base: onlyIfAvailable, hidden: hiddenExactly)
 		let unwrappedBeneathOwnLabel = beneathOwnLabel(base: onlyIfAvailableUnwrappedIncludingRequired, hidden: hiddenUnwrapped)
-		// A frontier of a top graph receives nothing only if available of a label the world can pin: the mock worlds' table
-		// shares no declaration whose subtree receives only if available a label some world requires
-		// (`MockWorldsTable.init(worlds:)`'s `pinnableLabels`), and a world pins only labels it requires. So the base rows
-		// hold all a frontier reads from above, and only the world's own nodes have pinnable columns.
 		// The rows of the root's level: each child's, then the root's, which takes each child's less what the root hides.
 		var pinnedByRoot = Set<Int32>()
 		pinnedBeneath(0) { pinnedByRoot.insert($0) }
@@ -280,7 +275,7 @@ extension TypeFactsGraph {
 					labelsBesideLoop.insert(builder.label)
 				}
 			}
-			if nodes.contains(where: \.callsPublicMockWithBuilders) || nodes[0].scope.instantiable.generatesDependencyTree && nodes.indices.contains(where: { !isFrontier($0) && graph.instantiatesWhatNothingBuilds(at: $0) }) {
+			if nodes.contains(where: \.callsPublicMockWithBuilders) || nodes[0].scope.instantiable.generatesDependencyTree && nodes.indices.contains(where: { graph.instantiatesWhatNothingBuilds(at: $0) }) {
 				labelsBesideLoop.formUnion(offeredUnread.map { properties[Int($0)].label })
 			}
 		}
@@ -302,8 +297,6 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
-			offeredUnread: offeredUnread,
-			offeredUnreadBesideLoop: offeredUnread.filter { labelsBesideLoop.contains(properties[Int($0)].label) },
 		)
 	}
 }

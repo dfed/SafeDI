@@ -262,6 +262,7 @@ extension LevelsRecord.Place: BinarySchemaMember {
 		writer.writeOptional(accessCause, flaggedIn: &fieldFlags)
 		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
 		writer.writeDifference(of: labelsReplaced, in: .labelsBoundLater)
+		// Whole at each place, not as a difference: each lists the few wrappers that this place’s own fields hide.
 		writer.writeAbsentWhenEmpty(wrappersHiddenByFields, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
