@@ -1104,7 +1104,7 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		}
 	}
 
-	private static func source(ofTypes types: [FixtureType], otherDeclarations _: String = "", areSendable: Bool, reversesProperties: Bool) -> String {
+	private static func source(ofTypes types: [FixtureType], areSendable: Bool, reversesProperties: Bool) -> String {
 		"""
 		import SafeDI
 		public final class Lamp: Sendable {
