@@ -1152,8 +1152,6 @@ struct SeamSiteWalk {
 				let atPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: reentered.level))
 				/// The labels asked for that some level beneath the one looked at hides, and so beneath each further up too.
 				var labelsHiddenBeneath = Set<String>()
-				/// The first position from which on no level hides a label asked for, so that no level is asked for one label twice.
-				var firstPositionWithoutHiding = [String: Int]()
 				// The levels nearest the call come first: nothing beneath them hides what they bind.
 				let hasLevelToTell = route.levels.indices.reversed().contains { position in
 					let level = route.levels[position]
@@ -1164,14 +1162,12 @@ struct SeamSiteWalk {
 						// A level beneath may declare the label again, which this call then can't tell of: the next route may.
 						return labelsNotFound.contains { label in
 							guard !labelsPassed(for: reenteredHole).contains(label), !labelsHiddenBeneath.contains(label) else { return false }
-							let isHidden = route.levels[(position + 1)..<(firstPositionWithoutHiding[label] ?? route.levels.count)].contains { levelBeneath in
+							let isHidden = route.levels.dropFirst(position + 1).reversed().contains { levelBeneath in
 								GenerationWork.record(1, by: .findingValuesOfLaterRounds)
 								return labels(ofLevel: levelBeneath).hidden.contains(label)
 							}
 							if isHidden {
 								labelsHiddenBeneath.insert(label)
-							} else {
-								firstPositionWithoutHiding[label] = position + 1
 							}
 							return !isHidden
 						}
