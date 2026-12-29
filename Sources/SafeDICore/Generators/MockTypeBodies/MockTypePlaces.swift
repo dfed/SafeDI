@@ -158,6 +158,9 @@ struct MockTypePlaces: Sendable {
 		// What a call from outside every loop enters is handed on to each slot beneath it.
 		var isBeneathEntry = [Bool](repeating: false, count: bodies.count)
 		var isEnteredUnderNoSlot = isBeneathEntry
+		// Many calls may enter one body, whose own calls are the same for each of them.
+		var areCallsHandedOn = isBeneathEntry
+		var callsHandedOn = 0
 		pending = []
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
@@ -169,6 +172,9 @@ struct MockTypePlaces: Sendable {
 				guard slot >= 0 || calls[caller][call].entersNearestOfType else { continue }
 				takesPlaces[Int(called.body)] = true
 				isEnteredUnderNoSlot[Int(called.body)] = isEnteredUnderNoSlot[Int(called.body)] || slot < 0
+				guard !areCallsHandedOn[Int(called.body)] else { continue }
+				areCallsHandedOn[Int(called.body)] = true
+				callsHandedOn += bodies[Int(called.body)].calls.count
 				pending += bodies[Int(called.body)].calls.map { Int($0.body) }
 			}
 		}
@@ -184,7 +190,7 @@ struct MockTypePlaces: Sendable {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
 		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		GenerationWork.record(calls.reduce(bodies.count + callsHandedOn) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
 		use = use(in: module)
 	}
 
