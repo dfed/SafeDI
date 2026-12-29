@@ -1265,7 +1265,7 @@ struct SeamSiteWalk {
 					} else {
 						let labelsBoundOutside = aboveLoop.answers.labelsBoundOutsideSendableFunction
 						let labelsLost = reentryMemo.labelsLostByLevelsMadeAnew(among: labelsBoundOutside, before: loop.type, leadingTo: place)
-						answersLost = GenerationWork.taking(aboveLoop.answers.uncarried, by: .findingValuesOfLaterRounds).filter { answer in
+						answersLost = labelsLost.isEmpty ? [] : GenerationWork.taking(aboveLoop.answers.uncarried, by: .findingValuesOfLaterRounds).filter { answer in
 							let label = places.places.label(of: answer)
 							return labelsBoundOutside.contains(label) && labelsLost.contains(label)
 						}
