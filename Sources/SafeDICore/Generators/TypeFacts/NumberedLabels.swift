@@ -61,6 +61,20 @@ struct NumberedLabels {
 		}
 	}
 
+	/// The labels of the set that `other` lacks.
+	func subtracting(_ other: Self) -> Self {
+		var rest = self
+		for index in words.indices.prefix(other.words.count) {
+			rest.words[index] &= ~other.words[index]
+		}
+		return rest
+	}
+
+	/// How many labels of the set `other` lacks.
+	func count(notIn other: Self) -> Int {
+		subtracting(other).words.reduce(0) { $0 + $1.nonzeroBitCount }
+	}
+
 	/// The numbers of the set that `other` lacks.
 	func numbers(notIn other: Self) -> [Int] {
 		words.indices.flatMap { index in

@@ -114,10 +114,11 @@ extension ScopeGenerator {
 		}
 
 		/// The builder that the function of the level `key` takes, which returns `value` whatever a place of the level forwards.
-		mutating func builder(ofLevel key: SeamSignature.ScopeEnum.Key, returning value: String) -> String {
+		/// `value` reads that by the name `nameOfForwardedValue`, where it reads it.
+		mutating func builder(ofLevel key: SeamSignature.ScopeEnum.Key, returning value: String, whichReads nameOfForwardedValue: String?) -> String {
 			readForms(ofLevel: key)
 			let takesValue = levelForms[key.holeType]?.form(ofLevel: key).forwardedValue != nil
-			return "{ \(takesValue ? "_ in " : "")\(value) }"
+			return "{ \(takesValue ? "\(nameOfForwardedValue ?? "_") in " : "")\(value) }"
 		}
 
 		/// The local function that builds `scopeEnum`'s level memberwise from one builder. It is `@Sendable` and

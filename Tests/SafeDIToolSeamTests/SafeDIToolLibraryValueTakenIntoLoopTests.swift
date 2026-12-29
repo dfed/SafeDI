@@ -152,24 +152,11 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
-	/// `Tabs` opens `Chat` with a thread-safe builder and `News` with a plain one. One function builds the label for both, and it is
-	/// `@Sendable` for `Chat` alone, so on the way through `News` it can take none of the badges that `Chat` made before. SafeDI
-	/// once built the app where `News` comes first, and handed that label none.
-	@Test
-	mutating func generate_throwsValueOutsideSendableFunction_whenPlainBuilderStandsBeforeTheSendableOneOfTheWayThatMakesTheBadge() async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Chat` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Tabs"]!["Tabs.swift"]):15:2: note: `Chat` declares `badge: Badge` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// The other order of those builders, and both orders where `News` has the thread-safe one: the library’s own run refuses them.
+	/// `Tabs` opens `Chat` and `News`, one with a thread-safe builder and one with a plain one. One function builds the label for
+	/// both, and it is `@Sendable` for one of them alone, so the library’s own run refuses them in both property orders.
 	@Test(arguments: [
 		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: false),
+		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true),
 		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: false),
 		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: true),
 	])

@@ -321,8 +321,8 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	@Test(arguments: [
 		(hasShelf: false, isCellarOpenedFirst: false, message: refusalOfAtticsLock),
 		(hasShelf: false, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
-		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
-		(hasShelf: true, isCellarOpenedFirst: false, message: "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."),
+		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfTheLampsShade),
+		(hasShelf: true, isCellarOpenedFirst: false, message: refusalOfTheLampsShade),
 	])
 	mutating func generate_throwsValueSendableFunctionCannotRead_whenPlainBuilderOpensTheCellar(app: (hasShelf: Bool, isCellarOpenedFirst: Bool, message: String)) async throws {
 		let message = try await diagnostics(of: Self.modules(
@@ -404,6 +404,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	// MARK: Private
 
 	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies."
+	private static let refusalOfTheLampsShade = "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."
 
 	private var filesToDelete: [URL]
 

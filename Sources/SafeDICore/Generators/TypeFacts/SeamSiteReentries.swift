@@ -57,7 +57,7 @@ struct SeamCycleReentryMemo {
 	var levelsOfSteps: SeamLevelsOfSteps? {
 		didSet {
 			typesLosingLabels = [:]
-			labelsLost = [:]
+			labelsAsked = [:]
 			findsLevelsMadeAnew = [:]
 			levelsFoundAnew = [:]
 			labelsOfLevelsNoRoundOpened = [:]
@@ -68,7 +68,7 @@ struct SeamCycleReentryMemo {
 	/// that the types are on, or `nil` for the answer that holds the types beneath the loops too.
 	private var typesLosingLabels = [SeamSignature.HoleType: [Int32?: [String: Set<TypeDescription>]]]()
 	/// The answers of `labelsLostByLevelsMadeAnew(among:before:leadingTo:)`.
-	private var labelsLost = [TypeAndPlace: LabelsLost]()
+	private var labelsAsked = [LoopsAndPlace: LabelsAsked]()
 	/// The answers of `canMakeLevelsAnew(before:leadingTo:levels:)`.
 	private var findsLevelsMadeAnew = [SeamSignature.HoleType: [TypeDescription: Bool]]()
 	/// What those answers found out, for the types not asked for yet.
@@ -93,24 +93,41 @@ struct SeamCycleReentryMemo {
 	/// Those of `labels` whose value some later round of `type` doesn't know, since it gets a plain level for places of `holeType`
 	/// that was made anew (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`).
 	///
-	/// The answers are kept for each type and the places that the same steps lead to, so a site only looks its labels up.
+	/// Each label is asked for once for all types on the same loops, or beneath them, and the places that the same steps lead to. A
+	/// type then reads the labels that any of them loses, so a site only looks its labels up.
+	/// - Returns: The labels asked for so far that `type` loses.
 	mutating func labelsLostByLevelsMadeAnew(among labels: some Sequence<String>, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
 		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType) else { return [] }
-		let place = levelsOfSteps.firstPlace(withSameWaysAs: holeType)
+		let key = loopsAndPlace(of: type, leadingTo: holeType)
+		var labelsLost = labelsLost(by: type, among: key)
 		// Taken out and put back, so that a new label is added to the tables themselves and not to copies.
-		var known = labelsLost.removeValue(forKey: TypeAndPlace(type: type, holeType: place)) ?? LabelsLost()
-		for label in labels where known.asked.insert(label).inserted {
+		var known = labelsAsked.removeValue(forKey: key) ?? LabelsAsked()
+		known.lostByType[type] = nil
+		for label in labels where known.numbers.insert(labelNumbers.number(of: label)) {
 			var knownTypes = typesLosingLabels
 			typesLosingLabels = [:]
-			if loses(label, before: type, leadingTo: place, levels: levelsOfSteps, knownFrom: &knownTypes) {
-				known.lost.insert(label)
-			} else {
-				known.kept.insert(labelNumbers.number(of: label))
+			let types = typesLosing(label, among: key, levels: levelsOfSteps, knownFrom: &knownTypes)
+			if !types.isEmpty {
+				known.lost.append((label, types))
+				labelsLost.read(label, numbered: labelNumbers.number(of: label), lostBy: types, before: type)
 			}
 			typesLosingLabels = knownTypes
 		}
-		labelsLost[TypeAndPlace(type: type, holeType: place)] = known
-		return known.lost
+		known.lostByType[type] = labelsLost
+		labelsAsked[key] = known
+		return labelsLost.labels
+	}
+
+	/// Those of the labels asked for by the types of `key` that `type`, one of them, loses.
+	private mutating func labelsLost(by type: TypeDescription, among key: LoopsAndPlace) -> LabelsLost {
+		guard let known = labelsAsked[key] else { return LabelsLost() }
+		var labelsLost = known.lostByType[type] ?? LabelsLost()
+		guard labelsLost.readCount < known.lost.count else { return labelsLost }
+		for (label, types) in GenerationWork.taking(known.lost[labelsLost.readCount...], by: .findingValuesMadeAnew) {
+			labelsLost.read(label, numbered: labelNumbers.number(of: label), lostBy: types, before: type)
+		}
+		labelsAsked[key]?.lostByType[type] = labelsLost
+		return labelsLost
 	}
 
 	/// The first of the places that the same steps lead to as to those of `holeType`, for all of which a type loses the same labels.
@@ -118,46 +135,58 @@ struct SeamCycleReentryMemo {
 		levelsOfSteps?.firstPlace(withSameWaysAs: holeType) ?? holeType
 	}
 
-	private struct TypeAndPlace: Hashable {
-		let type: TypeDescription
+	/// The types that a label is asked for together, and the first of the places that the same steps lead to.
+	private struct LoopsAndPlace: Hashable {
+		/// The group of loops that the types are on, or `nil` for the types on no loop.
+		let group: Int32?
 		let holeType: SeamSignature.HoleType
 	}
 
-	/// The labels that a type was asked for, and those of them that some later round of it loses.
+	private mutating func loopsAndPlace(of type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> LoopsAndPlace {
+		LoopsAndPlace(group: loopsHandingSendableLevel.groupOfLoops(of: type), holeType: firstPlace(withSameWaysAs: holeType))
+	}
+
+	/// The labels that the types of one `LoopsAndPlace` were asked for.
+	private struct LabelsAsked {
+		var numbers = NumberedLabels()
+		/// The labels that some later round of any type loses, with the types, in the order they were asked for.
+		var lost = [(label: String, types: Set<TypeDescription>)]()
+		var lostByType = [TypeDescription: LabelsLost]()
+	}
+
+	/// The labels asked for that some later round of one type loses.
 	private struct LabelsLost {
-		var asked = Set<String>()
-		var lost = Set<String>()
-		/// The numbers of the labels asked for that every later round of the type knows.
-		var kept = NumberedLabels()
-		/// The labels of each loop that aren’t among `asked`, by the loop’s number.
-		var notAskedByLoop = [Int32: LabelsNotAsked]()
+		var labels = Set<String>()
+		var numbers = NumberedLabels()
+		/// How many of `LabelsAsked.lost` the type has read.
+		var readCount = 0
+
+		/// Reads the next of `LabelsAsked.lost` for `type`.
+		mutating func read(_ label: String, numbered number: Int, lostBy types: Set<TypeDescription>, before type: TypeDescription) {
+			readCount += 1
+			if types.contains(type) {
+				labels.insert(label)
+				numbers.insert(number)
+			}
+		}
 	}
 
-	/// The labels of a loop that a type wasn’t asked for when it had been asked for `askedCount`.
-	fileprivate struct LabelsNotAsked {
-		var labels = [String]()
-		/// Those of the labels asked for that the type loses.
-		var labelsLost = [String]()
-		var askedCount = 0
-	}
-
-	/// Whether some later round of `type` gets a level without the value of `label`. The types of one group of loops are asked together
-	/// (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`). Only a type on no loop, which can stand beneath any of
-	/// them, needs the answers of all.
-	private mutating func loses(_ label: String, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [Int32?: [String: Set<TypeDescription>]]]) -> Bool {
-		let place = levels.firstPlace(withSameWaysAs: holeType)
-		if let group = loopsHandingSendableLevel.groupOfLoops(of: type) {
-			return typesLosing(label, onLoopsOf: group, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels).contains(type)
-		} else if let known = typesLosingLabels[place]?[nil]?[label] {
-			return known.contains(type)
+	/// The types of `key` some later round of which gets a level without the value of `label`. The types of one group of loops are asked
+	/// together (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`). Only a type on no loop, which can stand beneath
+	/// any of them, needs the answers of all.
+	private mutating func typesLosing(_ label: String, among key: LoopsAndPlace, levels: SeamLevelsOfSteps, knownFrom typesLosingLabels: inout [SeamSignature.HoleType: [Int32?: [String: Set<TypeDescription>]]]) -> Set<TypeDescription> {
+		if let group = key.group {
+			return typesLosing(label, onLoopsOf: group, leadingTo: key.holeType, levels: levels, knownFrom: &typesLosingLabels)
+		} else if let known = typesLosingLabels[key.holeType]?[nil]?[label] {
+			return known
 		} else {
 			var types = Set<TypeDescription>()
 			for group in loopsHandingSendableLevel.groupsOfLoops() {
-				types.formUnion(typesLosing(label, onLoopsOf: group, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels))
+				types.formUnion(typesLosing(label, onLoopsOf: group, leadingTo: key.holeType, levels: levels, knownFrom: &typesLosingLabels))
 			}
-			loopsHandingSendableLevel.addTypesBeneathLoops(to: &types, losing: label, leadingTo: place, levels: levels)
-			typesLosingLabels[place, default: [:]][nil, default: [:]][label] = types
-			return types.contains(type)
+			loopsHandingSendableLevel.addTypesBeneathLoops(to: &types, losing: label, leadingTo: key.holeType, levels: levels)
+			typesLosingLabels[key.holeType, default: [:]][nil, default: [:]][label] = types
+			return types
 		}
 	}
 
@@ -252,55 +281,39 @@ struct SeamCycleReentryMemo {
 		return innermost
 	}
 
-	/// The labels that something on the loops of `loop` binds and that `type` wasn’t asked for when they were last read
-	/// (`labelsNotAsked(onLoopsOf:before:leadingTo:in:)`), or all of them.
-	fileprivate mutating func labelsLastNotAsked(onLoopsOf loop: SeamLoopsThroughFills.LoopInSendableFunction, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, in world: TypeFactsGraph) -> LabelsNotAsked {
-		labelsLost[TypeAndPlace(type: type, holeType: firstPlace(withSameWaysAs: holeType))]?.notAskedByLoop[loop.component] ?? LabelsNotAsked(labels: loopsHandingSendableLevel.labelsBound(onLoopsOf: loop, in: world))
-	}
-
-	/// The labels that something on the loops of `loop` binds and that `type` wasn’t asked for yet
-	/// (`labelsLostByLevelsMadeAnew(among:before:leadingTo:)`), in the order that the tree is read in. Each label asked for leaves the list
-	/// for good, so a later site reads only what every site so far has bound beneath the loop. The lost ones among them are listed beside it.
-	fileprivate mutating func labelsNotAsked(onLoopsOf loop: SeamLoopsThroughFills.LoopInSendableFunction, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, in world: TypeFactsGraph) -> LabelsNotAsked {
-		let key = TypeAndPlace(type: type, holeType: firstPlace(withSameWaysAs: holeType))
-		let known = labelsLastNotAsked(onLoopsOf: loop, before: type, leadingTo: holeType, in: world)
-		let askedCount = labelsLost[key]?.asked.count ?? 0
-		if known.askedCount == askedCount {
+	/// The labels that something on the loops of `loop` binds. Each label’s number is found once for the loops.
+	private mutating func numberedLabels(onLoopsOf loop: SeamLoopsThroughFills.LoopInSendableFunction, in world: TypeFactsGraph) -> NumberedLabels {
+		if let known = numberedLabelsByLoop[loop.component] {
 			return known
 		} else {
-			var notAsked = LabelsNotAsked(labelsLost: known.labelsLost, askedCount: askedCount)
-			for label in GenerationWork.taking(known.labels, by: .findingValuesMadeAnew) {
-				if labelsLost[key]?.lost.contains(label) == true {
-					notAsked.labelsLost.append(label)
-				} else if labelsLost[key]?.asked.contains(label) != true {
-					notAsked.labels.append(label)
-				}
+			var numbers = NumberedLabels()
+			for label in GenerationWork.taking(loopsHandingSendableLevel.labelsBound(onLoopsOf: loop, in: world), by: .findingValuesMadeAnew) {
+				numbers.insert(labelNumbers.number(of: label))
 			}
-			labelsLost[key, default: LabelsLost()].notAskedByLoop[loop.component] = notAsked
-			return notAsked
+			numberedLabelsByLoop[loop.component] = numbers
+			return numbers
 		}
+	}
+
+	/// The labels asked for that every later round of `type` is known to have.
+	private mutating func labelsKept(by type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> NumberedLabels {
+		let key = loopsAndPlace(of: type, leadingTo: holeType)
+		return (labelsAsked[key]?.numbers ?? NumberedLabels()).subtracting(labelsLost(by: type, among: key).numbers)
+	}
+
+	/// How many labels something on the loops of `loop` binds that `type` isn’t known to have in every later round.
+	fileprivate mutating func countOfLabels(onLoopsOf loop: SeamLoopsThroughFills.LoopInSendableFunction, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, in world: TypeFactsGraph) -> Int {
+		let kept = labelsKept(by: type, leadingTo: holeType)
+		return numberedLabels(onLoopsOf: loop, in: world).count(notIn: kept)
 	}
 
 	/// The labels that something on the loops of `loop` binds, but those of `settled`, the one that `loop` comes back for and those that
-	/// every later round of `type` is known to have. Each label’s number is found once for the loops, so this reads a word for each 64
-	/// labels and those left.
+	/// every later round of `type` is known to have. This reads a word for each 64 labels and those left.
 	fileprivate mutating func labels(onLoopsOf loop: SeamLoopsThroughFills.LoopInSendableFunction, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, butSettled settled: NumberedLabels, in world: TypeFactsGraph) -> [String] {
-		let numbers: NumberedLabels
-		if let known = numberedLabelsByLoop[loop.component] {
-			numbers = known
-		} else {
-			var numbersOfLoop = NumberedLabels()
-			for label in GenerationWork.taking(loopsHandingSendableLevel.labelsBound(onLoopsOf: loop, in: world), by: .findingValuesMadeAnew) {
-				numbersOfLoop.insert(labelNumbers.number(of: label))
-			}
-			numberedLabelsByLoop[loop.component] = numbersOfLoop
-			numbers = numbersOfLoop
-		}
+		let numbers = numberedLabels(onLoopsOf: loop, in: world)
 		var settled = settled
 		settled.insert(labelNumbers.number(of: loop.property.label))
-		if let kept = labelsLost[TypeAndPlace(type: type, holeType: firstPlace(withSameWaysAs: holeType))]?.kept {
-			settled.formUnion(kept)
-		}
+		settled.formUnion(labelsKept(by: type, leadingTo: holeType))
 		return numbers.numbers(notIn: settled).map { labelNumbers.labels[$0] }
 	}
 
@@ -511,7 +524,12 @@ struct SeamCycleReentryMemo {
 			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType, in: world)
 			levels = levelsOfSteps
 			return levelsOfSteps.hasPlainLevel(hole.ownerType, leadingTo: hole.holeType)
-				&& loses(label, before: hole.ownerType, leadingTo: hole.holeType, levels: levelsOfSteps, knownFrom: &typesLosingLabels)
+				&& typesLosing(
+					label,
+					among: LoopsAndPlace(group: loopsHandingSendableLevel.groupOfLoops(of: hole.ownerType), holeType: levelsOfSteps.firstPlace(withSameWaysAs: hole.holeType)),
+					levels: levelsOfSteps,
+					knownFrom: &typesLosingLabels,
+				).contains(hole.ownerType)
 		}
 		/// Whether each level of the place’s owner takes the value from the function that makes it, which has its own round’s,
 		/// though the place itself takes none on this way.
@@ -892,7 +910,7 @@ extension SeamAssembledPlaces {
 			let loopsMakingLevelsAnew = memo.levelsOfSteps?.hasPlainLevel(owner.concreteInstantiable, leadingTo: holeType) == true ? memo.innermostLoopsInSendableFunctions(along: frames, leadingTo: holeType, in: world) : []
 			// Few labels are looked up one by one. Where the loops bind more of them than the site has above it, the labels bound
 			// beneath each frame are gathered once, and each loop compares a word for each 64 of them.
-			let labelCount = (loopsHandingOn + loopsHandingOnInSendableFunctions).reduce(0) { $0 + $1.labels.count } + loopsMakingLevelsAnew.reduce(0) { $0 + memo.labelsLastNotAsked(onLoopsOf: $1, before: owner.concreteInstantiable, leadingTo: holeType, in: world).labels.count }
+			let labelCount = (loopsHandingOn + loopsHandingOnInSendableFunctions).reduce(0) { $0 + $1.labels.count } + loopsMakingLevelsAnew.reduce(0) { $0 + memo.countOfLabels(onLoopsOf: $1, before: owner.concreteInstantiable, leadingTo: holeType, in: world) }
 			let looksLabelsUp = labelCount <= frames.count || labelCount <= positionsBoundAt().count + frames.count
 			/// Whether a loop that comes back to `frame` can tell of one of the `labels` that it binds: neither an outer frame told of it nor
 			/// is it bound beneath the frame.
@@ -932,16 +950,8 @@ extension SeamAssembledPlaces {
 				append(loop.declarationsBetween { labelsLost.contains($0) && isTold($0, atFrame: loop.frame, isThroughFill: true) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 			}
 			for loop in loopsMakingLevelsAnew {
-				let labelsNotSettled: [String]
-				if looksLabelsUp {
-					let labelsNotAsked = memo.labelsNotAsked(onLoopsOf: loop, before: owner.concreteInstantiable, leadingTo: holeType, in: world)
-					labelsNotSettled = labelsNotAsked.labels + labelsNotAsked.labelsLost
-				} else {
-					labelsNotSettled = memo.labels(onLoopsOf: loop, before: owner.concreteInstantiable, leadingTo: holeType, butSettled: labelsSettled(atFrame: loop.frame), in: world)
-				}
-				let labelsTold = GenerationWork.taking(labelsNotSettled, by: .findingValuesMadeAnew).filter { label in
-					label != loop.property.label && isTold(label, atFrame: loop.frame, isThroughFill: true)
-				}
+				let labelsNotSettled = memo.labels(onLoopsOf: loop, before: owner.concreteInstantiable, leadingTo: holeType, butSettled: looksLabelsUp ? NumberedLabels() : labelsSettled(atFrame: loop.frame), in: world)
+				let labelsTold = GenerationWork.taking(labelsNotSettled, by: .findingValuesMadeAnew).filter { isTold($0, atFrame: loop.frame, isThroughFill: true) }
 				guard !labelsTold.isEmpty else { continue }
 				// A value bound outside the site’s `@Sendable` function is left out in every round already.
 				let labelsLost = memo.labelsLostByLevelsMadeAnew(among: labelsTold.filter { !answers.labelsBoundOutsideSendableFunction.contains($0) }, before: owner.concreteInstantiable, leadingTo: holeType).intersection(labelsTold)
