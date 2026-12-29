@@ -27,10 +27,20 @@ extension TypeFactsGraph {
 		graph.nodes[Int(declaration)].property
 	}
 
-	/// The root's declaration. A graph with no root (one that joins several mocks' worlds) answers a declaration that is none of its own: no
-	/// variant is of it, so nothing reads its edges.
+	/// A graph with no root (one that joins several mocks' worlds) answers a variant that is none of its own: it equals no variant, and nothing reads its
+	/// edges, since no body of such a graph is the root's.
+	var rootVariant: VariantID {
+		hasRoot ? rootVariant(0) : TypeFactsGraph.noRoot
+	}
+
+	/// The root's declaration; a declaration that is none of its own for a graph with no root, as `rootVariant` is.
 	var rootDeclaration: DeclarationID {
-		hasRoot ? declaration(of: rootVariant(0)) : -1
+		hasRoot ? declaration(of: rootVariant(0)) : TypeFactsGraph.noRoot
+	}
+
+	/// What a graph with no root answers for its root: no declaration and no variant has it.
+	static var noRoot: Int32 {
+		-1
 	}
 }
 

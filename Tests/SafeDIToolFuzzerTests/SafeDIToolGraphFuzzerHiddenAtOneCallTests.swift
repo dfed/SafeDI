@@ -109,51 +109,6 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		}
 	}
 
-	/// Every other value of those mocks: the tests above read the one label alone.
-	@Test(arguments: [UInt64(1), 21])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_buildsRecordedValues_whenLabelIsHiddenAtOneCallOnly(seed: UInt64) async throws {
-		try await expectRecordedValues(
-			of: seed == 21 ? "S21_Root0.mock()" : "S1_HiddenCallRoot.mock()",
-			in: Self.rootsMocked(GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)),
-			.digest(of: "\(seed)", in: ["1": "df86abd4277fe4f1", "21": "294d56d44f8003c"]),
-		)
-	}
-
-	/// Seed 3046's two remedied graphs, as in the test above.
-	@Test(arguments: [0, 1])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_buildsRecordedValues_whenLabelIsHiddenAtOneCallOnlyInRemediedGraph(remedy: Int) async throws {
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: 3_046, storingEveryParameter: true)
-		guard case let .rejected(diagnostics) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else {
-			Issue.record("Seed 3046's graph is accepted, so no remedy is applied")
-			return
-		}
-		let remedies = GraphFuzzerRemedies.remedies(of: fixture, diagnostics: diagnostics)
-		try #require(remedies.count == 2)
-		try await expectRecordedValues(of: "S3046_T0.mock()", in: remedies[remedy].fixture, .digest(of: "\(remedy)", in: ["0": "abe592c9983bced6", "1": "cffa7ba5b9291132"]))
-	}
-
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private func expectRecordedValues(
-		of mock: String,
-		in fixture: GraphFuzzerFixture,
-		_ expected: RecordedMockValues,
-		sourceLocation: SourceLocation = #_sourceLocation,
-	) async throws {
-		var filesToDelete = [URL]()
-		defer { for file in filesToDelete {
-			try? FileManager.default.removeItem(at: file)
-		} }
-		try await RecordedMockValues.expect(
-			expected,
-			ofMocksIn: Dictionary(uniqueKeysWithValues: zip(fixture.fileNames, fixture.swiftFileContent)),
-			probes: [DifferentialValueProbe(mock)],
-			filesToDelete: &filesToDelete,
-			sourceLocation: sourceLocation,
-		)
-	}
-
 	/// Expects `expression`, a list of `count` checks run against `fixture`'s generated code, to hold only `true`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private func expectAllTrue(

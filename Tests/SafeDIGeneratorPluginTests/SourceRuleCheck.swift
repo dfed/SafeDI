@@ -113,7 +113,7 @@ enum SourceRule: String, CaseIterable {
 	case nodeRecordsRootLiteral
 	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
 	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
-	/// `NodeRecords(cleanWorld:)`, `TypeFactsSendableConfigurations(root:)`,
+	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
 	/// a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
 	/// `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
 	/// facts are one set the driver builds once (`TypeFactsModuleSet`), so a reader that builds its own world from a root pays for that root's tree again. The files still
@@ -275,6 +275,7 @@ enum SourceRuleCheck {
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 2, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 2, growsWith: "passes over a group of seams, seams of the module, and roots of a drawn graph", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
@@ -286,7 +287,7 @@ enum SourceRuleCheck {
 	/// What a rooted site spells (`SourceRule.typeFactsRootedInitializer`), the patterns `rooted-sites.sh` counts.
 	private static let rootedSiteSpellings = [
 		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
-		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsSendableConfigurations(root:",
+		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
 		"(ofWorldRoot:", "(worldRoot:",
 		"freezing(rootScope:", "scopesOfWorld",
 	]

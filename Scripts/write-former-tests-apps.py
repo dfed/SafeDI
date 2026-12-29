@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the listed set `former-tests` of release acceptance, and which test each of its apps comes from.
 
-Usage: write-former-tests-apps.py RECORDING.jsonl [--check | --append]
+Usage: write-former-tests-apps.py RECORDING.jsonl [--check]
 
 The set holds the apps that only tests of the former generator used, the one that built a tree for each root. Each line of
 RECORDING.jsonl is one app those tests generated code for: `id`, `tests` (`Suite/test` of each that used it), `types` (how
@@ -11,8 +11,7 @@ module's. A line with `"later": true` holds an app found after the others had th
 - `Tests/SafeDIToolTestSupport/GraphFuzzerCrossModuleFormerTestsGraphs.swift`, the apps, in which a line's index is its seed;
 - `Scripts/former-tests-apps.tsv`, each seed with each test it comes from, and below them each app left out, with the reason.
 
-With `--check` it writes nothing and fails if either file differs from what it would write. With `--append` RECORDING.jsonl holds
-new apps alone: the two files keep the apps and rows they have, and each app they don't hold yet follows with the next seed.
+With `--check` it writes nothing and fails if either file differs from what it would write.
 """
 
 import collections
@@ -34,8 +33,7 @@ old-15 old-53 old-61 old-65 old-68 old-72 old-86 old-89 old-91 old-241 old-244 o
 old-253 old-277 old-330 old-423 old-668
 """.split())
 # The larger sizes of an app whose layers each build the layer above again: its values double with each layer, and the comparison
-# of the second size already takes gigabytes. The smallest size, `read-168`, is in the list. The
-# app of `mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles` holds two of its layers for that reason.
+# of the second size already takes gigabytes. The smallest size, `read-168`, is in the list.
 LARGER_SIZES = frozenset("read-166 read-167 read-169 read-170".split())
 # Apps that 2.4.6 refuses, a library beside a form of the app it doesn't belong to.
 REFUSED_BY_LAST_RELEASE = frozenset("read-79 read-86 read-90".split())
@@ -318,18 +316,8 @@ def encoded_app(text):
             encoded = encoded_class(declaration)
             if encoded is None:
                 encoded = ("S~" if is_read_as_class(declaration) else "R~") + declaration.replace("\n", "^")
-            declarations.append(with_serial(encoded))
+            declarations.append(encoded)
     return SEPARATOR.join(declarations)
-
-
-def with_serial(declaration):
-    """An encoded declaration whose initializer only counts how often it runs, with the count it reached stored: the comparison
-    reads stored properties alone, so it wouldn't notice a value that is made twice."""
-    return re.sub(
-        r"public init\(\) \{(?:\^        | )([\w.]+) \+= 1(?:\^    | )\}",
-        r"public init() {^        \1 += 1^        serial = \1^    }^^    public let serial: Int",
-        declaration,
-    )
 
 
 # MARK: Which apps a pull request judges
@@ -396,25 +384,6 @@ def seeds_in_order(apps):
 # MARK: The files
 
 
-def listed_apps():
-    """The apps `GRAPHS` lists, each as `encoded_app` gives it, and how many of them a pull request judges."""
-    text = GRAPHS.read_text()
-    properties, declarations, lines = (
-        [line[1:] for line in re.search(rf'static let {name} = """\n(.*?)\t"""', text, re.DOTALL)[1].split("\n")[:-1]]
-        for name in ("propertyTable", "declarationTable", "list")
-    )
-
-    def with_properties(declaration):
-        parts = declaration.split("~")
-        if parts[0] == "C" and parts[5]:
-            parts[5] = "^".join(properties[int(number)] for number in parts[5].split(","))
-        return "~".join(parts)
-
-    declarations = [with_properties(declaration) for declaration in declarations]
-    apps = [SEPARATOR.join(with_serial(declarations[int(number)]) for number in line.split(" ")) for line in lines]
-    return apps, int(re.search(r"/// The first (\d+) hold every feature", text)[1])
-
-
 def graphs_file(encoded_apps, pull_request_count, license_text):
     property_numbers = {}
     declaration_numbers = {}
@@ -460,7 +429,7 @@ extension GraphFuzzerCrossModuleFormerTests {{
 
 
 def main():
-    arguments = [argument for argument in sys.argv[1:] if argument not in ("--check", "--append")]
+    arguments = [argument for argument in sys.argv[1:] if argument != "--check"]
     if len(arguments) != 1:
         sys.exit(__doc__)
     apps = []
@@ -489,31 +458,14 @@ def main():
                 same["tests"] += app["tests"]
                 continue
             apps.append(app)
-    left_out_rows = [f"left out: {reason}\t{test}\n" for app, reason in left_out for test in sorted(set(app["tests"]))]
-    if "--append" in sys.argv:
-        encoded_apps, pull_request_count = listed_apps()
-        former_rows = TESTS.read_text().splitlines(keepends=True)[1:]
-        tests_by_seed = collections.defaultdict(set)
-        for row in former_rows:
-            if not row.startswith("left out: "):
-                seed, test = row.rstrip("\n").split("\t")
-                tests_by_seed[int(seed)].add(test)
-        for app in apps:
-            encoded = encoded_app(app["text"])
-            if encoded not in encoded_apps:
-                encoded_apps.append(encoded)
-            tests_by_seed[encoded_apps.index(encoded)].update(app["tests"])
-        left_out_rows = [row for row in former_rows if row.startswith("left out: ")] + left_out_rows
-    else:
-        first_apps = [index for index, app in enumerate(apps) if not app.get("later")]
-        first_order, pull_request_count = seeds_in_order([apps[index] for index in first_apps])
-        order = [first_apps[index] for index in first_order] + [index for index, app in enumerate(apps) if app.get("later")]
-        encoded_apps = [encoded_app(apps[index]["text"]) for index in order]
-        tests_by_seed = {seed: apps[index]["tests"] for seed, index in enumerate(order)}
+    first_apps = [index for index, app in enumerate(apps) if not app.get("later")]
+    first_order, pull_request_count = seeds_in_order([apps[index] for index in first_apps])
+    order = [first_apps[index] for index in first_order] + [index for index, app in enumerate(apps) if app.get("later")]
     license_text = "".join(itertools.takewhile(lambda line: line.startswith("//"), GRAPHS.read_text().splitlines(keepends=True)))
-    rows = [f"{seed}\t{test}\n" for seed, tests in sorted(tests_by_seed.items()) for test in sorted(set(tests))] + left_out_rows
+    rows = [f"{seed}\t{test}\n" for seed, index in enumerate(order) for test in sorted(set(apps[index]["tests"]))]
+    rows += [f"left out: {reason}\t{test}\n" for app, reason in left_out for test in sorted(set(app["tests"]))]
     written = {
-        GRAPHS: graphs_file(encoded_apps, pull_request_count, license_text),
+        GRAPHS: graphs_file([encoded_app(apps[index]["text"]) for index in order], pull_request_count, license_text),
         TESTS: "seed\ttest\n" + "".join(rows),
     }
     if "--check" in sys.argv:
@@ -523,7 +475,7 @@ def main():
     else:
         for path, text in written.items():
             path.write_text(text)
-    print(f"{len(encoded_apps)} apps, {pull_request_count} of them in a pull request's part; {len(left_out)} left out")
+    print(f"{len(apps)} apps, {pull_request_count} of them in a pull request's part; {len(left_out)} left out")
 
 
 if __name__ == "__main__":

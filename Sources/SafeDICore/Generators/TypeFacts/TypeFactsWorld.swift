@@ -571,7 +571,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		switch read.channel {
 		case .value, .optional, .optionalValue:
 			break
-		case .alias, .mock:
+		case .alias, .mock, .inlinePlaceBuilder:
 			return nil
 		}
 		let keys = keys(of: variant)

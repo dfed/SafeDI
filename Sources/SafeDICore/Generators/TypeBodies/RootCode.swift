@@ -1389,14 +1389,13 @@ struct RootCode {
 			}
 			arguments.insert(TypeConstruction.Argument(label: builder.label, value: level, valueInItsPlace: valueInItsPlace), at: builder.position)
 		}
-		let publicMockGuard = body.scope.publicMockCall.map { CallGuard(calledType: instantiable.concreteInstantiable, guardTypeName: $0.guardTypeName, comment: $0.comment) }
-		let target: ConstructionTarget = if let publicMockGuard {
-			.publicMockCall(instantiable.concreteInstantiable, guard: publicMockGuard)
+		let target: ConstructionTarget = if let call = body.scope.publicMockCall {
+			.publicMockCall(instantiable.concreteInstantiable, guard: CallGuard(calledType: instantiable.concreteInstantiable, guardTypeName: call.guardTypeName, comment: call.comment))
 		} else {
 			.initializer(instantiable.concreteInstantiable)
 		}
 		let (linesBefore, value) = form.returning(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), fromFunctionOfBody: function.body)
-		let guardLines = [body.scope.seamCall?.callGuard(for: instantiable.concreteInstantiable) ?? publicMockGuard].compactMap { $0?.spelled }
+		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? [target.leadingLine].compactMap(\.self)
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: isSendable(function: index), returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
 	}
 

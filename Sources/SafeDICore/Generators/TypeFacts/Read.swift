@@ -38,6 +38,12 @@ enum ReadChannel: UInt8, Sendable {
 	case alias
 	/// What a mock root binds or pins for a label: whether a receive only if available is passed `nil` there.
 	case mock
+	/// Whether the builder `mock()` takes of a hole type is what a place of that type reads: bound at the edges of a public
+	/// mock of another module built inline whose module cannot see the type the place instantiates, and declared without an
+	/// answer by one that can. Its label is the hole type's, spelled so that no property can be labeled it
+	/// (`TypeFactsInlinePlaceBuilderReads`). Only a world whose places of one hole type are read apart by the public mock
+	/// above them reads it.
+	case inlinePlaceBuilder
 
 	/// Whether an answer to a read of the channel is a value a body is handed, which the outcomes fold decides is `nil`,
 	/// captured or a parameter. The others key the variant instead: what a mock root pins or takes for a place.
@@ -45,7 +51,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue, .alias:
 			true
-		case .mock:
+		case .mock, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -56,7 +62,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue:
 			true
-		case .alias, .mock:
+		case .alias, .mock, .inlinePlaceBuilder:
 			false
 		}
 	}
@@ -74,6 +80,8 @@ enum ReadChannel: UInt8, Sendable {
 			"alias"
 		case .mock:
 			"mock"
+		case .inlinePlaceBuilder:
+			"inlinePlaceBuilder"
 		}
 	}
 }

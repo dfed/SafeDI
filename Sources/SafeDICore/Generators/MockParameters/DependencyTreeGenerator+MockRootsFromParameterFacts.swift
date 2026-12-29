@@ -39,8 +39,6 @@ extension DependencyTreeGenerator {
 	///
 	/// No world is built for a root: its parameters, a public mock's findings and the plan its module stores are read from
 	/// the facts of the module's declarations (`MockParameterFacts`), so what a root adds is what it writes itself.
-	/// - Returns: The roots in the order of `promotedMockRoots`, what the bodies bind for each in type order, and the position
-	///   among those of each of the roots.
 	func mockRootsFromParameterFacts(
 		_ promotedMockRoots: [(instantiable: Instantiable, promoted: PromotedMockRoot, isDeclaredInCurrentModule: Bool)],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
@@ -48,7 +46,7 @@ extension DependencyTreeGenerator {
 		publicMockContext: PublicMockContext?,
 		foreignPublicMockPlans: inout PublicMockPlans,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots, positionsInBodies: [Int]) {
+	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots) {
 		let places = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &recordFacts)
 		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
@@ -163,12 +161,8 @@ extension DependencyTreeGenerator {
 		}
 		roots.errors += fillErrors(recordedFillFindings, compilesGeneratedMocks: compilesGeneratedMocks)
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
-		let indicesInTypeOrder = roots.roots.indices.sorted { roots.roots[$0].instantiable.concreteInstantiable < roots.roots[$1].instantiable.concreteInstantiable }
-		var positionsInBodies = Array(repeating: 0, count: indicesInTypeOrder.count)
-		for (position, index) in indicesInTypeOrder.enumerated() {
-			positionsInBodies[index] = position
-		}
-		return (roots: roots, bound: MockTypeBodies.BoundRoots(indicesInTypeOrder.map { (instantiable: roots.roots[$0].instantiable, unbuilt: roots.roots[$0].unbuilt) }), positionsInBodies: positionsInBodies)
+		let rootsInTypeOrder = roots.roots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
+		return (roots: roots, bound: MockTypeBodies.BoundRoots(rootsInTypeOrder))
 	}
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's

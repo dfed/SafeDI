@@ -166,7 +166,7 @@ struct TypeFactsWorldEdgeRows: Sendable {
 /// Each edge's facts, by edge, parallel to the graph's edge targets: what the world holds of each edge
 /// (`TypeFactsEdgeFlags`) joined with its child and its row's build position and opened function, read from the world's
 /// row of the edge's source or the module's (`TypeFactsWorldEdgeRows`). Reading an edge by its index alone finds its
-/// source by a binary search; `edgeFacts(from:)` reads a node's edges with none.
+/// source by a binary search; `edgeFacts(from:)` reads a node's edges with none, and iterating reads each edge once.
 struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 	init(graph: OrderedGraph<TypeFactsDeclaration>, rows: TypeFactsWorldEdgeRows, flags: [TypeFactsEdgeFlags]) {
 		self.graph = graph
@@ -189,6 +189,30 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 	/// The facts of `node`'s edges, by edge index.
 	func from(_ node: Int) -> TypeFactsNodeEdges {
 		TypeFactsNodeEdges(column: self, node: node, edges: graph.edgeIndices(from: node))
+	}
+
+	func makeIterator() -> Iterator {
+		Iterator(column: self)
+	}
+
+	struct Iterator: IteratorProtocol {
+		fileprivate init(column: TypeFactsEdgeColumn) {
+			self.column = column
+		}
+
+		mutating func next() -> TypeFactsEdge? {
+			guard edge < column.flags.count else { return nil }
+			while column.graph.edgeIndices(from: node).upperBound <= edge {
+				node += 1
+			}
+			let fact = column.fact(edge, from: node)
+			edge += 1
+			return fact
+		}
+
+		private let column: TypeFactsEdgeColumn
+		private var node = 0
+		private var edge = 0
 	}
 
 	fileprivate func fact(_ edge: Int, from node: Int) -> TypeFactsEdge {

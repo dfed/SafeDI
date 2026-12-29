@@ -20,13 +20,13 @@
 
 extension MockLowering {
 	/// The statements of the mock of `instantiable`, written from the bodies of the module's types, and what its file imports
-	/// for them.
-	/// - Parameter position: The position of the mock’s root among the roots of `types`.
+	/// for them; `nil` where `types` holds no root of it.
 	/// - Parameter publicMock: What the root of a public mock names; `nil` for an internal mock.
 	/// - Parameter builders: The builders the mock takes for the places its calls of other modules' public mocks fill.
 	/// - Throws: Where a type's function needs a value that `mock()` neither takes nor makes, or would leave out a builder that
 	///   `mock()` takes.
-	static func typeBodyStatements(of instantiable: Instantiable, at position: Int, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>) {
+	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
+		guard let position = types.root(of: instantiable) else { return nil }
 		let module = types.module
 		var reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwPlacesLostInFills(in: module, root: instantiable)

@@ -67,21 +67,50 @@
 ///
 /// It refuses a root it cannot answer exactly (`Refusal`).
 enum MockTreeNamesFromWorld {
-	/// The children `declaration` builds in `world`, as the tree generates them: in generation order, each property once.
-	/// One that binds its property without building a type, a hole or what is instantiated only if available and nothing
-	/// fulfills, is none.
-	private static func builtChildren(of declaration: DeclarationID, in world: TypeFactsGraph) -> [DeclarationID] {
-		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, buildsType: Bool)]()
+	/// The children a declaration's type builds, in generation order: those that build a type, each property once, and
+	/// those instantiated only if available that nothing fulfills, which bind `nil`.
+	private struct Children {
+		/// Each built child's declaration, its property, and its position among its parent's children: its declaration
+		/// index in the parent's dependencies (`Int.max` for one the mock promotes), then its generation index.
+		var built = [(declaration: DeclarationID, property: Property, declarationIndex: Int, generationIndex: Int32)]()
+		var unavailable = [Property]()
+		/// The sites: the properties of holes, which a builder `mock()` takes binds, and of the children bound to `nil`, in
+		/// generation order (`MockTreeNames.rootHoleSiteProperties` at the root). Nothing beneath a hole is built.
+		var sites = [Property]()
+		/// The labels of every child property, built, a hole's site, or bound to `nil`.
+		var labels = Set<String>()
+	}
+
+	/// The children `declaration`, whose type declares `dependencies`, builds in `world`, as the tree generates them.
+	private static func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency], in world: TypeFactsGraph) -> Children {
+		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool, isHole: Bool)]()
 		// A fill is no child of the call that passes it: the call is a leaf of the tree's names, and its fills' trees are
 		// read apart.
 		for edge in world.edgeFacts(from: declaration) where !edge.isFill {
 			guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
-			candidates.append((edge.child, property, edge.buildPosition, world.kind(of: edge.child) != .hole && !world.scope(of: edge.child).isUnavailableDependency))
+			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency, world.kind(of: edge.child) == .hole))
 		}
 		candidates.sort { $0.generationIndex < $1.generationIndex }
-		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
+		var result = Children()
 		var listed = Set<Property>()
-		return candidates.filter { listed.insert($0.property).inserted && $0.buildsType }.map(\.declaration)
+		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
+		for candidate in candidates where listed.insert(candidate.property).inserted {
+			result.labels.insert(candidate.property.label)
+			if candidate.isHole {
+				result.sites.append(candidate.property)
+			} else if candidate.isUnavailable {
+				result.unavailable.append(candidate.property)
+				result.sites.append(candidate.property)
+			} else {
+				result.built.append((
+					declaration: candidate.declaration,
+					property: candidate.property,
+					declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
+					generationIndex: candidate.generationIndex,
+				))
+			}
+		}
+		return result
 	}
 
 	/// The immediate dominator of each node of a graph given by `successors` from `root`, -1 for one `root` does not reach
@@ -167,13 +196,16 @@ extension MockTreeNamesFromWorld {
 		var instantiables = [Instantiable]()
 		var isVisited = TypeFactsTreeColumn(repeating: false, for: tree.declarations)
 		isVisited[Int(root)] = true
+		func builtChildren(of declaration: DeclarationID) -> [DeclarationID] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map(\.declaration)
+		}
 		// Each child before the next, so the last pushed is visited first.
-		var pending = Array(builtChildren(of: root, in: world).reversed())
+		var pending = Array(builtChildren(of: root).reversed())
 		while let declaration = pending.popLast() {
 			guard !isVisited[Int(declaration)] else { continue }
 			isVisited[Int(declaration)] = true
 			instantiables.append(world.scope(of: declaration).instantiable)
-			pending.append(contentsOf: builtChildren(of: declaration, in: world).reversed())
+			pending.append(contentsOf: builtChildren(of: declaration).reversed())
 		}
 		return instantiables
 	}
@@ -205,11 +237,14 @@ extension MockTreeNamesFromWorld {
 				nil
 			}
 		}
+		func builtChildren(of declaration: DeclarationID) -> [DeclarationID] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map(\.declaration)
+		}
 		let root = tree.declarations[0]
 		var isVisited = TypeFactsTreeColumn(repeating: false, for: tree.declarations)
 		isVisited[Int(root)] = true
 		// Each child before the next, so the last pushed is visited first.
-		var pending = Array(builtChildren(of: root, in: world).reversed())
+		var pending = Array(builtChildren(of: root).reversed())
 		while let declaration = pending.popLast() {
 			guard !isVisited[Int(declaration)] else { continue }
 			isVisited[Int(declaration)] = true
@@ -220,7 +255,7 @@ extension MockTreeNamesFromWorld {
 			}
 			// A type that declares the label itself is what the types it builds receive under it.
 			guard !instantiable.dependencies.contains(where: { !$0.source.isReceived && $0.property.label == holeProperty.label }) else { continue }
-			pending.append(contentsOf: builtChildren(of: declaration, in: world).reversed())
+			pending.append(contentsOf: builtChildren(of: declaration).reversed())
 		}
 		return nil
 	}

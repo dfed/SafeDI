@@ -838,13 +838,14 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer.
-	/// `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
+	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
+	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierBody: String,
 		labelsReadOfParameters: Set<String>,
+		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		instantiables: [TypeDescription: Instantiable],
 	) throws -> String {
@@ -894,7 +895,9 @@ actor ScopeGenerator: Sendable {
 			let parameters = tierParameters[index]
 			let body: [String]
 			if index == signature.tiers.count - 1 {
-				let argumentList = try instantiable.generateArgumentList()
+				let argumentList = try instantiable.generateArgumentList(
+					unavailableProperties: unavailableProperties,
+				)
 				var bodyLines = memoLines
 				if !narrowestTierBody.isEmpty {
 					bodyLines.append(narrowestTierBody)
@@ -2338,9 +2341,14 @@ extension Instantiable {
 	// D1 lane hook (lane D): the mock lowering spells the comment too.
 	static let incorrectlyConfiguredComment = "/* @Instantiable type is incorrectly configured. Fix errors from @Instantiable macro to fix this error. */"
 
-	fileprivate func generateArgumentList() throws -> String {
+	fileprivate func generateArgumentList(
+		unavailableProperties: Set<Property>? = nil,
+	) throws -> String {
 		try initializer?
-			.createInitializerArgumentList(given: dependencies) ?? Self.incorrectlyConfiguredComment
+			.createInitializerArgumentList(
+				given: dependencies,
+				unavailableProperties: unavailableProperties,
+			) ?? Self.incorrectlyConfiguredComment
 	}
 }
 
@@ -2358,7 +2366,7 @@ extension SeamSignature.Hole.Field {
 	/// The field as a fill that reads it from its struct binds it: a deferred parameter's binds the memo, its
 	/// `LazilyInstantiated` (or `SendableLazilyInstantiated`), under the field's label, so the fill's tree reads its instance
 	/// where it reads the value and the value is created when the tree reads it, as inline. The field keeps its own property,
-	/// which decides what it satisfies; only the type it is bound as (`memoProperty`) and the spelling of its
+	/// which decides what it satisfies; only the type it is bound as (`boundTypeAsFunctionParameter`) and the spelling of its
 	/// reads change (`Scope.fillUnderConstruction`). It stays the seam's parameter (`seamParameterOrigin`), which a place inside
 	/// the fill carries on (`SeamBuilderParameters.fields(of:)`).
 	var bindingItsMemo: SeamSignature.Hole.Field {
@@ -2400,10 +2408,21 @@ extension SeamSignature.Hole.Field {
 		)
 	}
 
-	/// The field's label in the type of its memo, or `nil` for a field held by value: what the root dispatcher hands a target
-	/// that takes the field's memo is found by it.
-	var memoProperty: Property? {
-		memoType.map { Property(label: property.label, typeDescription: $0) }
+	/// The field's label in the type a function that is handed it takes it as (`boundTypeAsFunctionParameter`), with no type
+	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it.
+	var memoProperty: Property {
+		// safedi-source-rule: allow parameterWithoutEscapingNames — the field is compared with another under this one spelling: it is no parameter’s.
+		Property(label: property.label, typeDescription: boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []))
+	}
+
+	/// The type a function that is handed the field takes it as: the memo's where the field `bindsMemo`, else the field's own,
+	/// as a function parameter.
+	func boundTypeAsFunctionParameter(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>) -> TypeDescription {
+		if bindsMemo, let memoType {
+			memoType
+		} else {
+			property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)
+		}
 	}
 }
 

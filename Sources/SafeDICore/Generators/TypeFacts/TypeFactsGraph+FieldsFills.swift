@@ -117,7 +117,7 @@ extension TypeFactsGraph {
 				fieldStart = Int32(fillFields.count)
 				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
 					let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
-					let property = bound.memoProperty ?? bound.property
+					let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
 					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType), isMemo: bound.isDeferredParameter))
 				}
 				fieldCount = Int32(fillFields.count) - fieldStart

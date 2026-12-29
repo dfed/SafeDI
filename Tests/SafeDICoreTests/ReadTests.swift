@@ -24,11 +24,12 @@ import Testing
 struct ReadTests {
 	@Test
 	func description_namesChannelAndLabel_forEveryChannel() {
-		let labels = ["a", "b", "c", "d", "e"]
+		let labels = ["a", "b", "c", "d", "e", "f"]
 		let reads = [
 			Read(.value, label: 0), Read(.optional, label: 1), Read(.optionalValue, label: 2), Read(.alias, label: 3), Read(.mock, label: 4),
+			Read(.inlinePlaceBuilder, label: 5),
 		]
 
-		#expect(reads.map { $0.description(labels: labels) } == ["value(a)", "optional(b)", "optionalValue(c)", "alias(d)", "mock(e)"])
+		#expect(reads.map { $0.description(labels: labels) } == ["value(a)", "optional(b)", "optionalValue(c)", "alias(d)", "mock(e)", "inlinePlaceBuilder(f)"])
 	}
 }

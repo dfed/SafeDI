@@ -264,8 +264,8 @@ extension DependencyTreeGenerator {
 			publicMockContext: publicMockContext,
 			typeBodies: typeBodies,
 		)
-		let unbuiltLowerings = try await BoundedConcurrency.map(zip(unbuiltMockRoots, rootsFromFacts.positionsInBodies).map { root, position in (instantiable: root.instantiable, unbuilt: root.unbuilt, position: position) }, width: BoundedConcurrency.mockRootWidth) { root, _ in
-			try ScopeGenerator.lowerUnbuiltMockRoot(root.unbuilt, of: root.instantiable, at: root.position, context: mockContext)
+		let unbuiltLowerings = try await BoundedConcurrency.map(unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }, width: BoundedConcurrency.mockRootWidth) { root, _ in
+			try ScopeGenerator.lowerUnbuiltMockRoot(root.unbuilt, of: root.instantiable, context: mockContext)
 		}
 		let laidOutLoweredRoots = zip(unbuiltMockRoots, unbuiltLowerings).map { root, lowered in
 			let (instantiable, unbuilt, _) = root
@@ -274,7 +274,7 @@ extension DependencyTreeGenerator {
 					typeDescription: instantiable.concreteInstantiable,
 					sourceFilePath: instantiable.sourceFilePath,
 					code: "",
-					fulfillers: lowered.fulfillersOfWorld.union(unbuilt.fulfillersOfMockOutsideTree(of: instantiable, mockDefaults: flatParameterMockDefaults)),
+					fulfillers: (lowered.fulfillersOfWorldBuiltWhole ?? TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers).union(unbuilt.fulfillersOfMockOutsideTree(of: instantiable, mockDefaults: flatParameterMockDefaults)),
 				),
 				lowered: MockLowering.LoweredRoot(
 					mockedType: instantiable.concreteInstantiable,

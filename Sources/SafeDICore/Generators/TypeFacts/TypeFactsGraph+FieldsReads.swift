@@ -27,10 +27,14 @@ extension TypeFactsGraph {
 		let hidden: BitRows
 		let hiddenAtEdge: BitRows
 		let madeAgain: MadeAgainEdges?
+		/// What each public mock of another module built inline binds of its places' builders, by node and label ID
+		/// (`TypeFactsInlinePlaceBuilderReads.answersByBinder`): empty where the world reads no builder from above.
+		let inlinePlaceBuilderAnswersByBinder: [Int32: [Int32: Bool]]
 	}
 
 	/// The reads each node of a world makes itself and those it hides, at a node and at a fill’s edge, the forms its own
-	/// receives only if available declare, and the edges its loops of builders make again.
+	/// receives only if available declare, and the edges its loops of builders make again. A place
+	/// `inlinePlaceBuilderReads` names reads its builder from above too, which each public mock it names hides.
 	static func readColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
@@ -40,6 +44,7 @@ extension TypeFactsGraph {
 		fillFields: [TypeFactsFillField],
 		hasLoop: Bool,
 		madeAgainByEdge: [[LoopTarget]],
+		inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil,
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReadColumns {
@@ -55,9 +60,12 @@ extension TypeFactsGraph {
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		let ownReadsByNode = nodes.map { node in
+		let ownReadsByNode = nodes.enumerated().map { index, node in
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
+			var reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
+			if let label = inlinePlaceBuilderReads?.labelByReader[Int32(index)] {
+				reads.append(Read(.inlinePlaceBuilder, label: ids.id(ofLabel: label)))
+			}
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
 			return reads.map { ids.id(of: $0) }
 		}
@@ -77,6 +85,15 @@ extension TypeFactsGraph {
 			}
 		}
 		ids.readsGiven.forEach(list)
+		// Each public mock that binds its places' builders declares their labels.
+		var inlinePlaceBuilderAnswersByBinder = [Int32: [Int32: Bool]]()
+		for (binder, answers) in (inlinePlaceBuilderReads?.answersByBinder ?? [:]).sorted(by: { $0.key < $1.key }) {
+			var answersByLabel = [Int32: Bool]()
+			for (label, readsBuilder) in answers.sorted(by: { $0.key < $1.key }) {
+				answersByLabel[ids.id(ofLabel: label)] = readsBuilder
+			}
+			inlinePlaceBuilderAnswersByBinder[binder] = answersByLabel
+		}
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
 		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
@@ -85,6 +102,12 @@ extension TypeFactsGraph {
 					readsByLabel[binding.label]?.forEach(insert)
 				}
 				if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
+					readsByLabel[label]?.forEach(insert)
+				}
+				// A public mock that binds its places' builders hides their reads from beneath it only: a node's own reads are
+				// never masked by its own hidden row (`ReadsFromAbove`), so a binder that reads the label itself takes its
+				// parent's answer, as its binding is at its own edges alone (`AnswerTable.inlinePlaceBuilderBinding(at:of:)`).
+				for label in inlinePlaceBuilderAnswersByBinder[Int32(index)]?.keys ?? [:].keys {
 					readsByLabel[label]?.forEach(insert)
 				}
 			}
@@ -127,6 +150,6 @@ extension TypeFactsGraph {
 			},
 		) : nil
 		GenerationWork.record(readSpace.entryCount + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount + (madeAgain?.answered.columnCount ?? 0), by: .sizingWorldFoldColumns)
-		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
+		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain, inlinePlaceBuilderAnswersByBinder: inlinePlaceBuilderAnswersByBinder)
 	}
 }

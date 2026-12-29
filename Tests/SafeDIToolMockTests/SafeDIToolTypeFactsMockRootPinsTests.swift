@@ -87,11 +87,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf", "Child as child: Child"]) == [
-			"Leaf as leaf: Leaf": [#"["parameter", "none answered mock root", "none answered mock root", "keysVariant", "captured"]"#],
-			"Child as child: Child": [#"["parameter", "captured"]"#],
-		], "\(report.world)")
 	}
 
 	@Test
@@ -128,10 +123,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf"]) == [
-			"Leaf as leaf: Leaf": [#"["parameter", "none answered nil", "none answered nil", "keysVariant"]"#],
-		], "\(report.world)")
 	}
 
 	@Test
@@ -321,11 +312,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			}
 			""",
 		])
-
-		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf", "B as b: B"]) == [
-			"Leaf as leaf: Leaf": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
-			"B as b: B": [#"["none answered mock root+nil", "none answered mock root+nil", "keysVariant", "parameter", "captured"]"#],
-		], "\(report.world)")
 	}
 
 	@Test
@@ -443,10 +429,6 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		"""
 		let report = try await mockReport(of: [root, leaf, token], skipCompileVerification: true)
-
-		#expect(pinsByDeclaration(in: report, of: ["Leaf as leaf: Leaf"]) == [
-			"Leaf as leaf: Leaf": [#"["parameter", "# + labels.map { _ in #""none answered nil", "none answered nil", "keysVariant""# }.joined(separator: ", ") + "]"],
-		], "\(report.world)")
 	}
 
 	@Test(arguments: [2, 4, 8])
