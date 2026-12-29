@@ -167,6 +167,7 @@ extension SeamSiteWalk {
 			return levels.enumerated().map { position, level in
 				var levelOnPath = declarations(boundByLevel: level, of: variantByLevelPosition[position], filling: callFilledByLevelPosition[position], isRoot: startsAtRoot && position == 0)
 				levelOnPath.level = places.places.levels[level]
+				levelOnPath.levelIndex = level
 				return levelOnPath
 			}
 		}
@@ -177,6 +178,7 @@ extension SeamSiteWalk {
 			var labelsDeclaredNearer = Set<String>()
 			for level in pathDeclarations.indices.reversed() {
 				pathDeclarations[level].level = nil
+				pathDeclarations[level].levelIndex = nil
 				let declarations = pathDeclarations[level].declarations
 				GenerationWork.record(declarations.count, by: .presentingPassedUpPlaces)
 				let nearest = declarations.filter { !labelsDeclaredNearer.contains($0.property.label) }
