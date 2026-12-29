@@ -81,7 +81,8 @@ struct SafeDIToolSeamLazyWrapperForEachActorTests: ~Copyable {
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("returning task-isolated 'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+		// Swift 6.2.3 writes “returning task-isolated 'ledger' as a 'sending' result …”, and Swift 6.4.4 leaves out “task-isolated”.
+		#expect(failure.standardError.contains("'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// The `Pin` takes the ledger while its `actor` is built and keeps no wrapper. Where the `Pin` declares itself `Sendable`, its
