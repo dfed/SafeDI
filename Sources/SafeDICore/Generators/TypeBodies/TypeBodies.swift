@@ -292,7 +292,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 			leaveOutUnusedRows(rowsNotHandedOn)
-			markRowsHiddenFromReaders()
+			leaveOutOverridesOfMocksThatMayBuildActors()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -2847,10 +2847,13 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Marks the rows that no type reads, since each type around the reader needs the label in another form
-	/// (`TypeBody.Row.isHiddenFromReaders`), where some mock offers an override of what is received only if available. The work
-	/// grows with the bodies’ rows and reads and what their calls hand.
-	private mutating func markRowsHiddenFromReaders() {
+	/// Answers with `nil`, in the root of each mock that may build an `actor` (`rootsThatMayBuildActors()`), what a type
+	/// instantiates only if available and nothing in the module builds, and what is read past such a type, where another type
+	/// receives the override of that value, or the mocked type forwards the label. In an app the two are two values, so an
+	/// override that both got could be shared between the `actor` and code outside it. Every other mock hands both the override.
+	///
+	/// The work grows with the bodies’ rows and reads, what their calls hand and the roots’ types’ dependencies.
+	private mutating func leaveOutOverridesOfMocksThatMayBuildActors() {
 		guard roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) else { return }
 		let rowsRead = rowsLeadingToReader()
 		for index in bodies.indices {
@@ -2858,6 +2861,56 @@ struct TypeBodies: Sendable {
 				bodies[index].rows[row].isHiddenFromReaders = !rowsRead.contains(RowOfBody(body: index, row: row))
 			}
 		}
+		guard bodies.contains(where: { $0.rows.contains(where: isUnprovided) }) else { return }
+		let rootsThatMayBuildActors = rootsThatMayBuildActors()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable && rootsThatMayBuildActors.contains(root) {
+			let body = bodies[root]
+			let received = overridesReceived(fromRoot: body)
+			for (call, called) in body.calls.enumerated() {
+				for (row, answer) in called.answers.enumerated() where body.origin(of: answer) == .overrideOfOnlyIfAvailable {
+					let held = bodies[Int(called.body)].rows[row]
+					guard isUnprovided(held), received.contains(values[Int(held.value)].property.instanceOrValue) || body.isOverrideBesideForwardedValue(answer) else { continue }
+					bodies[root].calls[call].answers[row] = .nothing
+					bodies[root].calls[call].forms[row] = []
+				}
+			}
+		}
+	}
+
+	/// The roots whose mocks may build an `actor`: those that reach the body of one, or one of which SafeDI can’t tell. That is a
+	/// type that an extension makes instantiable, whose declaration SafeDI doesn’t see, and another module’s library type or
+	/// public mock, which builds a tree of its own.
+	///
+	/// Such a mock never hands one value that a test sets to types that share none in an app: one could be inside the `actor`
+	/// and one outside. Swift 6 refuses that where the value isn’t `Sendable`, and Swift 5 says nothing.
+	///
+	/// Each body is visited once, from the calls of it.
+	func rootsThatMayBuildActors() -> Set<Int> {
+		var pending = bodies.indices.filter { index in
+			switch bodies[index].kind {
+			case .type:
+				switch bodies[index].scope.instantiable.declarationType {
+				case .actorType, .extensionType: true
+				case .classType, .structType: false
+				}
+			case .libraryCall, .level, .placeBuilder:
+				true
+			}
+		}
+		guard !pending.isEmpty else { return [] }
+		GenerationWork.record(bodies.reduce(bodies.count) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
+		var callers = [[Int]](repeating: [], count: bodies.count)
+		for (caller, body) in bodies.enumerated() {
+			for call in body.calls {
+				callers[Int(call.body)].append(caller)
+			}
+		}
+		var bodiesReaching = Set<Int>()
+		while let body = pending.popLast() {
+			guard bodiesReaching.insert(body).inserted else { continue }
+			pending += callers[body]
+		}
+		return bodiesReaching.intersection(roots)
 	}
 
 	/// The values that a type receives only if available and an override of the mock whose root is `root` gives, but for the

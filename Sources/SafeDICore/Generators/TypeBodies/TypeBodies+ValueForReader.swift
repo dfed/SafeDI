@@ -60,6 +60,13 @@ extension TypeBody {
 		originsOfValuesOfRoot.contains(where: \.isOverride)
 	}
 
+	/// Whether `answer` is the second binding of an override that the root makes where the mocked type forwards the label
+	/// (`OnlyIfAvailableOverride.nameBesideForwardedValue`).
+	func isOverrideBesideForwardedValue(_ answer: Answer) -> Bool {
+		guard case let .forwarded(position) = answer else { return false }
+		return forwarded.indices.contains { forwarded[$0] == forwarded[Int(position)] && origin(ofForwarded: Int32($0)) == .declaredByTypeBehindOverride }
+	}
+
 	/// Whether the body is a public mock's root. What a caller passes to it stands for what an app has above the mocked type.
 	var isPublicMock: Bool {
 		isRoot && scope.instantiable.generateMock == .public
@@ -273,16 +280,18 @@ extension TypeBodies {
 				}
 			}
 		}
+		if !instances.isEmpty {
+			let rootsThatMayBuildActors = rootsThatMayBuildActors()
+			instances.removeAll { rootsThatMayBuildActors.contains($0.root) }
+		}
 		guard !instances.isEmpty else { return [] }
 		var steps = instances.count
 		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
-		let itemsHeldByActors = itemsHeldByActors(steps: &steps)
 		let instancesByName = Dictionary(grouping: instances) { InstanceOfRoot(root: $0.root, property: $0.property) }
-		instances.removeAll { root, item, property in
+		instances.removeAll { root, _, property in
 			instancesByName[InstanceOfRoot(root: root, property: property), default: []].count > 1
-				|| itemsHeldByActors.contains(ItemOfBody(body: root, item: item)) && !bodies[root].items[Int(item)].property.propertyType.isSendable
 		}
-		let rowsTaken = rowsTakenBySendableFunctionsAndActors(steps: &steps)
+		let rowsTaken = rowsTakenBySendableFunctions(steps: &steps)
 		var handed = [(root: Int, call: Int, row: Int, item: Int32)]()
 		for (root, item, instance) in instances {
 			for (index, call) in bodies[root].calls.enumerated() where item < call.spot && !call.isInSendableFunction {
@@ -300,17 +309,17 @@ extension TypeBodies {
 		return handed
 	}
 
-	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. Each row is visited once, from
+	/// The rows whose value a `@Sendable` function takes, in the body or beneath it. Each row is visited once, from
 	/// the calls of its body.
-	private func rowsTakenBySendableFunctionsAndActors(steps: inout Int) -> Set<RowOfBody> {
+	private func rowsTakenBySendableFunctions(steps: inout Int) -> Set<RowOfBody> {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var rowsTaken = Set<RowOfBody>()
 		for (index, body) in bodies.enumerated() {
 			steps += body.rows.count + body.reads.count + body.calls.count
-			if body.isSendable || body.scope.instantiable.declarationType == .actorType {
+			if body.isSendable {
 				rowsTaken.formUnion(body.rows.indices.map { RowOfBody(body: index, row: $0) })
 			}
-			for read in body.reads where read.isInSendableClosure || read.isInClosureSentToActor || body.isMadeInSendableFunction(Int(read.spot)) {
+			for read in body.reads where read.isInSendableClosure || body.isMadeInSendableFunction(Int(read.spot)) {
 				if case let .row(row) = read.answer {
 					rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
 				}
@@ -342,45 +351,6 @@ extension TypeBodies {
 	private struct InstanceOfRoot: Hashable {
 		let root: Int
 		let property: Property
-	}
-
-	/// An item of a body, by the indices of both.
-	private struct ItemOfBody: Hashable {
-		let body: Int
-		let item: Int32
-	}
-
-	/// The items that an `actor` receives, and those handed to an object that it receives, in every body. Each row is visited
-	/// once, from the calls of its body, and each item once, with what the calls that make it hand on.
-	private func itemsHeldByActors(steps: inout Int) -> Set<ItemOfBody> {
-		let actors = bodies.indices.filter { bodies[$0].scope.instantiable.declarationType == .actorType }
-		guard !actors.isEmpty else { return [] }
-		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
-		for (index, body) in bodies.enumerated() {
-			steps += body.calls.count
-			for (position, call) in body.calls.enumerated() {
-				callers[Int(call.body)].append((index, position))
-			}
-		}
-		var items = Set<ItemOfBody>()
-		var rows = Set<RowOfBody>()
-		var pending = actors.flatMap { index in bodies[index].rows.indices.map { RowOfBody(body: index, row: $0) } }
-		while let row = pending.popLast() {
-			guard rows.insert(row).inserted else { continue }
-			steps += callers[row.body].count
-			for (caller, call) in callers[row.body] {
-				var answers = [bodies[caller].calls[call].answers[row.row]]
-				while let answer = answers.popLast() {
-					steps += 1
-					if case let .row(above) = answer {
-						pending.append(RowOfBody(body: caller, row: Int(above)))
-					} else if case let .item(item) = answer, items.insert(ItemOfBody(body: caller, item: item)).inserted, case let .built(_, first, _) = bodies[caller].items[Int(item)].kind {
-						answers += bodies[caller].calls[Int(first)...].prefix { $0.spot == item }.flatMap(\.answers)
-					}
-				}
-			}
-		}
-		return items
 	}
 
 	/// The answers that a type gets `nil` in place of, for what it, or a type beneath it, reads only if available, where the app
