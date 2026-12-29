@@ -2549,7 +2549,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            let serviceBuilder = __safeDI_make_serviceBuilder()
 		            return Cache(__safeDI_reader_ReadingBuilder: __safeDI_reader_ReadingBuilder(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
+		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
 		            .init(reader: { Reader(serviceBuilder: serviceBuilder) })
 		        }
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
@@ -2632,7 +2632,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            return Cache(__safeDI_reader_ReadingBuilder: __safeDI_reader_ReadingBuilder(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
+		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
 		            .init(reader: { Reader(serviceBuilder: serviceBuilder) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -2737,10 +2737,10 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            let serviceBuilder = __safeDI_make_serviceBuilder()
 		            return Cache(__safeDI_reader_ReadingBuilder: __safeDI_reader_ReadingBuilder(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
+		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
 		            .init(store: __safeDI_store(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_store(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Store.__safeDI_Reader_ReadingCarrier<any Reading> {
+		        func __safeDI_store(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Store.__safeDI_Reader_ReadingCarrier<any Reading> {
 		            .init(reader: { Reader(serviceBuilder: serviceBuilder) })
 		        }
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
@@ -2826,7 +2826,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            _ = Shell.__safeDI_Shell_1AC2B582DAE44CCE.self\(integration.seamCallComment(type: "Shell", declaringModule: "Library"))
 		            return Shell(__safeDI_panel_PanelingBuilder: __safeDI_panel_PanelingBuilder(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_panel_PanelingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Shell.__safeDI_Panel_PanelingCarrier<any Paneling> {
+		        func __safeDI_panel_PanelingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Shell.__safeDI_Panel_PanelingCarrier<any Paneling> {
 		            .init(panel: { __safeDI_panel(serviceBuilder: serviceBuilder) })
 		        }
 		        func __safeDI_panel(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Panel {
@@ -2837,7 +2837,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            _ = Frame.__safeDI_Frame_45F62A0D1CD80DFD.self\(integration.seamCallComment(type: "Frame", declaringModule: "Library"))
 		            return Frame(__safeDI_leaf_ReadingBuilder: __safeDI_leaf_ReadingBuilder(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_leaf_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Frame.__safeDI_Leaf_ReadingCarrier<any Reading> {
+		        func __safeDI_leaf_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Frame.__safeDI_Leaf_ReadingCarrier<any Reading> {
 		            .init(leaf: { Leaf(serviceBuilder: serviceBuilder) })
 		        }
 		        func __safeDI_cache() -> Cache {
@@ -3000,7 +3000,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 	            return Cache(__safeDI_reader_ReadingBuilder: __safeDI_reader_ReadingBuilder(serviceBuilder: serviceBuilder))
 	        }
-	        func __safeDI_reader_ReadingBuilder(serviceBuilder: Instantiator<Service>) -> Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
+	        func __safeDI_reader_ReadingBuilder(serviceBuilder: Instantiator<Service>) -> __safeDI_Library_Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
 	            .init(reader: { Reader(serviceBuilder: serviceBuilder) })
 	        }
 	        func __safeDI_home() -> Home {
