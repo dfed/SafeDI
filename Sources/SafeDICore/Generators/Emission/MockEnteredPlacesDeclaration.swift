@@ -75,9 +75,11 @@ extension MockEnteredSlot {
 	/// - Parameter hidesValues: Whether some type of the loops hides a value that a test sets from what it builds. The places
 	///   and the struct then say which values are hidden there (`hidingValuesFunction(form:leavesOut:)`), and a call that
 	///   returns to a place entered before finds what was hidden at that place.
+	/// - Parameter keepsValuesHidden: Whether some type of the loops builds such a value for a type beneath it that the loop
+	///   goes on from. The value stays hidden from there on, also at a place entered before.
 	/// - Parameter slotCount: How many slots the root's calls enter, numbered from zero, and walk keys these share, numbered
 	///   after them (`numberCount(slotCount:sharedWalkKeys:)`). A place holds one `UInt64` of bits per 64 of them.
-	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, leavesRepeatsOut: Bool = false, readsFieldBeforeNearest: Bool = false, sharesWalkKeys: Bool = false, tellsConstructionsApart: Bool = false, hidesValues: Bool = false, slotCount: Int) -> [String] {
+	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, leavesRepeatsOut: Bool = false, readsFieldBeforeNearest: Bool = false, sharesWalkKeys: Bool = false, tellsConstructionsApart: Bool = false, hidesValues: Bool = false, keepsValuesHidden: Bool = false, slotCount: Int) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -90,7 +92,7 @@ extension MockEnteredSlot {
 		let isLeftOut = ReservedName.mockEnteredIsLeftOutMemberName
 		// What each place and value made of a value that may be left out carries on.
 		let hidden = ReservedName.mockEnteredHiddenValuesMemberName
-		let hiddenOfPlace = hidesValues ? ", \(hidden): place.\(hidden)" : ""
+		let hiddenOfPlace = hiddenValuesOfPlace(hidesValues: hidesValues, keepsValuesHidden: keepsValuesHidden)
 		let hiddenCarriedOn = hidesValues ? ", \(hidden): \(hidden)" : ""
 		let carriedOn = (leavesOut ? ", \(isLeftOut): \(isLeftOut)" : "") + hiddenCarriedOn
 		let anyValue = isSendable ? "any Sendable" : "Any"
@@ -231,7 +233,7 @@ extension MockEnteredSlot {
 				"\(indent)}",
 			]
 			if readsFieldBeforeNearest {
-				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, leavesRepeatsOut: leavesRepeatsOut, sharesWalkKeys: sharesWalkKeys, tellsConstructionsApart: tellsConstructionsApart, hidesValues: hidesValues)
+				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, leavesRepeatsOut: leavesRepeatsOut, sharesWalkKeys: sharesWalkKeys, tellsConstructionsApart: tellsConstructionsApart, hidesValues: hidesValues, keepsValuesHidden: keepsValuesHidden)
 			}
 			if entersNearest {
 				lines.append("\(indent)func \(ReservedName.mockEnteringNearestFunctionName)\(handed)(_ handed: Handed) -> \(entered)<Handed> {")
@@ -308,7 +310,7 @@ extension MockEnteredSlot {
 				"\(indent)}",
 			]
 			if readsFieldBeforeNearest {
-				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, leavesRepeatsOut: leavesRepeatsOut, sharesWalkKeys: sharesWalkKeys, tellsConstructionsApart: tellsConstructionsApart, hidesValues: hidesValues)
+				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut, leavesRepeatsOut: leavesRepeatsOut, sharesWalkKeys: sharesWalkKeys, tellsConstructionsApart: tellsConstructionsApart, hidesValues: hidesValues, keepsValuesHidden: keepsValuesHidden)
 			}
 			if entersNearest {
 				lines.append("\(indent)func \(ReservedName.mockEnteringNearestFunctionName)\(handed)(_ handed: @autoclosure @escaping () -> Handed) -> \(entered)<Handed> {")
@@ -339,6 +341,13 @@ extension MockEnteredSlot {
 			"\(indent)\(indent)\(form.enteredTypeName)<Configuration>(\(held): \(held), top: top\(leavesOut ? ", \(isLeftOut): \(isLeftOut)" : ""), \(hidden): \(hidden).union(values))",
 			"\(indent)}",
 		]
+	}
+
+	/// What a value handed at a place entered before says of the hidden values: those of the place, and those that are hidden
+	/// for good now. The set holds the number of each of these with its complement, which no other value has.
+	static func hiddenValuesOfPlace(hidesValues: Bool, keepsValuesHidden: Bool) -> String {
+		let hidden = ReservedName.mockEnteredHiddenValuesMemberName
+		return hidesValues ? ", \(hidden): place.\(hidden)\(keepsValuesHidden ? ".union(\(hidden).filter { \(hidden).contains(~$0) })" : "")" : ""
 	}
 
 	/// The class the plain form of a place holds its configuration in, which makes it the first time it is read.
@@ -375,7 +384,7 @@ extension MockEnteredSlot {
 	/// node around it: none of the call's own slot is, or the call would have returned to it. Where `tellsConstructionsApart`,
 	/// it takes the way the call builds the type, and only a place entered to build it that way is a nearest place of the
 	/// type; looking for it passes at most the places entered above, one a slot.
-	private static func mockEnteringFieldFirstDeclaration(form: MockEnteredPlacesDeclarationForm, leavesOut: Bool, leavesRepeatsOut: Bool, sharesWalkKeys: Bool, tellsConstructionsApart: Bool, hidesValues: Bool) -> [String] {
+	private static func mockEnteringFieldFirstDeclaration(form: MockEnteredPlacesDeclarationForm, leavesOut: Bool, leavesRepeatsOut: Bool, sharesWalkKeys: Bool, tellsConstructionsApart: Bool, hidesValues: Bool, keepsValuesHidden: Bool) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -396,7 +405,7 @@ extension MockEnteredSlot {
 		let leftOut = leavesOut ? "\(ownFieldOrSharedKeyLeftOut) || self.\(isLeftOut)" : ownFieldOrSharedKeyLeftOut
 		let builtAlike = ReservedName.mockEnteringBuiltAlikeArgumentLabel
 		let hidden = ReservedName.mockEnteredHiddenValuesMemberName
-		let hiddenOfPlace = hidesValues ? ", \(hidden): place.\(hidden)" : ""
+		let hiddenOfPlace = hiddenValuesOfPlace(hidesValues: hidesValues, keepsValuesHidden: keepsValuesHidden)
 		let hiddenCarriedOn = hidesValues ? ", \(hidden): \(hidden)" : ""
 		// What a place entered under the call's slot keeps of it beside the slot.
 		let groups = (sharesWalkKeys ? ", \(sharedWalkKey): \(sharedWalkKey)" : "") + (tellsConstructionsApart ? ", \(builtAlike): \(builtAlike)" : "")

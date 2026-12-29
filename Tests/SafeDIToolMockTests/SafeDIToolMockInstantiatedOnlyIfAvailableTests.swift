@@ -758,10 +758,10 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToTypeThatCannotBuildIt_whenMockedTypeReceivesItsLabelAndType() async throws {
+	mutating func mock_handsNoOverrideToTypeThatCannotBuildIt_whenMockedTypeReceivesItsLabelAndType() async throws {
 		// The mocked type receives `analytics` only if available, which the mock takes an override of, and `Child` beneath it
-		// instantiates the label only if available, which nothing provides. The one override stands for both values, so a value that
-		// a test sets reaches both types. SafeDI 2.4.6 leaves `Child` without it.
+		// instantiates the label only if available, which nothing provides. A value that a test sets reaches the mocked type
+		// alone, as from published SafeDI 2.4.6: in an app `Child` declares the label itself, so nothing above reaches it.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -832,7 +832,8 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
 		        func __safeDI_child(safeDIBuilder: (((any Analytics)?) -> Child)?) -> Child {
-		            if let safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		            let analytics: (any Analytics)? = nil
+		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
 		        let child: Child = __safeDI_child(safeDIBuilder: safeDIOverrides.child)
 		        return Screen(analytics: analytics, child: child)
