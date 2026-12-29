@@ -162,16 +162,14 @@ extension DependencyTreeGenerator {
 		var builders = shapedBuilders(namedApartFrom: [])
 		// A loop through what fills another public mock's place builds a place's owner again and hands on the caller's builder,
 		// which gets nothing of what the way round binds. As for a library, the levels that say so are known only from the
-		// builders, so the places are read once more, and only where there is such a loop. Where every such loop builds something
-		// in a `@Sendable` function, a place built only if available is left `nil` in every later round, as in SafeDI 2.4.6, so
-		// what a round binds is lost at a required one alone.
-		let handsOnOptionalPlaces = holdsLoopThroughFill && placesWalk.reentryMemo.holdLoopThroughFillOutsideSendableFunctions(from: rootDeclaration, in: world)
-		if holdsLoopThroughFill, holes.contains(where: { handsOnOptionalPlaces || !$0.builtType.isOptional }) {
+		// builders, so the places are read once more, and only where there is such a loop. A place built only if available is
+		// left `nil` in every later round, as in SafeDI 2.4.6, so what a round binds is lost at a required one alone.
+		if holdsLoopThroughFill, holes.contains(where: { !$0.builtType.isOptional }) {
 			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable, in: world)
 			var holesTold = try readHoles()
 			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
 			holes = zip(holes, holesTold).map { hole, told in
-				hole.builtType.isOptional && !handsOnOptionalPlaces ? hole : told
+				hole.builtType.isOptional ? hole : told
 			}
 			builders = shapedBuilders(namedApartFrom: [])
 		}

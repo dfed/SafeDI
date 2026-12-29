@@ -786,7 +786,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		var writerWithoutPositions = BinaryWriter()
 		writerWithoutPositions.writingPositionsAsAbsent { $0.write(signatures) }
 		#expect(writerWithPositions.encoded != writerWithoutPositions.encoded)
-		#expect(try Array(file(holding: signatures).moduleInfoData.dropFirst(headerLength)) == bodyWithoutPositions)
+		let body = try Array(file(holding: signatures).moduleInfoData.dropFirst(headerLength))
+		#expect(body == bodyWithoutPositions, "The bytes written: \(body.map { "0x\(String($0, radix: 16, uppercase: true))" }.joined(separator: ", "))")
 	}
 
 	@Test

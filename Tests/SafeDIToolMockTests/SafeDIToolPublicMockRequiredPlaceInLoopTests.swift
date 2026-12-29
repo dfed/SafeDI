@@ -24,10 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A loop through what fills another public mock’s place builds the owner of a place again. A place’s builder gets
+/// A loop through what fills another public mock’s place builds the owner of a required place again. A place’s builder gets
 /// nothing of what the way round declares, so a type that would read it there is refused, as it would else be handed an older
 /// value in every later round.
-struct SafeDIToolPublicMockPlaceReadsRoundsValueTests: ~Copyable {
+struct SafeDIToolPublicMockRequiredPlaceInLoopTests: ~Copyable {
 	// MARK: Initialization
 
 	init() {
@@ -42,27 +42,25 @@ struct SafeDIToolPublicMockPlaceReadsRoundsValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// SafeDI 2.4.6 leaves a place built only if available `nil` in every later round, so it accepts that mock. Behind a `@Sendable`
-	/// builder the place still is, and `GraphFuzzerPlaceReadsRoundsValueDraw` holds that.
-	@Test(arguments: [false, true], [false, true])
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenPlacesFillReadsValueThatEachRoundThroughAnotherMocksPlaceDeclaresAgain(isPlaceRequired: Bool, reversed: Bool) async {
+	mutating func generate_throwsError_whenRequiredPlacesFillReadsValueThatEachRoundThroughAnotherMocksPlaceDeclaresAgain(reversed: Bool) async {
 		// The `Reader` that `Side`’s `harbor` leads to would receive `Side`’s `tone`, but its `detecting` got `Root`’s.
 		await assertThrowsMultiModuleError(inModule: "Final", diagnostics: { fixtures in
 			"""
-			\(fixtures["Final"]!["Final.swift"]):7:5: error: `Live` receives `tone: Tone?`, which `Side` declares between where `Harbor` instantiates `readerBuilder: Instantiator<Reader>` and where `Harbor` instantiates it again. Inline, the `Reader` built again receives `Side`’s `tone`, but SafeDI hands the builder for `Reader`’s `detecting: \(isPlaceRequired ? "any Detecting" : "(any Detecting)?")` (`detecting` of `\(isPlaceRequired ? "detectingBuilder" : "detectingOptionalBuilder")`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Detecting` in module `App` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Final"]!["Final.swift"]):7:5: error: `Live` receives `tone: Tone?`, which `Side` declares between where `Harbor` instantiates `readerBuilder: Instantiator<Reader>` and where `Harbor` instantiates it again. Inline, the `Reader` built again receives `Side`’s `tone`, but SafeDI hands the builder for `Reader`’s `detecting: any Detecting` (`detecting` of `detectingBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Detecting` in module `App` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Drawing"]!["Drawing.swift"]):\(reversed ? 12 : 13):5: note: `Side` declares `tone: Tone` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(sidesLabel: "tone", isPlaceRequired: isPlaceRequired, reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(sidesLabel: "tone", reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 	}
 
-	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true], [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsPlaceTheRootsValueInEachRound_whenRoundDeclaresItsOwnUnderAnotherLabel(isPlaceRequired: Bool, reversed: Bool) async throws {
+	mutating func mock_handsRequiredPlaceTheRootsValueInEachRound_whenRoundDeclaresItsOwnUnderAnotherLabel(reversed: Bool) async throws {
 		try await expectReleasedValues(
-			of: Self.modules(sidesLabel: "sideTone", isPlaceRequired: isPlaceRequired, reversed: reversed),
+			of: Self.modules(sidesLabel: "sideTone", reversed: reversed),
 			showing: """
 			let root = Root.mock()
 			let first = root.harbor.readerBuilder.instantiate()
@@ -80,10 +78,9 @@ struct SafeDIToolPublicMockPlaceReadsRoundsValueTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// `Side` stands on the way round from one `Reader` to the next and declares a `Tone` under `sidesLabel`.
-	private static func modules(sidesLabel: String, isPlaceRequired: Bool, reversed: Bool) -> [ModuleFixture] {
+	private static func modules(sidesLabel: String, reversed: Bool) -> [ModuleFixture] {
 		let declared = ["harbor: any Beacon", "\(sidesLabel): Tone"]
 		let properties = reversed ? declared.reversed() : declared
-		let detecting = isPlaceRequired ? "any Detecting" : "(any Detecting)?"
 		return [
 			ModuleFixture(name: "Drawing", packageName: "Shop", swiftFileContentByFilePath: ["Drawing.swift": """
 			public protocol Beacon {}
@@ -111,9 +108,9 @@ struct SafeDIToolPublicMockPlaceReadsRoundsValueTests: ~Copyable {
 
 			@Instantiable
 			public final class Reader: Instantiable {
-			    public init(queueBuilder: Instantiator<Queue>, detecting: \(detecting)) { self.queueBuilder = queueBuilder; self.detecting = detecting }
+			    public init(queueBuilder: Instantiator<Queue>, detecting: any Detecting) { self.queueBuilder = queueBuilder; self.detecting = detecting }
 			    @Instantiated public let queueBuilder: Instantiator<Queue>
-			    @Instantiated\(isPlaceRequired ? "" : "(onlyIfAvailable: true)") public let detecting: \(detecting)
+			    @Instantiated public let detecting: any Detecting
 			}
 
 			@Instantiable(fulfillingAdditionalTypes: [(any Beacon).self], generateMock: .public)

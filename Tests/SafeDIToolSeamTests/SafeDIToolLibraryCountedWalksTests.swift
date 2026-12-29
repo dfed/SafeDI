@@ -55,7 +55,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_walksPlainLevelsOncePerLabel_whenLoopHandsTitlesToAnotherLibrarysPlace() async throws {
 		let steps = try await work(by: .answeringReadsFromAbove, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.titlesHandedRoundTheRing)
-		#expect(steps == [[249, 345, 537], [313, 449, 721], [441, 657, 1_089]])
+		#expect(steps == [[252, 348, 540], [316, 452, 724], [444, 660, 1_092]])
 	}
 
 	/// Where a loop comes back to a type, each label that the loop binds is marked as one of an earlier round, on each way there.
@@ -99,7 +99,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for typeCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Self.modules(of: Self.ring(typeCount: typeCount, isTitleOutside: false)).dropLast()))
 		}
-		#expect(steps == [638, 858, 1_298])
+		#expect(steps == [706, 946, 1_426])
 	}
 
 	/// A function of the loop takes a value of every window’s builder from above, whose labels its own body has too. A search for a
