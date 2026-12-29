@@ -779,7 +779,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_panel panel: Instantiator<Panel>, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_sheet(up: sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
 		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up)
 		        }
