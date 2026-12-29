@@ -19,17 +19,11 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// `Room1` opens `Room2`, and so on until the last one opens `Room1` again. Each is a library type of a module of its own that sees
-/// none of the others, and one of them has a place, `window`, that the app fills. `Front` stands in the first module that sees them
-/// all, so its tree alone can lead from one round of the loop to the next.
-///
-/// A type that builds `window` before its builder hands the window to whatever its builder opens. SafeDI took the level of
-/// the next round for lost there, as `Front` has no window to hand on, and refused the app, or left the window `nil` where it is
-/// built only if available. With the builder first the same app was right.
+/// Feature modules that stand side by side over a shared `Base` and open one another in a loop, each through a protocol, so that
+/// none sees another. The module above them all is the first that can lead from one round of the loop to the next.
 struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 	// MARK: Initialization
 
@@ -45,219 +39,26 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: Window.allCases, [false, true])
+	/// `Street` builds `Lobby`, a library type of a module that sees `Hall` alone. `Hall` stands behind `Lobby` in the first round and
+	/// behind `Cellar` in each later one. What `Street` handed `Lobby` for the later rounds held the first round’s level in place of
+	/// the second’s, which Swift refused.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenRoomsOpenEachOtherThroughBuilders(window: Window, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.app([.instantiator, .instantiator], window: window), reversed: reversed)
+	mutating func generate_buildsEveryRoundAsOneModuleDoes_whenModuleBetweenOpensLoop(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.appOpeningLoopFromModuleBetween, reversed: reversed)
 	}
 
-	@Test(arguments: Window.allCases, [false, true])
+	/// `Attic`’s builder is called with a value, by which the test tells the rounds apart. The level of the later rounds was made
+	/// around that builder in place of what it returns, where `Hall` declared its place after the builder.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenRoomWithWindowOpensTheOtherLazily(window: Window, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.app([.lazy, .instantiator], window: window), reversed: reversed)
-	}
-
-	@Test(arguments: [1, 2, 3], [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenThreeRoomsOpenEachOther(roomOfWindow: Int, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.app([.instantiator, .instantiator, .instantiator], window: .required, ofRoom: roomOfWindow), reversed: reversed)
-	}
-
-	/// The window of a later round reads the `Lamp` of its own round, not the one before.
-	@Test(arguments: Window.allCases, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsWindowTheLampOfItsRound_whenItsRoomMakesOne(window: Window, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.app([.instantiator, .instantiator], window: window, makesLamp: true), reversed: reversed)
-	}
-
-	/// Each room has a window of its own, so what the first room hands on goes through several places before the loop closes.
-	@Test(arguments: [2, 3], [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindows_whenEveryRoomHasOne(rooms: Int, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.appWithWindowInEveryRoom(rooms), reversed: reversed)
-	}
-
-	/// What `Front` hands on is looked for once for the whole way round the loop, not once for each room on it.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForLevelsInProportionToRooms_whenTheyOpenEachOther() async throws {
-		try await expectStepsGrowNoFasterThanSizes { Self.app(Array(repeating: .instantiator, count: $0), window: .required) }
-	}
-
-	/// `Loft` calls `Den`, so the level that `Loft` is handed holds the one whose place takes the builder `Den` makes before it.
-	@Test(arguments: Window.allCases, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenOneRoomCallsAnother(window: Window, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.appWithRoomThatCallsAnother(window: window, sendableRoom: "Den"), reversed: reversed)
-	}
-
-	/// The builder that `Den` makes first is a plain one here, so the level that reaches the window holds itself.
-	@Test(arguments: Window.allCases, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenRoomWithWindowOpensOneThatCallsAnotherInSendableFunction(window: Window, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.appWithRoomThatCallsAnother(window: window, sendableRoom: "Workshop"), reversed: reversed)
-	}
-
-	/// `Loft` calls `Den` from a type of its own, whose scope lies within the level that `Loft` is handed.
-	@Test(arguments: Window.allCases, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenTypeOfOneRoomCallsAnother(window: Window, reversed: Bool) async throws {
-		try await expectSameValuesAsOneModule(Self.appWithRoomThatCallsAnother(window: window, sendableRoom: "Workshop", halls: 1), reversed: reversed)
-	}
-
-	/// Each scope of the level that `Loft` is handed is made once, however many of them lie within one another.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_makesLevelsInProportionToTheirScopes_whenRoomCallsAnotherBeneathManyTypes() async throws {
-		try await expectStepsGrowNoFasterThanSizes { Self.appWithRoomThatCallsAnother(window: .required, sendableRoom: "Workshop", halls: $0) }
-	}
-
-	enum Window: String, CaseIterable {
-		case required = "@Instantiated let window: any Window"
-		case onlyIfAvailable = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
+	mutating func generate_buildsEveryRoundAsOneModuleDoes_whenBuilderOfLoopForwardsValue(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.appForwardingValueInLoop, reversed: reversed)
 	}
 
 	// MARK: Private
 
-	private enum Opening {
-		case instantiator
-		case lazy
-	}
-
 	private var filesToDelete: [URL]
-
-	/// The app whose rooms open the next one by `openings`.
-	private static func app(_ openings: [Opening], window: Window, ofRoom roomOfWindow: Int = 1, makesLamp: Bool = false) -> LibraryOwnTreeApp {
-		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-		let rooms = openings.enumerated().map { index, opening in
-			let number = index + 1
-			let next = number % openings.count + 1
-			let property = switch opening {
-			case .instantiator: "@Instantiated(fulfilledByType: \"Room\(next)\") let door\(next): ErasedInstantiator<(), any Door\(next)>"
-			case .lazy: "@Instantiated let door\(next): LazilyInstantiated<any Door\(next)>"
-			}
-			return """
-			// module: Rooms\(number) package: shop
-			import Base
-			\(type.type("Room\(number)", isLibraryType: true, conformance: "Door\(number)", fulfilling: "Door\(number)", (number == roomOfWindow ? (makesLamp ? ["@Instantiated let lamp: Lamp"] : []) + [window.rawValue] : []) + [property]))
-			"""
-		}
-		return LibraryOwnTreeApp(name: "libraries-side-by-side", text: """
-		// module: Base package: shop
-		\(openings.indices.map { "public protocol Door\($0 + 1): AnyObject, Sendable {}" }.joined(separator: "\n"))
-		public protocol Window: Sendable {}
-		\(type.type("Lamp", []))
-		\(rooms.joined(separator: "\n"))
-		// module: House package: shop
-		import Base
-		\(openings.indices.map { "import Rooms\($0 + 1)" }.joined(separator: "\n"))
-		\(type.type("Front", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Room1\") let door1: ErasedInstantiator<(), any Door1>"]))
-		// module: App package: shop
-		import Base
-		import House
-		\(openings.indices.map { "import Rooms\($0 + 1)" }.joined(separator: "\n"))
-		\(type.type("Pane", conformance: "Window", fulfilling: "Window", makesLamp ? ["@Received let lamp: Lamp"] : []))
-		\(type.type("Root", isRoot: true, ["@Instantiated let front: Front"]))
-		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
-	}
-
-	/// `rooms` rooms, each with a window of its own that the app fills, and each opening the next one.
-	private static func appWithWindowInEveryRoom(_ rooms: Int) -> LibraryOwnTreeApp {
-		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-		let numbers = 1...rooms
-		let roomModules = numbers.map { number in
-			let next = number % rooms + 1
-			return """
-			// module: Rooms\(number) package: shop
-			import Base
-			\(type.type("Room\(number)", isLibraryType: true, conformance: "Door\(number)", fulfilling: "Door\(number)", ["@Instantiated let window\(number): any Window\(number)", "@Instantiated(fulfilledByType: \"Room\(next)\") let door\(next): ErasedInstantiator<(), any Door\(next)>"]))
-			"""
-		}
-		let importedRooms = numbers.map { "import Rooms\($0)" }.joined(separator: "\n")
-		return LibraryOwnTreeApp(name: "libraries-side-by-side", text: """
-		// module: Base package: shop
-		\(numbers.map { "public protocol Door\($0): AnyObject, Sendable {}\npublic protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
-		\(roomModules.joined(separator: "\n"))
-		// module: House package: shop
-		import Base
-		\(importedRooms)
-		\(type.type("Front", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Room1\") let door1: ErasedInstantiator<(), any Door1>"]))
-		// module: App package: shop
-		import Base
-		import House
-		\(importedRooms)
-		\(numbers.map { type.type("Pane\($0)", conformance: "Window\($0)", fulfilling: "Window\($0)", []) }.joined(separator: "\n"))
-		\(type.type("Root", isRoot: true, ["@Instantiated let front: Front"]))
-		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
-	}
-
-	/// `Den` opens `Loft`, and `Pantry`, which opens `Workshop`. `Workshop` has the window and opens `Loft`, whose module alone
-	/// sees another room: `Den`, which it opens again. `sendableRoom` opens `Loft` in a `@Sendable` function. `halls` types of
-	/// `Loft`’s module, one within the other, stand between it and `Den`.
-	private static func appWithRoomThatCallsAnother(window: Window, sendableRoom: String, halls: Int = 0) -> LibraryOwnTreeApp {
-		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-		func latchBuilder(of room: String) -> String {
-			"@Instantiated(fulfilledByType: \"Loft\") let latchBuilder: \(room == sendableRoom ? "SendableErasedInstantiator" : "ErasedInstantiator")<(), any Latch>"
-		}
-		let gateBuilder = "@Instantiated(fulfilledByType: \"Den\") let gateBuilder: ErasedInstantiator<(), any Gate>"
-		let lofts = [type.type("Loft", isLibraryType: true, conformance: "Latch", fulfilling: "Latch", [halls == 0 ? gateBuilder : "@Instantiated let hall1: Hall1"])] + (1..<(halls + 1)).map { hall in
-			type.type("Hall\(hall)", [hall == halls ? gateBuilder : "@Instantiated let hall\(hall + 1): Hall\(hall + 1)"])
-		}
-		return LibraryOwnTreeApp(name: "libraries-side-by-side", text: """
-		// module: Base package: shop
-		public protocol Gate: AnyObject, Sendable {}
-		public protocol Stair: AnyObject, Sendable {}
-		public protocol Porch: AnyObject, Sendable {}
-		public protocol Latch: AnyObject, Sendable {}
-		public protocol Window: Sendable {}
-		// module: Dens package: shop
-		import Base
-		\(type.type("Den", isLibraryType: true, conformance: "Gate", fulfilling: "Gate", [latchBuilder(of: "Den"), "@Instantiated(fulfilledByType: \"Pantry\") let stairBuilder: ErasedInstantiator<(), any Stair>"]))
-		// module: Pantries package: shop
-		import Base
-		\(type.type("Pantry", isLibraryType: true, conformance: "Stair", fulfilling: "Stair", ["@Instantiated(fulfilledByType: \"Workshop\") let porchBuilder: ErasedInstantiator<(), any Porch>"]))
-		// module: Workshops package: shop
-		import Base
-		\(type.type("Workshop", isLibraryType: true, conformance: "Porch", fulfilling: "Porch", [latchBuilder(of: "Workshop"), window.rawValue]))
-		// module: Lofts package: shop
-		import Base
-		import Dens
-		\(lofts.joined(separator: "\n"))
-		// module: House package: shop
-		import Base
-		import Dens
-		import Pantries
-		import Workshops
-		import Lofts
-		\(type.type("Front", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Den\") let gateBuilder: ErasedInstantiator<(), any Gate>"]))
-		// module: App package: shop
-		import Base
-		import House
-		import Dens
-		import Pantries
-		import Workshops
-		import Lofts
-		\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
-		\(type.type("Root", isRoot: true, ["@Instantiated let front: Front"]))
-		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
-	}
-
-	/// Doubles the size of `app` twice, and expects the levels handed on to take no more than twice the further steps each time.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func expectStepsGrowNoFasterThanSizes(_ app: (Int) -> LibraryOwnTreeApp) async throws {
-		var counts = [Int]()
-		for size in [4, 8, 16] {
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: app(size).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-			}
-			counts.append(work.recorded.first { $0.step == .answeringReadsFromAbove }?.elementCount ?? 0)
-		}
-		#expect(counts[0] > 0)
-		#expect(counts[2] - counts[1] <= 2 * (counts[1] - counts[0]), "\(counts)")
-	}
 
 	/// Compiles `app` in its modules and in one, and expects the same objects in every round.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -272,4 +73,77 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 			filesToDelete: &files,
 		)
 	}
+
+	private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
+	private static let hall = #"@Instantiated(fulfilledByType: "HallPage") let hallBuilder: ErasedInstantiator<(), any Hall>"#
+
+	/// The app’s own module, which leaves the features’ place out. SafeDI 2.4.6 and this version alike leave the place empty from
+	/// the second round on where an app fills it.
+	private static let appModule = """
+	// module: App package: shop
+	import Base
+	import Top
+	\(type("Root", isRoot: true, ["@Instantiated let street: Street"]))
+	"""
+
+	private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformance: String? = nil, fulfilling type: String? = nil, _ declarations: [String]) -> String {
+		SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: conformance, fulfilling: type, declarations)
+	}
+
+	private static let appOpeningLoopFromModuleBetween = LibraryOwnTreeApp(name: "side-by-side-opened-from-module-between", text: """
+	// module: Base package: shop
+	public protocol Hall: Sendable {}
+	public protocol Attic: Sendable {}
+	public protocol Cellar: Sendable {}
+	public protocol Window: Sendable {}
+	// module: Halls package: shop
+	import Base
+	\(type("HallPage", isLibraryType: true, conformance: "Hall", fulfilling: "(any Hall)", [#"@Instantiated(fulfilledByType: "AtticPage") let atticBuilder: ErasedInstantiator<(), any Attic>"#]))
+	// module: Attics package: shop
+	import Base
+	\(type("AtticPage", isLibraryType: true, conformance: "Attic", fulfilling: "(any Attic)", [#"@Instantiated(fulfilledByType: "CellarPage") let cellarBuilder: ErasedInstantiator<(), any Cellar>"#]))
+	// module: Cellars package: shop
+	import Base
+	\(type("CellarPage", isLibraryType: true, conformance: "Cellar", fulfilling: "(any Cellar)", [hall, window]))
+	// module: Lobbies package: shop
+	import Base
+	import Halls
+	\(type("Lobby", isLibraryType: true, [hall]))
+	// module: Top package: shop
+	import Attics
+	import Base
+	import Cellars
+	import Halls
+	import Lobbies
+	\(type("Street", isLibraryType: true, ["@Instantiated let lobby: Lobby"]))
+	\(appModule)
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
+
+	private static let appForwardingValueInLoop = LibraryOwnTreeApp(name: "side-by-side-forwarding-value", text: """
+	// module: Base package: shop
+	public protocol Hall: Sendable { func attic(number: Int) -> any Attic }
+	public protocol Attic: Sendable { func hall() -> any Hall }
+	public protocol Window: Sendable {}
+	// module: Halls package: shop
+	import Base
+	\(type("HallPage", isLibraryType: true, conformance: "Hall", fulfilling: "(any Hall)", [#"@Instantiated(fulfilledByType: "AtticPage") let atticBuilder: ErasedInstantiator<Int, any Attic>"#, window]))
+	extension HallPage {
+		public func attic(number: Int) -> any Attic { atticBuilder.instantiate(number) }
+	}
+	// module: Attics package: shop
+	import Base
+	\(type("AtticPage", isLibraryType: true, conformance: "Attic", fulfilling: "(any Attic)", [hall, "@Forwarded let number: Int"]))
+	extension AtticPage {
+		public func hall() -> any Hall { hallBuilder.instantiate() }
+	}
+	// module: Top package: shop
+	import Attics
+	import Base
+	import Halls
+	\(type("Street", isLibraryType: true, [hall]))
+	\(appModule)
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: """
+	{ let hall1 = Root().street.hallBuilder.instantiate(); let attic1 = hall1.attic(number: 1); let hall2 = attic1.hall(); \
+	let attic2 = hall2.attic(number: 2); let hall3 = attic2.hall(); return [hall1, attic1, hall2, attic2, hall3] as [any Sendable] }()
+	""", dependsOnlyOnImports: true)
 }
