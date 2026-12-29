@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of an app in which two modules use one type name, as large apps do with
 /// `Notification`, `Color` or `Session`. Generated code of the app’s module spells types that the app’s own source never
 /// names, so a name that its imports make ambiguous shows only there.
@@ -202,7 +204,7 @@ enum GraphFuzzerSharedTypeNameDraw {
 		switch draw.secondSession {
 		case .importedModule: palette.append("public \(secondSession)\n")
 		case .publicInLibrary: screens.append("public \(secondSession)\n")
-		case .hiddenInLibrary: screens.append("\(secondSession.replacing("public ", with: ""))\n")
+		case .hiddenInLibrary: screens.append("\(secondSession.replacingOccurrences(of: "public ", with: ""))\n")
 		case .nowhere: break
 		}
 		let paneMacro: String

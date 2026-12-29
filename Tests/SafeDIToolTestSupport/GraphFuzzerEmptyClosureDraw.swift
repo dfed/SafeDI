@@ -127,6 +127,7 @@ enum GraphFuzzerEmptyClosureDraw {
 			+ (draw.hasScreen ? [probe("screen’s hook", at: ".screenBuilder.instantiate({}).next.instantiate()", expected: "set")] : [])
 	}
 
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func graph(of draw: Draw) -> GraphFuzzerNilMockArgumentsOracle.Graph {
 		.init(name: "empty closure, seed \(draw.seed)", modules: modules(of: draw), probePaths: probePaths(of: draw))
 	}

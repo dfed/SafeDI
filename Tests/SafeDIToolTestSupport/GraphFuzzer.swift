@@ -16364,9 +16364,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 			}
 		}
 		// Another module's code names a seam by its alias in a level's type and by its own name in a call.
-		let typesByAlias = GraphFuzzerOracle.typesByAlias(declaredIn: generatedFiles.values)
+		let typesByAlias = GraphFuzzerTypeAliases.typesByAlias(declaredIn: generatedFiles.values)
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where !contents.isEmpty {
-			let lines = GraphFuzzerOracle.spellingTypesOfAliases(in: contents, typesByAlias: typesByAlias).components(separatedBy: "\n")
+			let lines = GraphFuzzerTypeAliases.spellingTypesOfAliases(in: contents, typesByAlias: typesByAlias).components(separatedBy: "\n")
 			var extendedType: String?
 			// A call inside a fill passes the seam's dispatcher, which reaches the fill.
 			var dispatcherNamesBySeam = [String: Set<String>]()
@@ -19183,6 +19183,40 @@ struct GraphFuzzerToolRuns {
 	}
 }
 
+/// The aliases by which other modules’ generated code names a module’s types. Checks of text alone read them on every macOS, so
+/// they stand outside `GraphFuzzerOracle`.
+enum GraphFuzzerTypeAliases {
+	/// How the alias by which other modules' code names a library type, at file scope, begins.
+	static let declarationStarts = ["public typealias __safeDI_", "package typealias __safeDI_"]
+
+	/// The library types that the aliases `contents`, generated files, declare stand for, by the alias’s name.
+	static func typesByAlias(declaredIn contents: some Sequence<String>) -> [String: String] {
+		var typesByAlias = [String: String]()
+		for line in contents.lazy.flatMap({ $0.split(separator: "\n") }) where declarationStarts.contains(where: line.hasPrefix) {
+			let words = line.split(separator: " ")
+			if words.count == 5 {
+				typesByAlias[String(words[2])] = String(words[4])
+			}
+		}
+		return typesByAlias
+	}
+
+	/// `code` with each alias of `typesByAlias` spelled as the type it stands for.
+	static func spellingTypesOfAliases(in code: String, typesByAlias: [String: String]) -> String {
+		var spelled = ""
+		var name = ""
+		for character in code + " " {
+			if character.isLetter || character.isNumber || character == "_" {
+				name.append(character)
+			} else {
+				spelled += (typesByAlias[name] ?? name) + String(character)
+				name = ""
+			}
+		}
+		return String(spelled.dropLast())
+	}
+}
+
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerOracle {
 	/// Runs each seed's graph through SafeDITool twice, renamed by each renaming, and, when it declares no seam and no
@@ -20546,7 +20580,7 @@ enum GraphFuzzerOracle {
 		}
 		/// Whether `line` declares the alias by which other modules' code names a library type, at file scope after its extension.
 		func declaresTypeAliasOfItsModule(_ line: Substring) -> Bool {
-			typeAliasOfItsModuleStarts.contains(where: line.hasPrefix)
+			GraphFuzzerTypeAliases.declarationStarts.contains(where: line.hasPrefix)
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -20695,41 +20729,11 @@ enum GraphFuzzerOracle {
 	/// block, a public mock's module-level configuration or a forwarder of a default, a function or a type the module
 	/// declares once, or an import. A type of the module follows an extension in one flow and a configuration in the other
 	/// (public mock corpus seed 137, `__safeDI_Made`), so without a start of its own it would make the block before it differ.
-	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts + typeOfItsModuleStarts + typeAliasOfItsModuleStarts
+	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts + typeOfItsModuleStarts + GraphFuzzerTypeAliases.declarationStarts
 
 	/// How the first line of a function SafeDI declares once for a module, at file scope, begins: the function of a library's
 	/// level that reads nothing around it, plain or `@Sendable`.
 	static let functionOfItsModuleStarts = ["nonisolated func __safeDI_", "@Sendable nonisolated func __safeDI_"]
-
-	/// How the alias by which other modules' code names a library type, at file scope, begins.
-	static let typeAliasOfItsModuleStarts = ["public typealias __safeDI_", "package typealias __safeDI_"]
-
-	/// The library types that the aliases `contents`, generated files, declare stand for, by the alias’s name.
-	static func typesByAlias(declaredIn contents: some Sequence<String>) -> [String: String] {
-		var typesByAlias = [String: String]()
-		for line in contents.lazy.flatMap({ $0.split(separator: "\n") }) where typeAliasOfItsModuleStarts.contains(where: line.hasPrefix) {
-			let words = line.split(separator: " ")
-			if words.count == 5 {
-				typesByAlias[String(words[2])] = String(words[4])
-			}
-		}
-		return typesByAlias
-	}
-
-	/// `code` with each alias of `typesByAlias` spelled as the type it stands for.
-	static func spellingTypesOfAliases(in code: String, typesByAlias: [String: String]) -> String {
-		var spelled = ""
-		var name = ""
-		for character in code + " " {
-			if character.isLetter || character.isNumber || character == "_" {
-				name.append(character)
-			} else {
-				spelled += (typesByAlias[name] ?? name) + String(character)
-				name = ""
-			}
-		}
-		return String(spelled.dropLast())
-	}
 
 	/// How the first line of a type SafeDI declares once for a module, at file scope, begins.
 	static let typeOfItsModuleStarts = ["", "nonisolated "].flatMap { isolation in

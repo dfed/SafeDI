@@ -115,6 +115,7 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The same modules with `loopCount` of everything they declare, each numbered.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func modules(holdingRoomAs roomType: String, loopCount: Int) -> [ModuleFixture] {
 		modules(holdingRoomAs: roomType, reversed: false).map { module in
 			ModuleFixture(
