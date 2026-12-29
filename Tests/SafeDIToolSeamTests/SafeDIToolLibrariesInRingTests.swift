@@ -120,14 +120,14 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		private var stages: String {
 			let count = moduleCount * 5 / 2
 			let first = "let stage1 = Root().street.house.p1Builder.instantiate(\(forwardingModules.contains(1) ? "1" : "()"))"
-			let later = (2 ... count).map { "let stage\($0) = stage\($0 - 1).opened(with: \($0))" }
-			return "{ \(([first] + later).joined(separator: "; ")); return [\((1 ... count).map { "stage\($0)" }.joined(separator: ", "))] as [any Sendable] }()"
+			let later = (2...count).map { "let stage\($0) = stage\($0 - 1).opened(with: \($0))" }
+			return "{ \(([first] + later).joined(separator: "; ")); return [\((1...count).map { "stage\($0)" }.joined(separator: ", "))] as [any Sendable] }()"
 		}
 
 		private var text: String {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 			let house = type.type("House", isLibraryType: isEntryBeneath, [opening(1)])
-			let modules = (1 ... moduleCount).map { number in
+			let modules = (1...moduleCount).map { number in
 				let next = number % moduleCount + 1
 				return """
 				// module: M\(number) package: shop
@@ -143,14 +143,14 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			}
 			return """
 			// module: Base package: shop
-			\((1 ... moduleCount).map { "public protocol P\($0): Sendable { func opened(with value: Int) -> any P\($0 % moduleCount + 1) }" }.joined(separator: "\n"))
+			\((1...moduleCount).map { "public protocol P\($0): Sendable { func opened(with value: Int) -> any P\($0 % moduleCount + 1) }" }.joined(separator: "\n"))
 			public protocol V: Sendable {}
 			\(type.type("Lamp", []))
 			\(isEntryBeneath ? house : "")
 			\(modules.joined(separator: "\n"))
 			// module: Top package: shop
 			import Base
-			\((1 ... moduleCount).map { "import M\($0)" }.joined(separator: "\n"))
+			\((1...moduleCount).map { "import M\($0)" }.joined(separator: "\n"))
 			\(isEntryBeneath ? "" : house)
 			\(type.type("Street", isLibraryType: true, ["@Instantiated let house: House"]))
 			// module: App package: shop
