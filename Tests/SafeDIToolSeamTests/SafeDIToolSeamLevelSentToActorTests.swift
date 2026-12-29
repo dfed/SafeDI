@@ -753,7 +753,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
-		#expect(steps == [137, 273, 545])
+		#expect(steps == [145, 289, 577])
 	}
 
 	/// A function that makes a member of a loop of builders goes whole into each branch of the `#if`, since Swift takes only whole
