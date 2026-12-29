@@ -1736,7 +1736,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard !isStoodInFor(spot, of: body, in: function) else { return [] }
+		guard !isStoodInFor(spot, of: body, in: function), sourceOfKeptValue(at: spot, in: function) == nil else { return [] }
 		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
 		var members = [Int]()
 		var member = spot
@@ -1836,7 +1836,11 @@ struct RootCode {
 		case let .keptByLoop(read, number):
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
 			guard source.exists else { return "nil" }
-			return (form.conditionOfHiddenValue(number, inBody: reads.functions[function].body).map { "\($0) ? nil : " } ?? "") + source.value
+			return switch form.valueHandedOn(number, fromBody: reads.functions[function].body) {
+			case .asEntered: source.value
+			case .nothing: "nil"
+			case let .unless(condition): "\(condition) ? nil : \(source.value)"
+			}
 		case let .evaluated(_, read, isBuilder):
 			let closure = source(ofRead: body.reads[Int(read)], in: function).value
 			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }
@@ -2386,6 +2390,18 @@ struct RootCode {
 			: source
 	}
 
+	/// What reads the item at `spot` where it is a value that a loop keeps, and the root knows whether the function hands it on:
+	/// the value itself or nothing, so the function binds no name for it. `nil` for any other item.
+	private func sourceOfKeptValue(at spot: Int, in function: Int) -> Source? {
+		let index = reads.functions[function].body
+		guard case let .keptByLoop(read, number) = module.bodies[index].items[spot].kind else { return nil }
+		return switch form.valueHandedOn(number, fromBody: index) {
+		case .asEntered: source(of: module.bodies[index].reads[Int(read)].answer, given: module.bodies[index].reads[Int(read)].form, in: function)
+		case .nothing: Source()
+		case .unless: nil
+		}
+	}
+
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, forItemAt spot: Int32? = nil, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
@@ -2393,6 +2409,8 @@ struct RootCode {
 		case let .item(item):
 			if form.contains(.isOnlyWhereSet) {
 				instanceOnlyWhereSet(ofItem: Int(item), given: form, in: function)
+			} else if let source = sourceOfKeptValue(at: Int(item), in: function) {
+				source
 			} else {
 				Source(expression: name(ofItem: Int(item), in: function), form: form)
 			}

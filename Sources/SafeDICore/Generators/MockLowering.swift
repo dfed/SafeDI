@@ -91,8 +91,6 @@ public enum MockLowering {
 		/// The declarations whose modules code that builds the node's type for its property needs imported, where it does
 		/// not name them (`FulfillerImports.Fulfiller.fulfillers(building:forPropertyOfType:callingHandWrittenMock:)`).
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
-		/// Whether an internal mock asks the type's configuration whether a test set it (`MockOverridesBeforePassedValues`).
-		var tellsWhetherSet = false
 
 		/// The configuration's fields for the node's children, in the order its initializer takes them.
 		var childFields: [ChildField] {
@@ -180,8 +178,6 @@ public enum MockLowering {
 		/// Whether the record describes the type's module-level configuration too, as the node that records the
 		/// configuration's does.
 		var describesConfiguration = true
-		/// Whether the type's configuration tells whether a test set it (`MockOverridesBeforePassedValues`).
-		var tellsWhetherSet = false
 		// What the construction function and the module-level configuration make the shared file
 		// import: the record's own fulfillers, and the mocked type of the root whose walk recorded it.
 		/// The declarations whose modules the construction's code needs imported (`ConfigurationRecord.fulfillers`).

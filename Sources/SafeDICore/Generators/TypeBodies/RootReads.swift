@@ -242,11 +242,15 @@ struct RootReads {
 	}
 
 	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
-	/// none reads anything of a root. `nil` where the module declares none.
+	/// none reads anything of a root. `nil` where the module declares none. Where one makes a lazy wrapper in what it hands the
+	/// closure it takes for what its places hold, that closure takes one that returns it, as each root’s reads find too.
 	init?(functionsDeclaredOnceIn module: TypeBodies) {
 		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
 		guard !functions.isEmpty else { return nil }
 		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: .settlingReadsOfRoot) { _ in nil }
+		let stepsBefore = rowSteps
+		findWrappersMadeForEachReader()
+		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
@@ -394,6 +398,21 @@ struct RootReads {
 		findRootValues()
 		findWrappersMadeForEachReader()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
+	}
+
+	/// Has no function take the rows `rowsByBody`, which lead to nothing that reads them (`MockValuesHiddenInLoops.rowsLeftOut`).
+	mutating func leaveOut(_ rowsByBody: [Int: [Int]]) {
+		guard !rowsByBody.isEmpty else { return }
+		for function in functions {
+			for row in rowsByBody[function.body, default: []] {
+				rows[function.firstRow + row].form = []
+				rows[function.firstRow + row].rootValue = Row.noValue
+				rows[function.firstRow + row].capturedValue = nil
+			}
+		}
+		let firstForwarded = bodies[functions[0].body].items.count
+		forwardedPositionsCaptured = Set(rows.lazy.compactMap(\.capturedValue).filter { $0 >= firstForwarded }.map { $0 - firstForwarded })
+		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
 	}
 
 	/// Where the root's answers to what the functions `callers` hand the parameter `label` of `library`'s initializer are;

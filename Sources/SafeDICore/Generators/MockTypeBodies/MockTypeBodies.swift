@@ -75,7 +75,8 @@ struct MockTypeBodies: Sendable {
 		}
 		unprovidedValues = MockUnprovidedValues(of: module, closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, bodiesBuildingActors: bodiesBuildingActors, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
-		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+		valuesKeptByLoops = MockValuesKeptByLoops(of: module)
+		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 	}
 
 	let module: TypeBodies
@@ -86,6 +87,7 @@ struct MockTypeBodies: Sendable {
 	private let placesOfMocksBuildingEachTypeAsOne: MockTypePlaces?
 	private let typesBuiltAsTwo: TypesBuiltAsTwo
 	let overridesBeforePassedValues: MockOverridesBeforePassedValues
+	let valuesKeptByLoops: MockValuesKeptByLoops
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
 	let inlinePlaces: MockInlinePlaces

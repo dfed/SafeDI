@@ -28,14 +28,17 @@ extension MockLowering {
 	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
 		guard let position = types.root(of: instantiable) else { return nil }
 		let module = types.module
-		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
+		var reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwPlacesLostInFills(in: module, root: instantiable)
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
-		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil)
+		let hiddenValues = types.valuesKeptByLoops.hidden(inMockWriting: reads, of: module)
+		reads.leaveOut(hiddenValues.rowsLeftOut)
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
+		moduleEnteredPlacesUse?.hidesValues = !hiddenValues.valuesAskedFor.isEmpty
 		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }
 		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(RootCode.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		var rootCode = RootCode(of: reads, in: module, writtenAs: form)

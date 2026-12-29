@@ -93,7 +93,8 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 	// MARK: Growth
 
 	/// Each window is a place of its own type, whose levels are walked a set number of times. The walk counted leaves no member
-	/// out, so the one beside it, through the members that the module can call, takes no more steps.
+	/// out, so the one beside it, through the members that the module can call, takes no more steps. The search for a place
+	/// lost in some order of the properties adds a set number of steps for each window.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForReasonsInProportionToPlaces_whenOnlyAnotherModuleCanMakeTheValuesOnTheWayToThem() async {
