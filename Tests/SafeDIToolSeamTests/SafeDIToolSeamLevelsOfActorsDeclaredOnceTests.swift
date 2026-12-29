@@ -261,11 +261,11 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 	}
 
 	/// The root holds the shelf in each way that builds it on the main actor, and the actor’s place is one of a class or an actor.
-	@Test(arguments: ["Shelf", "LazilyInstantiated<Shelf>", "Instantiator<Shelf>"], [false, true])
+	@Test(arguments: ["Shelf", "LazilyInstantiated<Shelf>", "Instantiator<Shelf>"].flatMap { rootHolds in [false, true].map { (rootHolds: rootHolds, isActor: $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesCodeSwiftTakes_whenActorOfAppFillsPlaceOfTypeThatBuildsItselfAgain(rootHolds: String, shelfIsActor: Bool) async throws {
+	mutating func generate_writesCodeSwiftTakes_whenActorOfAppFillsPlaceOfTypeThatBuildsItselfAgain(shelf: (rootHolds: String, isActor: Bool), reversed: Bool) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: Self.modulesOfCup(shelfIsActor: shelfIsActor, rootHolds: rootHolds),
+			modules: Self.modulesOfCup(shelfIsActor: shelf.isActor, rootHolds: shelf.rootHolds, reversed: reversed),
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
 		)
@@ -435,8 +435,9 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 	/// `Shelf`, a library type that builds itself again, has a place that the app’s actor `Cup` fills. The cup builds its own
 	/// `Coaster`, which isn’t `Sendable` and builds a `Cork`. The app’s root is on the main actor and holds `rootHolds`.
-	private static func modulesOfCup(shelfIsActor: Bool, rootHolds: String) -> [ModuleFixture] {
-		let shelf = ["@Instantiated public let glass: any Glass", "@Instantiated public let nextBuilder: SendableInstantiator<Shelf>"]
+	private static func modulesOfCup(shelfIsActor: Bool, rootHolds: String, reversed: Bool = false) -> [ModuleFixture] {
+		let asWritten = ["@Instantiated public let glass: any Glass", "@Instantiated public let nextBuilder: SendableInstantiator<Shelf>"]
+		let shelf = reversed ? asWritten.reversed() : asWritten
 		return [
 			ModuleFixture(
 				name: "Home",
