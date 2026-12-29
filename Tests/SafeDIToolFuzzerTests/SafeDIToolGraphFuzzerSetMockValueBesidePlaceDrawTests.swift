@@ -53,9 +53,12 @@ struct SafeDIToolGraphFuzzerSetMockValueBesidePlaceDrawTests {
 	func draw_choosesEachEdge_atLeastAsOftenAsTheFloor() {
 		let draws = Self.seeds.map(FuzzerDraw.draw(seed:))
 		for edge in FuzzerDraw.Edge.allCases {
-			#expect(draws.count { $0.vaultEdge == edge && !$0.hasHall } >= 10, "\(edge) to the place’s type, from the mocked type")
-			#expect(draws.count { $0.vaultEdge == edge && $0.hasHall } >= 6, "\(edge) to the place’s type, from another")
+			#expect(draws.count { $0.vaultEdge == edge && $0.hall == nil } >= 10, "\(edge) to the place’s type, from the mocked type")
+			#expect(draws.count { $0.vaultEdge == edge && $0.hall != nil } >= 6, "\(edge) to the place’s type, from another")
 			#expect(draws.count { $0.shelfEdge == edge } >= 10, "\(edge) to the reader")
+			for hall in FuzzerDraw.Hall.allCases {
+				#expect(draws.count { $0.shelfEdge == edge && $0.hall == hall } >= 3, "\(edge) to the reader, beneath a type that holds \(hall)")
+			}
 		}
 	}
 

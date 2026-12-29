@@ -24,7 +24,7 @@ import Foundation
 /// it. One graph is one mock.
 ///
 /// `Porch` is the mocked type and is forwarded a `lamp`. `Vault`, which it builds itself or through `Hall`, instantiates
-/// `lamp` only if available. Nothing builds a `Lamp`, so an app leaves it `nil`, and `mock()` takes a builder for it. `Reader`
+/// `lamp` only if available. A `Hall` may read the lamp itself or be forwarded one of its own (`Hall`). Nothing builds a `Lamp`, so an app leaves it `nil`, and `mock()` takes a builder for it. `Reader`
 /// receives `lamp` as `spare`, so `mock()` takes a value for that beside the builder. `Shelf`, which `Vault` builds itself or
 /// through `Cupboard`, reads `lamp` beneath the place (`Reading`). In some graphs `Cupboard` instantiates `lamp` only if
 /// available too, and in some an `Attic` does so with a `torch`, which the same builder serves unless
@@ -82,6 +82,15 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 		case renamesOptional
 	}
 
+	/// What `Hall` holds beside `Vault`.
+	enum Hall: String, CaseIterable, Equatable {
+		case nothing
+		/// The lamp of `Porch`’s mock, which it renames.
+		case renamedLamp
+		/// A `lamp` that it is forwarded itself.
+		case forwardedLamp
+	}
+
 	/// What `Vault` builds `Shelf` through.
 	enum Between: String, CaseIterable, Equatable {
 		case nothing
@@ -93,7 +102,8 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 	/// One seed’s draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
-		let hasHall: Bool
+		/// `nil` where `Porch` builds `Vault` itself.
+		let hall: Hall?
 		let vaultEdge: Edge
 		let between: Between
 		let shelfEdge: Edge
@@ -108,9 +118,10 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let hall = random.percentChance(50) ? random.element(of: Hall.allCases) : nil
 		return Draw(
 			seed: seed,
-			hasHall: random.percentChance(35),
+			hall: hall,
 			vaultEdge: random.element(of: Edge.allCases),
 			between: random.element(of: Between.allCases),
 			shelfEdge: random.element(of: Edge.allCases),
@@ -129,7 +140,12 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 	/// builds `Vault`, its place has a `@Sendable` builder, and `Attic`’s a plain one beside it.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
-		let vault = "porch\(draw.hasHall ? ".hall" : "").vault\(draw.vaultEdge.step)"
+		let hall = switch draw.hall {
+		case nil: ""
+		case .nothing, .renamedLamp: ".hall"
+		case .forwardedLamp: ".hallBuilder.instantiate(\(prefix)Lamp())"
+		}
+		let vault = "porch\(hall).vault\(draw.vaultEdge.step)"
 		let isSendable = draw.vaultEdge == .sendableInstantiator
 		let builders = (draw.hasAttic || !isSendable ? ["\(prefix.lowercased())LampOptionalBuilder: { built }"] : []) + (isSendable ? ["\(prefix.lowercased())LampOptionalSendableBuilder: { built }"] : [])
 		return [(true, false), (false, true), (true, true), (false, false)].map { setsValue, givesBuilder in
@@ -172,17 +188,27 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 		case .renames: ("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: \(prefix)Lamp.self, onlyIfAvailable: true)", "spare", "\(prefix)Lamp?")
 		case .renamesOptional: ("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: \(prefix)Lamp?.self, onlyIfAvailable: true)", "spare", "\(prefix)Lamp?")
 		}
+		let hall = switch draw.hall {
+		case nil: vault
+		case .nothing, .renamedLamp: ("@Instantiated", "hall", "\(prefix)Hall")
+		case .forwardedLamp: ("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>")
+		}
+		let heldByHall = switch draw.hall {
+		case nil, .nothing: [(String, String, String)]()
+		case .renamedLamp: [("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: \(prefix)Lamp.self, onlyIfAvailable: true)", "own", "\(prefix)Lamp?")]
+		case .forwardedLamp: [("@Forwarded", "lamp", "\(prefix)Lamp?")]
+		}
 		func type(_ name: String, attribute: String = "@Instantiable", _ properties: [(String, String, String)]) -> String {
 			declaration(of: "\(prefix)\(name)", attribute: attribute, draw.isReversed ? properties.reversed() : properties)
 		}
 		return [
 			"public final class \(prefix)Lamp: Sendable {\n    public init() {}\n}\n",
-			type("Porch", attribute: "@Instantiable(generateMock: .public)", [("@Forwarded", "lamp", "\(prefix)Lamp?"), ("@Instantiated", "reader", "\(prefix)Reader"), draw.hasHall ? ("@Instantiated", "hall", "\(prefix)Hall") : vault] + (draw.hasAttic ? [("@Instantiated", "attic", "\(prefix)Attic")] : [])),
+			type("Porch", attribute: "@Instantiable(generateMock: .public)", [("@Forwarded", "lamp", "\(prefix)Lamp?"), ("@Instantiated", "reader", "\(prefix)Reader"), hall] + (draw.hasAttic ? [("@Instantiated", "attic", "\(prefix)Attic")] : [])),
 			type("Reader", [("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: \(prefix)Lamp.self, onlyIfAvailable: true)", "spare", "\(prefix)Lamp?")]),
 			type("Vault", [(place.0, "lamp", place.1), draw.between == .nothing ? shelf : ("@Instantiated", "cupboard", "\(prefix)Cupboard")]),
 			type("Shelf", [reading]),
 		]
-			+ (draw.hasHall ? [type("Hall", [vault])] : [])
+			+ (draw.hall == nil ? [] : [type("Hall", heldByHall + [vault])])
 			+ (draw.hasAttic ? [type("Attic", [(place.0, "torch", place.1)])] : [])
 			+ (draw.between == .nothing ? [] : [type("Cupboard", (draw.between == .cupboardWithPlace ? [(place.0, "lamp", place.1)] : []) + [shelf])])
 	}

@@ -369,6 +369,60 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 		)
 	}
 
+	/// `Drawer`, which reads the lamp itself, builds `Cabinet`, whose own `lamp` nothing builds, and `Cabinet` builds `Drawer`
+	/// again. The second `Drawer` gets the value set, and never what `Porch` is forwarded, whichever builder it is built
+	/// through: `Cabinet`’s own `lamp` hides that, as in an app.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_hidesForwardedValueFromTypesBeneathPlace_whenTypeAbovePlaceReadsIt(builder: String, isReversed: Bool) async throws {
+		try await expectPrint(
+			of: [
+				Self.type("Drawer", ["@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true) let mine: Lamp?", "@Instantiated let cabinetBuilder: Instantiator<Cabinet>"], isReversed: isReversed),
+				Self.type("Cabinet", ["@Instantiated let drawerBuilder: \(builder)<Drawer>", "@Instantiated(onlyIfAvailable: true) let lamp: Lamp?"], isReversed: isReversed),
+				Self.type("Porch", attribute: "@Instantiable(generateMock: .public)", ["@Forwarded let lamp: Lamp?", "@Instantiated let drawerBuilder: Instantiator<Drawer>"], isReversed: isReversed),
+			],
+			program: """
+			for porch in [Porch.mock(lamp: forwarded), Porch.mock(lamp: forwarded, lamp_Lamp: set)] {
+			    let drawer = porch.drawerBuilder.instantiate()
+			    let cabinet = drawer.cabinetBuilder.instantiate()
+			    tell([drawer.mine, cabinet.lamp, cabinet.drawerBuilder.instantiate().mine])
+			}
+			""",
+			printed: """
+			forwarded nil nil
+			set nil set
+
+			""",
+		)
+	}
+
+	/// `Hall` is forwarded a lamp of its own, which `Vault`’s place hides from `Shelf`. The value set for `Reader` reaches
+	/// `Shelf` past it.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueSetToTypesBeneathPlace_whenTypeBetweenIsForwardedItsLabel(builder: String, isReversed: Bool) async throws {
+		try await expectPrint(
+			of: [
+				Self.type("Reader", ["@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true) let mine: Lamp?"], isReversed: isReversed),
+				Self.type("Shelf", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"], isReversed: isReversed),
+				Self.type("Vault", ["@Instantiated let shelfBuilder: \(builder)<Shelf>", "@Instantiated(onlyIfAvailable: true) let lamp: Lamp?"], isReversed: isReversed),
+				Self.type("Hall", ["@Forwarded let lamp: Lamp?", "@Instantiated let vault: Vault"], isReversed: isReversed),
+				Self.type("Porch", attribute: "@Instantiable(generateMock: .public)", ["@Forwarded let lamp: Lamp?", "@Instantiated let reader: Reader", "@Instantiated let hallBuilder: Instantiator<Hall>"], isReversed: isReversed),
+			],
+			program: """
+			for porch in [Porch.mock(lamp: forwarded), Porch.mock(lamp: forwarded, lamp_Lamp: set)] {
+			    let hall = porch.hallBuilder.instantiate(built)
+			    tell([hall.lamp, hall.vault.lamp, hall.vault.shelfBuilder.instantiate().lamp])
+			}
+			""",
+			printed: """
+			built nil nil
+			built nil set
+
+			""",
+		)
+	}
+
 	/// More places nest, each beneath the one before, so what a type gets past a place is asked again at each.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -404,7 +458,7 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 		let properties = declarations.map { String($0[$0.range(of: "let ")!.upperBound...]) }
 		return """
 		\(attribute)
-		public final class \(name): Instantiable {
+		public final class \(name): Instantiable, @unchecked Sendable {
 		    public init(\(properties.joined(separator: ", "))) {
 		\(properties.map { "        self.\($0.prefix { $0 != ":" }) = \($0.prefix { $0 != ":" })" }.joined(separator: "\n"))
 		    }
@@ -417,7 +471,7 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 	/// Expects a program that ends in `program` to print `expected`. It can read three lamps, `forwarded`, `built` and `set`,
 	/// and `tell` prints which of them a list holds. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled or judged.
 	private mutating func expectPrint(of types: [String], program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-		let modules = [ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": (["import SafeDI", "public final class Lamp {\n    public init() {}\n}"] + types).joined(separator: "\n\n")])]
+		let modules = [ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": (["import SafeDI", "public final class Lamp: Sendable {\n    public init() {}\n}"] + types).joined(separator: "\n\n")])]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(output: output, modules: modules),

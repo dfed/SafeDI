@@ -2001,6 +2001,7 @@ struct TypeBodies: Sendable {
 			readRenamesBesideReceives()
 			readRenamesOfOptionalsBesidePlaces()
 			nameItemsBesidePlaces()
+			markBodiesAbovePlaces()
 		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
@@ -3231,7 +3232,8 @@ struct TypeBodies: Sendable {
 	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
 	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
 	/// capture it. So does a body that some mock’s root hands `nil` for the one and an override for the other
-	/// (`leaveOutOverridesOfDeclaredValues()`), and each body that hands the two on.
+	/// (`leaveOutOverridesOfDeclaredValues()`), a body on the way to a place of a public mock whose caller holds a value that an
+	/// override doesn’t hide (`TypeBody.isAboveBesidePlace`), and each body that hands the two on.
 	///
 	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
@@ -3263,12 +3265,15 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		for body in bodies where body.bindsBesidePlace {
-			for call in body.calls {
-				steps += call.answers.count
-				for (row, own) in call.answers.indices.lazy.compactMap({ row in ownRows[RowOfBody(body: Int(call.body), row: row)].map { (row, $0) } }) {
-					// Beneath a second type that instantiates the value only if available, what the place of the first holds is hidden.
-					if case .item = call.answers[own], call.answers[own] != call.answers[row] {
+		if bodies.contains(where: \.bindsBesidePlace) {
+			for (index, body) in bodies.enumerated() where body.isAboveBesidePlace || body.bindsBesidePlace {
+				for call in body.calls {
+					steps += call.answers.count
+					for (row, own) in call.answers.indices.lazy.compactMap({ row in ownRows[RowOfBody(body: Int(call.body), row: row)].map { (row, $0) } }) where call.answers[own] != call.answers[row] {
+						if case let .row(past) = call.answers[row], case let .row(above) = call.answers[own], ownRows[RowOfBody(body: index, row: Int(past))] == Int(above) {
+							// The caller hands on the two that it was handed, so its own callers tell whether they differ.
+							continue
+						}
 						rowsKeptApart.append(RowOfBody(body: Int(call.body), row: row))
 					}
 				}
@@ -3583,8 +3588,9 @@ struct TypeBodies: Sendable {
 				return (.forwarded(position), form)
 			}
 		}
-		if value.passesUnprovided, !body.isRoot, bindings.contains(where: { gives($0, value, in: body) }) {
-			// What a type is forwarded or builds is nearer than an override of the mock’s, and no such value.
+		if value.passesUnprovided, !body.isRoot, !body.isAboveBesidePlace, bindings.contains(where: { gives($0, value, in: body) }) {
+			// What a type is forwarded or builds is nearer than an override of the mock’s, and no such value. A public mock hands
+			// the types beneath a place its override all the same, as in SafeDI 2.4.6.
 			return (.nothing, [])
 		}
 		// A mock root offers every override there is.

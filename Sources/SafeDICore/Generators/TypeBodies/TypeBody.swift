@@ -1323,6 +1323,8 @@ struct TypeBody: Sendable {
 	var isInLoopOfCalls = false
 	/// Whether the body has an item that stands for a place's value beneath its type (`Item.Kind.besidePlace`).
 	var bindsBesidePlace = false
+	/// Whether the body calls, directly or through others, a body that has such an item (`TypeBodies.markBodiesAbovePlaces()`).
+	var isAboveBesidePlace = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
 	/// The indexes of `calls` in the order a type’s configuration lists what they build: that of a tree without places, since

@@ -45,6 +45,30 @@ extension TypeBodies {
 		}
 	}
 
+	/// Marks each body on the way to one with such an item (`TypeBody.isAboveBesidePlace`). What a type on that way is forwarded or
+	/// builds itself doesn’t hide the mock’s override from the types beneath the place, nor does it reach them.
+	///
+	/// The work grows with the bodies and their calls, in a module that has such a place.
+	mutating func markBodiesAbovePlaces() {
+		var pending = bodies.indices.filter { bodies[$0].bindsBesidePlace }
+		guard !pending.isEmpty else { return }
+		var callers = [Int: [Int]]()
+		var steps = bodies.count
+		for (index, body) in bodies.enumerated() {
+			steps += body.calls.count
+			for call in body.calls {
+				callers[Int(call.body), default: []].append(index)
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		while let called = pending.popLast() {
+			for caller in callers[called, default: []] where !bodies[caller].isAboveBesidePlace {
+				bodies[caller].isAboveBesidePlace = true
+				pending.append(caller)
+			}
+		}
+	}
+
 	/// Hands the types beneath a place what the place holds, and nothing beside it, where no mock hands the place's type an
 	/// override for them, so that its function binds no second value.
 	///
