@@ -182,8 +182,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Whether a call of another module's public mock in `tree` passes a place up, whose builder the public mock takes
-	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`).
+	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`): also a call that fills another public mock's place, which is
+	/// a fill by its construction.
 	private static func holdsCallPassingUpPlaces(_ tree: TypeFactsTree, of world: TypeFactsGraph) -> Bool {
-		tree.declarations.contains { world.construction(of: $0) == .publicMockCall && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
+		tree.declarations.contains { world.scope(of: $0).publicMockCall != nil && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
 	}
 }
