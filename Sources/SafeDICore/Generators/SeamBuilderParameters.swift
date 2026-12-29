@@ -1557,14 +1557,9 @@ extension DependencyTreeGenerator {
 		private mutating func add(_ path: NearestDeclarationsOnPath, withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, work: inout Int) {
 			for (position, level) in path.levels.enumerated() {
 				let wayOn = path.numberOfWayOn(from: position)
-				var handedOnBefore = level.number.flatMap { handedOnByList.removeValue(forKey: $0) }
-				defer {
-					if let number = level.number {
-						handedOnByList[number] = handedOnBefore
-					}
-				}
-				let isRead = handedOnBefore != nil
-				guard !isRead || wayOn == nil || handedOnBefore?.wayOn != wayOn else { continue }
+				let handedOnBefore = level.number.flatMap { handedOnByList[$0] }
+				// Most calls lead through the list by the way on that an earlier one took.
+				guard handedOnBefore == nil || wayOn == nil || handedOnBefore?.wayOn != wayOn else { continue }
 				var stillHandedOn = HandedOnOfList(wayOn: wayOn)
 				var indices = Array(level.declarations.indices)
 				if let handedOnBefore {
@@ -1587,11 +1582,13 @@ extension DependencyTreeGenerator {
 							stillHandedOn.others.append(index)
 						}
 					}
-					if !isRead || !isHandedOn {
+					if handedOnBefore == nil || !isHandedOn {
 						add(nearest.declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
 					}
 				}
-				handedOnBefore = stillHandedOn
+				if let number = level.number {
+					handedOnByList[number] = stillHandedOn
+				}
 			}
 		}
 
