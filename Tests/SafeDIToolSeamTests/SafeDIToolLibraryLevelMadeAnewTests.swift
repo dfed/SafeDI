@@ -196,6 +196,46 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		}
 	}
 
+	/// `Pole0` or `Pole1` makes the lamp on one loop, which the level that this loop makes anew lacks. The other loop’s `Room` makes
+	/// its own, so that only one of the two loops above `Shelf` leaves its window without the lamp.
+	@Test(arguments: [0, 1], [false, true])
+	mutating func generate_throwsUnfulfillable_whenOneOfTwoLoopsAboveShelfLosesTheLamp(losingLoop: Int, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole\(losingLoop)` declares between where `House` instantiates `room\(losingLoop): Instantiator<Room\(losingLoop)>` and where `Porch\(losingLoop)` instantiates it again. Inline, the `Room\(losingLoop)` built again receives `Pole\(losingLoop)`’s `lamp`, but SafeDI hands the builder for `Shelf`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\([[22, 23], [34, 35]][losingLoop][reversed ? 1 : 0]):2: note: `Pole\(losingLoop)` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.aboveOneShelf(makersOfLamp: ["Pole\(losingLoop)", "Room\(1 - losingLoop)"]).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenNeitherOfTwoLoopsAboveShelfLosesIt(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.aboveOneShelf(makersOfLamp: ["Room0", "Room1"]), reversed: reversed)
+	}
+
+	/// The loop of `Attic1` loses the lamp that `Pole1` makes, and `Attic1` opens the library type that `Pole0` fills, which is on
+	/// the other loop.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenTypeOfLosingLoopOpensPorchOfAnotherLoop(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole1` declares between where `House` instantiates `attic1: Instantiator<Attic1>` and where `Porch1` instantiates it again. Inline, the `Attic1` built again receives `Pole1`’s `lamp`, but SafeDI hands the builder for `Pole0`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 29 : 28):2: note: `Pole1` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.openingOnePorchFromTwoLoops(makerOfLamp: "Pole1").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenTwoLoopsOpenOnePorchWhosePoleMakesIt(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.openingOnePorchFromTwoLoops(makerOfLamp: "Pole0"), reversed: reversed)
+	}
+
 	/// Every way from a `Sendable` level to the plain one of `Passage` takes the lamp of the round, which the function that makes
 	/// the level doesn’t have. So `House` hands on the plain levels that the later rounds read.
 	@Test(arguments: [false, true])
@@ -261,7 +301,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[1_088, 1_680, 2_864], [1_544, 2_360, 3_992], [2_456, 3_720, 6_248]])
+		#expect(steps == [[990, 1_558, 2_694], [1_406, 2_198, 3_782], [2_238, 3_478, 5_958]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -273,7 +313,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for lampCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
 		}
-		#expect(steps == [1_718, 2_790, 4_934])
+		#expect(steps == [1_576, 2_552, 4_504])
 	}
 
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
@@ -358,7 +398,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [51_260, 377_660, 2_927_740])
+		#expect(steps == [51_226, 377_626, 2_927_706])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -373,7 +413,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[942, 1_486, 2_574], [1_722, 2_786, 4_914], [4_574, 7_078, 12_086]])
+		#expect(steps == [[876, 1_396, 2_436], [1_642, 2_682, 4_762], [4_462, 6_942, 11_902]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
@@ -1310,6 +1350,54 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 
 		/// Two loops like those of `separateLoops`, where the first loop’s `Attic0` opens the second’s `Room1`.
 		static func chainedLoops() -> LibraryOwnTreeApp {
+			let loops: [(name: String, declarations: [String])] = (0..<2).flatMap { index -> [(name: String, declarations: [String])] in
+				[
+					("Room\(index)", ["@Instantiated let lamp: Lamp", "@Instantiated let window: any Window", "@Instantiated let attic\(index): Instantiator<Attic\(index)>"]),
+					("Attic\(index)", ["@Instantiated let room\(index): Instantiator<Room\(index)>", "@Instantiated let porch\(index): SendableInstantiator<Porch\(index)>"] + (index == 0 ? ["@Instantiated let room1: Instantiator<Room1>"] : [])),
+					("Pole\(index)", ["@Instantiated let attic\(index): SendableInstantiator<Attic\(index)>"]),
+				]
+			}
+			return overTwoPorches(name: "chained-loops", types: loops + [("House", ["@Instantiated let room0: Instantiator<Room0>"])])
+		}
+
+		/// Two loops, `Room0 → Pole0` and `Room1 → Pole1`, that share only `Shelf` beneath them, which has the window. Each of
+		/// `makersOfLamp` makes a lamp. One that a `Pole` makes is missing from the level that `Shelf` gets in the next round.
+		static func aboveOneShelf(makersOfLamp: Set<String>) -> LibraryOwnTreeApp {
+			func lamp(of type: String) -> [String] {
+				makersOfLamp.contains(type) ? ["@Instantiated let lamp: Lamp"] : []
+			}
+			let loops: [(name: String, declarations: [String])] = (0..<2).flatMap { index -> [(name: String, declarations: [String])] in
+				[
+					("Room\(index)", lamp(of: "Room\(index)") + ["@Instantiated let shelf: Shelf", "@Instantiated let porch\(index): SendableInstantiator<Porch\(index)>"]),
+					("Pole\(index)", lamp(of: "Pole\(index)") + ["@Instantiated let room\(index): Instantiator<Room\(index)>"]),
+				]
+			}
+			return overTwoPorches(
+				name: "loops-above-one-shelf",
+				types: [("Shelf", ["@Instantiated let window: any Window"])] + loops + [("House", ["@Instantiated let room0: Instantiator<Room0>", "@Instantiated let room1: Instantiator<Room1>"])],
+			)
+		}
+
+		/// `Attic0` and `Attic1`, on a loop each, both open `Porch0`, whose place `Pole0` fills. `Pole0` leads back to `Attic0` alone, so
+		/// `Attic1` stands on its own loop and takes a step of the other. `Pole0` has the window, and `makerOfLamp` makes a lamp.
+		static func openingOnePorchFromTwoLoops(makerOfLamp: String) -> LibraryOwnTreeApp {
+			func lamp(of type: String) -> [String] {
+				makerOfLamp == type ? ["@Instantiated let lamp: Lamp"] : []
+			}
+			return overTwoPorches(
+				name: "one-porch-from-two-loops",
+				types: [
+					("Attic0", ["@Instantiated let porch0: Instantiator<Porch0>"]),
+					("Pole0", lamp(of: "Pole0") + ["@Instantiated let window: any Window", "@Instantiated let attic0: SendableInstantiator<Attic0>"]),
+					("Attic1", ["@Instantiated let porch0: Instantiator<Porch0>", "@Instantiated let porch1: SendableInstantiator<Porch1>"]),
+					("Pole1", lamp(of: "Pole1") + ["@Instantiated let attic1: Instantiator<Attic1>"]),
+					("House", ["@Instantiated let attic1: Instantiator<Attic1>"]),
+				],
+			)
+		}
+
+		/// An app over a library of `types`, whose `Pole0` and `Pole1` fill the places of two library types of another module.
+		private static func overTwoPorches(name: String, types: [(name: String, declarations: [String])]) -> LibraryOwnTreeApp {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 			let porches = (0..<2).map { index in
 				"""
@@ -1317,13 +1405,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 				\(type.type("Porch\(index)", isLibraryType: true, ["@Instantiated let post\(index): any Post\(index)"]))
 				"""
 			}
-			let loops = (0..<2).map { index in
-				"""
-				\(type.type("Room\(index)", ["@Instantiated let lamp: Lamp", "@Instantiated let window: any Window", "@Instantiated let attic\(index): Instantiator<Attic\(index)>"]))
-				\(type.type("Attic\(index)", ["@Instantiated let room\(index): Instantiator<Room\(index)>", "@Instantiated let porch\(index): SendableInstantiator<Porch\(index)>"] + (index == 0 ? ["@Instantiated let room1: Instantiator<Room1>"] : [])))
-				\(type.type("Pole\(index)", conformance: "Post\(index)", fulfilling: "Post\(index)", ["@Instantiated let attic\(index): SendableInstantiator<Attic\(index)>"]))
-				"""
-			}
+			let posts = ["Pole0": "Post0", "Pole1": "Post1"]
 			let text = """
 			// module: Porches package: shop
 			\(porches.joined(separator: "\n"))
@@ -1331,15 +1413,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			import Porches
 			public protocol Window: Sendable {}
 			\(type.type("Lamp", []))
-			\(loops.joined(separator: "\n"))
-			\(type.type("House", isLibraryType: true, ["@Instantiated let room0: Instantiator<Room0>"]))
+			\(types.map { type.type($0.name, isLibraryType: $0.name == "House", conformance: posts[$0.name], fulfilling: posts[$0.name], $0.declarations) }.joined(separator: "\n"))
 			// module: App package: shop
 			import Houses
 			import Porches
 			\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
 			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 			"""
-			return LibraryOwnTreeApp(name: "chained-loops", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+			return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 
 		private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
