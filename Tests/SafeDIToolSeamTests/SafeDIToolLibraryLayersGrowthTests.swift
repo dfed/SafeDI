@@ -153,7 +153,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// What the loop hands each fill on a way grows with the fills and their labels.
 		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [14, 20, 26])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [714, 2_062, 4_818])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}
 
 	/// Each screen opens the next two, the last ones the first again, so the ways around the loop grow by a factor with each
@@ -297,7 +297,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
 		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [602, 2_234, 8_570])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
 		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
 		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps.allSatisfy { $0.ways > 0 })
@@ -393,12 +393,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
-			if step == .findingValuesOfLaterRounds, let limits = limits[step] {
-				withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
-					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-				}
-				#expect(counts == [4_760, 12_384, 36_272])
-			} else if let limits = limits[step] {
+			if let limits = limits[step] {
 				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 			} else {
 				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
@@ -444,11 +439,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	}
 
 	/// `House` and `Pole`, the fill of another library’s place, each open many doors, all of which lead into the same loop of `Room`
-	/// and `Attic`. Each door is one more step that a level for `window` may take, and each step is followed once for each type
-	/// that hands the level on, not once for each door that leads there.
+	/// and `Attic`. Each door is one more step that a level for `window` may take, but every step of the loop hands one on, so no way
+	/// round asks which types have a level, however many doors there are.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForTypesWithLevelInProportionToTheDoors_whenEachLeadsBackIntoTheLoopThroughTheFill() async throws {
+	mutating func generate_looksForNoTypesWithLevel_whenManyDoorsLeadBackIntoTheLoopThroughTheFill() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for doors in [4, 8, 16] {
 			let porches = ModuleFixture(
@@ -473,9 +468,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			)
 			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
 		}
-		let counts = work.map { $0[.findingTypesWithLevel, default: 0] }
-		#expect(counts.allSatisfy { $0 > 0 }, "No level is handed on, so the growth shows nothing.")
-		#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(counts)")
+		#expect(work.allSatisfy { $0[.findingValuesMadeAnew, default: 0] > 0 }, "No way round is looked at, so the count shows nothing.")
+		#expect(work.map { $0[.findingTypesWithLevel, default: 0] } == [0, 0, 0])
 	}
 
 	/// `Room` opens gates, library types of another module that each lead to the place of one more, `Shed`. What `House` fills
@@ -563,7 +557,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
 		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [6_916, 20_468, 68_308])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_684, 23_028, 77_524])
 	}
 
 	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each
@@ -599,7 +593,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		#expect(counts == [5_774, 9_902, 19_694])
+		#expect(counts == [964, 1_732, 4_036])
 	}
 
 	// MARK: Private

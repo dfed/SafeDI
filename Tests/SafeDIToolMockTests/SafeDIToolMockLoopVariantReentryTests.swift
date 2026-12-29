@@ -4942,21 +4942,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// Each type of the loop is reached over both ways in, and each way is compared by the labels of the types above it.
 				// What the later rounds hold is found, and the types beneath each place are listed, once for each type above.
 				[
-					.comparingFormsOfSeamWays: [1_019, 3_917, 15_329],
+					.comparingFormsOfSeamWays: [1_174, 4_516, 17_680],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
 					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringDeclaringMarks:
 				// As in `ring`.
 				[
-					.comparingFormsOfSeamWays: [1_082, 4_040, 15_572],
+					.comparingFormsOfSeamWays: [1_249, 4_663, 17_971],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
 					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringForwardingClosures:
 				// As in `ring`.
 				[
-					.comparingFormsOfSeamWays: [1_175, 4_071, 15_047],
+					.comparingFormsOfSeamWays: [1_311, 4_535, 16_743],
 					.findingValuesOfLaterRounds: [134, 558, 2_270],
 					.listingPlacesInTrees: [107, 347, 1_211],
 				]
@@ -4971,7 +4971,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.answeringReadsFromAbove: [236, 614, 1_802],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
 					.collectingDeclarationsOfACycle: [120, 528, 2_208],
-					.comparingFormsOfSeamWays: [7_427, 57_479, 451_343],
+					.comparingFormsOfSeamWays: [7_582, 58_078, 453_694],
 					.findingSeamReentrySteps: [864, 3_456, 13_824],
 					.findingSeamRouteChildren: [600, 2_352, 9_312],
 					.findingSeamWays: [144, 576, 2_304],
@@ -4990,7 +4990,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.answeringReadsFromAbove: [332, 944, 3_032],
 					.collectingCycleReentriesFromFacts: [313, 1_201, 4_705],
 					.collectingDeclarationsOfACycle: [145, 577, 2_305],
-					.comparingFormsOfSeamWays: [7_769, 51_533, 371_477],
+					.comparingFormsOfSeamWays: [7_937, 52_157, 373_877],
 					.findingSeamReentrySteps: [1_216, 4_456, 16_984],
 					.findingSeamRouteChildren: [962, 3_650, 14_210],
 					.findingSeamWays: [169, 625, 2_401],

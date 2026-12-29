@@ -51,7 +51,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
 		// builds again is read once from its declarations, one for each kind of place of a type. The labels that a `Sendable` level takes
 		// are read once too, about a twentieth of the first count at each size.
-		#expect(steps == [[4_698, 3_136], [11_022, 7_098], [30_486, 19_078]])
+		#expect(steps == [[5_326, 3_136, 542], [12_634, 7_098, 1_066], [35_794, 19_078, 2_114]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
@@ -64,7 +64,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
 		}
 		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
-		#expect(steps == [[3_642, 2_408], [9_810, 5_856], [30_594, 17_552]])
+		#expect(steps == [[3_386, 2_408, 186], [8_898, 5_856, 314], [27_218, 17_552, 570]])
 	}
 
 	/// Every type of the loop but the last declares a place of one kind, and the last makes more and more values before it leads back.

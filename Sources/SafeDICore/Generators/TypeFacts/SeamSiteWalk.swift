@@ -1150,17 +1150,25 @@ struct SeamSiteWalk {
 				GenerationWork.record(route.levels.count, by: .findingValuesOfLaterRounds)
 				let atAnyPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: nil))
 				let atPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: reentered.level))
-				let hasLevelToTell = route.levels.enumerated().contains { position, level in
+				/// The last position of the route whose level hides each label asked for, or -1. It is looked for once for each label,
+				/// from the call upward.
+				var lastPositionHidingLabel = [String: Int]()
+				// The levels nearest the call come first: nothing beneath them hides what they bind.
+				let hasLevelToTell = route.levels.indices.reversed().contains { position in
+					let level = route.levels[position]
 					guard !levelsTold[atAnyPlace].contains(level), !levelsTold[atPlace].contains(level) else { return false }
 					let labelsFound = outsideReenteredFills[fillEntered] ?? [:]
 					let labelsNotFound = GenerationWork.taking(labels(ofLevel: level).toTell, by: .findingValuesOfLaterRounds).filter { labelsFound[$0] == nil }
 					guard labelsPassed(for: reenteredHole).isSuperset(of: labelsNotFound) else {
 						// A level beneath may declare the label again, which this call then can't tell of: the next route may.
 						return labelsNotFound.contains { label in
-							!labelsPassed(for: reenteredHole).contains(label) && !route.levels.dropFirst(position + 1).contains { levelBeneath in
+							guard !labelsPassed(for: reenteredHole).contains(label) else { return false }
+							let lastPositionHiding = lastPositionHidingLabel[label] ?? route.levels.lastIndex { levelBeneath in
 								GenerationWork.record(1, by: .findingValuesOfLaterRounds)
 								return labels(ofLevel: levelBeneath).hidden.contains(label)
-							}
+							} ?? -1
+							lastPositionHidingLabel[label] = lastPositionHiding
+							return lastPositionHiding <= position
 						}
 					}
 					levelsTold[labelsNotFound.isEmpty ? atAnyPlace : atPlace].insert(level)

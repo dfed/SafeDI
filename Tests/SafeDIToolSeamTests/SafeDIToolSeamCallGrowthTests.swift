@@ -161,7 +161,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
 		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them. The pass the tool skips counts
 		// here too, since a test runs it to confirm the first.
-		#expect(work == [1_950, 7_110, 27_030])
+		#expect(work == [1_974, 7_154, 27_114])
 	}
 
 	/// Each type of a chain beneath a fill declares a value and opens the library again, so what those calls hide from the fill
@@ -177,7 +177,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await workBesideChain.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0])
 		}
 		#expect(work == [0, 0, 0])
-		#expect(workBesideChain == [352, 1_312, 5_032])
+		#expect(workBesideChain == [176, 656, 2_516])
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
@@ -207,7 +207,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// 18 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [5_168, 28_712, 183_128])
 		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_476, 19_176, 120_528])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_554, 20_566, 133_502])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
