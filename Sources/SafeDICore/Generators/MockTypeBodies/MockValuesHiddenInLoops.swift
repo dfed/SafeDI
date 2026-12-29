@@ -99,7 +99,7 @@ struct MockValuesKeptByLoops: Sendable {
 		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways) }
 		let isReading = ways.nodes.map { !$0.bodies.isDisjoint(with: bodiesReceivingOnlyIfAvailable) }
 		let haveOneFunctionPerProperty = ways.haveOneFunctionPerProperty(answering: answers, isReading: isReading)
-		let answersByNumber = Dictionary(uniqueKeysWithValues: zip(numbersHiddenByNeed, answers))
+		let answersByNumber = zip(numbersHiddenByNeed, answers).reduce(into: [:]) { $0[$1.0] = $1.1 }
 		for (number, bodies) in bodiesByValue.sorted(by: { $0.key < $1.key }) {
 			let hiddenByProperty = haveOneFunctionPerProperty ? answersByNumber[number].flatMap { isHiddenByProperty(number, answering: $0, on: ways, in: module) } : nil
 			let isHiddenByWay = hiddenByProperty ?? isHiddenByWay(number, on: ways, in: module)
@@ -126,6 +126,8 @@ struct MockValuesKeptByLoops: Sendable {
 		var callers = [RowOfBody: [RowOfBody]]()
 		var pending = [RowOfBody]()
 		var steps = 0
+		// A type that the mock builds where it is needed has no function, and reads what its call hands.
+		let bodiesOfFunctions = Set(reads.functions.map(\.body))
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			steps += body.rows.count + body.calls.reduce(0) { $0 + $1.answers.count }
@@ -138,7 +140,7 @@ struct MockValuesKeptByLoops: Sendable {
 					} else {
 						true
 					}
-				}
+				} || body.uses(ofRow: row).contains { !bodiesOfFunctions.contains(Int(body.calls[Int($0.call)].body)) }
 				if isRead {
 					pending.append(RowOfBody(body: function.body, row: row))
 				}

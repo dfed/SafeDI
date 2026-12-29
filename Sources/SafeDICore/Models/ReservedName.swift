@@ -81,12 +81,13 @@ public enum ReservedName: Hashable, Sendable {
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
 	/// What precedes a place's label in the name under which the functions of the types inside fills read its builder.
 	public static let mockFillPlaceBuilderNamePrefix = "__safeDI_placeBuilder_"
-	/// Whether a public mock's configuration overrides nothing, as one that a test leaves out or writes as `.init()`, for a
-	/// type whose override comes before the value the mock is passed.
+	/// Whether a mock's configuration overrides nothing, for a type whose override comes before another value.
 	public static let mockConfigurationIsUnsetPropertyName = "__safeDI_isUnset"
-	/// Whether a public mock's configuration was made with an initializer that takes a value which can't tell whether a test
-	/// set it.
-	public static let mockConfigurationMayHoldSetValuePropertyName = "__safeDI_mayHoldSetValue"
+	/// The configuration of a type that a test leaves out, where one written as `.init()` can't be told from one that sets a
+	/// value to its default.
+	public static let mockConfigurationLeftOutName = "__safeDI_leftOut"
+	/// Whether a configuration is the one that stands for being left out.
+	public static let mockConfigurationIsLeftOutPropertyName = "__safeDI_isLeftOut"
 	/// Makes a public mock's overrides without those of the values that its `mock()` is passed itself.
 	public static let mockOverridesLeavingOutFunctionName = "__safeDI_leavingOut"
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
