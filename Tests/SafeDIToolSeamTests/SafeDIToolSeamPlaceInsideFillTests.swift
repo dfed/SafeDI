@@ -135,6 +135,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import class Middle.Tag
 			#endif
 
 			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -263,6 +264,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import class Middle.Tag
 			#endif
 
 			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -567,6 +569,8 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import class Middle.Tag
+			import class Middle.Tool
 			#endif
 
 			nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -710,6 +714,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Label
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -832,6 +837,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -944,6 +950,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -1662,6 +1669,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -2329,6 +2337,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Tag
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -2448,6 +2457,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Tag
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -2698,6 +2708,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Tag
 			#endif
 			#if canImport(Middle)
 			import Middle
@@ -2763,6 +2774,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Outer {

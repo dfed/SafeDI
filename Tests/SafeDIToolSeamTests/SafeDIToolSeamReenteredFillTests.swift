@@ -526,6 +526,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Label
 		#endif
 
 		extension Host {
@@ -617,6 +618,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Label
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2254,6 +2256,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2636,6 +2639,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2708,6 +2712,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2773,6 +2778,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2859,6 +2865,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2923,6 +2930,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -2984,6 +2992,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -3045,6 +3054,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -3106,6 +3116,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -3253,6 +3264,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["Middle"]?.generatedFiles == ["Middle.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 
 		extension Host {
@@ -3333,6 +3345,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -3690,6 +3703,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -3863,6 +3877,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 
 		extension Host {
@@ -3991,6 +4006,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -4058,6 +4074,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -4119,6 +4136,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X
 		#endif
 		#if canImport(Middle)
 		import Middle
@@ -5509,6 +5527,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Label
 		#endif
 
 		extension Host {
@@ -5632,6 +5651,7 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Label
 		#endif
 		#if canImport(Middle)
 		import Middle

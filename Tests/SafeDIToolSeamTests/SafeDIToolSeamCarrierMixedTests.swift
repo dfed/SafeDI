@@ -118,6 +118,7 @@ struct SafeDIToolSeamCarrierMixedTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Token
 		#endif
 
 		extension Root {

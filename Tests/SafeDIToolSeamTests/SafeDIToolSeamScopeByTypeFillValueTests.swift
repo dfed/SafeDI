@@ -66,6 +66,8 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
+			import class Feature.Theme
 			#endif
 
 			extension Root {
@@ -120,6 +122,8 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
+			import class Feature.Theme
 			#endif
 
 			extension Root {
@@ -175,6 +179,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -269,6 +274,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -308,6 +314,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -348,6 +355,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Logger
 			#endif
 
 			extension Root {
@@ -387,6 +395,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Logger
 			#endif
 
 			extension Root {
@@ -441,6 +450,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -614,6 +624,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -652,6 +663,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -688,6 +700,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -726,6 +739,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -767,6 +781,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -806,6 +821,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 			#if canImport(Services)
 			import Services
@@ -852,6 +868,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -890,6 +907,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -927,6 +945,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -979,6 +998,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -1036,6 +1056,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -1098,6 +1119,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {
@@ -1153,6 +1175,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			expectedApp: """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Token
 			#endif
 
 			extension Root {

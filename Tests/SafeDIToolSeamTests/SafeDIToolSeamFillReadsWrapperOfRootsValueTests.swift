@@ -214,6 +214,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 
 		#if canImport(Core)
 		import Core
+		import class Core.Token
 		#endif
 		#if canImport(Feature)
 		import Feature

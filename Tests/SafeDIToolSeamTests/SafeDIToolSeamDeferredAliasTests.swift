@@ -51,6 +51,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.aliasOfX0], callerX0: "X0"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {
@@ -93,6 +94,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.aliasOfX0], callerX0: "LazilyInstantiated<X0>"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {
@@ -138,6 +140,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.plainX0], callerX0: "X0"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {
@@ -195,6 +198,7 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 		try await expectApp(app: Self.app(holeDeclarations: [Self.plainX0, Self.aliasOfX0], callerX0: "X0"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.X0
 		#endif
 
 		extension Root {

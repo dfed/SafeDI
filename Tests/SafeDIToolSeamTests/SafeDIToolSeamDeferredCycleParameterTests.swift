@@ -1155,6 +1155,7 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 
 		extension Hub {

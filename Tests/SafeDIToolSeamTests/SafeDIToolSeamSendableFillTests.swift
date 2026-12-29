@@ -589,9 +589,11 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import struct Feature.Analytics
 				#endif
 				#if canImport(Middle)
 				import Middle
+				import struct Middle.Session
 				#endif
 
 				nonisolated func __safeDI_level_Inner_6C4D4905536655EA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -631,6 +633,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import struct Feature.Analytics
 				#endif
 				#if canImport(Middle)
 				import Middle
@@ -677,6 +680,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import struct Feature.Analytics
 				#endif
 				#if canImport(Middle)
 				import Middle
@@ -723,6 +727,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import struct Feature.Analytics
 				#endif
 				#if canImport(Middle)
 				import Middle
@@ -1851,9 +1856,11 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import struct Middle.Session
 			#endif
 
 			nonisolated func __safeDI_level_Inner_6C4D4905536655EA<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Analytics) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<__safeDI_Built> {
@@ -2241,6 +2248,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import struct Middle.\(typeName)
 			#endif
 
 			extension Root {
@@ -3117,6 +3125,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 			#if canImport(Middle)
 			import Middle
