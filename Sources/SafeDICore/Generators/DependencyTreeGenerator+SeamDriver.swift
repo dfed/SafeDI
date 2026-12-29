@@ -810,6 +810,7 @@ extension DependencyTreeGenerator {
 				foreignDeclarationsSeenByModule: seams.foreignDeclarationsSeenByModule,
 			),
 			plainTypeDeclarations: visible.plainTypeDeclarations,
+			ownsRoots: false,
 		)
 		// The generator computes for this run, or for the run this generator computes for in turn.
 		let run = GenerationLayerObservation.runOfOtherModulesGenerator ?? GenerationLayerObservation.Run(moduleName: seams.currentModule.moduleName)
@@ -822,7 +823,6 @@ extension DependencyTreeGenerator {
 
 	/// `holeTypesEmptyInLaterRounds(ofModule:declaring:seeing:calling:)` in a generator of that module, for its library types alone.
 	private func holeTypesEmptyInLaterRoundsOfOwnLibraries(knowing knownSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> [TypeDescription: Set<SeamSignature.HoleType>] {
-		rootInstantiables = []
 		// The run that asks read or computed the signatures of the library types that these call, but for those of a module that it
 		// reached through stored signatures alone.
 		let calledTypes = Set(reachableTypeDescriptions.compactMap { typeDescriptionToFulfillingInstantiableMap[$0]?.concreteInstantiable }).filter { seams.foreignSeams[$0] != nil && !generatedSeamTypes.contains($0) }

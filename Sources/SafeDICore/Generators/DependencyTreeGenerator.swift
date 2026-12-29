@@ -58,6 +58,8 @@ public actor DependencyTreeGenerator {
 	///     around although nothing provides it: `validatePropertiesAreFulfillable` reports no such dependency as
 	///     unfulfillable. Only `query graph` passes any, to read what the other receives of a graph mid-edit are handed
 	///     (`receivedValueSupplies()`); `generate` passes none, and reports every one.
+	///   - ownsRoots: Whether the declarations' `isRoot` types are roots of this generator's trees. A generator made to work
+	///     out only what another module's library types ask for has none.
 	public init(
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
@@ -73,7 +75,9 @@ public actor DependencyTreeGenerator {
 		viewPlainTypeDeclarations: [PlainTypeDeclaration] = [],
 		viewDeclaringModules: [TypeDescription: ViewDeclaringModule] = [:],
 		unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation> = [],
+		ownsRoots: Bool = true,
 	) {
+		self.ownsRoots = ownsRoots
 		self.unreadImports = unreadImports
 		self.unfulfilledReceiveLocations = unfulfilledReceiveLocations
 		self.viewInstantiablesByModuleName = viewInstantiablesByModuleName
@@ -606,6 +610,7 @@ public actor DependencyTreeGenerator {
 	/// Where each received dependency and alias is declared that the trees are built around although nothing provides
 	/// it. Empty but for `query graph`'s generator of a graph whose only errors are such dependencies.
 	let unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation>
+	private let ownsRoots: Bool
 	/// The generator's one ID space: every map it freezes interns its records' values here, so that every ID a tree or a
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
@@ -1272,7 +1277,7 @@ public actor DependencyTreeGenerator {
 	lazy var rootInstantiables: Set<TypeDescription> = Set(
 		typeDescriptionToFulfillingInstantiableMap
 			.values
-			.filter(\.isRoot)
+			.filter { ownsRoots && $0.isRoot }
 			.map(\.concreteInstantiable),
 	)
 
