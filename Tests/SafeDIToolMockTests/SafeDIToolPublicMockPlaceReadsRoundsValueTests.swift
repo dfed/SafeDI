@@ -50,7 +50,7 @@ struct SafeDIToolPublicMockPlaceReadsRoundsValueTests: ~Copyable {
 		// The `Reader` that `Side`’s `harbor` leads to would receive `Side`’s `tone`, but its `detecting` got `Root`’s.
 		await assertThrowsMultiModuleError(inModule: "Final", diagnostics: { fixtures in
 			"""
-			\(fixtures["Final"]!["Final.swift"]):7:5: error: `Live` receives `tone: Tone?`, which `Side` declares between where `Harbor` instantiates `readerBuilder: Instantiator<Reader>` and where `Harbor` instantiates it again. Inline, the `Reader` built again receives `Side`’s `tone`, but SafeDI hands the builder for `Reader`’s `detecting: \(isPlaceRequired ? "any Detecting" : "(any Detecting)?")` (`detecting` of `\(isPlaceRequired ? "detectingBuilder" : "detectingOptionalBuilder")`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Detecting` in module `App` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Final"]!["Final.swift"]):7:5: error: `Live` receives `tone: Tone?`, which `Side` declares between where `Harbor` instantiates `readerBuilder: Instantiator<Reader>` and where `Harbor` instantiates it again. Inline, the `Reader` built again receives `Side`’s `tone`, but `Harbor`’s public mock hands the builder for `Reader`’s `detecting: \(isPlaceRequired ? "any Detecting" : "(any Detecting)?")` (`detecting` of `\(isPlaceRequired ? "detectingBuilder" : "detectingOptionalBuilder")`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Detecting` in module `App` or a module it lists among its SafeDI dependencies, or give `Side`’s `tone` another label.
 			\(fixtures["Drawing"]!["Drawing.swift"]):\(reversed ? 12 : 13):5: note: `Side` declares `tone: Tone` here.
 			"""
 		}) {

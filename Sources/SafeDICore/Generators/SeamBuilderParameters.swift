@@ -2154,7 +2154,7 @@ extension DependencyTreeGenerator {
 			// This rejection keeps a builder struct's re-entry of a reopened level safe, which carries nothing bound above it (the
 			// reopened level's deliberate gap in `SeamScopeEnumsByType.routeStep`).
 			if !isHandedNil, let declaration = values.declarationsReboundByCycles.first {
-				findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
+				findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule, isPublicMockCall: call.isPublicMockCall)))
 			} else if !isHandedNil, case let reenteringCallDeclarations = values.reenteringCallDeclarations, !reenteringCallDeclarations.isEmpty, !missesDeclarationOutsideSendableFunction(besides: reenteringCallDeclarations) {
 				// A place inside a fill of the call of a seam that fills another place again, which this module fills for that seam:
 				// the seam recorded what its visible build rejects a read of, whether a field carries the label or the fill reads it
@@ -2583,7 +2583,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			case sendableWrapperReadBesidePlainMemo(reader: Reader, memo: SeamSignature.Hole.Field, instanceReader: InstanceReader, routes: [ScopeGenerator.FillDispatcher.PlainMemoRoute])
 			/// A cycle in the seam's tree builds the site's owner again with `declaration`, which a scope between the function
 			/// the cycle closes on and the cycle-closing scope declares, while the fill reads the same value at every level.
-			case declarationBoundOnCycleReentry(reader: Reader, declaration: SeamSignature.Hole.CycleReentryDeclaration, seamModule: ModuleIdentity)
+			case declarationBoundOnCycleReentry(reader: Reader, declaration: SeamSignature.Hole.CycleReentryDeclaration, seamModule: ModuleIdentity, isPublicMockCall: Bool)
 			/// A loop in the tree builds the site's owner again inside a `@Sendable` function, which can't read the builder that
 			/// `filledType` fills, so the place is `nil` there (`SeamSignature.Hole.declarationLeavingNil`).
 			case leftNilOnCycleReentry(filledType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, declaration: SeamSignature.Hole.CycleReentryDeclaration, seamModule: ModuleIdentity)
@@ -2868,7 +2868,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			return findings.filter { finding in
 				if case let .fieldHeldOnSomeWaysOnly(reader, _, _) = finding.kind {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
-				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
+				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _, _) = finding.kind {
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
 				} else {
 					true
@@ -3257,7 +3257,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					}
 				}
 				return diagnostics
-			case let .declarationBoundOnCycleReentry(reader, declaration, seamModule):
+			case let .declarationBoundOnCycleReentry(reader, declaration, seamModule, isPublicMockCall):
 				let declaringType = "`\(declaration.declaringType.asSource)`"
 				let closedOnDeclaringType = "`\(declaration.closedOnDeclaringType.asSource)`"
 				let builtType = "`\(declaration.closedOnBuiltType.asSource)`"
@@ -3275,8 +3275,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				} else {
 					"Declare `\(reader.receiveSpelling)` on \(builtType), so each \(builtType) receives the `\(declaration.property.label)` of its own level and hands it on"
 				}
+				var remedies = [receiveRemedy, fulfillRemedy(seamModule)].compactMap(\.self)
+				if isPublicMockCall, receiveRemedy == nil {
+					// A type may build the value only after what leads to the place, and then no type of the public mock's module can read it.
+					remedies.append("give \(declaringType)’s `\(declaration.property.label)` another label")
+				}
+				let publicMocksType = isPublicMockCall && !namesSeveralSeams ? places.first?.seamType : nil
+				let handing = publicMocksType.map { "`\($0.asSource)`’s public mock hands" } ?? "SafeDI hands"
 				return [
-					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, \(declared), but SafeDI hands \(namedBuilders) the same values at every level of that cycle. \(receiveRemedy.map { "\($0), or \(fulfillRemedy(seamModule))" } ?? fulfillRemedy(seamModule).prefix(1).uppercased() + fulfillRemedy(seamModule).dropFirst())."),
+					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, \(declared), but \(handing) \(namedBuilders) the same values at every level of that cycle. \(SeamAccessExplanation.joined(remedies))"),
 				] + (declaration.declarationLocation.map { [SourceDiagnostic(severity: .note, location: $0, message: "\(declaringType) declares `\(declaration.property.asSource)` here.")] } ?? [])
 			case let .leftNilOnCycleReentry(filledType, declarationLocation, declaration, seamModule):
 				let builtType = "`\(declaration.closedOnBuiltType.asSource)`"
