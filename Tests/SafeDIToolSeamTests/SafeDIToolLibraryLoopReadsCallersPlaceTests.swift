@@ -24,8 +24,8 @@ import Testing
 
 /// A library builds `Hall`, a library type of another module, in a loop that leads back to `Hall` through the type that fills
 /// its place. That type, or `Hall` itself, reads `Flame` only if available, and the module above the library alone declares a
-/// type for it. Each round of the loop has to be handed the `Flame`, or SafeDI has to say that it can’t be: a round that got
-/// `nil` without a word would leave out a value the first round has.
+/// type for it. Each round of the loop has to be handed the `Flame`: a round that got `nil` would leave out a value the first
+/// round has.
 struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 	// MARK: Initialization
 
@@ -57,21 +57,15 @@ struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 
 	/// The type that fills `Hall`’s place reads the `Flame`, and opens the next `Hall` in a `@Sendable` function.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsUnhandedPlace_whenFillReadsPlaceAndOpensNextRoundInSendableFunction(reversed: Bool) async {
-		let modules = Self.app(
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsFlame_whenFillReadsPlaceAndOpensNextRoundInSendableFunction(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(
 			name: "candle-reads-flame",
 			hall: ["@Instantiated let stairBuilder: SendableInstantiator<Stair>", "@Instantiated let lamp: any Lamp"],
 			stair: ["@Instantiated let hallBuilder: Instantiator<Hall>"],
 			candle: ["@Instantiated let hallBuilder: SendableInstantiator<Hall>", Self.optionalFlame],
 			house: ["@Instantiated let stairBuilder: Instantiator<Stair>"],
-		).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
-			"""
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 10 : 11):2: error: SafeDI cannot hand every `Candle` in `House`’s dependency tree what the caller of `House` builds for `flame: (any Flame)?`: the tree builds `Candle` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flame` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		), reversed: reversed)
 	}
 
 	/// `Landing` builds a `Hall` beside the loop, which hands each round what it is handed itself.
