@@ -594,6 +594,20 @@ struct SeamSiteWalk {
 		return reused.isEmpty ? nil : reused
 	}
 
+	/// Whether anything beneath `fill`, which `step` enters, differs for being beneath it, besides the labels that reach it: a call
+	/// that enters it again.
+	func isToldOfBeneathItself(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart) -> Bool {
+		// The world holds no fill for the step, so nothing says what enters it again.
+		guard fill >= 0 else { return true }
+		if let bit = reach.bitByFill[world.takenFill(world.fills[Int(fill)])], reach.contains(bit, beneath: step.callee) {
+			return true
+		} else if let bit = reach.bitByCycle[world.cycle(of: world.declaration(of: step.callee))] {
+			return world.calls(of: step.callee).contains { $0 >= 0 && tree.variants.contains($0) && reach.contains(bit, beneath: $0) }
+		} else {
+			return false
+		}
+	}
+
 	/// The innermost fill on `route` that builds the same as `fill`, one of the world's fills, with its position.
 	private static func lastFill(on route: [SeamSiteWalkStep], buildingTheSameAs fill: Int32, firstFillBuildingTheSame: TypeFactsTreeColumn<Int32>) -> (position: Int, fill: Int32)? {
 		for (position, step) in route.enumerated().reversed() {
