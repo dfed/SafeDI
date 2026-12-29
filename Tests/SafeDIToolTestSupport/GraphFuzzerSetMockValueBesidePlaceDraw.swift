@@ -27,7 +27,8 @@ import Foundation
 /// `lamp` only if available. Nothing builds a `Lamp`, so an app leaves it `nil`, and `mock()` takes a builder for it. `Reader`
 /// receives `lamp` as `spare`, so `mock()` takes a value for that beside the builder. `Shelf`, which `Vault` builds itself or
 /// through `Cupboard`, reads `lamp` beneath the place (`Reading`). In some graphs `Cupboard` instantiates `lamp` only if
-/// available too, and in some an `Attic` does so with a `torch`, which the same builder serves.
+/// available too, and in some an `Attic` does so with a `torch`, which the same builder serves unless
+/// a `Sendable` wrapper builds `Vault`.
 ///
 /// `Shelf` gets the value a test sets, or else what the builder gives; a rename of an optional names the place, and so gets
 /// what the builder gives alone. `Vault`, `Cupboard` and `Attic` hold what the builder gives. SafeDI 2.4.6 builds these values
@@ -124,10 +125,13 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 		[ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + declarations(of: draw).joined(separator: "\n")])]
 	}
 
-	/// The probes of `draw`’s graph: the value set or not, and the builder given or not.
+	/// The probes of `draw`’s graph: the value set or not, and the builder given or not. Where a `Sendable` wrapper
+	/// builds `Vault`, its place has a `@Sendable` builder, and `Attic`’s a plain one beside it.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let vault = "porch\(draw.hasHall ? ".hall" : "").vault\(draw.vaultEdge.step)"
+		let isSendable = draw.vaultEdge == .sendableInstantiator
+		let builders = (draw.hasAttic || !isSendable ? ["\(prefix.lowercased())LampOptionalBuilder: { built }"] : []) + (isSendable ? ["\(prefix.lowercased())LampOptionalSendableBuilder: { built }"] : [])
 		return [(true, false), (false, true), (true, true), (false, false)].map { setsValue, givesBuilder in
 			let held = givesBuilder ? "built" : "nil"
 			let beneath = setsValue ? "set" : held
@@ -142,7 +146,7 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 			if setsValue {
 				reads.append(("porch.reader.spare", "set"))
 			}
-			let arguments = ["lamp: forwarded"] + (givesBuilder ? ["\(prefix.lowercased())LampOptionalBuilder: { built }"] : []) + (setsValue ? ["lamp_\(prefix)Lamp: set"] : [])
+			let arguments = ["lamp: forwarded"] + (givesBuilder ? builders : []) + (setsValue ? ["lamp_\(prefix)Lamp: set"] : [])
 			return .init(
 				name: [setsValue ? "set" : nil, givesBuilder ? "built" : nil].compactMap(\.self).joined(separator: " and "),
 				expression: "{ () -> String in let (forwarded, built, set) = (\(prefix)Lamp(), \(prefix)Lamp(), \(prefix)Lamp()); let porch = \(prefix)Porch.mock(\(arguments.joined(separator: ", "))); let vault = \(vault); let lamps: [\(prefix)Lamp?] = [\(reads.map(\.0).joined(separator: ", "))]; return lamps.map { $0 == nil ? \"nil\" : $0 === set ? \"set\" : $0 === built ? \"built\" : $0 === forwarded ? \"forwarded\" : \"another\" }.joined(separator: \" \") }()",
