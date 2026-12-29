@@ -1979,6 +1979,7 @@ struct TypeBodies: Sendable {
 		if forMockGeneration {
 			takeValuesBesideLazyWrappers()
 			readRenamesBesideReceives()
+			readRenamesOfForwardedOptionals()
 		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
@@ -2998,6 +2999,31 @@ struct TypeBodies: Sendable {
 				var value = values[Int(bodies[index].reads[position].value)]
 				value.isRenamedBesideReceive = true
 				bodies[index].reads[position].value = self.index(of: value)
+			}
+		}
+	}
+
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where the type of a public mock forwards it
+	/// so and `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app. In a loop of
+	/// which one type instantiates the value itself, 2.4.6 hands the rename the override.
+	///
+	/// The work grows with the values of public mocks that offer overrides and, in a module that has such a mock, with the
+	/// bodies' items.
+	private mutating func readRenamesOfForwardedOptionals() {
+		var forwarded = Set<Property>()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable && bodies[root].scope.instantiable.generateMock == .public {
+			let body = bodies[root]
+			GenerationWork.record(body.forwarded.count, by: .answeringReadsFromAbove)
+			forwarded.formUnion(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .declaredByTypeBesideOverride }.map { body.forwarded[$0].asUnwrappedProperty })
+		}
+		guard !forwarded.isEmpty else { return }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)
+		for index in bodies.indices {
+			for item in bodies[index].items {
+				guard case let .alias(fulfilling, read, _, _) = item.kind, fulfilling.typeDescription.isOptional, !bodies[index].reads[Int(read)].isUnprovided, forwarded.contains(fulfilling.asUnwrappedProperty) else { continue }
+				var value = values[Int(bodies[index].reads[Int(read)].value)]
+				value.isRenamedAsOptional = true
+				bodies[index].reads[Int(read)].value = self.index(of: value)
 			}
 		}
 	}

@@ -65,6 +65,10 @@ struct TypeBody: Sendable {
 		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
 		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
 		var isRenamedBesideReceive = false
+		/// Whether a type renames the value as an optional (`ofType: Lamp?.self`), where a public mock's type may forward it as
+		/// one. Such a rename names what is forwarded, and not the override that `mock()` takes in front of it
+		/// (`TypeBody.ValueOrigin.declaredByTypeBesideOverride`).
+		var isRenamedAsOptional = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
