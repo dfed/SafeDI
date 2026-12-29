@@ -1446,6 +1446,58 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsWhatABuilderWasHanded_whereTwoPathsCallBuildersOfDifferentPlaces() async throws {
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: Self.screenThatCallsABuilder,
+			knownRight: Self.screenThatCallsABuilder,
+			probes: [DifferentialValueProbe(name: "screen", expression: Self.screen(callingBuilderAt: "first", lamp: "nil"), knownRightExpression: Self.screen(callingBuilderAt: "second", lamp: "Lamp()"))],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(comparison).differences == [
+			DifferentialValueDifference(probe: "screen", path: ["<1> Screen", "leaf"], feature: "leaf: <2> Leaf (sample first)", knownRight: "leaf: <2> Leaf (sample second)"),
+			DifferentialValueDifference(probe: "screen", path: ["<1> Screen", "leaf", "handed0", "lamp"], feature: "lamp: nil", knownRight: "lamp: <3> Lamp"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsThePlaceAlone_whereBuildersOfDifferentPlacesAreHandedEqualValues() async throws {
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: Self.screenThatCallsABuilder,
+			knownRight: Self.screenThatCallsABuilder,
+			probes: [DifferentialValueProbe(name: "screen", expression: Self.screen(callingBuilderAt: "first", lamp: "Lamp()"), knownRightExpression: Self.screen(callingBuilderAt: "second", lamp: "Lamp()"))],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(comparison).differences == [
+			DifferentialValueDifference(probe: "screen", path: ["<1> Screen", "leaf"], feature: "leaf: <2> Leaf (sample first)", knownRight: "leaf: <2> Leaf (sample second)"),
+		])
+	}
+
+	/// A screen that calls a builder with a value that holds `lamp`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let screenThatCallsABuilder = DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+	public final class Lamp {
+	    public init() {}
+	}
+	public final class Leaf {
+	    public init() {}
+	}
+	public struct Values {
+	    public let lamp: Lamp?
+	}
+	public final class Screen {
+	    public init(lamp: Lamp?, leafBuilder: (Values) -> Leaf) {
+	        leaf = leafBuilder(Values(lamp: lamp))
+	    }
+	    public let leaf: Leaf
+	}
+	"""])
+
+	private static func screen(callingBuilderAt place: String, lamp: String) -> String {
+		"Screen(lamp: \(lamp), leafBuilder: { differentialValue(differentialValueSample(Leaf(), named: \"\(place)\"), handed: [$0]) })"
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_showsASampleStructuresIdentityAlone_whenTheSampleIsNotToShowWhatItHolds() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """

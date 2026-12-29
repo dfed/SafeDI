@@ -2847,8 +2847,8 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarried: Set<Property>
-			/// The labels of those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
-			public let labelsHandedOn: Set<String>
+			/// Those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			public let handedOn: Set<Property>
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
 			public let reenteringPlaceFields: Set<Property>
@@ -2922,7 +2922,7 @@ public struct SeamSignature: Sendable {
 				SettledContent.Hole(
 					callShape: CallShape.Hole(hole),
 					uncarried: Set(hole.uncarriedDeclarations.map(\.property)),
-					labelsHandedOn: Set(hole.uncarriedDeclarations.lazy.filter(\.isHandedOn).map(\.property.label)),
+					handedOn: Set(hole.uncarriedDeclarations.lazy.filter(\.isHandedOn).map(\.property)),
 					reenteredByCycle: Set(hole.cycleReentryDeclarations.map(\.property)),
 					reenteredByCall: Set(hole.reenteringCallDeclarations.map(\.property)),
 					reenteringPlaceFields: Set(hole.reenteringPlaceFields.map(\.carried.field.property)),

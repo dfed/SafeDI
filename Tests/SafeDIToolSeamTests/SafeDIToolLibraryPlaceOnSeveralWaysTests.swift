@@ -198,20 +198,19 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			try await steps.append(stepsOfReadsFromAbove(in: Self.lampInsideDoor(typesOnTheWay: typesOnTheWay)))
 		}
 		let stepsAdded = zip(steps.dropFirst(), steps).map(-)
-		#expect(stepsAdded == [88, 176, 352])
+		#expect(stepsAdded == [32, 64, 128])
 	}
 
 	/// `Gate` makes no lamp, so on the way through it `Pane` would read the lamp of `Yard`, which no `@Sendable` function takes.
+	/// The lamp of `Porch` reaches the window on the other way, so the error names `Yard`’s alone.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnfulfillable_whenACalledLibraryMakesTheValueThatItsSendableFunctionLacksOnOneWayOnly(reversed: Bool) async {
 		let modules = Self.lampInsideDoor(typesOnTheWay: [("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall])]).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			[("Porch", "Doors", reversed ? 10 : 11), ("Yard", "Houses", reversed ? 6 : 7)].map { maker, module, line in
-				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `\(maker)` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
-				\(fixtures[module]!["\(module).swift"]):\(line):2: note: `\(maker)` declares `lamp: Lamp` here.
-				"""
-			}.joined(separator: "\n")
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Yard` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 6 : 7):2: note: `Yard` declares `lamp: Lamp` here.
+			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}

@@ -283,7 +283,8 @@ enum FillFindingsFromFacts {
 	private enum JudgementExtent {
 		/// Every finding, merged as the tree's check merges a root's.
 		case everyFinding
-		/// Of every case the first label with a finding alone, merged alike.
+		/// Of every case the first label with a finding in the fill alone or, where none has one, the first finding of each label,
+		/// merged alike.
 		case firstFindingOfEachCase
 		/// Whether there is a finding: the walk ends at the first.
 		case firstFinding

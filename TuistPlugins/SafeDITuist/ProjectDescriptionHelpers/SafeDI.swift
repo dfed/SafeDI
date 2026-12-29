@@ -96,7 +96,11 @@ public enum SafeDI {
 	///     Each resolves to `$(BUILT_PRODUCTS_DIR)/SafeDI/<name>.safedi`,
 	///     and carries what a type with `generateDependencyTree: true` or
 	///     `generateMock: .public` in a module it depends on needs, so a
-	///     target is never listed only for such a type of another module.
+	///     target that declares no root is never listed only for such a
+	///     type of another module. A target that declares a root lists
+	///     those beneath such a type too: without them, a place in the
+	///     type’s tree that is `onlyIfAvailable: true` can stay `nil`
+	///     without an error, though the target declares a type for it.
 	///     The SafeDI manual's "Which modules to list" says more.
 	///     Tuist target dependencies must guarantee build order.
 	///   - isDependedUpon: Whether another target lists this one in its

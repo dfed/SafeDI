@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// `GraphFuzzerLoopPastWayLimitDraw`’s judge. The draw lists its cells, so no floor stands here: every cell is judged.
@@ -31,6 +32,7 @@ struct SafeDIToolGraphFuzzerLoopPastWayLimitDrawTests {
 	func outcomes_pass_forEveryCell() async throws {
 		let cells = GraphFuzzerLoopPastWayLimitDraw.cells
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopPastWayLimitDraw.graph(of:)))
+		#expect(outcomes.count == cells.count)
 		for (cell, outcome) in zip(cells, outcomes) {
 			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
 		}

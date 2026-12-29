@@ -91,6 +91,8 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 		/// A loop of types that each call a public mock, which receives as many values only if available that no
 		/// type of the loop declares.
 		case loopThatCallsPublicMockOfUndeclaredValues
+		/// The same loop, each type of which declares one of the values.
+		case loopThatCallsPublicMockOfDeclaredValues
 		/// Mocked types that each build one chain of as many shared types, each held in a builder whose label ends in `Builder`.
 		case mocksOverChainWithBuilderLabels
 		/// Public mocks that each build one shared type, beneath which as many types each receive a value of their own.
@@ -127,12 +129,14 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 				[:]
 			case .loopThatCallsPublicMockOfUndeclaredValues:
 				[.findingReceivesHandedOnInLoops: [88, 268, 928], .settlingReadsOfMock: [233, 863, 3_323]]
+			case .loopThatCallsPublicMockOfDeclaredValues:
+				[.findingReceivesHandedOnInLoops: [140, 470, 1_730], .settlingReadsOfMock: [202, 852, 3_502]]
 			case .mocksOverChainWithBuilderLabels:
 				[:]
 			case .publicMocksOverTypesThatReceiveValues:
 				[:]
 			case .mocksOverChainThatProvidesOmittedValue:
-				[:]
+				[.settlingReadsOfMock: [41, 131, 461]]
 			case .publicMockOfTypesThatLeaveBuilders:
 				[:]
 			case .mockThatFillsManyPublicMocks:
@@ -214,14 +218,16 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 						Self.type("Home\(number)", .mock, [("@Instantiated", "reader", "Reader\(number)"), ("@Instantiated", "lazy", "Lazy\(number)")]),
 					]
 				})]
-			case .loopThatCallsPublicMockOfUndeclaredValues:
+			case .loopThatCallsPublicMockOfUndeclaredValues, .loopThatCallsPublicMockOfDeclaredValues:
 				let values = numbers.map { ("@Received(onlyIfAvailable: true)", "value\($0)", "Value\($0)?") }
+				let declaresValues = self == .loopThatCallsPublicMockOfDeclaredValues
 				return [
-					Self.module("Kit", numbers.map { "public struct Value\($0) { public init() {} }" } + [
+					Self.module("Kit", numbers.map { declaresValues ? Self.type("Value\($0)", .plain, []) : "public struct Value\($0) { public init() {} }" } + [
 						Self.type("Shelf", .publicMock, values).replacingOccurrences(of: "public init(", with: "init("),
 					]),
 					Self.module("App", numbers.map { number in
-						Self.type("Link\(number)", number == 0 ? .mock : .plain, [("@Instantiated", "shelf", "Shelf"), number + 1 < size ? ("@Instantiated", "next", "Link\(number + 1)") : ("@Instantiated", "firstBuilder", "Instantiator<Link0>")])
+						let ownValue = declaresValues ? [("@Instantiated", "value\(number)", "Value\(number)")] : []
+						return Self.type("Link\(number)", number == 0 ? .mock : .plain, ownValue + [("@Instantiated", "shelf", "Shelf"), number + 1 < size ? ("@Instantiated", "next", "Link\(number + 1)") : ("@Instantiated", "firstBuilder", "Instantiator<Link0>")])
 					}, importing: ["Kit"]),
 				]
 			case .mocksOverChainWithBuilderLabels:
@@ -240,10 +246,16 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 						+ numbers.map { Self.type("Page\($0)", .publicMock, [("@Instantiated", "shelf", "Shelf")]) },
 				)]
 			case .mocksOverChainThatProvidesOmittedValue:
+				// `Filter` extends a type that a third module declares and `App` is no part of the package, so the public mock of
+				// `Service` leaves `filter` out, while `App` can still name its type and build it.
 				return [
+					Self.module("Names", ["""
+					@Instantiable
+					public struct Names: Instantiable {
+					    public init() {}
+					}
+					"""]),
 					Self.module("Kit", ["""
-					public enum Names {}
-
 					@Instantiable
 					package struct Cache: Instantiable {
 					    package init(filter: Names.Filter?) { self.filter = filter }
@@ -252,8 +264,8 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 					""", """
 					extension Names {
 					    @Instantiable
-					    package struct Filter: Instantiable {
-					        package init(service: Service?) { self.service = service }
+					    public struct Filter: Instantiable {
+					        public init(service: Service?) { self.service = service }
 					        @Received(onlyIfAvailable: true) let service: Service?
 					    }
 					}
@@ -263,15 +275,15 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 					    package init(cache: Cache) { self.cache = cache }
 					    @Instantiated let cache: Cache
 					}
-					"""]),
-					Self.module("App", numbers.map { Self.type("Link\($0)", .plain, [("@Instantiated", "next", "Link\($0 + 1)")]) } + ["""
+					"""], importing: ["Names"]),
+					Self.module("App", inPackage: "Store", numbers.map { Self.type("Link\($0)", .plain, [("@Instantiated", "next", "Link\($0 + 1)")]) } + ["""
 					@Instantiable
 					public struct Link\(size): Instantiable {
-					    package init(filter: Names.Filter, service: Service) { self.filter = filter; self.service = service }
+					    public init(filter: Names.Filter, service: Service) { self.filter = filter; self.service = service }
 					    @Instantiated let filter: Names.Filter
 					    @Instantiated let service: Service
 					}
-					"""] + numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) }, importing: ["Kit"]),
+					"""] + numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) }, importing: ["Kit", "Names"]),
 				]
 			case .publicMockOfTypesThatLeaveBuilders:
 				return [Self.module(
@@ -341,9 +353,9 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			"""
 		}
 
-		private static func module(_ name: String, _ sources: [String], importing dependencies: [String] = []) -> ModuleFixture {
+		private static func module(_ name: String, inPackage packageName: String = "Shop", _ sources: [String], importing dependencies: [String] = []) -> ModuleFixture {
 			let imports = dependencies.map { "import \($0)\n\n" }.joined()
-			return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: sources.map { imports + $0 }, dependencies: dependencies)
+			return ModuleFixture(name: name, packageName: packageName, swiftFileContent: sources.map { imports + $0 }, dependencies: dependencies)
 		}
 	}
 

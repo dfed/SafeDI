@@ -60,6 +60,7 @@ struct SafeDIToolLibraryLoopWithValueOfFillTests: ~Copyable {
 	/// One module hands every round the `Lamp` of the `Door` before it. SafeDI 2.4.6 silently gives `Pane` none, so an error is the
 	/// better answer until a library’s levels hold such a value.
 	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingLamp_whenDoorMakesItInsideLoopOfPlainValues(reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }

@@ -88,6 +88,9 @@ struct RootReads {
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
+		/// Whether the function captures the value where each type that makes it binds it, in place of taking a parameter
+		/// (`readWhereBound(valuesWhere:)`).
+		var isReadWhereBound = false
 		/// The item of the function that would bind the captured value again, under the same name and type: it is not written, and
 		/// what reads it reads the root's value.
 		var itemStoodInFor: Int32?
@@ -122,7 +125,7 @@ struct RootReads {
 
 		/// Whether the function takes the value as a parameter.
 		var isParameter: Bool {
-			exists && capturedValue == nil && madeMember == nil && !isUnneeded
+			exists && capturedValue == nil && !isReadWhereBound && madeMember == nil && !isUnneeded
 		}
 
 		/// Whether the wrapper that holds the value is a `SendableLazilyInstantiated`: a `@Sendable` function captures it and no
@@ -172,6 +175,9 @@ struct RootReads {
 	private(set) var forwardedPositionsCaptured = Set<Int>()
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
+	/// The functions that capture a value where a type binds it, and where each is declared (`readWhereBound(valuesWhere:)`): none
+	/// of them is among `places`.
+	private(set) var valuesReadWhereBound: ValuesReadWhereBound?
 	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
 	private var functionsNotSendable = Set<Int>()
 
@@ -448,6 +454,16 @@ struct RootReads {
 		functionByBody[Int(body)] ?? 0
 	}
 
+	/// The body of the function of index `index`.
+	func body(of index: Int) -> TypeBody {
+		bodies[functions[index].body]
+	}
+
+	/// The value that `row` of a body reads.
+	func value(of row: TypeBody.Row) -> TypeBody.ReadValue {
+		values[Int(row.value)]
+	}
+
 	/// Whether the root reaches the body of index `body`.
 	func reaches(body: Int32) -> Bool {
 		functionByBody[Int(body)] != nil
@@ -545,7 +561,7 @@ struct RootReads {
 	/// The form `call` of the function `caller` hands the row `called`, which its own row `row` answers. A plain wrapper a
 	/// library makes around a value it is handed is no declaration that could be made `Sendable`, so a row a `@Sendable`
 	/// function captures takes its instance.
-	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
+	func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
 		guard !leavesOut(row, handedBy: call, of: caller) else { return [] }
 		let form = form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isOnlyWhereSet)
 		guard !rows[called].takesInstance else { return form.subtracting([.isLazy, .isDeclaredLazy, .isNotSendableWrapper]) }
@@ -843,6 +859,19 @@ struct RootReads {
 				}
 			}
 		}
+	}
+
+	// MARK: Values read where they are bound
+
+	/// Has the functions that call a library, or build what a library’s places hold, capture each value that `isToRead` names, by
+	/// its index among the module’s, in place of taking a parameter, which would name the value’s type (`ValuesReadWhereBound`).
+	mutating func readWhereBound(valuesWhere isToRead: (_ value: Int32) -> Bool) {
+		guard let found = ValuesReadWhereBound.find(in: self, valuesWhere: isToRead) else { return }
+		for row in found.rows {
+			rows[row].isReadWhereBound = true
+		}
+		functionsNotSendable.formUnion(found.functionsNotSendable)
+		valuesReadWhereBound = found
 	}
 
 	// MARK: Builders shared with an actor
@@ -1557,18 +1586,23 @@ struct RootReads {
 	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
 	/// with one name for both.
 	private func sendableCopy(ofFunction function: Int, in module: TypeBodies) -> Int? {
-		guard functions[function].sharedName == nil, places[function] == nil,
+		guard functions[function].sharedName == nil, places[function] == nil, !readsWhereBound(function),
 		      let copy = module.copiesForActors[functions[function].body], reaches(body: Int32(copy.body))
 		else { return nil }
 		let sendable = self.function(ofBody: Int32(copy.body))
-		return places[sendable] == nil && isSendable(function: sendable) ? sendable : nil
+		return places[sendable] == nil && !readsWhereBound(sendable) && isSendable(function: sendable) ? sendable : nil
+	}
+
+	/// Whether `function` captures a value where a type binds it, and is declared there (`ValuesReadWhereBound`).
+	func readsWhereBound(_ function: Int) -> Bool {
+		valuesReadWhereBound?.functions.contains(function) == true
 	}
 
 	/// Whether each call of the plain function `plain` can hand over what the function `sendable` of the same body takes: the
 	/// value the call has, as it is, or `nil` where the call has none and the parameter is optional.
 	///
 	/// A call that has the value in another form than a `LazilyInstantiated` parameter makes a wrapper in its argument, one for each
-	/// call, where the function’s `actor`s need one each. `findWrappersMadeForEachActor()` has answered that for the rows as they
+	/// call, where the function’s `actor`s need one each. `findWrappersMadeForEachReader()` has answered that for the rows as they
 	/// stand, so a function takes no such parameter in another form than its own.
 	private mutating func canTakeRows(ofFunction sendable: Int, in plain: Int) -> Bool {
 		bodies[functions[plain].body].rows.indices.allSatisfy { index in

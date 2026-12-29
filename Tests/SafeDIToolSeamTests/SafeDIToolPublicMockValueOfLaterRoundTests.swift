@@ -41,10 +41,10 @@ struct SafeDIToolPublicMockValueOfLaterRoundTests: ~Copyable {
 	// MARK: Tests
 
 	/// `App`’s stored file names the `tone` that a later round makes by its label alone, without its type. That isn’t the same as a round that
-	/// makes nothing for `Live`: with the first round’s `Tone` in hand, each later `Live` would silently hold an older one.
-	@Test(arguments: [false, true])
+	/// makes nothing for `Live`: with the first round’s `Tone` in hand, each later `Live` would silently hold an older one. Under the SwiftPM plugin the run computes the plan itself and says the same.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueBetweenRoundsOfCycle_whenStoredPublicMockNamesValueOfLaterRoundByItsLabel(reversed: Bool) async {
+	mutating func generate_throwsValueBetweenRoundsOfCycle_whenStoredPublicMockNamesValueOfLaterRoundByItsLabel(integration: MultiModuleIntegration, reversed: Bool) async {
 		let modules = Self.app.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Final", diagnostics: { fixtures in
 			"""
@@ -52,7 +52,7 @@ struct SafeDIToolPublicMockValueOfLaterRoundTests: ~Copyable {
 			\(fixtures["Drawing"]!.compilerPath(of: "Drawing.swift")):\(Self.line(of: "@Instantiated public let tone: Tone", in: "Drawing", of: modules)):2: note: `Side` declares `tone: Tone` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 

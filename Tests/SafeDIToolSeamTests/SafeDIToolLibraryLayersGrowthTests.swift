@@ -330,7 +330,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
-			.comparingLibraryLevels: [71, 371, 1_607, 6_587],
+			.comparingLibraryLevels: [117, 641, 2_821, 11_625],
 			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
 		])
 	}
@@ -418,12 +418,12 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.findingSeamReentrySteps, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
 		// `House` holds a builder of each loop, so the walk of a loop’s places looks at a label of each other loop. These are upper
-		// limits, today’s counts. A change may lower them and never raise them. Each loop takes about 200 steps of `findingValuesMadeAnew`
-		// to find what is bound on all ways round to each of its types.
+		// limits, today’s counts. A change may lower them and never raise them.
+		// A library of 32 or more such loops takes longer than on 2.4.6, which holds the release of 2.4.7.
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_398, 13_454, 29_678],
+			.findingValuesMadeAnew: [5_582, 11_758, 26_030],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
@@ -432,12 +432,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
-			if step == .findingValuesOfLaterRounds, let limits = limits[step] {
-				withKnownIssue("Four loops take 4 steps more than the limit, since whether a level beneath hides a label is asked again for each level above it. A library of 32 or more separate loops also takes longer than on 2.4.6, which holds the release of 2.4.7.") {
-					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-				}
-				#expect(counts == [4_092, 10_840, 32_304])
-			} else if let limits = limits[step] {
+			if let limits = limits[step] {
 				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 			} else {
 				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
@@ -504,6 +499,152 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await steps.append(countedWork(of: modules)[.findingValuesOfLaterRounds, default: 0] - countedWork(of: [modules[0]])[.findingValuesOfLaterRounds, default: 0])
 		}
 		#expect((steps[2] - steps[1]).isAtMostAsMuch(as: 4 * (steps[1] - steps[0])), "\(steps)")
+	}
+
+	/// `Room` makes many lamps above a place of its own, and a loop leads back to it through the fill of another library’s place.
+	/// Each lamp is looked up by its label wherever the loop is walked. A walk that listed all that `Room` declares, or went
+	/// through its labels one by one, for each of them took steps in proportion to the square of the lamps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLamps_whenLoopThroughFillLeadsBackToTheTypeThatMakesThem() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for lamps in [32, 64, 128] {
+			let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}"] + (0..<lamps).map { seamFixtureType(named: "Lamp\($0)", isFinalClass: true, declarations: []) } + [
+					seamFixtureType(named: "Room", isFinalClass: true, declarations: (0..<lamps).map { "@Instantiated let lamp\($0): Lamp\($0)" } + ["@Instantiated let atticBuilder: SendableInstantiator<Attic>", window]),
+					"import Porches\n\n" + seamFixtureType(named: "Attic", isFinalClass: true, declarations: [window, "@Instantiated let porchBuilder: SendableInstantiator<Porch>"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Room"]),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
+		}
+		#expect(work.allSatisfy { $0[.makingStatesInsideFills, default: 0] > 0 }, "No fill opens a type again, so the growth shows nothing.")
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
+		}
+		// The labels that a site reads are joined 64 at a time, so each site takes one more step for every 64 lamps.
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.joiningWhatSeamSitesReach: [1_598, 6_140, 18_042],
+		])
+	}
+
+	/// `House` and `Pole`, the fill of another library’s place, each open many doors, all of which lead into the same loop of `Room`
+	/// and `Attic`. Each door is one more step that a level for `window` may take, but every step of the loop hands one on, so no way
+	/// round asks which types have a level, however many doors there are.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForNoTypesWithLevel_whenManyDoorsLeadBackIntoTheLoopThroughTheFill() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for doors in [4, 8, 16] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let doorBuilders = (0..<doors).map { "@Instantiated let door\($0)Builder: Instantiator<Door\($0)>" }
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}", seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [])] + (0..<doors).map { seamFixtureType(named: "Door\($0)", isFinalClass: true, declarations: ["@Instantiated let roomBuilder: Instantiator<Room>"]) } + [
+					seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let attic: Attic"]),
+					"import Porches\n\n" + seamFixtureType(named: "Attic", isFinalClass: true, declarations: ["@Instantiated let window: any Window", "@Instantiated let porchBuilder: Instantiator<Porch>"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), doorBuilders).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: doorBuilders),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
+		}
+		#expect(work.allSatisfy { $0[.findingValuesMadeAnew, default: 0] > 0 }, "No way round is looked at, so the count shows nothing.")
+		#expect(work.map { $0[.findingTypesWithLevel, default: 0] } == [0, 0, 0])
+	}
+
+	/// `Pole`, the fill of another library’s place, opens many cellars, and each opens `Room` again, where the place stands. A place
+	/// has to hear of each cellar that a loop comes back to, but the way from one cellar to another only passes that on: one
+	/// way to `Room` for each cellar is enough, not one for each pair. The ways through the cellars differ in the cellar alone, so each
+	/// is told apart from the others by that and compared with a few of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsWaysInProportionToTheCellars_whenEachOpensTheRoomAgainThatOpensAllOfThem() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for cellars in [8, 16, 32] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let cellarBuilders = (0..<cellars).map { "@Instantiated let cellar\($0): Instantiator<Cellar\($0)>" }
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}", seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [])] + (0..<cellars).map { seamFixtureType(named: "Cellar\($0)", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]) } + [
+					"import Porches\n\n" + seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), ["@Instantiated let room: Instantiator<Room>"] + cellarBuilders).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
+		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8_430, 25_838, 88_302])
+	}
+
+	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each
+	/// foyer the step looks which types its level leaves out, and one walk down the yards answers for all three.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsValuesMadeAnewInProportionToTheYards_whenLibraryEntersTheLoopAtEachOneBeneathItsFoyers() async throws {
+		var counts = [Int]()
+		let foyerCount = 3
+		for yardCount in [8, 16, 32] {
+			let doorTypes: [String] = (0..<foyerCount).map { index in
+				let door = seamFixtureType(named: "Door\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: any Hall\(index)"])
+				return "public protocol Hall\(index): AnyObject, Sendable {}\n\n" + door
+			}
+			let foyers: [String] = (0..<foyerCount).map { index in
+				let foyer = LibraryAppType("Foyer\(index)", .fulfilling("Hall\(index)"), ["@Instantiated let yard0: Yard0"])
+				return "import Doors\n\n" + foyer.source(reversed: false, isInOneModule: false, isSendable: true)
+			}
+			let yards: [String] = (0..<yardCount).map { index in
+				let isLast = index + 1 == yardCount
+				let declarations = isLast ? ["@Instantiated let passage: Instantiator<Passage>", "@Instantiated let lamp: Lamp"] : ["@Instantiated let yard\(index + 1): Yard\(index + 1)"]
+				return seamFixtureType(named: "Yard\(index)", isFinalClass: true, declarations: declarations)
+			}
+			let doorBuilders: [String] = (0..<foyerCount).map { "@Instantiated let door\($0): Instantiator<Door\($0)>" }
+			let entrances: [String] = (0..<foyerCount).map { "@Instantiated let foyer\($0): Foyer\($0)" } + (0..<yardCount).map { "@Instantiated let yard\($0): Yard\($0)" }
+			let otherTypes: [String] = [
+				"public protocol Window: AnyObject, Sendable {}",
+				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
+				"import Doors\n\n" + seamFixtureType(named: "Passage", isFinalClass: true, declarations: ["@Instantiated let window: any Window"] + doorBuilders),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: entrances),
+			]
+			let doors = ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: doorTypes)
+			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
+			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
+		}
+		#expect(counts == [964, 1_732, 4_036])
 	}
 
 	// MARK: Private

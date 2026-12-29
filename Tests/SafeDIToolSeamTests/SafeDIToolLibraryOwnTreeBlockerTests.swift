@@ -248,7 +248,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_viewSendableBuilder() -> Room.__safeDI_ViewSendableCarrier<any View> {
+		        @Sendable nonisolated func __safeDI_viewSendableBuilder() -> __safeDI_Rooms_Room.__safeDI_ViewSendableCarrier<any View> {
 		            .init(view: { __safeDI_view() })
 		        }
 		        @Sendable nonisolated func __safeDI_view() -> LocalView {

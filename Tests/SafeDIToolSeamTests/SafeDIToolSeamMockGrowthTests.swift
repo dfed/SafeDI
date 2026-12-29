@@ -87,8 +87,9 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			case .filledCalls, .filledCallsThatReadCaller, .loopsThatSeeLazyValue:
 				[:]
 			case .nestedFills:
-				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth.
-				[.readingFillTrees: [82, 208, 604]]
+				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth. Reading one lists
+				// the properties of each of its types.
+				[.readingFillTrees: [82, 208, 604], .listingPropertiesOfScopes: [19, 53, 169]]
 			case .loopsBesidePlaces:
 				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
 				// the place, so each loop adds a line for each loop before it.

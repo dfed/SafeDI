@@ -22,14 +22,15 @@ import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// `GraphFuzzerActorBesideOtherValueDraw`'s judge. The draw lists its cells, so no floor stands here: every cell is judged.
-/// What `GraphFuzzerTemplateOracle` says of a graph that fails is tested in `SafeDIToolGraphFuzzerTemplateDrawTests`.
-struct SafeDIToolGraphFuzzerActorBesideOtherValueDrawTests {
+/// `GraphFuzzerPlaceBesideLabelInTwoFormsDraw`'s judge. The draw lists its cells, so no floor stands here: every cell is judged.
+/// What `GraphFuzzerNilMockArgumentsOracle` says of a graph that fails is tested in
+/// `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests`.
+struct SafeDIToolGraphFuzzerPlaceBesideLabelInTwoFormsDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEveryCell() async throws {
-		let cells = GraphFuzzerActorBesideOtherValueDraw.cells
-		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: cells.map(GraphFuzzerActorBesideOtherValueDraw.graph(of:)))
+		let cells = GraphFuzzerPlaceBesideLabelInTwoFormsDraw.cells
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerPlaceBesideLabelInTwoFormsDraw.graph(of:)))
 		for (cell, outcome) in zip(cells, outcomes) {
 			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
 		}

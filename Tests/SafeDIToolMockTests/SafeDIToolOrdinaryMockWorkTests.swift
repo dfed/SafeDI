@@ -231,6 +231,29 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(slopes[2] - slopes[1] == slopes[1] - slopes[0], "\(slopes)")
 	}
 
+	/// The mock takes each engine, which nothing builds, as a plain value, and makes a closure of it. Whether the mock evaluates
+	/// another value in a function it runs several times is asked of each closure once, a fourth of the steps an engine adds.
+	/// The others visit the property that holds the engine.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachValueMockTakesPlainlyOnce_whenMockHasThreadSafeBuilderBesideValuesNothingBuilds() async throws {
+		var steps = [Int]()
+		for engineCount in [10, 20, 40] {
+			let types = (0..<engineCount).map { "public final class Engine\($0) {}\n" } + [
+				Self.type("Yard", [
+					"@Instantiated garageBuilder: SendableInstantiator<Garage>",
+					"@Instantiated spare: Garage",
+					"@Instantiated shed: Shed",
+				], hasMock: true),
+				Self.type("Garage", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"]),
+				Self.type("Shed", (0..<engineCount).map { "@Instantiated engine\($0): Engine\($0)" }),
+			]
+			try await steps.append(cost(ofFiles: ["Yard.swift": Self.file(types)]).work[.findingMockValuesAnsweredApart, default: 0])
+		}
+		#expect(steps[1] - steps[0] == 40, "\(steps)")
+		#expect(steps[2] - steps[1] == 80, "\(steps)")
+	}
+
 	/// The mocks share the functions of layers of types that each build every type of the next layer, and each has a
 	/// thread-safe builder of a type that declares a value nothing provides, or none. No mock looks at the shared functions
 	/// itself, so more layers add the same work however many mocks there are.
@@ -362,7 +385,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsClosuresOfValuesInWorkThatGrowsWithTheMocks_whenOneOfEachPairOfMocksTakesValueAsSendableAutoclosure() async throws {
 		var steps = [Int]()
-		for pairCount in [5, 10, 20] {
+		for pairCount in [10, 20, 40] {
 			let types = ["public final class Outside {}\n"] + (0..<pairCount).flatMap { pair in
 				[
 					Self.type("Plain\(pair)", ["@Instantiated leaf: Leaf\(pair)"], hasMock: true),
@@ -372,8 +395,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 			try await steps.append(cost(ofFiles: ["Pairs.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps == [40, 80, 160])
 	}
 
 	/// The leaf that both mocks build takes more values, so the functions the mocks write bind more, and each is asked once.
@@ -390,9 +412,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Leaf.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[1] > steps[0])
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps == [14, 24, 44])
 	}
 
 	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
