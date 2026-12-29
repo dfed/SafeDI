@@ -191,7 +191,7 @@ extension TypeBody.Library {
 						}
 					}
 				}
-				guard let (length, stepsToShortest) = lengths.removeShortest() else { return }
+				guard let (length, stepsToShortest) = lengths.removeShortest() else { break }
 				steps += stepsToShortest
 				var firstByStand = [Stand: Arrival]()
 				stands = []
