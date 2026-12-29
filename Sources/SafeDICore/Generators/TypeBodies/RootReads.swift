@@ -522,10 +522,74 @@ struct RootReads {
 
 	/// The names that the root binds and nothing under it reads (`TypeBody.namesOfValuesUnread(where:)`).
 	var namesUnreadByRoot: Set<String> {
-		bodies[functions[0].body].namesOfValuesUnread { row, call in
-			let value = values[Int(bodies[Int(call.body)].rows[row].value)]
-			return !leavesOut(row, handedBy: call, of: 0) && (!value.isUnprovidedInSendableFunction || handsUnprovided(value, answeredBy: call.answers[row], in: 0))
+		bodies[functions[0].body].namesOfValuesUnread { row, call in handsOn(row, by: call, of: 0) }
+	}
+
+	/// The names under which the root binds an override of `mock()` that no type beneath it gets: each is unread
+	/// (`namesUnreadByRoot`), or what its calls hand reaches no function that reads it, since a call further down leaves it out
+	/// (`leavesOut(_:handedBy:of:)`).
+	///
+	/// The work grows with what the root hands and with the rows that the overrides reach. A row holds a value of one property,
+	/// so two overrides reach no row in common.
+	func namesOfOverridesReachingNoType(amongUnread unread: Set<String>) -> Set<String> {
+		let root = bodies[functions[0].body]
+		let positions = root.forwarded.indices.filter { root.origin(ofForwarded: Int32($0)) == .overrideOfOnlyIfAvailable }
+		guard !positions.isEmpty else { return [] }
+		var steps = root.reads.count + root.calls.reduce(0) { $0 + $1.answers.count }
+		var positionsRead = Set<Int>()
+		var rowsByPosition = [Int: [(function: Int, row: Int)]]()
+		for read in root.reads {
+			if case let .forwarded(position) = read.answer {
+				positionsRead.insert(Int(position))
+			}
 		}
+		for call in root.calls {
+			for (row, answer) in call.answers.enumerated() {
+				guard case let .forwarded(position) = answer, handsOn(row, by: call, of: 0) else { continue }
+				if let called = functionByBody[Int(call.body)], !call.isInPlace {
+					rowsByPosition[Int(position), default: []].append((called, row))
+				} else {
+					positionsRead.insert(Int(position))
+				}
+			}
+		}
+		var names = Set<String>()
+		for position in positions {
+			let name = root.boundName(ofForwarded: position)
+			let isRead = positionsRead.contains(position) || isRead(fromRows: rowsByPosition[position, default: []], countingIn: &steps)
+			if unread.contains(name) || !isRead {
+				names.insert(name)
+			}
+		}
+		GenerationWork.record(steps, by: .findingOverridesReachingNoType)
+		return names
+	}
+
+	/// Whether some function that gets one of `rows`, from its caller or through the functions between, reads it.
+	private func isRead(fromRows rows: [(function: Int, row: Int)], countingIn steps: inout Int) -> Bool {
+		var pending = rows
+		var visited = Set(rows.map { functions[$0.function].firstRow + $0.row })
+		while let (function, row) = pending.popLast() {
+			let body = bodies[functions[function].body]
+			steps += 1
+			guard !functions[function].takesRowsAsShared, body.reads(ofRow: row).isEmpty, row >= body.handedUses.count || body.handedUses[row].isEmpty else { return true }
+			for use in body.uses(ofRow: row) {
+				steps += 1
+				let call = body.calls[Int(use.call)]
+				guard handsOn(Int(use.row), by: call, of: function) else { continue }
+				guard !call.isInPlace, let called = functionByBody[Int(call.body)] else { return true }
+				if visited.insert(functions[called].firstRow + Int(use.row)).inserted {
+					pending.append((called, Int(use.row)))
+				}
+			}
+		}
+		return false
+	}
+
+	/// Whether `call`, of the function `caller`, hands its row `row` on.
+	private func handsOn(_ row: Int, by call: TypeBody.Call, of caller: Int) -> Bool {
+		let value = values[Int(bodies[Int(call.body)].rows[row].value)]
+		return !leavesOut(row, handedBy: call, of: caller) && (!value.isUnprovidedInSendableFunction || handsUnprovided(value, answeredBy: call.answers[row], in: caller))
 	}
 
 	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the

@@ -238,7 +238,16 @@ extension ScopeGenerator {
 		bindingLines += signature.overridesBound(among: overridesRead, leavingOut: unreadNames).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
-		bindingLines += unavailableDependencyOverrides.map { override in
+		// An override that reaches no type is no entry: a test that set it would change nothing. What the mocked type declares
+		// itself, its own initializer reads.
+		let labelsOfMockedType = Set(instantiable.dependencies.map(\.property.label))
+		let overridesReachingNoType = Set(unavailableDependencyOverrides.lazy.filter { [signature] override in
+			!labelsOfMockedType.contains(override.receivedProperty.label)
+				&& layout.bindings.namesOfOverridesReachingNoType.contains(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name)
+		}.map(\.receivedProperty))
+		var signature = signature
+		signature.onlyIfAvailableOverrides.removeAll { overridesReachingNoType.contains($0.receivedProperty) }
+		bindingLines += unavailableDependencyOverrides.filter { !overridesReachingNoType.contains($0.receivedProperty) }.map { [signature] override in
 			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += signature.lazilyInstantiatedBindingLines(leavingOut: unreadNames, indent: bodyIndent)

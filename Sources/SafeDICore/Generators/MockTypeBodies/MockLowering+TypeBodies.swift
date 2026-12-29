@@ -50,6 +50,7 @@ extension MockLowering {
 		}
 		var bindings = bindings
 		bindings.namesOfValuesUnread = reads.namesUnreadByRoot
+		bindings.namesOfOverridesReachingNoType = reads.namesOfOverridesReachingNoType(amongUnread: bindings.namesOfValuesUnread)
 		return (
 			(
 				statements: lines.joined(separator: "\n"),

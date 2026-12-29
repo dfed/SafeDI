@@ -459,6 +459,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingLabelsReadOfForwarded: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		// Each mock hands its own calls what its own `mock()` takes.
 		.settlingReadsOfMock: Unit(of: .world, asserting: .boundedByOutput),
+		// Each mock follows only its own overrides of what nothing in the module builds.
+		.findingOverridesReachingNoType: Unit(of: .world, asserting: .noInteraction),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// Each line a root writes is written once.
 		.writingFunctionLines: Unit(of: .productionRoot, asserting: .boundedByOutput),

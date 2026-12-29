@@ -696,6 +696,11 @@ public struct GenerationWork: Sendable {
 		/// each place that a called public mock leaves to it. Also each function that
 		/// builds what an `actor` takes, as for a root (`settlingReadsOfRoot`).
 		case settlingReadsOfMock
+		/// Following each override that a mock offers of what nothing in the module builds to a function that reads it
+		/// (`RootReads.namesOfOverridesReachingNoType(amongUnread:)`): what the mock’s own body reads and hands on, each row that
+		/// such an override reaches among the functions the mock writes, and each call that hands the row on. A mock without such
+		/// an override does none of it.
+		case findingOverridesReachingNoType
 		/// Finding the `@Sendable` body beside each body that builds an `actor` or what an `actor`’s initializer takes, and beside
 		/// each that such a one calls, and comparing the rows of the two (`TypeBodies.findCopiesForActors()`): each such call and
 		/// each such row, once for the module.
