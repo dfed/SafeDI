@@ -605,6 +605,12 @@ public struct GenerationWork: Sendable {
 		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
 		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
+
+		/// Finding whether SafeDI 2.4.6 refused a module for a loop of library types (`LoopsRefusedBefore`): each value that a plain
+		/// type builds and each place of a library type beneath the module’s trees, once; and for each label that a library type of
+		/// such a loop receives, each step of the loop once, and each fill that a call from outside the loop meets first; and each
+		/// level of a library type whose place is filled by one that passes a place up, once. A fixed number of times a module.
+		case findingLoopsRefusedBefore
 		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
 		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
 		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while

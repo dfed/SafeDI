@@ -1861,9 +1861,10 @@ public struct SeamSignature: Sendable {
 	/// seam's own tree.
 	public let holes: [Hole]
 	/// Whether the module that declares the seam has a library type with a required place beneath a fulfiller’s own level
-	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that sees the seam then
-	/// leaves no place `nil` where filling it is an error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither
-	/// the call shape nor the guard covers it.
+	/// (`hasRequiredPlaceBeneathFulfillersLevel`) or a loop of library types that SafeDI 2.4.6 refused (`LoopsRefusedBefore`), or
+	/// its library types call one of such a module. A module that sees the seam then leaves no place `nil` where filling it is an
+	/// error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither the call shape nor the guard
+	/// covers it.
 	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
 	/// more than one set.
@@ -1906,16 +1907,37 @@ public struct SeamSignature: Sendable {
 		Self.sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
 	}
 
+	/// Each scope enum with the enums that SafeDI 2.4.6 made its level lead to, in the order the signature lists them: not one
+	/// beneath a fulfiller’s own level, nor one that leads through a place it never asked for (`sitesBefore()`).
+	func levelsLedToBefore() -> [(key: ScopeEnum.Key, levels: [ScopeEnum.Key])] {
+		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let keysLeadingToPlaces = Self.keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		return scopeEnums.map { scopeEnum in
+			(scopeEnum.key, scopeEnum.cases.compactMap { enumCase in
+				switch enumCase.kind {
+				case .place:
+					nil
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _):
+					innerKey
+				case let .fill(filledKey, _, innerKey, _, _):
+					filledKey.seamType != scopeEnum.key.describedType && Self.fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) ? innerKey : nil
+				}
+			})
+		}
+	}
+
+	/// Whether a case fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the place filled answers, or
+	/// the case for one that no caller is handed.
+	private static func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key, in enumsByKey: [ScopeEnum.Key: ScopeEnum], keysLeadingToPlaces: Set<ScopeEnum.Key>) -> Bool {
+		enumsByKey[placeKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(placeKey)
+	}
+
 	/// `sitesBefore()` of the signature whose builders and scope enums a call holds (`CalledBuilders`): one rule for the
 	/// driver, which leaves a refused fill out, and for the facts, which then ask the caller for nothing the fill reads
 	/// (`FillsOfCall.edgesOfPlacesThatCanStayNil()`).
 	static func sitesBefore(ofPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> SitesBefore {
 		let keysLeadingToPlaces = keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
-		/// Whether a case of the enum of `key` fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the
-		/// place filled answers, or the case for one that no caller is handed.
-		func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key) -> Bool {
-			enumsByKey[placeKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(placeKey)
-		}
 		func sitesReached(from keys: [ScopeEnum.Key]) -> Set<Hole.Site> {
 			var sites = Set<Hole.Site>()
 			var visitedKeys = Set<ScopeEnum.Key>()
@@ -1932,7 +1954,7 @@ public struct SeamSignature: Sendable {
 					     let .inner(innerKey, _, _):
 						keysToVisit.append(innerKey)
 					case let .fill(filledKey, _, innerKey, _, _):
-						if filledKey.seamType != visitedKey.describedType, fillsPlaceAskedForBefore(enumCase, placeKey: filledKey) {
+						if filledKey.seamType != visitedKey.describedType, fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) {
 							keysToVisit.append(innerKey)
 						}
 					}
