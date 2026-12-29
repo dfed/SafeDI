@@ -384,7 +384,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		#expect(steps == [100, 196, 388, 772])
+		#expect(steps == [100, 188, 364, 716])
 	}
 
 	@Test
@@ -392,7 +392,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
 		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
 		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
-		// N screens. A place reads what `Frame` declares once for all paths, so that adds N and not N² (20N + 28 steps).
+		// N screens. A place reads what `Frame` declares once for all paths, so that adds N and not N² (22N + 34 steps).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
@@ -403,7 +403,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [108, 188, 348, 668])
+		#expect(steps == [122, 210, 386, 738])
 	}
 
 	@Test
@@ -500,12 +500,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
 		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
 		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label: one look-up for
-		// each. Reading all N for each of them made it grow with N².
+		// each, and one to find which declaration of each property is the nearest. Reading all N for each of them made it grow with N².
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [22, 38, 70, 134])
+		#expect(steps == [26, 46, 86, 166])
 	}
 
 	@Test(arguments: [true, false])
