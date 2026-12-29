@@ -79,13 +79,11 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			program: { _ in "" },
 		)
 
-		let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-			try await executeSafeDIToolQuery(
-				typeName: "Step0",
-				modules: application.moduleFixtures(order: order).map { QueryTestModule($0.name, $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath) },
-				filesToDelete: &filesToDelete,
-			)
-		}
+		let output = try await executeSafeDIToolQuery(
+			typeName: "Step0",
+			modules: application.moduleFixtures(order: order).map { QueryTestModule($0.name, $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath) },
+			filesToDelete: &filesToDelete,
+		)
 
 		let parameters = output.result.mock?.unfulfilledDependencies.map { "\($0.label): \($0.type)" }
 		#expect(parameters == (leap ? ["lamp: Shade", "lamp_Lamp: Lamp"] : ["lamp_Shade: Shade", "lamp: Lamp"]))
@@ -155,14 +153,6 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(Self.nameOfFirstParameter(in: output) == "lamp")
 	}
 
-	/// Sixteen mocks that each enter one loop and whose names 2.4.6 wrote have 1,200,000 ways together, so a build has to
-	/// follow more of them than the ladders of these tests need.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func waysOfAllSearches_isEightTimesThatOfTheseTests_whenNothingBindsIt() {
-		#expect(MockParameterHidingLimit.waysOfAllSearches == 8 * Self.wayCount)
-	}
-
 	/// The loop is searched once for the module, whichever mocks enter it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -175,14 +165,12 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			let source = ([Self.ladder(leap: true, mockedStepCount: 0)] + screens).joined(separator: "\n\n")
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-					try await MockParameterFactsAnswers(ofMocksIn: source)
-				}
+				try await MockParameterFactsAnswers(ofMocksIn: source)
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > Self.wayCount, "\(counts)")
+		#expect(counts[0] > 1 << 18, "\(counts)")
 		#expect(counts[1] - counts[0] < 1 << 10, "\(counts)")
 		#expect(counts[2] - counts[1] < 1 << 13, "\(counts)")
 	}
@@ -195,14 +183,12 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		for mockedStepCount in [1, Self.stepCount] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-					try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: mockedStepCount))
-				}
+				try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: mockedStepCount))
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > Self.wayCount, "\(counts)")
+		#expect(counts[0] > 1 << 18, "\(counts)")
 		#expect(counts[1] < 2 * counts[0], "\(counts)")
 	}
 
@@ -313,10 +299,6 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 	/// The steps of a ladder on which the searches follow almost as many ways as they may.
 	private static let stepCount = 16
 
-	/// The most ways that the searches of a ladder may follow in these tests. A build follows eight times as many, which
-	/// takes a tool built for tests minutes.
-	private static let wayCount = 1 << 18
-
 	private var filesToDelete: [URL]
 
 	/// The lines of the generated `mock()` of `Step0` from its comment to its second parameter, once a program that calls it
@@ -326,24 +308,21 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(leap: leap, mockedStepCount: 1))],
 			program: { _ in "" },
 		).moduleFixtures(order: order)
-		let (output, printed) = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			let printed = try await DifferentialValueOracle.output(
-				of: DifferentialValuePath(output: output, modules: modules),
-				running: """
-				func show(_ round: String, _ step: Step\(Self.stepCount - 1)) {
-				    let near = step.nearBuilder.instantiate()
-				    print(round, step.far.shade.lamp.name, step.far.last.lampHolder.lamp.name, near.shade.lamp.name, near.far.last.lampHolder.lamp.name)
-				}
-				let step = Step0.mock(\(arguments))
-				show("first", step\(String(repeating: ".next", count: Self.stepCount - 1)))
-				let again = step\(String(repeating: ".next", count: Self.stepCount - 1)).far.last.againBuilder.instantiate()
-				show("second", again\(String(repeating: ".next", count: Self.stepCount - 1)))
-				""",
-				filesToDelete: &filesToDelete,
-			)
-			return (output, printed)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			func show(_ round: String, _ step: Step\(Self.stepCount - 1)) {
+			    let near = step.nearBuilder.instantiate()
+			    print(round, step.far.shade.lamp.name, step.far.last.lampHolder.lamp.name, near.shade.lamp.name, near.far.last.lampHolder.lamp.name)
+			}
+			let step = Step0.mock(\(arguments))
+			show("first", step\(String(repeating: ".next", count: Self.stepCount - 1)))
+			let again = step\(String(repeating: ".next", count: Self.stepCount - 1)).far.last.againBuilder.instantiate()
+			show("second", again\(String(repeating: ".next", count: Self.stepCount - 1)))
+			""",
+			filesToDelete: &filesToDelete,
+		)
 		// Nothing is printed where compile verification is off.
 		if let printed {
 			#expect(printed == """

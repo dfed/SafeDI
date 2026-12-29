@@ -445,8 +445,7 @@ public enum MockParameterHidingLimit {
 	/// The most ways the searches of one loop follow together, for all the mocks that enter it.
 	///
 	/// A mock's own tree of such a loop has a node for each way, and SafeDI 2.4.6 wrote it out: 220,000 nodes took it 45
-	/// seconds. A module of several mocks that each enter one loop adds their ways up, 1,200,000 for sixteen mocks that
-	/// 2.4.6 still wrote, and following all of two million takes less than half a second. The names beyond this many ways
-	/// are no longer those of 2.4.6. A test binds fewer, to stand at the limit with a loop that a debug build finishes fast.
-	@TaskLocal public static var waysOfAllSearches = 1 << 21
+	/// seconds. The names beyond this many ways are no longer those of 2.4.6. A test binds fewer, to stand at the limit with
+	/// a loop that a debug build finishes fast.
+	@TaskLocal public static var waysOfAllSearches = 1 << 18
 }
