@@ -204,8 +204,20 @@ extension SeamSignature.Hole {
 				hasher.combine(declaration.closedOnDeclaringType)
 				hasher.combine(declaration.reenteringType)
 			}
-			hasher.combine(facts.reenteringCallDeclarations.count)
-			hasher.combine(facts.reenteringPlaceFields.count)
+			for declaration in facts.reenteringCallDeclarations {
+				hasher.combine(declaration.declaringType)
+				hasher.combine(declaration.callingType)
+				hasher.combine(declaration.callProperty.label)
+			}
+			// Where a loop leads back to many places, its ways differ in nothing but the places whose fills they enter again.
+			for field in facts.reenteringPlaceFields {
+				hasher.combine(field.carried.field.declaringType)
+				hasher.combine(field.carried.reenteringPlace.ownerType)
+				hasher.combine(field.carried.reenteringPlace.property.label)
+				hasher.combine(field.carried.callProperty.label)
+				hasher.combine(field.reenteredPlace.ownerType)
+				hasher.combine(field.reenteredPlace.property.label)
+			}
 			hasher.combine(facts.declarationsHiddenByFields.count)
 			hashOfContents = hasher.finalize()
 			GenerationWork.record(facts.fields.count + facts.uncarriedDeclarations.count + facts.cycleReentryDeclarations.count, by: .hashingFormsOfSeamWays)
