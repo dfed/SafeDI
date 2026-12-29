@@ -579,6 +579,35 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Public mocks that are each forwarded an optional lamp share a loop whose every type renames it, as the optional and as a lamp.
+	/// The renames are marked, and the loop found, once for all the mocks. Every 64 mocks take one more step a call, so no size
+	/// here holds more than 64.
+	@Test(arguments: [(mocks: 1, links: 0), (mocks: 0, links: 1), (mocks: 1, links: 1)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenPublicMocksShareLoopThatRenamesForwardedOptional(growing: (mocks: Int, links: Int)) async throws {
+		var steps = [Int]()
+		for size in [16, 32, 64] {
+			let mocks = 100..<100 + (growing.mocks == 0 ? 16 : size)
+			let links = 100..<100 + (growing.links == 0 ? 16 : size)
+			let types = [
+				"public final class Lamp {}\n",
+			] + mocks.map { mock in
+				Self.type("Screen\(mock)", ["@Forwarded lamp: Lamp?", "@Instantiated linkBuilder: Instantiator<Link100>"], hasMock: true)
+					.replacing("generateMock: true", with: "generateMock: .public")
+			} + links.map { link in
+				let isLast = link + 1 == links.upperBound
+				return Self.type("Link\(link)", [
+					"@Received(fulfilledByDependencyNamed:\"lamp\",ofType:Lamp?.self,onlyIfAvailable:true) outerLamp\(link): Lamp?",
+					"@Received(fulfilledByDependencyNamed:\"lamp\",ofType:Lamp.self,onlyIfAvailable:true) readingLamp\(link): Lamp?",
+					"@Instantiated linkBuilder: Instantiator<Link\(isLast ? 100 : link + 1)>",
+				] + (isLast ? ["@Instantiated(onlyIfAvailable:true) lamp: Lamp?"] : []))
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each link receives a value of its own, as an app’s own root builds them too. What a mock may leave without a value is
 	/// looked for only where a type reads something only if available, as the last link does in one of the two modules.
 	@Test

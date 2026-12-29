@@ -1978,9 +1978,13 @@ struct TypeBodies: Sendable {
 		var changedRows = [(body: Int, row: Int32)]()
 		// Rows of lazy wrappers, handed on once every row of a value is known (`besideInstance(_:ofBody:)`).
 		var changedWrapperRows = [(body: Int, row: Int32)]()
+		/// What the loops of types that declare an optional forwarded to a public mock's type give a rename of it, in a module
+		/// that has such a rename.
+		var renamesInLoops: RenamesOfForwardedOptionalsInLoops?
 		if forMockGeneration {
 			takeValuesBesideLazyWrappers()
 			readRenamesBesideReceives()
+			renamesInLoops = readRenamesOfForwardedOptionals()
 		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
@@ -2176,6 +2180,13 @@ struct TypeBodies: Sendable {
 			var read = values[Int(value)]
 			read.isBesideInstance = false
 			read.passesWrappers = true
+			return index(of: read)
+		}
+		/// The value `value`, a rename of an optional, where a loop that declares the label is entered: one function of the loop
+		/// takes the label in every round, and it's entered with what `mock()` takes for the types beneath.
+		func asOverride(_ value: Int32) -> Int32 {
+			var read = values[Int(value)]
+			read.isRenamedAsOptional = false
 			return index(of: read)
 		}
 		func set(_ answer: TypeBody.Answer, _ form: ReadForm, atRow row: Int32, ofCall call: Int, of index: Int) {
@@ -2575,7 +2586,9 @@ struct TypeBodies: Sendable {
 			if let level = values[Int(called.value)].level {
 				answerLevel(level, atRow: row, ofBody: body, atCall: call, of: index)
 			} else {
-				let value = if !bodies[index].formsLevel {
+				let value = if let renamesInLoops, renamesInLoops.areEntered(from: index, into: body, readingAs: values[Int(called.value)]) {
+					asOverride(called.value)
+				} else if !bodies[index].formsLevel {
 					besideNoInstance(called.value)
 				} else if isHeldLevel {
 					called.value
@@ -2985,6 +2998,56 @@ struct TypeBodies: Sendable {
 				bodies[index].reads[position].value = self.index(of: value)
 			}
 		}
+	}
+
+	/// The loops of types in which a type declares an optional that a public mock's type is forwarded.
+	private struct RenamesOfForwardedOptionalsInLoops {
+		/// The loop each body is in (`TypeBodies.loopsOfTypes()`).
+		let loops: [Int]
+		/// The forwarded values that the types of each loop declare too.
+		let declaredByLoop: [Int: Set<Property>]
+
+		/// Whether the call by the body `caller` of the body `called`, which reads `value`, enters a loop that declares the value.
+		func areEntered(from caller: Int, into called: Int, readingAs value: TypeBody.ReadValue) -> Bool {
+			value.isRenamedAsOptional && loops[caller] != loops[called] && declaredByLoop[loops[called]]?.contains(value.property.asUnwrappedProperty) == true
+		}
+	}
+
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where the type of a public mock forwards it
+	/// so and `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app and in 2.4.6.
+	/// Gives the loops whose types declare such a value themselves, or `nil` where no type renames one.
+	/// The work grows with the roots' values and, in a module that has such a mock, with the bodies' items and calls.
+	private mutating func readRenamesOfForwardedOptionals() -> RenamesOfForwardedOptionalsInLoops? {
+		var forwarded = Set<Property>()
+		for root in roots {
+			let body = bodies[root]
+			forwarded.formUnion(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .declaredByTypeBesideOverride }.map { body.forwarded[$0].asUnwrappedProperty })
+		}
+		GenerationWork.record(roots.reduce(0) { $0 + bodies[$1].forwarded.count }, by: .answeringReadsFromAbove)
+		guard !forwarded.isEmpty else { return nil }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)
+		var isRenamed = false
+		for index in bodies.indices {
+			for item in bodies[index].items {
+				guard case let .alias(fulfilling, read, _, _) = item.kind, fulfilling.typeDescription.isOptional, !bodies[index].reads[Int(read)].isUnprovided, forwarded.contains(fulfilling.asUnwrappedProperty) else { continue }
+				var value = values[Int(bodies[index].reads[Int(read)].value)]
+				value.isRenamedAsOptional = true
+				bodies[index].reads[Int(read)].value = self.index(of: value)
+				isRenamed = true
+			}
+		}
+		guard isRenamed else { return nil }
+		let loops = loopsOfTypes()
+		var declaredByLoop = [Int: Set<Property>]()
+		var loopsWithCalls = Set<Int>()
+		for index in bodies.indices where bodies[index].calls.contains(where: { loops[Int($0.body)] == loops[index] }) {
+			loopsWithCalls.insert(loops[index])
+		}
+		for index in bodies.indices where loopsWithCalls.contains(loops[index]) {
+			declaredByLoop[loops[index], default: []].formUnion(bodies[index].items.lazy.map(\.property.asUnwrappedProperty).filter(forwarded.contains))
+		}
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count + $1.calls.count }, by: .answeringReadsFromAbove)
+		return RenamesOfForwardedOptionalsInLoops(loops: loops, declaredByLoop: declaredByLoop)
 	}
 
 	/// The number of the loop of types each body is in. A type's plain body and its `@Sendable` one are in one loop: a loop
