@@ -2245,7 +2245,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredTypesOnLazyCycleFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let screen: S1_Screen = __safeDI_screen(model: model, safeDIOverrides: __safeDI_entered.configuration.screen)",
+			replacing: "let screen: S1_Screen = __safeDI_screen(model: { model }, safeDIOverrides: __safeDI_entered.configuration.screen)",
 			with: """
 			let panel = if let safeDIBuilder = safeDIOverrides.first.screen.panel { safeDIBuilder() } else { S1_Panel() }
 			let screen = if let safeDIBuilder = __safeDI_entered.configuration.screen.safeDIBuilder { safeDIBuilder(panel, model.instance) } else { S1_Screen(panel: panel, model: model.instance) }
