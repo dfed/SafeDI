@@ -847,7 +847,9 @@ struct TypeBodies: Sendable {
 			// it (`TypeBody.Level.forwarded`).
 			for field in isSendable ? [] : member.scopeEnum.cases[member.position].values?.fields ?? [] {
 				use.fields.append(Int32(body.reads.count))
-				body.reads.append(read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency))
+				var handed = read(field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property, onlyIfAvailable: field.property.typeDescription.isOptional, at: Int(spot), for: dependency)
+				handed.isHandedToPlace = true
+				body.reads.append(handed)
 			}
 			return use
 		}
@@ -1863,12 +1865,15 @@ struct TypeBodies: Sendable {
 			readRenamesBesideReceives()
 		}
 		if forMockGeneration {
+			readRenamesOfOptionalsBesidePlaces()
 			nameItemsBesidePlaces()
 		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
 			// its fields instead (`lookUp(_:at:inLevel:)`).
 			for (item, bound) in bodies[index].items.enumerated() where Self.bindsItems(bodies[index].kind) {
+				// No read asks for a value under a name invented for it, though another value may have a label spelled like it.
+				if case .besidePlace = bound.kind { continue }
 				unsettled[index].bindingsByLabel[bound.property.label, default: []].append(.item(Int32(item)))
 			}
 			for (position, property) in bodies[index].forwarded.enumerated() {
@@ -1943,7 +1948,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
+		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false, isHandedToPlace: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
 				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
@@ -1978,7 +1983,7 @@ struct TypeBodies: Sendable {
 					}
 				}
 			}
-			if case let .item(place)? = answer, !isRequired, let read = bodies[index].readBesidePlace(place) {
+			if case let .item(place)? = answer, !isRequired, !isHandedToPlace, !values[Int(value)].isRenamedAsOptional, let read = bodies[index].readBesidePlace(place) {
 				let row = addRow(of: bodies[index].reads[read].value, isRequired: false, readers: readers, spelledAs: spelling, in: index)
 				bodies[index].reads[read].answer = .row(row)
 				return (.item(place + 1), form)
@@ -2080,7 +2085,7 @@ struct TypeBodies: Sendable {
 			} else {
 				[.receiving, .receivingOutsideFills]
 			}
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: readers, spelledAs: made.spelling, in: index)
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: readers, spelledAs: made.spelling, in: index, isHandedToPlace: made.isHandedToPlace)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
@@ -2824,7 +2829,7 @@ struct TypeBodies: Sendable {
 			let dependencies = bodies[index].scope.instantiable.dependencies
 			var received = Set<Int32>()
 			var renamed = [Int]()
-			for (position, read) in bodies[index].reads.enumerated() where !read.isRequired && !read.isUnprovided && types[values[Int(read.value)].property.label, default: []].count > 1 {
+			for (position, read) in bodies[index].reads.enumerated() where !read.isRequired && !read.isUnprovided && dependencies.indices.contains(Int(read.dependency)) && types[values[Int(read.value)].property.label, default: []].count > 1 {
 				switch dependencies[Int(read.dependency)].source {
 				case .received: received.insert(read.value)
 				case .aliased: renamed.append(position)
@@ -2835,6 +2840,26 @@ struct TypeBodies: Sendable {
 				var value = values[Int(bodies[index].reads[position].value)]
 				value.isRenamedBesideReceive = true
 				bodies[index].reads[position].value = self.index(of: value)
+			}
+		}
+	}
+
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where a type has a place under that label
+	/// whose types beneath may get an override in front of it (`TypeBody.Item.Kind.besidePlace`): such a rename names the
+	/// place's own value. The work grows with the bodies' items and reads, in a module that has such a place.
+	private mutating func readRenamesOfOptionalsBesidePlaces() {
+		var places = Set<Property>()
+		for body in bodies where body.bindsBesidePlace {
+			places.formUnion(body.items.lazy.filter { if case .besidePlace = $0.kind { true } else { false } }.map(\.property.asUnwrappedProperty))
+		}
+		guard !places.isEmpty else { return }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)
+		for index in bodies.indices {
+			for item in bodies[index].items {
+				guard case let .alias(fulfilling, read, _, _) = item.kind, fulfilling.typeDescription.isOptional, !bodies[index].reads[Int(read)].isUnprovided, places.contains(fulfilling.asUnwrappedProperty) else { continue }
+				var value = values[Int(bodies[index].reads[Int(read)].value)]
+				value.isRenamedAsOptional = true
+				bodies[index].reads[Int(read)].value = self.index(of: value)
 			}
 		}
 	}
