@@ -43,8 +43,9 @@ struct SafeDIToolLibraryTypeAliasTests: ~Copyable {
 	// MARK: Tests
 
 	/// The other type stands in a file that no `@Instantiable` declaration mentions, so SafeDI knows nothing of it. The libraries’
-	/// module is called something else, or as the type itself, which hides the module.
-	@Test(arguments: ["Block", "House", "Room", "Street", "Home", "Den", "Window", "Plans"].flatMap { name in ["Plans", "Block"].map { (name, $0) } }, [false, true])
+	/// module is called something else, or as the type itself, which hides the module. No case
+	/// declares a type named `Street`, the library type that the app’s own root names: the app would mean its own type there.
+	@Test(arguments: ["Block", "House", "Room", "Home", "Den", "Window", "Plans"].flatMap { name in ["Plans", "Block"].map { (name, $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsLibrariesPlaces_whenAppsOwnTypeHasTheNameOfALibrarysType(nameBesideModule: (name: String, moduleOfBlock: String), reversed: Bool) async throws {
 		try await expectSameValuesAsOneModule(
@@ -64,7 +65,7 @@ struct SafeDIToolLibraryTypeAliasTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: ["Block", "House", "Room", "Street"].flatMap { name in [false, true].map { (name, $0) } }, [false, true])
+	@Test(arguments: ["Block", "House", "Room"].flatMap { name in [false, true].map { (name, $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeToTheLibrarysPlace_whenAnotherTypeHasTheNameOfALibrarysType(nameAndIsInLibrary: (name: String, isInLibrary: Bool), reversed: Bool) async throws {
 		try await expectSameValuesAsOneModule(
