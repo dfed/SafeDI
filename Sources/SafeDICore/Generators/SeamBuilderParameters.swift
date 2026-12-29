@@ -3789,4 +3789,15 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason {
 			false
 		}
 	}
+
+	/// Whether a fill that receives the label only if available would be handed the value in one module, though the place's
+	/// struct can't carry it. Of a value that is still being built, or is built after the place, one module hands it `nil`.
+	var losesValue: Bool {
+		switch self {
+		case .instantiatorBuildingSite, .boundByPassingUpSeam, .boundOutsideSendableFunction:
+			true
+		case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .other:
+			false
+		}
+	}
 }
