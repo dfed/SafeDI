@@ -34,6 +34,8 @@ import Foundation
 /// - What `Sheet` is (an actor, a class): drawn, a class once in four.
 /// - Where `Sheet` stands: drawn, held by `Page`, by a builder or itself, in the place of `Frame`, or both. The place holds an instance, a lazy
 ///   value, or a builder, plain or `Sendable`, which forwards a note or nothing.
+/// - How `Sheet` holds its open place: drawn, an instance or a lazy value.
+/// - Whether `Sheet` is a library type itself, with an initializer of its own, or a type that `Page`’s generated code builds: drawn.
 /// - Whether a sheet builds the next one, by a plain or a `Sendable` builder: drawn.
 /// - Whether the app's `Pin` reads a ledger that the app's root keeps, which the libraries never see: drawn, a `Sendable` one.
 ///   Each seed has a neighbor whose ledger isn't `Sendable` (`sharingLedger(in:)`): there an actor and the root would share it, so
@@ -86,6 +88,8 @@ import Foundation
 ///   `Sendable`: `SafeDIToolLibraryNestedFillValueTests` holds that.
 /// - A `Binder` that isn't `Sendable`: Swift must refuse the library, which `SafeDIToolSeamLevelSentToActorTests` holds.
 /// - A mock: it hands the place's value on, and no level.
+/// - A `Sheet` that is no library type and declares the builder of the next one after its place, whose `Pin` reads that builder:
+///   SafeDI refuses it, since `Page`’s generated code calls the place before the builder exists.
 /// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
 ///   library's code, as it refuses SafeDI 2.4.6's.
 /// - A tally that isn't `Sendable` where the loop of `Room` and `Pole`, and what opens it, has only plain builders: Swift
@@ -256,6 +260,10 @@ enum GraphFuzzerLibraryActorDraw {
 		var readsInkwell: Bool
 		/// The `Desk` that the root holds, or `nil` where the graph has none.
 		let desk: Desk?
+		/// Whether `Sheet` holds what fills its open place in a `LazilyInstantiated`.
+		let isBadgeLazy: Bool
+		/// Whether `Sheet` is a library type (`generateDependencyTree: true`).
+		let isSheetLibraryType: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -305,6 +313,9 @@ enum GraphFuzzerLibraryActorDraw {
 			// A builder that a sheet keeps, or a `Sendable` one above it, would capture the inkwell.
 			readsInkwell: random.percentChance(75) && tray != nil && again == nil && loopThroughPage == nil && place != .sendableBuilder,
 			desk: random.percentChance(50) ? Desk(name: random.element(of: Desk.Name.allCases), isPlaceLazy: random.percentChance(50), holdsLectern: random.percentChance(50)) : nil,
+			isBadgeLazy: random.percentChance(50),
+			// SafeDI refuses a sheet that `Page`’s code builds where it declares the next sheet’s builder after the place whose `Pin` reads it.
+			isSheetLibraryType: random.percentChance(50) || again != nil && !isReversed[2],
 		)
 	}
 
@@ -363,6 +374,8 @@ enum GraphFuzzerLibraryActorDraw {
 			func modifier(of type: String) -> String {
 				guard !isActor || type != "Instantiator<\(prefix)Room>" else { return "nonisolated(unsafe) " }
 				guard !isActor || type != "SendableInstantiator<\(prefix)Room>" else { return "nonisolated " }
+				// No `LazilyInstantiated` is `Sendable`, and the probes read the badge’s alone.
+				guard !isActor || type != "LazilyInstantiated<any \(prefix)Badge>" else { return "nonisolated(unsafe) " }
 				guard draw.roomLoop?.tally != .notSendable || !type.contains("\(prefix)Blind") else { return "" }
 				return isActor && (!type.contains("Instantiator<") || type.hasSuffix("<\(prefix)Shelf>")) && !type.hasSuffix("Diary") && !(draw.ledger == .notSendable && type.hasSuffix("Badge")) ? "nonisolated " : ""
 			}
@@ -418,7 +431,7 @@ enum GraphFuzzerLibraryActorDraw {
 		let again = draw.again.map { [(attribute: "@Instantiated", label: "againBuilder", type: $0.spelling(of: "\(prefix)Sheet"))] } ?? []
 		let pageAgain = draw.loopThroughPage == nil ? [] : [(label: "pageBuilder", type: "Instantiator<\(prefix)Page>")]
 		let forwardedNote = draw.forwardsNote ? [(attribute: "@Forwarded", label: "note", type: "\(prefix)Note")] : []
-		var sheetMembers: [(attribute: String, label: String, type: String)] = [("@Received", "user", "\(prefix)User")] + forwardedNote + [("@Instantiated", "badge", "any \(prefix)Badge")]
+		var sheetMembers: [(attribute: String, label: String, type: String)] = [("@Received", "user", "\(prefix)User")] + forwardedNote + [("@Instantiated", "badge", draw.isBadgeLazy ? "LazilyInstantiated<any \(prefix)Badge>" : "any \(prefix)Badge")]
 		if let tray = draw.tray {
 			sheetMembers += (tray == .besideMat ? [("@Instantiated", "mat", "\(prefix)Mat")] : []) + [("@Instantiated", "tray", "\(prefix)Tray")]
 		}
@@ -546,7 +559,7 @@ enum GraphFuzzerLibraryActorDraw {
 				+ (draw.isBuiltByPage ? [(attribute: "@Instantiated", label: draw.isHeldByPage ? "sheet" : "sheetBuilder", type: draw.isHeldByPage ? "\(prefix)Sheet" : "Instantiator<\(prefix)Sheet>")] : []),
 		) + "\n" + declaration(
 			"\(prefix)Sheet: Instantiable, \(prefix)Content",
-			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
+			macro: "@Instantiable(\(draw.isSheetLibraryType ? "generateDependencyTree: true, " : "")fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
 			isActor: draw.isActor,
 			isReversed: draw.isReversed[2],
 			members: sheetMembers,
@@ -783,7 +796,7 @@ enum GraphFuzzerLibraryActorDraw {
 
 	private static func probePathsToSheets(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
-		let pin = "badge as! \(prefix)Pin"
+		let pin = "badge\(draw.isBadgeLazy ? ".instance" : "") as! \(prefix)Pin"
 		let readsLedger = draw.ledger == nil ? "" : " && pin.ledger === root.ledger"
 		return waysToSheets(of: draw).flatMap { way in
 			let nextArgument = draw.forwardsNote ? "notes[round]" : ""

@@ -84,6 +84,17 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			}
 		}
 		#expect(actors.count(where: \.isHeldByPage) >= 10)
+		for isBadgeLazy in [false, true] {
+			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
+				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && $0.again == again }, "lazy badge \(isBadgeLazy), \(String(describing: again))")
+			}
+			for isInPlace in [false, true] {
+				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && ($0.place != nil) == isInPlace }, "lazy badge \(isBadgeLazy), in a place \(isInPlace)")
+			}
+			for isSheetLibraryType in [false, true] {
+				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && $0.isSheetLibraryType == isSheetLibraryType && $0.isBuiltByPage }, "lazy badge \(isBadgeLazy), Sheet a library type \(isSheetLibraryType)")
+			}
+		}
 		for tray in [nil] + GraphFuzzerLibraryActorDraw.Tray.allCases {
 			for isRootOnMainActor in [false, true] {
 				#expect(actors.contains { $0.tray == tray && $0.isRootOnMainActor == isRootOnMainActor && $0.loopThroughPage == nil }, "\(String(describing: tray)), root on the main actor \(isRootOnMainActor)")
