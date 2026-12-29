@@ -51,6 +51,10 @@ struct TypeBody: Sendable {
 		/// that stands outside the loop hands the reader the value when it enters the loop, and does so in every later round. Says
 		/// nothing about public mocks.
 		var loopEnteredFromOutside: Int?
+		/// The loop that hands such a value back to the type at which a public mock enters it, through the property by which the
+		/// mocked type builds that type too. Such a mock hands the reader the value in every round
+		/// (`TypeBody.loopsEnteredThroughOwnProperty`), and every other public mock does what `isHiddenFromReaderInPublicMocks` says.
+		var loopEnteredThroughOwnProperty: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
 		/// An override does, since a test sets it for each value of its label and type that the mock doesn’t build.
@@ -1242,6 +1246,9 @@ struct TypeBody: Sendable {
 	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
 	/// and where no type reads a value only if available.
 	var loopsOfMockedType = Set<Int>()
+	/// The loops that a public mock's root enters from outside through a property by which a type in the loop builds the same
+	/// type, empty for every other body and where no type reads a value only if available.
+	var loopsEnteredThroughOwnProperty = Set<Int>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()

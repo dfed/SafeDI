@@ -2518,10 +2518,10 @@ struct TypeBodies: Sendable {
 			noteSecondRows(splitRowsPassedOnInLoops(loops))
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
-			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
+			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries, rowsPassedToOwnEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
 			var rowsHandedOtherwise = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside, loopEnteredThroughOwnProperty) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsPassedToOwnEntries: rowsPassedToOwnEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
 					rowsHandedOtherwise.append(RowOfBody(body: index, row: Int(above)))
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
@@ -2534,6 +2534,7 @@ struct TypeBodies: Sendable {
 					value.isHiddenFromReaderInPublicMocks = isHiddenInPublicMocks
 					value.isHiddenFromReaderInOtherMocks = isHiddenInOtherMocks
 					value.loopEnteredFromOutside = loopEnteredFromOutside
+					value.loopEnteredThroughOwnProperty = loopEnteredThroughOwnProperty
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
@@ -3025,8 +3026,8 @@ struct TypeBodies: Sendable {
 		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden, placesReadSecondRow: true)
 	}
 
-	/// Notes at each mocked type which of `loops` its type stands in where another type builds it. The work grows with the
-	/// bodies.
+	/// Notes at each mocked type which of `loops` its type stands in where another type builds it, and at each public mock's
+	/// which it enters through a property of the loop. The work grows with the bodies and their calls.
 	private mutating func noteLoopsOfMockedTypes(_ loops: [Int]) {
 		GenerationWork.record(2 * bodies.count, by: .answeringReadsFromAbove)
 		var loopsByType = [TypeDescription: Set<Int>]()
@@ -3035,6 +3036,21 @@ struct TypeBodies: Sendable {
 		}
 		for index in bodies.indices where bodies[index].isRoot {
 			bodies[index].loopsOfMockedType = loopsByType[bodies[index].scope.instantiable.concreteInstantiable, default: []]
+		}
+		guard bodies.contains(where: \.isPublicMock) else { return }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
+		var propertiesOfLoops = Set<LoopEntry>()
+		for index in bodies.indices {
+			for call in bodies[index].calls where loops[Int(call.body)] == loops[index] {
+				propertiesOfLoops.insert(entry(by: call, of: bodies[index]))
+			}
+		}
+		for index in bodies.indices where bodies[index].isPublicMock {
+			var loopsEntered = Set<Int>()
+			for call in bodies[index].calls where propertiesOfLoops.contains(entry(by: call, of: bodies[index])) {
+				loopsEntered.insert(loops[Int(call.body)])
+			}
+			bodies[index].loopsEnteredThroughOwnProperty = loopsEntered.subtracting(bodies[index].loopsOfMockedType)
 		}
 	}
 
