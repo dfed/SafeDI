@@ -988,7 +988,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerHeldByLoopsOfTwoTypes])
 		guard compileVerificationIsEnabled else { return }
 		let failure = try #require(output.compilation?.failure)
-		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+		#expect(Self.saysActorIsolatedValueCannotBeSent(failure.standardError), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// Beside the app above: a `Sendable` child of the actor may hold the builder, for code on the main actor to call.
