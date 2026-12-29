@@ -134,7 +134,7 @@ struct MockWorldsTable: Sendable {
 					onlyIfAvailableLabels[index].insert(fulfillingProperty.label)
 				}
 			case .hole:
-				isExcluded[index] = true
+				fatalError("removed place reached: a hole in the internal mocks’ worlds")
 			case .none:
 				let scope = declaration.scope
 				if declaration.key.isFill || scope.publicMockCall != nil {
@@ -277,7 +277,7 @@ struct MockWorldsTable: Sendable {
 		case .alias:
 			return declaration.aliasFulfillingProperty.map { [$0.label] } ?? []
 		case .hole:
-			return []
+			fatalError("removed place reached: a hole among the labels received")
 		}
 	}
 

@@ -269,6 +269,9 @@ extension DependencyTreeGenerator {
 		}
 		let laidOutLoweredRoots = zip(unbuiltMockRoots, unbuiltLowerings).map { root, lowered in
 			let (instantiable, unbuilt, _) = root
+			if lowered.fulfillersOfWorldBuiltWhole == nil, !TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.isEmpty {
+				fatalError("removed place reached: a mock whose world’s imports are read again")
+			}
 			return (
 				root: GeneratedRoot(
 					typeDescription: instantiable.concreteInstantiable,

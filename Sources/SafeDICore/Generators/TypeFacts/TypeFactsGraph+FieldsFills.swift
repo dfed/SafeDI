@@ -118,6 +118,8 @@ extension TypeFactsGraph {
 				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
 					let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
 					let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
+					let newProperty = bound.memoType.map { Property(label: bound.property.label, typeDescription: $0) } ?? bound.property
+					guard newProperty == property else { fatalError("removed place reached: a field whose memo has another type") }
 					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType), isMemo: bound.isDeferredParameter))
 				}
 				fieldCount = Int32(fillFields.count) - fieldStart
