@@ -220,7 +220,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [702, 998, 1_590])
+		#expect(steps == [608, 880, 1_464])
 	}
 
 	/// Each `Cellar` builds the one before it again, so a way down through all of them stands in as many loops at once. The
