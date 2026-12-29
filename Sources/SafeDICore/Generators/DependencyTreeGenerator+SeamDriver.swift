@@ -86,20 +86,7 @@ extension DependencyTreeGenerator {
 	/// - Parameter foreignSeamRootsReached: The signatures of the seams this module's trees reach, where those of every other
 	///   library type the module sees are asked for besides (`seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots:)`).
 	func computeForeignSeamRoots(besides foreignSeamRootsReached: [TypeDescription: ScopeGenerator.SeamRoot?]? = nil) async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
-		// Kept by the module that declares the seam: a module that doesn't see it can declare a type of its name.
-		var seamRootsByModuleName = [String: [TypeDescription: ScopeGenerator.SeamRoot?]]()
-		for (seamType, seamRoot) in foreignSeamRootsReached ?? [:] {
-			if let moduleName = seams.foreignSeams[seamType]?.declaringModule.moduleName {
-				seamRootsByModuleName[moduleName, default: [:]][seamType] = .some(seamRoot)
-			}
-		}
-		func seamRoots(of seams: [TypeDescription: SeamResolution.ForeignSeam]) -> [TypeDescription: ScopeGenerator.SeamRoot?] {
-			seams.reduce(into: [:]) { seamRoots, seam in
-				if let moduleName = seam.value.declaringModule.moduleName, let seamRoot = seamRootsByModuleName[moduleName]?[seam.key] {
-					seamRoots[seam.key] = .some(seamRoot)
-				}
-			}
-		}
+		var seamRoots = foreignSeamRootsReached ?? [:]
 		var errors = [DependencyTreeGeneratorError]()
 		// Only the foreign seams this module's trees reach are computed, each from what its module sees, and a seam
 		// of a third module that such a module's visible trees reach before it, so the modules are computed in
@@ -128,7 +115,7 @@ extension DependencyTreeGenerator {
 			return foreignModulesByName.filter { reachedModuleNames.contains($0.moduleName) }.sorted { $0.moduleName < $1.moduleName }
 		}
 		// A module is computed whole, so one whose every seam has a root here is done.
-		var computedModules = Set(foreignModulesByName.filter { module in module.seams.allSatisfy { seamRootsByModuleName[module.moduleName]?[$0.type] != nil } }.map(\.moduleName))
+		var computedModules = Set(foreignModulesByName.filter { module in module.seams.allSatisfy { seamRoots[$0.type] != nil } }.map(\.moduleName))
 		// The types that each module's roots and library types reach among the declarations it sees, listed on its first visit.
 		var typesReachedByModuleName = [String: Set<TypeDescription>]()
 		var visibleDeclarationsByModuleName = [String: SeamResolution.VisibleDeclarations]()
@@ -156,7 +143,7 @@ extension DependencyTreeGenerator {
 			computedModules.insert(module.moduleName)
 			errors += computation.errors
 			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
-				seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
+				seamRoots[seamType] = seamRoot
 			}
 		}
 		while let module = modulesToCompute.last {
@@ -186,7 +173,7 @@ extension DependencyTreeGenerator {
 				modulesToCompute.removeLast()
 				computedModules.insert(module.moduleName)
 				for (seamType, seamRoot) in storedSeamRoots {
-					seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
+					seamRoots[seamType] = seamRoot
 				}
 				continue
 			}
@@ -214,11 +201,9 @@ extension DependencyTreeGenerator {
 					continue
 				}
 			}
-			let seenSeams = seams.resolution(seenByModuleNamed: module.moduleName)
-			let seenSeamRoots = seamRoots(of: seenSeams.foreignSeams)
 			let isSettledWithoutPlacesLeftNil: Bool
 			if let computation = computationsLeavingPlaceNil[module.moduleName] {
-				isSettledWithoutPlacesLeftNil = Self.leavesNoPlaceNil(calling: seenSeamRoots.values)
+				isSettledWithoutPlacesLeftNil = Self.leavesNoPlaceNil(calling: seams.foreignDeclarations(seenByModuleNamed: module.moduleName).seams.keys.map { seamRoots[$0] ?? nil })
 				if !isSettledWithoutPlacesLeftNil {
 					settle(module, as: computation)
 					continue
@@ -235,10 +220,10 @@ extension DependencyTreeGenerator {
 				construction: .foreignModule(typesReached: typesReached),
 				in: visible.instantiables,
 				plainTypeDeclarations: visible.plainTypeDeclarations,
-				fixedSignatures: seenSeamRoots.compactMapValues(\.self),
+				fixedSignatures: seamRoots.compactMapValues(\.self),
 				leavesNoPlaceNil: isSettledWithoutPlacesLeftNil,
 				callerModule: moduleSeam.declaringModule,
-				seams: seenSeams,
+				seams: seams.resolution(seenByModuleNamed: module.moduleName),
 				// Another module's own run checks its constructions; whether that check reports a call is not known
 				// here, so an omission such a call would let its seam skip is reported.
 				checkingModule: nil,
@@ -256,7 +241,7 @@ extension DependencyTreeGenerator {
 			)
 			if computation.leavesPlaceNil {
 				computationsLeavingPlaceNil[module.moduleName] = computation
-				modulesToCompute.append(contentsOf: foreignModules(amongTypesReached: Self.typesReachable(fromRoots: Set(seenSeams.foreignSeams.keys), in: visible.instantiables), in: visible.instantiables, seenBy: module.moduleName)
+				modulesToCompute.append(contentsOf: foreignModules(amongTypesReached: Self.typesReachable(fromRoots: Set(seams.foreignDeclarations(seenByModuleNamed: module.moduleName).seams.keys), in: visible.instantiables), in: visible.instantiables, seenBy: module.moduleName)
 					.filter { !computedModules.contains($0.moduleName) && computationsLeavingPlaceNil[$0.moduleName] == nil }
 					.reversed())
 			} else {
@@ -266,7 +251,7 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
-		return seamRoots(of: seams.foreignSeams)
+		return seamRoots
 	}
 
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose
@@ -998,8 +983,7 @@ extension DependencyTreeGenerator {
 		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
 		let selfContainedTypes = Self.selfContainedTypes(in: instantiables)
 		func scopeMap(callingSeamsOf seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription: Scope] {
-			var callsMade = SeamCallsMade()
-			return Self.createSeamScopeMapping(
+			Self.createSeamScopeMapping(
 				in: instantiables,
 				reachableTypeDescriptions: Set(instantiables.keys),
 				seamRoots: seamRoots,
@@ -1011,7 +995,6 @@ extension DependencyTreeGenerator {
 				placeWays: nil,
 				selfContainedTypes: selfContainedTypes,
 				leavesNoPlaceNil: false,
-				callsMade: &callsMade,
 			)
 		}
 		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
@@ -1561,8 +1544,6 @@ extension DependencyTreeGenerator {
 		// freezes anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`) made in one store per pass, emptied at each
 		// pass, since no other pass holds them. Seams of one pass that reach one record make its facts once.
 		var passRecordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
-		// A reading of one library type calls all the others, of which only those read since have a new signature.
-		var callsMade = SeamCallsMade()
 		var pass = 0
 		let reasonsLeftNil = Self.reasonsLeftNil(ofPlaces: inputs.flatMap(\.placesLeftNil) + placesLeftNil)
 		// The places that the last pass left `nil` beside those, each once.
@@ -1637,7 +1618,6 @@ extension DependencyTreeGenerator {
 					}
 					let seamRoot = components[index].seamRoots[seamType] ?? nil
 					knownSeamRoots[seamType] = .some(seamRoot)
-					callsMade.forget(seamType)
 					if let seamRoot {
 						for scopeEnum in Self.ownScopeEnums(of: seamRoot) {
 							ownScopeEnums[scopeEnum.key] = scopeEnum
@@ -1674,7 +1654,6 @@ extension DependencyTreeGenerator {
 					context: context,
 					baseFrozenScopeMap: baseFrozenScopeMap,
 					recordFacts: &passRecordFacts,
-					callsMade: &callsMade,
 				)
 				for reading in readings {
 					let index = reading.component
@@ -1833,7 +1812,6 @@ extension DependencyTreeGenerator {
 		context: SeamComponentContext,
 		baseFrozenScopeMap: FrozenScopeMap,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-		callsMade: inout SeamCallsMade,
 	) -> (readings: [SeamReading], placesLeftNil: [PlaceOfCallLeftNil], leavesPlacesThatLeadToRequiredOnesNil: Bool) {
 		recordFacts.removeAll()
 		let instantiables = context.instantiables
@@ -1854,7 +1832,6 @@ extension DependencyTreeGenerator {
 			leavesNoPlaceNil: context.leavesNoPlaceNil,
 			leavingNil: placesLeftNil,
 			makingRefusedFills: makingRefusedFills,
-			callsMade: &callsMade,
 		)
 		let scopeInstantiables = scopeMap.mapValues(\.instantiable)
 		let rootScopes = seams.map { Self.seamRootScope(of: $0.seam, in: scopeMap, instantiables: scopeInstantiables, callerModule: context.callerModule) }
@@ -2412,8 +2389,7 @@ extension DependencyTreeGenerator {
 		leavesNoPlaceNil: Bool,
 		leavingNil placesLeftNil: PlacesLeftNilByType,
 	) -> [TypeDescription: Scope] {
-		var callsMade = SeamCallsMade()
-		return Self.createSeamScopeMapping(
+		Self.createSeamScopeMapping(
 			in: typeDescriptionToFulfillingInstantiableMap,
 			reachableTypeDescriptions: reachableTypeDescriptions,
 			seamRoots: seamRoots,
@@ -2425,31 +2401,7 @@ extension DependencyTreeGenerator {
 			placeWays: placeWays,
 			leavesNoPlaceNil: leavesNoPlaceNil,
 			leavingNil: placesLeftNil,
-			callsMade: &callsMade,
 		)
-	}
-
-	/// The calls that the trees of one module make of library types, each kept as long as the called type’s signature stays what
-	/// it is: its builders’ enums and what they reach grow with the called type’s places. A loop of library types is read once
-	/// for each of them, and each reading calls all the others.
-	private struct SeamCallsMade {
-		/// The call of `seamType`, which `makeCall` makes where it isn’t kept.
-		mutating func call(of seamType: TypeDescription, makeCall: () -> SeamCall) -> SeamCall {
-			if let call = callBySeamType[seamType] {
-				return call
-			} else {
-				let call = makeCall()
-				callBySeamType[seamType] = call
-				return call
-			}
-		}
-
-		/// Lets go of the call of `seamType`, whose signature is found anew.
-		mutating func forget(_ seamType: TypeDescription) {
-			callBySeamType[seamType] = nil
-		}
-
-		private var callBySeamType = [TypeDescription: SeamCall]()
 	}
 
 	/// The scopes of the world in which every reach of a seam with a signature calls its generated initializer: each
@@ -2470,7 +2422,6 @@ extension DependencyTreeGenerator {
 	///     signature lists.
 	///   - leavesNoPlaceNil: Whether no call leaves a place `nil` where filling it is an error (`SeamCall.leavesNoPlaceNil`).
 	///   - placesLeftNil: The places that each call hands `nil` though a type fulfills them.
-	///   - callsMade: The calls made before for the same caller, of seams whose signatures haven’t changed since.
 	private static func createSeamScopeMapping(
 		in instantiables: [TypeDescription: Instantiable],
 		reachableTypeDescriptions: Set<TypeDescription>,
@@ -2485,7 +2436,6 @@ extension DependencyTreeGenerator {
 		leavesNoPlaceNil: Bool,
 		leavingNil placesLeftNil: PlacesLeftNilByType = [:],
 		makingRefusedFills: Bool = false,
-		callsMade: inout SeamCallsMade,
 	) -> [TypeDescription: Scope] {
 		GenerationWork.record(reachableTypeDescriptions.count, by: .listingTypesBeneathLibraryTypes)
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
@@ -2525,27 +2475,25 @@ extension DependencyTreeGenerator {
 				// or a public mock; from outside that package the generated code does not compile (row 4b's B4.10b,
 				// M8.35b): a stated limit, never pinned.
 				let unreachableTierIsReported = reachedTier == nil && checkingModule != nil
-				var seamCall = callsMade.call(of: instantiable.concreteInstantiable) {
-					let handed = signature.placesHandedToCallers(onePlacePerCase: placeWays != nil)
-					return SeamCall(
-						parameters: signature.parameters(ofTierAt: tier),
-						holes: handed.holes.map { $0.atTier(tier) },
-						builders: signature.builders.map { $0.atTier(tier) },
-						scopeEnums: handed.scopeEnums,
-						guardTypeName: signature.guardTypeName,
-						comment: seams.foreignSeams[instantiable.concreteInstantiable]?.callComment ?? .noComment,
-						unreachableTierIsReported: unreachableTierIsReported,
-						omittedParameters: signature.parameters.filter { $0.tierAccess < tier },
-						noTierParameters: signature.noTierParameters,
-						typesDeclaredEscaping: signature.typesDeclaredEscaping,
-						tier: tier,
-						requirement: requirement,
-						seamModuleName: instantiable.moduleName,
-						callerModuleName: callerModule.moduleName,
-						seamPackageName: instantiable.packageName,
-						callerPackageName: callerModule.packageName,
-					)
-				}
+				let handed = signature.placesHandedToCallers(onePlacePerCase: placeWays != nil)
+				var seamCall = SeamCall(
+					parameters: signature.parameters(ofTierAt: tier),
+					holes: handed.holes.map { $0.atTier(tier) },
+					builders: signature.builders.map { $0.atTier(tier) },
+					scopeEnums: handed.scopeEnums,
+					guardTypeName: signature.guardTypeName,
+					comment: seams.foreignSeams[instantiable.concreteInstantiable]?.callComment ?? .noComment,
+					unreachableTierIsReported: unreachableTierIsReported,
+					omittedParameters: signature.parameters.filter { $0.tierAccess < tier },
+					noTierParameters: signature.noTierParameters,
+					typesDeclaredEscaping: signature.typesDeclaredEscaping,
+					tier: tier,
+					requirement: requirement,
+					seamModuleName: instantiable.moduleName,
+					callerModuleName: callerModule.moduleName,
+					seamPackageName: instantiable.packageName,
+					callerPackageName: callerModule.packageName,
+				)
 				seamCall.reasonsLeftNil = placesLeftNil[instantiable.concreteInstantiable] ?? [:]
 				seamCall.leavesNoPlaceNil = leavesNoPlaceNil
 				seamCall.makesRefusedFills = makingRefusedFills

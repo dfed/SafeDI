@@ -312,7 +312,8 @@ extension DependencyTreeGenerator {
 					currentModuleMockCondition: foreignPublicMock.declaringModuleMockCondition,
 					generatedSeams: [],
 					foreignSeams: [:],
-					// Read from that module's view of the modules it depends on.
+					// Read from that module's view of the modules it depends on, or, under the target graph, from every
+					// module's.
 					foreignPublicMocks: seams.foreignDeclarations(seenByModuleNamed: moduleName).publicMocks.filter { entry in
 						entry.value.declaringModule.moduleName != moduleName && visible.instantiables[entry.key] != nil
 					},
@@ -320,7 +321,6 @@ extension DependencyTreeGenerator {
 					// saw, never what this module's filter left: under module info a public mock two modules beneath this one
 					// is not among the public mocks this module sees.
 					foreignDeclarationsSeenByModule: seams.foreignDeclarationsSeenByModule,
-					moduleNamesSeenByModule: seams.moduleNamesSeenByModule,
 				),
 				plainTypeDeclarations: visible.plainTypeDeclarations,
 			)

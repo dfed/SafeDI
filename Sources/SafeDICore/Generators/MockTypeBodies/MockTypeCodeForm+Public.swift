@@ -33,32 +33,8 @@ extension MockTypeCodeForm {
 		let property = bodies[call.caller].items[Int(bodies[call.caller].calls[Int(call.call)].spot)].property
 		guard publicMock.promotedProperties.contains(property) else { return value }
 		let parameter = publicMock.promotedParameterNames[property] ?? property.label
-		if let evaluated = boundOnceEvaluated(value, unlessPassed: parameter, for: property, at: call) {
-			return evaluated
-		}
 		let conditions = ["let \(parameter)", isOverrideUnset(at: call)].compactMap(\.self)
 		return "if \(conditions.joined(separator: ", ")) { \(parameter) } else { \(value) }"
-	}
-
-	/// The same where the override holds its values as closures, and tells whether a test set it once they are evaluated: a
-	/// wrapper that evaluates them where it builds its instance, and decides there. `nil` for any other override.
-	private func boundOnceEvaluated(_ value: String, unlessPassed parameter: String, for property: Property, at call: TypeCodeCall) -> String? {
-		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
-		guard types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller),
-		      types.configurations.tellingWhetherSet.publicTypeNamesEvaluated.contains(called.scope.instantiable.concreteInstantiable.asSource),
-		      readsOverrideFromLocal(at: call),
-		      !property.propertyType.isConstant
-		else { return nil }
-		let overrides = localName(of: call)
-		let forwarded = called.forwarded.isEmpty ? "" : ReservedName.mockForwardedValuesName
-		let instance = property.propertyType.isAnyInstantiator ? "instantiate(\(forwarded))" : Dependency.lazilyInstantiatedInstancePropertyName
-		let indentedValue = GeneratedCodeText.indentingNonEmptyLines(of: value, by: ScopeGenerator.standardIndent).dropFirst(ScopeGenerator.standardIndent.count)
-		return """
-		\(property.typeDescription.unwrapped.spelledForConstruction) {\(forwarded.isEmpty ? "" : " \(forwarded) in")
-		    let \(overrides) = \(overrides).\(ReservedName.mockConfigurationEvaluatedPropertyName)
-		    return if let \(parameter), \(overrides).\(ReservedName.mockConfigurationIsUnsetPropertyName) { \(parameter).\(instance) } else { \(indentedValue).\(instance) }
-		}
-		"""
 	}
 
 	/// The call of the construction function of the configured type of the body at `index`: the arguments `construction`

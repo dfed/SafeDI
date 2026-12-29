@@ -758,7 +758,7 @@ actor ScopeGenerator: Sendable {
 			// An actor keeps the level: `sending` has Swift check, where the caller writes the member, that the level holds
 			// nothing the caller still reaches and that isn’t `Sendable`. Swift 6.2.3 lets an actor take what a closure returns
 			// without it, with no diagnostic. The mocks’ levels don’t say so (`declaresLevelsWithoutScope`).
-			let returnType = (declaresLevelsWithoutScope ? .someoneElse : HolderOfValue(ofLevelReturnedBy: enumCase, isStored: isLet)).spelling(levelType).asSource
+			let returnType = (enumCase.isLevelSentToActor && !declaresLevelsWithoutScope && !isLet ? .attributed(levelType, specifiers: ["sending"], attributes: []) : levelType).asSource
 			if carrierName != nil {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.
@@ -1371,9 +1371,8 @@ actor ScopeGenerator: Sendable {
 		/// The names of the builder functions of every node of the tree.
 		let builderFunctionNames: NamesBoundInMockTree
 		/// The properties the mocked type and the types of its tree instantiate only if available that nothing fulfills, each
-		/// once, in the order a walk of the tree in generation order first meets them. One that only types built inside
-		/// `@Sendable` builder functions declare is left out: it is bound to `nil` there, since the function could not capture an
-		/// override. One that a type outside them declares too can reach both (`MockUnprovidedValues`).
+		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
+		/// builder function declares is left out: it is bound to `nil` there, since the function could not capture an override.
 		var unavailableDependencyProperties = [Property]()
 		/// Those of `unavailableDependencyProperties` a type of the tree declares beneath another declaration of the label,
 		/// which hides `mock()`'s binding of the label there: `mock()` binds the override under a name apart, which the type

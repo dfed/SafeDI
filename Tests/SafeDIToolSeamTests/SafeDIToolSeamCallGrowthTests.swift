@@ -301,7 +301,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let calledLibraryWork = try await countedWork(of: Array(modules.prefix(1)))
 			try await work.append(countedWork(of: modules).merging(calledLibraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
 		}
-		#expect(work == [332, 652, 352, 672, 712, 1_352])
+		#expect(work == [346, 682, 366, 702, 742, 1_414])
 		#expect((work[3] - work[2]).isAtMost(1, times: work[1] - work[0]))
 	}
 

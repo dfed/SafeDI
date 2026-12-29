@@ -1134,7 +1134,7 @@ let feature = ExportFeature(exportService: exportService, uploaderBuilder: {
 // A generated call from a tree that holds the service as a `LazilyInstantiated` creates it when the first `UploadJob` is built, as inline.
 ```
 
-Swift doesn’t check a builder you write by hand for an actor in the seam’s tree, whichever module declares the actor, so don’t share unprotected objects with it: the actor and your code could change them at the same time. The same goes for a builder you pass to an actor’s generated `mock()`: don’t let it return an unprotected object that your test goes on using. And where an actor holds a class you mark `@unchecked Sendable`, Swift takes your word for everything that stands beneath that class, the objects your app puts in its holes included: protect them yourself, or make them `Sendable`.
+Swift doesn’t check a builder you write by hand for an actor in the seam’s tree, whichever module declares the actor, so don’t share unprotected objects with it: the actor and your code could change them at the same time.
 
 ## Mock generation
 
@@ -1225,7 +1225,7 @@ LoggedInView.mock(
 )
 ```
 
-`SafeDIMockConfiguration` has an optional field for each of the child’s own `@Instantiated` dependencies and each labeled default-valued parameter of its `init` (or `instantiate(…)`), plus a final, unlabeled builder closure. A default-valued parameter’s field defaults to the default the type’s hand-written `mock` method declares for it, if any, and otherwise to its `init`’s (or `instantiate(…)`’s). The builder’s parameters match the hand-written `mock` method’s signature if one is defined, or the `init`’s otherwise; without a builder, the generated mock calls the hand-written `mock` method or `init` directly. A configuration that sets nothing is the same as leaving the entry out: `lamp: .init()`, and also `lamp: .init(watts: 5)` where 5 is the default. A value further up, or a builder that a [public mock](#public-mocks)’s caller passes, then stays in place; to get the defaults there, pass the builder closure. SafeDI compares only a default that is `nil`, a number, `true`, `false` or a string without an interpolation, for a parameter of the type Swift gives such a literal by itself, as `Int` or `String`. Where a type has any other default, a configuration written out counts as set, even an empty one. So it does for a type with a default other than `nil` that a `Sendable` builder makes in a mock that isn’t public.
+`SafeDIMockConfiguration` has an optional field for each of the child’s own `@Instantiated` dependencies and each labeled default-valued parameter of its `init` (or `instantiate(…)`), plus a final, unlabeled builder closure. A default-valued parameter’s field defaults to the default the type’s hand-written `mock` method declares for it, if any, and otherwise to its `init`’s (or `instantiate(…)`’s). The builder’s parameters match the hand-written `mock` method’s signature if one is defined, or the `init`’s otherwise; without a builder, the generated mock calls the hand-written `mock` method or `init` directly. Where a type has a default-valued parameter, a configuration written out counts as set, even an empty one: `lamp: .init()` then hands the lamp to every type that `lamp: .init(watts: 5)` would. For any other type, `.init()` is the same as leaving the entry out.
 
 The fields of `SafeDIOverrides` and `SafeDIMockConfiguration` are read-only computed properties, so create these values only through their generated initializers: an initializer you write in an extension of one calls `self.init(…)`. Each initializer takes its entries in declaration order, except that an entry comes after every entry its type receives, as the tree builds them.
 
@@ -1879,7 +1879,7 @@ Below, a module is beneath another when the other depends on it, directly or thr
 | Declares a root | Under Bazel, nothing more: the rule hands it the `.safedi` files of every module beneath it, and the generated code imports the modules it uses, so your files need not. Under Tuist, every module beneath it. |
 | Declares a seam | Under Bazel, nothing more. Under Tuist, each module beneath it whose types the seam’s tree should build: a type from a module it does not list is a [hole](#generating-a-dependency-tree-per-module), which the seam’s initializer takes as a builder. |
 | Declares neither, but lists a module that declares a root | Also the modules whose types that root’s tree builds, since a run checks the roots of the modules it reads. |
-| Calls another module’s seam or public mock | Nothing more: each `.safedi` carries what a module needs to call them. |
+| Calls another module’s seam or public mock | Nothing more for the call: each `.safedi` carries what a module needs to make it. Under Tuist, a module that also declares a root still lists every module beneath it, including those only the seam it calls uses. If it leaves out one that declares a seam with an `onlyIfAvailable: true` hole, that hole can stay `nil` without an error, though the module declares a type for it. |
 
 A custom build lists modules as under Tuist, or passes `--transitive-module-info-file-path` a file naming the `.safedi` of every module beneath, as the Bazel rule does.
 

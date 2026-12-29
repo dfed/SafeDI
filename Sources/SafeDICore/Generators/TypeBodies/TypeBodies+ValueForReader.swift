@@ -450,8 +450,8 @@ extension TypeBodies {
 		let isHiddenFromCalledType: Bool
 	}
 
-	/// By row: what the calls of its body answer it with, without `overrides`, what `leftOut` holds, and the values that a call
-	/// in a loop hides (`TypeBody.Call.valuesHidden`). The work grows with what the calls hand.
+	/// By row: what the calls of its body answer it with, without `overrides` and what `leftOut` holds. The work grows with what
+	/// the calls hand.
 	private func handingsByRow(besides overrides: [OverrideOfOwnBuilder], leftOut: [(body: Int, call: Int, row: Int, isForAllBeneath: Bool)]) -> [RowOfBody: [HandingOfRow]] {
 		var rowsLeftOutByCall = [CallOfBody: [Int: Bool]]()
 		for override in overrides {
@@ -466,9 +466,7 @@ extension TypeBodies {
 			for (call, called) in body.calls.enumerated() {
 				steps += called.answers.count
 				let rowsLeftOut = rowsLeftOutByCall[CallOfBody(body: index, call: call), default: [:]]
-				let valuesHidden = Set(called.valuesHidden.map { numbersOfValuesKept[Int($0)].value })
-				let rows = bodies[Int(called.body)].rows
-				for (row, answer) in called.answers.enumerated() where rowsLeftOut[row] != true && !(rows[row].isEnteredWithLoop && valuesHidden.contains(rows[row].value)) {
+				for (row, answer) in called.answers.enumerated() where rowsLeftOut[row] != true {
 					handingsByRow[RowOfBody(body: Int(called.body), row: row), default: []].append(HandingOfRow(caller: index, answer: answer, property: body.items[Int(called.spot)].property, isForTypesBeneath: rowsLeftOut[row] == false))
 				}
 			}

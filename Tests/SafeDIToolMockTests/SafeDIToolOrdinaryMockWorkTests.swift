@@ -43,34 +43,6 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 	}
 
-	/// An `actor` stands above a chain of types that leads into a loop with a way round through a `Sendable` builder, another
-	/// beneath each type of the loop. What the actors take of `lamp`, which nothing builds, is found once for the module.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenActorsStandAboveAndBeneathTypesOfLoop() async throws {
-		var steps = [Int]()
-		for linkCount in [10, 20, 40] {
-			let last = 99 + linkCount
-			let types = [
-				Self.type("Screen", ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated lobby: Lobby"], hasMock: true),
-				Self.type("Lobby", ["@Instantiated link100: Link100"]).replacingOccurrences(of: "final class", with: "actor"),
-			] + (100...last).flatMap { link in
-				[
-					Self.type("Link\(link)", [link == last ? "@Instantiated door100: Door100" : "@Instantiated link\(link + 1): Link\(link + 1)"]),
-					Self.type("Door\(link)", [
-						"@Instantiated(onlyIfAvailable:true) lamp: Int?",
-						"@Instantiated vault\(link): Vault\(link)",
-						link == last ? "@Instantiated doorBuilder: SendableInstantiator<Door100>" : "@Instantiated door\(link + 1): Door\(link + 1)",
-					]),
-					Self.type("Vault\(link)", ["@Received(onlyIfAvailable:true) lamp: Int?"]).replacingOccurrences(of: "final class", with: "actor"),
-				]
-			}
-			try await steps.append(cost(ofFiles: ["Doors.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
-		}
-		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-	}
-
 	// MARK: Tests
 
 	@Test(arguments: [false, true])
@@ -332,41 +304,6 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-	}
-
-	/// `Side` makes a `Tone` of its own after its `panel`, which leads back to `Harbor`. So the mock asks at each `Tone` that the
-	/// loop keeps whether a type above the loop declares it, as `Home` does. Each step of a longer loop adds the same work. More
-	/// values bring calls of their own, and each value is followed through the calls, so that work grows with both and no more.
-	@Test(arguments: [false, true])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsValuesDeclaredAboveLoopInWorkThatGrowsWithTheLoop_whenTypeOfLoopMakesItsOwnLater(growsValues: Bool) async throws {
-		var steps = [Int]()
-		for count in [5, 10, 20] {
-			let tones = 0..<(growsValues ? count : 1)
-			let stepCount = growsValues ? 1 : count
-			var types = [
-				Self.type("Home", tones.map { "@Forwarded tone\($0): Tone\($0)" } + ["@Instantiated harborBuilder: Instantiator<Harbor>"], hasMock: true),
-				Self.type("Harbor", tones.map { "@Instantiated live\($0): Live\($0)" } + ["@Instantiated sideBuilder: Instantiator<Side>"]),
-				Self.type("Side", ["@Instantiated panel: Panel"] + tones.map { "@Instantiated tone\($0): Tone\($0)" }),
-				Self.type("Panel", ["@Instantiated step0Builder: Instantiator<Step0>"]),
-			]
-			types += tones.flatMap { tone in
-				[
-					Self.type("Tone\(tone)", ["@Received panel: Panel"]),
-					Self.type("Live\(tone)", ["@Received(onlyIfAvailable:true) tone\(tone): Tone\(tone)?"]),
-				]
-			}
-			types += (0..<stepCount).map { step in
-				Self.type("Step\(step)", [step == stepCount - 1 ? "@Instantiated harborBuilder: Instantiator<Harbor>" : "@Instantiated step\(step + 1)Builder: Instantiator<Step\(step + 1)>"])
-			}
-			try await steps.append(cost(ofFiles: ["Home.swift": Self.file(types)]).work[.findingLoopsOfMock, default: 0])
-		}
-		#expect(steps[0] > 0)
-		if growsValues {
-			#expect(steps[2] - steps[1] <= 4 * (steps[1] - steps[0]), "\(steps)")
-		} else {
-			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-		}
 	}
 
 	/// Each mocked type opens a loop of its own, so each mock enters places, and what the module declares for them is asked of

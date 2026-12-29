@@ -158,8 +158,9 @@ struct ModuleCallerBindings {
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call` declares its fills, binds `property` on every
-	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route. The call itself binds
-	/// none: what it takes is received or forwarded, and it builds only its fills.
+	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route. The call itself
+	/// builds nothing but its fills: it stands for its type with the type’s parameters as its only dependencies
+	/// (`seamLeafInstantiable`, `publicMockLeafInstantiable`), which its caller hands it.
 	mutating func bind(_ property: Property, whereCallDeclaresFills call: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool {
 		var met: Set = [call]
 		var childOnRoute = [DeclarationID: DeclarationID]()

@@ -218,6 +218,12 @@ struct MockParameterHiding {
 			self.sources = sources
 		}
 
+		/// The most ways the searches of one loop follow together, for all the mocks that enter it.
+		///
+		/// A mock's own tree of such a loop has a node for each way, and SafeDI 2.4.6 wrote it out: 220,000 nodes took it 45
+		/// seconds. The names beyond this many ways are no longer those of 2.4.6.
+		private static let waysOfAllSearches = 1 << 18
+
 		/// By type, whether some way from it answers `question`, and whether the walks leave that open.
 		func settled(_ question: Question) -> (hasWay: [Bool], isOpen: [Bool]) {
 			var hasWay = [Bool](repeating: false, count: targets.count)
@@ -266,7 +272,6 @@ struct MockParameterHiding {
 					}
 				}
 			}
-			let limit = MockParameterHidingLimit.waysOfAllSearches
 			var wayCount = searches.count
 			var steps = wayCount
 			defer { GenerationWork.record(steps, by: .workingOutMockParameters) }
@@ -275,8 +280,8 @@ struct MockParameterHiding {
 				isAnyOpen = false
 				var foundByEachSearch = [Set<Int32>]()
 				for index in searches.indices {
-					let found = searches[index].follow(targets, declarers: isDeclarerByColumn, columnsByEnd: columnsByEnd, wayCount: &wayCount, limit: limit, steps: &steps)
-					guard wayCount <= limit else {
+					let found = searches[index].follow(targets, declarers: isDeclarerByColumn, columnsByEnd: columnsByEnd, wayCount: &wayCount, limit: Self.waysOfAllSearches, steps: &steps)
+					guard wayCount <= Self.waysOfAllSearches else {
 						return searches.map { ($0.entry, $0.foundColumns.sorted(), $0.openColumns.sorted()) }
 					}
 					foundByEachSearch.append(found)
@@ -438,14 +443,4 @@ struct MockParameterHiding {
 		private let targets: [[Int32]]
 		private let sources: [[Int32]]
 	}
-}
-
-/// How far SafeDI looks for the names that a mock’s parameters had in SafeDI 2.4.6.
-public enum MockParameterHidingLimit {
-	/// The most ways the searches of one loop follow together, for all the mocks that enter it.
-	///
-	/// A mock's own tree of such a loop has a node for each way, and SafeDI 2.4.6 wrote it out: 220,000 nodes took it 45
-	/// seconds. The names beyond this many ways are no longer those of 2.4.6. A test binds fewer, to stand at the limit with
-	/// a loop that a debug build finishes fast.
-	@TaskLocal public static var waysOfAllSearches = 1 << 18
 }

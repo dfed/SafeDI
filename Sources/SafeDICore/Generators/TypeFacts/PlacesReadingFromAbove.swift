@@ -36,7 +36,7 @@ struct PlacesReadingFromAbove {
 	///   - sources: For each declaration, those a way leads from.
 	///   - labelsDeclared: The labels that the type a declaration builds declares itself.
 	init(labels: [String], places: [Int], sources: [[Int]], labelsDeclared: (Int) -> [String]) {
-		positions = Dictionary(uniqueKeysWithValues: labels.enumerated().map { ($1, $0) })
+		positions = Dictionary(labels.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
 		let wordCount = (labels.count + 63) / 64
 		self.wordCount = wordCount
 		var words = [UInt64](repeating: 0, count: sources.count * wordCount)

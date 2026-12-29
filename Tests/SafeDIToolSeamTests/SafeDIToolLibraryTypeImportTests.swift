@@ -150,6 +150,47 @@ struct SafeDIToolLibraryTypeImportTests: ~Copyable {
 		#expect(generated.components(separatedBy: "\n").filter { $0.contains("import ") && $0.contains("Social") } == importOfLamp.imports)
 	}
 
+	/// `Social` keeps a `Lamp` to itself, so the app’s `Lamp` is the one that `Paint` declares, though only `Social`’s is
+	/// `@Instantiable`. Swift refuses an import of a type that the file’s module can’t name.
+	@Test
+	mutating func generate_importsNoTypeByItself_whenInstantiableTypeOfTheNameIsAnotherModulesOwn() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Paint", packageName: "Shop", swiftFileContent: ["public final class Lamp {\n\tpublic init() {}\n}"]),
+				ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: [Self.door]),
+				ModuleFixture(name: "Social", packageName: "Shop", swiftFileContent: ["@Instantiable\nfinal class Lamp: Instantiable {\n\tinit() {}\n}"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					"""
+					import Doors
+					import Paint
+					import Social
+					@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+					final class Passage: Instantiable, Hall {
+						init(lamp: Lamp) { self.lamp = lamp }
+						@Received let lamp: Lamp
+					}
+					@Instantiable
+					final class Room: Instantiable {
+						init(lamp: Lamp, door: Door) { self.lamp = lamp; self.door = door }
+						@Forwarded let lamp: Lamp
+						@Instantiated let door: Door
+					}
+					@Instantiable(isRoot: true)
+					final class Root: Instantiable {
+						init(roomBuilder: Instantiator<Room>) { self.roomBuilder = roomBuilder }
+						@Instantiated let roomBuilder: Instantiator<Room>
+					}
+					""",
+				], dependencies: ["Doors", "Paint", "Social"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		let generated = try #require(output.modules["App"]?.generatedFiles.values.first)
+		#expect(generated.components(separatedBy: "\n").filter { $0.contains("import ") && !$0.contains("canImport") } == ["import Doors", "import Paint", "import Social"])
+	}
+
 	/// The lamp stands in an extension of a type that `Paint` declares, so that module is the one to import the type from. `Shades`
 	/// has a type of the name too. Only a build that hands the run every module’s sources says what declares the type.
 	@Test(arguments: ["enum", "struct", "final class"])

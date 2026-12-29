@@ -21,11 +21,10 @@
 /// The configurations of a module's mocks that tell whether a test set them: those that a mock asks
 /// (`MockOverridesBeforePassedValues`), and those that such a one holds.
 ///
-/// A configuration reads that from its fields. A field with a default other than `nil` can’t tell by itself: Swift makes the
-/// same call of `.init()` and of `.init(count: 5)` where 5 is the default. Such a configuration has a value that stands for
-/// being left out (`ReservedName.mockConfigurationLeftOutName`), which whatever holds the configuration defaults to. One that
-/// a test writes compares each value with its type’s default where that is a plain literal (`PlainLiteral`), and counts as set
-/// only where one differs or can’t be compared.
+/// A configuration reads that from its fields. A field with a default other than `nil` can’t tell: Swift makes the same call
+/// of `.init()` and of `.init(count: 5)` where 5 is the default. Such a configuration has a value that stands for being left
+/// out (`ReservedName.mockConfigurationLeftOutName`), which whatever holds the configuration defaults to, so one that a test
+/// writes counts as set, even an empty one.
 ///
 /// Made once per module. The work grows with the fields of the configurations.
 struct MockConfigurationsTellingWhetherSet: Sendable {
@@ -45,15 +44,11 @@ struct MockConfigurationsTellingWhetherSet: Sendable {
 						found.configuredTypeNames.append(member.concreteType.asSource)
 					case .built(isConfigured: false, _, _, _):
 						continue
-					case let .calledMockOverrides(_, defaultValue, sendableForm):
-						let isNilWhereUnset = (requiresSendable ? sendableForm?.defaultValue ?? defaultValue : defaultValue) == "nil"
-						found.canTell = found.canTell && isNilWhereUnset
-						found.canCompare = found.canCompare && isNilWhereUnset
+					case let .calledMockOverrides(_, defaultValue, _):
+						found.canTell = found.canTell && defaultValue == "nil"
 					}
 				}
 				found.canTell = found.canTell && !construction.defaultFields.contains { requiresSendable || $0.hasPublicProvider }
-				found.holdsValueAsClosure = found.holdsValueAsClosure || requiresSendable && !construction.defaultFields.isEmpty
-				found.canCompare = found.canCompare && !construction.defaultFields.contains { $0.hasPublicProvider && $0.publicDefaultLiteral == nil }
 			} else {
 				GenerationWork.record(record.childFieldSources.count, by: .recordingConfigurationsOfMockTypes)
 				for source in record.childFieldSources {
@@ -68,9 +63,7 @@ struct MockConfigurationsTellingWhetherSet: Sendable {
 			fields[kind, default: [:]][typeName] = found
 		}
 		(typeNames, typeNamesLeftOutApart) = Self.typeNames(askedOf: asked, among: fields[.internal, default: [:]])
-		let publicFields = fields[.public, default: [:]]
-		(publicTypeNames, publicTypeNamesLeftOutApart) = Self.typeNames(askedOf: askedByPublicMocks, among: publicFields)
-		publicTypeNamesEvaluated = Self.typeNamesEvaluated(of: publicTypeNames, among: publicFields)
+		(publicTypeNames, publicTypeNamesLeftOutApart) = Self.typeNames(askedOf: askedByPublicMocks, among: fields[.public, default: [:]])
 	}
 
 	/// The names of the types whose internal configuration tells whether a test set it.
@@ -80,9 +73,6 @@ struct MockConfigurationsTellingWhetherSet: Sendable {
 	/// The same two for the configurations of the module’s public mocks.
 	private(set) var publicTypeNames = Set<String>()
 	private(set) var publicTypeNamesLeftOutApart = Set<String>()
-	/// Those of them that hold values as closures, themselves or in a configuration that they hold, which tell once those are
-	/// evaluated.
-	private(set) var publicTypeNamesEvaluated = Set<String>()
 
 	/// The default of a member that holds the configuration of the type named `typeName`.
 	func defaultValue(ofConfigurationOf typeName: String) -> String {
@@ -105,36 +95,10 @@ struct MockConfigurationsTellingWhetherSet: Sendable {
 	private struct Fields {
 		/// Whether every field that is no configuration is `nil` where no test set it.
 		var canTell = true
-		/// Whether every value that a public configuration holds as a closure can be compared with what it is where no test set
-		/// it, without evaluating a default again.
-		var canCompare = true
-		/// Whether a public configuration holds a value as a closure that evaluates it.
-		var holdsValueAsClosure = false
 		var configuredTypeNames = [String]()
 	}
 
 	private static let leftOut = ".\(ReservedName.mockConfigurationLeftOutName)"
-
-	/// Each type is visited once, from the configurations that it holds.
-	private static func typeNamesEvaluated(of typeNames: Set<String>, among fields: [String: Fields]) -> Set<String> {
-		var holdersByTypeName = [String: [String]]()
-		var evaluated = Set<String>()
-		for typeName in typeNames {
-			guard let field = fields[typeName], field.canCompare else { continue }
-			GenerationWork.record(field.configuredTypeNames.count, by: .recordingConfigurationsOfMockTypes)
-			for configuredTypeName in field.configuredTypeNames {
-				holdersByTypeName[configuredTypeName, default: []].append(typeName)
-			}
-			if field.holdsValueAsClosure {
-				evaluated.insert(typeName)
-			}
-		}
-		var typeNamesToVisit = Array(evaluated)
-		while let typeName = typeNamesToVisit.popLast() {
-			typeNamesToVisit.append(contentsOf: holdersByTypeName[typeName, default: []].filter { evaluated.insert($0).inserted })
-		}
-		return evaluated
-	}
 
 	private static func typeNames(askedOf types: Set<TypeDescription>, among fields: [String: Fields]) -> (all: Set<String>, leftOutApart: Set<String>) {
 		var typeNames = Set(types.map(\.asSource))

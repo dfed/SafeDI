@@ -58,10 +58,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 		false
 	}
 
-	var constructsTypeOfRoot: Bool {
-		publicMock != nil
-	}
-
 	var bodies: [TypeBody] {
 		types.module.bodies
 	}
@@ -130,9 +126,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		}
-		let (allHidden, hiddenForGood) = hiddenValues.valuesHidden(by: bodies[call.caller].calls[Int(call.call)])
-		// A value that stays hidden stands in the set with its complement (`MockEnteredSlot.hiddenValuesOfPlace`).
-		let hidden = allHidden + hiddenForGood.map { ~$0 }
+		let hidden = bodies[call.caller].calls[Int(call.call)].valuesHidden.filter(hiddenValues.valuesAskedFor.contains)
 		let hiding = hidden.isEmpty ? "" : ".\(ReservedName.mockEnteredHidingValuesFunctionName)([\(hidden.map(String.init).joined(separator: ", "))])"
 		let places = held + hiding + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
@@ -345,7 +339,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor: by the function that builds the
 	/// actor, or on a loop, where the function that makes the builder again may be called for an actor further down. None can
 	/// capture `mock()`'s overrides or a configuration that is not `Sendable`: the caller's function reads the override before.
-	func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
+	private func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
 		let caller = bodies[call.caller]
 		let called = caller.calls[Int(call.call)]
 		let item = caller.items[Int(called.spot)]
@@ -363,7 +357,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return caller.name(of: caller.items[Int(caller.calls[Int(call.call)].spot)].property)
 	}
 
-	func localName(of call: TypeCodeCall) -> String {
+	private func localName(of call: TypeCodeCall) -> String {
 		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
 	}
 

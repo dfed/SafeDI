@@ -3466,11 +3466,12 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Second`’s mock enters `Screen`’s loop by the property that goes on around it, and `Screen`’s mock hands what a test sets to
-	/// the first `Reader` alone all the same, as published SafeDI 2.4.6 does with `Second` and without. No `Owner` gets it.
+	/// `Second`’s mock enters `Screen`’s loop by the property that goes on around it, so that the `@Sendable` function which both
+	/// mocks share captures what a test sets, and `Screen`’s mock hands it to the `Reader` of later rounds too. Published SafeDI
+	/// 2.4.6 hands it to the first `Reader` alone, with `Second` and without. No `Owner` gets it, here nor there.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToFirstReaderOnly_whenAnotherMockEntersItsLoop(reversesProperties: Bool, hasSecondMock: Bool) async throws {
+	mutating func mock_losesNoValue_whenAnotherMockEntersItsLoop(reversesProperties: Bool, hasSecondMock: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
@@ -3502,7 +3503,10 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			    print(owner.mark?.name ?? "nil", owner.reader.mark?.name ?? "nil")
 			}
 			""",
-			printed: """
+			printed: hasSecondMock ? """
+			nil set
+			nil set
+			""" : """
 			nil set
 			nil nil
 			""",

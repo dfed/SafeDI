@@ -87,19 +87,11 @@ struct ConfigurationStorage {
 	}
 
 	/// The property that says whether the configuration overrides nothing: that it is the one that stands for being left out,
-	/// where it has one, or that it passes each of `tests`.
+	/// or, where it has none, that each of its fields passes its one of `tests`.
 	func isUnsetDeclaration(tests: [String], indent: String) -> [String] {
-		let allTests = tests.joined(separator: " && ")
-		let isUnset = if !isLeftOutApart {
-			allTests
-		} else if tests.isEmpty {
-			ReservedName.mockConfigurationIsLeftOutPropertyName
-		} else {
-			"\(ReservedName.mockConfigurationIsLeftOutPropertyName) || \(allTests)"
-		}
-		return [
+		[
 			"\(indent)/// Whether it overrides nothing, as where a test leaves it out.",
-			"\(indent)var \(ReservedName.mockConfigurationIsUnsetPropertyName): Bool { \(isUnset) }",
+			"\(indent)var \(ReservedName.mockConfigurationIsUnsetPropertyName): Bool { \(isLeftOutApart ? ReservedName.mockConfigurationIsLeftOutPropertyName : tests.joined(separator: " && ")) }",
 		]
 	}
 

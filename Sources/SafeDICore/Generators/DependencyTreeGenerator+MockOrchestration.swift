@@ -318,7 +318,6 @@ extension DependencyTreeGenerator {
 					sharesWalkKeys: use.sharesWalkKeys,
 					tellsConstructionsApart: use.tellsConstructionsApart,
 					hidesValues: use.hidesValues,
-					keepsValuesHidden: use.keepsValuesHidden,
 					slotCount: use.slotCount,
 				)
 			return declaration.dropLast().joined(separator: "\n")

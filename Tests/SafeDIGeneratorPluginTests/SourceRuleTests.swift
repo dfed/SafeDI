@@ -55,11 +55,6 @@ struct SourceRuleTests {
 	}
 
 	@Test
-	func sources_spellSending_onlyInHolderOfValue() throws {
-		#expect(try findings(of: [.sendingSpelled]) == [])
-	}
-
-	@Test
 	func sources_spellALoneBacktick_onlyInIdentifierSpellingExtensions() throws {
 		#expect(try findings(of: [.backtick]) == [])
 	}
@@ -892,23 +887,6 @@ struct SourceRuleTests {
 	}
 
 	@Test(arguments: [
-		#""sending""#,
-		#""sending \(type)""#,
-		#""() -> sending \(type)""#,
-	])
-	func sourceRuleCheck_findsSendingSpelled_whenALiteralOfTheGeneratorsOutsideHolderOfValueSpellsIt(literal: String) {
-		#expect(findings(in: "_ = \(literal)", at: "Sources/SafeDICore/Generators/Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Fixture.swift:1: sendingSpelled: only `HolderOfValue` spells `sending`, by whether generated code holds the value alone",
-		])
-	}
-
-	@Test
-	func sourceRuleCheck_findsNoSendingSpelled_whenHolderOfValueSpellsItOrALiteralSpellsAnotherWord() {
-		#expect(findings(in: #"private static let keyword = "sending""#, at: "Sources/SafeDICore/Generators/HolderOfValue.swift") == [])
-		#expect(findings(in: #"_ = "sendingLabel""#, at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
-	}
-
-	@Test(arguments: [
 		#""`""#,
 		##"#"`"#"##,
 	])
@@ -1083,7 +1061,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `sendingSpelled`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
 		])
 	}
 

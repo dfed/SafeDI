@@ -230,10 +230,6 @@ public struct GenerationWork: Sendable {
 		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
 		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
 		case makingDeclarationsPlacesLack
-		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it
-		/// (`PropertiesByLabel`): each declaration such a call tells of, and those of its label under another type. It grows with
-		/// what the calls tell of, not with that times what the calls before them told of.
-		case comparingDeclarationsOfPresentingCalls
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -379,10 +375,6 @@ public struct GenerationWork: Sendable {
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
 		/// each module once.
 		case resolvingWhatAPublicMocksModuleSees
-		/// Listing the library types and public mocks that a module sees, under the SwiftPM plugin’s target graph
-		/// (`SeamResolution.foreignDeclarations(seenByModuleNamed:)`): each that the module or one it depends on declares, a few
-		/// times per module. Those of modules it doesn’t depend on aren’t read.
-		case listingLibraryTypesAModuleSees
 		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
@@ -532,7 +524,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists. And finding the levels that
 		/// hand no value (`TypeBodies.levelsGivingValues()`): each call of each level, once. And finding which modules may
 		/// declare what an empty place's library names (`TypeBodies.holeTypesClaimedUnderModuleNames()`): each module that the
-		/// library's depends on, once for each such library's module.
+		/// library's depends on, and each import that is read of these, once for each such library's module.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
@@ -692,8 +684,9 @@ public struct GenerationWork: Sendable {
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function that builds an `actor` or what an `actor`’s initializer takes, or that such a function calls, once for each
 		/// such call and twice for each of its rows, to have it take what its `@Sendable` copy takes
-		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). It grows with what the
-		/// root writes.
+		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). And each row of the
+		/// functions that lead to a place, to find the values they capture where a type binds them, with each call of those that
+		/// capture one (`ValuesReadWhereBound`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for

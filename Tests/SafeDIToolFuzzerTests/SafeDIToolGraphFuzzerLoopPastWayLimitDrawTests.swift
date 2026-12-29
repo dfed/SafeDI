@@ -31,10 +31,7 @@ struct SafeDIToolGraphFuzzerLoopPastWayLimitDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEveryCell() async throws {
 		let cells = GraphFuzzerLoopPastWayLimitDraw.cells
-		// An eighth of a build’s limit, as in `SafeDIToolMockParameterHidingTests`, which the cells’ loops pass.
-		let outcomes = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(1 << 18) {
-			try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopPastWayLimitDraw.graph(of:)))
-		}
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopPastWayLimitDraw.graph(of:)))
 		#expect(outcomes.count == cells.count)
 		for (cell, outcome) in zip(cells, outcomes) {
 			#expect(outcome == .passed, "\(cell) fails: \(outcome)")

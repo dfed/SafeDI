@@ -948,8 +948,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 221, names: 282), Cost(steps: 519, names: 570), Cost(steps: 1_103, names: 1_146)])
-		#expect(valueCosts == [Cost(steps: 687, names: 558), Cost(steps: 1_111, names: 743), Cost(steps: 1_959, names: 1_103)])
+		#expect(levelCosts == [Cost(steps: 225, names: 282), Cost(steps: 523, names: 570), Cost(steps: 1_107, names: 1_146)])
+		#expect(valueCosts == [Cost(steps: 703, names: 558), Cost(steps: 1_143, names: 743), Cost(steps: 2_023, names: 1_103)])
 	}
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
@@ -966,7 +966,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 235, names: 499), Cost(steps: 479, names: 959), Cost(steps: 967, names: 1_879), Cost(steps: 1_943, names: 3_719)])
+		#expect(costs == [Cost(steps: 243, names: 499), Cost(steps: 495, names: 959), Cost(steps: 999, names: 1_879), Cost(steps: 2_007, names: 3_719)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}
@@ -1002,8 +1002,9 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for (places, modules) in [(4, 4), (4, 8), (4, 16), (16, 4), (16, 8), (16, 16)] {
 			try await steps.append(cost(of: Self.listedForOtherProtocols(places: places, modulesBeneath: modules), steps: [.comparingLibraryLevels]).cost.steps)
 		}
-		// Each module more adds one step, for 4 places as for 16. The rest looks at the places' own levels.
-		#expect(steps == [20, 24, 32, 158, 162, 170])
+		// Each module more adds three steps, for 4 places as for 16: itself, its import of SafeDI, and the library's import of it.
+		// The rest looks at the places' own levels.
+		#expect(steps == [30, 42, 66, 168, 180, 204])
 	}
 
 	// MARK: Fixtures

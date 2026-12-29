@@ -84,7 +84,7 @@ extension MockLowering {
 					extensions: [(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))],
 					publicDeclarations: [],
 					mockConditionalCompilation: mockConditionalCompilation,
-				)
+				).trimmingCharacters(in: .whitespacesAndNewlines)
 			}
 		}
 		// Each construction carries the mocked type of the root whose walk recorded it.
@@ -105,7 +105,7 @@ extension MockLowering {
 		}
 		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty && moduleDeclarations.isEmpty
 			? nil
-			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation) + "\n"
+			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation)
 		return (rootedConfigurationCodes: rootedConfigurationCodes, configurationCode: configurationCode, fulfillers: fulfillers)
 	}
 
@@ -140,9 +140,9 @@ extension MockLowering {
 	) -> String {
 		let body = (extensions.map { "extension \($0.typeName) {\n\($0.structCode)\n}" } + publicDeclarations).joined(separator: "\n\n")
 		return if let mockConditionalCompilation {
-			"#if \(mockConditionalCompilation)\n\(body)\n#endif"
+			"#if \(mockConditionalCompilation)\n\(body)\n#endif\n"
 		} else {
-			body
+			"\(body)\n"
 		}
 	}
 }
@@ -166,7 +166,6 @@ extension MockLowering.ConfigurationRecord {
 		// For each field, what says that no test set it, `nil` where the field can’t tell, and what it holds where the
 		// configuration is left out.
 		var unsetTests = [String?]()
-		var kindsCompared = Set<PlainLiteral.Kind>()
 		var omittedValues = [String]()
 		for (childField, source) in zip(childFields, childFieldSources) {
 			// A child's field in a configuration `@Sendable`-typed is `@Sendable`, proven `Sendable` (`configurationField`).
@@ -194,11 +193,7 @@ extension MockLowering.ConfigurationRecord {
 				: defaultField.configurationParameter(indent: parameterIndent)
 			parameters.append(parameter)
 			fields.append(field)
-			let literal = defaultField.literalWhereUnset(requiresSendable: requiresSendable)
-			unsetTests.append(defaultField.isNilWhereUnset(requiresSendable: requiresSendable) ? "\(defaultField.label) == nil" : literal?.isDefaultTest(of: defaultField.label))
-			if let literal {
-				kindsCompared.insert(literal.kind)
-			}
+			unsetTests.append(defaultField.isNilWhereUnset(requiresSendable: requiresSendable) ? "\(defaultField.label) == nil" : nil)
 			omittedValues.append(defaultField.omittedValue(requiresSendable: requiresSendable))
 		}
 		let builderType = "(\(requiresSendable ? "@Sendable " : "")\(concreteBuilderClosureType))?"
@@ -239,10 +234,7 @@ extension MockLowering.ConfigurationRecord {
 		}
 		lines.append(contentsOf: storage.readers(indent: innerIndent))
 		if tellsWhetherSet {
-			let tests = unsetTests.compactMap(\.self)
-			let canCompare = tests.count == unsetTests.count
-			lines.append(contentsOf: storage.isUnsetDeclaration(tests: canCompare ? tests : [], indent: innerIndent))
-			lines.append(contentsOf: PlainLiteral.isDefaultDeclarations(comparing: canCompare ? kindsCompared : [], indent: innerIndent))
+			lines.append(contentsOf: storage.isUnsetDeclaration(tests: unsetTests.compactMap(\.self), indent: innerIndent))
 		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: innerIndent))
@@ -270,12 +262,6 @@ extension MockLowering.DefaultField {
 	/// Whether an internal configuration holds `nil` for the field exactly where a test sets nothing.
 	func isNilWhereUnset(requiresSendable: Bool) -> Bool {
 		!requiresSendable && !isAutoclosure && valueTypeDescription.isOptional && defaultExpression == "nil"
-	}
-
-	/// The literal that an internal configuration holds for the field where no test sets it, which it compares the field with;
-	/// `nil` for any other default, and for a field held as a closure, which would run what the test wrote once more.
-	func literalWhereUnset(requiresSendable: Bool) -> PlainLiteral? {
-		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression)
 	}
 
 	/// What a configuration holds for the field where its initializer doesn’t take it.

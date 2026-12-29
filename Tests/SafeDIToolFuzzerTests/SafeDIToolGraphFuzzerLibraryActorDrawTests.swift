@@ -95,6 +95,16 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		for isInPlace in [false, true] {
 			#expect(actors.contains { $0.readsInkwell && ($0.place != nil) == isInPlace }, "inkwell, in a place \(isInPlace)")
 		}
+		for tray in GraphFuzzerLibraryActorDraw.Tray.allCases {
+			for isBuiltByPage in [false, true] {
+				#expect(actors.contains { $0.holdsBooth && $0.tray == tray && $0.isBuiltByPage == isBuiltByPage }, "booth, \(tray), built by Page \(isBuiltByPage)")
+			}
+		}
+		for drawer in GraphFuzzerLibraryActorDraw.Drawer.allCases {
+			for isReversed in [false, true] {
+				#expect(draws.contains { $0.drawer == drawer && $0.isReversed[2] == isReversed }, "drawer \(drawer), reversed \(isReversed)")
+			}
+		}
 		for buildsDiary in [false, true] {
 			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
 				#expect(actors.contains { $0.buildsDiary == buildsDiary && $0.again == again }, "diary \(buildsDiary), \(String(describing: again))")
@@ -174,25 +184,15 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfActorsThatWouldShareTheLedger)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesCodeSwiftRefuses_whenPinReadsLedgerThatRootKeeps(seed: UInt64) async throws {
-		let draw = GraphFuzzerLibraryActorDraw.sharingLedger(in: GraphFuzzerLibraryActorDraw.draw(seed: seed))
-		var filesToDelete = [URL]()
-		defer {
-			for file in filesToDelete {
-				try? FileManager.default.removeItem(at: file)
-			}
-		}
-		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: GraphFuzzerLibraryActorDraw.modules(of: draw),
-			integration: draw.integration,
-			compileVerification: .returningOutcomeOnly,
-			filesToDelete: &filesToDelete,
-		)
+		try await expectSwiftRefuses(GraphFuzzerLibraryActorDraw.sharingLedger(in: GraphFuzzerLibraryActorDraw.draw(seed: seed)))
+	}
 
-		let failure = try #require(output.compilation?.failure)
-		#expect(
-			["risks causing data races", "isolated value cannot be sent", "capture of 'ledger' with non-Sendable type"].contains { failure.standardError.contains($0) },
-			"Unexpected compiler output \(failure.standardError)",
-		)
+	/// Where the app's `Seal` reads a ledger that isn’t `Sendable` and that the app’s root keeps, the clerks of two kiosks would share
+	/// it, so Swift must refuse the app where a clerk keeps a builder of the other library type.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfClerksThatWouldShareTheLedger)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesCodeSwiftRefuses_whenSealReadsLedgerThatRootKeeps(seed: UInt64) async throws {
+		try await expectSwiftRefuses(GraphFuzzerLibraryActorDraw.sharingLedgerWithClerks(in: GraphFuzzerLibraryActorDraw.draw(seed: seed)))
 	}
 
 	/// Where the app's `Quill` reads an inkwell that isn't `Sendable` and that the app's root keeps, and a sheet builds the next one,
@@ -266,6 +266,29 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 
 	// MARK: Private
 
+	/// Generates the graph of `draw` and expects Swift to refuse its code because an actor would share an object.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private func expectSwiftRefuses(_ draw: GraphFuzzerLibraryActorDraw.Draw) async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: GraphFuzzerLibraryActorDraw.modules(of: draw),
+			integration: draw.integration,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let failure = try #require(output.compilation?.failure)
+		#expect(
+			["risks causing data races", "isolated value cannot be sent", "capture of 'ledger' with non-Sendable type"].contains { failure.standardError.contains($0) },
+			"Unexpected compiler output \(failure.standardError)",
+		)
+	}
+
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 84
 
@@ -297,4 +320,13 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		.map(GraphFuzzerLibraryActorDraw.draw(seed:))
 		.filter { $0.roomLoop?.showsSwiftTheRace == true }
 		.map(\.seed)
+
+	/// A seed of the floor for each way a `Clerk` keeps a builder of the other library type, in each order of its properties. A
+	/// clerk that holds a `Drawer` itself is left out: the class declares itself `Sendable` and so vouches for the seal that it
+	/// holds, and Swift builds the same types in one module too.
+	private static let seedsOfClerksThatWouldShareTheLedger: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.filter { $0 != .held }.flatMap { drawer in
+		[false, true].compactMap { isReversed in
+			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.isReversed[2] == isReversed }?.seed
+		}
+	}
 }
