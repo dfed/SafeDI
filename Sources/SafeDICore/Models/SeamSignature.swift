@@ -676,6 +676,9 @@ public struct SeamSignature: Sendable {
 			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
 			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
+			/// Whether the declaration was read from another module's file, which holds its label alone, as
+			/// `UncarriedDeclaration.isReadFromRecord`: `property` then has no type that says what it gives a reader.
+			var isReadFromRecord = false
 		}
 
 		/// A declaration on the path from the root of a fill of the seam call whose tree holds this place, inside another fill

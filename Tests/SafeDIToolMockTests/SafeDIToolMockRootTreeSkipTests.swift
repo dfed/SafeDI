@@ -683,6 +683,60 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	/// `DefaultService` builds a `Screen` under the label `next`, which `Screen` itself builds. Under a label of its own the cycle re-enters
+	/// through `Screen`’s initializer, so the error names that way out though `DefaultService` builds a `Screen` already.
+	@Test(arguments: [false, true])
+	mutating func mock_advisesLabelOfItsOwn_whenFillBuildsMocksTypeUnderLabelThatItsTreeBuilds(isReversed: Bool) async {
+		let properties = ["    @Instantiated let panel: Instantiator<Panel>", "    @Instantiated let next: Instantiator<Screen>"]
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, next: Instantiator<Screen>) {
+			        self.panel = panel
+			        self.next = next
+			    }
+
+			\((isReversed ? properties.reversed() : properties).joined(separator: "\n"))
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(next: Instantiator<Screen>) {
+			        self.next = next
+			    }
+
+			    @Instantiated let next: Instantiator<Screen>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `next: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> next -> Screen -> panel -> Panel -> service -> DefaultService -> next, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `next: Instantiator<Screen>` here.",
+		])
+	}
+
 	@Test(arguments: [false, true])
 	mutating func mock_reportsEachFillOnce_whenTwoMocksCallOneMockWhoseFillClosesACycle(isReversed: Bool) async {
 		// `Home` and `Shop` both call the mock of `Screen`, and `Shop` calls the mock of `Page` too. The fills of both close a

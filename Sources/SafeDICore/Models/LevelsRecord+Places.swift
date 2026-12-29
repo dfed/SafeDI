@@ -966,5 +966,6 @@ extension SeamSignature.Hole.CycleReentryDeclaration {
 	/// alone, as `UncarriedDeclaration.init(ofLabel:at:)`.
 	fileprivate init(ofLabel label: String, at place: LevelsRecord.Place) {
 		self.init(property: Property(label: label, typeDescription: .void(.tuple)), declaringType: place.ownerType, declarationLocation: nil, parameterTakingType: nil, closedOnProperty: place.property, closedOnBuiltType: place.instantiatedType, closedOnDeclaringType: place.ownerType, reenteringType: place.ownerType)
+		isReadFromRecord = true
 	}
 }

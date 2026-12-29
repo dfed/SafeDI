@@ -566,14 +566,14 @@ extension SeamSignature.Hole {
 	/// - Parameter values: What the place holds of the label (`valuesByLabel(fieldsBoundByFill:)`).
 	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
 	func bindsNothing(forOnlyIfAvailableReadOf property: Property, among values: ValuesOfLabel, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
-		var propertiesBound = Self.propertiesBound(fields: values.fields, uncarriedDeclarations: values.uncarriedDeclarations + calledCopyDeclarations, cycleReentryDeclarations: values.declarationsReboundByCycles, reenteringCallDeclarations: values.reenteringCallDeclarations, reenteringPlaceFields: values.reenteringPlaceFields)
+		let uncarriedDeclarations = values.uncarriedDeclarations + calledCopyDeclarations
+		var propertiesBound = Self.propertiesBound(fields: values.fields, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: values.declarationsReboundByCycles, reenteringCallDeclarations: values.reenteringCallDeclarations, reenteringPlaceFields: values.reenteringPlaceFields)
 		if property.label == self.property.label {
 			// The declaration that tells where the place is left `nil` (`declarationLeavingNil`) isn't among those rebound.
 			propertiesBound += cycleReentryDeclarations.lazy.map(\.property).filter { $0 == self.property }
 		}
-		return !values.uncarriedDeclarations.contains(where: \.isReadFromRecord)
-			// Of a declaration that a cycle hands the owner anew, the record holds the label alone too, with `()` for its type.
-			&& !values.declarationsReboundByCycles.contains { $0.property.typeDescription == .void(.tuple) }
+		return !uncarriedDeclarations.contains(where: \.isReadFromRecord)
+			&& !values.declarationsReboundByCycles.contains(where: \.isReadFromRecord)
 			&& !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
 	}
 
