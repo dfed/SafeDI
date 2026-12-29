@@ -117,7 +117,6 @@ struct SafeDIToolPublicMockLoopThroughOwnPropertyTests: ~Copyable {
 					filesToDelete: &filesToDelete,
 					skipCompileVerification: true,
 					activeCompilationConditions: ["DEBUG"],
-					generatesAsRunNoTestObserves: true,
 				)
 			}
 			steps.append(workTotals.recorded.first { $0.step == .answeringReadsFromAbove }?.elementCount ?? 0)
