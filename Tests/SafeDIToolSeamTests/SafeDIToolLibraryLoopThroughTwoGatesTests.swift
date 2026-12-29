@@ -64,6 +64,12 @@ struct SafeDIToolLibraryLoopThroughTwoGatesTests: ~Copyable {
 		case gateHoldsGate
 		/// The open place stands on `Nook` beneath `Shed`, and the way back leads through `Lobby`.
 		case placeBeneathShed
+		/// `Room0` holds two library types by value, `Shed` and `Barn`, each with a place that `Pole` fills, and `Gate0` in a
+		/// `SendableInstantiator` builds `Barn` again. A round was handed the carrier of one library where the other’s belongs.
+		case roomHoldsShedAndBarn
+		/// `Shed` stands at the end of a chain of library types that both gates hold, one step of which is a builder, and `Pole` opens
+		/// the start of that chain beside `Room0`. The carrier handed to the gates’ function had the type of another one.
+		case gatesHoldChainThatPoleOpens
 
 		var testDescription: String {
 			switch self {
@@ -71,6 +77,8 @@ struct SafeDIToolLibraryLoopThroughTwoGatesTests: ~Copyable {
 			case .shedLeavesTwoPlacesOpen: "Shed leaves two places open"
 			case .gateHoldsGate: "Gate0 holds Gate1, and Room0 holds Gate0 twice"
 			case .placeBeneathShed: "the place stands beneath Shed"
+			case .roomHoldsShedAndBarn: "Room0 holds Shed and Barn, and Gate0 builds Barn again"
+			case .gatesHoldChainThatPoleOpens: "both gates hold a chain that ends in Shed, and Pole opens the chain again"
 			}
 		}
 
@@ -172,6 +180,47 @@ struct SafeDIToolLibraryLoopThroughTwoGatesTests: ~Copyable {
 				import Porches
 				import Houses
 				\(type.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let lodge0: Lodge0", "@Instantiated let lodge1: Lodge1", "@Instantiated let lodge2: Lodge2"]))
+				"""
+			case .roomHoldsShedAndBarn:
+				"""
+				// module: Porches package: shop
+				public protocol Post: Sendable {}
+				public protocol Bar: Sendable {}
+				\(type.type("Shed", isLibraryType: true, ["@Instantiated let post: any Post"]))
+				\(type.type("Barn", isLibraryType: true, ["@Instantiated let bar: any Bar"]))
+				\(type.type("Gate0", isLibraryType: true, ["@Instantiated let barn: Barn"]))
+				// module: Houses package: shop
+				import Porches
+				public protocol Window: Sendable {}
+				\(type.type("Room0", ["@Instantiated let barn: Barn", "@Instantiated let gate: SendableInstantiator<Gate0>", "@Instantiated let shed: Shed", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+				\(type.type("Pole", conformance: "Post, Bar", fulfilling: "Post.self, Bar", ["@Instantiated let room0: Instantiator<Room0>"]))
+				\(type.type("House", isLibraryType: true, ["@Instantiated let room0: Instantiator<Room0>"]))
+				// module: App package: shop
+				import Porches
+				import Houses
+				\(type.type("Glass", conformance: "Window", fulfilling: "Window", []))
+				\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+				"""
+			case .gatesHoldChainThatPoleOpens:
+				"""
+				// module: Porches package: shop
+				public protocol Post: Sendable {}
+				\(type.type("Shed", isLibraryType: true, ["@Instantiated let post: any Post"]))
+				\(type.type("Yard", isLibraryType: true, ["@Instantiated let shed: Shed"]))
+				\(type.type("Court", isLibraryType: true, ["@Instantiated let yard: Instantiator<Yard>"]))
+				\(type.type("Gate0", isLibraryType: true, ["@Instantiated let court: Court"]))
+				\(type.type("Gate1", isLibraryType: true, ["@Instantiated let court: Court"]))
+				// module: Houses package: shop
+				import Porches
+				public protocol Window: Sendable {}
+				\(type.type("Room0", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let gate0: Instantiator<Gate0>", "@Instantiated let gate1: SendableInstantiator<Gate1>"]))
+				\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let court: Instantiator<Court>", "@Instantiated let room0: Instantiator<Room0>"]))
+				\(type.type("House", isLibraryType: true, ["@Instantiated let room0: Instantiator<Room0>"]))
+				// module: App package: shop
+				import Porches
+				import Houses
+				\(type.type("Glass", conformance: "Window", fulfilling: "Window", []))
+				\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 				"""
 			}
 		}
