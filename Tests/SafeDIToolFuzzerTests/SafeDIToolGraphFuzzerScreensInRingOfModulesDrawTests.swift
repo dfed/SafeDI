@@ -30,6 +30,7 @@ struct SafeDIToolGraphFuzzerScreensInRingOfModulesDrawTests {
 			let draws = Self.draws.filter { $0.screenCount == screenCount }
 			#expect(Set(draws.map(\.screenBesideFoyer)) == (screenCount == 2 ? [nil] : Set([nil] + (1..<screenCount).map(Optional.some))))
 			#expect(Set(draws.map(\.screenWithLamp)) == Set([nil] + (0..<screenCount).map(Optional.some)))
+			#expect(Set(draws.map(\.screenWithNumberRead)) == Set([nil] + (0..<screenCount).map(Optional.some)))
 			for screen in 0..<screenCount {
 				#expect(draws.contains { $0.screensWithWindow.contains(screen) && !$0.screensWithForwardedValue.contains(screen) }, "\(screenCount), \(screen)")
 				#expect(draws.contains { $0.screensWithForwardedValue.contains(screen) }, "\(screenCount), \(screen)")
@@ -90,11 +91,12 @@ struct SafeDIToolGraphFuzzerScreensInRingOfModulesDrawTests {
 
 	/// How many seeds, from 0, the floor holds.
 	private static let floorSeedCount: UInt64 = 120
-	/// Seeds in which `Pane` reads a `Lamp` that a caller’s builder isn’t handed in every round. SafeDI names it, where release
+	/// Seeds in which `Pane` reads a value that a caller’s builder isn’t handed in every round. SafeDI names it, where release
 	/// 2.4.6 refuses the graph too, or writes code that doesn’t compile. Seed 23 finds the fix again: without it, the lamp that the
-	/// last screen makes is `nil` from the second round on.
-	private static let refusedSeeds: Set<UInt64> = [1, 2, 4, 7, 13, 15, 17, 18, 23, 26, 32, 36, 43, 44, 46, 47, 50, 56, 57, 59, 60, 64, 65, 67, 69, 70, 72, 74, 79, 81, 96, 103, 104, 105, 106, 107, 109, 111, 114, 116, 118]
-	/// Known issue: seeds in which a later round’s window is left out without a word, as release 2.4.6 leaves it.
-	private static let seedsWithoutAWindow: Set<UInt64> = [8, 11, 94]
+	/// last screen makes is `nil` from the second round on. So does seed 78, for a value that a screen is forwarded.
+	private static let refusedSeeds: Set<UInt64> = [0, 1, 2, 4, 7, 13, 15, 17, 18, 21, 23, 26, 32, 35, 36, 43, 44, 46, 47, 50, 52, 56, 57, 59, 60, 64, 65, 67, 69, 70, 71, 72, 74, 78, 79, 81, 96, 103, 104, 105, 106, 107, 109, 110, 111, 114, 116, 118]
+	/// Known issue: seeds in which a later round’s window, or in seed 30 the forwarded value that it reads, is left out without a word, as release
+	/// 2.4.6 leaves it.
+	private static let seedsWithoutAWindow: Set<UInt64> = [8, 11, 30, 48, 94, 115]
 	private static let draws = (0..<floorSeedCount).map(GraphFuzzerScreensInRingOfModulesDraw.draw(seed:))
 }
