@@ -507,7 +507,8 @@ public struct GenerationWork: Sendable {
 		case bindingTypeBodies
 		/// Finding which builds every way to a library's open places goes through (`BuildsOnEveryWayToPlaces`): each declaration of the
 		/// library's own tree and each way between two of them, once for the order its code builds in and once for each world
-		/// that publishes its places.
+		/// that publishes its places. Finding which places can read a label from above (`PlacesReadingFromAbove`) counts too:
+		/// each declaration, and each way for every 64 labels that come through it.
 		case findingBuildsOnEveryWayToPlaces
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
 		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,

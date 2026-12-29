@@ -2866,7 +2866,8 @@ struct TypeFactsGraph: Sendable {
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again further around a cycle,
 	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`), and so do those that reach
-	/// it only through a fill that is entered again. So do, in a mock too, those
+	/// it only through a fill that is entered again. In a library so do builders that lead only through fills to places whose
+	/// types declare the labels of the places beside the builders themselves (`PlacesReadingFromAbove`). So do, in a mock too, those
 	/// that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant the
 	/// property stands for: a hole may read what they build. In a library, what leads to a call of another library type that closes
 	/// a loop starts after its siblings too where a hole stands beneath a `@Sendable` function on the loop, since that function
@@ -3022,6 +3023,48 @@ struct TypeFactsGraph: Sendable {
 				GenerationWork.record(leftEdgesOutsideFills[target].count, by: .findingValuesTakenIntoFills)
 				for edge in leftEdgesOutsideFills[target] {
 					startAfterSiblings(edge, of: graph.source(ofEdge: edge))
+				}
+			}
+			// Builders that lead to places only through fills, where no place can read the values of the places beside the builders.
+			struct BuildersBesidePlaces {
+				let type: TypeInTree
+				let builders: [Int]
+				let labelsOfPlaces: [String]
+			}
+			let reachesHoleOutsideFills = reachingHoles(along: leftPredecessorsOutsideFills)
+			var buildersBesidePlaces = [BuildersBesidePlaces]()
+			for source in nodes.indices where dominators[source] >= 0 {
+				let type = typeInTree(builtBy: source)
+				let children = graph.edgeIndices(from: source).map { Int(graph.edgeTargets[$0]) }
+				let labelsOfPlaces = children.filter { nodes[$0].key.leaf == .hole }.compactMap { nodes[$0].property?.label }
+				let startingLast = children.filter { nodes[$0].key.leaf != .hole && starts[TypeProperty(type: type, property: nodeProperties[$0])] == .last }
+				if !labelsOfPlaces.isEmpty, !startingLast.isEmpty {
+					buildersBesidePlaces.append(BuildersBesidePlaces(type: type, builders: startingLast, labelsOfPlaces: labelsOfPlaces))
+				}
+			}
+			if !buildersBesidePlaces.isEmpty {
+				var sources = [[Int]](repeating: [], count: nodes.count)
+				for source in nodes.indices {
+					for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
+						sources[Int(graph.edgeTargets[edge])].append(source)
+					}
+				}
+				var seenLabels = Set<String>()
+				let places = PlacesReadingFromAbove(
+					labels: buildersBesidePlaces.flatMap(\.labelsOfPlaces).filter { seenLabels.insert($0).inserted },
+					places: nodes.indices.filter { nodes[$0].key.leaf == .hole },
+					sources: sources,
+					labelsDeclared: { node in graph.edgeIndices(from: node).compactMap { nodes[Int(graph.edgeTargets[$0])].property?.label } },
+				)
+				// One type's declarations start its children in one order, so each of them has to allow it.
+				let typesKeepingOrder = Set(buildersBesidePlaces.lazy.filter { besidePlaces in
+					!besidePlaces.builders.allSatisfy { nodes[$0].property?.propertyType.isConstant == false && !reachesHoleOutsideFills[$0] }
+						|| !places.readNone(of: besidePlaces.labelsOfPlaces, beneath: besidePlaces.builders)
+				}.map(\.type))
+				for besidePlaces in buildersBesidePlaces where !typesKeepingOrder.contains(besidePlaces.type) {
+					for builder in besidePlaces.builders {
+						starts.setValue(.afterSiblings, for: TypeProperty(type: besidePlaces.type, property: nodeProperties[builder]))
+					}
 				}
 			}
 		}
