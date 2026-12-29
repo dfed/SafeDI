@@ -109,7 +109,8 @@ struct MockValuesKeptByLoops: Sendable {
 		guard !bodiesByValue.isEmpty else { return hidden }
 		let ways = Ways(among: reads.functions.map(\.body), in: module)
 		let numbersHiddenByNeed = bodiesByValue.keys.sorted().filter { valuesHiddenByNeed[Int($0)] }
-		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways, in: module) }
+		let namesOfOverrides = module.namesOfOverrides(ofRoot: module.bodies[ways.bodies[0]])
+		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways, namesOfOverrides: namesOfOverrides, in: module) }
 		let isReading = ways.nodes.map { !$0.bodies.isDisjoint(with: bodiesReceivingOnlyIfAvailable) }
 		let haveOneFunctionPerProperty = ways.haveOneFunctionPerProperty(answering: answers, isReading: isReading)
 		lazy var entriesOfLoops = EntriesOfLoops(ofMockWriting: reads, in: module)
@@ -245,15 +246,18 @@ struct MockValuesKeptByLoops: Sendable {
 		var states: [Set<Bool>]
 		/// Whether the property hands the value to a reader, itself or through others, that another call hides it from.
 		var isHandingToReaderOfBoth: [Bool]
+		/// Whether `mock()` binds an override of the value under the value's own label and one call hands it to a reader that
+		/// another call hides it from. SafeDI 2.4.6 could then not tell such a reader's one function which of the two it was called
+		/// for, as it could by an override's name apart from the label.
+		var isBoundUnderLabelForReaderOfBoth: Bool
 	}
 
-	private func answersByProperty(of number: Int32, on ways: Ways, in module: TypeBodies) -> AnswersByProperty {
+	private func answersByProperty(of number: Int32, on ways: Ways, namesOfOverrides: [Property: String], in module: TypeBodies) -> AnswersByProperty {
 		let value = module.values[Int(module.numbersOfValuesKept[Int(number)].value)]
 		return ways.answersByProperty(isHiding: ways.nodes.map { node in
 			node.bodies.contains { hidden[$0]?.contains(number) == true } || node.propertyHandedToItself.map { value.isHidden(by: $0) } == true
-		}, isReading: ways.nodes.map { $0.bodies.contains { read[$0]?.contains(number) == true } })
+		}, isReading: ways.nodes.map { $0.bodies.contains { read[$0]?.contains(number) == true } }, isBoundUnderLabel: namesOfOverrides[value.property.asUnwrappedProperty] == value.property.label)
 	}
-
 
 	/// Whether each body's function hides the value of the number `number` in a mock that has one function per property, and
 	/// `nil` where one body builds two properties of which one hides it. A function that is called where the value is hidden
@@ -396,7 +400,7 @@ struct MockValuesKeptByLoops: Sendable {
 		/// What each property is called with for one value, where `isHiding` says which properties hide it from what they build
 		/// and `isReading` which take it themselves. What the mocked type needs hides the value from what that type builds, and
 		/// from nothing that `mock()` makes for the types beneath.
-		func answersByProperty(isHiding: [Bool], isReading: [Bool]) -> AnswersByProperty {
+		func answersByProperty(isHiding: [Bool], isReading: [Bool], isBoundUnderLabel: Bool) -> AnswersByProperty {
 			var states = [Set<Bool>](repeating: [], count: nodes.count)
 			states[0] = [false]
 			var pending = [0]
@@ -422,7 +426,7 @@ struct MockValuesKeptByLoops: Sendable {
 				pending += nodes[node].builders
 			}
 			GenerationWork.record(steps, by: .findingLoopsOfMock)
-			return AnswersByProperty(isHiding: isHiding, states: states, isHandingToReaderOfBoth: zip(states, isLeadingToReader).map { $0.contains(false) && $1 })
+			return AnswersByProperty(isHiding: isHiding, states: states, isHandingToReaderOfBoth: zip(states, isLeadingToReader).map { $0.contains(false) && $1 }, isBoundUnderLabelForReaderOfBoth: isBoundUnderLabel && nodes.indices.contains { isReading[$0] && states[$0].count > 1 })
 		}
 
 		/// Whether SafeDI 2.4.6 wrote one function per property, as it did where nothing but the mocked type calls a property of
@@ -439,7 +443,7 @@ struct MockValuesKeptByLoops: Sendable {
 		/// The work grows with the calls between the mock's properties and with these times the values its loops keep, for each
 		/// loop once per property it may be entered at until one fits.
 		func haveOneFunctionPerProperty(answering values: [AnswersByProperty], isReading: [Bool]) -> Bool {
-			guard !hasTypeBesideThreadSafeWrapper else { return false }
+			guard !hasTypeBesideThreadSafeWrapper, !values.contains(where: \.isBoundUnderLabelForReaderOfBoth) else { return false }
 			var steps = nodes.count
 			defer { GenerationWork.record(steps, by: .findingLoopsOfMock) }
 			// Whether the node leads to a reader, by ways that stay out of its loop from the first call on.
@@ -675,6 +679,7 @@ extension TypeBodies {
 		}
 		let ways = MockValuesKeptByLoops.Ways(among: bodiesOfMock, in: self, keepsBodiesApart: true)
 		guard ways.haveLoop else { return [] }
+		let namesOfOverrides = namesOfOverrides(ofRoot: bodies[root])
 		let neededByBody = bodiesOfMock.reduce(into: [:]) { $0[$1] = neededFromAbove(by: bodies[$1]) }
 		let isReadingAny = ways.nodes.map { node in node.bodies.contains { bodies[$0].scope.instantiable.dependencies.contains { $0.propertyReceivedOnlyIfAvailable != nil } } }
 		GenerationWork.record(bodiesOfMock.reduce(0) { $0 + bodies[$1].scope.instantiable.dependencies.count }, by: .findingLoopsOfMock)
@@ -683,7 +688,7 @@ extension TypeBodies {
 			let isHiding = ways.nodes.map { node in
 				node.bodies.contains { Self.isHidden(value, by: neededByBody[$0, default: [:]]) } || node.propertyHandedToItself.map { value.isHidden(by: $0) } == true
 			}
-			let answers = ways.answersByProperty(isHiding: isHiding, isReading: isReading)
+			let answers = ways.answersByProperty(isHiding: isHiding, isReading: isReading, isBoundUnderLabel: namesOfOverrides[value.property.asUnwrappedProperty] == value.property.label)
 			guard ways.haveOneFunctionPerProperty(answering: [answers], isReading: isReadingAny) else { return [] }
 			let propertiesRead = Set(isReading.indices.filter { isReading[$0] && answers.states[$0].contains(false) }.map { ways.propertyOfNode[$0] })
 			let readers = isReading.indices.filter { node in

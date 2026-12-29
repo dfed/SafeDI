@@ -125,6 +125,9 @@ struct PublicStructMember {
 		case isNotNil
 		/// It is this literal, the declaration's own default, where no test set it.
 		case isNotLiteral(PlainLiteral)
+		/// It is `nil` where no test set it, which keeps the declaration's own default, this literal, for a parameter whose type
+		/// isn’t optional. A test that writes the literal out sets nothing either.
+		case isNeitherNilNorLiteral(PlainLiteral)
 		/// It is a configuration that tells itself, once its values are evaluated where `isEvaluated` holds.
 		case ofConfiguration(isEvaluated: Bool)
 		/// It can't tell: it holds what the declaration's own default evaluates to where no test set it, and comparing with
@@ -225,6 +228,8 @@ extension ScopeGenerator {
 				"\(member.name) == nil"
 			case let .isNotLiteral(literal):
 				literal.isDefaultTest(of: member.name)
+			case let .isNeitherNilNorLiteral(literal):
+				"(\(member.name) == nil || \(literal.isDefaultTest(of: member.name)))"
 			case .ofConfiguration:
 				"\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
 			}
@@ -235,8 +240,10 @@ extension ScopeGenerator {
 	private static func kindsCompared(by members: [PublicStructMember]) -> Set<PlainLiteral.Kind> {
 		guard !members.contains(where: { $0.settingTest == .none }) else { return [] }
 		return Set(members.compactMap { member -> PlainLiteral.Kind? in
-			guard case let .isNotLiteral(literal) = member.settingTest else { return nil }
-			return literal.kind
+			switch member.settingTest {
+			case let .isNotLiteral(literal), let .isNeitherNilNorLiteral(literal): literal.kind
+			case .isNotNil, .none, .ofConfiguration: nil
+			}
 		})
 	}
 
@@ -260,12 +267,18 @@ extension ScopeGenerator {
 		var values = [String]()
 		var tests = [String]()
 		var kinds = Set<PlainLiteral.Kind>()
+		var kindsBesideNil = Set<PlainLiteral.Kind>()
 		var evaluatesOptional = false
 		for member in members {
 			switch member.settingTest {
 			case let .isNotLiteral(literal):
 				kinds.insert(literal.kind)
 				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name), unlessSet: \(literal.source))")
+				values.append("\(local(member)).value")
+				tests.append("\(local(member)).isUnset")
+			case let .isNeitherNilNorLiteral(literal) where member.holdsValueAsClosure:
+				kindsBesideNil.insert(literal.kind)
+				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name), unlessNilOr: \(literal.source))")
 				values.append("\(local(member)).value")
 				tests.append("\(local(member)).isUnset")
 			case .isNotNil where member.holdsValueAsClosure:
@@ -280,7 +293,7 @@ extension ScopeGenerator {
 			case .ofConfiguration(isEvaluated: false):
 				values.append(member.name)
 				tests.append("\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)")
-			case .isNotNil, .none:
+			case .isNeitherNilNorLiteral, .isNotNil, .none:
 				values.append(member.name)
 				tests.append("\(member.name) == nil")
 			}
@@ -296,7 +309,7 @@ extension ScopeGenerator {
 			"\(indent)private init(\(storageName): \(ReservedName.configurationStorageTypeName)) { self.\(storageName) = \(storageName) }",
 		]
 		func function(of generics: String, taking valueType: String, unsetValue parameter: String, returning result: String) -> String {
-			let argument = parameter.isEmpty ? "" : ", unlessSet \(parameter)"
+			let argument = parameter.isEmpty ? "" : ", \(parameter)"
 			return "\(indent)private static func \(name)\(generics)(_ value: @escaping @Sendable () -> \(valueType)\(argument)) -> (value: @Sendable () -> \(valueType), isUnset: Bool) { \(result) }"
 		}
 		if evaluatesOptional {
@@ -304,10 +317,17 @@ extension ScopeGenerator {
 			lines.append(function(of: "<Value>", taking: "Value?", unsetValue: "", returning: "(value, false)"))
 		}
 		for kind in PlainLiteral.Kind.allCases where kinds.contains(kind) {
-			lines.append(function(of: "", taking: "\(kind.typeSource)?", unsetValue: "unsetValue: \(kind.typeSource)", returning: "let value = value(); return ({ value }, value == unsetValue)"))
+			lines.append(function(of: "", taking: "\(kind.typeSource)?", unsetValue: "unlessSet unsetValue: \(kind.typeSource)", returning: "let value = value(); return ({ value }, value == unsetValue)"))
+		}
+		for kind in PlainLiteral.Kind.allCases where kindsBesideNil.contains(kind) {
+			lines.append(function(of: "", taking: "\(kind.typeSource)?", unsetValue: "unlessNilOr unsetValue: \(kind.typeSource)", returning: "let value = value(); return ({ value }, value == nil || value == unsetValue)"))
 		}
 		if !kinds.isEmpty {
-			lines.append(function(of: "<Value>", taking: "Value", unsetValue: "_: Value", returning: "(value, false)"))
+			lines.append(function(of: "<Value>", taking: "Value", unsetValue: "unlessSet _: Value", returning: "(value, false)"))
+		}
+		if !kindsBesideNil.isEmpty {
+			lines.append(function(of: "<Value: Sendable>", taking: "Value?", unsetValue: "unlessNilOr _: Value", returning: "let value = value(); return ({ value }, value == nil)"))
+			lines.append(function(of: "<Value>", taking: "Value?", unsetValue: "unlessNilOr _: Value", returning: "(value, false)"))
 		}
 		return lines
 	}

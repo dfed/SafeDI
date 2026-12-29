@@ -213,7 +213,7 @@ extension TypeBodies {
 	/// The name that a mock's root binds each override of what is received only if available under, by the value, also for one
 	/// that types read inside a lazy wrapper, whose own name says nothing of the override's; empty for every other body. The
 	/// work grows with what the root binds.
-	private func namesOfOverrides(ofRoot body: TypeBody) -> [Property: String] {
+	func namesOfOverrides(ofRoot body: TypeBody) -> [Property: String] {
 		guard body.isRoot, body.offersOverridesOfOnlyIfAvailable else { return [:] }
 		var names = [Property: String]()
 		for (position, value) in body.forwarded.enumerated() where !value.propertyType.isLazilyInstantiated && body.origin(ofForwarded: Int32(position)) == .overrideOfOnlyIfAvailable {
