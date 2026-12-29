@@ -308,6 +308,9 @@ struct TypeBody: Sendable {
 		/// Whether a mock may build what nothing in the module builds here with a builder that `mock()` takes
 		/// (`MockInlinePlaces`), which then hides every declaration further out.
 		var mayBeBuiltByMock = false
+		/// Whether the item is a value a mock with places builds for the types beneath the mocked one, which itself receives the
+		/// label only if available in another form.
+		var isBuiltBesideOwnLabel = false
 
 		/// The property as the body binds it.
 		var boundProperty: Property {
@@ -393,6 +396,10 @@ struct TypeBody: Sendable {
 		var isInLoop = false
 		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
 		var valuesHidden = [Int32]()
+		/// Those of `valuesHidden` that the call builds, for the label the caller binds after it.
+		var valuesBuilt = [Int32]()
+		/// Those of `valuesHidden` that the caller declares itself and binds after the call, and that the call doesn't build.
+		var valuesBoundLater = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -583,6 +590,7 @@ struct TypeBody: Sendable {
 					if case let .fill(innerKey, _?, heldKey, _, _) = enumCase.kind {
 						chainsToVisit.append([innerKey, heldKey])
 						levelsReturned.insert([innerKey, heldKey])
+						levelsHeldByOthers.insert(heldKey)
 					}
 					guard let property = enumCase.property else { continue }
 					let label = property.label
@@ -620,6 +628,10 @@ struct TypeBody: Sendable {
 				steps += 1
 				// A chain holds each level once, as the bodies of the levels' functions do.
 				guard Set(chain).count == chain.count, levelsHolding.insert(chain).inserted else { continue }
+				if chain.count > 2 {
+					// The level that the chain's first one holds is one of the library's too.
+					chainsToVisit.append(Array(chain.dropFirst()))
+				}
 				chainsToVisit += (enumsByKey[chain[0]]?.cases ?? []).lazy.map(\.levelsHeld).filter { !$0.isEmpty }.map { $0 + chain.dropFirst() }
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
@@ -688,6 +700,8 @@ struct TypeBody: Sendable {
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
 		/// own last: those the library's own levels return, and those that these lead to.
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
+		/// The library's own levels that `levelsHolding` has others around.
+		private(set) var levelsHeldByOthers = Set<SeamSignature.ScopeEnum.Key>()
 		/// The levels a public mock's builders hand the types inside the fills of its calls. What `mock()` takes for a place
 		/// doesn't reach a type there on a way around a loop that a lazily instantiated property closes.
 		private var levelsInFills = Set<SeamSignature.ScopeEnum.Key>()
@@ -905,7 +919,8 @@ struct TypeBody: Sendable {
 					} else {
 						false
 					}
-					guard isPlace || !levelsHeld.isEmpty, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
+					// A builder that is called with a value leads to no level that the library's own code could read.
+					guard isPlace && !enumCase.isHandedValueByInstantiator || !levelsHeld.isEmpty, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
 					return (position, levelsHeld)
 				}
 			}

@@ -217,11 +217,19 @@ public struct GenerationWork: Sendable {
 		/// Listing the fields that a place carries on any way to it (`SeamSignature.Hole.fieldsOfEveryWay`): each field, each time
 		/// a reader asks for the list, which is made anew.
 		case listingFieldsOfEveryWay
+		/// Making the list of the properties that a scope generates (`ConstructionScope.propertiesToGenerate`): each property,
+		/// each time a reader asks for the list.
+		case listingPropertiesOfScopes
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamPlaceTrees.placesByScope(of:)`): each
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
 		/// list of what it builds, and a loop's scopes share one. Also each property of the types that a fill of a mock's call
 		/// builds, read once for the places the mock takes builders for (`MockParameterFills`).
 		case listingPlacesInTrees
+		/// Making the declarations that a seam's own places can't be handed (`SeamSiteWalk.ownSites`): each one, and each once more
+		/// with every other list of the places in its tree. The ways to the places share them, so it grows with what the
+		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
+		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
+		case makingDeclarationsPlacesLack
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -520,7 +528,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists. And finding the levels that
 		/// hand no value (`TypeBodies.levelsGivingValues()`): each call of each level, once. And finding which modules may
 		/// declare what an empty place's library names (`TypeBodies.holeTypesClaimedUnderModuleNames()`): each module that the
-		/// library's depends on, once for each such library's module.
+		/// library's depends on, and each import that is read of these, once for each such library's module.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
@@ -550,6 +558,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.LevelAskedForInVain`): each key of each level that a library publishes, once, and of each level asked for,
 		/// from its innermost one as far as a library publishes them. No step where no body asks for two.
 		case comparingLevelsAskedFor
+		/// Making a level that holds others, which the types of a loop hand one another where they lead back to a library
+		/// (`TypeBodies.index(ofLevel:of:)`): each such level of a module once, however many functions read it.
+		case makingLevelsHoldingOthers
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
@@ -680,8 +691,9 @@ public struct GenerationWork: Sendable {
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function that builds an `actor` or what an `actor`’s initializer takes, or that such a function calls, once for each
 		/// such call and twice for each of its rows, to have it take what its `@Sendable` copy takes
-		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). It grows with what the
-		/// root writes.
+		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). And each row of the
+		/// functions that lead to a place, to find the values they capture where a type binds them, with each call of those that
+		/// capture one (`ValuesReadWhereBound`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for

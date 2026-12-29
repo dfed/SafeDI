@@ -81,40 +81,99 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
-	/// The loop through a fill that comes back to `declaration`, which stands at the route’s `frame`, with what it binds between two
-	/// rounds, whichever steps have a level of their own. Asked only once the tree is read.
-	mutating func loop(comingBackTo declaration: DeclarationID, atFrame frame: Int, leadingTo holeType: SeamSignature.HoleType, numbers: inout LabelNumbers, in world: TypeFactsGraph) -> Loop? {
-		guard let property = world.graph.nodes[Int(declaration)].property else { return nil }
-		let bound = boundOnWaysRound(to: declaration, in: world)
-		let numberedLabels: NumberedLabels
-		if let known = labelsBoundOnWaysRound[declaration] {
-			numberedLabels = known
-		} else {
-			var labels = NumberedLabels()
-			for bound in GenerationWork.taking(bound, by: .findingValuesMadeAnew) where bound.property.label != property.label {
-				labels.insert(numbers.number(of: bound.property.label))
-			}
-			labelsBoundOnWaysRound[declaration] = labels
-			numberedLabels = labels
-		}
-		return Loop(frame: frame, declaration: declaration, closedOnProperty: property, bound: bound, numberedLabels: numberedLabels, place: SeamLevelsOfSteps.Place(holeType: holeType, handing: handing))
+	/// The loop through a fill that `loop` is, with those of `labels` that it binds between two rounds, whichever steps have a
+	/// level of their own. Asked only once the tree is read.
+	mutating func loop(of loop: LoopInSendableFunction, ofLabels labels: Set<String>, leadingTo holeType: SeamSignature.HoleType, in world: TypeFactsGraph) -> Loop {
+		Loop(frame: loop.frame, declaration: loop.declaration, closedOnProperty: loop.property, bound: boundOnWaysRound(to: world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable, ofLabels: labels), numberedLabels: NumberedLabels(), place: SeamLevelsOfSteps.Place(holeType: holeType, handing: handing))
 	}
 
-	private var labelsBoundOnWaysRound = [DeclarationID: NumberedLabels]()
+	/// The labels that something on the loops of `loop` binds, on whichever of them, in the order that the tree is read in.
+	mutating func labelsBound(onLoopsOf loop: LoopInSendableFunction, in world: TypeFactsGraph) -> [String] {
+		findLoopsByType()[world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable]?.comingBack.labelsBoundOnLoopsInOrder ?? []
+	}
 
-	/// What all ways round to the type of `declaration` bind, read once for each type.
-	private mutating func boundOnWaysRound(to declaration: DeclarationID, in world: TypeFactsGraph) -> [Bound] {
-		let type = world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
-		if let known = boundOnWaysRoundByType[type] {
+	/// What `boundOnWaysRound(to:stepsWithLevel:)` finds of `labels` where no step has a level. The ways are followed from `type` up,
+	/// as far as the nearest declaration of each label.
+	private mutating func boundOnWaysRound(to type: TypeDescription, ofLabels labels: Set<String>) -> [Bound] {
+		if let known = boundOnWaysRoundByType[type]?[labels] {
 			return known
 		} else {
-			let bound = boundOnWaysRound(to: Set(partsByType[type, default: []]), stepsWithLevel: [])
-			boundOnWaysRoundByType[type] = bound
+			let bound = nearestBoundOnWaysRound(to: Set(partsByType[type, default: []]), ofLabels: labels)
+			boundOnWaysRoundByType[type, default: [:]][labels] = bound
 			return bound
 		}
 	}
 
-	private var boundOnWaysRoundByType = [TypeDescription: [Bound]]()
+	private mutating func nearestBoundOnWaysRound(to comingBackTo: Set<Int>, ofLabels labels: Set<String>) -> [Bound] {
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
+		guard let (way, loop) = wayRound(to: comingBackTo, stepsWithLevel: [], steps: &steps) else { return [] }
+		var labelsSought = labels.subtracting(way.labelsHanded)
+		for part in comingBackTo {
+			labelsSought.subtract(labelsBound(byPart: part).labels)
+		}
+		guard !labelsSought.isEmpty else { return [] }
+		let loopByPart = findLoopsOfTypes().loopByPart
+		var toVisit = way.comingBack.filter { !comingBackTo.contains($0) }
+		var lastPartByPart = Dictionary(toVisit.map { ($0, $0) }, uniquingKeysWith: { first, _ in first })
+		var places = [Int]()
+		var nearest = [Bound]()
+		func take(_ allBound: [Bound], ofPart part: Int) {
+			steps += allBound.count
+			for var bound in allBound where labelsSought.remove(bound.property.label) != nil {
+				bound.reenteringType = parts[lastPartByPart[part] ?? part].type
+				nearest.append(bound)
+			}
+		}
+		// Parts that lead to each other are on a way round. Only another part of the type can lead to the rest.
+		let partsLeadingToEachOther = knownTree.map { tree in Set(comingBackTo.compactMap { tree.index(of: $0).map { tree.component(of: $0) } }) } ?? []
+		lazy var partsBeneath = {
+			var beneath = comingBackTo
+			var toVisit = comingBackTo.sorted()
+			while let source = toVisit.popLast() {
+				steps += parts[source].beneath.count
+				for target in parts[source].beneath where loopByPart[target] == loop && beneath.insert(target).inserted {
+					toVisit.append(target)
+				}
+			}
+			return beneath
+		}()
+		func isLedTo(_ part: Int) -> Bool {
+			if let component = knownTree.flatMap({ tree in tree.index(of: part).map { tree.component(of: $0) } }), partsLeadingToEachOther.contains(component) {
+				true
+			} else {
+				partsBeneath.contains(part)
+			}
+		}
+		var position = 0
+		while position < toVisit.count, places.isEmpty || !labelsSought.isEmpty {
+			let part = toVisit[position]
+			if isLedTo(part) {
+				if parts[part].isPlace {
+					places.append(part)
+				} else if !labelsBound(byPart: part).labels.isDisjoint(with: labelsSought) {
+					take(bound(byPart: part), ofPart: part)
+				}
+			}
+			for source in partsAbove[part] {
+				steps += 1
+				if loopByPart[source] == loop, !comingBackTo.contains(source), lastPartByPart[source] == nil {
+					lastPartByPart[source] = lastPartByPart[part]
+					toVisit.append(source)
+				}
+			}
+			position += 1
+		}
+		// The seam's own functions take what a loop through no place binds. What another library binds above a place is further away
+		// than what the seam's own code binds.
+		guard !places.isEmpty else { return [] }
+		for place in places where !labelsSought.isEmpty {
+			take(bound(byPart: place), ofPart: place)
+		}
+		return nearest
+	}
+
+	private var boundOnWaysRoundByType = [TypeDescription: [Set<String>: [Bound]]]()
 
 	/// Whether some loop of the tree comes back through what fills a place.
 	mutating func holdLoop(in world: TypeFactsGraph, from root: DeclarationID) -> Bool {
@@ -200,7 +259,12 @@ struct SeamLoopsThroughFills {
 	mutating func loops(along frames: [DeclarationID?], leavingThrough declarationsBeneath: [DeclarationID?], toPlacesOf holeTypes: [SeamSignature.HoleType], levels: SeamLevelsOfSteps, numbers: inout LabelNumbers, in world: TypeFactsGraph) -> [Loop] {
 		guard mayHoldLoop(in: world), let root = frames.first.flatMap(\.self) else { return [] }
 		_ = tree(from: root, in: world)
-		var steps = frames.count
+		// Where each loop has a step into a `@Sendable` function, plain levels alone lead round none.
+		guard !findLoopsByType().isEmpty else { return [] }
+		let holeTypes = holeTypes.filter { !handsNothingAround(leadingTo: $0, beforeReading: frames.count, levels: levels) }
+		guard !holeTypes.isEmpty else { return [] }
+		// No loop comes back to the root.
+		var steps = frames.count - 1
 		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
 		var loops = [Loop]()
 		// Only a loop that a type off it leads back into asks which types the route goes through.
@@ -222,6 +286,7 @@ struct SeamLoopsThroughFills {
 				}
 				let handed = handedAround(on: property, by: stepsBack, stepsWithoutLevel: stepsWithoutLevel, levels: levels, numbers: &numbers)
 				if !handed.bound.isEmpty {
+					handsNothingAroundByHoleType[holeType] = false
 					loops.append(Loop(frame: frame, declaration: declaration, closedOnProperty: property, bound: handed.bound, numberedLabels: handed.labelsBound, place: SeamLevelsOfSteps.Place(holeType: holeType, handing: handing)))
 				}
 				if !handed.handedBack.isEmpty {
@@ -255,6 +320,41 @@ struct SeamLoopsThroughFills {
 		}
 		return loops
 	}
+
+	/// Whether no loop can hand a level of an earlier round that leads to places of `holeType`, whatever route it is on. Asked for
+	/// each route, which has `frameCount` frames. Once the routes have twice as many as the tree has parts and steps, every type of
+	/// the loops is looked at, so that the routes that follow read no frame for nothing. A route that is handed something
+	/// answers it too.
+	private mutating func handsNothingAround(leadingTo holeType: SeamSignature.HoleType, beforeReading frameCount: Int, levels: SeamLevelsOfSteps) -> Bool {
+		if let known = handsNothingAroundByHoleType[holeType] {
+			return known
+		} else {
+			framesReadByHoleType[holeType, default: 0] += frameCount
+			guard framesReadByHoleType[holeType, default: 0] > 2 * sizeOfTree else { return false }
+			var steps = 0
+			let place = SeamLevelsOfSteps.Place(holeType: holeType, handing: handing)
+			let typesWithLevel = levels.typesWithLevel(leadingTo: holeType)
+			let loopsByType = findLoopsByType()
+			let loopByPart = findLoopsOfTypes().loopByPart
+			let handsNothing = parts.indices.allSatisfy { firstPart in
+				guard let type = typeByPart[firstPart], partsByType[type]?.first == firstPart, loopsByType[type] != nil, levels.hasLevel(type, leadingTo: holeType) else { return true }
+				let stepsBuildingAgain = stepsBuildingAgain(type)
+				return ([levels.steps(to: type, leadingTo: self.place(place, asReadInLoopsOf: type))] + (levels.stepsToPlainLevelsInSendableFunctions(to: type, leadingTo: holeType).map { [$0] } ?? [])).allSatisfy { stepsWithLevel in
+					partsByType[type, default: []].allSatisfy { part in
+						steps += partsAbove[part].count
+						return !partsAbove[part].contains { loopByPart[$0] == loopByPart[part] && comesBackWithoutLevel(from: $0, to: part, stepsWithLevel: stepsWithLevel) }
+					} && stepsBuildingAgain.allSatisfy { !(stepsWithLevel.contains($0) || stepsWithLevel.contains($0.inOtherFunction)) || typesWithLevel.isOnLoop($0.type, with: type) }
+				}
+			}
+			GenerationWork.record(steps, by: .findingValuesMadeAnew)
+			let handsNothingLeftOut = handsNothing && boundLeftOutOfMadeLevels(of: place, levels: levels).isEmpty
+			handsNothingAroundByHoleType[holeType] = handsNothingLeftOut
+			return handsNothingLeftOut
+		}
+	}
+
+	private var framesReadByHoleType = [SeamSignature.HoleType: Int]()
+	private var handsNothingAroundByHoleType = [SeamSignature.HoleType: Bool]()
 
 	/// The steps that come back to `declaration` with a level for places of `holeType`, where the route goes on to
 	/// `declarationBeneath`, or `nil` where no level of its type leads to one.
@@ -435,6 +535,8 @@ struct SeamLoopsThroughFills {
 		let type: TypeDescription
 		/// The labels that something on the loops binds. The types of one loop share the set.
 		let labelsBoundOnLoops: Set<String>
+		/// Those labels in the order that the tree is read in.
+		let labelsBoundOnLoopsInOrder: [String]
 		/// The labels that the type binds itself, in each round anew.
 		let labelsBoundByType: Set<String>
 		/// Whether some step on them stands in a `@Sendable` function, which can leave a place `nil` that has no level there.
@@ -551,20 +653,26 @@ struct SeamLoopsThroughFills {
 			let loopsOfTypes = findLoopsOfTypes()
 			let (firstPart, typeByFirstPart, componentByPart) = (loopsOfTypes.firstPart, loopsOfTypes.typeByFirstPart, loopsOfTypes.loopByPart)
 			let componentsThroughFills = Set(parts.indices.filter { parts[$0].isPlace }.compactMap { componentByPart[$0] })
-			let componentsThroughSendableFunctions = Set(stepsIntoSendableFunctions.compactMap { step in
-				componentByPart[step.source] == componentByPart[step.target] ? componentByPart[step.source] : nil
-			})
-			let componentsHoldingSendableBuilders = Set(stepsIntoSendableFunctions.compactMap { step in
-				componentByPart[step.source] == componentByPart[step.target] && levelsByStep[step]?.contains { $0.fill == nil && $0.property.propertyType.isSendable } == true ? componentByPart[step.source] : nil
-			})
-			var steps = parts.count + 2 * stepsIntoSendableFunctions.count
+			var componentsThroughSendableFunctions = Set<Int32>()
+			var componentsHoldingSendableBuilders = Set<Int32>()
+			for step in stepsIntoSendableFunctions {
+				guard let component = componentByPart[step.source], component == componentByPart[step.target] else { continue }
+				componentsThroughSendableFunctions.insert(component)
+				if levelsByStep[step]?.contains(where: { $0.fill == nil && $0.property.propertyType.isSendable }) == true {
+					componentsHoldingSendableBuilders.insert(component)
+				}
+			}
+			var steps = parts.count + stepsIntoSendableFunctions.count
 			var labelsByComponent = [Int32: Set<String>]()
+			var labelsInOrderByComponent = [Int32: [String]]()
 			var labelsByFirstPart = [Int: Set<String>]()
 			for (part, component) in componentByPart.enumerated() {
 				guard let component, componentsThroughFills.contains(component) else { continue }
 				for bound in bound(byPart: part) {
 					steps += 1
-					labelsByComponent[component, default: []].insert(bound.property.label)
+					if labelsByComponent[component, default: []].insert(bound.property.label).inserted {
+						labelsInOrderByComponent[component, default: []].append(bound.property.label)
+					}
 					labelsByFirstPart[firstPart[part], default: []].insert(bound.property.label)
 				}
 			}
@@ -574,6 +682,7 @@ struct SeamLoopsThroughFills {
 				loopsByType[type] = LoopsOfType(comingBack: ComingBack(
 					type: type,
 					labelsBoundOnLoops: labelsByComponent[component, default: []],
+					labelsBoundOnLoopsInOrder: labelsInOrderByComponent[component, default: []],
 					labelsBoundByType: labelsByFirstPart[part, default: []],
 					isInSendableFunction: componentsThroughSendableFunctions.contains(component),
 				), component: component, holdsSendableBuilder: componentsHoldingSendableBuilders.contains(component))
@@ -1413,6 +1522,8 @@ struct SeamLoopsThroughFills {
 	private var partsByType = [TypeDescription: [Int]]()
 	/// The tree's parts, once it is read, and for each those that lead to it.
 	private var knownTree: OrderedGraph<Int>?
+	/// How many parts and steps the tree has.
+	private var sizeOfTree = 0
 	private var partsAbove = [[Int]]()
 	/// What the types of a part build on each step to another. A step that has none is from a library type to its own place, or
 	/// to a call of one, whose fills' steps say it.
@@ -1465,6 +1576,7 @@ struct SeamLoopsThroughFills {
 					partsAbove[target].append(source)
 				}
 			}
+			sizeOfTree = parts.reduce(parts.count) { $0 + $1.beneath.count }
 			knownTree = tree
 			return tree
 		}
@@ -1610,6 +1722,19 @@ struct SeamLoopsThroughFills {
 	private mutating func boundOnWaysRound(to comingBackTo: Set<Int>, stepsWithLevel: Set<SeamLevelsOfSteps.Step>) -> [Bound] {
 		var steps = 0
 		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
+		guard let (way, loop) = wayRound(to: comingBackTo, stepsWithLevel: stepsWithLevel, steps: &steps) else { return [] }
+		if let known = boundByWayRound[way] {
+			return known
+		} else {
+			let bound = boundOnWaysRound(way, onLoop: loop, loopByPart: findLoopsOfTypes().loopByPart, steps: &steps)
+			boundByWayRound[way] = bound
+			return bound
+		}
+	}
+
+	/// The parts `comingBackTo` with the last ones of the loop that lead back to them by a step without one of `stepsWithLevel`, and
+	/// the loop, or `nil` where no such step comes back.
+	private mutating func wayRound(to comingBackTo: Set<Int>, stepsWithLevel: Set<SeamLevelsOfSteps.Step>, steps: inout Int) -> (way: WayRound, loop: Int32)? {
 		// The last parts of the ways round.
 		var comingBack = [Int]()
 		for part in comingBackTo.sorted() {
@@ -1620,7 +1745,36 @@ struct SeamLoopsThroughFills {
 				}
 			}
 		}
-		guard !comingBack.isEmpty else { return [] }
+		guard !comingBack.isEmpty else { return nil }
+		// A place that opens a level in the other of its library type’s two functions hands on there what it hands the type that
+		// fills it, and that is newer than any level.
+		let labelsHanded = if comingBack.allSatisfy({ opensLevelInOtherFunction($0, stepsWithLevel: stepsWithLevel) }) {
+			comingBack.dropFirst().reduce(labelsHandedByPlace[comingBack[0], default: []]) { $0.intersection(labelsHandedByPlace[$1, default: []]) }
+		} else {
+			Set<String>()
+		}
+		// What isn’t on a loop with the type is on no way round to it.
+		let loopByPart = findLoopsOfTypes().loopByPart
+		guard let loop = comingBackTo.min().flatMap({ loopByPart[$0] }) else { return nil }
+		let way = WayRound(comingBackTo: comingBackTo, comingBack: comingBack.filter { loopByPart[$0] == loop }, labelsHanded: labelsHanded)
+		guard !way.comingBack.isEmpty else { return nil }
+		return (way, loop)
+	}
+
+	/// The parts that a loop comes back to, and those on it that lead to them at once by the steps it comes back by.
+	private struct WayRound: Hashable {
+		let comingBackTo: Set<Int>
+		let comingBack: [Int]
+		/// What the places that lead back hand on in the levels that they open.
+		let labelsHanded: Set<String>
+	}
+
+	/// What `boundOnWaysRound(to:stepsWithLevel:)` found for each way round: sets of steps that differ only in steps the loop doesn’t
+	/// come back by share it.
+	private var boundByWayRound = [WayRound: [Bound]]()
+
+	private mutating func boundOnWaysRound(_ way: WayRound, onLoop loop: Int32, loopByPart: [Int32?], steps: inout Int) -> [Bound] {
+		let (comingBackTo, comingBack) = (way.comingBackTo, way.comingBack)
 		// Each part that leads to such a step, with the nearest one’s part.
 		var lastPartByPart = [Int: Int]()
 		var toVisit = [Int]()
@@ -1632,7 +1786,7 @@ struct SeamLoopsThroughFills {
 			let part = toVisit[position]
 			for source in partsAbove[part] {
 				steps += 1
-				if !comingBackTo.contains(source), lastPartByPart[source] == nil {
+				if loopByPart[source] == loop, !comingBackTo.contains(source), lastPartByPart[source] == nil {
 					lastPartByPart[source] = lastPartByPart[part]
 					toVisit.append(source)
 				}
@@ -1654,12 +1808,7 @@ struct SeamLoopsThroughFills {
 		// The nearest to the steps that come back first.
 		let waysBack = toVisit.filter { visited.contains($0) }
 		guard waysBack.contains(where: { parts[$0].isPlace }) else { return [] }
-		var labels = Set(comingBackTo.sorted().flatMap { bound(byPart: $0) }.map(\.property.label))
-		// A place that opens a level in the other of its library type’s two functions hands on there what it hands the type that
-		// fills it, and that is newer than any level.
-		if comingBack.allSatisfy({ opensLevelInOtherFunction($0, stepsWithLevel: stepsWithLevel) }) {
-			labels.formUnion(comingBack.dropFirst().reduce(labelsHandedByPlace[comingBack[0], default: []]) { $0.intersection(labelsHandedByPlace[$1, default: []]) })
-		}
+		var labels = way.labelsHanded.union(comingBackTo.sorted().flatMap { bound(byPart: $0) }.map(\.property.label))
 		var boundOnWaysRound = [Bound]()
 		// What the seam's own code binds is nearer to where the loop comes back than what another library's does above a place.
 		for binding in waysBack.filter({ !parts[$0].isPlace }) + waysBack.filter({ parts[$0].isPlace }) {
@@ -1667,7 +1816,7 @@ struct SeamLoopsThroughFills {
 			let allBound = bound(byPart: binding)
 			steps += allBound.count
 			for var bound in allBound where labels.insert(bound.property.label).inserted {
-				bound.reenteringType = parts[lastPart].type
+				bound.reenteringType = typeByPart[lastPart] ?? parts[lastPart].type
 				boundOnWaysRound.append(bound)
 			}
 		}
@@ -1723,7 +1872,7 @@ struct SeamLoopsThroughFills {
 					let labelsBound = labelsBoundOnEveryWay(byPart: target)
 					var isNew = false
 					for var bound in handedOn where !labelsBound.contains(bound.property.label) && labelsLost[target, default: []].insert(bound.property.label).inserted {
-						bound.reenteringType = parts[source].type
+						bound.reenteringType = typeByPart[source] ?? parts[source].type
 						lost[target, default: []].append(bound)
 						isNew = true
 						if let type, labelsHandedBack[type, default: []].insert(bound.property.label).inserted {

@@ -41,16 +41,15 @@ struct SafeDIToolPublicMockPlaceInLaterRoundTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// SafeDI 2.4.6 leaves a window read only if available `nil` in every `Desk` but the first, and the code that it writes
-	/// for a required one doesn’t compile.
-	@Test(arguments: [false, true], [false, true])
+	/// The code that SafeDI 2.4.6 writes for this mock doesn’t compile.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWindowOfEveryRoundWithPassedBuilder_whenLibraryBuildsTheMockedTypeAgain(isWindowRequired: Bool, reversed: Bool) async throws {
+	mutating func mock_buildsRequiredWindowOfEveryRoundWithPassedBuilder_whenLibraryBuildsTheMockedTypeAgain(reversed: Bool) async throws {
 		try await expectReleasedValues(
-			of: Self.modules(isWindowRequired: isWindowRequired, reversed: reversed),
+			of: Self.modules(isWindowRequired: true, reversed: reversed),
 			showing: """
 			func next(_ harbor: Harbor) -> Harbor { harbor.desk.queueBuilder.instantiate().beacon as! Harbor }
-			let harbor = Harbor.mock(\(isWindowRequired ? "windowBuilder" : "windowOptionalBuilder"): { Pane() })
+			let harbor = Harbor.mock(windowBuilder: { Pane() })
 			walk.show("the first window", harbor.desk.window as Any)
 			walk.show("the second round’s", next(harbor).desk.window as Any)
 			walk.show("the third round’s", next(next(harbor)).desk.window as Any)
@@ -64,13 +63,13 @@ struct SafeDIToolPublicMockPlaceInLaterRoundTests: ~Copyable {
 		)
 	}
 
-	/// The `@Sendable` function that builds every later `Desk` can’t capture the plain builder that `mock()` takes, so these
-	/// have no window, as in 2.4.6. An app that provides none has none either.
-	@Test(arguments: [false, true])
+	/// What `mock()` takes makes the first `Desk`’s window alone, as in 2.4.6, by a plain and by a `Sendable` builder of `Queue`. An
+	/// app that provides none has none either.
+	@Test(arguments: [false, true], ["Instantiator", "SendableInstantiator"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWindowOfFirstRoundAlone_whenLibraryBuildsTheMockedTypeAgainInsideSendableFunction(reversed: Bool) async throws {
+	mutating func mock_buildsWindowOfFirstRoundAlone_whenLibraryBuildsTheMockedTypeAgainAndTheWindowIsReadOnlyIfAvailable(reversed: Bool, queueInstantiator: String) async throws {
 		try await expectReleasedValues(
-			of: Self.modules(isWindowRequired: false, reversed: reversed, queueInstantiator: "SendableInstantiator"),
+			of: Self.modules(isWindowRequired: false, reversed: reversed, queueInstantiator: queueInstantiator),
 			showing: """
 			func next(_ harbor: Harbor) -> Harbor { harbor.desk.queueBuilder.instantiate().beacon as! Harbor }
 			let harbor = Harbor.mock(windowOptionalBuilder: { Pane() })

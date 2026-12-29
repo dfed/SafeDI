@@ -94,6 +94,22 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		#expect(steps == [[2_176], [8_448], [33_280]])
 	}
 
+	/// What the types on a way to a place bind is told with each way. The places beneath one level share those declarations, and
+	/// the second reading, which such a loop needs, takes the first one's. Made for each way in each reading, they were most of
+	/// what `generate` held in memory.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_sharesTheDeclarationsThatWaysTellOf_whenEachTypeOfTheLoopLeadsToManyKindsOfPlace() async throws {
+		var declarationsMade = [Int]()
+		for (typeCount, kindCount) in [(4, 2), (8, 2), (16, 2), (8, 4), (8, 8), (16, 8)] {
+			try await declarationsMade += steps([.makingDeclarationsPlacesLack], in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: kindCount))
+		}
+		// The ways tell of 654, 1,278, 3,678, 2,724, 6,120 and 15,720 in both readings together. Twice the types make three times as
+		// many, as they do of what the ways tell, since each type is a way in with levels of its own; four times the kinds of place
+		// make three times as many, where the ways tell of five times as many.
+		#expect(declarationsMade == [166, 322, 922, 466, 946, 1_546])
+	}
+
 	// MARK: Apps
 
 	private static let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
@@ -171,15 +187,16 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		try await steps([.findingValuesMadeAnew, .findingValuesOfLaterRounds], in: app)
 	}
 
+	/// How often each of `steps` is counted while the app's modules are generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func steps(_ kinds: [GenerationWork.Step], in app: LibraryOwnTreeApp) async throws -> [Int] {
+	private mutating func steps(_ steps: [GenerationWork.Step], in app: LibraryOwnTreeApp) async throws -> [Int] {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
-		return kinds.map { step in
+		return steps.map { step in
 			work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 		}
 	}

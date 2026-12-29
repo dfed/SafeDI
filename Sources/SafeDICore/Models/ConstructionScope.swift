@@ -137,16 +137,22 @@ struct ConstructionScope: Sendable {
 		)
 	}
 
+	/// Every property that the scope generates. A caller that needs one of them asks for that one
+	/// (`propertyToGenerate(at:)`), since this makes them all.
 	var propertiesToGenerate: [PropertyToGenerate] {
-		record.propertiesToGenerate.map { propertyToGenerate in
-			switch propertyToGenerate {
-			case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
-				.instantiated(property, ConstructionScope(table: table, record: table[id]), erasedToConcreteExistential: erasedToConcreteExistential, id: propertyID)
-			case let .hole(property, erasedToConcreteExistential):
-				.hole(property, erasedToConcreteExistential: erasedToConcreteExistential)
-			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
-				.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference)
-			}
+		GenerationWork.record(record.propertiesToGenerate.count, by: .listingPropertiesOfScopes)
+		return record.propertiesToGenerate.indices.map(propertyToGenerate)
+	}
+
+	/// The property of `propertiesToGenerate` at `index`.
+	func propertyToGenerate(at index: Int) -> PropertyToGenerate {
+		switch record.propertiesToGenerate[index] {
+		case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
+			.instantiated(property, ConstructionScope(table: table, record: table[id]), erasedToConcreteExistential: erasedToConcreteExistential, id: propertyID)
+		case let .hole(property, erasedToConcreteExistential):
+			.hole(property, erasedToConcreteExistential: erasedToConcreteExistential)
+		case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
+			.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference)
 		}
 	}
 

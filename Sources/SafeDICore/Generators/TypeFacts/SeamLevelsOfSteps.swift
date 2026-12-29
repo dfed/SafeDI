@@ -351,6 +351,16 @@ struct SeamLevelsOfSteps {
 		}
 	}
 
+	/// The same steps where they could be the ones for some property of `type`, or `nil` where a `@Sendable` function reads no level of
+	/// `type` that isn’t `Sendable`.
+	func stepsToPlainLevelsInSendableFunctions(to type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Set<Step>? {
+		if levelsReadInSendableFunctions[LeveledType(holeType: holeType, type: type), default: []].allSatisfy(\.isSendable) {
+			nil
+		} else {
+			stepsToPlainLevelsInSendableFunctions[holeType, default: []]
+		}
+	}
+
 	/// The levels that a `@Sendable` function can be handed of the type that declares `place`, and that have a case for it.
 	func levelsReadInSendableFunctions(holding place: DeclaredPlace) -> Set<SeamSignature.ScopeEnum.Key> {
 		Set(levelsReadInSendableFunctions[LeveledType(holeType: place.holeType, type: place.ownerType), default: []].filter { levelsByCase[LevelCase(level: $0, property: place.property)] != nil })

@@ -742,6 +742,25 @@ public struct Generate: AsyncParsableCommand {
 			comparisonFilePaths: comparisonFilePaths,
 			answeringOnceEach: typeDescriptionToFulfillingInstantiableMap.values.flatMap { [$0.sourceFilePath, $0.mockDeclarationLocation?.filePath] }.compactMap(\.self),
 		)
+		// Under the target graph a module’s dependencies tell of every module that it can import, and the files the run reads
+		// belong to several modules. Otherwise only the imports tell of a module that doesn’t run SafeDI.
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
+		if let moduleName = module.moduleName, membership?.dependencyModuleNames(ofModuleNamed: moduleName) == nil {
+			var importStatementsByModuleName = [moduleName: module.imports + module.mockImports]
+			for moduleInfo in dependentModuleInfo {
+				if let moduleName = moduleInfo.moduleName {
+					importStatementsByModuleName[moduleName] = moduleInfo.imports + moduleInfo.mockImports
+				}
+			}
+			for viewed in viewOnlyDeclarations {
+				importStatementsByModuleName[viewed.moduleName] = viewed.imports + viewed.mockImports
+			}
+			importStatementsOfModule = { [importStatementsByModuleName] moduleName in
+				importStatementsByModuleName[moduleName, default: []]
+			}
+		} else {
+			importStatementsOfModule = nil
+		}
 		func makeGenerator() -> DependencyTreeGenerator {
 			DependencyTreeGenerator(
 				importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
@@ -764,6 +783,7 @@ public struct Generate: AsyncParsableCommand {
 					modulesReadByRunOfModule: { [membership] moduleName in
 						Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
 					},
+					importStatementsOfModule: importStatementsOfModule,
 				),
 				seams: seamResolution,
 				plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
@@ -1497,7 +1517,7 @@ public struct Generate: AsyncParsableCommand {
 			}
 		}
 
-		private static let planningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #\(SafeDIConfigurationVisitor.macroName) in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it."
+		private static let planningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #\(SafeDIConfigurationVisitor.macroName) in any clause of its `#if` blocks, so the file most likely changed after that decision. SwiftPM decides again when Package.swift or the list of files changes: run `touch Package.swift` in the package you build, then build again."
 	}
 
 	/// A file a manifest tells `generate` to write.

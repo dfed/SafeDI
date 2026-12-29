@@ -438,28 +438,32 @@ public struct SeamSignature: Sendable {
 		public struct UncarriedDeclaration: Codable, Hashable, Sendable {
 			/// A value holding each stored property as given, which a module info file reads back.
 			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool, isHandedOn: Bool) {
-				self.property = property
-				self.declaringType = declaringType
-				self.declarationLocation = declarationLocation
-				self.parameterTakingType = parameterTakingType
-				self.builtAfter = builtAfter
-				self.reason = reason
-				self.isBoundFromCallersArgument = isBoundFromCallersArgument
-				self.isBuildableAboveSeam = isBuildableAboveSeam
-				self.labelsHeldAboveSeam = labelsHeldAboveSeam
-				self.placesInTree = placesInTree
-				self.holdsPlaceFilledElsewhere = holdsPlaceFilledElsewhere
-				self.isHandedOn = isHandedOn
+				storage = Storage(Values(
+					property: property,
+					declaringType: declaringType,
+					declarationLocation: declarationLocation,
+					parameterTakingType: parameterTakingType,
+					builtAfter: builtAfter,
+					reason: reason,
+					isBoundFromCallersArgument: isBoundFromCallersArgument,
+					isBuildableAboveSeam: isBuildableAboveSeam,
+					labelsHeldAboveSeam: labelsHeldAboveSeam,
+					placesInTree: placesInTree,
+					holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
+					isHandedOn: isHandedOn,
+				))
 			}
 
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false) {
-				self.property = property
-				self.declaringType = declaringType
-				self.declarationLocation = declarationLocation
-				self.parameterTakingType = parameterTakingType
-				self.builtAfter = builtAfter
-				self.reason = reason
-				self.isBoundFromCallersArgument = isBoundFromCallersArgument
+				storage = Storage(Values(
+					property: property,
+					declaringType: declaringType,
+					declarationLocation: declarationLocation,
+					parameterTakingType: parameterTakingType,
+					builtAfter: builtAfter,
+					reason: reason,
+					isBoundFromCallersArgument: isBoundFromCallersArgument,
+				))
 			}
 
 			/// Why the declaration is bound after the site.
@@ -577,42 +581,167 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
-			public let property: Property
-			public let declaringType: TypeDescription
-			public let declarationLocation: Dependency.DeclarationLocation?
+			public var property: Property {
+				storage.values.property
+			}
+
+			public var declaringType: TypeDescription {
+				storage.values.declaringType
+			}
+
+			public var declarationLocation: Dependency.DeclarationLocation? {
+				storage.values.declarationLocation
+			}
+
 			/// For a parameter of a builder function a lazy cycle closes on (`CycleParameter`), the type whose builder
 			/// function takes it, else `nil`: `declaringType` is then the first type in the function's body that receives it.
-			public let parameterTakingType: TypeDescription?
+			public var parameterTakingType: TypeDescription? {
+				storage.values.parameterTakingType
+			}
+
 			/// The property of the scope on the site's path that the declaration's scope builds before it, or `nil`.
-			public let builtAfter: Property?
-			public let reason: Reason
+			public var builtAfter: Property? {
+				storage.values.builtAfter
+			}
+
+			public var reason: Reason {
+				storage.values.reason
+			}
+
 			/// Whether it is a received value a public mock binds at its root from the optional parameter its caller passes
 			/// its own nearest declaration of the label to: a fill of the call reads the caller's declaration where the caller
 			/// binds this declaration's form, which is then the value the mock binds (`Scope.fillUnderConstruction`). A seam or
 			/// public mock that calls the mock and passes the place up keeps it so: the mock binds what that type's tree passes
 			/// it, which is the passing type's own caller's where nothing on the path to the call declares the label, and a
 			/// declaration on that path is reported where the place is filled (`boundByPassingUpSeam`).
-			public let isBoundFromCallersArgument: Bool
+			public var isBoundFromCallersArgument: Bool {
+				storage.values.isBoundFromCallersArgument
+			}
+
 			/// Whether the seam's tree instantiates it with a tree that receives only labels a type above the seam would hold
 			/// for it (`labelsHeldAboveSeam`), so that such a type could build it and the seam receive it instead. Where that
 			/// tree holds places, whose fills the seam's module does not see, the module that fills them keeps it only where
 			/// each place's fill receives only those labels too (`resolvingBuildabilityAboveSeam(fillsOfCall:)`).
-			public internal(set) var isBuildableAboveSeam = false
+			public internal(set) var isBuildableAboveSeam: Bool {
+				get {
+					storage.values.isBuildableAboveSeam
+				}
+				set {
+					changeValues { $0.isBuildableAboveSeam = newValue }
+				}
+			}
+
 			/// Where `isBuildableAboveSeam`, the labels a type above the seam would hold for the declaration's tree: those the
 			/// seam receives from its caller, and the declaration's own, which that type would then declare.
-			public internal(set) var labelsHeldAboveSeam = Set<String>()
+			public internal(set) var labelsHeldAboveSeam: Set<String> {
+				get {
+					storage.values.labelsHeldAboveSeam
+				}
+				set {
+					changeValues { $0.labelsHeldAboveSeam = newValue }
+				}
+			}
+
 			/// Where `isBuildableAboveSeam`, the sites of the places the declaration's tree holds or passes up.
-			public internal(set) var placesInTree = [Site]()
+			public internal(set) var placesInTree: [Site] {
+				get {
+					storage.values.placesInTree
+				}
+				set {
+					changeValues { $0.placesInTree = newValue }
+				}
+			}
+
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
-			public internal(set) var holdsPlaceFilledElsewhere = false
+			public internal(set) var holdsPlaceFilledElsewhere: Bool {
+				get {
+					storage.values.holdsPlaceFilledElsewhere
+				}
+				set {
+					changeValues { $0.holdsPlaceFilledElsewhere = newValue }
+				}
+			}
+
 			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on,
 			/// or the level of the type that declares it (`DependencyTreeGenerator.CallPassingUpPlaces.nearestPathDeclarations`). A library that passes the place up again tells
 			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
-			public internal(set) var isHandedOn = false
+			public internal(set) var isHandedOn: Bool {
+				get {
+					storage.values.isHandedOn
+				}
+				set {
+					changeValues { $0.isHandedOn = newValue }
+				}
+			}
+
 			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
 			/// the type that holds the place, not the one that declares the label.
-			var isReadFromRecord = false
+			var isReadFromRecord: Bool {
+				get {
+					storage.values.isReadFromRecord
+				}
+				set {
+					changeValues { $0.isReadFromRecord = newValue }
+				}
+			}
+
+			/// What tells the declaration's shared values from those of one made apart from it, equal or not.
+			var identity: ObjectIdentifier {
+				ObjectIdentifier(storage)
+			}
+
+			/// A declaration's stored values, in the order the declaration declared them when it stored them itself.
+			fileprivate struct Values: Codable, Hashable, Sendable {
+				let property: Property
+				let declaringType: TypeDescription
+				let declarationLocation: Dependency.DeclarationLocation?
+				let parameterTakingType: TypeDescription?
+				let builtAfter: Property?
+				let reason: Reason
+				let isBoundFromCallersArgument: Bool
+				var isBuildableAboveSeam = false
+				var labelsHeldAboveSeam = Set<String>()
+				var placesInTree = [Site]()
+				var holdsPlaceFilledElsewhere = false
+				var isHandedOn = false
+				var isReadFromRecord = false
+			}
+
+			/// The immutable holder of a declaration's values, which every copy of the declaration shares: each way to a place
+			/// lists every value bound above it that the place can't be handed, so a copy holds one reference rather than every
+			/// value, which grew with the ways times what they bind. Held for as long as any copy of the declaration is.
+			private final class Storage: Sendable {
+				init(_ values: Values) {
+					self.values = values
+				}
+
+				let values: Values
+			}
+
+			private var storage: Storage
+
+			private mutating func changeValues(_ change: (inout Values) -> Void) {
+				var values = storage.values
+				change(&values)
+				storage = Storage(values)
+			}
+
+			public init(from decoder: any Decoder) throws {
+				storage = try Storage(Values(from: decoder))
+			}
+
+			public func encode(to encoder: any Encoder) throws {
+				try storage.values.encode(to: encoder)
+			}
+
+			public static func == (lhs: Self, rhs: Self) -> Bool {
+				lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+			}
+
+			public func hash(into hasher: inout Hasher) {
+				storage.values.hash(into: &hasher)
+			}
 		}
 
 		/// A declaration a cycle in the seam's tree hands the site's owner when it builds it again: the site lies in the body
@@ -3736,6 +3865,14 @@ public enum SeamCallComment: Hashable, Sendable {
 /// Reflects each stored value of a field under its own name, as when each was stored in the struct rather than in
 /// `Storage`.
 extension SeamSignature.Hole.Field: CustomReflectable {
+	public var customMirror: Mirror {
+		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
+	}
+}
+
+/// Reflects each stored value of a declaration under its own name, as when each was stored in the struct rather than in
+/// `Storage`.
+extension SeamSignature.Hole.UncarriedDeclaration: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
 	}

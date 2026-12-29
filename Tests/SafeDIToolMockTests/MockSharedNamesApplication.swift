@@ -1,3 +1,4 @@
+import Testing
 @testable import SafeDIToolTestSupport
 
 /// Apps in which one name, function or level of a module’s generated code stands for two things, or serves two mocks. The
@@ -176,6 +177,48 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// The names of the wrappers that a mock makes of two values it takes are looked for among nine types beneath it, one of
+	/// which declares the name of one wrapper for a value of its own.
+	static let nameOfMocksWrapperDeclaredByOneOfNineTypes = Self(
+		modules: [
+			Module(name: "App", dependencies: [], types: #"""
+			public final class Lamp { public init() {} }
+			public final class Fan { public init() {} }
+			@Instantiable
+			public final class Rug: Instantiable { public init() {} }
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(hall: Hall, \#((1...8).map { "room\($0): Room\($0)" }.joined(separator: ", "))) { self.hall = hall; \#((1...8).map { "self.room\($0) = room\($0)" }.joined(separator: "; ")) }
+			    @Instantiated let hall: Hall
+			\#((1...8).map { "    @Instantiated let room\($0): Room\($0)" }.joined(separator: "\n"))
+			}
+
+			@Instantiable
+			public final class Hall: Instantiable {
+			    public init(lamp: LazilyInstantiated<Lamp>, fan: LazilyInstantiated<Fan>, lamp_lazilyInstantiated: Rug) { self.lamp = lamp; self.fan = fan; self.lamp_lazilyInstantiated = lamp_lazilyInstantiated }
+			    @Received let lamp: LazilyInstantiated<Lamp>
+			    @Received let fan: LazilyInstantiated<Fan>
+			    @Instantiated let lamp_lazilyInstantiated: Rug
+			}
+
+			\#((1...8).map { """
+			@Instantiable
+			public final class Room\($0): Instantiable {
+			    public init(rug_\($0): Rug) { self.rug_\($0) = rug_\($0) }
+			    @Instantiated let rug_\($0): Rug
+			}
+			""" }.joined(separator: "\n\n"))
+			"""#),
+		],
+		program: { _ in #"""
+		let lamp = Lamp()
+		let fan = Fan()
+		let hall = Home.mock(fan: fan, lamp: lamp).hall
+		print("lamp:", hall.lamp.instance === lamp)
+		print("fan:", hall.fan.instance === fan)
+		"""# },
+	)
+
 	/// Two libraries that a third calls each hand its one place a value of their own.
 	static let twoLibrariesWhoseFillsTakeTheirOwnValue = Self(
 		modules: [
@@ -261,61 +304,86 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// Two mocks share the types beneath them, down to an actor whose own `mock` takes a builder that neither provides.
-	static let sharedTypeWhoseOwnMockTakesBuilder = Self(
-		modules: [
-			Module(name: "App", dependencies: [], types: #"""
-			@Instantiable
-			public actor A: Instantiable {
-			    public init(xBuilder: Instantiator<X>, c: C) {
-			        self.xBuilder = xBuilder
-			        self.c = c
-			    }
-			    @Received let xBuilder: Instantiator<X>
-			    @Instantiated let c: C
-			    public static func mock(xBuilder: Instantiator<X>, c: C) -> A { A(xBuilder: Instantiator { X() }, c: c) }
-			}
+	/// How a type that two mocks share holds the one beneath it.
+	enum SharedTypeForm: CaseIterable {
+		case value
+		case builder
+		case lazy
 
-			@Instantiable
-			public final class X: Instantiable, @unchecked Sendable {
-			    public init() {}
+		var type: String {
+			switch self {
+			case .value: "A"
+			case .builder: "Instantiator<A>"
+			case .lazy: "LazilyInstantiated<A>"
 			}
+		}
 
-			@Instantiable
-			public final class C: Instantiable, @unchecked Sendable {
-			    public init() {}
+		var opening: String {
+			switch self {
+			case .value: ""
+			case .builder: ".instantiate()"
+			case .lazy: ".instance"
 			}
+		}
+	}
 
-			@Instantiable
-			public final class H: Instantiable, @unchecked Sendable {
-			    public init(a: A) { self.a = a }
-			    @Instantiated public let a: A
-			}
+	/// Two mocks share the types beneath them, down to an actor or a class whose own `mock` takes a builder that neither provides.
+	static func sharedTypeWhoseOwnMockTakesBuilder(declaredAs declaration: String, heldAs form: SharedTypeForm, order: PropertyOrder) -> Self {
+		Self(
+			modules: [
+				Module(name: "App", dependencies: [], types: #"""
+				@Instantiable
+				public \#(declaration) {
+				    public init(xBuilder: Instantiator<X>, c: C) {
+				        self.xBuilder = xBuilder
+				        self.c = c
+				    }
+				    @Received let xBuilder: Instantiator<X>
+				    @Instantiated let c: C
+				    public static func mock(\#(order.arranged("xBuilder: Instantiator<X>", "c: C"))) -> A { A(xBuilder: Instantiator { X() }, c: c) }
+				}
 
-			@Instantiable
-			public final class M: Instantiable, @unchecked Sendable {
-			    public init(h: H) { self.h = h }
-			    @Instantiated public let h: H
-			}
+				@Instantiable
+				public final class X: Instantiable, @unchecked Sendable {
+				    public init() {}
+				}
 
-			@Instantiable(generateMock: true)
-			public final class P1: Instantiable, @unchecked Sendable {
-			    public init(m: M) { self.m = m }
-			    @Instantiated public let m: M
-			}
+				@Instantiable
+				public final class C: Instantiable, @unchecked Sendable {
+				    public init() {}
+				}
 
-			@Instantiable(generateMock: true)
-			public final class P2: Instantiable, @unchecked Sendable {
-			    public init(m: M) { self.m = m }
-			    @Instantiated public let m: M
-			}
-			"""#),
-		],
-		program: { _ in #"""
-		print("one:", type(of: P1.mock().m.h.a))
-		print("two:", type(of: P2.mock().m.h.a))
-		"""# },
-	)
+				@Instantiable
+				public final class H: Instantiable, @unchecked Sendable {
+				    public init(a: \#(form.type)) { self.a = a }
+				    @Instantiated public let a: \#(form.type)
+				}
+
+				@Instantiable
+				public final class M: Instantiable, @unchecked Sendable {
+				    public init(h: H) { self.h = h }
+				    @Instantiated public let h: H
+				}
+
+				@Instantiable(generateMock: true)
+				public final class P1: Instantiable, @unchecked Sendable {
+				    public init(m: M) { self.m = m }
+				    @Instantiated public let m: M
+				}
+
+				@Instantiable(generateMock: true)
+				public final class P2: Instantiable, @unchecked Sendable {
+				    public init(m: M) { self.m = m }
+				    @Instantiated public let m: M
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			print("one:", type(of: P1.mock().m.h.a\#(form.opening)))
+			print("two:", type(of: P2.mock().m.h.a\#(form.opening)))
+			"""# },
+		)
+	}
 
 	/// The mocked type’s loop holds a type whose function takes a parameter named by a keyword.
 	static let membersNamedByKeywordsInLoop = Self(
@@ -379,9 +447,81 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// The public mock on this loop takes a builder labeled `default` itself, which its overrides leave out, beside a member
-	/// labeled `Self`.
-	static let membersNamedDefaultAndSelfInLoop = Self(
+	/// A label as a declaration spells it, and as an argument does.
+	struct Label: CustomTestStringConvertible {
+		let declared: String
+		let argument: String
+
+		var testDescription: String {
+			declared
+		}
+
+		static let plain = Self(declared: "bBuilder", argument: "bBuilder")
+		static let defaultKeyword = Self(declared: "`default`", argument: "default")
+		static let initializer = Self(declared: "`init`", argument: "init")
+		static let rawIdentifier = Self(declared: "`first kind`", argument: "`first kind`")
+		static let selfType = Self(declared: "`Self`", argument: "Self")
+		static let metatype = Self(declared: "`Type`", argument: "Type")
+	}
+
+	/// The public mock on this loop takes a builder itself, which its overrides leave out, beside a member of the loop. Swift reads
+	/// some of the labels as keywords.
+	static func publicMockTakingBuilder(labeled builder: Label, besideMemberLabeled member: Label) -> Self {
+		Self(
+			modules: [
+				Module(name: "App", dependencies: [], types: #"""
+				@Instantiable
+				public struct Kind: Instantiable, Sendable {
+				    public init() {
+				        self.init(name: "own")
+				    }
+				    public init(name: String) {
+				        self.name = name
+				    }
+				    public let name: String
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class A: Instantiable, @unchecked Sendable {
+				    public init(\#(builder.declared): Instantiator<B>, \#(member.declared): Kind) {
+				        self.\#(builder.declared) = \#(builder.declared)
+				        self.\#(member.declared) = \#(member.declared)
+				    }
+				    @Received public let \#(builder.declared): Instantiator<B>
+				    @Instantiated public let \#(member.declared): Kind
+				}
+
+				@Instantiable
+				public final class B: Instantiable, @unchecked Sendable {
+				    public convenience init(aBuilder: Instantiator<A>) {
+				        self.init(aBuilder: aBuilder, name: "made")
+				    }
+				    public init(aBuilder: Instantiator<A>, name: String) {
+				        self.aBuilder = aBuilder
+				        self.name = name
+				    }
+				    @Received public let aBuilder: Instantiator<A>
+				    public let name: String
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			func names(_ mock: A) -> String {
+				let b = mock.\#(builder.declared).instantiate()
+				return "\(mock.\#(member.declared).name), \(b.name), \(b.aBuilder.instantiate().\#(builder.declared).instantiate().name)"
+			}
+			let entry = A.SafeDIOverrides(\#(member.argument): { Kind(name: "the test’s") }, \#(builder.argument): { B(aBuilder: $0, name: "the entry’s") })
+			let ends = Instantiator<A> { fatalError("Nobody opens this builder.") }
+			print("own:", names(A.mock()))
+			print("set:", names(A.mock(safeDIOverrides: entry)))
+			print("passed:", A.mock(\#(builder.argument): Instantiator<B> { B(aBuilder: ends, name: "passed") }, safeDIOverrides: entry).\#(builder.declared).instantiate().name)
+			"""# },
+		)
+	}
+
+	/// The same loop, whose builder is received under the label `self` by a type that the mocked type builds. No type can receive that
+	/// label in an initializer.
+	static let publicMockTakingBuilderLabeledSelf = Self(
 		modules: [
 			Module(name: "App", dependencies: [], types: #"""
 			@Instantiable
@@ -395,14 +535,26 @@ extension MockLibraryTypesApplication {
 			    public let name: String
 			}
 
+			public struct Gadget {
+			    public let kind: Kind
+			    public let builder: Instantiator<B>
+			}
+
+			@Instantiable
+			extension Gadget: Instantiable {
+			    public static func instantiate(self: Instantiator<B>, kind: Kind) -> Gadget {
+			        Gadget(kind: kind, builder: `self`)
+			    }
+			}
+
 			@Instantiable(generateMock: .public)
 			public final class A: Instantiable, @unchecked Sendable {
-			    public init(`default`: Instantiator<B>, `Self`: Kind) {
-			        self.default = `default`
-			        self.`Self` = `Self`
+			    public init(gadget: Gadget, kind: Kind) {
+			        self.gadget = gadget
+			        self.kind = kind
 			    }
-			    @Received public let `default`: Instantiator<B>
-			    @Instantiated public let `Self`: Kind
+			    @Instantiated public let gadget: Gadget
+			    @Instantiated public let kind: Kind
 			}
 
 			@Instantiable
@@ -421,14 +573,14 @@ extension MockLibraryTypesApplication {
 		],
 		program: { _ in #"""
 		func names(_ mock: A) -> String {
-			let b = mock.default.instantiate()
-			return "\(mock.`Self`.name), \(b.name), \(b.aBuilder.instantiate().default.instantiate().name)"
+			let b = mock.gadget.builder.instantiate()
+			return "\(mock.gadget.kind.name), \(b.name), \(b.aBuilder.instantiate().gadget.builder.instantiate().name)"
 		}
-		let entry = A.SafeDIOverrides(Self: { Kind(name: "the test’s") }, default: { B(aBuilder: $0, name: "the entry’s") })
+		let entry = A.SafeDIOverrides(kind: { Kind(name: "the test’s") }, self: { B(aBuilder: $0, name: "the entry’s") })
 		let ends = Instantiator<A> { fatalError("Nobody opens this builder.") }
 		print("own:", names(A.mock()))
 		print("set:", names(A.mock(safeDIOverrides: entry)))
-		print("passed:", A.mock(default: Instantiator<B> { B(aBuilder: ends, name: "passed") }, safeDIOverrides: entry).default.instantiate().name)
+		print("passed:", A.mock(self: Instantiator<B> { B(aBuilder: ends, name: "passed") }, safeDIOverrides: entry).gadget.builder.instantiate().name)
 		"""# },
 	)
 

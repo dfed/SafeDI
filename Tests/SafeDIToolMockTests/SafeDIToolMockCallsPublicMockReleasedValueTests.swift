@@ -836,10 +836,11 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A loop that a lazy value closes hands what the mock takes for an open place to its first way round alone.
+	/// A loop that a lazy value closes hands what the mock takes for an open place to each way round, as one that a builder
+	/// closes does.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMock_buildsOpenPlaceOnFirstWayRoundLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func publicMock_buildsOpenPlaceOnEachWayRoundLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .lazyLoopThroughCalledMockHoldsOpenPlace,
 			order: order,
@@ -856,7 +857,8 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			      gem: Wax 4 text=wax
 			      shelfBuilder(): Shelf 5
 			        labelBuilder(): Tag 6
-			          lid(): Lid 7 gem=nil
+			          lid(): Lid 7
+			            gem: Wax 8 text=wax
 			"""#,
 		)
 	}
@@ -1645,6 +1647,31 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			      knob: Knob 4 name=knob
 			        volume: Double 5
 			      player: Player 6 name=player volume=nil
+			"""#,
+		)
+	}
+
+	/// A call inside a fill omits a value whose type the calling module can’t name, and another type receives the calling
+	/// module’s own type of that name under another label, so the mock still takes an override of it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToRename_whenCallInsideFillOmitsValueOfSameNameAndLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillHoldsCallThatOmitsValueBesideRename,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      knob: Knob 4 loudness=nil name=knob
+			      player: Player 5 name=player volume=nil
+			Home.mock, volume: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      knob: Knob 4 name=knob
+			        loudness: Volume 5
+			          level: Double 6
+			      player: Player 7 name=player volume=nil
 			"""#,
 		)
 	}
@@ -2554,6 +2581,44 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A called mock on a loop with the mocked type is built anew where `mock()` is passed none, though no override of it
+	/// exists. The code of SafeDI 2.4.6 for `House`’s mock doesn’t compile.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsCalledMockInEveryRound_whenItIsPassedNoneAndTheCalledMocksPlaceIsUnfilled(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockBuildsPassedTypeOnLoopWithPlaceNothingFills,
+			order: order,
+			printed: #"""
+			House.mock: House 1
+			  kioskBuilder(): Kiosk 2 door=nil
+			    motorBuilder(): Engine 3
+			      houseBuilder(): House 4
+			        kioskBuilder(): Kiosk 5 door=nil
+			          motorBuilder(): Engine 6
+			Street.mock: Street 1
+			  houseBuilder(): House 2
+			    kioskBuilder(): Kiosk 3 door=nil
+			      motorBuilder(): Engine 4
+			        houseBuilder(): House 5
+			          kioskBuilder(): Kiosk 6 door=nil
+			  kioskBuilder(): Kiosk 7 door=nil
+			    motorBuilder(): Engine 8
+			      houseBuilder(): House 9
+			        kioskBuilder(): Kiosk 10 door=nil
+			          motorBuilder(): Engine 11
+			House.mock(hingedOptionalBuilder:): House 1
+			  kioskBuilder(): Kiosk 2
+			    door: TestDoor 3
+			    motorBuilder(): Engine 4
+			      houseBuilder(): House 5
+			        kioskBuilder(): Kiosk 6
+			          door: TestDoor 7
+			          motorBuilder(): Engine 8
+			"""#,
+		)
+	}
+
 	/// The fill gets the `Log` its call is forwarded, never the root’s, so its read moves no entry.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2564,6 +2629,44 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			printed: #"""
 			Root true true
 			LazyRoot true true
+			"""#,
+		)
+	}
+
+	/// With one builder passed, every place it stands for is built by it, on both ways into the loop.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsEveryPlaceWithItsBuilder_whenTwoPublicMocksLeadToEachOtherBeneathSendableLazyValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .twoPublicMocksLeadToEachOtherBeneathSendableLazyValue,
+			order: order,
+			printed: #"""
+			Home.mock: Screen 1
+			  panelBuilder(): Panel 2
+			    content(): Desk 3
+			      bookBuilder(): Book 4
+			        cover: Page 5
+			          marginBuilder(): Margin 6
+			            line(): Notes 7
+			              screenBuilder(): Screen 8
+			                panelBuilder(): Panel 9
+			        pageBuilder(): Page 10
+			          marginBuilder(): Margin 11
+			            line(): Notes 12
+			              screenBuilder(): Screen 13
+			Home.mock(paneledSendableBuilder:): Screen 1
+			  panelBuilder(): Panel 2
+			    content(): TestPanel 3
+			Home.mock(linedSendableBuilder:): Screen 1
+			  panelBuilder(): Panel 2
+			    content(): Desk 3
+			      bookBuilder(): Book 4
+			        cover: Page 5
+			          marginBuilder(): Margin 6
+			            line(): TestLine 7
+			        pageBuilder(): Page 8
+			          marginBuilder(): Margin 9
+			            line(): TestLine 10
 			"""#,
 		)
 	}

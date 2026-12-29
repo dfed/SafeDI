@@ -37,6 +37,17 @@ struct SeamPlaceTrees {
 	/// The scopes in the order the walk entered them, the root first.
 	var scopes = [Scope()]
 
+	/// The places in the trees of scopes, each list held once.
+	struct PlacesByScope {
+		/// The list of a scope that wasn't asked for, or whose tree holds no place.
+		static let emptyList = 0
+
+		/// Each list, the empty one first.
+		let lists: [[SeamSignature.Hole.Site]]
+		/// The list of each scope, by its position among `lists`.
+		let listByScope: [Int]
+	}
+
 	/// The places in the tree of each of `scopesAskedFor` and of the scopes in their trees, by scope, each once: the scope's own,
 	/// then those of what it builds, the last edge first. Scopes that build one another in a loop hold the same places, which
 	/// they list by scope. The list of any other scope is empty.
@@ -44,7 +55,7 @@ struct SeamPlaceTrees {
 	/// Each tree's list is joined from the lists of the scopes it builds, never by a walk through its tree. Trees with the same
 	/// places in one order share one list, which the ways to a place are compared by (`Hole.joining(telling:)`) without a look
 	/// at its places.
-	func placesByScope(of scopesAskedFor: [Int]) -> [[SeamSignature.Hole.Site]] {
+	func placesByScope(of scopesAskedFor: [Int]) -> PlacesByScope {
 		var isInTreeAskedFor = [Bool](repeating: false, count: scopes.count)
 		var scopesToFollow = scopesAskedFor
 		while let scope = scopesToFollow.popLast() {
@@ -103,7 +114,6 @@ struct SeamPlaceTrees {
 				listByParts[parts] = listByLoop[loop]
 			}
 		}
-		let placesByList = lists.map { $0.map { places[$0] } }
-		return loopByScope.map { placesByList[listByLoop[$0]] }
+		return PlacesByScope(lists: lists.map { $0.map { places[$0] } }, listByScope: loopByScope.map { listByLoop[$0] })
 	}
 }

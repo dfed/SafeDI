@@ -246,13 +246,14 @@ extension TypeBodies {
 	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value.
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
-	/// Swift refuses both for one that isn’t. A public mock’s readers get `nil` too.
+	/// Swift refuses both for one that isn’t. A wrapper that a public mock is passed gives its instance to no reader, as in an app that
+	/// forwards one: only what `safeDIOverrides` holds counts as set.
 	///
 	/// The work grows with what the roots of such mocks hand, and once per module with what the calls beneath hand on. A module
 	/// without such a mock has its roots’ items looked at once.
 	func instancesThatTestsSet() -> [(root: Int, call: Int, row: Int, item: Int32)] {
 		var instances = [(root: Int, item: Int32, property: Property)]()
-		for root in roots where !bodies[root].isPublicMock {
+		for root in roots {
 			let body = bodies[root]
 			for (index, item) in body.items.enumerated() where item.origin == .madeForTypesBeneath && item.property.typeDescription.isOptional {
 				guard case let .built(built, _, _) = item.kind, let instanceType = item.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType, !body.scope.instantiable.dependencies.contains(where: { $0.property.label == item.property.label }) else { continue }
@@ -450,8 +451,8 @@ extension TypeBodies {
 		let isHiddenFromCalledType: Bool
 	}
 
-	/// By row: what the calls of its body answer it with, without `overrides` and what `leftOut` holds. The work grows with what
-	/// the calls hand.
+	/// By row: what the calls of its body answer it with, without `overrides`, what `leftOut` holds, and the values that a call
+	/// in a loop hides (`TypeBody.Call.valuesHidden`). The work grows with what the calls hand.
 	private func handingsByRow(besides overrides: [OverrideOfOwnBuilder], leftOut: [(body: Int, call: Int, row: Int, isForAllBeneath: Bool)]) -> [RowOfBody: [HandingOfRow]] {
 		var rowsLeftOutByCall = [CallOfBody: [Int: Bool]]()
 		for override in overrides {
@@ -466,7 +467,9 @@ extension TypeBodies {
 			for (call, called) in body.calls.enumerated() {
 				steps += called.answers.count
 				let rowsLeftOut = rowsLeftOutByCall[CallOfBody(body: index, call: call), default: [:]]
-				for (row, answer) in called.answers.enumerated() where rowsLeftOut[row] != true {
+				let valuesHidden = Set(called.valuesHidden.map { numbersOfValuesKept[Int($0)].value })
+				let rows = bodies[Int(called.body)].rows
+				for (row, answer) in called.answers.enumerated() where rowsLeftOut[row] != true && !(rows[row].isEnteredWithLoop && valuesHidden.contains(rows[row].value)) {
 					handingsByRow[RowOfBody(body: Int(called.body), row: row), default: []].append(HandingOfRow(caller: index, answer: answer, property: body.items[Int(called.spot)].property, isForTypesBeneath: rowsLeftOut[row] == false))
 				}
 			}

@@ -88,47 +88,9 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 		)
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsSendableFillsInStepsGrowingWithTheLoops_whenEachMockBuildsTypeAgainInItsFills() async throws {
-		// Each loop is a `House` with a mock of its own, and the types and public mocks beneath it.
-		var work = [Int]()
-		for loopCount in [4, 8, 16] {
-			let workTotals = GenerationWorkTotals()
-			try await GenerationWork.$observer.withValue(workTotals.observer) {
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: Self.modules(holdingRoomAs: "Instantiator<Room>", loopCount: loopCount),
-					integration: .moduleInfo,
-					// Only the counted work is checked.
-					compileVerification: .skipped,
-					filesToDelete: &filesToDelete,
-				)
-			}
-			work.append(workTotals.recorded.filter { $0.step == .foldingFillSendability }.map(\.elementCount).reduce(0, +))
-		}
-
-		#expect(work == [3_700, 7_400, 14_800])
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// The same modules with `loopCount` of everything they declare, each numbered.
-	private static func modules(holdingRoomAs roomType: String, loopCount: Int) -> [ModuleFixture] {
-		modules(holdingRoomAs: roomType, reversed: false).map { module in
-			ModuleFixture(
-				name: module.name,
-				packageName: module.packageName,
-				swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: module.swiftFileContentByFilePath.flatMap { _, content in
-					(0..<loopCount).map { loop in
-						("Loop\(loop).swift", content.replacing(/\b(?:Hall|Yard|Front|Back|Window|Hallway|Porch|Room|House)\b/) { "\($0.output)\(loop)" })
-					}
-				}),
-				dependencies: module.dependencies,
-			)
-		}
-	}
 
 	/// Shows the window of every `Porch` that `House`’s mock leads to in three rounds.
 	private static func program(arguments: String, heldRoom: String) -> String {

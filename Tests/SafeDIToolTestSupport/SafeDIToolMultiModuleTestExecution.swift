@@ -977,9 +977,13 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
+		// No observer, but what a test binds to stand at the limit.
+		let waysOfAllSearches = MockParameterHidingLimit.waysOfAllSearches
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
-				let output = try await Generate.parse(unobservedArguments).generate()
+				let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(waysOfAllSearches) {
+					try await Generate.parse(unobservedArguments).generate()
+				}
 				return .success(output)
 			} catch {
 				return .failure(error)

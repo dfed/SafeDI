@@ -488,7 +488,9 @@ extension ScopeGenerator {
 			flatReceivedNames = parameterNames.flatReceivedNames
 			onlyIfAvailableOverrides = parameterNames.onlyIfAvailableOverrides.map { override in
 				guard let wrapper = wrapperParameterByInstance[override.receivedProperty] else { return override }
-				return OnlyIfAvailableOverride(receivedProperty: wrapper, typeDescription: wrapper.typeDescription, name: override.name)
+				// Named by the wrapper that isn't optional, as every other override is by the value it stands for, so that a forwarded
+				// wrapper is found for it (`bindingOverridesAsTypeBodiesReadThem(of:)`).
+				return OnlyIfAvailableOverride(receivedProperty: wrapper.asUnwrappedProperty, typeDescription: .optional(wrapper.typeDescription.unwrapped), name: override.name)
 			}
 		} else {
 			parameterNames = MockRootParameterNames(
