@@ -1101,6 +1101,93 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		)
 	}
 
+	/// The function that builds the actor takes the builder’s level as `sending`: the page’s `Sendable` builder holds only what is
+	/// `Sendable`, so that level is new at each call.
+	@Test
+	mutating func generate_marksTheLevelOfTheActorSending_whenSendableBuilderOfThePageMakesTheActor() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Pages", packageName: "Shop", swiftFileContentByFilePath: ["Pages.swift": """
+				import SafeDI
+
+				public protocol Badge {}
+				public protocol Holding {}
+				@Instantiable(fulfillingAdditionalTypes: [(any Holding).self])
+				public final class Tray: Instantiable, Holding {
+					public init(badge: any Badge) { self.badge = badge }
+					@Instantiated(fulfilledByType: "Pin") public let badge: any Badge
+				}
+				@Instantiable
+				public actor Sheet: Instantiable {
+					public init(tray: any Holding) { self.tray = tray }
+					@Instantiated(fulfilledByType: "Tray") public let tray: any Holding
+				}
+				@Instantiable(generateDependencyTree: true)
+				public final class Page: Instantiable {
+					public init(sheetBuilder: SendableInstantiator<Sheet>) { self.sheetBuilder = sheetBuilder }
+					@Instantiated public let sheetBuilder: SendableInstantiator<Sheet>
+				}
+				"""]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Pages"]?.generatedFiles == ["Pages.swift": generatedFileHeader + """
+		extension Page {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Pin_BadgeCarrier_Sheet<__safeDI_Built> {
+		        public let tray: __safeDI_Pin_BadgeCarrier_Tray<__safeDI_Built>
+
+		        public init(tray: __safeDI_Pin_BadgeCarrier_Tray<__safeDI_Built>) {
+		            self.tray = tray
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Pin_BadgeCarrier_Tray<__safeDI_Built> {
+		        public let badge: () -> __safeDI_Built
+
+		        public init(badge: @escaping () -> __safeDI_Built) {
+		            self.badge = badge
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>: Sendable {
+		        public let sheetBuilder: @Sendable () -> __safeDI_Pin_BadgeCarrier_Sheet<__safeDI_Built>
+
+		        public init(sheetBuilder: @escaping @Sendable () -> __safeDI_Pin_BadgeCarrier_Sheet<__safeDI_Built>) {
+		            self.sheetBuilder = sheetBuilder
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_pin_BadgeSendableBuilder: __safeDI_Pin_BadgeSendableCarrier<any Badge>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_tray(up: __safeDI_Pin_BadgeCarrier_Tray<any Badge>) -> Tray {
+		            let badge: any Badge = up.badge()
+		            return Tray(badge: badge)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_sheetBuilder(up: sending __safeDI_Pin_BadgeCarrier_Sheet<any Badge>) -> Sheet {
+		            let tray: any Holding = __safeDI_tray(up: up.tray)
+		            return Sheet(tray: tray)
+		        }
+		        let sheetBuilder = SendableInstantiator<Sheet> {
+		            __safeDI_sheetBuilder(up: __safeDI_pin_BadgeSendableBuilder.sheetBuilder())
+		        }
+		        self.init(sheetBuilder: sheetBuilder)
+		    }
+		}
+
+		public typealias __safeDI_Pages_Page = Page
+
+		extension Page {
+		    public enum __safeDI_Page_12391D9091E5085D {}
+		}
+		"""])
+	}
+
 	/// The page’s `Sendable` builder makes the actor `Sheet`, which holds a `Tray` that isn’t `Sendable`, by a protocol or lazily, whose
 	/// `Drawer` has two places that the app fills.
 	private static func appWhoseSendableBuilderMakesTheActor(isTrayLazy: Bool) -> LibraryOwnTreeApp {
