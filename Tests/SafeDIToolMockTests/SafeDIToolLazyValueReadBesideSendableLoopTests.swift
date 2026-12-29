@@ -45,11 +45,11 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsInstanceToSendableBuilderAndMakesNoneEarlier_whenTypeThatOpensItReadsLazyValue(reversed: Bool) async throws {
 		try await expectReleasedValues(
-			of: Self.types(root: "generateMock: true", reversed: reversed),
+			of: Self.types(root: "generateMock: true", roomLabel: "lamp", reversed: reversed),
 			showing: """
 			let home = Home.mock()
 			print("home is made")
-			\(Self.walk)
+			\(Self.walk(roomLabel: "lamp"))
 			print("override:", Home.mock(safeDIOverrides: .init(lamp: { Lamp(name: "test's") })).room.hallBuilder.instantiate().roomBuilder.instantiate().lamp.name)
 			""",
 			printed: """
@@ -71,11 +71,60 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func root_handsInstanceToSendableBuilderAndMakesNoneEarlier_whenTypeThatOpensItReadsLazyValue(reversed: Bool) async throws {
 		try await expectReleasedValues(
-			of: Self.types(root: "isRoot: true", reversed: reversed),
+			of: Self.types(root: "isRoot: true", roomLabel: "lamp", reversed: reversed),
 			showing: """
 			let home = Home()
 			print("home is made")
-			\(Self.walk)
+			\(Self.walk(roomLabel: "lamp"))
+			""",
+			printed: """
+			made app's
+			home is made
+			room: true
+			hall, room: true
+			hall, room, hall, room: true
+			porch, room: made app's
+			false
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsInstanceToSendableBuilderAndMakesNoneEarlier_whenTypeThatOpensItReadsLazyValueUnderAnotherName(reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: Self.types(root: "generateMock: true", roomLabel: "currentLamp", reversed: reversed),
+			showing: """
+			let home = Home.mock()
+			print("home is made")
+			\(Self.walk(roomLabel: "currentLamp"))
+			print("override:", Home.mock(safeDIOverrides: .init(lamp: { Lamp(name: "test's") })).room.hallBuilder.instantiate().roomBuilder.instantiate().currentLamp.name)
+			""",
+			printed: """
+			made app's
+			home is made
+			room: true
+			hall, room: true
+			hall, room, hall, room: true
+			porch, room: made app's
+			false
+			made test's
+			override: test's
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func root_handsInstanceToSendableBuilderAndMakesNoneEarlier_whenTypeThatOpensItReadsLazyValueUnderAnotherName(reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: Self.types(root: "isRoot: true", roomLabel: "currentLamp", reversed: reversed),
+			showing: """
+			let home = Home()
+			print("home is made")
+			\(Self.walk(roomLabel: "currentLamp"))
 			""",
 			printed: """
 			made app's
@@ -94,18 +143,21 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	private static let walk = """
-	let lamp = home.lamp.instance
-	print("room:", home.room.lamp === lamp)
-	let room = home.room.hallBuilder.instantiate().roomBuilder.instantiate()
-	print("hall, room:", room.lamp === lamp)
-	print("hall, room, hall, room:", room.hallBuilder.instantiate().roomBuilder.instantiate().lamp === lamp)
-	print("porch, room: ", terminator: "")
-	print(room.porchBuilder.instantiate().roomBuilder.instantiate().lamp === lamp)
-	"""
+	private static func walk(roomLabel: String) -> String {
+		"""
+		let lamp = home.lamp.instance
+		print("room:", home.room.\(roomLabel) === lamp)
+		let room = home.room.hallBuilder.instantiate().roomBuilder.instantiate()
+		print("hall, room:", room.\(roomLabel) === lamp)
+		print("hall, room, hall, room:", room.hallBuilder.instantiate().roomBuilder.instantiate().\(roomLabel) === lamp)
+		print("porch, room: ", terminator: "")
+		print(room.porchBuilder.instantiate().roomBuilder.instantiate().\(roomLabel) === lamp)
+		"""
+	}
 
 	/// `Room` reads the lamp and opens `Hall`, which opens `Room` again. Its `Porch` makes a lamp of its own.
-	private static func types(root: String, reversed: Bool) -> [String] {
+	/// `Room` holds the lamp as `roomLabel`.
+	private static func types(root: String, roomLabel: String, reversed: Bool) -> [String] {
 		func type(_ name: String, attribute: String = "", properties: [(attribute: String, label: String, type: String)]) -> String {
 			let properties = reversed ? properties.reversed() : properties
 			return """
@@ -125,7 +177,7 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 			    let name: String
 			}
 			""",
-			type("Room", properties: [("@Received", "lamp", "Lamp"), ("@Instantiated", "hallBuilder", "Instantiator<Hall>"), ("@Instantiated", "porchBuilder", "Instantiator<Porch>")]),
+			type("Room", properties: [(roomLabel == "lamp" ? "@Received" : "@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self)", roomLabel, "Lamp"), ("@Instantiated", "hallBuilder", "Instantiator<Hall>"), ("@Instantiated", "porchBuilder", "Instantiator<Porch>")]),
 			type("Hall", properties: [("@Instantiated", "roomBuilder", "SendableInstantiator<Room>")]),
 			type("Porch", properties: [("@Instantiated", "lamp", "SendableLazilyInstantiated<Lamp>"), ("@Instantiated", "roomBuilder", "SendableInstantiator<Room>")]),
 			type("Home", attribute: root, properties: [("@Instantiated", "lamp", "LazilyInstantiated<Lamp>"), ("@Instantiated", "room", "Room")]),

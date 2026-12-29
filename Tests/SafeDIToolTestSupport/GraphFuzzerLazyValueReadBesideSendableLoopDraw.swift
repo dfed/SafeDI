@@ -52,16 +52,29 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 		let isReversed: Bool
 		/// Whether `Passage` reads the value too, and `Room` only if it’s available: the functions then take it twice.
 		let passageReads: Bool
+		/// Whether each type that reads the value receives it under another name, which its function binds first.
+		let isRenamed: Bool
 
 		var typePrefix: String {
 			"K\(number)_"
 		}
+
+		/// The name the types that read the value receive it under.
+		var readerLabel: String {
+			isRenamed ? "currentLamp" : "lamp"
+		}
 	}
 
-	static let cells: [Cell] = (0..<16).map { number in
-		Cell(number: number, isMock: number & 1 == 0, roomReads: number & 2 == 0, opensPassage: number & 4 == 0, isReversed: number & 8 == 0, passageReads: false)
-	} + (16..<20).map { number in
-		Cell(number: number, isMock: number & 1 == 0, roomReads: true, opensPassage: true, isReversed: number & 2 == 0, passageReads: true)
+	static let cells: [Cell] = (0..<20).map { cell(numbered: $0, isRenamed: false) } + (20..<40).map { cell(numbered: $0, isRenamed: true) }
+
+	/// The cell numbered `number`: the last four of each twenty are the ones in which `Passage` reads the value too.
+	private static func cell(numbered number: Int, isRenamed: Bool) -> Cell {
+		let form = number % 20
+		return if form < 16 {
+			Cell(number: number, isMock: form & 1 == 0, roomReads: form & 2 == 0, opensPassage: form & 4 == 0, isReversed: form & 8 == 0, passageReads: false, isRenamed: isRenamed)
+		} else {
+			Cell(number: number, isMock: form & 1 == 0, roomReads: true, opensPassage: true, isReversed: form & 2 == 0, passageReads: true, isRenamed: isRenamed)
+		}
 	}
 
 	static func modules(of cell: Cell) -> [ModuleFixture] {
@@ -78,8 +91,10 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 
 			"""
 		}
-		let reader = (declaration: "@Received", label: "lamp", type: "\(prefix)Lamp")
-		let roomReader = cell.passageReads ? (declaration: "@Received(onlyIfAvailable: true)", label: "lamp", type: "\(prefix)Lamp?") : reader
+		func reader(onlyIfAvailable: Bool) -> (declaration: String, label: String, type: String) {
+			let arguments = (cell.isRenamed ? ["fulfilledByDependencyNamed: \"lamp\"", "ofType: \(prefix)Lamp.self"] : []) + (onlyIfAvailable ? ["onlyIfAvailable: true"] : [])
+			return (arguments.isEmpty ? "@Received" : "@Received(\(arguments.joined(separator: ", ")))", cell.readerLabel, "\(prefix)Lamp\(onlyIfAvailable ? "?" : "")")
+		}
 		let roomBuilder = (declaration: "@Instantiated", label: "roomBuilder", type: "SendableInstantiator<\(prefix)Room>")
 		let types = [
 			"""
@@ -90,11 +105,11 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 			nonisolated(unsafe) var \(prefix)lampCount = 0
 
 			""",
-			type("Room", (cell.roomReads ? [roomReader] : []) + [
+			type("Room", (cell.roomReads ? [reader(onlyIfAvailable: cell.passageReads)] : []) + [
 				("@Instantiated", "hall", "\(prefix)Hall"),
 				("@Instantiated", "porchBuilder", "Instantiator<\(prefix)Porch>"),
 			]),
-			type("Hall", (cell.roomReads ? [] : [reader]) + [
+			type("Hall", (cell.roomReads ? [] : [reader(onlyIfAvailable: false)]) + [
 				cell.opensPassage ? ("@Instantiated", "passageBuilder", "SendableInstantiator<\(prefix)Passage>") : roomBuilder,
 			]),
 			type("Porch", [("@Instantiated", "lamp", "SendableLazilyInstantiated<\(prefix)Lamp>"), roomBuilder]),
@@ -102,14 +117,14 @@ enum GraphFuzzerLazyValueReadBesideSendableLoopDraw {
 				("@Instantiated", "lamp", "LazilyInstantiated<\(prefix)Lamp>"),
 				("@Instantiated", "room", "\(prefix)Room"),
 			]),
-		] + (cell.opensPassage ? [type("Passage", (cell.passageReads ? [reader] : []) + [("@Instantiated", "roomBuilder", "Instantiator<\(prefix)Room>")])] : [])
+		] + (cell.opensPassage ? [type("Passage", (cell.passageReads ? [reader(onlyIfAvailable: false)] : []) + [("@Instantiated", "roomBuilder", "Instantiator<\(prefix)Room>")])] : [])
 		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + types.joined(separator: "\n")])]
 	}
 
 	/// The probe of `cell`’s graph.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
-		let lamp = cell.roomReads ? "lamp" : "hall.lamp"
+		let lamp = cell.roomReads ? cell.readerLabel : "hall.\(cell.readerLabel)"
 		let opensNext = cell.opensPassage ? "passageBuilder.instantiate().roomBuilder.instantiate()" : "roomBuilder.instantiate()"
 		let statements = [
 			"let home = \(prefix)Home\(cell.isMock ? ".mock" : "")()",
