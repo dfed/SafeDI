@@ -2161,7 +2161,9 @@ struct RootCode {
 		let handed = (use.levelMadeAround.map { level in
 			let levelsHandingValues = level.levelsHandingValues(toMembersOf: wayToHeldLevel, isMadeAround: true) ?? []
 			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, handing: levelsHandingValues.map { $0.map(Self.nameOfForwardedValue(ofLevelAt:)) }, writtenIn: body.library)
-			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofMade: $0, of: held, opensLevelFromValues: false, in: body) } ?? held : nil, whichReadsValuesOf: Set(levelsHandingValues.compactMap(\.self)), in: body)
+			// What a way leads to is one level, as is one that the body makes.
+			let heldCount = use.way.isEmpty && use.made == nil ? module.values[Int(use.level)].level?.keys.count ?? 1 : 1
+			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofMade: $0, of: held, opensLevelFromValues: false, in: body) } ?? held : nil, holding: heldCount, whichReadsValuesOf: Set(levelsHandingValues.compactMap(\.self)), in: body)
 		} ?? foundLevel) + (use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }

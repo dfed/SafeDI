@@ -1974,6 +1974,7 @@ struct TypeBodies: Sendable {
 	///   still hands what a mock's override gives in another to the type it calls to go on around a loop, so that the override
 	///   reaches its reader in every round.
 	private mutating func settleReads(forMockGeneration: Bool) {
+		var waysToBodies: WaysToBodies?
 		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
 		var changedRows = [(body: Int, row: Int32)]()
 		// Rows of lazy wrappers, handed on once every row of a value is known (`besideInstance(_:ofBody:)`).
@@ -2316,6 +2317,25 @@ struct TypeBodies: Sendable {
 				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, isMadeForEveryUse: true, spot: spot)
 			}
 		}
+		/// How the body `index`, a function of the level `key`, hands on `level` where a type of a loop is built again that
+		/// `level` leads back to, `nil` where it leads to none.
+		///
+		/// Asking for `level` inside `key` would ask for one level more on each lap, and no root is handed those. Where every way
+		/// here passes the type that `level` starts at, that type was handed the level, and it is handed on as it is: its members
+		/// take the values of each round. On other ways nothing holds it. The type that `key` starts at then hands on the level
+		/// that it is handed itself, and the function forms the levels of the lap around that.
+		func useOfLevelInLoop(_ level: TypeBody.Level, inside key: SeamSignature.ScopeEnum.Key, at spot: Int32, of index: Int, in library: TypeDescription) -> TypeBody.LevelUse? {
+			guard levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), level.forwarded.isEmpty, !key.isSendable, level.keys.allSatisfy({ !$0.isSendable }),
+			      let position = level.keys.firstIndex(where: { $0.typeOfLevel == key.typeOfLevel })
+			else { return nil }
+			let ways = waysToBodies ?? WaysToBodies(bodies, from: roots)
+			waysToBodies = ways
+			if position == 0 || ways.allPass(level.keys[0].typeOfLevel, of: library, to: index) {
+				return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: spot)
+			} else {
+				return TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: Array(level.keys[position...])), of: library), levelMadeAround: TypeBody.Level(keys: level.keys), spot: spot)
+			}
+		}
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
 		/// A type hands what the member of its own level for the call returns. A loop's closing call has no such member: the
@@ -2539,6 +2559,10 @@ struct TypeBodies: Sendable {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
 				guard var held = kept else { break }
+				if let handedOn = useOfLevelInLoop(level, inside: key, at: made.spot, of: index, in: library) {
+					use = handedOn
+					break
+				}
 				if held.contains(key), !key.isSendable {
 					// A fill that calls its library again would ask for one level more in each round, so no level holds itself. The
 					// place's closure captures the level that the function is handed, which holds what the next round needs of it.
@@ -5024,5 +5048,45 @@ extension TypeBody {
 
 	func isMadeInSendableFunction(_ item: Int) -> Bool {
 		isMadeInSendableFunction.indices.contains(item) && isMadeInSendableFunction[item]
+	}
+}
+
+/// Which types every way from a module's roots to a body passes.
+private struct WaysToBodies {
+	init(_ bodies: [TypeBody], from roots: [Int]) {
+		// The first node stands above the roots.
+		let successors = [roots.map { $0 + 1 }] + bodies.map { $0.calls.map { Int($0.body) + 1 } }
+		dominatorTree = DominatorTree(immediateDominators: ImmediateDominators.find(from: 0, successors: successors, target: \.self), root: 0)
+		for (index, body) in bodies.enumerated() {
+			switch body.kind {
+			case .type, .libraryCall:
+				if let library = body.library {
+					bodiesByType[TypeInLibrary(type: body.scope.instantiable.concreteInstantiable, library: library), default: []].append(index)
+				}
+			case .level, .placeBuilder:
+				break
+			}
+		}
+		GenerationWork.record(bodies.count + successors.reduce(0) { $0 + $1.count }, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether every way to the body `index` passes one body that builds `type` in the tree of `library`.
+	func allPass(_ type: TypeDescription, of library: TypeDescription, to index: Int) -> Bool {
+		bodiesByType[TypeInLibrary(type: type, library: library), default: []].contains { dominatorTree.dominates($0 + 1, index + 1) }
+	}
+
+	private struct TypeInLibrary: Hashable {
+		let type: TypeDescription
+		let library: TypeDescription
+	}
+
+	private let dominatorTree: DominatorTree
+	private var bodiesByType = [TypeInLibrary: [Int]]()
+}
+
+extension SeamSignature.ScopeEnum.Key {
+	/// The type whose tree is handed the level.
+	fileprivate var typeOfLevel: TypeDescription {
+		describedType ?? seamType
 	}
 }
