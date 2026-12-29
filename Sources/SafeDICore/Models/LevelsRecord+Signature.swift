@@ -318,11 +318,7 @@ extension StoredPublicMockPlan {
 	/// it computes the plan, as one that is given the source does: both write the same code.
 	func holdingRecordForFile() -> Self? {
 		let record = levelsRecord
-		let placesInFile = record.placesHandedToCallers().holes
-		let ordered = positions(ofPlacesInFile: placesInFile).map { holes[$0] }
-		guard placesInFile.map(\.builtPlace).uniqued() == ordered.map(\.builtPlace).uniqued(),
-		      Self.valuesByPlace(placesInFile) == Self.valuesByPlace(ordered)
-		else { return nil }
+		guard saysOneThingOfEachPlace(in: record) || readsBack(record) else { return nil }
 		return Self(
 			mockedType: mockedType,
 			parameters: parameters,
@@ -336,6 +332,23 @@ extension StoredPublicMockPlan {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			recordInFile: record,
 		)
+	}
+
+	/// Whether one way, of one builder, leads to each place of the plan, and hands on or withholds each label once: the record
+	/// then says of the place what the plan does, with nothing to tell apart. Most mocks are such, and reading each place back
+	/// costs as much as making the record.
+	private func saysOneThingOfEachPlace(in record: LevelsRecord) -> Bool {
+		zip(record.declarationsNotHanded, record.declarationsNotHanded.dropFirst()).allSatisfy { $0.property.label != $1.property.label }
+			&& holes.allSatisfy(\.isHandedEachLabelOnOneWayAtMost)
+			&& Set(GenerationWork.taking(holes, by: .readingLevelsRecords).lazy.map(\.fillCaseKey)).count == holes.count
+	}
+
+	/// Whether a module that reads `record` takes the plan's places in the plan's order, each handed what the plan says.
+	private func readsBack(_ record: LevelsRecord) -> Bool {
+		let placesInFile = record.placesHandedToCallers().holes
+		let ordered = positions(ofPlacesInFile: placesInFile).map { holes[$0] }
+		return placesInFile.map(\.builtPlace).uniqued() == ordered.map(\.builtPlace).uniqued()
+			&& Self.valuesByPlace(placesInFile) == Self.valuesByPlace(ordered)
 	}
 
 	/// What a caller reads of the values each of `places` is handed, on every way of one builder to it.
@@ -385,6 +398,14 @@ extension StoredPublicMockPlan {
 extension SeamSignature.Hole {
 	fileprivate var builtPlace: LevelsRecord.BuiltPlace {
 		LevelsRecord.BuiltPlace(caseKey: fillCaseKey, isSendable: isSendable)
+	}
+
+	/// Whether the place has one way, which hands it a value of each label or withholds the one declaration of it, and none hidden,
+	/// replaced where a loop reenters, or bound from the argument of a mock's caller.
+	fileprivate var isHandedEachLabelOnOneWayAtMost: Bool {
+		guard factsOfOtherWays.isEmpty, waysFromOtherRoot.isEmpty, cycleReentryDeclarations.isEmpty, reenteringCallDeclarations.isEmpty, reenteringPlaceFields.isEmpty, declarationsHiddenByFields.isEmpty else { return false }
+		var labels = Set(GenerationWork.taking(fields, by: .readingLevelsRecords).lazy.map(\.property.label))
+		return GenerationWork.taking(uncarriedDeclarations, by: .readingLevelsRecords).allSatisfy { !$0.isBoundFromCallersArgument && labels.insert($0.property.label).inserted }
 	}
 }
 
