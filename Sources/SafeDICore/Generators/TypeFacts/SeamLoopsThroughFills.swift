@@ -641,7 +641,7 @@ struct SeamLoopsThroughFills {
 	}
 
 	/// The numbers of all loops through a fill (`component(of:)`), in no order.
-	mutating func components() -> some Collection<Int32> {
+	mutating func componentsOfLoops() -> some Collection<Int32> {
 		_ = parts.isEmpty ? [:] : findLoopsByType()
 		return knownTypesByComponent.keys
 	}

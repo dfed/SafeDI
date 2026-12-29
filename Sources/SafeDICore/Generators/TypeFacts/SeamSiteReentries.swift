@@ -135,7 +135,7 @@ struct SeamCycleReentryMemo {
 			return known.contains(type)
 		} else {
 			var types = Set<TypeDescription>()
-			for component in loopsHandingSendableLevel.components() {
+			for component in loopsHandingSendableLevel.componentsOfLoops() {
 				types.formUnion(typesLosing(label, onLoopsOf: component, leadingTo: place, levels: levels, knownFrom: &typesLosingLabels))
 			}
 			loopsHandingSendableLevel.addTypesBeneathLoops(to: &types, losing: label, leadingTo: place, levels: levels)
