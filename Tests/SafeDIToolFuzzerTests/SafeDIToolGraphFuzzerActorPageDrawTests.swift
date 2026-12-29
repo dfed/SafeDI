@@ -74,7 +74,7 @@ struct SafeDIToolGraphFuzzerActorPageDrawTests {
 
 	/// The numbers of the cells that Swift refuses in the first of `modules` it refuses, sorted.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func refusedCells(in modules: [ModuleFixture]) async throws -> [Int] {
+	static func refusedCells(in modules: [ModuleFixture]) async throws -> [Int] {
 		var filesToDelete = [URL]()
 		defer {
 			for file in filesToDelete {
