@@ -2250,12 +2250,25 @@ struct RootCode {
 		)
 	}
 
+	/// The instance of the lazy wrapper that is the item `item` of the function `function`, or `nil` where no test sets what makes
+	/// it (`ReadForm.isOnlyWhereSet`).
+	private func instanceOnlyWhereSet(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
+		let body = reads.functions[function].body
+		guard case let .built(_, call, _) = module.bodies[body].items[item].kind, let isUnset = self.form.conditionOfUnsetOverride(at: TypeCodeCall(caller: body, call: call)) else { return Source() }
+		let instance = Source(expression: name(ofItem: item, in: function), form: [.exists, .isLazy]).value
+		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form.subtracting(.isOnlyWhereSet))
+	}
+
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
 		switch answer {
 		case let .item(item):
-			Source(expression: name(ofItem: Int(item), in: function), form: form)
+			if form.contains(.isOnlyWhereSet) {
+				instanceOnlyWhereSet(ofItem: Int(item), given: form, in: function)
+			} else {
+				Source(expression: name(ofItem: Int(item), in: function), form: form)
+			}
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):

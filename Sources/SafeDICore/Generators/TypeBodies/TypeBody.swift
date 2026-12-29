@@ -1474,6 +1474,9 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+	/// The value is the instance of a lazy wrapper that a mock makes, and is there only where a test sets what makes it
+	/// (`TypeBodies.instancesThatTestsSet()`). Only what a mock’s root hands has this form, never a row.
+	static let isOnlyWhereSet = ReadForm(rawValue: 32)
 }
 
 extension TypeBody.ReadValue {

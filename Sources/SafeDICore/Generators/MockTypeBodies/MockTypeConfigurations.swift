@@ -67,6 +67,8 @@ struct MockTypeConfigurations: Sendable {
 							places: places,
 							tellsWhetherSet: overridesBeforePassedValues.configuredTypes.contains(body.scope.instantiable.concreteInstantiable),
 						)
+					} else {
+						record.tellsWhetherSet = overridesBeforePassedValues.configuredTypesOfInternalMocks.contains(body.scope.instantiable.concreteInstantiable)
 					}
 					records.append(record)
 				}
