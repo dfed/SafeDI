@@ -331,12 +331,29 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
 			.comparingLibraryLevels: [117, 641, 2_821, 11_625],
-			.findingFunctionsOfCarriedLevels: [180, 1_416, 6_972, 29_808],
-			// One for each level made around another, and the reads of each. From eight libraries on they grow as the lines do, within
-			// a tenth.
-			.makingLevelsHoldingOthers: [76, 436, 1_948, 8_068],
-			.answeringReadsFromAbove: [229, 1_225, 5_389, 22_225],
 		])
+	}
+
+	/// An app above that chain, whose types fill the last library’s two places, writes each level once, however many ways lead
+	/// through it. All steps are held together, so that a step that follows each way shows, whichever it is.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLibrariesOfAChain_whenAppFillsTheLastOnesTwoPlaces() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for libraries in [4, 6, 8, 10] {
+			let chain = chainOfLibraries(libraries)
+			let imports = (0..<libraries).map { "import Lib\($0)\n" }.joined()
+			let types = (0..<2).map { LibraryAppType("Fill\(libraries)x\($0)", .fulfilling("Place\(libraries - 1)x\($0)"), []).source(reversed: false, isInOneModule: false, isSendable: false) }
+				+ [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let library: Library\(libraries - 1)"])]
+			let app = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: types.map { imports + "\n" + $0 }, dependencies: chain.map(\.name))
+			try await work.append(countedWork(of: chain + [app]).merging(countedWork(of: chain)) { $0 - $1 })
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return counts[3] - counts[2] > counts[1] - counts[0]
+		}
+		#expect(stepsThatGrowFaster == [])
+		#expect(work.map { $0.values.reduce(0, +) } == [729, 1_143, 1_557, 1_971])
 	}
 
 	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of
