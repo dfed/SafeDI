@@ -193,7 +193,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 	/// types in modules of their own that each hold the one before it, and fill both its places with types that have two places.
 	/// It also opens the first of `rungs` `Left`s and of as many `Right`s, each of which opens the next one of its kind and the
 	/// `Rung` of its number, which has a window. Its first of `atticSteps` steps leads to the last, which holds an `Attic` with a window
-	/// and, for each of `wells`, a `Well` whose place is as many pipes away.
+	/// and, for each of `wells`, a `Well` whose place is as many pipes away. `Street` then holds `Gate` alone.
 	private static func appOfGate(isStreetInHouses: Bool, isWindowRequired: Bool = false, hasGateBadge: Bool = false, isPaneInStreets: Bool = false, windows: Int = 1, libraries: Int = 0, rungs: Int = 0, atticSteps: Int = 0, wells: [Int] = []) -> LibraryOwnTreeApp {
 		let numbers = [""] + (1..<windows).map(String.init)
 		func window(_ number: String) -> String {
@@ -343,9 +343,8 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		}
 		@Instantiable(generateDependencyTree: true)
 		public final class Street: Instantiable, @unchecked Sendable {
-			public init(house: House, gate: Gate) { self.house = house; self.gate = gate }
-			@Instantiated public let house: House
-			@Instantiated public let gate: Gate
+			public init(\(atticSteps == 0 ? "house: House, " : "")gate: Gate) { \(atticSteps == 0 ? "self.house = house; " : "")self.gate = gate }
+			\(atticSteps == 0 ? "@Instantiated public let house: House\n\t" : "")@Instantiated public let gate: Gate
 		}
 		\(isPaneInStreets ? pane : "")
 		// module: App package: Town
