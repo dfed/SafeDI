@@ -249,6 +249,7 @@ struct SeamSiteWalk {
 		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine, fillByEdge: fillByEdge)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
+		fillKeySets = FillKeySets(fillCount: world.fills.count)
 		if let places {
 			let graph = routeGraph()
 			if graph.callerCounts.contains(where: { $0 > 1 }) {
@@ -262,6 +263,9 @@ struct SeamSiteWalk {
 
 	/// The key of the seam's root scope.
 	let rootKey: SeamRouteKey
+
+	/// The sets of fills’ keys that the seam's own sites name (`FillAroundSite.enclosingKeys`).
+	private(set) var fillKeySets: FillKeySets
 
 	/// The route to the scope the last event is at, root first.
 	private(set) var route = [SeamSiteWalkStep]()
@@ -695,12 +699,12 @@ struct SeamSiteWalk {
 	}
 
 	/// A fill of a call on a site's route: the world's fill, by its index; the call, with the keys of the fills of the calls
-	/// enclosing it (`TypeFactsGraph.fillReentryHidings(ofFillsOf:enclosingKeys:pathLabels:work:)`); the key of the fill
-	/// and the hole it fills; and the labels the scopes from its root down to the site's owner declare.
+	/// enclosing it, a set of `fillKeySets` (`TypeFactsGraph.fillReentryHidings(ofFillsOf:enclosingKeys:pathLabels:work:)`); the
+	/// key of the fill and the hole it fills; and the labels the scopes from its root down to the site's owner declare.
 	struct FillAroundSite {
 		let fill: Int32
 		let call: DeclarationID
-		let enclosingKeys: Set<String>
+		let enclosingKeys: KeySets.ID
 		let hole: SeamSignature.Hole?
 		let declaredLabels: Set<String>
 		/// Whether a `@Sendable` function stands on the way from the filled place down to the site's owner, that place's own
@@ -853,21 +857,22 @@ struct SeamSiteWalk {
 		var buildableTreesBySite = [Int: [(declaration: Int, child: ChildOfScope)]]()
 		var labelsToldAnew = walk.ways.map(SeamLabelsToldAnew.init(on:))
 		// The keys of the fills each call passes, read once per call.
-		var fillKeysByCall = [DeclarationID: [String]]()
+		var fillKeysByCall = [DeclarationID: KeySets.ID]()
+		var fillKeySets = givenWalk.fillKeySets
 		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
 			// The keys of the fills of the calls enclosing each step's, as the tree's walk of a call's fills reaches them
 			// (`TypeFactsGraph.reentryCalls()`): a fill's tree is inside every fill of its call.
 			let innermostFill = route.lastIndex(where: \.isFill) ?? route.endIndex
-			var enclosingKeysByStep = [Set<String>]()
-			var enclosingKeys = Set<String>()
+			var enclosingKeysByStep = [KeySets.ID]()
+			var enclosingKeys = KeySets.empty
 			for (position, step) in route.enumerated() {
 				enclosingKeysByStep.append(enclosingKeys)
 				// Only a fill farther down reads the keys.
 				if step.isFill, position < innermostFill {
 					let call = world.declaration(of: step.level.variant)
-					let keys = fillKeysByCall[call] ?? world.reentryFillEdges(of: call).map(\.key)
+					let keys = fillKeysByCall[call] ?? fillKeySets.set(ofFills: world.reentryFillEdges(of: call), of: call)
 					fillKeysByCall[call] = keys
-					enclosingKeys.formUnion(keys)
+					enclosingKeys = fillKeySets.union(enclosingKeys, keys)
 				}
 			}
 			var contexts = [FillContext]()
@@ -1266,6 +1271,7 @@ struct SeamSiteWalk {
 				}
 			}
 		}
+		givenWalk.fillKeySets = fillKeySets
 		givenWalk.isClosedOnInSendableFunctionByKey = walk.isClosedOnInSendableFunctionByKey
 		givenWalk.sitesRead = if case .keepsFirstReading = givenWalk.sitesRead {
 			.read(sitesReadNow)

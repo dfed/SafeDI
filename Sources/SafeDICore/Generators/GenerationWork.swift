@@ -719,8 +719,9 @@ public struct GenerationWork: Sendable {
 		/// Nothing where twins join no group.
 		case findingEntriesOfGroupsJoinedByTwins
 		/// Making the states inside the fills of calls that the folds for a library type’s own places meet
-		/// (`TypeFactsGraph.ReentryFoldStates`): each state with what its scope declares, and each key of a set of fills around
-		/// one, once each time the places are read, however many of the fills around them ask.
+		/// (`TypeFactsGraph.ReentryFoldStates`): each state with what its scope declares, and each fill’s key and set of the
+		/// fills around one, once each time the places are read, however many of the fills around them ask. A set refers to those it
+		/// is joined from (`FillKeySets`), so fills inside each other add as much for each, whatever the nesting.
 		case makingStatesInsideFills
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),

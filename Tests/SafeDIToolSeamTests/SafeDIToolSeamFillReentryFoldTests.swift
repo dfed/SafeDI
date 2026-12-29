@@ -520,7 +520,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 			}
 			steps.append(stepsOfGates)
 		}
-		#expect(steps == [[124, 160, 232], [220, 272, 376], [508, 592, 760]])
+		#expect(steps == [[126, 162, 234], [222, 274, 378], [510, 594, 762]])
 	}
 
 	// MARK: Private
