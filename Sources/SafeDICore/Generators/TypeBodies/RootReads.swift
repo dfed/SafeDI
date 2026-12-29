@@ -111,6 +111,9 @@ struct RootReads {
 		var handsMakerOn = false
 		/// Whether the function only hands the value on to functions that make it themselves, or to none.
 		var isUnneeded = false
+		/// Whether the function takes a closure that returns the value’s lazy wrapper, and not the wrapper
+		/// (`findWrappersMadeForEachActor()`).
+		var isWrapperReturnedByClosure = false
 
 		/// Whether the function makes the value itself.
 		var isMade: Bool {
@@ -120,6 +123,22 @@ struct RootReads {
 		/// Whether the function takes the value as a parameter.
 		var isParameter: Bool {
 			exists && capturedValue == nil && madeMember == nil && !isUnneeded
+		}
+
+		/// Whether the wrapper that holds the value is a `SendableLazilyInstantiated`: a `@Sendable` function captures it and no
+		/// call has a plain one the user declares, or every call that has a wrapper has a `Sendable` one.
+		var isSendableWrapper: Bool {
+			isCapturedAsSendable || !form.contains(.isNotSendableWrapper)
+		}
+
+		/// Whether the function takes the value in a `LazilyInstantiated`.
+		var isPlainWrapperTaken: Bool {
+			isParameter && !takesMaker && form.contains(.isLazy) && !isSendableWrapper
+		}
+
+		/// Whether the function takes the wrapper of a value of the form `handed` as it is, and the call makes none.
+		func takesWrapperAsItIs(of handed: ReadForm) -> Bool {
+			handed.isSuperset(of: [.exists, .isLazy]) && handed.contains(.isNotSendableWrapper) != isSendableWrapper && handed.contains(.mayBeNil) == form.contains(.mayBeNil)
 		}
 	}
 
@@ -279,6 +298,7 @@ struct RootReads {
 			findRowsKeptOutsideActors()
 			findRowsWhoseWrapperIsKept()
 			findRootValues()
+			findWrappersMadeForEachActor()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
 		}
@@ -352,10 +372,12 @@ struct RootReads {
 			rows[row].form = []
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
+			rows[row].isWrapperReturnedByClosure = false
 		}
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		findRootValues()
+		findWrappersMadeForEachActor()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
@@ -931,6 +953,92 @@ struct RootReads {
 	func mayActorKeepWrapper(handedBy call: TypeBody.Call, atRow row: Int, forItemAt spot: Int, of function: Int) -> Bool {
 		!bodies[functions[function].body].placesBuiltWithActor.contains(Int32(spot))
 			|| !call.isInPlace && rowsWhoseWrapperIsKept.contains(index(ofRow: Int32(row), in: self.function(ofBody: call.body)))
+	}
+
+	/// Finds the rows of the functions of levels that take a closure which returns a `LazilyInstantiated`, and not the wrapper:
+	/// where a call of such a function has only an instance to hand, or another wrapper, the wrapper is made anew. A library may
+	/// read the level of an `actor` once and give it to each `actor` that it builds, so a wrapper made in the call’s argument
+	/// would be one for all of them, and a `LazilyInstantiated` has no lock. The closure is called where each object is built.
+	///
+	/// Every function between the one whose call makes the wrapper and the level of the `actor` hands the closure on. A wrapper
+	/// that a user’s code declares, or a library hands, is one for all of them in any case, and a `SendableLazilyInstantiated`
+	/// has a lock.
+	///
+	/// It visits each call of a level once, and each row that such a wrapper reaches with the calls that hand it on.
+	private mutating func findWrappersMadeForEachActor() {
+		guard functions.contains(where: { bodies[$0.body].formsLevel }), rows.contains(where: \.isPlainWrapperTaken) else { return }
+		let levelsOfActors = levelsGivenToActors()
+		guard !levelsOfActors.isEmpty else { return }
+		var callers = [Int: [(function: Int, call: TypeBody.Call)]]()
+		for (caller, function) in functions.enumerated() where bodies[function.body].formsLevel {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				rowSteps += 1
+				callers[self.function(ofBody: call.body), default: []].append((caller, call))
+			}
+		}
+		// The rows whose wrapper reaches the level of an `actor`, by the row that each is handed on to.
+		var toVisit = [(function: Int, row: Int32)]()
+		for function in levelsOfActors {
+			rowSteps += bodies[functions[function].body].rows.count
+			toVisit += bodies[functions[function].body].rows.indices.map { (function, Int32($0)) }.filter { rows[index(ofRow: $0.1, in: function)].isPlainWrapperTaken }
+		}
+		var rowsHandedOnTo = [Int: [Int]]()
+		var rowsVisited = Set<Int>()
+		var rowsHandedNewWrapper = [Int]()
+		while let (function, row) = toVisit.popLast() {
+			let taken = index(ofRow: row, in: function)
+			guard rowsVisited.insert(taken).inserted else { continue }
+			let callersOfFunction = callers[function] ?? []
+			rowSteps += 1 + callersOfFunction.count
+			var isHandedNewWrapper = false
+			for (caller, call) in callersOfFunction {
+				let answer = answer(toRow: Int(row), handedBy: call, of: caller)
+				if !rows[taken].takesWrapperAsItIs(of: form(of: answer, given: call.forms[Int(row)], in: caller)) {
+					isHandedNewWrapper = true
+				} else if case let .row(above) = answer, rows[index(ofRow: above, in: caller)].isPlainWrapperTaken {
+					rowsHandedOnTo[index(ofRow: above, in: caller), default: []].append(taken)
+					toVisit.append((caller, above))
+				}
+			}
+			// What a level’s function hands its closure is read where the closure builds an object.
+			if isHandedNewWrapper, case .level = bodies[functions[function].body].kind {
+				rowsHandedNewWrapper.append(taken)
+			}
+		}
+		let rowsOfLevels = rowsHandedNewWrapper.isEmpty ? [] : functions.reduce(into: Set<Int>()) { found, function in
+			if case .level = bodies[function.body].kind {
+				found.formUnion(function.firstRow..<(function.firstRow + bodies[function.body].rows.count))
+			}
+		}
+		while let taken = rowsHandedNewWrapper.popLast() {
+			guard rowsOfLevels.contains(taken), !rows[taken].isWrapperReturnedByClosure else { continue }
+			rows[taken].isWrapperReturnedByClosure = true
+			let handedOnTo = rowsHandedOnTo[taken] ?? []
+			rowSteps += 1 + handedOnTo.count
+			rowsHandedNewWrapper += handedOnTo
+		}
+	}
+
+	/// The functions of the levels that a library gives an `actor`
+	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`, `SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`), and of
+	/// all that those lead to. It visits each call of a level once, and once more from such a level.
+	private mutating func levelsGivenToActors() -> [Int] {
+		var toVisit = [Int]()
+		for function in functions where bodies[function.body].formsLevel {
+			let body = bodies[function.body]
+			rowSteps += 1 + body.calls.count
+			toVisit += body.calls.filter { !$0.isInPlace && (body.givesLevelToActor(at: Int($0.spot)) || body.putsLevelInPlaceTakenByActor(at: Int($0.spot))) }.map { self.function(ofBody: $0.body) }
+		}
+		var found = [Int]()
+		var functionsVisited = Set<Int>()
+		while let function = toVisit.popLast() {
+			let body = bodies[functions[function].body]
+			guard body.formsLevel, functionsVisited.insert(function).inserted else { continue }
+			found.append(function)
+			rowSteps += 1 + body.calls.count
+			toVisit += body.calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }
+		}
+		return found
 	}
 
 	/// Whether the value of `row` is a builder that isn’t `Sendable`.

@@ -233,8 +233,9 @@ struct TypeBody: Sendable {
 		var isMadeInClosure = false
 		/// Whether what the body is handed is a closure that returns the level.
 		var callsClosure = false
-		/// Whether what is read goes to an actor’s initializer, so that a closure makes the read each time it is called. Swift 6.2
-		/// lets the initializer take no value that a closure captures ("sending 'up' risks causing data races").
+		/// Whether what is read goes to an actor’s initializer, so that a closure makes the read each time it is called: Swift 6.2
+		/// lets the initializer take no value that a closure captures ("sending 'up' risks causing data races"). The Swift 5 mode
+		/// allows it, so there the read is made once, before a builder’s closure (`RootCode.itemLines(at:in:)`).
 		var isSentToActor = false
 		var answer = Answer.nothing
 
@@ -1391,6 +1392,13 @@ struct TypeBody: Sendable {
 	func givesLevelToActor(at spot: Int) -> Bool {
 		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
 		return level.cases[spot].isLevelSentToActor
+	}
+
+	/// Whether the member at `spot` of a level puts a level in the place of another library that an `actor` fills
+	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+	func putsLevelInPlaceTakenByActor(at spot: Int) -> Bool {
+		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
+		return level.cases[spot].isLevelInPlaceTakenByActor
 	}
 
 	/// Whether the body calls another module's library type, or one of its own module's as another module would.
