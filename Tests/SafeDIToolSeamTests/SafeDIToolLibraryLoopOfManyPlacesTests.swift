@@ -111,16 +111,31 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 	}
 
 	/// Every screen of a library holds a toolbar whose menu, which the library fills, opens every screen again. Each call that leads
-	/// back to a screen tells of what stands above its place, and of that the first of each property is kept. Compared with
-	/// everything kept so far, each declaration took more steps the more there were, so twice the screens took five times the steps.
+	/// back to a screen tells of what stands above its place, and of that the first of each property is kept. A declaration is
+	/// compared with those of its own label alone; compared with all that were kept, 16 screens took ten times as many steps.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_comparesWhatCallsTellOfOnlyWithinALabel_whenEveryScreensToolbarOpensEveryScreen() async throws {
-		var steps = [[Int]]()
+		var steps = [Int]()
 		for screenCount in [4, 8, 16] {
-			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls], in: Self.screensThatShareAToolbar(screenCount)))
+			try await steps += self.steps([.comparingDeclarationsOfPresentingCalls], in: Self.screensThatShareAToolbar(screenCount))
 		}
-		#expect(steps == [])
+		// One for each declaration that a call tells of, whose number grows with the screens read, the calls that lead back to each
+		// and what stands above them.
+		#expect(steps == [648, 4_144, 28_896])
+	}
+
+	/// In the same library, each screen is read three times, and each reading calls all the others. The call of a screen is kept
+	/// until that screen is read again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesTheCallOfAScreenOnceForEachReadingOfIt_whenEveryScreensToolbarOpensEveryScreen() async throws {
+		var steps = [Int]()
+		for screenCount in [4, 8, 16] {
+			try await steps += self.steps([.findingPlacesOfCalledLevels], in: Self.screensThatShareAToolbar(screenCount))
+		}
+		// Made again for every reading, the calls took 1,618, 17,278 and 217,462.
+		#expect(steps == [556, 3_188, 20_836])
 	}
 
 	// MARK: Apps
