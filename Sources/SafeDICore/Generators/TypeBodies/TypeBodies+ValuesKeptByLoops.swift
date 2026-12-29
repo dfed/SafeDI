@@ -149,15 +149,13 @@ extension TypeBodies {
 		}
 	}
 
-	/// The value of `row`, by its index and as a read asks for it that passes no type, where a loop may keep it: one that a
-	/// type receives only if available outside every fill, by value.
+	/// The value of `row`, by its index, where a loop may keep it: one that a type receives only if available outside every
+	/// fill, by value. A read past a type that declares the value only if available, where nothing builds it, takes what that
+	/// type was handed in every round, so no loop keeps it.
 	private func valueKept(by row: TypeBody.Row) -> Int32? {
-		var value = values[Int(row.value)]
-		guard !row.isRequired, row.readers.contains(.receivingOutsideFills), !row.readers.contains(.declaring), !value.isGivenOnlyByOverride, !value.isRenamedBesideReceive, value.level == nil, !value.property.propertyType.isLazilyInstantiated else { return nil }
-		guard value.passesUnprovided else { return row.value }
-		value.passesUnprovided = false
-		value.isUnprovidedInSendableFunction = false
-		return indexIfKnown(of: value)
+		let value = values[Int(row.value)]
+		guard !value.passesUnprovided, !row.isRequired, row.readers.contains(.receivingOutsideFills), !row.readers.contains(.declaring), !value.isGivenOnlyByOverride, !value.isRenamedBesideReceive, value.level == nil, !value.property.propertyType.isLazilyInstantiated else { return nil }
+		return row.value
 	}
 
 	/// Has each body of the loops of `kept` take the value its loop was entered with, and hand readers outside the loop that
@@ -203,6 +201,10 @@ extension TypeBodies {
 							}
 						}
 					} else {
+						GenerationWork.record(bodies[index].calls[call].answers.count, by: .answeringReadsFromAbove)
+						if bodies[index].calls[call].propertyHandedToItself(by: bodies[index]).map({ values[Int(value.value)].isHidden(by: $0) }) == true {
+							bodies[index].calls[call].valuesHidden.append(number)
+						}
 						bodies[index].calls[call].answers.append(isHidden ? .nothing : answer)
 						bodies[index].calls[call].forms.append(isHidden ? [] : form)
 					}
@@ -328,6 +330,23 @@ extension TypeBodies {
 			bodies[index].reads.append(TypeBody.Read(spot: Int32(spot), value: value.value, spelling: value.spelling, isRequired: false, isUnprovided: false, dependency: -1, answer: .row(row)))
 		}
 		bodies[index].items = items + bodies[index].items
+	}
+}
+
+extension TypeBody.ReadValue {
+	/// Whether a declaration of `property` under the value's label gives no read of the value anything.
+	func isHidden(by property: Property) -> Bool {
+		TypeBodies.isHidden(self, by: [property.label: [TypeBody.ReadValue(property: property.asUnwrappedProperty, acceptsOptional: property.typeDescription.isOptional)]])
+	}
+}
+
+extension TypeBody.Call {
+	/// The property that the call builds, where `caller` hands the call that property too, as a type beneath needs it from
+	/// above. The function that builds the property declares it again for the types beneath, as in SafeDI 2.4.6.
+	///
+	/// The work grows with what the call hands.
+	func propertyHandedToItself(by caller: TypeBody) -> Property? {
+		answers.contains(.item(spot)) || answers.contains(.made(spot)) ? caller.items[Int(spot)].property : nil
 	}
 }
 

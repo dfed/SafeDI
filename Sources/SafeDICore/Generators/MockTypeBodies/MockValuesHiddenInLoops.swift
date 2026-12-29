@@ -109,7 +109,7 @@ struct MockValuesKeptByLoops: Sendable {
 		guard !bodiesByValue.isEmpty else { return hidden }
 		let ways = Ways(of: reads, in: module)
 		let numbersHiddenByNeed = bodiesByValue.keys.sorted().filter { valuesHiddenByNeed[Int($0)] }
-		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways) }
+		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways, in: module) }
 		let isReading = ways.nodes.map { !$0.bodies.isDisjoint(with: bodiesReceivingOnlyIfAvailable) }
 		let haveOneFunctionPerProperty = ways.haveOneFunctionPerProperty(answering: answers, isReading: isReading)
 		lazy var entriesOfLoops = EntriesOfLoops(ofMockWriting: reads, in: module)
@@ -247,8 +247,11 @@ struct MockValuesKeptByLoops: Sendable {
 		var isHandingToReaderOfBoth: [Bool]
 	}
 
-	private func answersByProperty(of number: Int32, on ways: Ways) -> AnswersByProperty {
-		let isHiding = ways.nodes.map { $0.bodies.contains { hidden[$0]?.contains(number) == true } }
+	private func answersByProperty(of number: Int32, on ways: Ways, in module: TypeBodies) -> AnswersByProperty {
+		let value = module.values[Int(module.numbersOfValuesKept[Int(number)].value)]
+		let isHiding = ways.nodes.map { node in
+			node.bodies.contains { hidden[$0]?.contains(number) == true } || node.propertyHandedToItself.map { value.isHidden(by: $0) } == true
+		}
 		var states = [Set<Bool>](repeating: [], count: ways.nodes.count)
 		states[0] = [false]
 		var pending = [0]
@@ -281,8 +284,10 @@ struct MockValuesKeptByLoops: Sendable {
 	/// `nil` where one body builds two properties of which one hides it. A function that is called where the value is hidden
 	/// and where it isn't reads the mock's own.
 	private func isHiddenByProperty(_ number: Int32, answering answers: AnswersByProperty, on ways: Ways, in module: TypeBodies) -> [Int: Bool]? {
-		// Only a type that needs the label in another form hides a value here.
-		guard ways.bodies.allSatisfy({ body in hidden[body]?.contains(number) == true || !module.bodies[body].calls.contains { $0.valuesHidden.contains(number) } }) else { return nil }
+		// Only a type that needs the label in another form hides a value here, or a property that is handed to itself.
+		guard ways.bodies.allSatisfy({ body in
+			hidden[body]?.contains(number) == true || !module.bodies[body].calls.contains { $0.valuesHidden.contains(number) && $0.propertyHandedToItself(by: module.bodies[body]) == nil }
+		}) else { return nil }
 		let isHiddenByBody = ways.stateByBody(answers.states.map { $0.contains(false) ? [false] : $0 })
 		return ways.bodies.allSatisfy { body in
 			isHiddenByBody[body] != nil || !module.bodies[body].items.contains(where: { $0.isKeptByLoop(as: number) })
@@ -318,7 +323,7 @@ struct MockValuesKeptByLoops: Sendable {
 					let count = states[built].count
 					// A type outside the loop that hides the value or has yet to bind it enters the loop with nothing, which hiding
 					// changes nothing about.
-					states[built].formUnion(!staysInLoop ? [hidden[caller]?.contains(number) == true || isEnteredWithNothing(call)] : call.valuesHidden.contains(number) ? [true] : states[node])
+					states[built].formUnion(call.valuesHidden.contains(number) ? [true] : staysInLoop ? states[node] : [hidden[caller]?.contains(number) == true || isEnteredWithNothing(call)])
 					if states[built].count > count {
 						pending.append(built)
 					}
@@ -337,12 +342,16 @@ struct MockValuesKeptByLoops: Sendable {
 			/// The nodes of what they build, and of what builds the property.
 			var built = Set<Int>()
 			var builders = Set<Int>()
+			/// The property, where a type beneath it needs the property itself from above. The function that builds it then
+			/// declares it again, before it builds the rest, and hides every other form of the label from all of that.
+			var propertyHandedToItself: Property?
 		}
 
 		init(of reads: RootReads, in module: TypeBodies) {
 			bodies = reads.functions.map(\.body)
 			var nodeByIdentity = [MockTypePlaces.Identity: Int]()
 			var nodesByBody = [Int: [Int]]()
+			var steps = 0
 			for body in bodies where module.bodies[body].isRoot {
 				nodes.append(Node(bodies: [body]))
 				nodesByBody[body] = [0]
@@ -359,6 +368,10 @@ struct MockValuesKeptByLoops: Sendable {
 						nodesByBody[Int(call.body), default: []].append(node)
 					}
 					nodesOfCallsByBody[caller, default: []].append(node)
+					steps += call.answers.count
+					if let property = call.propertyHandedToItself(by: module.bodies[caller]) {
+						nodes[node].propertyHandedToItself = property
+					}
 				}
 			}
 			for caller in bodies {
@@ -375,7 +388,7 @@ struct MockValuesKeptByLoops: Sendable {
 			let loopsOfMockedType = Set(zip(nodes, loops).dropFirst().lazy.filter { node, _ in node.bodies.contains { module.bodies[$0].scope.instantiable.concreteInstantiable == mockedType } }.map(\.1))
 			isEnteredFromOutside = zip(nodes, loops).map { node, loop in node.builders.contains { loops[$0] != loop && ($0 != 0 || !loopsOfMockedType.contains(loop)) } }
 			self.loops = loops
-			GenerationWork.record(nodes.reduce(nodes.count) { $0 + $1.built.count }, by: .findingLoopsOfMock)
+			GenerationWork.record(nodes.reduce(steps + nodes.count) { $0 + $1.built.count }, by: .findingLoopsOfMock)
 		}
 
 		/// Whether SafeDI 2.4.6 wrote one function per property, as it did where nothing but the mocked type calls a property of

@@ -905,6 +905,44 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Vault` declares `mark` itself, which nothing builds, and its loop hands another `mark` to `Hold` in between. The entry
+	/// stands for what each `Vault` declares, so `Peek` gets it beside every one of them.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEntryInEveryRound_whenMockedTypeOnLoopDeclaresValueThatNothingBuilds(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Vault", arguments: "generateMock: true", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "mark", "Mark?"),
+					("@Instantiated", "holdBuilder", "Instantiator<Hold>"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Hold", properties: [
+					("@Forwarded", "mark", "Mark"),
+					("@Instantiated", "vaultBuilder", "Instantiator<Vault>"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+			],
+			otherDeclarations: "public final class Mark { public init(_ name: String) { self.name = name }; public let name: String }",
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func names(_ vault: Vault) -> String { "\(vault.mark?.name ?? "nil")/\(vault.peek.mark?.name ?? "nil")" }
+			for vault in [Vault.mock(), Vault.mock(safeDIOverrides: .init(mark: Mark("set")))] {
+			    let second = vault.holdBuilder.instantiate(Mark("handed")).vaultBuilder.instantiate()
+			    let third = second.holdBuilder.instantiate(Mark("handed")).vaultBuilder.instantiate()
+			    print(names(vault), names(second), names(third))
+			}
+			"""#,
+			printed: """
+			nil/nil nil/nil nil/nil
+			set/set set/set set/set
+			""",
+		)
+	}
+
 	/// `Tray` builds a `Cup` of its own and a `Stand` that takes one only if available: an entry stands in for both, and
 	/// without one `Stand` gets nothing.
 	@Test(arguments: ["5", "6"], [false, true])
@@ -1066,7 +1104,7 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		}
 	}
 
-	private static func source(ofTypes types: [FixtureType], areSendable: Bool, reversesProperties: Bool) -> String {
+	private static func source(ofTypes types: [FixtureType], otherDeclarations: String = "", areSendable: Bool, reversesProperties: Bool) -> String {
 		"""
 		import SafeDI
 		public final class Lamp: Sendable {
@@ -1088,8 +1126,8 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 	/// Generates the code of `types`, compiles it with `program` as the `main.swift`, runs it, and expects it to print
 	/// `expected`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], areSendable: Bool = false, swiftLanguageMode: String, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-		let fixtureFiles = ["Types.swift": Self.source(ofTypes: types, areSendable: areSendable, reversesProperties: reversesProperties)]
+	private mutating func expectReleasedPrint(ofTypes types: [FixtureType], otherDeclarations: String = "", areSendable: Bool = false, swiftLanguageMode: String, reversesProperties: Bool, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let fixtureFiles = ["Types.swift": Self.source(ofTypes: types, areSendable: areSendable, reversesProperties: reversesProperties) + otherDeclarations]
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [],
 			swiftFileContentByFilePath: fixtureFiles,
