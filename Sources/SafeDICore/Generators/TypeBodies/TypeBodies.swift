@@ -4246,6 +4246,10 @@ struct TypeBodies: Sendable {
 	/// loop with a place that the app must fill keeps that level (`actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
 	/// Where a builder is `Sendable`, the app’s function captures the object, and Swift refuses it.
 	///
+	/// Nor may a level that the caller of a library’s initializer hands over, nor one that it stores: the initializer takes it as
+	/// a plain parameter. The functions beneath take such a level as a plain parameter too, where the actor holds only an
+	/// instance made from it, and Swift finds out whether that instance is `Sendable`.
+	///
 	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
 	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
 	/// would report nothing, and nor would it where a closure reads the level. What a `Sendable` level holds is `Sendable`.
@@ -4303,14 +4307,20 @@ struct TypeBodies: Sendable {
 		/// what is `Sendable`.
 		let rowsOfPlainOrigin = rowsOfLevelsMadeInPlainCode(callers: callers, countingStepsIn: &steps)
 		/// Whether nothing but the call for the item `spot` holds the level it is handed as `answer`, or whether the row that the
-		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
-		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
-		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
+		/// level is taken from decides that. The answer is no for a level that a closure captures, for one read from a member
+		/// that doesn’t say `sending`, and for one read from a member that takes a builder or a lazy value from above which isn’t
+		/// `Sendable`, or an instance that isn’t surely `Sendable`, as the level may then hold it. It is no too for one that
+		/// another library’s place holds.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if isHeldByPlace(answer, in: index, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
 				return false
 			} else if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
 				guard !mayHoldBuilderOfTest(use, in: index) else { return false }
+				// A member that doesn’t say `sending` promises nothing of what it returns, so the app that writes it isn’t checked. Yet
+				// Swift 6.2 takes the result for new where everything the member is handed is `Sendable`. Such a level goes on as a
+				// plain parameter, so that Swift checks here what the actor gets from it. In a loop through another library type
+				// the closures that read the level say so instead (`isReadUncheckedForActor`).
+				guard bodies[index].levelUses[Int(use)].member.map({ $0.scopeEnum.cases[$0.position].isLevelSentToActor || $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor }) != false else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
 				return !fields.contains { field in
@@ -4377,12 +4387,17 @@ struct TypeBodies: Sendable {
 		// The rows whose level only an instance of another type takes, which the actor then holds.
 		let heldByInstances = Set(toVisit).subtracting(takenByActorsThemselves)
 		var handedValuesInLoop = [RowOfBody]()
+		// The rows handed the level that the library’s caller hands over, or one that it stores, both of which the caller may keep.
+		var handedToLibrary = [RowOfBody]()
 		while let taken = toVisit.popLast() {
 			guard sent.insert(taken).inserted else { continue }
 			steps += 1 + callers[taken.body].count
 			for (caller, call) in callers[taken.body] {
 				let made = bodies[caller].calls[call]
 				let answer = made.answers[taken.row]
+				if case let .level(use) = answer, bodies[caller].levelUses[Int(use)].isOfLevelItself, case .forwarded = bodies[caller].levelUses[Int(use)].answer {
+					handedToLibrary.append(taken)
+				}
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
 					if isHeldByPlace(answer, in: caller, rowsOfPlainOrigin: rowsOfPlainOrigin, countingStepsIn: &steps) {
@@ -4430,6 +4445,10 @@ struct TypeBodies: Sendable {
 			readWithValues += handedValuesInLoop
 			readUnchecked += handedValuesInLoop
 		}
+		// With `sending` on a function that takes such a level, Swift 6.2 refuses the library (“sending '__safeDI_badgeBuilder.sheet'
+		// risks causing data races”), also where an actor holds only a `Sendable` instance made from it. A protocol or an extension
+		// can say that the instance is `Sendable`, which SafeDI can’t find out.
+		notGivenAway += handedToLibrary
 		while let taken = notGivenAway.popLast() {
 			guard sent.remove(taken) != nil else { continue }
 			steps += 1 + takers[taken, default: []].count

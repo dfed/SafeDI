@@ -60,6 +60,10 @@ import Foundation
 ///   plain or a `Sendable` builder.
 /// - Whether the app's `Shade`, which fills that place, reads a tally that the app's root keeps: drawn, a `Sendable` one. Each
 ///   seed has a neighbor whose tally isn't `Sendable` (`sharingTally(in:)`): there an actor of the loop and the root would share it.
+/// - Whether the app's root holds a `Desk`, a library type whose actor `Lectern` isn't one, and which holds a `Binder`, a class
+///   with a place that the app's `Ribbon` fills: drawn. The class declares itself `Sendable`, and the lectern names it by its own
+///   type or by a protocol that promises `Sendable`, always or only if available. The place holds an instance or a lazy value,
+///   and the desk holds the lectern or its builder.
 /// - Whether the module of `Page` and `Sheet` asks for initializers that take a function for each place
 ///   (`generatePlainDependencyTreeInitializers`): drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
@@ -80,6 +84,7 @@ import Foundation
 ///   gives the actor's level away, so Swift refuses the library's code, as it refuses SafeDI 2.4.6's
 ///   (`SafeDIToolSeamLevelSentToActorTests`). Beneath a `Sendable` builder it builds where every value handed on is
 ///   `Sendable`: `SafeDIToolLibraryNestedFillValueTests` holds that.
+/// - A `Binder` that isn't `Sendable`: Swift must refuse the library, which `SafeDIToolSeamLevelSentToActorTests` holds.
 /// - A mock: it hands the place's value on, and no level.
 /// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
 ///   library's code, as it refuses SafeDI 2.4.6's.
@@ -141,6 +146,22 @@ enum GraphFuzzerLibraryActorDraw {
 	enum Shelf: CaseIterable, Equatable {
 		case held
 		case byBuilder
+	}
+
+	/// The `Desk` of the app's root, whose actor `Lectern` holds a `Binder`.
+	struct Desk: Equatable {
+		/// How the lectern names the binder.
+		enum Name: CaseIterable, Equatable {
+			case ownType
+			case sendableProtocol
+			case optionalSendableProtocol
+		}
+
+		let name: Name
+		/// Whether the binder's place holds a lazy value.
+		let isPlaceLazy: Bool
+		/// Whether the desk holds the lectern itself, and no builder of it.
+		let holdsLectern: Bool
 	}
 
 	/// A `Room` that the `Pole` in the place of its `Gate` builds again.
@@ -233,6 +254,8 @@ enum GraphFuzzerLibraryActorDraw {
 		var roomLoop: RoomLoop?
 		/// Whether the app's `Quill` reads an `Inkwell` that the root keeps.
 		var readsInkwell: Bool
+		/// The `Desk` that the root holds, or `nil` where the graph has none.
+		let desk: Desk?
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -281,6 +304,7 @@ enum GraphFuzzerLibraryActorDraw {
 			roomLoop: random.percentChance(50) ? roomLoop(from: &random) : nil,
 			// A builder that a sheet keeps, or a `Sendable` one above it, would capture the inkwell.
 			readsInkwell: random.percentChance(75) && tray != nil && again == nil && loopThroughPage == nil && place != .sendableBuilder,
+			desk: random.percentChance(50) ? Desk(name: random.element(of: Desk.Name.allCases), isPlaceLazy: random.percentChance(50), holdsLectern: random.percentChance(50)) : nil,
 		)
 	}
 
@@ -475,6 +499,31 @@ enum GraphFuzzerLibraryActorDraw {
 				members: [(attribute: "@Instantiated", label: loop.isHeldByHouse ? "room" : "roomBuilder", type: loop.isHeldByHouse ? "\(prefix)Room" : loop.houseBuilder.spelling(of: "\(prefix)Room"))],
 			) + "\n"
 		} ?? ""
+		let desk = draw.desk.map { desk in
+			let binder: (attribute: String, label: String, type: String) = switch desk.name {
+			case .ownType:
+				("@Instantiated", "binder", "\(prefix)Binder")
+			case .sendableProtocol:
+				("@Instantiated", "binder", "any \(prefix)Bound")
+			case .optionalSendableProtocol:
+				("@Instantiated(onlyIfAvailable: true)", "binder", "(any \(prefix)Bound)?")
+			}
+			return """
+			public protocol \(prefix)Mark {}
+
+			public protocol \(prefix)Bound: Sendable {}
+
+
+			""" + declaration(
+				"\(prefix)Binder: Instantiable, \(prefix)Bound, @unchecked Sendable",
+				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Bound).self])",
+				members: [(attribute: "@Instantiated", label: "mark", type: desk.isPlaceLazy ? "LazilyInstantiated<any \(prefix)Mark>" : "any \(prefix)Mark")],
+			) + "\n" + declaration("\(prefix)Lectern: Instantiable", isActor: true, members: [binder]) + "\n" + declaration(
+				"\(prefix)Desk: Instantiable",
+				macro: libraryMacro,
+				members: [(attribute: "@Instantiated", label: desk.holdsLectern ? "lectern" : "lecternBuilder", type: desk.holdsLectern ? "\(prefix)Lectern" : "Instantiator<\(prefix)Lectern>")],
+			) + "\n"
+		} ?? ""
 		let social = """
 		import Frames
 		import SafeDI
@@ -488,7 +537,7 @@ enum GraphFuzzerLibraryActorDraw {
 		}
 
 
-		""" + tray + folder + shelf + house + declaration(
+		""" + tray + folder + shelf + house + desk + declaration(
 			"\(prefix)Page: Instantiable",
 			macro: libraryMacro,
 			isReversed: draw.isReversed[1],
@@ -595,6 +644,14 @@ enum GraphFuzzerLibraryActorDraw {
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Blind).self])",
 			members: tallyMembers.map { (attribute: "@Received", label: $0.label, type: $0.type) },
 		) + "\n"
+		let ribbon = draw.desk == nil ? "" : """
+		@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Mark).self])
+		public final class \(prefix)Ribbon: Instantiable, \(prefix)Mark {
+		    public init() {}
+		}
+
+
+		"""
 		var rootMembers = (ledgerMembers + tallyMembers + inkwellMembers).map { (attribute: "@Instantiated", label: $0.label, type: $0.type) }
 		rootMembers.append((attribute: "@Instantiated", label: "pageBuilder", type: "Instantiator<\(prefix)Page>"))
 		switch draw.shelf {
@@ -608,13 +665,16 @@ enum GraphFuzzerLibraryActorDraw {
 		if draw.roomLoop != nil {
 			rootMembers.append((attribute: "@Instantiated", label: "house", type: "\(prefix)House"))
 		}
+		if draw.desk != nil {
+			rootMembers.append((attribute: "@Instantiated", label: "desk", type: "\(prefix)Desk"))
+		}
 		let app = """
 		import Frames
 		import SafeDI
 		import Social
 
 
-		""" + (ledger ?? "") + (tally ?? "") + inkwell + quill + card + cup + shade + declaration(
+		""" + (ledger ?? "") + (tally ?? "") + inkwell + quill + card + cup + shade + ribbon + declaration(
 			"\(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
 			isReversed: draw.isReversed[3],
@@ -649,7 +709,25 @@ enum GraphFuzzerLibraryActorDraw {
 
 	/// The probes of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		probePathsToSheets(of: draw) + probePathsToShelves(of: draw) + probePathsToRooms(of: draw)
+		probePathsToSheets(of: draw) + probePathsToShelves(of: draw) + probePathsToRooms(of: draw) + probePathsToDesks(of: draw)
+	}
+
+	/// The probe of the root's `Desk`, if any: two of them, whose lecterns each hold a binder with a ribbon of its own.
+	static func probePathsToDesks(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		return draw.desk.map { desk in
+			[GraphFuzzerTemplateDraw.ProbePath(
+				name: "desk",
+				expression: """
+				{ () -> String in
+				    let binders = (0..<2).map { _ in \(prefix)Root().desk.\(desk.holdsLectern ? "lectern" : "lecternBuilder.instantiate()").binder as! \(prefix)Binder }
+				    let ribbons = binders.map { $0.mark\(desk.isPlaceLazy ? ".instance" : "") as! \(prefix)Ribbon }
+				    return [binders[0] !== binders[1], ribbons[0] !== ribbons[1]].description
+				}()
+				""",
+				expected: Array(repeating: true, count: 2).description,
+			)]
+		} ?? []
 	}
 
 	/// The probe of the root's `House`, if any: three rooms deep, each a room of its own with a blind of its own, or without one
