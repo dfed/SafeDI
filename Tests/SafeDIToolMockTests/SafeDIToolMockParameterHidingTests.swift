@@ -232,9 +232,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		for contestedLabelCount in [1, 2, 4] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-					try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: 1, contestedLabelCount: contestedLabelCount))
-				}
+				try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: 1, contestedLabelCount: contestedLabelCount))
 			}
 			counts.append(count.elementCount)
 		}

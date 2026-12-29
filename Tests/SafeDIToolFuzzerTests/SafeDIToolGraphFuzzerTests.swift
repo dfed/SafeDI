@@ -2189,13 +2189,13 @@ struct SafeDIToolGraphFuzzerTests {
 		// the value comparison fails.
 		let runs = try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 330, features: [.generateDependencyTree]), renamings: [])
 		#expect(runs.nilArgumentFailure == nil)
-		let passed = "(holeRouteToken: LazilyInstantiated<S330_HoleRouteToken?> { values_holeRouteToken.instance })"
+		let passed = "(holeRouteToken: { LazilyInstantiated<S330_HoleRouteToken?> { values_holeRouteToken.instance } })"
 		var plantedPlaces = 0
 		let plantedFiles = runs.generatedFiles.mapValues { contents in
 			plantedPlaces += contents.components(separatedBy: passed).count - 1
-			return contents.replacingOccurrences(of: passed, with: "(holeRouteToken: LazilyInstantiated<S330_HoleRouteToken?> { nil })")
+			return contents.replacingOccurrences(of: passed, with: "(holeRouteToken: { LazilyInstantiated<S330_HoleRouteToken?> { nil } })")
 		}
-		#expect(plantedPlaces == 1)
+		#expect(plantedPlaces == 1, "\(runs.generatedFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("(holeRouteToken: ") })")
 		let planted = GraphFuzzerToolOutcome.accepted(generatedFiles: plantedFiles, warnings: [])
 		let plantedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: planted, secondOutcome: planted, inlineOutcome: runs.inlineOutcome)
 		let failure = try #require(try await GraphFuzzerOracle.results(of: [plantedRuns]).first?.failure)

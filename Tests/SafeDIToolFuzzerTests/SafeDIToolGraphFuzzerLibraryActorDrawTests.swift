@@ -216,7 +216,8 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		)
 
 		let failure = try #require(output.compilation?.failure)
-		#expect(failure.standardError.contains("returning task-isolated 'inkwell' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+		// Newer compilers leave the word "task-isolated" out.
+		#expect(failure.standardError.contains(#/returning (task-isolated )?'inkwell' as a 'sending' result risks causing data races/#), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// Where the app's `Shade` reads a tally that isn't `Sendable` and that the app's root keeps, an actor of the loop from `Room`

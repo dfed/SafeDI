@@ -36,15 +36,14 @@ struct SafeDIToolGraphFuzzerPublicMockPlaceOnBothWaysDrawTests {
 		}
 	}
 
-	/// `Window`'s mock holds the functions that nothing calls in these cells too. Their lamp is optional, so the `nil` that one of
-	/// them returns compiles. `cells` judges only half of them as the plugin runs SafeDI.
+	/// `cells` judges only half of these cells as the plugin runs SafeDI.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_forEachCellWithAnOptionalLampAndNoOuterUnderThePlugin() async throws {
+	func outcomes_pass_forEachCellWhoseReaderHoldsALampAndNoOuterUnderThePlugin() async throws {
 		let cells = GraphFuzzerPublicMockPlaceOnBothWaysDraw.cells.filter { cell in
-			cell.outerForm == nil && cell.readerForm == .onlyIfAvailable
+			cell.outerForm == nil && cell.readerForm != .instantiator
 		}
-		#expect(cells.map(\.number) == [12, 13, 14, 15, 44, 45, 46, 47])
+		#expect(cells.map(\.number) == [0, 1, 2, 3, 12, 13, 14, 15, 36, 37, 38, 39, 44, 45, 46, 47])
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerPublicMockPlaceOnBothWaysDraw.graphUnderThePlugin(of:)))
 		for (cell, outcome) in zip(cells, outcomes) {
 			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
@@ -57,10 +56,10 @@ struct SafeDIToolGraphFuzzerPublicMockPlaceOnBothWaysDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_sayGeneratedCodeDoesNotCompile_forEachCellWithAFaultUnderThePlugin() async throws {
 		let cells = GraphFuzzerPublicMockPlaceOnBothWaysDraw.cellsWithAFaultUnderThePlugin
-		#expect(cells.map(\.number) == [0, 1, 2, 3, 24, 25, 26, 27, 36, 37, 38, 39])
+		#expect(cells.map(\.number) == [24, 25, 26, 27])
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerPublicMockPlaceOnBothWaysDraw.graphUnderThePlugin(of:)))
 		for (cell, outcome) in zip(cells, outcomes) {
-			withKnownIssue("The calling mock holds a function that nothing calls and that returns `nil` for a required lamp") {
+			withKnownIssue("The calling mock holds a function that nothing calls and that returns `nil` for a builder of lamps") {
 				#expect(outcome == .passed, "\(cell) fails: \(outcome)")
 			} matching: { _ in
 				if case .generatedCodeDoesNotCompile = outcome {

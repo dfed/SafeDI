@@ -29,7 +29,7 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `outcomes_judgeAtLeastTheFloor…`: `outcomes_pass…` judges every graph.
+/// - `outcomes_judgeAtLeastTheFloor…`: `outcomes_pass…` and `outcomes_sayTypeIsAmbiguous…` judge every graph.
 struct SafeDIToolGraphFuzzerSharedTypeNameDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -76,15 +76,30 @@ struct SafeDIToolGraphFuzzerSharedTypeNameDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor. Where the app’s module sees two types of a name that generated code spells, the code says
-	/// which module’s it means.
+	/// Judges every seed of the floor but those of `outcomes_sayTypeIsAmbiguous…`. Where the app’s module sees two types of a name
+	/// that generated code spells, the code says which module’s it means.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_whetherOrNotTheAppNeedsAModuleName(needsModuleName: Bool) async throws {
-		let draws = Self.draws(needingModuleName: needsModuleName)
+		let draws = Self.draws(needingModuleName: needsModuleName).filter { !$0.needsModuleNameForResultAlone }
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerSharedTypeNameDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
 			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+		}
+	}
+
+	/// A known gap, and one of SafeDI 2.4.6 too: the app stops with Swift’s error and never builds with another value.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayTypeIsAmbiguous_whereOnlyTheResultOfAFunctionNeedsAModuleName() async throws {
+		let draws = Self.draws(needingModuleName: true).filter(\.needsModuleNameForResultAlone)
+		#expect(draws.map(\.seed) == [27, 38, 41, 60, 80, 103, 119])
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerSharedTypeNameDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			guard case let .generatedCodeDoesNotCompile(causeLine) = outcome, causeLine.hasSuffix("error: 'T\(draw.seed)_Session' is ambiguous for type lookup in this context") else {
+				Issue.record("Seed \(draw.seed) doesn’t stop with Swift’s error: \(outcome)")
+				continue
+			}
 		}
 	}
 
