@@ -26,6 +26,12 @@ import Testing
 /// The draw lists its cells and takes no seeds, so the template's tests of seeds and floors have nothing to test here, and the
 /// ones of the oracle itself are in `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerMockValueAppLeavesEmptyDrawTests {
+	/// `outcomes_pass_forEveryCell` passes for the cells there are, so their number holds the draw's size.
+	@Test
+	func cells_holdEveryChoiceInBothPropertyOrders() {
+		#expect(GraphFuzzerMockValueAppLeavesEmptyDraw.cells.count == 72)
+	}
+
 	/// Judges every cell in one batch of the comparator: each mock holds a tone where its app holds one, and `nil` where its app holds `nil`.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
