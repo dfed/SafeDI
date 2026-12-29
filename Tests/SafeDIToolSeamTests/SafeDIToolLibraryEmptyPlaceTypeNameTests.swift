@@ -123,6 +123,19 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
+	/// Each target lists only the modules it imports, as Bazel targets do, so the app learns what the modules beneath the
+	/// library’s import from the library’s module info file alone.
+	@Test(arguments: [PlacesProtocol.imported, .reExported])
+	mutating func generate_writesCodeSwiftRefuses_whenAppThatListsOnlyItsImportsListsTypeForThePlacesProtocol(origin: PlacesProtocol) async throws {
+		var app = Self.appSeeingTwoProtocols(placesProtocol: origin, modulesWithoutSafeDI: ["Kit"], listing: "Kit.Badge", otherNamed: "Badge")
+		app.dependsOnlyOnImports = true
+		try await expectSwiftRefusesApp(
+			app,
+			message: "'Badge' is ambiguous for type lookup in this context",
+			reversed: false,
+		)
+	}
+
 	/// The same apps, but the list names the other module’s protocol, which the library’s module can’t mean.
 	@Test(arguments: PlacesProtocol.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
