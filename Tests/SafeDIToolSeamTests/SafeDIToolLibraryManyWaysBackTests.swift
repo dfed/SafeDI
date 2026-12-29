@@ -116,9 +116,9 @@ struct SafeDIToolLibraryManyWaysBackTests: ~Copyable {
 		func reads(reversed: Bool) -> [Int] {
 			switch self {
 			case .oneTypePerLayer: [78, 94, 110]
-			case .twoTypesPerLayer: reversed ? [5_882, 17_430, 38_866] : [5_932, 17_526, 39_010]
-			case .valuesOfTheirOwn: reversed ? [6_600, 29_104, 79_730] : [6_576, 25_474, 65_784]
-			case .loopsInsideTheWayBack: reversed ? [7_438, 19_872, 43_598] : [7_244, 20_148, 45_054]
+			case .twoTypesPerLayer: reversed ? [5_884, 17_524, 39_100] : [5_932, 17_632, 39_268]
+			case .valuesOfTheirOwn: reversed ? [6_600, 29_104, 79_730] : [6_618, 26_418, 67_728]
+			case .loopsInsideTheWayBack: reversed ? [7_348, 19_872, 43_598] : [7_338, 20_254, 45_168]
 			}
 		}
 

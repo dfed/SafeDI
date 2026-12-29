@@ -4428,12 +4428,33 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesTypeThatReceivesTheValue_whenLibraryTypeWhoseTreeReceivesItMakesOneItself() async {
+		// `Home` makes a `title` of its own, so it has no receive to change. `Board`, whose place leads back to `Ring`, has.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveMark.swift"]):10:5: error: `LiveMark` receives `title: Title`, which SafeDI hands the builder for `Ring`’s `mark: any Mark` (`mark` of `liveMark_MarkSendableBuilder`) only as `title: Title?`, since `Home`’s tree receives it only if available. Declare `@Received let title: Title` on `Board`, or receive it on `LiveMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
+			\(fixtures["Boards"]!["Board.swift"]):9:5: note: `Board` receives `title: Title?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.homeAboveBoardThatLeadsBackToTheRing(board: "@Received(onlyIfAvailable: true) public let title: Title?"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeThatCompiles_whenTypeNamedByTheErrorRequiresTheValue() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homeAboveBoardThatLeadsBackToTheRing(board: "@Received public let title: Title"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles.isEmpty == false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueTheScopeDoesNotCarry_whenFillRequiresValueSeamsTreeReceivesOnlyIfAvailable() async {
 		// C8.6: `Badge` receives `theme` only if available, so the struct carries `theme: Theme?`, which a caller may pass
 		// `nil` for, while `ThemedUserService` requires `theme: Theme`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["ThemedUserService.swift"]):9:5: error: `ThemedUserService` receives `theme: Theme`, which SafeDI hands the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) only as `theme: Theme?`, since `Service`’s tree receives it only if available. Declare `@Received let theme: Theme` on `Service`, or receive it on `ThemedUserService` with `@Received(onlyIfAvailable: true) let theme: Theme?`.
+			\(fixtures["App"]!["ThemedUserService.swift"]):9:5: error: `ThemedUserService` receives `theme: Theme`, which SafeDI hands the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) only as `theme: Theme?`, since `Service`’s tree receives it only if available. Declare `@Received let theme: Theme` on `Badge`, or receive it on `ThemedUserService` with `@Received(onlyIfAvailable: true) let theme: Theme?`.
 			\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: Theme?` here.
 			"""
 		}) {
@@ -6794,6 +6815,40 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 				"import Feature\nimport Mid\nimport Outer\n\n" + fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics"]),
 				"import Feature\nimport Mid\nimport Outer\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let top: Top"]),
 			], dependencies: appDependencies),
+		]
+	}
+
+	/// `Home` makes a `title` and builds a `Ring`, whose loop opens `Board`, a library type of the module beneath, in a `@Sendable`
+	/// function under another `title`. `Home`’s module fills `Board`’s place with a type that leads back to the `Ring`. The app
+	/// fills the `Ring`’s own place with a type that requires a `title`.
+	///
+	/// - Parameter board: How `Board` receives the `title`.
+	private static func homeAboveBoardThatLeadsBackToTheRing(board: String) -> [ModuleFixture] {
+		func type(named name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilledType: String? = nil, declarations: [String]) -> String {
+			let declared = seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: declarations, conformances: (fulfilledType.map { ", \($0)" } ?? "") + ", @unchecked Sendable")
+			return if let fulfilledType {
+				declared.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilledType).self])\n")
+			} else {
+				declared
+			}
+		}
+		let title = "@Received(onlyIfAvailable: true) public let title: Title?"
+		return [
+			ModuleFixture(name: "Boards", packageName: "Shop", swiftFileContent: [
+				"public protocol Row: Sendable {}",
+				type(named: "Title", declarations: []),
+				type(named: "Board", isSeam: true, declarations: [#"@Instantiated(fulfilledByType: "Page") public let row: any Row"#, board]),
+			]),
+			ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: ["public protocol Mark: Sendable {}"] + [
+				type(named: "Ring", declarations: ["@Instantiated public let next: LazilyInstantiated<Turn>", title, #"@Instantiated(fulfilledByType: "LiveMark") public let mark: any Mark"#]),
+				type(named: "Turn", declarations: ["@Instantiated public let board: SendableInstantiator<Board>", "@Instantiated public let nextRing: Instantiator<Ring>", "@Instantiated public let title: Title"]),
+				type(named: "Page", fulfilling: "Row", declarations: ["@Instantiated public let back: LazilyInstantiated<Ring>", title]),
+				type(named: "Home", isSeam: true, declarations: ["@Instantiated public let title: Title", "@Instantiated public let ring: Ring"]),
+			].map { "import Boards\n\n" + $0 }, dependencies: ["Boards"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				type(named: "LiveMark", fulfilling: "Mark", declarations: ["@Received public let title: Title"]),
+				type(named: "Root", isRoot: true, declarations: ["@Instantiated public let home: Home"]),
+			].map { "import Boards\nimport Homes\n\n" + $0 }, dependencies: ["Boards", "Homes"]),
 		]
 	}
 

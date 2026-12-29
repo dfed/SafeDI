@@ -239,15 +239,13 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
-		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each,
-		// and reads which of it each place leaves out.
+		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.findingPlaceWays: [70, 240, 880],
 			.comparingLibraryLevels: [25, 75, 250],
 			.bindingTypeBodies: [124, 314, 919],
 			.joiningFieldsOfACase: [10, 45, 190],
 			.listingFieldsOfEveryWay: [30, 135, 570],
-			.findingReadsOfValuesPlacesLeaveOut: [45, 110, 315],
 		])
 	}
 
@@ -307,6 +305,48 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(workOfApps.map(\.fields) == [49, 225, 961])
 		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
+	}
+
+	/// Each library of a chain fills both places of the library before it with types that leave two places of their own open. It
+	/// writes a function for each way through the filled places, and the ways double with each library, so its code and its work
+	/// are exponential in the libraries of the chain. The debt is listed in `Documentation/Design/growth-debt.md` (item 218 of the
+	/// 2.4.8 list). Only the steps that read the ways in the functions’ types, or the levels that each level holds, grow faster
+	/// than the lines written.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLinesItWrites_whenEachLibraryOfAChainFillsTwoPlacesOfTheOneBefore() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for libraries in [4, 6, 8, 10] {
+			try await work.append(countedWork(of: chainOfLibraries(libraries)))
+		}
+		let lines = work.map { $0[.writingFunctionLines, default: 0] }
+		#expect(lines == [156, 724, 3_020, 12_228])
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return zip(zip(counts.dropFirst(), counts), zip(lines.dropFirst(), lines)).contains { counts, lines in counts.0 * lines.1 * 10 > counts.1 * lines.0 * 11 }
+		}
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
+			.comparingLibraryLevels: [71, 371, 1_607, 6_587],
+			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
+		])
+	}
+
+	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of
+	/// the module before and hold two places each, which the next module fills.
+	private func chainOfLibraries(_ count: Int) -> [ModuleFixture] {
+		(0..<count).map { index in
+			let places = (0..<2).map { "@Instantiated let place\($0): any Place\(index)x\($0)" }
+			let library = seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: index == 0 ? places : ["@Instantiated let library\(index - 1): Library\(index - 1)"])
+			let fills = (0..<(index == 0 ? 0 : 2)).map { LibraryAppType("Fill\(index)x\($0)", .fulfilling("Place\(index - 1)x\($0)"), places).source(reversed: false, isInOneModule: false, isSendable: false) }
+			let imports = (0..<index).map { "import Lib\($0)\n" }.joined()
+			return ModuleFixture(
+				name: "Lib\(index)",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Place\(index)x0: AnyObject {}\n\npublic protocol Place\(index)x1: AnyObject {}"] + ([library] + fills).map { imports + "\n" + $0 },
+				dependencies: (0..<index).map { "Lib\($0)" },
+			)
+		}
 	}
 
 	/// Each loop has three types and a place of the app’s, and leads through a place of another library that a fourth type of
@@ -399,11 +439,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	}
 
 	/// `House` and `Pole`, the fill of another library’s place, each open many doors, all of which lead into the same loop of `Room`
-	/// and `Attic`. Each door is one more step that a level for `window` may take, and each step is followed once for each type
-	/// that hands the level on, not once for each door that leads there.
+	/// and `Attic`. Each door is one more step that a level for `window` may take, but every step of the loop hands one on, so no way
+	/// round asks which types have a level, however many doors there are.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForTypesWithLevelInProportionToTheDoors_whenEachLeadsBackIntoTheLoopThroughTheFill() async throws {
+	mutating func generate_looksForNoTypesWithLevel_whenManyDoorsLeadBackIntoTheLoopThroughTheFill() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for doors in [4, 8, 16] {
 			let porches = ModuleFixture(
@@ -428,9 +468,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			)
 			try await work.append(countedWork(of: [porches, houses]).merging(countedWork(of: [porches])) { $0 - $1 })
 		}
-		let counts = work.map { $0[.findingTypesWithLevel, default: 0] }
-		#expect(counts.allSatisfy { $0 > 0 }, "No level is handed on, so the growth shows nothing.")
-		#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(counts)")
+		#expect(work.allSatisfy { $0[.findingValuesMadeAnew, default: 0] > 0 }, "No way round is looked at, so the count shows nothing.")
+		#expect(work.map { $0[.findingTypesWithLevel, default: 0] } == [0, 0, 0])
 	}
 
 	/// `Room` opens gates, library types of another module that each lead to the place of one more, `Shed`. What `House` fills
@@ -518,7 +557,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
 		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [6_916, 20_468, 68_308])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_684, 23_028, 77_524])
 	}
 
 	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each
@@ -554,7 +593,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		#expect(counts == [5_774, 9_902, 19_694])
+		#expect(counts == [964, 1_732, 4_036])
 	}
 
 	// MARK: Private

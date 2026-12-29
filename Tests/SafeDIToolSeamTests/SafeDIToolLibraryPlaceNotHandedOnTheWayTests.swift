@@ -131,7 +131,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 			}
 			steps.append(stepsOfMats)
 		}
-		#expect(steps == Array(repeating: [300, 412, 636], count: 3))
+		#expect(steps == Array(repeating: [268, 364, 556], count: 3))
 	}
 
 	/// `House` builds many a `Foyer` itself, after the `Yard` that the loop comes back to, and each comes back to it. Whichever of them
@@ -156,7 +156,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		// The `Door` in each `Passage` opens every `Foyer`, so twice as many have four times as many sites. The types with a level are
 		// looked up a fixed number of times at each. What a loop binds is compared at each site with every label above it, and there
 		// is one for each `Foyer`.
-		#expect(steps == [[46_862, 15_524], [213_938, 57_664], [1_211_086, 228_148]])
+		#expect(steps == [[38_718, 15_424], [176_498, 57_468], [998_574, 227_760]])
 	}
 
 	// MARK: Apps

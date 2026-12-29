@@ -23,8 +23,9 @@ import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// `Tabs`, a library type, leads to one place on two ways, and what fills the place opens `Tabs` again. A value that a type on the
-/// way round makes can’t reach every place of the next round.
+/// `Tabs`, a library type, leads to one place through `News`, which makes a badge, and through `Chat`, which doesn’t. What fills
+/// the place opens a `Page`, which makes a badge of its own and builds `Tabs` again. The thread-safe builder that opens `Page`
+/// makes every function on the loop `@Sendable`, though only that builder stands around one that can take nothing.
 struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	// MARK: Initialization
 
@@ -39,6 +40,47 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	}
 
 	// MARK: Tests
+
+	/// Each `Page` hands its badge to the way through `Chat`, and `News` hands its own. Around the first `Tabs` nothing makes one.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLabelTheNearestBadge_whenOnlyTheLoopMakesOne(builder: String, reversed: Bool) async throws {
+		let app = Self.app(builder: builder, reversed: reversed)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
+	/// The way through `Chat` can’t hand on the badge that `Pages` makes around the first `Tabs`. Where `News` stands behind a
+	/// `Sendable` builder too, its badge is the one that the error names.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	mutating func generate_throwsValueOutsideSendableFunction_whenTheLibraryAroundTheLoopMakesABadgeToo(builder: String, reversed: Bool) async {
+		let modules = Self.app(builder: builder, pagesMakeBadge: true, reversed: reversed).modules(reversed: reversed)
+		let maker = builder == "Instantiator" ? "Pages" : "News"
+		let remedy = builder == "Instantiator" ? "Instantiate `badge` outside `Pages` and declare `@Received let badge: Badge` on `Pages`, so the builder’s caller reads its own, or declare" : "Declare"
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `\(maker)` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. \(remedy) an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
+			\(maker == "Pages" ? "\(fixtures["Pages"]!["Pages.swift"]):18" : "\(fixtures["Tabs"]!["Tabs.swift"]):\(reversed ? 16 : 15)"):2: note: `\(maker)` declares `badge: Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The thread-safe builder of `Porch` in `Pole`, which fills the place of `Porch`, builds `Pole` once more. The function that
+	/// it runs can’t reach the key that `House` makes around the loop, so the builder for `window` would hand on none there.
+	@Test(arguments: ["Key", "Key?"], [false, true])
+	mutating func generate_throwsValueOutsideSendableFunction_whenLibrarysFillOpensItsCallerAgainInSendableBuilder(keyType: String, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `key: \(keyType)`, which `House` declares outside the `@Sendable` function that builds `passage: Instantiator<Passage>`, and SafeDI hands the builder for `Passage`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only what that function binds. Instantiate `key` outside `House` and declare `@Received let key: Key` on `House`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):23:2: note: `House` declares `key: Key` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appOpeningItsCallerAgain(keyType: keyType, reversed: reversed).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
 
 	/// The thread-safe builder of `News` can’t reach the badge that `Page` makes on the way round, so what it opens would hand
 	/// `BadgeLabel` none, though `Chat` beside it hands that badge on.
@@ -141,6 +183,57 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		import Tabs
 		\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", ["@Received\(badgeType == "Badge" ? "" : "(onlyIfAvailable: true)") public let badge: \(badgeType)"]))
 		\(type("Root", "isRoot: true", ["@Instantiated public let pages: Pages"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `Tabs` opens `News` and `Chat` with a `builder` each. The declarations that make a badge before `tabs` are written so that
+	/// they still do once `reversed`, since a badge made later never reaches what `tabs` builds.
+	private static func app(builder: String, pagesMakeBadge: Bool = false, reversed: Bool) -> LibraryOwnTreeApp {
+		let badge = "@Instantiated public let badge: Badge"
+		let row = "@Instantiated public let row: Row"
+		let tabs = "@Instantiated public let tabs: Tabs"
+		return LibraryOwnTreeApp(name: "taken-into-loop", text: """
+		// module: Tabs package: Port
+		public protocol Service: AnyObject, Sendable {}
+		\(type("Badge", "", []))
+		\(type("Row", "", ["@Instantiated public let service: any Service"]))
+		\(type("News", "", [badge, row]))
+		\(type("Chat", "", [row]))
+		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let newsBuilder: \(builder)<News>", "@Instantiated public let chatBuilder: \(builder)<Chat>"]))
+		// module: Pages package: Port
+		import Tabs
+		public protocol Label: AnyObject, Sendable {}
+		\(type("Page", "", reversed ? [tabs, badge] : [badge, tabs]))
+		\(type("LiveService", "fulfillingAdditionalTypes: [Service.self]", conformance: "Service", ["@Instantiated public let label: any Label", "@Instantiated public let pageBuilder: SendableInstantiator<Page>"]))
+		\(type("Pages", "generateDependencyTree: true", pagesMakeBadge ? (reversed ? [tabs, badge] : [badge, tabs]) : [tabs]))
+		// module: App package: Port
+		import Pages
+		import Tabs
+		\(type("BadgeLabel", "fulfillingAdditionalTypes: [Label.self]", conformance: "Label", ["@Received(onlyIfAvailable: true) public let badge: Badge?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let pages: Pages"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `reversed` turns the two builders of `Pole` around.
+	private static func appOpeningItsCallerAgain(keyType: String, reversed: Bool) -> LibraryOwnTreeApp {
+		let passage = "@Instantiated public let passage: Instantiator<Passage>"
+		let porch = "@Instantiated public let porch: SendableInstantiator<Porch>"
+		return LibraryOwnTreeApp(name: "opens-its-caller-again", text: """
+		// module: Porches package: Port
+		public protocol Post: AnyObject, Sendable {}
+		\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let post: any Post"]))
+		// module: Houses package: Port
+		import Porches
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Key", "", []))
+		\(type("Passage", "", ["@Instantiated public let porch: Porch", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		\(type("Pole", "fulfillingAdditionalTypes: [Post.self]", conformance: "Post", reversed ? [porch, passage] : [passage, porch]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let key: Key", passage]))
+		// module: App package: Port
+		import Houses
+		import Porches
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received\(keyType == "Key" ? "" : "(onlyIfAvailable: true)") public let key: \(keyType)"]))
+		\(type("Main", "isRoot: true", ["@Instantiated public let house: House"]))
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
