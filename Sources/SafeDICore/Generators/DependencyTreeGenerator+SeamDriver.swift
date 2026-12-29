@@ -1915,6 +1915,9 @@ extension DependencyTreeGenerator {
 			if holdsLoopThroughFill {
 				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
 				if reading.siteWalk?.reentryMemo.canTellOfLoops() == true {
+					// The second reading makes both anew, and holding them meanwhile held what each way tells of twice.
+					reading.holes = []
+					reading.shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 					try readHoles(of: &reading)
 					shapeBuilders(of: &reading)
 				}

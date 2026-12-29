@@ -128,16 +128,8 @@ extension SeamSignature.Places {
 			}
 		}
 
-		/// The position on the route of the nearest declaration of each label that is no cycle parameter of a later round's
-		/// function. The call that builds the later round hands such a parameter what is bound above it.
-		func positionsBoundAt(in places: SeamSignature.Places) -> [String: Int] {
-			Dictionary(binds.lazy.filter { !$0.isOfLaterRound }.map { bind in
-				(places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[bind.position])[bind.declaration].field.property.label, bind.position)
-			}, uniquingKeysWith: { _, last in last })
-		}
-
 		/// A declaration that a level of the route binds.
-		private struct Bind {
+		fileprivate struct Bind: Equatable {
 			/// The label's number.
 			let label: Int
 			let position: Int
@@ -148,7 +140,7 @@ extension SeamSignature.Places {
 		}
 
 		/// Each declaration in the order the levels bind them, a label once for each time one does.
-		private var binds = [Bind]()
+		fileprivate private(set) var binds = [Bind]()
 
 		/// The labels that the levels of a graph of places declare, each by a number, so that no route looks a label up by its
 		/// spelling. A list of declarations is numbered when the first route reads it.
@@ -191,5 +183,26 @@ extension SeamSignature.Places {
 			}
 			return nil
 		}
+	}
+
+	/// What the loops of a tree ask of a route to a place (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): the part
+	/// of its answers that outlives the walk.
+	struct BoundOnRoute {
+		/// Holds the list of `other`, another place's that the same route leads to, where `answers` hold an equal one.
+		init(_ answers: RouteAnswers, sharing other: BoundOnRoute?) {
+			route = answers.route
+			binds = other.flatMap { $0.binds == answers.binds ? $0.binds : nil } ?? answers.binds
+		}
+
+		/// The position on the route of the nearest declaration of each label that is no cycle parameter of a later round's
+		/// function. The call that builds the later round hands such a parameter what is bound above it.
+		func positionsBoundAt(in places: SeamSignature.Places) -> [String: Int] {
+			Dictionary(binds.lazy.filter { !$0.isOfLaterRound }.map { bind in
+				(places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[bind.position])[bind.declaration].field.property.label, bind.position)
+			}, uniquingKeysWith: { _, last in last })
+		}
+
+		private let route: Route
+		private let binds: [RouteAnswers.Bind]
 	}
 }

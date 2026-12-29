@@ -90,6 +90,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					.findingSeamWays: [336, 1_056, 3_648],
 					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.listingFieldsOfEveryWay: [48, 224, 960],
+					.makingDeclarationsPlacesLack: [288, 768, 2_304],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
 					.readingLevelsRecords: [1_096, 3_600, 12_832],
 				]
