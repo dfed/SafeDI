@@ -332,6 +332,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.joiningWhatSeamSitesReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.keepingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingTypesBeneathLibraryTypes: Unit(of: .seam, asserting: .zeroWithoutSeams),
