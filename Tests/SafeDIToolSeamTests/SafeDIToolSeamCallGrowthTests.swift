@@ -206,7 +206,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [290, 1_602, 10_370])
 		// 18 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [5_168, 28_712, 183_128])
-		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
+		// 11 or 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_326, 18_578, 117_242])
 	}
 

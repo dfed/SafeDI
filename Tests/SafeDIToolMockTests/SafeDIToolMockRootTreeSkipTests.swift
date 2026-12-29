@@ -6289,7 +6289,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// Each layer adds the same work, 86, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
+		// Each layer adds the same work, 98, up to 24 layers. Keyed by every member on the path, the work was 416, 746, 1,580
 		// and 3,926 at 3 to 6 layers.
 		#expect(work == [357, 455, 553, 651, 1_239, 2_415])
 	}

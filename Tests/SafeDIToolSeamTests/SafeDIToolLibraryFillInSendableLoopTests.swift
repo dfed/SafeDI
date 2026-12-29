@@ -733,7 +733,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLength.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 6n² + 60n + 132: each type of the chain once per type of the loop above it, never once per way through them.
+		// 4n² + 40n + 88: each type of the chain once per type of the loop above it, never once per way through them.
 		#expect(workByLength == [184, 312, 664])
 	}
 
@@ -770,7 +770,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByRoomCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 48n − 12: the rooms found beneath each type are read once for the library, not once for each call.
+		// 32n − 8: the rooms found beneath each type are read once for the library, not once for each call.
 		#expect(workByRoomCount == [56, 88, 120])
 	}
 
@@ -793,7 +793,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
 
-		// 4n² + 56n + 124: the square is of the keys of the fills around each fill, one set for each.
+		// 2n² + 28n + 62: the square is of the keys of the fills around each fill, one set for each.
 		#expect(workByFillCount == [126, 206, 414])
 	}
 
