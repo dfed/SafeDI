@@ -47,8 +47,12 @@ struct SafeDIToolLibraryBuilderLostInLoopTests: ~Copyable {
 		let modules = Self.app(held).modules(reversed: reversed)
 		let (label, type) = held.read
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received(onlyIfAvailable: true) public let \(label): \(type)?", in: "App", of: modules)):2: error: `RealTint` receives `\(label): \(type)?`, which `House` declares between the builder for `Barn`’s `glow: any Glow` (`glow` of `glowBuilder`) and the call by which `Lamp` instantiates `Barn` again (`barnBuilder`), but that call passes the builder on as module `Feature` fills it, which cannot hand it `House`’s values. Declare `@Received(onlyIfAvailable: true) let \(label): \(type)?` on `Barn`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Glow` in module `Kit` or a module it lists among its SafeDI dependencies.
+			// The error for a value beside the `@Sendable` function names the place that `RealTint` itself fills.
+			let explanation = held == .valueOutsideSendableBuilder
+				? ", which `House` declares between where `Barn` instantiates `glow: any Glow` and where `Barn` instantiates it again. Inline, the `Glower` built again receives `House`’s `\(label)`, but SafeDI hands the builder for `Glower`’s `tint: any Tint` (`tint` of `tintSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Tint` in module `Feature` or a module it lists among its SafeDI dependencies."
+				: ", which `House` declares between the builder for `Barn`’s `glow: any Glow` (`glow` of `glowBuilder`) and the call by which `Lamp` instantiates `Barn` again (`barnBuilder`), but that call passes the builder on as module `Feature` fills it, which cannot hand it `House`’s values. Declare `@Received(onlyIfAvailable: true) let \(label): \(type)?` on `Barn`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Glow` in module `Kit` or a module it lists among its SafeDI dependencies."
+			return """
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received(onlyIfAvailable: true) public let \(label): \(type)?", in: "App", of: modules)):2: error: `RealTint` receives `\(label): \(type)?`\(explanation)
 			\(fixtures["Kit"]!.compilerPath(of: "Kit.swift")):\(Self.line(of: "@Instantiated public let \(label): \(type)", in: "Kit", of: modules)):2: note: `House` declares `\(label): \(type)` here.
 			"""
 		}) {

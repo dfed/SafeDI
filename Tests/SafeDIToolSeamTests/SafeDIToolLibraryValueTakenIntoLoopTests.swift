@@ -111,13 +111,13 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	}
 
 	/// The same loop, with a badge that each `Row` makes: it is nearer than the one of `Page`, and every way to the place hands it.
-	@Test(arguments: ["Badge", "Badge?"])
+	@Test(arguments: ["Badge", "Badge?"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsLabelTheBadgeOfItsRow_whenSendableBuilderOnTheLoopHandsOnWhatCameBeforeIt(badgeType: String) async throws {
+	mutating func generate_handsLabelTheBadgeOfItsRow_whenSendableBuilderOnTheLoopHandsOnWhatCameBeforeIt(badgeType: String, reversed: Bool) async throws {
 		let app = Self.appHandingOnWhatCameBefore(rowMakesBadge: true, badgeType: badgeType)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
 	/// `News` stands behind a thread-safe builder and opens its `Row` with a plain one, so the function for `Row` captures what
@@ -183,7 +183,8 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// `Tabs` builds a `Row` for `Chat`, and `News` opens one with a thread-safe builder.
+	/// `Tabs` builds a `Row` for `Chat`, and `News` opens one with a thread-safe builder. `News` receives the `Chat`, which is therefore
+	/// built first in every property order: with `News` first SafeDI refuses `Pages`, and so it does wherever the order is free.
 	private static func appHandingOnWhatCameBefore(rowMakesBadge: Bool, badgeType: String) -> LibraryOwnTreeApp {
 		let badge = "@Instantiated public let badge: Badge"
 		let service = "@Instantiated public let service: any Service"
@@ -193,7 +194,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		\(type("Badge", "", []))
 		\(type("Row", "", rowMakesBadge ? [badge, service] : [service]))
 		\(type("Chat", "", ["@Instantiated public let row: Row"]))
-		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>"]))
+		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>", "@Received public let chat: Chat"]))
 		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let chat: Chat", "@Instantiated public let news: News"]))
 		// module: Pages package: Port
 		import Tabs
@@ -284,7 +285,8 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// `Tabs` builds a `Row` for `Chat`, and opens `News`, which opens one, with a thread-safe builder each.
+	/// `Tabs` builds a `Row` for `Chat`, and opens `News`, which opens one, with a thread-safe builder each. `News` receives the `Chat`,
+	/// as in `appHandingOnWhatCameBefore`.
 	private static var appWithSendableBuildersInARow: LibraryOwnTreeApp {
 		LibraryOwnTreeApp(name: "sendable-builders-in-a-row", text: """
 		// module: Tabs package: Port
@@ -292,7 +294,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		\(type("Badge", "", []))
 		\(type("Row", "", ["@Instantiated public let service: any Service"]))
 		\(type("Chat", "", ["@Instantiated public let row: Row"]))
-		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>"]))
+		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>", "@Received public let chat: Chat"]))
 		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let chat: Chat", "@Instantiated public let newsBuilder: SendableInstantiator<News>"]))
 		// module: Pages package: Port
 		import Tabs

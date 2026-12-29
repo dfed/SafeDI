@@ -110,6 +110,31 @@ struct SafeDIToolGraphFuzzerLoopThroughTwoPlacesDrawTests {
 		}
 	}
 
+	/// The cell that the draw leaves out. With the bolt’s window first, what leads from the bolt to its room takes the window, and
+	/// the `@Sendable` functions of the loop have none to give it. With the room first SafeDI could build the app, but whether an
+	/// app builds doesn’t depend on the order.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_areRejected_whenBoltHasOptionalWindowAndPoleHoldsAtticBesideRoomThatOpensOne(declaresBoltsWindowFirst: Bool) async throws {
+		let draw = GraphFuzzerLoopThroughTwoPlacesDraw.Draw(
+			seed: 7,
+			requiresWindow: false,
+			boltHasWindow: true,
+			declaresBoltsWindowFirst: declaresBoltsWindowFirst,
+			declaresAtticsWindowFirst: true,
+			declaresGateFirst: true,
+			poleHoldsAttic: true,
+			opensRoomWithBuilder: false,
+			opensAtticWithBuilder: true,
+			opensBoltWithBuilder: false,
+			opensGateLazily: false,
+			hasLazyPlace: false,
+			integration: .moduleInfo,
+		)
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerLoopThroughTwoPlacesDraw.graph(of: draw)])
+		#expect(outcomes == [.rejected(causeLine: "App.swift:5:1: error: SafeDI cannot call the builders for `S7_Attic`’s `window: (any S7_Windowing)?` (`window` of `s7_WindowingOptionalBuilder`) and `S7_Attic`’s `window: (any S7_Windowing)?` (`window` of `s7_WindowingOptionalSendableBuilder`) everywhere: a cycle builds `S7_Room` again inside a `@Sendable` function, which cannot read them, so its value, `S7_Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `S7_Windowing` in module `Feature` or a module it lists among its SafeDI dependencies.")])
+	}
+
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.

@@ -163,10 +163,11 @@ struct TypeBodies: Sendable {
 	private mutating func notePlacesLostInSomeOrder(of level: TypeBody.Level, from ownKey: SeamSignature.ScopeEnum.Key, in library: TypeBody.Library) {
 		guard notesValuesLost else { return }
 		var types = typesReadingFromAbove ?? TypesReadingFromAbove(in: instantiables)
-		let levels = levelsInEveryOrder[ownKey] ?? LevelsInEveryOrder(from: ownKey, of: library, typesReadingFromAbove: &types)
+		var levels = levelsInEveryOrder[ownKey] ?? LevelsInEveryOrder(from: ownKey, of: library, typesReadingFromAbove: &types)
 		typesReadingFromAbove = types
+		let leadsInEveryOrder = levels.leadsInEveryOrder(to: level)
 		levelsInEveryOrder[ownKey] = levels
-		guard levels.leadsInEveryOrder(to: level) == false, !levels.isPlaceLeftNil else { return }
+		guard leadsInEveryOrder == false, !levels.isPlaceLeftNil else { return }
 		holeTypesReadWithoutValues[library.type, default: []].insert(ownKey.holeType)
 	}
 
