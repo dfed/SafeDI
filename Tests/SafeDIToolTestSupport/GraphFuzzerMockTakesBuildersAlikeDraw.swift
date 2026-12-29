@@ -127,6 +127,7 @@ enum GraphFuzzerMockTakesBuildersAlikeDraw {
 		case refused(String)
 	}
 
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func answer(for cell: Cell, integration: MultiModuleIntegration, filesToDelete: inout [URL]) async throws -> Answer {
 		let output: MultiModuleTestOutput
 		do {
