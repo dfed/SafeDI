@@ -29,6 +29,9 @@ import Testing
 /// isolation, so in Swift 6 the builder it is handed must not share a region with what `mock()` takes. The function that makes the
 /// builder again captured `mock()`'s `safeDIOverrides`, and none of the cells compiled; SafeDI 2.4.6 builds all of them.
 ///
+/// In cells 48 to 63 a class of the loop, `Folder`, receives the loop’s builder, and `Sheet` stands beneath it with its `Clip`
+/// alone.
+///
 /// The probes open three rounds of the loop and read which `User` each `Clip` holds, with and without an override of `Clip`.
 ///
 /// Every type's name starts with `H<number>_`, so that the comparator compiles many graphs into one batch, which
@@ -57,6 +60,8 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 		let clipReadsUserOnlyIfAvailable: Bool
 		/// Whether `Page` also builds a `Tab`, which builds a `User` of its own and holds its own builder of `Sheet`.
 		let hasTab: Bool
+		/// Whether a class receives the loop’s builder and holds `Sheet`, which `Page` then opens in its place.
+		let sheetIsBeneathClass: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 
@@ -65,12 +70,12 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 		}
 	}
 
-	static let cells: [Cell] = [(false, false), (true, false), (false, true)].flatMap { clipReadsUserOnlyIfAvailable, hasTab in
+	static let cells: [Cell] = [(false, false, false), (true, false, false), (false, true, false), (false, false, true)].flatMap { clipReadsUserOnlyIfAvailable, hasTab, sheetIsBeneathClass in
 		[false, true].flatMap { pageReceivesUser in
 			[false, true].flatMap { clipIsErased in
 				[false, true].flatMap { overridesClip in
 					[false, true].map { isReversed in
-						(clipReadsUserOnlyIfAvailable: clipReadsUserOnlyIfAvailable, hasTab: hasTab, pageReceivesUser: pageReceivesUser, clipIsErased: clipIsErased, overridesClip: overridesClip, isReversed: isReversed)
+						(clipReadsUserOnlyIfAvailable: clipReadsUserOnlyIfAvailable, hasTab: hasTab, sheetIsBeneathClass: sheetIsBeneathClass, pageReceivesUser: pageReceivesUser, clipIsErased: clipIsErased, overridesClip: overridesClip, isReversed: isReversed)
 					}
 				}
 			}
@@ -83,6 +88,7 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 			overridesClip: choices.overridesClip,
 			clipReadsUserOnlyIfAvailable: choices.clipReadsUserOnlyIfAvailable,
 			hasTab: choices.hasTab,
+			sheetIsBeneathClass: choices.sheetIsBeneathClass,
 			isReversed: choices.isReversed,
 		)
 	}
@@ -103,41 +109,45 @@ enum GraphFuzzerActorHandedOwnBuilderDraw {
 
 			"""
 		}
-		let sheetBuilder = "Instantiator<\(prefix)Sheet>"
+		let openedType = cell.sheetIsBeneathClass ? "Folder" : "Sheet"
+		let sheetBuilder = "Instantiator<\(prefix)\(openedType)>"
 		let types = [
 			"public protocol \(prefix)Badge {}\n",
 			type("User", conformances: ", Sendable", []),
 			type("Clip", conformances: ", \(prefix)Badge", [cell.clipReadsUserOnlyIfAvailable ? ("@Received(onlyIfAvailable: true)", "user", "\(prefix)User?") : ("@Received", "user", "\(prefix)User")]),
 			type("Sheet", keyword: "actor", [
 				cell.clipIsErased ? ("@Instantiated(fulfilledByType: \"\(prefix)Clip\")", "clip", "any \(prefix)Badge") : ("@Instantiated", "clip", "\(prefix)Clip"),
-				("@Received", "sheetBuilder", sheetBuilder),
-			]),
+			] + (cell.sheetIsBeneathClass ? [] : [("@Received", "sheetBuilder", sheetBuilder)])),
 			type("Page", [
 				(cell.pageReceivesUser ? "@Received" : "@Instantiated", "user", "\(prefix)User"),
 				("@Instantiated", "sheetBuilder", sheetBuilder),
 			] + (cell.hasTab ? [("@Instantiated", "tab", "\(prefix)Tab")] : [])),
 		]
 		let tab = type("Tab", [("@Instantiated", "user", "\(prefix)User"), ("@Instantiated", "sheetBuilder", sheetBuilder)])
-		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + (cell.hasTab ? types + [tab] : types).joined(separator: "\n")])]
+		let folder = type("Folder", [("@Instantiated", "sheet", "\(prefix)Sheet"), ("@Received", "sheetBuilder", sheetBuilder)])
+		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + (types + (cell.hasTab ? [tab] : []) + (cell.sheetIsBeneathClass ? [folder] : [])).joined(separator: "\n")])]
 	}
 
 	/// Reads the `User` of each round's `Clip`, on the way through `Page`'s own builder and on the one through `Tab`'s. A mirror
 	/// reads the actor's properties, since a probe can't `await` them.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
-		let clip = "sheetBuilder: .init(clip: { _ in \(prefix)Clip(user: set) })"
+		let clipOfSheet = "clip: { _ in \(prefix)Clip(user: set) }"
+		let clip = "sheetBuilder: .init(\(cell.sheetIsBeneathClass ? "sheet: .init(\(clipOfSheet))" : clipOfSheet))"
+		let opened = "Instantiator<\(prefix)\(cell.sheetIsBeneathClass ? "Folder" : "Sheet")>"
 		// `Page`'s overrides take their arguments in the order in which `Page` declares its properties.
 		let overridesOfPage = cell.hasTab ? [clip, "tab: .init(\(clip))"] : [clip]
 		let overrides = "safeDIOverrides: .init(\((cell.isReversed ? overridesOfPage.reversed() : overridesOfPage).joined(separator: ", ")))"
 		return (cell.hasTab ? ["page", "tab"] : ["page"]).map { owner in
+			let sheet = cell.sheetIsBeneathClass ? "Mirror(reflecting: $0.descendant(\"sheet\")!)" : "$0"
 			let statements = [
 				"let set = \(prefix)User()",
 				"let page = \(prefix)Page.mock(\(cell.overridesClip ? overrides : ""))",
 				"let owner = page\(owner == "tab" ? ".tab" : "")",
 				"let first = Mirror(reflecting: owner.sheetBuilder.instantiate())",
-				"let second = Mirror(reflecting: (first.descendant(\"sheetBuilder\") as! Instantiator<\(prefix)Sheet>).instantiate())",
-				"let third = Mirror(reflecting: (second.descendant(\"sheetBuilder\") as! Instantiator<\(prefix)Sheet>).instantiate())",
-				"let users: [\(prefix)User?] = [first, second, third].map { ($0.descendant(\"clip\") as! \(prefix)Clip).user }",
+				"let second = Mirror(reflecting: (first.descendant(\"sheetBuilder\") as! \(opened)).instantiate())",
+				"let third = Mirror(reflecting: (second.descendant(\"sheetBuilder\") as! \(opened)).instantiate())",
+				"let users: [\(prefix)User?] = [first, second, third].map { (\(sheet).descendant(\"clip\") as! \(prefix)Clip).user }",
 				"return users.map { $0 === set ? \"set\" : $0 === owner.user ? \"\(owner)\" : \"other\" }.joined(separator: \" \")",
 			]
 			let word = cell.overridesClip ? "set" : owner

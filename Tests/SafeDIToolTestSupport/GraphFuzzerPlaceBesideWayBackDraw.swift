@@ -31,7 +31,8 @@ import Foundation
 /// are in reverse, so that the comparator compiles many seeds’ apps into one batch.
 ///
 /// The probes read whether `LiveBadge` holds, on the loop’s first page and on the next two, a builder where the way back is one,
-/// and `Page`’s own object where it is held by value.
+/// and `Page`’s own object where it is held by value, and whether what the way back opens holds `Page`’s own plain object where
+/// it receives that.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What leads back: drawn (`WayBack`), a builder of `Screen`, a `Screen`, or a type that holds the builder.
@@ -39,6 +40,8 @@ import Foundation
 /// - The wrapper of the loop’s builders: drawn, `Instantiator` and `SendableInstantiator`.
 /// - Whether the place is built only if available, and whether `LiveBadge` receives only if available: drawn.
 /// - What else `Page` holds: drawn, a type that leads to no place, and a second place, whose fill receives nothing.
+/// - Whether the type that holds the way back’s builder receives the type that leads to no place, and whether `Page` declares
+///   that one before the way back or after it: drawn.
 /// - Declaration order: each type’s properties as drawn, with the place before the way back, and in reverse.
 /// - Two parents: always. `Shelf` builds the type at which it enters the loop, and a type of the loop builds it too.
 ///
@@ -76,6 +79,8 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		let badgeReadsOnlyIfAvailable: Bool
 		let pageHoldsPlainType: Bool
 		let pageHoldsSecondPlace: Bool
+		let wayBackReadsPlainType: Bool
+		let plainTypeIsAfterWayBack: Bool
 
 		var wrapper: String {
 			buildersAreSendable ? "SendableInstantiator" : "Instantiator"
@@ -85,15 +90,25 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let wayBack = random.element(of: WayBack.allCases)
+		let entrance = random.element(of: Entrance.allCases)
+		let buildersAreSendable = random.percentChance(50) && wayBack == .builder
+		let placeIsOnlyIfAvailable = random.percentChance(50)
+		let badgeReadsOnlyIfAvailable = random.percentChance(30)
+		let holdsPlainType = random.percentChance(50)
+		let pageHoldsSecondPlace = random.percentChance(40)
+		let wayBackReadsPlainType = random.percentChance(80) && wayBack == .corridor
+		let pageHoldsPlainType = holdsPlainType || wayBackReadsPlainType
 		return Draw(
 			seed: seed,
 			wayBack: wayBack,
-			entrance: random.element(of: Entrance.allCases),
-			buildersAreSendable: random.percentChance(50) && wayBack == .builder,
-			placeIsOnlyIfAvailable: random.percentChance(50),
-			badgeReadsOnlyIfAvailable: random.percentChance(30),
-			pageHoldsPlainType: random.percentChance(50),
-			pageHoldsSecondPlace: random.percentChance(40),
+			entrance: entrance,
+			buildersAreSendable: buildersAreSendable,
+			placeIsOnlyIfAvailable: placeIsOnlyIfAvailable,
+			badgeReadsOnlyIfAvailable: badgeReadsOnlyIfAvailable,
+			pageHoldsPlainType: pageHoldsPlainType,
+			pageHoldsSecondPlace: pageHoldsSecondPlace,
+			wayBackReadsPlainType: wayBackReadsPlainType,
+			plainTypeIsAfterWayBack: random.percentChance(50) && pageHoldsPlainType,
 		)
 	}
 
@@ -103,7 +118,7 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		GraphFuzzerTemplateOracle.Graph(name: "place beside a way back seed \(draw.seed)\(isReversed ? " reversed" : "")", modules: modules(of: draw, isReversed: isReversed), integration: .moduleInfo, probePaths: probePaths(of: draw, isReversed: isReversed))
 	}
 
-	/// The probes of `draw`’s app: what `LiveBadge` holds on each of the loop’s first three pages.
+	/// The probes of `draw`’s app: what `LiveBadge` and what the way back opens hold on each of the loop’s first three pages.
 	static func probePaths(of draw: Draw, isReversed: Bool) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = typePrefix(of: draw, isReversed: isReversed)
 		func page(of frame: String) -> String {
@@ -125,12 +140,16 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		}
 		let (label, type) = wayBack(of: draw, prefix: prefix)
 		let isHandedOn = draw.wayBack == .builder ? "wayBack != nil" : "wayBack === page.\(label)"
-		return (0..<3).map { round in
-			GraphFuzzerTemplateDraw.ProbePath(
+		return (0..<3).flatMap { round in
+			[GraphFuzzerTemplateDraw.ProbePath(
 				name: "the way back on page \(round + 1)",
 				expression: "{ () -> String in var page = \(firstPage); for _ in 0..<\(round) { page = \(nextPage) }; let badge: (any \(prefix)Badge)? = page.badge; let wayBack: \(type)? = (badge as? \(prefix)LiveBadge)?.\(label); return \(isHandedOn) ? \"handed on\" : \"missing\" }()",
 				expected: "handed on",
-			)
+			)] + (draw.wayBackReadsPlainType ? [GraphFuzzerTemplateDraw.ProbePath(
+				name: "the plain type on page \(round + 1)",
+				expression: "{ () -> String in var page = \(firstPage); for _ in 0..<\(round) { page = \(nextPage) }; return page.corridor.plain === page.plain ? \"handed on\" : \"another\" }()",
+				expected: "handed on",
+			)] : [])
 		}
 	}
 
@@ -166,6 +185,7 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		case .screenThenFrame:
 			[screenEntrance, frameEntrance]
 		}
+		let plain = "@Instantiated public let plain: \(prefix)Plain"
 		let library = [
 			"import SafeDI",
 			"public protocol \(prefix)Content {}",
@@ -178,12 +198,13 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 			"public protocol \(prefix)Emblem {}",
 			type("Shelf", isSeam: true, entrances),
 			fill("Page", of: "Content", [place("badge", "Badge")]
-				+ (draw.pageHoldsPlainType ? ["@Instantiated public let plain: \(prefix)Plain"] : [])
+				+ (draw.pageHoldsPlainType && !draw.plainTypeIsAfterWayBack ? [plain] : [])
 				+ ["@Instantiated public let \(wayBack.label): \(wayBack.type)"]
+				+ (draw.plainTypeIsAfterWayBack ? [plain] : [])
 				+ (draw.pageHoldsSecondPlace ? [place("emblem", "Emblem")] : [])),
 		]
 			+ (draw.pageHoldsPlainType ? [type("Plain", [])] : [])
-			+ (draw.wayBack == .corridor ? [type("Corridor", [builder("screenBuilder", of: "Screen")])] : [])
+			+ (draw.wayBack == .corridor ? [type("Corridor", [builder("screenBuilder", of: "Screen")] + (draw.wayBackReadsPlainType ? ["@Received public let plain: \(prefix)Plain"] : []))] : [])
 		let app = [
 			"import Library\nimport Middle\nimport SafeDI",
 			type("Root", isRoot: true, ["@Instantiated public let shelf: \(prefix)Shelf"]),

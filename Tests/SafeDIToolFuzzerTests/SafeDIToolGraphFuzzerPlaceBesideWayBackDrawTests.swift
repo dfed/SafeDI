@@ -60,6 +60,7 @@ struct SafeDIToolGraphFuzzerPlaceBesideWayBackDrawTests {
 			#expect(draws.contains { $0.badgeReadsOnlyIfAvailable == isDrawn }, "read only if available \(isDrawn)")
 			#expect(draws.contains { $0.pageHoldsPlainType == isDrawn }, "a type that leads to no place \(isDrawn)")
 			#expect(draws.contains { $0.pageHoldsSecondPlace == isDrawn }, "a second place \(isDrawn)")
+			#expect(draws.count { $0.wayBackReadsPlainType && $0.plainTypeIsAfterWayBack == isDrawn } >= 5, "what leads back receives that type, declared after it \(isDrawn)")
 		}
 	}
 
