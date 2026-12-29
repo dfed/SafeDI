@@ -72,11 +72,19 @@ enum StoredPlaceGraphChecks {
 	/// (`Generate.Output.publicMockPlansWrittenToModuleInfo`), for a plan the file holds that the run did not compute, and
 	/// for a file whose plans do not decode. A plan the run computed and the file leaves out is none: a file holds no plan
 	/// that nests more deeply than a reader reads (`ModulePublicMockPlans`).
+	///
+	/// A public mock takes every value as it is, so a record that holds a field of a deferred parameter is an issue as well:
+	/// a reader of the file wouldn't unwrap the value (`LevelsRecord`).
 	static func expectGraphsReadBackAsComputed(ofPublicMockPlans computedPlans: [StoredPublicMockPlan], in file: ModuleInfoFile, writtenByRunOfModuleNamed moduleName: String, sourceLocation: SourceLocation) {
 		do {
 			let computedByMockedType = Dictionary(computedPlans.map { ($0.mockedType, $0.levelsRecord) }, uniquingKeysWith: { first, _ in first })
 			let pairs = try file.publicMockPlansReadBack.map { read in
 				Pair(subject: "the record of the public mock of `\(read.mockedType.asSource)`", computed: computedByMockedType[read.mockedType], read: read.levelsRecord)
+			}
+			for pair in pairs {
+				for field in (pair.read?.levels ?? []).flatMap(\.members).flatMap({ $0.values?.fields ?? [] }) where field.isDeferredParameter {
+					Issue.record("What the run of module `\(moduleName)` wrote holds a deferred parameter’s field: \(pair.subject) carries `\(field.property.label)`", sourceLocation: sourceLocation)
+				}
 			}
 			expectGraphsReadBackAsComputed(pairs, byRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		} catch {

@@ -565,7 +565,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[990, 1_558, 2_694], [1_406, 2_198, 3_782], [2_238, 3_478, 5_958]])
+		#expect(steps == [[1_026, 1_674, 2_970], [1_442, 2_314, 4_058], [2_274, 3_594, 6_234]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -577,7 +577,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for lampCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
 		}
-		#expect(steps == [1_618, 2_594, 4_546])
+		#expect(steps == [1_566, 2_542, 4_494])
 	}
 
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
@@ -607,7 +607,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [3_533, 5_601, 10_313])
+		#expect(steps == [3_408, 5_316, 9_708])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -650,7 +650,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[3_948, 10_540, 32_556], [7_462, 19_782, 60_550], [15_570, 40_498, 121_074]])
+		#expect(steps == [[3_952, 10_544, 32_560], [7_470, 19_790, 60_558], [15_586, 40_514, 121_090]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -694,7 +694,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[876, 1_396, 2_436], [1_642, 2_682, 4_762], [4_462, 6_942, 11_902]])
+		#expect(steps == [[930, 1_546, 2_778], [1_670, 2_750, 4_910], [4_606, 7_222, 12_454]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
