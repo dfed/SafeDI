@@ -365,7 +365,7 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 			}
 		}
 
-		/// How many keys of levels `generate` compares with each of `gateCounts`.
+		/// How many keys of levels `generate` compares with each of `gateCounts`, whatever the order of the properties.
 		var keysComparedInLevels: [Int] {
 			switch self {
 			case .throughOneRoom: [12, 16, 20, 36]

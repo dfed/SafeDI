@@ -43,22 +43,14 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// In one module each round has its window, and SafeDI 2.4.6’s code doesn’t compile for these apps. A `Gate` that makes a
-	/// value of its own hands it to the member in one property order only, where the member’s struct has a field.
+	/// SafeDI 2.4.6’s code doesn’t compile for these apps. A `Gate` that makes a value of its own hands it to the member in one
+	/// property order only, where the member’s struct has a field.
 	@Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenOnlyAnotherModuleCanMakeTheValuesOfTheMemberThatLeadsToPlace(app: (isWindowRequired: Bool, hasGateBadge: Bool), reversed: Bool) async {
-		let (isWindowRequired, hasGateBadge) = app
-		let window = isWindowRequired ? "any Window" : "(any Window)?"
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"""
-			\(fixtures["Streets"]!["Streets.swift"]):11:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(window)`: the tree builds `Room` again beneath a type of another module, and only that module’s code can read it there. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfGate(isStreetInHouses: false, isWindowRequired: isWindowRequired, hasGateBadge: hasGateBadge).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenOnlyAnotherModuleCanMakeTheValuesOfTheMemberThatLeadsToPlace(app: (isWindowRequired: Bool, hasGateBadge: Bool), reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfGate(isStreetInHouses: false, isWindowRequired: app.isWindowRequired, hasGateBadge: app.hasGateBadge), reversed: reversed, probe: Self.windowsOfGate, splitProbe: Self.windowsOfGate)
 	}
 
-	/// What the error of the test above advises.
 	@Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsPlace_whenTheModuleOfTheLibraryTypeFulfillsIt(app: (isWindowRequired: Bool, hasGateBadge: Bool), reversed: Bool) async throws {
@@ -90,7 +82,16 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		}
 	}
 
+	/// What the error of the test above advises.
+	@Test(arguments: [(atticSteps: 2, wells: []), (atticSteps: 4, wells: [0, 2, 4])], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenWaysOfSeveralLengthsLeadToItsLevelsAndTheModuleOfTheLibraryTypeFulfillsIt(app: (atticSteps: Int, wells: [Int]), reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfGate(isStreetInHouses: false, isPaneInStreets: true, atticSteps: app.atticSteps, wells: app.wells), reversed: reversed, probe: Self.windowsBeneathGate, splitProbe: Self.windowsBeneathGate)
+	}
+
 	// MARK: Growth
+
+	// Each app has an attic that ways of several lengths lead to. Without it the apps build, and nothing looks for an error’s reason.
 
 	/// Each window is a place of its own type, whose levels are walked a set number of times. The walk counted leaves no member
 	/// out, so the one beside it, through the members that the module can call, takes no more steps. The search for a place
@@ -103,7 +104,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
-			let modules = Self.appOfGate(isStreetInHouses: false, windows: windows).modules(reversed: false)
+			let modules = Self.appOfGate(isStreetInHouses: false, windows: windows, atticSteps: 2).modules(reversed: false)
 			await #expect(throws: (any Error).self) {
 				_ = try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
@@ -111,7 +112,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [2_187, 4_347, 8_667])
+		#expect(steps == [2_016, 3_840, 7_488])
 	}
 
 	/// `Room` opens the last library of a chain, each of which fills two places of the one before it. A way that leads into the
@@ -122,7 +123,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		let countedSteps = [GenerationWork.Step.findingPlacesAskedForBefore, .answeringReadsFromAbove]
 		var steps = [[Int]]()
 		for libraries in [4, 6, 8, 10] {
-			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries).modules(reversed: false)
+			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries, atticSteps: 2).modules(reversed: false)
 			// `Streets` is refused, and `App` is never reached. What the modules beneath take isn’t counted: the code of a library of
 			// the chain itself has a function for each way.
 			let modulesBeneath = Array(modules.dropLast(2))
@@ -143,7 +144,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
 		}
-		#expect(steps == [[2_028, 879], [2_970, 879], [3_912, 879], [4_854, 879]])
+		#expect(steps == [[2_046, 1_266], [3_000, 1_266], [3_942, 1_266], [4_884, 1_266]])
 	}
 
 	/// `Room` opens two chains of types, and at each rung both open one type with a window. The two ways to that window are
@@ -156,7 +157,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
-			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries, rungs: rungs).modules(reversed: false)
+			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries, rungs: rungs, atticSteps: 2).modules(reversed: false)
 			await #expect(throws: (any Error).self) {
 				_ = try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
@@ -164,7 +165,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (libraries == 0 ? [1_578, 2_946, 5_874, 12_162] : [3_318, 4_686, 7_614, 13_902]))
+		#expect(steps == (libraries == 0 ? [1_626, 2_994, 5_922, 12_210] : [3_270, 4_638, 7_566, 13_854]))
 	}
 
 	// MARK: Private
@@ -176,6 +177,16 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		func hasWindow(_ house: House) -> Bool { ((house.denBuilder.instantiate() as! Room).window as (any Window)?) != nil }
 		let second = street.house.block.instance.houseBuilder.instantiate() as! House
 		return [hasWindow(street.house), hasWindow(street.gate.block.houseBuilder.instantiate() as! House), hasWindow(second), hasWindow(second.block.instance.houseBuilder.instantiate() as! House)]
+	}()
+	"""
+
+	/// Whether the `Room`s beneath `Gate` in an `appOfGate` with an attic have a window, in three rounds.
+	private static let windowsBeneathGate = """
+	{
+		func hasWindow(_ house: House) -> Bool { ((house.denBuilder.instantiate() as! Room).window as (any Window)?) != nil }
+		let first = Root().street.gate.block.houseBuilder.instantiate() as! House
+		let second = first.block.instance.houseBuilder.instantiate() as! House
+		return [hasWindow(first), hasWindow(second), hasWindow(second.block.instance.houseBuilder.instantiate() as! House)]
 	}()
 	"""
 
