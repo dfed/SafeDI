@@ -674,10 +674,10 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 		// A `Sendable` instantiator between the plain `LazilyInstantiated` and `Reader` in production code of a module without
 		// library types, which captures the wrapper for the compiler to report. Release 2.4.5 creates seed 31's instance early
 		// there and in seed 59, and refuses seed 87.
-		27: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:34:43: error: implicit capture of 'leaf' requires that 'LazilyInstantiated<S27_Leaf>' conforms to 'Sendable'"),
-		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:34:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S31_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:36:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		87: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:27:78: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S87_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
+		27: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:35:43: error: implicit capture of 'leaf' requires that 'LazilyInstantiated<S27_Leaf>' conforms to 'Sendable'"),
+		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:34:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
+		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:36:81: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
+		87: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:27:80: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S87_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 	]
 
 	/// The seeds of `drawBeneathSeam(seed:)` whose graphs fail today, each with its outcome, as `knownIssues` holds
@@ -685,13 +685,13 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	static let knownIssuesBeneathSeam: [UInt64: GraphFuzzerLazyReceiveOnCycleOracle.Outcome] = [
 		// The seam's own code beneath a `Sendable` instantiator captures the plain `LazilyInstantiated`, for the compiler to
 		// report, as an app's root does (`knownIssues`). Release 2.4.6 refuses these three with an error of its own.
-		11: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:18:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S11_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:49:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S31_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		38: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:36:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S38_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
+		11: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:18:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
+		31: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:49:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
+		38: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDI.swift:36:48: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S38_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
 		// The same capture where release 2.4.6 compiles, because it creates the instance as soon as the cycle is entered again.
 		// With `Opener`'s `leaf` as a `SendableLazilyInstantiated` both graphs compile, and the instance is created at first read.
-		27: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature.swift:39:40: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S27_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
-		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:53:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S59_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
+		27: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature.swift:39:42: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S27_Leaf>' in a '@Sendable' closure [#SendableClosureCaptures]"),
+		59: .generatedCodeDoesNotCompile(causeLine: "App: App+SafeDI.swift:53:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure"),
 	]
 
 	// MARK: Private
@@ -717,8 +717,8 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 	/// The seeds whose `Sendable` instantiator captures the plain wrapper, each with what the compiler says
 	/// (`outcomes_sayTheCompilerReportsTheCapture_forTheSeedsWhoseSendableInstantiatorCapturesThePlainWrapper`).
 	private static let sendableCaptureSeeds: [(seed: UInt64, outcome: GraphFuzzerLazyReceiveOnCycleOracle.Outcome)] = [
-		(1_412, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:18:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S1412_Leaf?>' in a '@Sendable' closure [#SendableClosureCaptures]")),
-		(2_519, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:19:46: error: capture of 'leaf' with non-Sendable type 'LazilyInstantiated<S2519_Leaf?>' in a '@Sendable' closure [#SendableClosureCaptures]")),
+		(1_412, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:18:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure")),
+		(2_519, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:19:46: error: using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure")),
 	]
 	/// The first twelve seeds from 100 of the roll's shape whose graphs the tool generates and the oracle judges
 	/// (`outcomes_passAtLeastTheJudgedFloor_forTheSendableInstantiatorShapesSeeds`). Seed 278 is left
