@@ -142,6 +142,79 @@ struct GraphFuzzerRestoredHomesTests {
 	}
 
 	@Test
+	func restoring_writesHomesBehindTheMockThatCallsThem_whenTheirLocalFunctionsDifferUnderOneNameAndAnotherFileHoldsOne() {
+		let mock = """
+		#if DEBUG
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        let left: Left = Left.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.left)
+		        let right: Right = Right.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.right)
+		        return Root(left: left, right: right)
+		    }
+		}
+		#endif
+		"""
+		let left = """
+		#if DEBUG
+		extension Left {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Left.SafeDIMockConfiguration) -> Left {
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf(1)
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Left(leaf: leaf)
+		    }
+		}
+		#endif
+		"""
+		let right = """
+		#if DEBUG
+		extension Right {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Right.SafeDIMockConfiguration) -> Right {
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf(2)
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Right(leaf: leaf)
+		    }
+		}
+		#endif
+		"""
+
+		let restored = """
+		#if DEBUG
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        let left: Left = Left.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.left)
+		        let right: Right = Right.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.right)
+		        return Root(left: left, right: right)
+		    }
+		}
+		#endif
+		extension Left {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Left.SafeDIMockConfiguration) -> Left {
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf(1)
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Left(leaf: leaf)
+		    }
+		}
+		extension Right {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Right.SafeDIMockConfiguration) -> Right {
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf(2)
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Right(leaf: leaf)
+		    }
+		}
+		"""
+		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": [mock, left, right].joined(separator: "\n\n")]) == ["Root.swift": restored])
+		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": [mock, right].joined(separator: "\n\n"), "Other.swift": left])["Root.swift"] == restored)
+	}
+
+	@Test
 	func declaringFunctionsAsFirstCalled_dropsParameterEveryCallHandsUnderItsName_unlessCallerDeclaresTheNameItself() {
 		// Every call of `__safeDI_b` hands the token the mock holds. One call of `__safeDI_a` is made by a function that
 		// builds a token of its own, so what `__safeDI_a` reads depends on its caller.

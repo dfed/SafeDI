@@ -315,8 +315,9 @@ enum GraphFuzzerRestoredHomes {
 
 	/// `text`, a file whose `mock()`s record no claims, without the homes it declares, and with each home a `mock()` reaches
 	/// declared in that `mock()` as a local function, named `__safeDI_` and the last field its first call reads, whose
-	/// calls call it. The homes' own local functions stand beside it. `text` itself where a `mock()` calls a home `declared`
-	/// does not hold, or two functions of one name differ.
+	/// calls call it. The homes' own local functions stand beside it. Where a `mock()` calls a home `declared` does not hold,
+	/// or two functions of one name differ, `text` keeps its calls, and the homes they reach follow it, in the order they are
+	/// first reached and whichever file declares them (base corpus seed 1108).
 	private static func writingOutHomes(of text: String, declared: [HomeKey: [String]]) -> String {
 		var fits = true
 		let written = transformingMockBodies(of: text) { body in
@@ -327,10 +328,33 @@ enum GraphFuzzerRestoredHomes {
 				throw error
 			}
 		}
-		guard fits else { return text }
+		guard fits else { return ([withoutHomes(text)] + homesReached(from: withoutHomes(text), declared: declared)).joined(separator: "\n") }
+		return withoutHomes(written)
+	}
+
+	/// The text of each home that `text` calls, or that a home it reaches calls, in the order they are first reached.
+	private static func homesReached(from text: String, declared: [HomeKey: [String]]) -> [String] {
+		var reached = Set<HomeKey>()
+		var homes = [String]()
+		var remaining = [text]
+		while let next = remaining.popLast() {
+			let nextText = next as NSString
+			for match in sharedHomeCall.matches(in: next, range: NSRange(location: 0, length: nextText.length)) {
+				let key = HomeKey(type: nextText.substring(with: match.range(at: 1)), home: nextText.substring(with: match.range(at: 2)))
+				guard reached.insert(key).inserted, let declaration = declared[key] else { continue }
+				let home = "extension \(key.type) {\n\(declaration.joined(separator: "\n"))\n}"
+				homes.append(home)
+				remaining.append(home)
+			}
+		}
+		return homes
+	}
+
+	/// `text` without the homes it declares.
+	private static func withoutHomes(_ text: String) -> String {
 		var kept = [String]()
 		var isInsideHome = false
-		for line in written.components(separatedBy: "\n") {
+		for line in text.components(separatedBy: "\n") {
 			isInsideHome = isInsideHome || matches(homeHeader, line)
 			if !isInsideHome {
 				kept.append(line)
