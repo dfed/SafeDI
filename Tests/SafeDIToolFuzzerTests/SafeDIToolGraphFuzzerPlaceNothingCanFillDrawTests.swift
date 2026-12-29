@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// The draw of a place beneath a filling library type that nothing in the app can fill
@@ -112,10 +113,55 @@ struct SafeDIToolGraphFuzzerPlaceNothingCanFillDrawTests {
 		}
 	}
 
+	// MARK: Rings
+
+	@Test
+	func ring_drawsEachShape_inTheFloorsSeeds() {
+		let rings = (UInt64(0)..<Self.ringSeedCount).map(GraphFuzzerPlaceNothingCanFillDraw.ring(seed:))
+		for towns in 1...3 {
+			#expect(rings.contains { $0.towns == towns }, "\(towns) towns")
+			#expect(rings.contains { $0.quietTowns == towns - 1 }, "\(towns - 1) quiet towns")
+			#expect(rings.contains { $0.taskCount == towns + 1 }, "\(towns + 1) tasks")
+		}
+		for isDrawn in [false, true] {
+			#expect(rings.contains { ($0.streetOfSquare == $0.paneNamedByNeighbor) == isDrawn }, "the neighbor’s pane belongs to the street of `Square` \(isDrawn)")
+			#expect(rings.contains { $0.isReversed == isDrawn }, "reversed \(isDrawn)")
+		}
+		for integration in MultiModuleIntegration.allCases {
+			#expect(rings.contains { $0.integration == integration }, "\(integration)")
+		}
+	}
+
+	/// Whichever tasks work out the library types, and whether or not one of them names a pane that `Square` reaches only as a protocol.
+	/// While SafeDI looked for a place left `nil` by the name of the type that would fill it, seeds 0, 3, 5 and 11 failed.
+	@Test(arguments: UInt64(0)..<Self.ringSeedCount)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func ring_givesLibraryTypeOneInitializer_whenNeighborAndTaskCountChange(seed: UInt64) async throws {
+		let ring = GraphFuzzerPlaceNothingCanFillDraw.ring(seed: seed)
+		var codeOfSquare = [String]()
+		for hasNeighbor in [false, true] {
+			for taskCount in [1, ring.taskCount] {
+				var filesToDelete = [URL]()
+				defer { filesToDelete.forEach { try? FileManager.default.removeItem(at: $0) } }
+				let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+					try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerPlaceNothingCanFillDraw.modules(of: ring, hasNeighbor: hasNeighbor), integration: ring.integration, filesToDelete: &filesToDelete)
+				}
+				// The SwiftPM plugin writes a file per source, Bazel’s rule one per module.
+				let files = try #require(output.modules["App"]?.generatedFiles.sorted { $0.key < $1.key }.map(\.value))
+				codeOfSquare.append(files.joined(separator: "\n\n").components(separatedBy: "\n\nextension ").filter { $0.hasPrefix("\(ring.typePrefix)Square {") }.joined(separator: "\n\n"))
+			}
+		}
+		#expect(!codeOfSquare[0].isEmpty)
+		#expect(codeOfSquare == Array(repeating: codeOfSquare[0], count: 4))
+	}
+
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor’s batch judges.
 	private static let floorSeedCount: UInt64 = 60
+
+	/// How many rings are judged.
+	private static let ringSeedCount: UInt64 = 16
 	/// Seeds where one parent of the `Room` hands its panes the lamp and the other hides its own: SafeDI leaves the window of both
 	/// rooms `nil`, as SafeDI 2.4.6 does, where one module fills both.
 	private static let seedsWithEmptyWindow: Set<UInt64> = [4, 6, 13, 18, 23, 26, 30, 31, 38, 40, 43, 44, 46, 47]
