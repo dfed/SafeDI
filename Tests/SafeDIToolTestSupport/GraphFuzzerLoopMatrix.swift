@@ -1855,17 +1855,26 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// A builder of a type `GraphFuzzerLoopMatrixSource.builtTypeNames` names, whose value tells `place` and the
 		/// arguments the builder was called with; for another type, such as a protocol an app's type fills, a builder of
-		/// its sample, named `place`, which tells it alone; or `nil` where it has no sample. A class made on a route tells
-		/// `place` alone too.
+		/// its sample, named `place`; or `nil` where it has no sample. A class made on a route tells `place` alone too. The
+		/// arguments of either are described after the rest of the probe.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
 			guard !routeTypeNames.contains(bareName(of: prefixedName)) else {
-				return Self.closure(takingUnused: parameterCount, returning: "\(prefixedName)(route: \(place))")
+				return Self.builder(takingCountOfParameters: parameterCount, of: "\(prefixedName)(route: \(place))")
 			}
 			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), placeRecordingTypeNames.contains(bareName(of: prefixedName)) else {
-				return expression(of: type(prefixedName), naming: place, visiting: []).map { Self.closure(takingUnused: parameterCount, returning: $0) }
+				return expression(of: type(prefixedName), naming: place, visiting: []).map { Self.builder(takingCountOfParameters: parameterCount, of: $0) }
 			}
-			let handed = (0..<parameterCount).map { "$\($0)" }
-			return "{ \(prefixedName)(place: \(place), handed: [\(handed.joined(separator: ", "))]) }"
+			let handed = "[\(Self.arguments(countOfParameters: parameterCount))]"
+			return "{ differentialValue(\(prefixedName)(place: \(place), handed: \(handed)), handed: \(handed), areShown: true) }"
+		}
+
+		/// A closure that makes `value` and tells the describer the `count` arguments it was handed.
+		private static func builder(takingCountOfParameters count: Int, of value: String) -> String {
+			"{ differentialValue(\(value), handed: [\(arguments(countOfParameters: count))]) }"
+		}
+
+		private static func arguments(countOfParameters count: Int) -> String {
+			(0..<count).map { "$\($0)" }.joined(separator: ", ")
 		}
 
 		func type(_ text: String) -> TypeSyntax {

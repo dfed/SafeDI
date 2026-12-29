@@ -1454,6 +1454,23 @@ enum DifferentialValueOracle {
 		return value
 	}
 
+	/// What the builders of the current probe were handed to make each class instance a probe writes a builder of, and
+	/// whether the instance shows it itself. The object is kept alive so that no later one takes its identifier. Only the
+	/// probe executable's main thread reads or writes it.
+	nonisolated(unsafe) private var handedArguments = [ObjectIdentifier: (object: AnyObject, arguments: [Any], areShown: Bool)]()
+	/// Whether `handedArguments` takes what builders are handed: a retention experiment must not keep it alive.
+	nonisolated(unsafe) private var recordsHandedArguments = false
+
+	/// `value`, which a builder a probe writes makes when it is handed `arguments`. The describer shows them after the rest
+	/// of the probe, so that two paths that call builders of different places tell whether those were handed equal values
+	/// too. `areShown` is whether `value` holds the arguments and is described with them.
+	public func differentialValue<V>(_ value: V, handed arguments: [Any], areShown: Bool = false) -> V {
+		if recordsHandedArguments, let object = Describer.markedInstance(of: value) {
+			handedArguments[ObjectIdentifier(object)] = (object, arguments, areShown)
+		}
+		return value
+	}
+
 	/// The creation stamp of the instance the current probe took its value from (`differentialValue(heldBy:_:)`), if the
 	/// probe did and its class stores one. Only the probe executable's main thread reads or writes it.
 	nonisolated(unsafe) private var holderStamp: Int?
@@ -1684,6 +1701,8 @@ enum DifferentialValueOracle {
 			numberedSampleTypes.removeAll()
 			openingCount = 0
 			holderStamp = nil
+			handedArguments.removeAll()
+			recordsHandedArguments = true
 			numbersByIdentity.removeAll()
 			numbersGiven = 0
 			numbersByCreationStamp.removeAll()
@@ -1700,7 +1719,9 @@ enum DifferentialValueOracle {
 			describeDeferredInstances()
 			describeCreationOrder()
 			describeInstancesNotMet()
+			describeHandedArguments()
 			self.probeValue = nil
+			recordsHandedArguments = false
 			if judgingRetention {
 				describeRetention(of: value)
 			}
@@ -1870,6 +1891,20 @@ enum DifferentialValueOracle {
 			let isInsideSecondCall: Bool
 		}
 
+		/// A class instance a builder a probe wrote made, with what the builder was handed and the calls in force where the
+		/// instance was met.
+		private struct InstanceHandedArguments {
+			let number: Int
+			let arguments: [Any]
+			let callsOnPath: [String]
+			let routedCallsOnPath: [String]
+			let following: FollowedLabels
+			let isInsideSecondCall: Bool
+		}
+
+		/// How many wrappers a probe traverses at most to describe what its builders were handed.
+		private static let handedArgumentTraversalsPerProbe = 2_000
+
 		/// How many of the labels a probe follows a path begins with, and whether it leads elsewhere after them.
 		private struct FollowedLabels {
 			mutating func follow(_ label: String, in followedLabels: [String]) {
@@ -1920,6 +1955,9 @@ enum DifferentialValueOracle {
 		/// The probe of the current graph whose value each object was first met in.
 		private var probeByIdentity = [ObjectIdentifier: String]()
 		private var deferredInstances = [DeferredInstance]()
+		private var instancesHandedArguments = [InstanceHandedArguments]()
+		/// Whether what the probe's builders were handed is being described, where a sample's line names no place.
+		private var isDescribingHandedArguments = false
 		/// The current graph's sample values, by the type each builds.
 		private var samples = SampleBuilders()
 		/// The wrappers being traversed, each as `<owner type>.<label>`.
@@ -2034,7 +2072,9 @@ enum DifferentialValueOracle {
 			if callsOnPath.filter({ $0 == call }).count >= 2 {
 				"\(call) is being \(verb) twice on this path"
 			} else if traversalsLeft <= 0 {
-				"the probe's \(traversalsPerProbe) traversals are spent"
+				isDescribingHandedArguments
+					? "\#(DescribedLine.spentHandedArgumentTraversals)"
+					: "the probe's \(traversalsPerProbe) traversals are spent"
 			} else if let traversalContextLength, !traversedContexts.insert(routedCallsOnPath.suffix(traversalContextLength) + [routed(call), following.description, isInsideSecondCall ? "second call" : "first call"]).inserted {
 				"\(call) was \(verb) beneath the same \(traversalContextLength) calls"
 			} else {
@@ -2078,7 +2118,12 @@ enum DifferentialValueOracle {
 			switch mirror.displayStyle {
 			case .class, .foreignReference:
 				let (number, isFirstVisit, annotation) = identity(of: value as AnyObject)
-				if isFirstVisit, let sampleNote = Self.sampleNote(of: value as AnyObject) {
+				if isFirstVisit {
+					noteHandedArguments(of: value as AnyObject, number: number)
+				}
+				if isFirstVisit, isDescribingHandedArguments, handedArguments[ObjectIdentifier(value as AnyObject)] != nil {
+					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note) (sample)")
+				} else if isFirstVisit, let sampleNote = Self.sampleNote(of: value as AnyObject) {
 					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note) \(sampleNote)")
 					if sampleObjects[ObjectIdentifier(value as AnyObject)]?.showsWhatItHolds == true {
 						describe(children: storedProperties(of: mirror), owner: typeName, indent: indent + 1)
@@ -2307,6 +2352,43 @@ enum DifferentialValueOracle {
 			followingAtLastCall = FollowedLabels()
 			isInsideSecondCall = false
 			deferredInstances.removeAll()
+		}
+
+		/// Describes what each builder a probe wrote was handed: `<4>.handed0: Values` for the first argument of the builder
+		/// that made `<4>`. It comes after all else, so that it numbers nothing anew, and names no place: two paths that call
+		/// builders of different places, a difference shown above, agree here when they hand them equal values.
+		private func describeHandedArguments() {
+			isDescribingHandedArguments = true
+			traversalsLeft = min(traversalsPerProbe, Self.handedArgumentTraversalsPerProbe)
+			var index = 0
+			while index < instancesHandedArguments.count {
+				let instance = instancesHandedArguments[index]
+				index += 1
+				for (position, argument) in instance.arguments.enumerated() {
+					callsOnPath = instance.callsOnPath
+					routedCallsOnPath = instance.routedCallsOnPath
+					followingAtLastCall = instance.following
+					isInsideSecondCall = instance.isInsideSecondCall
+					let label = "<\(instance.number)>\#(DescribedLine.handedLabelPart)\(position)"
+					describe(argument, label: label, owner: "handed", indent: 0)
+				}
+				describeDeferredInstances()
+			}
+			instancesHandedArguments.removeAll()
+			handedArguments.removeAll()
+			isDescribingHandedArguments = false
+		}
+
+		/// Notes `object`, numbered `number`, to describe what the builder that made it was handed.
+		private func noteHandedArguments(of object: AnyObject, number: Int) {
+			guard let handed = handedArguments[ObjectIdentifier(object)], isDescribingHandedArguments || !handed.areShown else { return }
+			instancesHandedArguments.append(InstanceHandedArguments(number: number, arguments: handed.arguments, callsOnPath: callsOnPath, routedCallsOnPath: routedCallsOnPath, following: following, isInsideSecondCall: isInsideSecondCall))
+		}
+
+		/// The object that marks `value`: the class instance it is, or holds as an optional, or the one that gives a structure
+		/// its identity.
+		fileprivate static func markedInstance(of value: Any) -> AnyObject? {
+			classInstance(of: value) ?? Mirror(reflecting: value).children.first { $0.label == "\#(DifferentialValueCreationStamp.identityLabel)" }.map { $0.value as AnyObject }
 		}
 
 		/// The order in which the stamped objects the probe met were initialized, each by its number: `creation order: <3>
@@ -2549,9 +2631,40 @@ private struct DescribedLine {
 	/// any `(seen)`.
 	static let builtBeforeProbesValueNote = " (built before the probe's value)"
 
-	/// The number of the wrapper whose instance a line read last describes: `6` for `<6>.instance`.
+	/// The number of the wrapper whose instance a line read last describes, `6` for `<6>.instance`, or of the instance whose
+	/// builder was handed what a line describes, `6` for `<6>.handed0`.
 	var deferredWrapperToken: String {
 		String(label.dropFirst().prefix { $0 != ">" })
+	}
+
+	/// What the label of a line that describes what a builder was handed holds between the instance's number and the
+	/// argument's position.
+	static let handedLabelPart = ".handed"
+
+	/// What pairs a top-level line with the other path's, `token` being its number there.
+	func topLevelKey(token: String) -> String {
+		token + (handedArgument ?? "")
+	}
+
+	/// Which argument a top-level line describes, `.handed0`, or `nil` for the probe's value and an instance read last.
+	var handedArgument: String? {
+		guard indent == 0, label.hasPrefix("<"), let end = label.firstIndex(of: ">") else { return nil }
+		let part = label[label.index(after: end)...]
+		return part.hasPrefix(Self.handedLabelPart) ? String(part) : nil
+	}
+
+	/// Why the describer does not traverse a wrapper once what the builders were handed took its own traversals. The rest
+	/// of the probe is compared whole, so it is no reason to call the probe incomplete.
+	static let spentHandedArgumentTraversals = "the traversals of what the builders were handed are spent"
+
+	/// Whether the line is a wrapper left alone for `spentHandedArgumentTraversals`.
+	var spendsHandedArgumentTraversals: Bool {
+		rest.hasSuffix(": \(Self.spentHandedArgumentTraversals))")
+	}
+
+	/// The value without the name of the sample it is: `A (sample)` for `<4> A (sample first > second)`.
+	var restWithoutSampleName: Substring {
+		rest.range(of: " (sample ").map { rest[..<$0.lowerBound] + " (sample)" } ?? rest
 	}
 }
 
@@ -2708,6 +2821,10 @@ private struct DescribedProbe {
 			current = parent
 		}
 		let topLevelLine = lines[current]
+		if let argument = topLevelLine.handedArgument, let instance = firstVisitIndexByToken[topLevelLine.deferredWrapperToken] {
+			labels.append(String(argument.dropFirst()))
+			return path(of: instance) + labels.reversed()
+		}
 		labels.append(topLevelLine.label.isEmpty ? String(topLevelLine.text) : topLevelLine.label)
 		return labels.reversed()
 	}
@@ -2844,21 +2961,37 @@ private struct ProbeComparison {
 		// An instance read last pairs with the other path's instance of the wrapper its wrapper paired with. One whose
 		// wrapper paired with nothing lies beneath a difference already recorded. A line a fixture printed has no
 		// wrapper and pairs with nothing.
-		let featureDeferredIndexByToken = Dictionary(feature.topLevel.dropFirst().map { (feature.lines[$0].deferredWrapperToken, $0) }, uniquingKeysWith: { first, _ in first })
-		for knownRightIndex in knownRight.topLevel.dropFirst() {
-			let featureToken = featureTokenByKnownRightToken[knownRight.lines[knownRightIndex].deferredWrapperToken]
-			if let featureIndex = featureToken.flatMap({ featureDeferredIndexByToken[$0] }) {
-				compareTrees(from: .both(featureIndex, knownRightIndex))
-			}
-		}
+		let featureDeferredIndexByToken = Dictionary(feature.topLevel.dropFirst().map { (feature.lines[$0].topLevelKey(token: feature.lines[$0].deferredWrapperToken), $0) }, uniquingKeysWith: { first, _ in first })
+		let knownRightDeferredIndices = knownRight.topLevel.dropFirst()
+		let firstHandedIndex = knownRightDeferredIndices.firstIndex { knownRight.lines[$0].handedArgument != nil } ?? knownRightDeferredIndices.endIndex
+		compareDeferred(knownRightDeferredIndices[..<firstHandedIndex], featureIndexByKey: featureDeferredIndexByToken)
 		compareCreationOrder()
 		if feature.instancesNotMet != knownRight.instancesNotMet {
 			let absent = "(absent)"
 			differences.append(DifferentialValueDifference(probe: knownRight.name, path: ["instances not met"], feature: feature.instancesNotMet ?? absent, knownRight: knownRight.instancesNotMet ?? absent))
 		}
+		// What the builders were handed is described last. Two that make samples of different places, a difference recorded
+		// above, are a pair here.
+		isComparingHandedArguments = true
+		for (featureToken, knownRightToken) in tokensOfDifferentSamples where knownRightTokenByFeatureToken[featureToken] == nil && featureTokenByKnownRightToken[knownRightToken] == nil {
+			knownRightTokenByFeatureToken[featureToken] = knownRightToken
+			featureTokenByKnownRightToken[knownRightToken] = featureToken
+		}
+		compareDeferred(knownRightDeferredIndices[firstHandedIndex...], featureIndexByKey: featureDeferredIndexByToken)
 	}
 
 	// MARK: Private
+
+	/// Compares the trees beneath the top-level lines `knownRightIndices`, each with the feature path's line of its partner.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func compareDeferred(_ knownRightIndices: ArraySlice<Int>, featureIndexByKey: [String: Int]) {
+		for knownRightIndex in knownRightIndices {
+			let line = knownRight.lines[knownRightIndex]
+			if let featureToken = featureTokenByKnownRightToken[line.deferredWrapperToken], let featureIndex = featureIndexByKey[line.topLevelKey(token: featureToken)] {
+				compareTrees(from: .both(featureIndex, knownRightIndex))
+			}
+		}
+	}
 
 	private enum NodePair {
 		case both(Int, Int)
@@ -2871,6 +3004,11 @@ private struct ProbeComparison {
 	private let creationOrderScope: DifferentialValueCreationOrderScope?
 	private var knownRightTokenByFeatureToken = [String: String]()
 	private var featureTokenByKnownRightToken = [String: String]()
+	/// The identities of each two samples of one type that stand for different places, on the feature path and on the
+	/// known-right path.
+	private var tokensOfDifferentSamples = [(feature: String, knownRight: String)]()
+	/// Whether what the builders were handed is being compared, which the describer describes after the rest.
+	private var isComparingHandedArguments = false
 	/// The known-right identities of the instances whose lines differ only in when the instance was built, a difference
 	/// already recorded at that line, which the creation order therefore leaves out.
 	private var tokensBuiltAtAnotherTime = Set<String>()
@@ -2883,6 +3021,9 @@ private struct ProbeComparison {
 		while let pair = pairs.popLast() {
 			switch pair {
 			case let .both(featureIndex, knownRightIndex):
+				if feature.lines[featureIndex].spendsHandedArgumentTraversals || knownRight.lines[knownRightIndex].spendsHandedArgumentTraversals {
+					continue
+				}
 				let agreement = agreement(featureIndex, knownRightIndex)
 				let featureSpends = feature.lines[featureIndex].spendsTraversals
 				let knownRightSpends = knownRight.lines[knownRightIndex].spendsTraversals
@@ -2932,6 +3073,10 @@ private struct ProbeComparison {
 		case let (featureToken?, knownRightToken?):
 			guard featureLine.isSeen == knownRightLine.isSeen else { return .differ }
 			if featureLine.isSeen {
+				// An instance first met beneath a difference has no partner, and the difference is recorded there.
+				if isComparingHandedArguments, knownRightTokenByFeatureToken[featureToken] == nil, featureTokenByKnownRightToken[knownRightToken] == nil {
+					return featureLine.rest == knownRightLine.rest ? .agree : .differ
+				}
 				guard featureLine.restWithoutWhenBuilt == knownRightLine.restWithoutWhenBuilt, knownRightTokenByFeatureToken[featureToken] == knownRightToken else {
 					return .differ
 				}
@@ -2941,6 +3086,9 @@ private struct ProbeComparison {
 				featureTokenByKnownRightToken[knownRightToken] = featureToken
 				return featureLine.rest == knownRightLine.rest ? .agree : .differOnlyInWhenBuilt
 			} else {
+				if featureLine.restWithoutSampleName == knownRightLine.restWithoutSampleName {
+					tokensOfDifferentSamples.append((featureToken, knownRightToken))
+				}
 				return .differ
 			}
 		case (_?, nil), (nil, _?):
