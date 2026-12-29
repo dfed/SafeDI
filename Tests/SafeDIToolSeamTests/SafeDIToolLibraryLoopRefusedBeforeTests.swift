@@ -97,7 +97,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(stepsOfYards)
 		}
-		#expect(steps == [[337, 517, 877], [361, 541, 901], [409, 589, 949]])
+		#expect(steps == [[111, 159, 255], [135, 183, 279], [183, 231, 327]])
 	}
 
 	// MARK: Apps
