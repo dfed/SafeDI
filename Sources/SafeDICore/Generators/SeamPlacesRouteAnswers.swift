@@ -30,6 +30,10 @@ extension SeamSignature.Places {
 		public private(set) var uncarried = [Answer]()
 		/// The labels of `uncarried` that a `@Sendable` function on the route keeps from the place.
 		public private(set) var labelsBoundOutsideSendableFunction = Set<String>()
+		/// Where the route binds each label that a `@Sendable` function keeps from the place but whose value the seam’s caller has
+		/// itself, since the seam hands its own parameter on to the library type whose place this is on the way to. A loop that
+		/// comes back through that type can hand it another value (`labelsReboundByLoops`).
+		public private(set) var positionsHandedOnByCalls = [String: Int]()
 		public private(set) var hiddenByFields = [SeamSignature.Hole.DeclarationHiddenByField]()
 		/// The labels whose nearest declaration is a fill's field bound from a parameter of the filled seam.
 		public private(set) var labelsOfFillFieldsHiding = Set<String>()
@@ -48,7 +52,9 @@ extension SeamSignature.Places {
 		///   `@Sendable` function on this route alone, which the level itself doesn't say, each with the labels that
 		///   the calls of its loop hand that function, which the builders of its places are handed on.
 		/// - Parameter labels: The numbers of the labels of `places`, kept from one route to the next.
-		init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, labels: inout LabelNumbers, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
+		/// - Parameter labelsReboundByLoops: Those of `positionsHandedOnByCalls` for which a loop through the place of a library type on
+		///   the route binds another value: a later round’s place reads that one, so the seam’s caller has not what every round reads.
+		init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, labels: inout LabelNumbers, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:], labelsReboundByLoops: Set<String> = []) {
 			self.route = route
 			binds.reserveCapacity(route.levels.reduce(0) { $0 + places.declarationLists[places.levels[$1].declarationList].count })
 			for (position, level) in route.levels.enumerated() {
@@ -123,9 +129,14 @@ extension SeamSignature.Places {
 				}
 				// A parameter of the seam is the caller's own, which a fill reads from its own scope. So is a value that a library
 				// type the seam calls only received, where the seam hands that call its own parameter.
-				guard !places.declarationLists[list][index].isSeamParameter, !Self.isSeamParameterHandedOn(places.declarationLists[list][index], at: index, position: position, along: route, places: places) else { continue }
+				guard !places.declarationLists[list][index].isSeamParameter else { continue }
+				let label = places.declarationLists[list][index].field.property.label
+				guard labelsReboundByLoops.contains(label) || !Self.isSeamParameterHandedOn(places.declarationLists[list][index], at: index, position: position, along: route, places: places) else {
+					positionsHandedOnByCalls[label] = position
+					continue
+				}
 				uncarried.append(.boundOutsideSendableFunction(level: level, declaration: index, functionLevel: innermostFunction))
-				labelsBoundOutsideSendableFunction.insert(places.declarationLists[list][index].field.property.label)
+				labelsBoundOutsideSendableFunction.insert(label)
 			}
 		}
 
