@@ -138,7 +138,7 @@ struct SafeDIToolPublicMockPlaceHeldAsValueTests: ~Copyable {
 			}
 			steps.append(work.recorded.filter { $0.step == .findingPlacesLostInFills }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [83, 165, 425, 1_329])
+		#expect(steps == [67, 141, 385, 1_257])
 	}
 
 	// MARK: Private
