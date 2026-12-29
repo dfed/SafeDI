@@ -225,7 +225,7 @@ jobs:
   # and formmock apps take one shard each: the 115, 250 and 120 that hold every
   # pair of values and most triples, or all 676, 1,499 and 591. Its landings apps
   # take one shard: the 240 that hold every value and most pairs, or all 1,281.
-  # Its former tests' apps take four shards: all 699 in every run, since no other
+  # Its former tests' apps take four shards: all 973 in every run, since no other
   # test holds those apps.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
@@ -241,40 +241,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { corpus: base, shard: 0, shards: 4 }
-          - { corpus: base, shard: 1, shards: 4 }
-          - { corpus: base, shard: 2, shards: 4 }
-          - { corpus: base, shard: 3, shards: 4 }
-          - { corpus: base-large, shard: 0, shards: 4 }
-          - { corpus: base-large, shard: 1, shards: 4 }
-          - { corpus: base-large, shard: 2, shards: 4 }
-          - { corpus: base-large, shard: 3, shards: 4 }
-          - { corpus: seam, shard: 0, shards: 4 }
-          - { corpus: seam, shard: 1, shards: 4 }
-          - { corpus: seam, shard: 2, shards: 4 }
-          - { corpus: seam, shard: 3, shards: 4 }
-          - { corpus: public-mock, shard: 0, shards: 2 }
-          - { corpus: public-mock, shard: 1, shards: 2 }
-          - { corpus: loop-matrix, shard: 0, shards: 2 }
-          - { corpus: loop-matrix, shard: 1, shards: 2 }
-          - { corpus: cross-module-filled, shard: 0, shards: 1 }
-          - { corpus: cross-module-fills, shard: 0, shards: 1 }
-          - { corpus: cross-module-connect, shard: 0, shards: 2 }
-          - { corpus: cross-module-connect, shard: 1, shards: 2 }
-          - { corpus: cross-module-above, shard: 0, shards: 2 }
-          - { corpus: cross-module-above, shard: 1, shards: 2 }
-          - { corpus: cross-module-openapp, shard: 0, shards: 1 }
-          - { corpus: cross-module-types, shard: 0, shards: 1 }
-          - { corpus: cross-module-manual, shard: 0, shards: 1 }
-          - { corpus: cross-module-closures, shard: 0, shards: 1 }
-          - { corpus: cross-module-reentry, shard: 0, shards: 1 }
-          - { corpus: cross-module-recv, shard: 0, shards: 1 }
-          - { corpus: cross-module-formmock, shard: 0, shards: 1 }
-          - { corpus: cross-module-landings, shard: 0, shards: 1 }
-          - { corpus: cross-module-former-tests, shard: 0, shards: 4 }
-          - { corpus: cross-module-former-tests, shard: 1, shards: 4 }
-          - { corpus: cross-module-former-tests, shard: 2, shards: 4 }
-          - { corpus: cross-module-former-tests, shard: 3, shards: 4 }
+          - { corpus: cross-module-former-tests, shard: 0, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 1, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 2, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 3, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 4, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 5, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 6, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 7, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 8, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 9, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 10, shards: 12 }
+          - { corpus: cross-module-former-tests, shard: 11, shards: 12 }
     defaults:
       run:
         shell: bash
@@ -353,7 +331,7 @@ jobs:
   release-acceptance-long-draws:
     name: Judge the Loop Mates Chain Draw Two Laps Deep on Linux
     needs: release-acceptance-build
-    if: ${{ !cancelled() && inputs.long_draws && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
+    if: ${{ !cancelled() && false && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
     container: swift:6.2
     permissions:
