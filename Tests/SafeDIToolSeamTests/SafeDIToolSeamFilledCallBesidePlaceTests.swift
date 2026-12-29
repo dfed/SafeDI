@@ -85,7 +85,7 @@ struct SafeDIToolSeamFilledCallBesidePlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-		        @inline(never) func __safeDI_widgetBuilder() -> Inner.__safeDI_WidgetCarrier<any Widget> {
+		        @inline(never) func __safeDI_widgetBuilder() -> __safeDI_Feature_Inner.__safeDI_WidgetCarrier<any Widget> {
 		            .init(widget: { DefaultWidget() })
 		        }
 		        @inline(never) func __safeDI_inner() -> Inner {
@@ -97,6 +97,8 @@ struct SafeDIToolSeamFilledCallBesidePlaceTests: ~Copyable {
 		        self.init(inner: inner, service: service)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Outer = Outer
 
 		extension Outer {
 		    public enum __safeDI_Outer_655C7EE201FC4037 {}
@@ -112,7 +114,7 @@ struct SafeDIToolSeamFilledCallBesidePlaceTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Middle_Outer.__safeDI_ServiceCarrier<any Service> {
 		            .init(service: { values_inner in LiveService() })
 		        }
 		        func __safeDI_outer() -> Outer {

@@ -870,6 +870,41 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The hidden value is itself a builder that isn’t `Sendable`, and the mocked type is part of the loop: no `@Sendable`
+	/// function captures the entry, so SafeDI reports no capture either.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLoopThroughMockedType_whenSendableLoopHidesBuilderThatIsNotSendable(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Page", arguments: "generateMock: .public", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					("@Instantiated", "nook", "Nook"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "pageBuilder", "SendableInstantiator<Page>"),
+					("@Received", "cup", "SendableInstantiator<Cup>"),
+				]),
+				FixtureType("Nook", properties: [
+					("@Received(onlyIfAvailable: true)", "cup", "Instantiator<Cup>?"),
+				]),
+				FixtureType("Cup", properties: []),
+			],
+			areSendable: true,
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func name(_ nook: Nook) -> String { nook.cup == nil ? "nil" : "set" }
+			let page = Page.mock()
+			let second = page.hallBuilder.instantiate().pageBuilder.instantiate()
+			print(name(page.nook), name(second.nook), name(second.hallBuilder.instantiate().pageBuilder.instantiate().nook))
+			"""#,
+			printed: """
+			nil nil nil
+			""",
+		)
+	}
+
 	/// `Tray` builds a `Cup` of its own and a `Stand` that takes one only if available: an entry stands in for both, and
 	/// without one `Stand` gets nothing.
 	@Test(arguments: ["5", "6"], [false, true])

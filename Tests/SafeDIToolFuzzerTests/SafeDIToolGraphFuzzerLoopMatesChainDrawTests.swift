@@ -161,7 +161,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 		}
 	}
 
-	/// With the fix's change to `NodeRecords.rootReceivedFunctionNames(of:madeAgainIn:)` reverted, the line refuses the
+	/// With the fix reverted, the line refuses the
 	/// production root tree where `Screen` receives the top's `badge` (seeds 26 and 95, judged at one lap; 38 of the floor
 	/// too, where `Screen` builds its own `childBuilder`, and 6, the same with no `Row`), and gives the `Panel` that `otherPanelBuilder` builds two
 	/// laps round the loop another `Badge` than the top's, which release 2.4.5 hands it, where `Screen` builds its own

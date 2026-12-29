@@ -179,11 +179,6 @@ struct TypeFactsModuleTables: Sendable {
 struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable {
 	init() {}
 
-	init(_ values: [Value]) {
-		firstRun = values
-		endIndex = values.count
-	}
-
 	var startIndex: Int {
 		0
 	}
@@ -216,22 +211,6 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 			laterRunStarts.append(endIndex)
 		}
 		endIndex += values.count
-	}
-
-	/// The same values as one run of exactly their count: for a world whose tables are its own, built on a task of its own
-	/// with tables no other world shares (`MockWorldsSharedGraph.builtTopGraph(ofWorld:from:)`), whose runs, one per
-	/// publication while it was built, and the interner's buffers a run took whole, would otherwise each be a block of their
-	/// own, with their slack, for as long as the world is kept. A caller whose runs other worlds share keeps them.
-	func compacted() -> Self {
-		var values = [Value]()
-		values.reserveCapacity(endIndex)
-		values.append(contentsOf: firstRun)
-		for run in laterRuns {
-			values.append(contentsOf: run)
-		}
-		var compacted = Self()
-		compacted.append(contentsOf: values[...])
-		return compacted
 	}
 
 	private var firstRun = [Value]()

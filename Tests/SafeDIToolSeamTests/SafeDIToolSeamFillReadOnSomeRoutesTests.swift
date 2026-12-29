@@ -53,6 +53,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -61,7 +62,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
@@ -70,14 +71,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag?) {
 		        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag?>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder(LazilyInstantiated<Tag?> { tag_handed }) }), service: { values_screenBuilder in __safeDI_placeBuilder(tag) })
+		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder({ LazilyInstantiated<Tag?> { tag_handed } }) }), service: { values_screenBuilder in __safeDI_placeBuilder({ tag }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: LazilyInstantiated<Tag?>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		            .init(gadget: { _ in GadgetImpl(tag: tag.instance) })
+		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: @escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in GadgetImpl(tag: tag().instance) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_3331E0C491C0ACF8.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -128,6 +129,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -136,7 +138,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
@@ -145,14 +147,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag?) {
 		        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag?>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder(LazilyInstantiated<Tag?> { tag_handed }) }), service: { values_screenBuilder in __safeDI_placeBuilder(tag) })
+		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder({ LazilyInstantiated<Tag?> { tag_handed } }) }), service: { values_screenBuilder in __safeDI_placeBuilder({ tag }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: LazilyInstantiated<Tag?>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		            .init(gadget: { _ in GadgetImpl(tag: tag.instance) })
+		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: @escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in GadgetImpl(tag: tag().instance) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_3331E0C491C0ACF8.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -204,6 +206,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -212,25 +215,25 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag in __safeDI_placeBuilder(tag) }), sheetBuilder: { values_screenBuilder in __safeDI_level_Inner_A3F46315FDBD2A69(__safeDI_placeBuilder: { tag in __safeDI_placeBuilder(tag) }) })
 		}
 
-		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
-		nonisolated func __safeDI_level_Inner_A3F46315FDBD2A69<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Sheet<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_A3F46315FDBD2A69<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag?) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Sheet<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { tag in __safeDI_inner_serviceBuilder(tag: tag) }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder(tag: Tag?) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_inner_serviceBuilder(tag: Tag?) -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in GadgetImpl(tag: tag) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
@@ -290,11 +293,11 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(panel: __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder() }), service: { values_panel in __safeDI_placeBuilder() })
 		}
 
-		nonisolated func __safeDI_level_Inner_CD25C9E0542C74AA<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Panel<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_CD25C9E0542C74AA<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Panel<__safeDI_Built> {
 		    .init(service: { __safeDI_placeBuilder() })
 		}
 
@@ -303,10 +306,10 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag?) {
 		        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder() }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder() -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_inner_serviceBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in GadgetImpl(tag: tag.instance) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
@@ -358,6 +361,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -366,7 +370,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Tag) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
@@ -375,14 +379,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag: @autoclosure @escaping () -> Tag) {
 		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder(LazilyInstantiated<Tag> { tag_handed }) }), service: { values_screenBuilder in __safeDI_placeBuilder(tag) })
+		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<Tag>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		            .init(screenBuilder: __safeDI_level_Inner_854002DF73AFAA3C(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder({ LazilyInstantiated<Tag> { tag_handed } }) }), service: { values_screenBuilder in __safeDI_placeBuilder({ tag }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: LazilyInstantiated<Tag>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		            .init(gadget: { _ in GadgetImpl(tag: tag.instance) })
+		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: @escaping () -> LazilyInstantiated<Tag>) -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in GadgetImpl(tag: tag().instance) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_3331E0C491C0ACF8.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -434,6 +438,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -442,7 +447,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_B582AFE5836F6F24<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Shelf<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_B582AFE5836F6F24<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Shelf<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
@@ -450,14 +455,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag tag: Tag) {
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag?>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(shelf: __safeDI_level_Inner_B582AFE5836F6F24(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder(LazilyInstantiated<Tag?> { tag_handed.instance }) }), service: { values_shelf in __safeDI_placeBuilder(LazilyInstantiated<Tag?> { tag }) })
+		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		            .init(shelf: __safeDI_level_Inner_B582AFE5836F6F24(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder({ LazilyInstantiated<Tag?> { tag_handed.instance } }) }), service: { values_shelf in __safeDI_placeBuilder({ LazilyInstantiated<Tag?> { tag } }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: LazilyInstantiated<Tag?>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		            .init(gadget: { _ in GadgetImpl(tag: tag.instance) })
+		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: @escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in GadgetImpl(tag: tag().instance) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_C3356B73C9B7E430.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -509,6 +514,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -517,7 +523,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_B582AFE5836F6F24<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Shelf<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_B582AFE5836F6F24<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Shelf<__safeDI_Built> {
 		    .init(service: { values_tag in __safeDI_placeBuilder(values_tag) })
 		}
 
@@ -525,14 +531,14 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag tag: Tag?) {
-		        @inline(never) func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @inline(never) func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { tag_handed in __safeDI_inner_serviceBuilder_(tag: tag_handed) }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Tag?>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
-		            .init(shelf: __safeDI_level_Inner_B582AFE5836F6F24(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder(LazilyInstantiated<Tag?> { tag_handed.instance }) }), service: { values_shelf in __safeDI_placeBuilder(LazilyInstantiated<Tag?> { tag }) })
+		        @inline(never) func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		            .init(shelf: __safeDI_level_Inner_B582AFE5836F6F24(__safeDI_placeBuilder: { tag_handed in __safeDI_placeBuilder({ LazilyInstantiated<Tag?> { tag_handed.instance } }) }), service: { values_shelf in __safeDI_placeBuilder({ LazilyInstantiated<Tag?> { tag } }) })
 		        }
-		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: LazilyInstantiated<Tag?>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		            .init(gadget: { _ in GadgetImpl(tag: tag.instance) })
+		        @inline(never) func __safeDI_inner_serviceBuilder_(tag: @escaping () -> LazilyInstantiated<Tag?>) -> __safeDI_Session_Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { _ in GadgetImpl(tag: tag().instance) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_C3356B73C9B7E430.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -587,6 +593,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -598,7 +606,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder(token: token))
 		        }
-		        func __safeDI_apiBuilder(token: Token?) -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(token: Token?) -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_logger in LiveApi(token: token, logger: values_logger) })
 		        }
 		        func __safeDI_a() -> A {
@@ -629,6 +637,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -640,7 +650,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder(token: token))
 		        }
-		        func __safeDI_apiBuilder(token: Token?) -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(token: Token?) -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_logger in LiveApi(token: token, logger: values_logger) })
 		        }
 		        func __safeDI_b() -> B {
@@ -672,6 +682,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -682,22 +694,22 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
-		        func __safeDI_screen(logger: Logger?, token: LazilyInstantiated<Token?>) -> Screen {
+		        func __safeDI_screen(logger: Logger?, token: @escaping () -> LazilyInstantiated<Token?>) -> Screen {
 		            _ = Screen.__safeDI_Screen_23C24A03168E7B7B.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder(token: token))
 		        }
-		        func __safeDI_apiBuilder(token: LazilyInstantiated<Token?>) -> Screen.__safeDI_ApiCarrier<any Api> {
-		            .init(api: { values_logger in LiveApi(token: token.instance, logger: values_logger) })
+		        func __safeDI_apiBuilder(token: @escaping () -> LazilyInstantiated<Token?>) -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { values_logger in LiveApi(token: token().instance, logger: values_logger) })
 		        }
 		        func __safeDI_b() -> B {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
-		            let screen: Screen = __safeDI_screen(logger: nil, token: LazilyInstantiated<Token?> { token.instance })
+		            let screen: Screen = __safeDI_screen(logger: nil, token: { LazilyInstantiated<Token?> { token.instance } })
 		            return B(token: token, screen: screen)
 		        }
 		        let b: B = __safeDI_b()
 		        func __safeDI_a() -> A {
 		            let logger = Logger()
-		            let screen: Screen = __safeDI_screen(logger: logger, token: LazilyInstantiated<Token?> { nil })
+		            let screen: Screen = __safeDI_screen(logger: logger, token: { LazilyInstantiated<Token?> { nil } })
 		            return A(logger: logger, screen: screen)
 		        }
 		        let a: A = __safeDI_a()
@@ -719,6 +731,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Mark
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -744,7 +757,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            _ = F.__safeDI_F_78F5797BCC450B45.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_apiBuilder: __safeDI_apiBuilder(mark: mark))
 		        }
-		        func __safeDI_apiBuilder(mark: Mark?) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(mark: Mark?) -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { Live(mark: mark) })
 		        }
 		        let tBuilder = Instantiator<T> {
@@ -774,15 +787,15 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
+		        func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>) -> T {
+		            let reader = MarkReader(mark: mark().instance)
 		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder)
 		        }
 		        func __safeDI_cBuilder() -> C {
 		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { mark.instance })
+		                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { mark.instance } })
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
@@ -790,9 +803,9 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            Mark()
 		        }
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { nil })
+		            __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { nil } })
 		        }
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { Live() })
 		        }
 		        func __safeDI_f() -> F {
@@ -877,6 +890,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Base)
 		import Base
+		import class Base.V1
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -887,10 +901,10 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_p0Builder() -> S.__safeDI_P0Carrier<any P0> {
+		        func __safeDI_p0Builder() -> __safeDI_Feature_S.__safeDI_P0Carrier<any P0> {
 		            .init(n0Builder: __safeDI_n0Builder(), p0: { values_n0Builder in __safeDI_p0(v1: nil) })
 		        }
-		        func __safeDI_n0Builder() -> S.__safeDI_P0Carrier_N0<any P0> {
+		        func __safeDI_n0Builder() -> __safeDI_Feature_S.__safeDI_P0Carrier_N0<any P0> {
 		            .init(p0: { values_v1 in __safeDI_p0(v1: values_v1) })
 		        }
 		        func __safeDI_p0(v1: V1?) -> F0 {
@@ -901,7 +915,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            _ = U.__safeDI_U_A873350CA714BC64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return U(__safeDI_p1Builder: __safeDI_p1Builder(v1: v1))
 		        }
-		        func __safeDI_p1Builder(v1: V1?) -> U.__safeDI_P1Carrier<any P1> {
+		        func __safeDI_p1Builder(v1: V1?) -> __safeDI_Feature_U.__safeDI_P1Carrier<any P1> {
 		            .init(p1: { F1(v1: v1) })
 		        }
 		        func __safeDI_s() -> S {
@@ -1160,7 +1174,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_E593F5AED04B9C41.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Panel.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Panel.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { LiveApi(tag: \(fillReadsWrapper ? "tag" : "tag.instance")) })
 		        }
 		        func __safeDI_holder() -> Holder {

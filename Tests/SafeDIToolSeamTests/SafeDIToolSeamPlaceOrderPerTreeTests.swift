@@ -65,9 +65,9 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built> {
 			        public let vendingBuilder: (Instantiator<\(otherType)>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Badge<__safeDI_Built>
-			        public let acrossBuilder: () -> \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
+			        public let acrossBuilder: () -> __safeDI_Library_\(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
 
-			        public init(vendingBuilder: @escaping (Instantiator<\(otherType)>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Badge<__safeDI_Built>, acrossBuilder: @escaping () -> \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>) {
+			        public init(vendingBuilder: @escaping (Instantiator<\(otherType)>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Badge<__safeDI_Built>, acrossBuilder: @escaping () -> __safeDI_Library_\(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>) {
 			            self.vendingBuilder = vendingBuilder
 			            self.acrossBuilder = acrossBuilder
 			        }
@@ -94,7 +94,7 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_acrossBuilder(up: \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> \(otherType) {
+			        @inline(never) func __safeDI_acrossBuilder(up: __safeDI_Library_\(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> \(otherType) {
 			            _ = \(otherType).__safeDI_\(otherType)_\(fingerprint).self
 			            return \(otherType)(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
@@ -123,6 +123,8 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Library_Inside = Inside
+
 			extension Inside {
 			    public enum __safeDI_Inside_\(fingerprint) {}
 			}
@@ -136,9 +138,9 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built> {
 			        public let outerWriterBuilder: (Instantiator<Inside>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Writer<__safeDI_Built>
-			        public let backBuilder: () -> Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
+			        public let backBuilder: () -> __safeDI_Library_Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
 
-			        public init(outerWriterBuilder: @escaping (Instantiator<Inside>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Writer<__safeDI_Built>, backBuilder: @escaping () -> Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>) {
+			        public init(outerWriterBuilder: @escaping (Instantiator<Inside>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Writer<__safeDI_Built>, backBuilder: @escaping () -> __safeDI_Library_Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>) {
 			            self.outerWriterBuilder = outerWriterBuilder
 			            self.backBuilder = backBuilder
 			        }
@@ -167,7 +169,7 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_backBuilder(up: Inside.__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> Inside {
+			        @inline(never) func __safeDI_backBuilder(up: __safeDI_Library_Inside.__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> Inside {
 			            _ = Inside.__safeDI_Inside_\(fingerprint).self
 			            return Inside(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
@@ -196,6 +198,8 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			        self.init(outerWriterBuilder: outerWriterBuilder, backBuilder: backBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Library_\(otherType) = \(otherType)
 
 			extension \(otherType) {
 			    public enum __safeDI_\(otherType)_\(fingerprint) {}
@@ -226,10 +230,10 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			extension Inside {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built> {
-			        public let acrossBuilder: () -> \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
+			        public let acrossBuilder: () -> __safeDI_Library_\(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
 			        public let vendingBuilder: (Instantiator<\(otherType)>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Badge<__safeDI_Built>
 
-			        public init(acrossBuilder: @escaping () -> \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>, vendingBuilder: @escaping (Instantiator<\(otherType)>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Badge<__safeDI_Built>) {
+			        public init(acrossBuilder: @escaping () -> __safeDI_Library_\(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>, vendingBuilder: @escaping (Instantiator<\(otherType)>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Badge<__safeDI_Built>) {
 			            self.acrossBuilder = acrossBuilder
 			            self.vendingBuilder = vendingBuilder
 			        }
@@ -256,7 +260,7 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_acrossBuilder(up: \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> \(otherType) {
+			        @inline(never) func __safeDI_acrossBuilder(up: __safeDI_Library_\(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> \(otherType) {
 			            _ = \(otherType).__safeDI_\(otherType)_\(fingerprint).self
 			            return \(otherType)(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
@@ -285,6 +289,8 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Library_Inside = Inside
+
 			extension Inside {
 			    public enum __safeDI_Inside_\(fingerprint) {}
 			}
@@ -297,10 +303,10 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			extension \(otherType) {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built> {
-			        public let backBuilder: () -> Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
+			        public let backBuilder: () -> __safeDI_Library_Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>
 			        public let outerWriterBuilder: (Instantiator<Inside>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Writer<__safeDI_Built>
 
-			        public init(backBuilder: @escaping () -> Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>, outerWriterBuilder: @escaping (Instantiator<Inside>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Writer<__safeDI_Built>) {
+			        public init(backBuilder: @escaping () -> __safeDI_Library_Inside.__safeDI_PlaceType_PlaceProvidingCarrier<__safeDI_Built>, outerWriterBuilder: @escaping (Instantiator<Inside>) -> __safeDI_PlaceType_PlaceProvidingCarrier_Writer<__safeDI_Built>) {
 			            self.backBuilder = backBuilder
 			            self.outerWriterBuilder = outerWriterBuilder
 			        }
@@ -329,7 +335,7 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_backBuilder(up: Inside.__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> Inside {
+			        @inline(never) func __safeDI_backBuilder(up: __safeDI_Library_Inside.__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> Inside {
 			            _ = Inside.__safeDI_Inside_\(fingerprint).self
 			            return Inside(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
@@ -358,6 +364,8 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			        self.init(outerWriterBuilder: outerWriterBuilder, backBuilder: backBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Library_\(otherType) = \(otherType)
 
 			extension \(otherType) {
 			    public enum __safeDI_\(otherType)_\(fingerprint) {}

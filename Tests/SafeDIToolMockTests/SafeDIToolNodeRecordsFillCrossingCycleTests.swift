@@ -309,10 +309,10 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_E302A3E120D8C597.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_navigatorBuilder: __safeDI_navigatorBuilder())
 		        }
-		        func __safeDI_navigatorBuilder() -> Panel.__safeDI_NavigatorCarrier<any Navigator> {
+		        func __safeDI_navigatorBuilder() -> __safeDI_Feed_Panel.__safeDI_NavigatorCarrier<any Navigator> {
 		            .init(hub: { values_stage in __safeDI_hub() })
 		        }
-		        func __safeDI_hub() -> Panel.__safeDI_NavigatorCarrier_Hub<any Navigator> {
+		        func __safeDI_hub() -> __safeDI_Feed_Panel.__safeDI_NavigatorCarrier_Hub<any Navigator> {
 		            .init(navigator: { __safeDI_navigator() })
 		        }
 		        func __safeDI_navigator() -> LiveNavigator {
@@ -755,10 +755,10 @@ struct SafeDIToolNodeRecordsFillCrossingCycleTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_E302A3E120D8C597.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_navigatorBuilder: __safeDI_navigatorBuilder())
 		        }
-		        func __safeDI_navigatorBuilder() -> Panel.__safeDI_NavigatorCarrier<any Navigator> {
+		        func __safeDI_navigatorBuilder() -> __safeDI_Feed_Panel.__safeDI_NavigatorCarrier<any Navigator> {
 		            .init(hub: { values_stage in __safeDI_hub() })
 		        }
-		        func __safeDI_hub() -> Panel.__safeDI_NavigatorCarrier_Hub<any Navigator> {
+		        func __safeDI_hub() -> __safeDI_Feed_Panel.__safeDI_NavigatorCarrier_Hub<any Navigator> {
 		            .init(navigator: { __safeDI_navigator() })
 		        }
 		        func __safeDI_navigator() -> LiveNavigator {

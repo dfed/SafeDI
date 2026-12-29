@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Node records of a rename (`NodeRecords.renameClaim(of:in:)`): each place declares the rename as the tree's place does,
+/// Node records of a rename: each place declares the rename as the tree's place does,
 /// bound from its fulfilling property, or, only if available, to `nil` where nothing it reads is available.
 struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	// MARK: Initialization
@@ -46,36 +46,34 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	mutating func generate_readsTheWrapperItself_whenRenameIsOfALazyWrapperTheRootHolds() async throws {
 		// `Reader` renames `value`, which `Root` holds as a `LazilyInstantiated<Value>`, as that wrapper type, so the rename
 		// reads the wrapper, never its instance.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public final class Root: Instantiable {
-				    public init(value: LazilyInstantiated<Value>, reader: Reader) {
-				        self.value = value
-				        self.reader = reader
-				    }
-				    @Instantiated let value: LazilyInstantiated<Value>
-				    @Instantiated let reader: Reader
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Reader: Instantiable {
-				    public init(renamed: LazilyInstantiated<Value>) {
-				        self.renamed = renamed
-				    }
-				    @Received(fulfilledByDependencyNamed: "value", ofType: LazilyInstantiated<Value>.self) let renamed: LazilyInstantiated<Value>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Value: Instantiable {
-				    public init() {}
-				}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(value: LazilyInstantiated<Value>, reader: Reader) {
+			        self.value = value
+			        self.reader = reader
+			    }
+			    @Instantiated let value: LazilyInstantiated<Value>
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(renamed: LazilyInstantiated<Value>) {
+			        self.renamed = renamed
+			    }
+			    @Received(fulfilledByDependencyNamed: "value", ofType: LazilyInstantiated<Value>.self) let renamed: LazilyInstantiated<Value>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Value: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -92,44 +90,40 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeRenamesRequiredProperty() async throws {
 		// `Profile` receives `user` as `account`, which its sibling `user` provides.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public struct Root: Instantiable {
-				    public init(user: User, profile: Profile) {
-				        self.user = user
-				        self.profile = profile
-				    }
-				    @Instantiated let user: User
-				    @Instantiated let profile: Profile
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Profile: Instantiable {
-				    public init(account: User) {
-				        self.account = account
-				    }
-				    @Received(fulfilledByDependencyNamed: "user", ofType: User.self) let account: User
-				}
-				""",
-				"""
-				@Instantiable
-				public final class User: Instantiable {
-				    public init() {}
-				}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(user: User, profile: Profile) {
+			        self.user = user
+			        self.profile = profile
+			    }
+			    @Instantiated let user: User
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(account: User) {
+			        self.account = account
+			    }
+			    @Received(fulfilledByDependencyNamed: "user", ofType: User.self) let account: User
+			}
+			""",
+			"""
+			@Instantiable
+			public final class User: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -143,40 +137,35 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameOnlyIfAvailableFindsNothing() async throws {
 		// Nothing above `Profile` declares `theme`, so its rename `style` is `nil`.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public struct Root: Instantiable {
-				    public init(profile: Profile) {
-				        self.profile = profile
-				    }
-				    @Instantiated let profile: Profile
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Profile: Instantiable {
-				    public init(style: Theme?) {
-				        self.style = style
-				    }
-				    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
-				}
-				""",
-				"""
-				public struct Theme {}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(profile: Profile) {
+			        self.profile = profile
+			    }
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(style: Theme?) {
+			        self.style = style
+			    }
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
+			}
+			""",
+			"""
+			public struct Theme {}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -189,51 +178,46 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameOnlyIfAvailableReadsForwardedOptional() async throws {
 		// `Profile` renames `theme` only if available, which `Screen` forwards optional, so the rename reads an optional.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public struct Root: Instantiable {
-				    public init(screenBuilder: Instantiator<Screen>) {
-				        self.screenBuilder = screenBuilder
-				    }
-				    @Instantiated let screenBuilder: Instantiator<Screen>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Screen: Instantiable {
-				    public init(theme: Theme?, profile: Profile) {
-				        self.theme = theme
-				        self.profile = profile
-				    }
-				    @Forwarded let theme: Theme?
-				    @Instantiated let profile: Profile
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Profile: Instantiable {
-				    public init(style: Theme?) {
-				        self.style = style
-				    }
-				    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
-				}
-				""",
-				"""
-				public struct Theme {}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(theme: Theme?, profile: Profile) {
+			        self.theme = theme
+			        self.profile = profile
+			    }
+			    @Forwarded let theme: Theme?
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Profile: Instantiable {
+			    public init(style: Theme?) {
+			        self.style = style
+			    }
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let style: Theme?
+			}
+			""",
+			"""
+			public struct Theme {}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -252,9 +236,6 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -266,9 +247,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		// two calls key `Reader` apart, a variant each, and the one that reads the memo's instance through an optional
 		// binding reads it as the tree does: the answers mark the root's parameter as held in the memo.
 		let fixtureFiles = Self.labelKeepingRenameFixtureFiles
-		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -290,14 +269,14 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        @inline(never) func __safeDI_reader(authToken_above: LazilyInstantiated<Secret?>) -> Reader {
-			            let authToken: (any Auth)? = authToken_above.instance // Declared as Reader.authToken
+			        @inline(never) func __safeDI_reader(authToken_above: @escaping () -> LazilyInstantiated<Secret?>) -> Reader {
+			            let authToken: (any Auth)? = authToken_above().instance // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
-			        let reader: Reader = __safeDI_reader(authToken_above: authToken)
+			        let reader: Reader = __safeDI_reader(authToken_above: { authToken })
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader(authToken_above: LazilyInstantiated<Secret?> { authToken })
+			            let reader: Reader = __safeDI_reader(authToken_above: { LazilyInstantiated<Secret?> { authToken } })
 			            return Detail(authToken: authToken, reader: reader)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
@@ -330,36 +309,34 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenTypeRenamesBuilderOnlyIfAvailableThatNoSiblingBuilds() async throws {
 		// `Detail` receives `tokenBuilder` as `authTokenBuilder` only if available, and builds no `tokenBuilder` of its own:
 		// a rename no loop of builders can hold, bound from its fulfilling property as a rename of a value is.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true)
-				public struct Root: Instantiable {
-				    public init(tokenBuilder: Instantiator<Token>, detail: Detail) {
-				        self.tokenBuilder = tokenBuilder
-				        self.detail = detail
-				    }
-				    @Instantiated let tokenBuilder: Instantiator<Token>
-				    @Instantiated let detail: Detail
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Detail: Instantiable {
-				    public init(authTokenBuilder: Instantiator<Token>?) {
-				        self.authTokenBuilder = authTokenBuilder
-				    }
-				    @Received(fulfilledByDependencyNamed: "tokenBuilder", ofType: Instantiator<Token>.self, onlyIfAvailable: true) let authTokenBuilder: Instantiator<Token>?
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Token: Instantiable {
-				    public init() {}
-				}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root: Instantiable {
+			    public init(tokenBuilder: Instantiator<Token>, detail: Detail) {
+			        self.tokenBuilder = tokenBuilder
+			        self.detail = detail
+			    }
+			    @Instantiated let tokenBuilder: Instantiator<Token>
+			    @Instantiated let detail: Detail
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable {
+			    public init(authTokenBuilder: Instantiator<Token>?) {
+			        self.authTokenBuilder = authTokenBuilder
+			    }
+			    @Received(fulfilledByDependencyNamed: "tokenBuilder", ofType: Instantiator<Token>.self, onlyIfAvailable: true) let authTokenBuilder: Instantiator<Token>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public init() {
@@ -376,9 +353,6 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -394,14 +368,14 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        @inline(never) func __safeDI_reader(authToken_above: LazilyInstantiated<Secret?>) -> Reader {
-			            let authToken: (any Auth)? = authToken_above.instance // Declared as Reader.authToken
+			        @inline(never) func __safeDI_reader(authToken_above: @escaping () -> LazilyInstantiated<Secret?>) -> Reader {
+			            let authToken: (any Auth)? = authToken_above().instance // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
-			        let reader: Reader = __safeDI_reader(authToken_above: authToken)
+			        let reader: Reader = __safeDI_reader(authToken_above: { authToken })
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader(authToken_above: LazilyInstantiated<Secret?> { authToken })
+			            let reader: Reader = __safeDI_reader(authToken_above: { LazilyInstantiated<Secret?> { authToken } })
 			            return Detail(authToken: authToken, reader: reader)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
@@ -646,10 +620,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			"Early.swift": seamFixtureType(named: "Early", isFinalClass: true, declarations: ["@Instantiated let detail: Detail"]),
 			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
 		]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -743,10 +714,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
 			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
 		]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -845,10 +813,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#, "@Instantiated let reader: Reader"]),
 			"Reader.swift": seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
 		]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -856,20 +821,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
-		        @inline(never) func __safeDI_auth(token: LazilyInstantiated<Token?>) -> Token {
+		        @inline(never) func __safeDI_auth(token: @escaping () -> LazilyInstantiated<Token?>) -> Token {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
 		            return Token(detailBuilder: detailBuilder)
 		        }
-		        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>) -> Detail {
-		            let auth: Token? = token.instance // Declared as Detail.auth
-		            let reader = Reader(token: token.instance)
+		        @inline(never) func __safeDI_detailBuilder(token: @escaping () -> LazilyInstantiated<Token?>) -> Detail {
+		            let auth: Token? = token().instance // Declared as Detail.auth
+		            let reader = Reader(token: token().instance)
 		            return Detail(auth: auth, reader: reader)
 		        }
-		        let auth: Token = __safeDI_auth(token: token)
+		        let auth: Token = __safeDI_auth(token: { token })
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_auth(token: LazilyInstantiated<Token?> { nil })
+		            let token: Token = __safeDI_auth(token: { LazilyInstantiated<Token?> { nil } })
 		            return Left(token: token)
 		        }
 		        let left: Left = __safeDI_left()
@@ -888,20 +853,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
-		        @inline(never) func __safeDI_auth(token: LazilyInstantiated<Token?>) -> Token {
+		        @inline(never) func __safeDI_auth(token: @escaping () -> LazilyInstantiated<Token?>) -> Token {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
 		            return Token(detailBuilder: detailBuilder)
 		        }
-		        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>) -> Detail {
-		            let auth: Token? = token.instance // Declared as Detail.auth
-		            let reader = Reader(token: token.instance)
+		        @inline(never) func __safeDI_detailBuilder(token: @escaping () -> LazilyInstantiated<Token?>) -> Detail {
+		            let auth: Token? = token().instance // Declared as Detail.auth
+		            let reader = Reader(token: token().instance)
 		            return Detail(auth: auth, reader: reader)
 		        }
-		        let auth: Token = __safeDI_auth(token: token)
+		        let auth: Token = __safeDI_auth(token: { token })
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_auth(token: LazilyInstantiated<Token?> { nil })
+		            let token: Token = __safeDI_auth(token: { LazilyInstantiated<Token?> { nil } })
 		            return Left(token: token)
 		        }
 		        let left: Left = __safeDI_left()
@@ -938,26 +903,23 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#]),
 			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
 		]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hub(token: LazilyInstantiated<Token?>) -> Hub {
+		        func __safeDI_hub(token: @escaping () -> LazilyInstantiated<Token?>) -> Hub {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
 		            return Hub(detailBuilder: detailBuilder)
 		        }
-		        func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>) -> Detail {
-		            let auth: Token? = token.instance // Declared as Detail.auth
+		        func __safeDI_detailBuilder(token: @escaping () -> LazilyInstantiated<Token?>) -> Detail {
+		            let auth: Token? = token().instance // Declared as Detail.auth
 		            return Detail(auth: auth)
 		        }
 		        func __safeDI_left() -> Left {
-		            let hub: Hub = __safeDI_hub(token: LazilyInstantiated<Token?> { nil })
+		            let hub: Hub = __safeDI_hub(token: { LazilyInstantiated<Token?> { nil } })
 		            return Left(hub: hub)
 		        }
 		        let left: Left = __safeDI_left()
@@ -966,7 +928,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        }
 		        func __safeDI_right() -> Right {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
-		            let hub: Hub = __safeDI_hub(token: LazilyInstantiated<Token?> { token.instance })
+		            let hub: Hub = __safeDI_hub(token: { LazilyInstantiated<Token?> { token.instance } })
 		            return Right(token: token, hub: hub)
 		        }
 		        let right: Right = __safeDI_right()
@@ -1040,10 +1002,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#], conformances: ", Sendable"),
 			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Sendable"),
 		]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
@@ -1172,10 +1131,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			"Token.swift": seamFixtureType(named: "Token", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: SendableInstantiator<Detail>"], conformances: ", Sendable"),
 			"Detail.swift": seamFixtureType(named: "Detail", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?"#], conformances: ", Sendable"),
 		]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -1280,20 +1236,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
-		            let auth: Token? = token.instance // Declared as Reader.auth
+		        func __safeDI_readerBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> Reader {
+		            let auth: Token? = token().instance // Declared as Reader.auth
 		            let holder: Holder = __safeDI_holder()
 		            return Reader(auth: auth, holder: holder)
 		        }
 		        func __safeDI_holder() -> Holder {
 		            let token = Token()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: LazilyInstantiated<Token> { token })
+		                __safeDI_readerBuilder(token: { LazilyInstantiated<Token> { token } })
 		            }
 		            return Holder(token: token, readerBuilder: readerBuilder)
 		        }
 		        let readerBuilder = Instantiator<Reader> {
-		            __safeDI_readerBuilder(token: token)
+		            __safeDI_readerBuilder(token: { token })
 		        }
 		        self.init(readerBuilder: readerBuilder, token: token)
 		    }
@@ -1458,22 +1414,22 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        func __safeDI_hubBuilder() -> Hub {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: token)
+		                __safeDI_readerBuilder(token: { token })
 		            }
 		            return Hub(token: token, readerBuilder: readerBuilder)
 		        }
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
-		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
+		        func __safeDI_readerBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> Reader {
 		            let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
-		            let auth: Token = token.instance // Declared as Reader.auth
+		            let auth: Token = token().instance // Declared as Reader.auth
 		            return Reader(holderBuilder: holderBuilder, auth: auth)
 		        }
 		        func __safeDI_holderBuilder() -> Holder {
 		            let token = Token()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: LazilyInstantiated<Token> { token })
+		                __safeDI_readerBuilder(token: { LazilyInstantiated<Token> { token } })
 		            }
 		            return Holder(token: token, readerBuilder: readerBuilder)
 		        }
@@ -1550,22 +1506,22 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_reader(token_above: LazilyInstantiated<Token?>) -> Reader {
+		        func __safeDI_reader(token_above: @escaping () -> LazilyInstantiated<Token?>) -> Reader {
 		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
-		            let token: (any Credential)? = token_above.instance // Declared as Reader.token
+		            let token: (any Credential)? = token_above().instance // Declared as Reader.token
 		            return Reader(panelBuilder: panelBuilder, token: token)
 		        }
 		        func __safeDI_panelBuilder() -> Panel {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_reader(token_above: LazilyInstantiated<Token?> { token.instance })
+		                __safeDI_reader(token_above: { LazilyInstantiated<Token?> { token.instance } })
 		            }
 		            return Panel(token: token, readerBuilder: readerBuilder)
 		        }
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
-		        let reader: Reader = __safeDI_reader(token_above: LazilyInstantiated<Token?> { nil })
+		        let reader: Reader = __safeDI_reader(token_above: { LazilyInstantiated<Token?> { nil } })
 		        self.init(reader: reader)
 		    }
 		}
@@ -1632,8 +1588,8 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
-		        @inline(never) func __safeDI_reader(token_above: LazilyInstantiated<Token?>) -> Reader {
-		            let token: (any Credential)? = token_above.instance // Declared as Reader.token
+		        @inline(never) func __safeDI_reader(token_above: @escaping () -> LazilyInstantiated<Token?>) -> Reader {
+		            let token: (any Credential)? = token_above().instance // Declared as Reader.token
 		            let holder: Holder = __safeDI_holder()
 		            return Reader(token: token, holder: holder)
 		        }
@@ -1645,10 +1601,10 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            return Holder(nextBuilder: nextBuilder, token: token)
 		        }
 		        @inline(never) func __safeDI_nextBuilder(token: Token?) -> Next {
-		            let reader: Reader = __safeDI_reader(token_above: LazilyInstantiated<Token?> { token })
+		            let reader: Reader = __safeDI_reader(token_above: { LazilyInstantiated<Token?> { token } })
 		            return Next(reader: reader)
 		        }
-		        let reader: Reader = __safeDI_reader(token_above: token)
+		        let reader: Reader = __safeDI_reader(token_above: { token })
 		        self.init(reader: reader)
 		    }
 		}
@@ -1688,20 +1644,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_readerBuilder(token: LazilyInstantiated<Token>) -> Reader {
-		            let auth: AnyToken? = AnyToken(token.instance) // Declared as Reader.auth
+		        func __safeDI_readerBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> Reader {
+		            let auth: AnyToken? = AnyToken(token().instance) // Declared as Reader.auth
 		            let holder: Holder = __safeDI_holder()
 		            return Reader(auth: auth, holder: holder)
 		        }
 		        func __safeDI_holder() -> Holder {
 		            let token = Token()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(token: LazilyInstantiated<Token> { token })
+		                __safeDI_readerBuilder(token: { LazilyInstantiated<Token> { token } })
 		            }
 		            return Holder(token: token, readerBuilder: readerBuilder)
 		        }
 		        let readerBuilder = Instantiator<Reader> {
-		            __safeDI_readerBuilder(token: token)
+		            __safeDI_readerBuilder(token: { token })
 		        }
 		        self.init(readerBuilder: readerBuilder, token: token)
 		    }
@@ -1752,7 +1708,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		// 2.4.5 binds the rename to `nil` there, while the root's own `cache`, built after the root's `store`, reads that
 		// `store`. The `@Sendable` function of `Session`'s `cache` is declared in the root's body after the root's `store`,
 		// and still reads `nil`, since no call of it provides `store`.
-		let (output, reports) = try await Self.observingRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let output = try await Self.observingRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameInSendableBuilderFixtureFiles(rootDeclarations: [
 				"@Instantiated let cache: Cache",
 				"@Instantiated let sessionBuilder: SendableInstantiator<Session>",
@@ -1782,8 +1738,6 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    }
 		}
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -1922,38 +1876,35 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		// `Reader`'s function sits inside `Hub`'s, which takes `leaf`: Root's `leaf` on the first lap, and on the second lap,
 		// inside `Opener`'s `hub`, the instance of `Opener`'s lazy `leaf`. The rename reads the instance through `Hub`'s parameter,
 		// which takes the wrapper: Root's value wrapped on the first lap, `Opener`'s lazy `leaf` on the second.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "isRoot: true", rootHoldsLeaf: true, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let currentLeaf: Leaf"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "isRoot: true", rootHoldsLeaf: true, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let currentLeaf: Leaf"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        let leaf = Leaf()
-		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>) -> Hub {
+		        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
+		        func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf = leaf.instance // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf = leaf().instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: leaf)
+		            let hub: Hub = __safeDI_hub(leaf: { leaf })
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf })
+		        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf> { leaf } })
 		        self.init(hub: hub, leaf: leaf)
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -1961,71 +1912,66 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenRenameOnlyIfAvailableInLazyLoopReadsLabelOfFunctionAroundIt() async throws {
 		// As above, with the rename only if available and nothing above the loop declaring `leaf`: `Hub`'s function takes
 		// the optional wrapper, `nil` on the first lap and `Opener`'s lazy `leaf` on the second.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "isRoot: true", rootHoldsLeaf: false, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let currentLeaf: Leaf?"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "isRoot: true", rootHoldsLeaf: false, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let currentLeaf: Leaf?"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>) -> Hub {
+		        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+		        func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf? = leaf.instance // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf? = leaf().instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
+		            let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } })
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
+		        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { nil } })
 		        self.init(hub: hub)
 		    }
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutSeamsOwnRoot_whenRenameInLazyLoopReadsLabelOfFunctionAroundIt() async throws {
 		// The first test's loop under a seam's own root: the seam's layout files the rename's label as a production root's does.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "generateDependencyTree: true", rootHoldsLeaf: true, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let currentLeaf: Leaf"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: Self.lazyLoopRenameFixture(rootAttributes: "generateDependencyTree: true", rootHoldsLeaf: true, readerReceive: #"@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let currentLeaf: Leaf"#), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
 		        let leaf = Leaf()
-		        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>) -> Hub {
+		        @inline(never) func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
-		        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
+		        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf = leaf.instance // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf = leaf().instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        @inline(never) func __safeDI_opener() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: leaf)
+		            let hub: Hub = __safeDI_hub(leaf: { leaf })
 		            return Opener(leaf: leaf, hub: hub)
 		        }
 		        @inline(never) func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf })
+		        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf> { leaf } })
 		        self.init(hub: hub, leaf: leaf)
 		    }
 		}
@@ -2034,7 +1980,6 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    public enum __safeDI_Root_CBF29CE484222325 {}
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	// MARK: Private
@@ -2112,19 +2057,10 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	private static func observingRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+	) async throws -> Output {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
+		return try await body(&filesMade)
 	}
 
 	/// The fixture of `generate_laysOutSeamsOwnRootAsTheTreeWritesIt_whenTwoPathsHandARenamesLabelOneAsAnOptionalDeferredParametersInstance`.
@@ -2168,12 +2104,9 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		probes: [DifferentialValueProbe] = [DifferentialValueProbe("Root()")],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles.filter { nodeRecordsFiles.keys.contains($0.key) } == nodeRecordsFiles, sourceLocation: sourceLocation)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], sourceLocation: sourceLocation)
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),
@@ -2181,25 +2114,5 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 			sourceLocation: sourceLocation,
 		)
-	}
-
-	private static func layingOutRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
 	}
 }

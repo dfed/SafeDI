@@ -27,10 +27,12 @@
 /// fill is still judged, and reported.
 ///
 /// No place is left `nil` in a module with a required place beneath a fulfiller’s own level, one that a library type passes up
-/// from the level of another that fills a place and is filled itself, nor in a module that calls a library type of a module like
-/// that. It doesn’t matter where the required place stands: beside, beneath or around the one that is an error, or filled by a
-/// library between (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can
-/// rely on a `nil` there, since the required place could never be given one.
+/// from the level of another that fills a place and is filled itself, nor in a module that sees a library type of a module like
+/// that, whether or not one of its trees calls it. It doesn’t matter where the required place stands: beside, beneath or around
+/// the one that is an error, or filled by a library between
+/// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can rely on a `nil`
+/// there: SafeDI 2.4.6 gave the required place `nil` too, so the library never compiled. The same goes for a module whose fill
+/// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`).
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
@@ -130,5 +132,105 @@ struct WaysThroughScopes {
 			sitesBeforeByCalledType[calledType] = sites
 			return sites.canStayNil(hole)
 		})
+	}
+}
+
+/// Whether SafeDI 2.4.6 could build a module at all, as far as the values of the places it fills tell.
+///
+/// A library type that is opened with a forwarded value can hold a place inside a `@Sendable` function of its own. SafeDI hands
+/// that value on to what fills the place. SafeDI 2.4.6 never did: it wrote the name of the value where nothing declares it, so a
+/// module with a fill that requires it didn’t compile, and no app relies on a place that stays `nil` beside it (`PlacesLeftNil`).
+enum ValuesNeverHandedBefore {
+	/// Whether the fill of a place in `scopes` requires such a value.
+	/// - Parameter scopes: Each scope once.
+	static func areRequired(byFillsIn scopes: [Scope]) -> Bool {
+		var fills = [(call: TypeDescription, fill: TypeDescription, labels: Set<String>)]()
+		for scope in scopes {
+			guard let calledBuilders = scope.seamCall?.calledBuilders else { continue }
+			let labelsBySite = SeamSignature.labelsNeverHandedBefore(toPlacesReachedFrom: calledBuilders.builders, enumsByKey: calledBuilders.enumsByKey)
+			guard !labelsBySite.isEmpty else { continue }
+			for case let .fill(hole, fill) in scope.holeArguments {
+				guard let labels = labelsBySite[hole.site] else { continue }
+				fills.append((scope.instantiable.concreteInstantiable, fill.instantiable.concreteInstantiable, labels))
+			}
+		}
+		guard !fills.isEmpty else { return false }
+		let reads = RequiredReads(of: scopes)
+		return Set(fills.flatMap(\.labels)).contains { label in
+			let typesRequiring = reads.typesRequiring(label)
+			let typesInScope = reads.typesInScope(of: label)
+			return fills.contains { $0.labels.contains(label) && typesRequiring.contains($0.fill) && !typesInScope.contains($0.call) }
+		}
+	}
+
+	/// What the types of a module's scopes read of the scopes around them, each step from a type to one that it builds once for
+	/// each label asked about.
+	private struct RequiredReads {
+		init(of scopes: [Scope]) {
+			for scope in scopes {
+				let type = scope.instantiable.concreteInstantiable
+				for dependency in scope.instantiable.dependencies {
+					switch dependency.source {
+					case let .received(onlyIfAvailable):
+						if !onlyIfAvailable {
+							typesReceivingByLabel[dependency.property.label, default: []].append(type)
+						}
+					case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+						if !onlyIfAvailable {
+							typesReceivingByLabel[fulfillingProperty.label, default: []].append(type)
+						}
+					case .instantiated, .forwarded:
+						typesDeclaringByLabel[dependency.property.label, default: []].append(type)
+					}
+				}
+				for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) + scope.fills {
+					typesBuilt[type, default: []].append(builtScope.instantiable.concreteInstantiable)
+					typesBuilding[builtScope.instantiable.concreteInstantiable, default: []].append(type)
+				}
+			}
+		}
+
+		/// The types whose tree requires a value of `label` from above it.
+		func typesRequiring(_ label: String) -> Set<TypeDescription> {
+			let typesDeclaring = Set(typesDeclaringByLabel[label, default: []])
+			return types(from: typesReceivingByLabel[label, default: []], along: typesBuilding) { !typesDeclaring.contains($0) }
+		}
+
+		/// The types that declare `label`, and those beneath them.
+		func typesInScope(of label: String) -> Set<TypeDescription> {
+			types(from: typesDeclaringByLabel[label, default: []], along: typesBuilt) { _ in true }
+		}
+
+		private var typesReceivingByLabel = [String: [TypeDescription]]()
+		private var typesDeclaringByLabel = [String: [TypeDescription]]()
+		private var typesBuilt = [TypeDescription: [TypeDescription]]()
+		private var typesBuilding = [TypeDescription: [TypeDescription]]()
+
+		private func types(from starts: [TypeDescription], along steps: [TypeDescription: [TypeDescription]], through isPassed: (TypeDescription) -> Bool) -> Set<TypeDescription> {
+			var found = Set(starts)
+			var toVisit = Array(found)
+			var visitedSteps = 0
+			while let type = toVisit.popLast() {
+				let next = steps[type, default: []]
+				visitedSteps += next.count
+				for type in next where isPassed(type) && found.insert(type).inserted {
+					toVisit.append(type)
+				}
+			}
+			GenerationWork.record(visitedSteps, by: .findingPlacesLeftNil)
+			return found
+		}
+	}
+}
+
+extension Scope {
+	/// The scopes that fill places of the call that this is.
+	fileprivate var fills: [Scope] {
+		holeArguments.compactMap { argument in
+			switch argument {
+			case let .fill(_, fill): fill
+			case .passUp: nil
+			}
+		}
 	}
 }

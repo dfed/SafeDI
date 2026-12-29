@@ -46,8 +46,7 @@ extension TypeFactsGraph {
 		self.init(
 			roots: newestFirst.map(TypeFactsDeclaration.init(mockWorldRoot:)),
 			forMockGeneration: true,
-			mockRootNames: MockRootNames(),
-			seeds: [],
+			hasRoot: false,
 			recordFacts: &recordFacts,
 		)
 	}

@@ -246,15 +246,13 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}
 	}
 
-	/// Only a type without a configuration is constructed in place: at most a closure overrides it, which the caller reads
-	/// there.
+	/// Only a type without a configuration is constructed in place, never a call of another module's mock: at most a closure
+	/// overrides it, which the caller reads there.
 	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall) -> String {
 		switch bodies[index].mockConstruction.override {
 		case .none:
 			return construction.expression.spelled
-		case .overridesOfCalledMock:
-			return Self.handingOverridesOfCalledMock(to: construction)
-		case .configuration, .closure, .closureInPlaceOfCall:
+		case .configuration, .closure, .closureInPlaceOfCall, .overridesOfCalledMock:
 			guard !types.places.calls[call.caller][Int(call.call)].isCut, bodiesWithoutOverrides?.contains(call.caller) != true else { return construction.expression.spelled }
 			return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 		}
@@ -343,7 +341,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor: by the function that builds the
 	/// actor, or on a loop, where the function that makes the builder again may be called for an actor further down. None can
 	/// capture `mock()`'s overrides or a configuration that is not `Sendable`: the caller's function reads the override before.
-	private func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
+	func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
 		let caller = bodies[call.caller]
 		let called = caller.calls[Int(call.call)]
 		let item = caller.items[Int(called.spot)]
@@ -361,7 +359,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return caller.name(of: caller.items[Int(caller.calls[Int(call.call)].spot)].property)
 	}
 
-	private func localName(of call: TypeCodeCall) -> String {
+	func localName(of call: TypeCodeCall) -> String {
 		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
 	}
 

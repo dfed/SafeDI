@@ -50,11 +50,10 @@ struct SafeDIToolGraphFuzzerNamedCyclePollDrawTests {
 
 	@Test(arguments: [UInt64(94), 164, 342, 385, 113, 123])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_laysPollRootOutFromNodeRecordsWithWalksValues_whenSendableAutoclosureDefaultIsBuiltBeneathNamedCycle(seed: UInt64) async throws {
+	func mock_buildsRecordedValues_whenSendableAutoclosureDefaultIsBuiltBeneathNamedCycle(seed: UInt64) async throws {
 		// Seeds 94, 164 and 342 receive `PollBravo`, so `PollTicker`, beneath `PollHolder`, is built only beneath the edge
 		// left out; 385 receives `PollAlpha`, and 113 and 123 receive `PollBravo` with `PollTicker` built directly. Each mock
-		// compiles, is laid out from node records, and builds the walk's values; refused, it keeps the walk, and the second
-		// expectation fails.
+		// compiles and builds the values recorded for it.
 		let fixture = GraphFuzzerGenerator.$drawsSendableAutoclosureBeneathNamedCycle.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
@@ -64,18 +63,13 @@ struct SafeDIToolGraphFuzzerNamedCyclePollDrawTests {
 		defer { for file in filesToDelete {
 			try? FileManager.default.removeItem(at: file)
 		} }
-		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		reportContinuation.finish()
-		var pollRootReports = [NodeRecordsReport]()
-		for await report in reportStream where report.isMockRoot && report.root.hasSuffix("_PollRoot") {
-			pollRootReports.append(report)
-		}
-		#expect(pollRootReports.count == 1)
-		let refusals = pollRootReports.filter { !$0.isLaidOutFromNodeRecords }.map(\.everyRefusal)
-		#expect(refusals.isEmpty)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: files, probes: [DifferentialValueProbe("S\(seed)_PollRoot.mock()")], filesToDelete: &filesToDelete)
+		try await RecordedMockValues.expect(.digest(of: "\(seed)", in: [
+			"94": "bca984ef7e9a98bc",
+			"113": "3c98cd71cb5aca74",
+			"123": "5c236e4de705c6e1",
+			"164": "d566387ca0e53e24",
+			"342": "b4ecab7b13dc262",
+			"385": "c193fdc146d0d225",
+		]), ofMocksIn: files, probes: [DifferentialValueProbe("S\(seed)_PollRoot.mock()")], filesToDelete: &filesToDelete)
 	}
 }

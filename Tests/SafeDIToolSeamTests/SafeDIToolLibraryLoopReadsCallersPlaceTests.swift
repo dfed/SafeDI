@@ -43,12 +43,12 @@ struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 
 	/// `House` and `Hall` both hold the loop behind a `Sendable` builder, so each round is built in a `@Sendable` function that
 	/// is handed its own `Flame`.
-	@Test(arguments: [false, true])
+	@Test(arguments: ["@Instantiated let flame: any Flame", SafeDIToolLibraryLoopReadsCallersPlaceTests.optionalFlame], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsFlame_whenHallReadsPlaceAndLoopComesBackInSendableFunction(reversed: Bool) async throws {
+	mutating func generate_handsEveryRoundItsFlame_whenHallReadsPlaceAndLoopComesBackInSendableFunction(flame: String, reversed: Bool) async throws {
 		try await compareWithOneModule(Self.app(
 			name: "hall-reads-flame",
-			hall: ["@Instantiated let stairBuilder: SendableInstantiator<Stair>", "@Instantiated let lamp: any Lamp", Self.optionalFlame],
+			hall: ["@Instantiated let stairBuilder: SendableInstantiator<Stair>", "@Instantiated let lamp: any Lamp", flame],
 			stair: ["@Instantiated let hallBuilder: Instantiator<Hall>"],
 			candle: ["@Instantiated let stairBuilder: Instantiator<Stair>"],
 			house: ["@Instantiated let stairBuilder: SendableInstantiator<Stair>"],
@@ -111,7 +111,7 @@ struct SafeDIToolLibraryLoopReadsCallersPlaceTests: ~Copyable {
 		)
 	}
 
-	private static let optionalFlame = "@Instantiated(onlyIfAvailable: true) let flame: (any Flame)?"
+	static let optionalFlame = "@Instantiated(onlyIfAvailable: true) let flame: (any Flame)?"
 
 	private static func app(name: String, hall: [String], stair: [String], candle: [String], house: [String], landing: [String]? = nil) -> LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self

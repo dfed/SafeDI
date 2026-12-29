@@ -107,8 +107,8 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	/// Which plain levels lead to a place past every type that makes a title is looked up for each title and kind of place that
-	/// the level in hand lacks. Each look-up reads the levels of that kind alone, so twice the further
-	/// kinds, or types on the way, add twice as much to what each further title adds.
+	/// the level in hand lacks. Each look-up reads each case of the library’s levels at most once for the kind, and once more
+	/// for all kinds, so twice the further kinds, or types on the way, add twice as much to what each further title adds.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsPlainLevelsOfOneKindForEachTitle_whenTheLevelInHandTakesFewerValuesThanTheLoopMakes() async throws {
@@ -159,6 +159,60 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			}.joined(separator: "\n")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Yard` makes a lamp, and `Door`’s `@Sendable` function can’t take it. On every way through `Door` a nearer lamp stands above
+	/// `Hall`, so no `Passage` reads `Yard`’s there.
+	@Test(arguments: LampInsideDoor.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenACalledLibraryMakesTheValueThatItsSendableFunctionLacks(lamp: LampInsideDoor, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.lampInsideDoor(typesOnTheWay: lamp.typesOnTheWay), reversed: reversed)
+	}
+
+	/// Whether a type of `Door` hides `Yard`’s lamp is asked of the cases of `Door`’s levels, each once. So twice the types that
+	/// lead to its `Hall` add twice as much.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachTypeOfTheCalledLibraryOnce_whenItMakesTheValueThatItsSendableFunctionLacks() async throws {
+		var steps = [Int]()
+		for typeCount in [8, 16, 32, 64] {
+			let typesOnTheWay = [("Porch", ["@Instantiated public let step: Step1", LampInsideDoor.lamp])] + (1...typeCount).map { number in
+				("Step\(number)", [number == typeCount ? LampInsideDoor.hall : "@Instantiated public let step: Step\(number + 1)"])
+			}
+			try await steps.append(stepsOfReadsFromAbove(in: Self.lampInsideDoor(typesOnTheWay: typesOnTheWay)))
+		}
+		let stepsAdded = zip(steps.dropFirst(), steps).map(-)
+		#expect(stepsAdded == [88, 176, 352])
+	}
+
+	/// `Gate` makes no lamp, so on the way through it `Pane` would read the lamp of `Yard`, which no `@Sendable` function takes.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenACalledLibraryMakesTheValueThatItsSendableFunctionLacksOnOneWayOnly(reversed: Bool) async {
+		let modules = Self.lampInsideDoor(typesOnTheWay: [("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall])]).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			[("Porch", "Doors", reversed ? 10 : 11), ("Yard", "Houses", reversed ? 6 : 7)].map { maker, module, line in
+				"""
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `\(maker)` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures[module]!["\(module).swift"]):\(line):2: note: `\(maker)` declares `lamp: Lamp` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Porch` makes a `Bulb` under the label of `Yard`’s lamp. The nearer declaration hides the lamp whatever its type, and a type
+	/// beneath that receives the lamp is refused for that. So a look at labels alone finds what `Door`’s function lacks.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsHiddenLabel_whenACalledLibraryDeclaresTheLabelOfTheValueWithAnotherType(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: @Received property `lamp: Lamp?` is hidden in chain: Root -> House -> SendableInstantiator<Yard> -> Door -> SendableInstantiator<Porch> -> any Hall -> Pane. `Porch` declares `lamp: Bulb` with the same label, so the types below `Porch` receive `lamp: Bulb` instead. Give `lamp: Bulb` on `Porch` a different label to fix.
+			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 15 : 16):2: note: `lamp: Bulb` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.bulbInsideDoor.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -335,18 +389,67 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	}
 
 	/// `House` opens `Yard` beside the `Passage` that makes a lamp for it. `Loft`’s door leads to a `Passage` whose level no round
-	/// opened, so the window of the `Loft` behind it would be `nil`.
+	/// opened, so the window of the `Loft` behind it would be `nil`. Following either error’s advice brings the lamp there.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnfulfillable_whenNoRoundOpenedTheLevelThatLeadsBackToThePlace(reversed: Bool) async {
 		let modules = Self.houseOpensYardBesidePassage.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			["House", "Passage"].map { type in
+				"""
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between where `\(type)` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Loft`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
+				"""
+			}.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Closet` hands `Shelf`’s place the title of its own round where it makes `Shelf`’s level, so it arrives also on the way
+	/// through `Page`, where a `@Sendable` function stands between the title and the place.
+	@Test(arguments: TitleRead.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsTitle_whenTheLevelAboveThePlaceTakesIt(titleRead: TitleRead, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.closetHandsTitle(titleRead), reversed: reversed)
+	}
+
+	/// `Passage` hands its lamp on where it calls `Door`, whose `@Sendable` function builds `Foyer`. The level that the call makes
+	/// holds the lamp, so the window behind the passage gets it, and the window of the first round has none above it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheLampOfThePassage_whenItsCallTakesItPastASendableFunction(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.passageCallsDoorWithLamp, reversed: reversed)
+	}
+
+	/// `Room` opens the loop of `Hall` and `Nook` through a plain builder and a `Sendable` one, and each of the two builds the other,
+	/// so the loop’s types stand in a plain and in a `@Sendable` function with the same declarations. The levels of the two are
+	/// told apart: taken for one, `Pane` would silently get no lamp in the plain one.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenTypeWithSameDeclarationsStandsInPlainAndSendableFunction(reversed: Bool) async {
+		let modules = Self.loopInPlainAndSendableFunctions(nookReceivesLamp: false).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between the builder for `Hatch`’s `attic: any Attic` (`attic` of `atticBuilder`) and the call by which `Yard` instantiates `Hatch` again (`hatchBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Passage`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Hatch`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Attic` in module `Doors` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares between where `Hall` instantiates `nookBuilder: Instantiator<Nook>` and where `Hall` instantiates it again. Inline, the `Nook` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Nook`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Nook`, so each `Nook` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Rooms"]!["Rooms.swift"]):17:2: note: `Hall` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The same loop with the declaration on `Nook` that the error above asks for.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsOwnRound_whenTypeWithSameDeclarationsStandsInPlainAndSendableFunction(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopInPlainAndSendableFunctions(nookReceivesLamp: true), reversed: reversed)
+	}
+
+	/// The `Side` of a `Room` makes a badge and builds the `Room` again, whose `HomeDoor` reads it and builds the `Room` once more. So
+	/// one way passes the `Room` more than once, and `Pane` reads the badge that its `HomeDoor` holds in each round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheBadgeOfItsHomeDoor_whenTheWayToItPassesTheRoomTwice(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.roomPassedTwice, reversed: reversed)
 	}
 
 	// MARK: Apps
@@ -601,6 +704,123 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	enum TitleRead: String, CaseIterable {
+		case required = "@Received public let title: Title"
+		case onlyIfAvailable = "@Received(onlyIfAvailable: true) public let title: Title?"
+	}
+
+	private static func closetHandsTitle(_ titleRead: TitleRead) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Boards package: Port
+		public protocol Row: AnyObject, Sendable {}
+		\(type("Board", "generateDependencyTree: true", ["@Instantiated public let row: any Row"]))
+		// module: Houses package: Port
+		import Boards
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Title", "", []))
+		\(type("Shelf", "", ["@Instantiated public let window: any Window", "@Received public let title: Title", "@Instantiated public let passageBuilder: SendableInstantiator<Passage>"]))
+		\(type("Closet", "", ["@Instantiated public let shelf: Shelf"]))
+		\(type("Passage", "", ["@Instantiated public let title: Title", "@Instantiated public let closetBuilder: Instantiator<Closet>", "@Instantiated public let boardBuilder: SendableInstantiator<Board>"]))
+		\(type("Page", "fulfillingAdditionalTypes: [Row.self]", conformance: "Row", ["@Instantiated public let back: Passage"]))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let passage: Passage"]))
+		// module: App package: Port
+		import Boards
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", [titleRead.rawValue]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "closet-hands-title-\(titleRead)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static let passageCallsDoorWithLamp = LibraryOwnTreeApp(name: "passage-calls-door-with-lamp", text: """
+	// module: Doors package: Port
+	public protocol Hall: AnyObject, Sendable {}
+	\(type("Porch", "", ["@Instantiated public let hall: any Hall"]))
+	\(type("Gate", "", ["@Instantiated public let porchBuilder: Instantiator<Porch>"]))
+	\(type("Door", "generateDependencyTree: true", ["@Instantiated public let gateBuilder: SendableInstantiator<Gate>"]))
+	// module: Houses package: Port
+	import Doors
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	\(type("Passage", "", ["@Instantiated public let doorBuilder: Instantiator<Door>", "@Instantiated public let lamp: Lamp"]))
+	\(type("Foyer", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let window: any Window", "@Instantiated public let passageBuilder: SendableInstantiator<Passage>"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let doorBuilder: Instantiator<Door>"]))
+	// module: App package: Port
+	import Doors
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	/// Where `Door`, a library type that `Yard` calls, makes the lamp nearest to its `Hall`.
+	enum LampInsideDoor: CaseIterable {
+		case besideHall
+		case aboveHall
+		case lazily
+		case onBothWays
+
+		/// The types that lead from `Door` to its `Hall`, by what each declares.
+		var typesOnTheWay: [(name: String, declarations: [String])] {
+			switch self {
+			case .besideHall:
+				[("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp])]
+			case .aboveHall:
+				[("Porch", ["@Instantiated public let step: Step", LampInsideDoor.lamp]), ("Step", [LampInsideDoor.hall])]
+			case .lazily:
+				[("Porch", [LampInsideDoor.hall, "@Instantiated public let lamp: LazilyInstantiated<Lamp>"])]
+			case .onBothWays:
+				[("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall, LampInsideDoor.lamp])]
+			}
+		}
+
+		static let hall = "@Instantiated public let hall: any Hall"
+		static let lamp = "@Instantiated public let lamp: Lamp"
+	}
+
+	private static func lampInsideDoor(typesOnTheWay: [(name: String, declarations: [String])]) -> LibraryOwnTreeApp {
+		let builders = typesOnTheWay.map(\.name).filter { !$0.hasPrefix("Step") }.map { "@Instantiated public let \($0.lowercased())Builder: SendableInstantiator<\($0)>" }
+		let text = """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		\(type("Lamp", "", []))
+		\(typesOnTheWay.map { type($0.name, "", $0.declarations) }.joined(separator: "\n"))
+		\(type("Door", "generateDependencyTree: true", builders))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Yard", "", ["@Instantiated public let door: Door", LampInsideDoor.lamp]))
+		\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let yard: LazilyInstantiated<Yard>", "@Received public let lamp: Lamp", "@Instantiated public let window: any Window"]))
+		\(type("House", "generateDependencyTree: true", [LampInsideDoor.lamp, "@Instantiated public let yardBuilder: Instantiator<Yard>"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "lamp-inside-door-\(typesOnTheWay.map(\.name).joined(separator: "-"))", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static let bulbInsideDoor = LibraryOwnTreeApp(name: "bulb-inside-door", text: """
+	// module: Doors package: Port
+	public protocol Hall: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	\(type("Bulb", "", []))
+	\(type("Porch", "", [LampInsideDoor.hall, "@Instantiated public let lamp: Bulb"]))
+	\(type("Door", "generateDependencyTree: true", ["@Instantiated public let porchBuilder: SendableInstantiator<Porch>"]))
+	// module: Houses package: Port
+	import Doors
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Cellar", "", ["@Received public let lamp: Lamp"]))
+	\(type("Yard", "", ["@Instantiated public let cellar: Cellar", "@Instantiated public let door: Door", LampInsideDoor.lamp]))
+	\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let yardBuilder: SendableInstantiator<Yard>", "@Instantiated public let window: any Window"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let yardBuilder: SendableInstantiator<Yard>"]))
+	// module: App package: Port
+	import Doors
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
 	private static func titleBesideThePlace(paneReadsTitle: Bool) -> LibraryOwnTreeApp {
 		let text = """
 		// module: Houses package: Port
@@ -618,6 +838,41 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		"""
 		return LibraryOwnTreeApp(name: "title-beside-the-place-\(paneReadsTitle)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
+
+	private static func loopInPlainAndSendableFunctions(nookReceivesLamp: Bool) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Rooms package: Port
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Lamp", "", []))
+		\(type("Room", "generateDependencyTree: true", ["@Instantiated public let sendableNookBuilder: SendableInstantiator<Nook>", "@Instantiated public let hallBuilder: Instantiator<Hall>"]))
+		\(type("Hall", "", ["@Instantiated public let nookBuilder: Instantiator<Nook>", "@Instantiated public let lamp: Lamp", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		\(type("Nook", "", (nookReceivesLamp ? ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"] : []) + ["@Instantiated public let sendableHallBuilder: SendableInstantiator<Hall>", "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		// module: App package: Port
+		import Rooms
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let room: Room"]))
+		"""
+		return LibraryOwnTreeApp(name: "loop-in-plain-and-sendable-functions-\(nookReceivesLamp)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static let roomPassedTwice = LibraryOwnTreeApp(name: "room-passed-twice", text: """
+	// module: Porches package: Port
+	public protocol Door: AnyObject, Sendable {}
+	\(type("Porch", "generateDependencyTree: true", ["@Instantiated public let door: any Door"]))
+	// module: Houses package: Port
+	import Porches
+	public protocol Window: AnyObject, Sendable {}
+	\(type("Badge", "", []))
+	\(type("Room", "", ["@Instantiated public let porchBuilder: Instantiator<Porch>", "@Instantiated public let sideBuilder: Instantiator<Side>"]))
+	\(type("HomeDoor", "fulfillingAdditionalTypes: [Door.self]", conformance: "Door", ["@Instantiated public let window: any Window", "@Received public let badge: Badge", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+	\(type("Side", "", ["@Instantiated public let badge: Badge", "@Instantiated public let roomBuilder: Instantiator<Room>"]))
+	\(type("House", "generateDependencyTree: true", ["@Instantiated public let badge: Badge", "@Instantiated public let room: Room"]))
+	// module: App package: Port
+	import Porches
+	import Houses
+	\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received public let badge: Badge"]))
+	\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
 	private static let leavesBesideThePlace = LibraryOwnTreeApp(name: "leaves-beside-the-place", text: """
 	// module: Houses package: Port

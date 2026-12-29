@@ -112,6 +112,7 @@ struct MockValuesKeptByLoops: Sendable {
 		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways) }
 		let isReading = ways.nodes.map { !$0.bodies.isDisjoint(with: bodiesReceivingOnlyIfAvailable) }
 		let haveOneFunctionPerProperty = ways.haveOneFunctionPerProperty(answering: answers, isReading: isReading)
+		lazy var entriesOfLoops = EntriesOfLoops(ofMockWriting: reads, in: module)
 		let answersByNumber = zip(numbersHiddenByNeed, answers).reduce(into: [:]) { $0[$1.0] = $1.1 }
 		for (number, bodies) in bodiesByValue.sorted(by: { $0.key < $1.key }) {
 			let hiddenByProperty = haveOneFunctionPerProperty ? answersByNumber[number].flatMap { isHiddenByProperty(number, answering: $0, on: ways, in: module) } : nil
@@ -123,7 +124,7 @@ struct MockValuesKeptByLoops: Sendable {
 					hidden.valuesAskedFor.insert(number)
 				}
 			}
-			if hidden.valuesAskedFor.contains(number), isDeclaredAboveLoop(number, inMockWriting: reads, of: module) {
+			if hidden.valuesAskedFor.contains(number), isDeclaredAboveLoop(number, enteredBy: entriesOfLoops, in: module) {
 				hidden.valuesDeclaredAbove.insert(number)
 			}
 		}
@@ -131,29 +132,39 @@ struct MockValuesKeptByLoops: Sendable {
 		return hidden
 	}
 
-	/// Whether a type of the mock that writes the functions of `reads` declares the value of the number `number` above the loop
-	/// that keeps it: the loop is entered with what that type binds, or a mock is forwarded.
-	///
-	/// The work grows with the calls of the functions the mock writes and the rows of what they build.
-	private func isDeclaredAboveLoop(_ number: Int32, inMockWriting reads: RootReads, of module: TypeBodies) -> Bool {
-		let value = module.numbersOfValuesKept[Int(number)].value
-		var callersByBody = [Int32: [(caller: Int, call: Int)]]()
-		var pending = [RowOfBody]()
-		var steps = 0
-		for function in reads.functions {
-			let body = module.bodies[function.body]
-			steps += body.rows.count + body.calls.count
-			if let row = body.rows.firstIndex(where: { $0.isEnteredWithLoop && $0.value == value }) {
-				pending.append(RowOfBody(body: function.body, row: row))
+	/// What the loops of one mock are entered with, and by which calls. Made once for a mock; the work grows with the rows and
+	/// the calls of the functions it writes.
+	private struct EntriesOfLoops {
+		init(ofMockWriting reads: RootReads, in module: TypeBodies) {
+			var steps = 0
+			for function in reads.functions {
+				let body = module.bodies[function.body]
+				steps += body.rows.count + body.calls.count
+				for (row, value) in body.rows.enumerated() where value.isEnteredWithLoop {
+					rowsByValue[value.value, default: []].append(RowOfBody(body: function.body, row: row))
+				}
+				for (index, call) in body.calls.enumerated() {
+					callersByBody[call.body, default: []].append((function.body, index))
+				}
 			}
-			for (index, call) in body.calls.enumerated() {
-				callersByBody[call.body, default: []].append((function.body, index))
-			}
+			GenerationWork.record(steps, by: .findingLoopsOfMock)
 		}
+
+		private(set) var rowsByValue = [Int32: [RowOfBody]]()
+		private(set) var callersByBody = [Int32: [(caller: Int, call: Int)]]()
+	}
+
+	/// Whether a type of the mock whose loops `entries` enter declares the value of the number `number` above the loop that
+	/// keeps it: the loop is entered with what that type binds, or a mock is forwarded.
+	///
+	/// The work grows with the calls that hand the value on.
+	private func isDeclaredAboveLoop(_ number: Int32, enteredBy entries: EntriesOfLoops, in module: TypeBodies) -> Bool {
+		var pending = entries.rowsByValue[module.numbersOfValuesKept[Int(number)].value, default: []]
+		var steps = pending.count
 		defer { GenerationWork.record(steps, by: .findingLoopsOfMock) }
 		var isFollowed = Set(pending)
 		while let row = pending.popLast() {
-			for (caller, call) in callersByBody[Int32(row.body), default: []] {
+			for (caller, call) in entries.callersByBody[Int32(row.body), default: []] {
 				steps += 1
 				let answer = module.bodies[caller].calls[call].answers[row.row]
 				switch answer {

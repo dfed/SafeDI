@@ -183,15 +183,16 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		// `db: Db?`, which `Live`’s required receive cannot read, and so does `F`’s public mock, which builds no `db`.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Live` receives `db: Db`, which SafeDI hands the builder for `F`’s `api: any Api` (`api` of `apiBuilder`) only as `db: Db?`, since `F`’s tree receives it only if available. Declare `@Received let db: Db` on `F`, or receive it on `Live` with `@Received(onlyIfAvailable: true) let db: Db?`.
+			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Live` receives `db: Db`, which SafeDI hands the builder for `F`’s `api: any Api` (`api` of `apiBuilder`) only as `db: Db?`, since `F`’s tree receives it only if available. Declare `@Received let db: Db` on `K`, or receive it on `Live` with `@Received(onlyIfAvailable: true) let db: Db?`.
 			\(fixtures["Feat"]!["FeatTypes.swift"]):24:5: note: `K` receives `db: Db?` here.
 			"""
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(rootAttribute: Self.twinCaller, calledTypeAttribute: Self.twinCalledTypes, innerInstantiatesValue: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		// The calling mock reports the twin’s error at the twin’s site. Its note names `F`’s declaration rather than `K`’s
-		// receive, a defect of the note that the remedy wording work owns, so only the error is compared here.
+		// The calling mock reports the twin’s error at the twin’s site. It names `F`’s declaration rather than `K`’s receive, in
+		// its note, a defect that the remedy wording work owns, and in the remedy, which works on `F` too. Only the error is
+		// compared here.
 		do {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(rootAttribute: caller.attribute, calledTypeAttribute: Self.twinCalledTypes, innerInstantiatesValue: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			Issue.record("Did not throw error!")
@@ -205,7 +206,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 			// as one expression inside `#expect` ("unable to type-check this expression in reasonable time"); Linux’s Swift 6.2.4
 			// accepts it.
 			let reportedFirstLine: String? = "\(error.underlyingError)".split(separator: "\n").first.map(String.init)
-			let expectedFirstLine: String? = diagnostics(error.fixtures).split(separator: "\n").first.map(String.init)
+			let expectedFirstLine: String? = diagnostics(error.fixtures).split(separator: "\n").first.map { $0.replacingOccurrences(of: "let db: Db` on `K`", with: "let db: Db` on `F`") }
 			#expect(reportedFirstLine == expectedFirstLine)
 		}
 	}
@@ -705,6 +706,8 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_InnerMod_Inner = Inner
+
 		extension Inner {
 		    public enum __safeDI_Inner_FCE996E4E101DCD3 {}
 		}
@@ -799,9 +802,9 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (LazilyInstantiated<Db>, K, Inner) -> __safeDI_Built
-		        public let inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let inner: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (LazilyInstantiated<Db>, K, Inner) -> __safeDI_Built, inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (LazilyInstantiated<Db>, K, Inner) -> __safeDI_Built, inner: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.inner = inner
 		        }
@@ -813,7 +816,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    public init(__safeDI_db: @autoclosure @escaping () -> Db, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let db = LazilyInstantiated<Db>(__safeDI_db)
 		        let k = K(db: db.instance)
-		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+		        @inline(never) func __safeDI_inner(up: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 		            _ = Inner.__safeDI_Inner_FCE996E4E101DCD3.self // If this line does not compile, compile the code SafeDI generates for module InnerMod into InnerMod: under Bazel, add InnerMod’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Inner(__safeDI_db: db.instance, __safeDI_apiBuilder: up)
 		        }
@@ -822,6 +825,8 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		        self.init(k: k, api: api, inner: inner)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_B6D9BD662693F0E4 {}
@@ -943,10 +948,10 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let db = Db()
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db, values_k, values_inner in Live(db: db) }, inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db in Live(db: values_db) })
 		        }
 		        func __safeDI_f() -> F {
@@ -1033,10 +1038,10 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let db = Db()
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db, values_k, values_inner in Live(db: db) }, inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db in Live(db: values_db) })
 		        }
 		        func __safeDI_f() -> F {

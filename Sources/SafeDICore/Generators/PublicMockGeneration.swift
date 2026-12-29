@@ -120,15 +120,20 @@ struct PublicStructMember {
 	let settingTest: SettingTest
 
 	/// How a member tells whether a test set it.
-	enum SettingTest {
+	enum SettingTest: Equatable {
 		/// It is `nil` where no test set it.
 		case isNotNil
-		/// It is a configuration that tells itself.
-		case ofConfiguration
-		/// It can't tell: it holds the declaration's own default where no test set it, or a closure that evaluates what the
-		/// test wrote.
+		/// It is this literal, the declaration's own default, where no test set it.
+		case isNotLiteral(PlainLiteral)
+		/// It is a configuration that tells itself, once its values are evaluated where `isEvaluated` holds.
+		case ofConfiguration(isEvaluated: Bool)
+		/// It can't tell: it holds what the declaration's own default evaluates to where no test set it, and comparing with
+		/// that would evaluate the default once more.
 		case none
 	}
+
+	/// Whether the member holds a default-valued parameter's value as a closure that evaluates it.
+	var holdsValueAsClosure = false
 
 	/// The type the struct's storage (`ConfigurationStorage`) takes the member as: its stored type, or, where the
 	/// initializer takes the member as an `@autoclosure` of its stored function type, that type `@escaping`.
@@ -151,9 +156,11 @@ extension ScopeGenerator {
 	/// it, which only a module-level configuration whose every member is proven so does
 	/// (`MockLowering.publicConfigurationDeclarations(of:context:sendableConfigurationTypeNames:)`).
 	///
-	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members, or, where a member
-	/// can't tell (`isLeftOutApart`), holds whether it is the one that stands for being left out.
-	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, isLeftOutApart: Bool = false, indent: String) -> [String] {
+	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members. Where a member isn't
+	/// `nil` unless set (`isLeftOutApart`), the configuration holds whether it is the one that stands for being left out, and
+	/// one that a test writes is unset only where each value is the default that its type declares. One that holds its values
+	/// as closures tells once they are evaluated (`isEvaluated`), so that no expression a test writes runs a second time.
+	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, isLeftOutApart: Bool = false, isEvaluated: Bool = false, indent: String) -> [String] {
 		// A mock's `SafeDIOverrides` whose only member was a closure its call cannot be handed keeps its initializer.
 		guard !members.isEmpty else { return ["\(indent)public init() {}"] }
 		let memberIndent = "\(indent)\(standardIndent)"
@@ -197,27 +204,118 @@ extension ScopeGenerator {
 		}
 		lines.append(contentsOf: storage.readers(indent: indent))
 		if tellsWhetherSet {
-			let tests = members.compactMap { member in
-				switch member.settingTest {
-				case .isNotNil:
-					"\(member.name) == nil"
-				case .ofConfiguration:
-					"\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
-				case .none:
-					nil
-				}
+			lines.append(contentsOf: storage.isUnsetDeclaration(tests: members.contains(where: \.holdsValueAsClosure) ? [] : unsetTests(of: members), indent: indent))
+			if isEvaluated {
+				lines.append(contentsOf: evaluatedDeclarations(of: members, storage: storage, indent: indent))
+			} else {
+				lines.append(contentsOf: PlainLiteral.isDefaultDeclarations(comparing: kindsCompared(by: members), indent: indent))
 			}
-			lines.append(contentsOf: storage.isUnsetDeclaration(tests: tests, indent: indent))
 		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: indent))
 		return lines
 	}
 
+	/// What each member has to pass for a test to have set none of them.
+	private static func unsetTests(of members: [PublicStructMember]) -> [String] {
+		guard !members.contains(where: { $0.settingTest == .none }) else { return [] }
+		return members.map { member in
+			switch member.settingTest {
+			case .isNotNil, .none:
+				"\(member.name) == nil"
+			case let .isNotLiteral(literal):
+				literal.isDefaultTest(of: member.name)
+			case .ofConfiguration:
+				"\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
+			}
+		}
+	}
+
+	/// The kinds of the literals that `members` compare what they hold with, where each member can tell whether it is set.
+	private static func kindsCompared(by members: [PublicStructMember]) -> Set<PlainLiteral.Kind> {
+		guard !members.contains(where: { $0.settingTest == .none }) else { return [] }
+		return Set(members.compactMap { member -> PlainLiteral.Kind? in
+			guard case let .isNotLiteral(literal) = member.settingTest else { return nil }
+			return literal.kind
+		})
+	}
+
+	/// The property that evaluates what `members` hold as closures, once, and what it takes: it holds each value it can hold,
+	/// one of a type that is `Sendable`, and leaves a closure of any other type as it is, which then counts as set.
+	private static func evaluatedDeclarations(of members: [PublicStructMember], storage: ConfigurationStorage, indent: String) -> [String] {
+		let memberIndent = "\(indent)\(standardIndent)"
+		let name = ReservedName.mockConfigurationEvaluatedPropertyName
+		let storageName = ReservedName.configurationStoragePropertyName
+		func local(_ member: PublicStructMember) -> String {
+			"\(ReservedName.builderFunctionNamePrefix)\(member.name)".spelledAsJoinedIdentifier
+		}
+		var lines = [
+			"\(indent)/// This configuration with each value evaluated that it holds as a closure, so that whether it is set and what it builds",
+			"\(indent)/// read the same value.",
+			"\(indent)var \(name): Self {",
+		]
+		if storage.isLeftOutApart {
+			lines.append("\(memberIndent)guard !\(ReservedName.mockConfigurationIsLeftOutPropertyName) else { return self }")
+		}
+		var values = [String]()
+		var tests = [String]()
+		var kinds = Set<PlainLiteral.Kind>()
+		var evaluatesOptional = false
+		for member in members {
+			switch member.settingTest {
+			case let .isNotLiteral(literal):
+				kinds.insert(literal.kind)
+				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name), unlessSet: \(literal.source))")
+				values.append("\(local(member)).value")
+				tests.append("\(local(member)).isUnset")
+			case .isNotNil where member.holdsValueAsClosure:
+				evaluatesOptional = true
+				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name))")
+				values.append("\(local(member)).value")
+				tests.append("\(local(member)).isUnset")
+			case .ofConfiguration(isEvaluated: true):
+				lines.append("\(memberIndent)let \(local(member)) = \(member.name).\(name)")
+				values.append(local(member))
+				tests.append("\(local(member)).\(ReservedName.mockConfigurationIsUnsetPropertyName)")
+			case .ofConfiguration(isEvaluated: false):
+				values.append(member.name)
+				tests.append("\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)")
+			case .isNotNil, .none:
+				values.append(member.name)
+				tests.append("\(member.name) == nil")
+			}
+		}
+		lines.append("\(memberIndent)return Self(\(storageName): \(ReservedName.configurationStorageTypeName)(")
+		lines.append((zip(storage.fields, values + (storage.isLeftOutApart ? [tests.joined(separator: " && ")] : [])).map { field, value in
+			"\(memberIndent)\(standardIndent)\(field.name.spelledAsArgumentLabel): \(value)"
+		}).joined(separator: ",\n"))
+		lines += [
+			"\(memberIndent)))",
+			"\(indent)}",
+			"",
+			"\(indent)private init(\(storageName): \(ReservedName.configurationStorageTypeName)) { self.\(storageName) = \(storageName) }",
+		]
+		func function(of generics: String, taking valueType: String, unsetValue parameter: String, returning result: String) -> String {
+			let argument = parameter.isEmpty ? "" : ", unlessSet \(parameter)"
+			return "\(indent)private static func \(name)\(generics)(_ value: @escaping @Sendable () -> \(valueType)\(argument)) -> (value: @Sendable () -> \(valueType), isUnset: Bool) { \(result) }"
+		}
+		if evaluatesOptional {
+			lines.append(function(of: "<Value: Sendable>", taking: "Value?", unsetValue: "", returning: "let value = value(); return ({ value }, value == nil)"))
+			lines.append(function(of: "<Value>", taking: "Value?", unsetValue: "", returning: "(value, false)"))
+		}
+		for kind in PlainLiteral.Kind.allCases where kinds.contains(kind) {
+			lines.append(function(of: "", taking: "\(kind.typeSource)?", unsetValue: "unsetValue: \(kind.typeSource)", returning: "let value = value(); return ({ value }, value == unsetValue)"))
+		}
+		if !kinds.isEmpty {
+			lines.append(function(of: "<Value>", taking: "Value", unsetValue: "_: Value", returning: "(value, false)"))
+		}
+		return lines
+	}
+
 	/// A member holding a default-valued parameter's value of `valueType`. A struct a `@Sendable` builder function reads
 	/// holds a `@Sendable` closure that returns the value, which its initializer takes as an autoclosure, so that the
 	/// function captures no value whose type may not be `Sendable`.
-	/// - Parameter isNilWhereUnset: Whether the member is `nil` where no test set it.
+	/// - Parameter settingTest: How the value tells whether a test set it.
 	static func publicDefaultMember(
 		name: String,
 		valueType: TypeDescription,
@@ -225,7 +323,7 @@ extension ScopeGenerator {
 		defaultExpression: String,
 		omittedValue: String,
 		requiresSendable: Bool,
-		isNilWhereUnset: Bool,
+		settingTest: PublicStructMember.SettingTest,
 		documentation: String,
 	) -> PublicStructMember {
 		if requiresSendable {
@@ -239,7 +337,8 @@ extension ScopeGenerator {
 				isUnlabeled: false,
 				documentation: documentation,
 				isProvenSendable: true,
-				settingTest: .none,
+				settingTest: settingTest,
+				holdsValueAsClosure: true,
 			)
 		} else {
 			PublicStructMember(
@@ -251,7 +350,7 @@ extension ScopeGenerator {
 				omittedValue: omittedValue,
 				isUnlabeled: false,
 				documentation: documentation,
-				settingTest: isNilWhereUnset ? .isNotNil : .none,
+				settingTest: settingTest,
 			)
 		}
 	}
@@ -305,26 +404,6 @@ extension ScopeGenerator {
 			let preferredName = labelOrName(of: property, named: name)
 			return (property, leadingParameterNames.contains(preferredName) || countByName[preferredName, default: 0] > 1 ? name : preferredName)
 		}
-	}
-}
-
-/// How the body of a public mock differs from an internal mock's, passed down its tree.
-struct PublicMockEmission: Sendable {
-	/// For each node at the mock root's level that the mock builds for a received dependency, the parameter that
-	/// holds a value its caller passed instead, by the node's property. Empty beneath the mock root's level.
-	let promotedParameterNames: [Property: String]
-	/// What the module's public mocks share.
-	let context: PublicMockContext
-	/// The concrete types whose configurations a `@Sendable` builder function reads, which hold each default as a
-	/// `@Sendable` closure.
-	let sendableConfigurationTypeNames: Set<String>
-}
-
-extension ScopeGenerator {
-	/// An expression that evaluates to the value the caller passed as `parameterName`, when it passed one, and
-	/// otherwise to `construction`.
-	static func passing(_ parameterName: String, orBuilding construction: String) -> String {
-		"if let \(parameterName) { \(parameterName) } else { \(construction) }"
 	}
 }
 
@@ -671,49 +750,6 @@ extension SeamSignature.ScopeEnum {
 }
 
 extension ScopeGenerator {
-	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
-	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, the calls of other
-	/// modules' public mocks, `calls`, which its world lists, and the families those calls fill with the names its body
-	/// declares, `filledFamilies`: a mock root's world that answers holds no call (`MockTreeNamesFromWorld`), so it answers
-	/// the plan with none.
-	static func publicMockPlan(
-		of instantiable: Instantiable,
-		parameters: MockRootParameters,
-		parameterNames: MockRootParameterNames,
-		rootLevelProperties: [Property],
-		builtInstantiables: [Instantiable],
-		calls: PublicMockPlanCalls,
-		filledFamilies: (families: [FilledFamily], namesInBody: NamesBoundInMockTree)?,
-		context: PublicMockContext,
-	) -> PublicMockPlan {
-		var plan = publicMockPlan(
-			of: instantiable,
-			forwardedDependencies: parameters.forwardedDependencies,
-			forwardedDefaults: parameters.forwardedParameterDefaults,
-			rootDefaultParameters: parameters.rootDefaultParameters,
-			flatReceivedParameters: zip(parameters.flatReceivedProperties, parameterNames.flatReceivedNames).map { (property: $0, name: $1) },
-			flatReceivedParameterMockDefaults: parameters.flatReceivedParameterMockDefaults,
-			flatUncoveredParameters: parameters.flatUncoveredParameters,
-			// D1 lane hook (lane C): a promoted node is passed as its property, which the mock lowering can name too.
-			promotedNodes: publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: rootLevelProperties).map { property in
-				(property: property, name: disambiguatedLabel(for: property, labelMap: parameters.rootLabelMap))
-			},
-			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
-			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
-			calls: calls,
-			builders: parameters.mockBuilders,
-			// A public mock takes each property received only if available as a parameter, so only the tree's nodes make
-			// a `SafeDIOverrides`.
-			hasOverrides: !rootLevelProperties.isEmpty,
-			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context),
-			filledFamilies: filledFamilies,
-			context: context,
-		)
-		plan.noTierParameters = noTierParameters(of: calls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
-		return plan
-	}
-
 	/// The families the calls of a public mock's world fill, `names` its tree's names as its world answers them
 	/// (`MockTreeNamesFromWorld`), with the names the narrowest tier's body declares beside its parameters, apart from
 	/// which its optional builders are named, as `publicMockOptionalBuilders` reads them from a tree's nodes: the builder
@@ -723,12 +759,6 @@ extension ScopeGenerator {
 		names.filledFamiliesOfWorld.map { families in
 			(families: families, namesInBody: names.builderFunctionNames.union(names.namesDeclaredInBuilderFunctions).union(names.namesDeclaredInFills))
 		}
-	}
-
-	/// The parameters on no tier of a public mock whose tree makes `calls` (see `PublicMockPlan.noTierParameters`): each
-	/// property of `leftOut` that a call of another module's public mock in the tree omits, once per label, in tree order.
-	private static func noTierParameters(of calls: PublicMockPlanCalls, leftOut: Set<Property>) -> [PublicMockParameter] {
-		noTierParameters(ofCalls: calls.calls, leftOut: leftOut)
 	}
 
 	/// The parameters on no tier of a public mock whose tree makes `publicMockCalls`, in the tree's order (see
@@ -921,6 +951,8 @@ extension ScopeGenerator {
 		}
 
 		// The received dependencies the mock builds and those received only if available, each `T? = nil`, by name.
+		// Item 249 of the 2.4.8 list: the mock offers one also where another type under its label hides it from every reader,
+		// or from those in later rounds of a loop, so that a test can pass a value no application could hold there.
 		var promotedParameterNames = [Property: String]()
 		var optionalReceivedParameters = [PublicMockParameter]()
 		for (property, parameterName) in publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(leadingParameters.map(\.name))) {
@@ -1029,7 +1061,7 @@ extension ScopeGenerator {
 		var namesInBody = NamesBoundInMockTree(otherParameters.map(\.label))
 		namesInBody.formUnion(requiredBuilders.map(\.internalName))
 		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? NamesBoundInMockTree())
-		var internalNames = GeneratedNameAllocator(reserving: namesInBody)
+		var internalNames = GeneratedNameAllocator(reserving: namesInBody.joined(forQuestions: filledFamilies.count))
 		var claimedLabels = [(label: String, access: AccessLevel)]()
 		var parameters = [PublicMockParameter]()
 		for filled in filledFamilies {
@@ -1087,7 +1119,7 @@ extension ScopeGenerator {
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
-	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofTree:of:)`).
 	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> ReceiverModules {
 		var modulesByLabel = [String: Set<String?>]()
 		for instantiable in instantiables {
@@ -1321,7 +1353,7 @@ struct PublicMockFinding: Hashable, Sendable {
 
 	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, shares its label with
 	/// `receive`, which the mock binds beside it, so the mock cannot hand the builders `mock()` is passed the right value of
-	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
+	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:planParameters:)`).
 	/// Reported at the hole's declaration, with a note at the receive. The one remedy renames the hole, which is local to
 	/// `instantiable`: renaming the receive would mean renaming the declaration that production hands it too.
 	static func holeSiteBoundApart(_ holeDependency: Dependency, receive: MockTreeNamesFromWorld.Receive, of instantiable: Instantiable) -> PublicMockFinding {
@@ -1453,48 +1485,6 @@ extension ScopeGenerator {
 		}
 	}
 
-	/// Each required parameter of `instantiable`'s public mock, whose root's parameters are `parameters`, that no `public`
-	/// tier can take, proven with the modules of the types that receive it, read from `builtInstantiables`: the
-	/// declarations the tree's nodes build their types from, in the order the nodes first meet them
-	/// (`MockTreeNames.propertyNodes`), which a mock root's world answers without its tree
-	/// (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
-	static func publicMockParameterFindings(of instantiable: Instantiable, parameters: MockRootParameters, builtInstantiables: [Instantiable], context: PublicMockContext) -> [PublicMockFinding] {
-		let ownModules: Set<String?> = [context.moduleName, instantiable.moduleName]
-		let receiverModulesByLabel = Self.receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context)
-		let treeReceivers = Self.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)
-		var omittedParameters = [PublicMockFinding.OmittedRequiredParameter]()
-		func check(_ property: Property, kind: PublicMockFinding.OmittedRequiredParameter.Kind) {
-			let isForwarded = if case .forwarded = kind {
-				true
-			} else {
-				false
-			}
-			let admittedModules = isForwarded ? ownModules : ownModules.union(receiverModulesByLabel[property.label])
-			let access = context.access(ofTypes: [property.typeDescription], admittedModules: admittedModules)
-			guard access.level < .public, let cause = access.cause else { return }
-			omittedParameters.append(PublicMockFinding.OmittedRequiredParameter(
-				property: property,
-				kind: kind,
-				level: access.level,
-				cause: cause,
-				// An alias receives the property it is fulfilled by.
-				receivers: isForwarded ? [] : treeReceivers.filter { ($0.dependency.source.fulfillingProperty ?? $0.dependency.property).label == property.label },
-			))
-		}
-		// A parameter with a default is taken as `T? = nil`, which a tier that cannot take it passes.
-		for dependency in parameters.forwardedDependencies where parameters.forwardedParameterDefaults[dependency.property.label] == nil {
-			check(dependency.property, kind: .forwarded)
-		}
-		for property in parameters.flatReceivedProperties where parameters.flatReceivedParameterMockDefaults[property] == nil {
-			check(property, kind: .received)
-		}
-		for uncovered in parameters.flatUncoveredParameters {
-			check(uncovered.property, kind: .instantiated)
-		}
-		omittedParameters += omittedBuilders(of: parameters.mockBuilders)
-		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
-	}
-
 	/// The builders among `builders` that no `public` tier of a public mock can take: a builder is as visible as the places
 	/// it builds, proven as a seam's builder is, and reported once per declaration of a place's property, however many places
 	/// build it.
@@ -1517,7 +1507,7 @@ extension ScopeGenerator {
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
-	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofTree:of:)`).
 	static func treeReceivers(ofTypesBuiltFrom instantiables: [Instantiable], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
 		var receivers = mockedType.dependencies.map { (declaringType: mockedType.concreteInstantiable, dependency: $0) }
 		var declarations = Set(receivers.map { TreeReceiverDeclaration(declaringType: $0.declaringType, dependency: $0.dependency) })
@@ -1694,7 +1684,7 @@ struct PublicMockCall: Sendable {
 	/// mock takes (`PublicMockPlan.builders`); and its `scopeEnums` every enum they reach (`PublicMockPlan.scopeEnums`).
 	let calledBuilders: CalledBuilders
 	/// The parameter types of the closure that overrides the call where the mock takes no overrides and the call is made
-	/// through the leaf's mock method (`NodeRecords.publicMockCallOverrideClosureType(of:instantiable:calledFunction:builtAs:)`), spelled from
+	/// through the leaf's mock method, spelled from
 	/// the arguments that method takes (`DependencyTreeGenerator.publicMockLeafMockArguments(of:)`) once for the module's
 	/// calls of the type, never once per mock root that makes one. Memory: one string per called type, held with the call.
 	let leafMockOverrideClosureParameterTypes: String
@@ -1943,41 +1933,5 @@ struct PublicMockPlanCalls: Sendable {
 	/// No call: a tree that makes none, or a plan that reads none.
 	init() {
 		calls = []
-	}
-
-	/// The calls the mock root's world `world` makes, read from its declarations with no tree: each declaration in the order
-	/// the tree first builds it (its children in build order, depth first), a call's fills' trees right after it, and each
-	/// declaration once, where the tree lists a call once per path to it, which reads the same: a plan keeps the first
-	/// call's parameter of a label and joins what every call builds when passed `nil`. Linear in the world's declarations.
-	init(world: TypeFactsGraph) {
-		var calls = [PublicMockCall]()
-		var isVisited = [Bool](repeating: false, count: world.declarationCount)
-		isVisited[0] = true
-		/// What `declaration` builds that the tree visits, in build order: its children, then, for a call, its fills.
-		func childrenInBuildOrder(of declaration: DeclarationID, includingFills: Bool) -> [DeclarationID] {
-			var children = [(declaration: DeclarationID, position: Int32)]()
-			var fills = [DeclarationID]()
-			for edge in world.edgeFacts(from: declaration) {
-				if edge.isFill {
-					fills.append(edge.child)
-				} else {
-					children.append((edge.child, edge.buildPosition))
-				}
-			}
-			children.sort { $0.position < $1.position }
-			return includingFills ? fills + children.map(\.declaration) : children.map(\.declaration)
-		}
-		// A stack whose last element is visited first, since a tree can be as deep as the module has types.
-		var pending = Array(childrenInBuildOrder(of: 0, includingFills: false).reversed())
-		while let declaration = pending.popLast() {
-			guard !isVisited[Int(declaration)] else { continue }
-			isVisited[Int(declaration)] = true
-			let publicMockCall = world.scope(of: declaration).publicMockCall
-			if let publicMockCall {
-				calls.append(publicMockCall)
-			}
-			pending.append(contentsOf: childrenInBuildOrder(of: declaration, includingFills: publicMockCall != nil).reversed())
-		}
-		self.calls = calls
 	}
 }

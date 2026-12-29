@@ -51,11 +51,6 @@ struct ConstructionScope: Sendable {
 		table.interner
 	}
 
-	/// The aliases this scope generates that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`).
-	var receivesOfOwnLabel: Set<Property> {
-		record.receivesOfOwnLabel
-	}
-
 	/// The names every function that builds this scope spells `@escaping` (`ScopeRecord.typesDeclaredEscaping`).
 	var typesDeclaredEscaping: Set<TypeDescription> {
 		record.typesDeclaredEscaping
@@ -92,7 +87,7 @@ struct ConstructionScope: Sendable {
 	}
 
 	/// See `ScopeRecord.labelsNotHandedToFillBySite`.
-	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>] {
+	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded] {
 		record.labelsNotHandedToFillBySite
 	}
 
@@ -125,17 +120,8 @@ struct ConstructionScope: Sendable {
 		record.sortedDeclaredPropertyForms
 	}
 
-	var declaredLazilyInstantiatedInstanceProperties: Set<Property> {
-		record.declaredLazilyInstantiatedInstanceProperties
-	}
-
 	var forwardedLazilyInstantiatedInstanceProperties: [Property] {
 		record.forwardedLazilyInstantiatedInstanceProperties
-	}
-
-	/// `ScopeRecord.createdBinding(of:)`.
-	func createdBinding(of property: Property) -> Property? {
-		record.createdBinding(of: property)
 	}
 
 	/// `Scope.PropertyToGenerate`, with the scope built read from the table.
@@ -190,17 +176,24 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
-	/// The hole of the fill `position` fills before the last of `holeArguments`, read without copying the others. `nil` where
-	/// there are not as many fills.
-	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
-		record.holeArguments.indices.reversed().lazy.filter { index in
-			switch record.holeArguments[index] {
-			case .fill:
-				true
+	/// Of each fill of `holeArguments`, in order, whether the called library type builds the place in a `@Sendable` function, or the
+	/// place holds a `Sendable` builder itself.
+	var fillsBuiltInSendableFunctions: [Bool] {
+		record.holeArguments.compactMap { argument in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole.isSendable || hole.property.propertyType.isSendable
 			case .passUp:
-				false
+				nil
 			}
-		}.dropFirst(position).first.map(hole(ofArgumentAt:))
+		}
+	}
+
+	/// The hole of the fill `position` fills before the last of `holeArguments`, read without going over the others.
+	/// `nil` where there are not as many fills.
+	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
+		GenerationWork.record(1, by: .findingFillsAroundPlaces)
+		return record.fillIndices.dropLast(position).last.map(hole(ofArgumentAt:))
 	}
 
 	let table: ScopeTable

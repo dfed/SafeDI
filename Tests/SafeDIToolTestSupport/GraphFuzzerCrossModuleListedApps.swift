@@ -138,7 +138,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
 	/// and 300 of them, which hold about 90% of their pairs; for `reentry`, `recv` and `formmock`, every pair and then the
 	/// apps that hold the most triples; for `landings`, every value, the fix and the fault it repaired among them, and then
-	/// the most pairs; for `formerTests`, every value and then the most pairs. A release judges every app.
+	/// the most pairs. A release judges every app, and so does a pull request for `formerTests`, since no other test holds those apps.
 	var pullRequestGraphCount: Int {
 		switch self {
 		case .connect:
@@ -162,7 +162,7 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		case .landings:
 			240
 		case .formerTests:
-			150
+			graphCount
 		}
 	}
 

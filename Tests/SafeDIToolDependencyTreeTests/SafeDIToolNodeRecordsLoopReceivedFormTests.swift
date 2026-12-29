@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A type in a loop that receives a label only if available in a form its caller does not declare: the call passes `nil`
-/// (`NodeRecords.labelsAnsweredNil(byCallOf:from:atEdge:in:)`), never a wrapper of the caller’s declaration of another form.
+/// A type in a loop that receives a label only if available in a form its caller does not declare: the call passes `nil`,
+/// never a wrapper of the caller’s declaration of another form.
 struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 	// MARK: Initialization
 
@@ -1092,7 +1092,7 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_screenBuilder() -> Feature.__safeDI_ScreenCarrier<any Screen> {
+				        func __safeDI_screenBuilder() -> __safeDI_FeatureModule_Feature.__safeDI_ScreenCarrier<any Screen> {
 				            .init(screen: { __safeDI_screen() })
 				        }
 				        func __safeDI_screen() -> LiveScreen {
@@ -1130,7 +1130,7 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_screenBuilder() -> Feature.__safeDI_ScreenCarrier<any Screen> {
+				        func __safeDI_screenBuilder() -> __safeDI_FeatureModule_Feature.__safeDI_ScreenCarrier<any Screen> {
 				            .init(screen: { __safeDI_screen() })
 				        }
 				        func __safeDI_screen() -> LiveScreen {

@@ -212,6 +212,8 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_App_Beta = Beta
+
 			extension Beta {
 			    public enum __safeDI_Beta_ECAC36E89623F930 {}
 			}
@@ -308,7 +310,7 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 		let settledTogether = try #require(generated[0])
 		#expect(settledTogether == generated[1])
 		// `Root` fills the place `Alone` passes on.
-		let builderTypes = settledTogether.values.joined().matches(of: /func (\w+)\(\) -> Alone\.(\w+)</).map { "\($0.1) \($0.2)" }
+		let builderTypes = settledTogether.values.joined().matches(of: /func (\w+)\(\) -> __safeDI_App_Alone\.(\w+)</).map { "\($0.1) \($0.2)" }
 		#expect(builderTypes == ["__safeDI_placeBuilder __safeDI_PlaceCarrier"])
 	}
 

@@ -69,11 +69,17 @@ extension ScopeGenerator {
 
 		/// The name and declaration of each local function `functionDeclarations(reachedFrom:indent:)` declares, in its order.
 		mutating func functions(reachedFrom roots: [SeamSignature.ScopeEnum.Key], indent: String) -> [(name: String, declaration: String)] {
+			var declaredKeys = Set<SeamSignature.ScopeEnum.Key>()
+			return functions(reachedFrom: roots, declaredKeys: &declaredKeys, indent: indent)
+		}
+
+		/// The same, but for the functions of the levels of `declaredKeys`, which it adds those it declares to: code that builds levels
+		/// of several libraries, one in another, declares each function once.
+		mutating func functions(reachedFrom roots: [SeamSignature.ScopeEnum.Key], declaredKeys: inout Set<SeamSignature.ScopeEnum.Key>, indent: String) -> [(name: String, declaration: String)] {
 			var declarations = [(name: String, declaration: String)]()
-			var visitedKeys = Set<SeamSignature.ScopeEnum.Key>()
 			var keysToVisit = Array(roots.reversed())
 			while let key = keysToVisit.popLast() {
-				guard visitedKeys.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
+				guard let scopeEnum = enumsByKey[key], declaredKeys.insert(key).inserted else { continue }
 				declarations.append((name: Self.functionName(ofLevel: key, in: enumsByKey), declaration: functionDeclaration(of: scopeEnum, indent: indent)))
 				var heldKeys = [SeamSignature.ScopeEnum.Key]()
 				for enumCase in scopeEnum.cases {
@@ -91,26 +97,6 @@ extension ScopeGenerator {
 				keysToVisit += heldKeys.reversed()
 			}
 			return declarations
-		}
-
-		/// What a seam call that fills no place `key`'s builder reaches hands that builder, where its places are built only if
-		/// available: the levels built from a builder that returns `nil`, by functions a closure it calls declares, with the
-		/// names of those functions. The call is written one level into its builder function's body, so the closure's lines
-		/// are indented one level more. The tree's call (`Scope`'s `builderCallArguments(fillNames:)`) and node records'
-		/// (`FilledCallRecords`) both spell it here. It is told of no actor: a library’s and a root’s code comes from type
-		/// bodies (`TypeBodies.source(ofLevel:around:holding:in:)`), which know them.
-		static func passingNil(toLevelOf key: SeamSignature.ScopeEnum.Key, scopeEnums: [SeamSignature.ScopeEnum]) -> (value: String, functionNames: [String]) {
-			let closureIndent = ScopeGenerator.standardIndent
-			let bodyIndent = closureIndent + ScopeGenerator.standardIndent
-			var levelsWithoutScope = LevelsWithoutScope(scopeEnums: scopeEnums, knownTypes: nil)
-			let functions = levelsWithoutScope.functions(reachedFrom: [key], indent: bodyIndent)
-			let value = """
-			{
-			\(functions.map(\.declaration).joined(separator: "\n"))
-			\(bodyIndent)return \(levelsWithoutScope.call(ofLevel: key, handing: ReservedName.nilBuilderSource))
-			\(closureIndent)}()
-			"""
-			return (value, functions.map(\.name))
 		}
 
 		/// The call of the function that builds the level of `key` from `builder`.
@@ -168,7 +154,7 @@ extension ScopeGenerator {
 		}
 
 		private static func functionName(ofLevel key: SeamSignature.ScopeEnum.Key, in enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]) -> String {
-			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.type ?? key.seamType)
+			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.typeForGeneratedNames ?? key.seamType)
 		}
 
 		var knownTypes: KnownTypes?

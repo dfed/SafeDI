@@ -268,6 +268,8 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_7D1002EC194B49A7 {}
 		}

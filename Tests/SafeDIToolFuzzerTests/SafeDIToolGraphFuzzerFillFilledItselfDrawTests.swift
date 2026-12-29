@@ -29,9 +29,9 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `isAccepted_accepts…`, `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`, `outcomes_judgeAtLeastTheFloor…`,
-///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: `outcomes_passInEverySeedButTheRefusedOnes_inTheFloorsSeeds`
-///   judges every seed of the floor, those that find the fault again too, and names each seed that SafeDI refuses.
+/// - `isAccepted_accepts…`, `knownIssues_…`, `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and
+///   `reFindingSeeds_…`: `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` judges every seed of the floor, those that find the
+///   fault again too, and only a judged graph passes.
 /// - The fix's own graph: `SafeDIToolSeamFillFilledItselfTests` compile it and compare what it builds.
 struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	@Test
@@ -81,16 +81,11 @@ struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	/// beneath; before a `@Sendable` builder beneath a filled fill was handed it, `reFindingSeeds` did not.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_passInEverySeedButTheRefusedOnes_inTheFloorsSeeds() async throws {
+	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let seeds = UInt64(0)..<Self.floorSeedCount
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerFillFilledItselfDraw.graph(of: GraphFuzzerFillFilledItselfDraw.draw(seed: $0)) })
 		for (seed, outcome) in zip(seeds, outcomes) {
-			guard case .rejected = outcome else {
-				#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
-				#expect(!Self.refusedSeeds.contains(seed), "Seed \(seed) is no longer refused")
-				continue
-			}
-			#expect(Self.refusedSeeds.contains(seed), "Seed \(seed) is refused: \(outcome)")
+			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -121,8 +116,13 @@ struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 	private static let floorSeedCount: UInt64 = 60
 	/// Seeds that fail when a `@Sendable` builder beneath a filled fill isn't handed what the outer one is forwarded.
 	private static let reFindingSeeds: [UInt64] = [4, 9, 11, 27, 47]
-	/// Seeds that SafeDI refuses though one module builds them: `Caller` holds `Outer` with a plain builder of `FirstFill` beside
-	/// `Porch` with a `Sendable` one, the loop leads back through `Outer`, and a `Sendable` builder makes a place that reads the
-	/// value.
-	private static let refusedSeeds: Set<UInt64> = [38, 48, 49, 52]
+	/// Known issues: seeds that SafeDI refuses though one module builds them. `Caller` holds `Outer` with a plain builder of
+	/// `FirstFill` beside `Porch` with a `Sendable` one, the loop leads back through `Outer`, and a `Sendable` builder makes a
+	/// place that reads the value.
+	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
+		38: .rejected(causeLine: "App.swift:13:5: error: `S38_Live` receives `value: S38_Value?`, which `S38_FirstFill` builds above `S38_Caller`’s call of `S38_SecondFill`, but `S38_Caller` passes the builder for `S38_SecondFill`’s `placeBuilder: SendableErasedInstantiator<(), any S38_Place>` (`placeBuilder` of `s38_Live_S38_PlaceSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `value` outside `S38_Caller` and declare `@Received let value: S38_Value` on `S38_Caller`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `S38_Live` in module `Upper` or a module it lists among its SafeDI dependencies, so `S38_Caller` fills the builder itself."),
+		48: .rejected(causeLine: "App.swift:13:5: error: `S48_Live` receives `value: S48_Value?`, which `S48_FirstFill` builds above `S48_Caller`’s call of `S48_FirstFill` and `S48_SecondFill`, but `S48_Caller` passes the builders for `S48_FirstFill`’s `placeBuilder: SendableErasedInstantiator<(), any S48_Place>` (`placeBuilder` of `s48_Live_S48_PlaceSendableBuilder`) in `S48_FirstFill`’s tree and `S48_SecondFill`’s `placeBuilder: ErasedInstantiator<(), any S48_Place>` (`placeBuilder` of `s48_Live_S48_PlaceBuilder`) in `S48_SecondFill`’s tree on from its own caller, which cannot hand them that value. Instantiate `value` outside `S48_Caller` and declare `@Received let value: S48_Value` on `S48_Caller`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `S48_Live` in module `Upper` or a module it lists among its SafeDI dependencies, so `S48_Caller` fills the builders itself. Declare `@Received(onlyIfAvailable: true) let value: S48_Value?` on `S48_SecondFill`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `S48_Live` in module `Upper` or a module it lists among its SafeDI dependencies, so `S48_Caller` fills the builders itself."),
+		49: .rejected(causeLine: "App.swift:14:5: error: `S49_Live` receives `value: S49_Value`, which `S49_FirstFill` builds above `S49_Caller`’s call of `S49_FirstFill`, but `S49_Caller` passes the builder for `S49_FirstFill`’s `placeBuilder: SendableErasedInstantiator<(), any S49_Place>` (`placeBuilder` of `s49_Live_S49_PlaceSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `value` outside `S49_Caller` and declare `@Received let value: S49_Value` on `S49_Caller`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `S49_Live` in module `Upper` or a module it lists among its SafeDI dependencies, so `S49_Caller` fills the builder itself."),
+		52: .rejected(causeLine: "App.swift:13:5: error: `S52_Live` receives `value: S52_Value`, which `S52_FirstFill` builds above `S52_Caller`’s call of `S52_SecondFill`, but `S52_Caller` passes the builder for `S52_SecondFill`’s `placeBuilder: SendableErasedInstantiator<(), any S52_Place>` (`placeBuilder` of `s52_Live_S52_PlaceSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `value` outside `S52_Caller` and declare `@Received let value: S52_Value` on `S52_Caller`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `S52_Live` in module `Upper` or a module it lists among its SafeDI dependencies, so `S52_Caller` fills the builder itself."),
+	]
 }

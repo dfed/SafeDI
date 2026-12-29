@@ -103,7 +103,8 @@ enum BinaryFile {
 	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
 	/// hold, where version 4 listed it once for each way. Version 8 holds of a public mock's builders their levels alone,
 	/// each with its members once (`LevelsRecord`), and a module that calls the mock works its places out from them. A
-	/// library's file no longer holds the graph of its places, which nothing read.
+	/// library's file no longer holds the graph of its places, which nothing read, and its string table writes one byte in
+	/// place of the `__safeDI_` that a string begins with.
 	static let formatVersion: UInt16 = 8
 
 	/// Every struct and enum a file holds.
@@ -210,7 +211,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0x5B02BC2E8C7F2FF5
+	static let schemaFingerprint: UInt64 = 0x2CA5CA1BD428C5A2
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.

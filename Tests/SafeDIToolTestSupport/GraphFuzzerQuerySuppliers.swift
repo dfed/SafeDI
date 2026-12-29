@@ -342,6 +342,15 @@ private final class GeneratedCodeSupplyReader: SyntaxVisitor {
 			// A builder on a loop of builders is made by a function beside its declaration, `let xBuilder =
 			// __safeDI_make_xBuilder()`, which a builder of the loop calls for a builder like that declaration's.
 			resolve(name: label, at: Syntax(maker), anywhereInBlocks: true, into: &values, visitedFunctions: &visitedFunctions)
+		} else if let call = expression.as(FunctionCallExprSyntax.self), call.arguments.isEmpty, call.trailingClosure == nil, let reference = call.calledExpression.as(DeclReferenceExprSyntax.self), function(named: reference.baseName.text, at: Syntax(call)) == nil, case .parameter = declaration(of: reference.baseName.text, at: Syntax(call)) {
+			// A function that takes `x: @escaping () -> LazilyInstantiated<T>` calls it for a wrapper of its own.
+			resolve(name: reference.baseName.text, at: Syntax(call), into: &values, visitedFunctions: &visitedFunctions)
+		} else if let closure = expression.as(ClosureExprSyntax.self), closure.signature == nil, closure.statements.count == 1, let returned = closure.statements.first?.item.as(ExprSyntax.self) {
+			// Its caller hands it `{ LazilyInstantiated<T> { x } }`, or `{ x }` where it holds the wrapper itself.
+			resolve(returned, into: &values, visitedFunctions: &visitedFunctions)
+		} else if let cast = Self.valueCast(expression) {
+			// A `@Sendable` function captures the closure as `x as @Sendable () -> LazilyInstantiated<T>`.
+			resolve(cast, into: &values, visitedFunctions: &visitedFunctions)
 		} else {
 			unreadable.append("\(fileName): \(expression.trimmedDescription)")
 		}

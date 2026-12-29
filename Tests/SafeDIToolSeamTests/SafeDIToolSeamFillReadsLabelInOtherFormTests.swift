@@ -71,7 +71,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let leaf = Leaf()
-			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(need: { Provider(leaf: nil) })
 			        }
 			        func __safeDI_screenBuilder() -> Screen {
@@ -113,7 +113,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(need: { Provider(leaf: nil) })
 			        }
 			        func __safeDI_screenBuilder() -> Screen {
@@ -160,7 +160,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			            Leaf()
 			        }
 			        let leaf = Instantiator<Leaf>(__safeDI_leaf)
-			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(need: { Provider(leaf: nil) })
 			        }
 			        func __safeDI_screenBuilder() -> Screen {
@@ -205,10 +205,10 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(panelBuilder: __safeDI_panelBuilder())
 			        }
-			        func __safeDI_panelBuilder() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier_Panel<any Need> {
 			            .init(need: { values_leaf in __safeDI_need(leaf: values_leaf) })
 			        }
 			        func __safeDI_need(leaf: Leaf?) -> Provider {
@@ -258,10 +258,10 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(panelBuilder: __safeDI_panelBuilder())
 			        }
-			        func __safeDI_panelBuilder() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier_Panel<any Need> {
 			            .init(need: { values_leaf in __safeDI_need(leaf: values_leaf) })
 			        }
 			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>?) -> Provider {
@@ -315,10 +315,10 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			            _ = Screen.__safeDI_Screen_784F3EFE010CFE7E.self // If this line does not compile, \(Self.remedy(seam: "Screen", integration: integration))
 			            return Screen(__safeDI_needBuilder: __safeDI_needBuilder())
 			        }
-			        func __safeDI_needBuilder() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(panelBuilder: __safeDI_panelBuilder())
 			        }
-			        func __safeDI_panelBuilder() -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			        func __safeDI_panelBuilder() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier_Panel<any Need> {
 			            .init(need: { values_leaf in __safeDI_need(leaf: values_leaf) })
 			        }
 			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>?) -> Provider {
@@ -363,17 +363,18 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			Self.fileName(integration: integration): generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Leaf
 			#endif
 
 			extension Root {
 			    public init() {
-			        func __safeDI_needBuilder() -> Outer.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_needBuilder() -> __safeDI_Feature_Outer.__safeDI_NeedCarrier<any Need> {
 			            .init(screen: __safeDI_screen())
 			        }
-			        func __safeDI_screen() -> Screen.__safeDI_NeedCarrier<any Need> {
+			        func __safeDI_screen() -> __safeDI_Feature_Screen.__safeDI_NeedCarrier<any Need> {
 			            .init(panelBuilder: { values_leaf, values_owner in __safeDI_panelBuilder(leaf: values_leaf) })
 			        }
-			        func __safeDI_panelBuilder(leaf: LazilyInstantiated<Leaf?>) -> Screen.__safeDI_NeedCarrier_Panel<any Need> {
+			        func __safeDI_panelBuilder(leaf: LazilyInstantiated<Leaf?>) -> __safeDI_Feature_Screen.__safeDI_NeedCarrier_Panel<any Need> {
 			            .init(need: { __safeDI_need(leaf: leaf) })
 			        }
 			        func __safeDI_need(leaf: LazilyInstantiated<Leaf?>) -> Provider {
