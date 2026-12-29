@@ -237,6 +237,20 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_504, 20_484, 133_356])
 	}
 
+	/// N shelves in a row each hold a place whose fill opens the first of them again, so N² ways lead to the place of `Room`, and
+	/// each tells of the 2N lamps on the shelves. Nearly all of them tell a lamp with the declarations of an earlier way, which
+	/// needs no hash of what these hold.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_hashesFewFormsOfAValue_whenManyWaysTellItWithTheDeclarationsOfAnEarlierWay() async throws {
+		var work = [Int]()
+		for shelves in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.libraryOfShelvesWhoseFillsLeadBackToTheRoom(shelves))[.hashingFormsOfSeamWays, default: 0])
+		}
+		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924.
+		#expect(work == [152, 4_082, 33_340])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -1072,6 +1086,22 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			module("Houses", [
 				placeProtocol("Window"),
 				finalClass("Room", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<count).map { "@Instantiated let gate\($0): SendableInstantiator<Gate\($0)>" }),
+				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+			], importing: ["Porches"]),
+		]
+	}
+
+	private static func libraryOfShelvesWhoseFillsLeadBackToTheRoom(_ count: Int) -> [ModuleFixture] {
+		let shelves = (0..<count).map { index in
+			finalClass("Shelf\(index)", ["@Instantiated let lamp\(index)A: Lamp", "@Instantiated let lamp\(index)B: Lamp", "@Instantiated let post: any Post"] + (index + 1 < count ? ["@Instantiated let next: SendableInstantiator<Shelf\(index + 1)>"] : []))
+		}
+		let gates = (0..<2).map { seamFixtureType(named: "Gate\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shed: Shed"]) }
+		return [
+			module("Porches", [placeProtocol("Post"), finalClass("Lamp")] + shelves + [seamFixtureType(named: "Shed", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shelf: SendableInstantiator<Shelf0>"])] + gates),
+			module("Houses", [
+				placeProtocol("Window"),
+				finalClass("Room", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<2).map { "@Instantiated let gate\($0): SendableInstantiator<Gate\($0)>" }),
 				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
 			], importing: ["Porches"]),
