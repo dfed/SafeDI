@@ -95,14 +95,15 @@ extension FillFindingsFromFacts {
 		mutating func propertiesNotHanded(among properties: Set<Property>, at hole: SeamSignature.Hole) -> Set<Property> {
 			let labels = Set(properties.map(\.label))
 			let declarationsOnTheWay = declarationsOnTheWay(to: hole)
-			var valuesByLabel = [String: [(property: Property, declarations: [Declaration])]]()
+			var valuesByLabel = [String: [(property: Property, isReadFromRecord: Bool, declarations: [Declaration])]]()
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			for value in hole.uncarriedDeclarations where labels.contains(value.property.label) {
-				valuesByLabel[value.property.label, default: []].append((value.property, declarations(named: value.declaringType, among: declarationsOnTheWay)))
+				valuesByLabel[value.property.label, default: []].append((value.property, value.isReadFromRecord, declarations(of: value, among: declarationsOnTheWay)))
 			}
 			return properties.filter { property in
-				// A value that gives the property's readers nothing leaves them `nil`, as in one module.
-				let values = valuesByLabel[property.label, default: []].filter { ScopeGenerator.provides($0.property, aFormReadBy: property) }
+				// A value that gives the property's readers nothing leaves them `nil`, as in one module. Another module's file tells
+				// of a value by its label alone, so what it gives them isn't known.
+				let values = valuesByLabel[property.label, default: []].filter { $0.isReadFromRecord || ScopeGenerator.provides($0.property, aFormReadBy: property) }
 				let isEveryValueHandedOn = values.allSatisfy { value in
 					value.declarations.allSatisfy { propertiesHandedByDeclaration[$0]?.contains(value.property) == true }
 				}
@@ -181,31 +182,71 @@ extension FillFindingsFromFacts {
 		}
 
 		/// The types on the way to `hole`’s place, each with the library whose tree builds it: the last library type before it.
+		///
+		/// A module can have a plain type of its own with the name of another module’s library type, so a type whose level the
+		/// last library type describes under that name, and which that library’s own module declares, is the plain one.
 		private func declarationsOnTheWay(to hole: SeamSignature.Hole) -> [Declaration] {
 			GenerationWork.record(hole.typesToOwner.count, by: .findingReadsOfValuesPlacesLeaveOut)
-			var libraryType = hole.scopeSeamType
+			// The way starts in the tree of the library type that the call makes, whose level each root is.
+			var libraryType = roots.first.map { declarations[$0].libraryType } ?? hole.scopeSeamType
+			var libraryModuleName: String?
 			return hole.typesToOwner.map { type in
-				if libraryTypes.contains(type.type) {
+				let described = Declaration(libraryType: libraryType, describedType: type.type)
+				let isDescribedByLibrary = (libraryModuleName == nil || type.moduleName == libraryModuleName) && levelsByDeclaration[described] != nil
+				if libraryTypes.contains(type.type), !isDescribedByLibrary {
 					libraryType = type.type
+					libraryModuleName = type.moduleName
 					return Declaration(libraryType: libraryType, describedType: nil)
 				} else {
-					return Declaration(libraryType: libraryType, describedType: type.type)
+					return described
 				}
 			}
 		}
 
-		/// The types named `typeName` that can declare a value that a place leaves out. Two modules can each have a type of that
-		/// name on the way to the place, and the value doesn’t say which of them declares it, so each of them has to hand it on.
-		private func declarations(named typeName: TypeDescription, among declarationsOnTheWay: [Declaration]) -> [Declaration] {
-			let named = Set(declarationsOnTheWay.filter { $0.typeName == typeName })
-			let withLevel = declarationsByTypeName[typeName, default: []]
+		/// The types that can declare `value`, which a place leaves out. Two modules can each have a type of that name on the way
+		/// to the place, so each of them that the value can be of has to hand it on.
+		private func declarations(of value: SeamSignature.Hole.UncarriedDeclaration, among declarationsOnTheWay: [Declaration]) -> [Declaration] {
+			let named = Set(declarationsOnTheWay.filter { $0.typeName == value.declaringType })
+			let withLevel = declarationsByTypeName[value.declaringType, default: []]
 			GenerationWork.record(declarationsOnTheWay.count + withLevel.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			// A type that no way names, as the library that takes the place’s builder, is one of those with a level of its name.
 			let unnamed = withLevel.filter { !named.contains($0) }
 			if named.isEmpty {
-				return unnamed.isEmpty ? [Declaration(libraryType: typeName, describedType: nil)] : unnamed
+				return unnamed.isEmpty ? [Declaration(libraryType: value.declaringType, describedType: nil)] : unnamed
+			} else if named.count > 1, case let .boundByPassingUpSeam(reportingType, _, _) = value.reason {
+				let reported = Set(declarationsReported(by: reportingType, among: declarationsOnTheWay)).intersection(named)
+				return Array(reported.isEmpty ? named : reported)
 			} else {
 				return Array(named)
+			}
+		}
+
+		/// Those of the types on the way whose values the library type `reportingType` says that a place further on leaves out:
+		/// the types from it on, without those of another library whose own tree leads on to the next library type. That library
+		/// says it of its own values.
+		private func declarationsReported(by reportingType: TypeDescription, among declarationsOnTheWay: [Declaration]) -> [Declaration] {
+			let start = declarationsOnTheWay.firstIndex(of: Declaration(libraryType: reportingType, describedType: nil)) ?? declarationsOnTheWay.startIndex
+			var reported = [Declaration]()
+			var ofLibrary = [Declaration]()
+			for declaration in declarationsOnTheWay[start...] {
+				if declaration.describedType == nil {
+					if let last = ofLibrary.last, last.libraryType == reportingType || !leads(from: last, to: declaration) {
+						reported += ofLibrary
+					}
+					ofLibrary = []
+				}
+				ofLibrary.append(declaration)
+			}
+			return ofLibrary.last?.libraryType == reportingType ? reported + ofLibrary : reported
+		}
+
+		/// Whether a level of `declaration` holds one of the library type `libraryType` that no fill builds.
+		private func leads(from declaration: Declaration, to libraryType: Declaration) -> Bool {
+			levelsByDeclaration[declaration, default: []].contains { level in
+				GenerationWork.record(waysByLevel[level].count, by: .findingReadsOfValuesPlacesLeaveOut)
+				return waysByLevel[level].contains { way in
+					ways[way].filled == nil && ways[way].held.map { declarations[$0] } == libraryType
+				}
 			}
 		}
 

@@ -710,11 +710,83 @@ extension DependencyTreeGenerator {
 		/// innermost first, one per label.
 		let handedOn: [HandedOn]
 
-		/// What one level of the path to a call declares.
+		/// What one level of the path to a call declares. One that leads on to a further type on the path hands what its type binds
+		/// before that type to that one’s level, in the code of the app that fills the place.
 		struct LevelOnPath {
 			let declarations: [SeamSignature.Hole.UncarriedDeclaration]
+			/// What each of `declarations` is.
+			let kinds: [DeclarationOnPath]
 			/// The number of the list among those that the paths to many calls share, `nil` for one of a single call.
 			let number: Int?
+			/// The level itself, `nil` for a call of a public mock.
+			var level: SeamSignature.Places.Level?
+
+			init(declarations: [SeamSignature.Hole.UncarriedDeclaration], kinds: [DeclarationOnPath] = [], number: Int? = nil) {
+				self.declarations = declarations
+				self.kinds = kinds
+				self.number = number
+			}
+
+			func handsOnDeclaration(at index: Int) -> Bool {
+				guard let level else { return false }
+				guard let child = kinds[index].child, let next = level.nextPosition else { return true }
+				return child.placement(before: next, of: level) == .bound
+			}
+		}
+
+		struct DeclarationOnPath {
+			/// When the level’s scope binds it, or `nil` where it always does.
+			let child: SeamSignature.Places.ChildFacts?
+			/// Whether a library type whose place the path fills receives it, so that its value comes from further out.
+			let isReceivedByLibraryType: Bool
+		}
+
+		/// What the place that a call leads to is told of one level of the path (`nearestPathDeclarations(numbers:)`).
+		struct NearestDeclarations {
+			/// Each declaration with whether the library type whose place the path fills there hands it on, or its own level does.
+			var declarations = [(declaration: SeamSignature.Hole.UncarriedDeclaration, isHandedOn: Bool)]()
+			/// The number of the list among those that the paths to many calls share, `nil` for one of a single call.
+			var number: Int?
+		}
+
+		/// A list of declarations that the paths to many calls share, by its number, with whether each is handed on to the place.
+		struct SharedDeclarations: Hashable {
+			let number: Int
+			let areHandedOn: [Bool]
+		}
+
+		/// What the levels of `pathDeclarations` declare, by level, outermost first, each property once. A library type’s receive makes
+		/// no value, so it stands only where no type further out declares the property. Beneath two types that each make a value
+		/// of one name and type, one module reads the nearer type’s, so the call tells of that one, where the outer one stood.
+		/// `numbers` holds the lists that earlier calls share: a level all of whose declarations stand has the number of its list.
+		func nearestPathDeclarations(numbers: inout [SharedDeclarations: Int]) -> [NearestDeclarations] {
+			var nearest = Array(repeating: NearestDeclarations(), count: pathDeclarations.count)
+			var isShared = pathDeclarations.map { $0.number != nil }
+			var positionByProperty = [Property: (level: Int, index: Int)]()
+			for (level, levelOnPath) in pathDeclarations.enumerated() {
+				for (index, declaration) in levelOnPath.declarations.enumerated() {
+					let isHandedOn = areLevelsHandedOn[level] || (level + 1 < pathDeclarations.count && levelOnPath.handsOnDeclaration(at: index))
+					if let outer = positionByProperty[declaration.property] {
+						isShared[level] = false
+						if levelOnPath.level == nil || !levelOnPath.kinds[index].isReceivedByLibraryType {
+							nearest[outer.level].declarations[outer.index] = (declaration, isHandedOn)
+							isShared[outer.level] = false
+						}
+					} else {
+						positionByProperty[declaration.property] = (level, nearest[level].declarations.count)
+						nearest[level].declarations.append((declaration, isHandedOn))
+					}
+				}
+			}
+			for level in nearest.indices where isShared[level] {
+				if let number = pathDeclarations[level].number {
+					let shared = SharedDeclarations(number: number, areHandedOn: nearest[level].declarations.map(\.isHandedOn))
+					let numberOfShared = numbers[shared] ?? numbers.count
+					numbers[shared] = numberOfShared
+					nearest[level].number = numberOfShared
+				}
+			}
+			return nearest
 		}
 
 		/// A dependency that a library on the path to the call is forwarded.
@@ -767,6 +839,7 @@ extension DependencyTreeGenerator {
 			let hole: ObjectIdentifier
 		}
 		var hiddenFromFills = TableByKey<HiddenFromFillOfHole, HiddenFromFill>()
+		var numbersOfSharedDeclarations = [CallPassingUpPlaces.SharedDeclarations: Int]()
 		var work = 0
 		for call in calls {
 			let fieldsHandedOn = call.handedOn.map(field)
@@ -786,6 +859,8 @@ extension DependencyTreeGenerator {
 				}
 			}, reenterings: &reenterings)
 			work += unreadableInsideFills.readCount
+			let nearestPathDeclarations = call.isBeneathPlaceLeftNil ? [] : call.nearestPathDeclarations(numbers: &numbersOfSharedDeclarations)
+			work += call.pathDeclarations.reduce(0) { $0 + $1.declarations.count }
 			// The last level that declares each label on the path tells for every scope whether its function binds the label.
 			var lastLevelByLabel = [String: Int]()
 			if !call.closedOnScopes.isEmpty {
@@ -829,8 +904,8 @@ extension DependencyTreeGenerator {
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
-						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations + [CallPassingUpPlaces.LevelOnPath(declarations: forwardedToPlace, number: nil), CallPassingUpPlaces.LevelOnPath(declarations: insideFills.carriedByReenteringCalls, number: nil)],
-						areLevelsHandedOn: call.areLevelsHandedOn + [false, false],
+						boundOnPathToCall: nearestPathDeclarations,
+						handedByCall: call.isBeneathPlaceLeftNil ? [] : forwardedToPlace + insideFills.carriedByReenteringCalls,
 						withReason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace.place),
 						uncarriedDeclarations: way.uncarriedDeclarations,
 						calledCopyDeclarations: insideFills.calledCopyDeclarations,
@@ -1274,13 +1349,13 @@ extension DependencyTreeGenerator {
 
 	/// What the calls a seam's tree makes that present one site add to the builder the seam takes for it.
 	struct SiteAdditions {
-		/// The declarations a fill of the site cannot read, one of each label, in the order the calls present them: the first that no
-		/// library type on the way hands on (`SeamSignature.Hole.UncarriedDeclaration.isHandedOn`), or the first.
+		/// The declarations a fill of the site cannot read, one of each label, in the order the calls present them: the first that
+		/// nothing on the way hands on (`SeamSignature.Hole.UncarriedDeclaration.isHandedOn`), or the first.
 		private var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		/// The index in `declarations` of the declaration of each label.
 		private var indexByLabel = [String: Int]()
 		/// The declarations a fill of the site cannot read of a label that `declarations` holds as another type, the first of each
-		/// type that no library type on the way hands on, or the first, in the order the calls present them. A type that receives the label only if available is told by the types whether
+		/// type that nothing on the way hands on, or the first, in the order the calls present them. A type that receives the label only if available is told by the types whether
 		/// one of them would give it a value (`SeamSignature.Hole.bindsNothing(forOnlyIfAvailableReadOf:among:besides:)`).
 		private var declarationsOfOtherTypes = [SeamSignature.Hole.UncarriedDeclaration]()
 		/// The index in `declarationsOfOtherTypes` of the declaration of each property.
@@ -1308,20 +1383,23 @@ extension DependencyTreeGenerator {
 		}
 
 		/// Adds what a call that presents the site leaves uncarried, from a call that needs the builder `@Sendable` when
-		/// `isSendable`: `pathDeclarations`, which are bound on its path, for `reason`, then `uncarriedDeclarations`, then
-		/// `calledCopyDeclarations`, each where its label is not yet added. A declaration is given its reason only where it is
-		/// kept, since the paths of many calls bind the same labels. A level that the path of an earlier call led through too adds
-		/// nothing again. `work` counts each level and each declaration read of one.
-		mutating func add(boundOnPathToCall pathDeclarations: [CallPassingUpPlaces.LevelOnPath], areLevelsHandedOn: [Bool], withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field], work: inout Int) {
-			work += pathDeclarations.count
-			for (level, isHandedOn) in zip(pathDeclarations, areLevelsHandedOn) {
-				if let number = level.number, !levelsAdded.insert(LevelAdded(number: number, isHandedOn: isHandedOn)).inserted {
+		/// `isSendable`: `pathDeclarations`, which are bound on its path, and `handedByCall`, both for `reason`, then
+		/// `uncarriedDeclarations`, then `calledCopyDeclarations`, each where its label is not yet added. A declaration is given its
+		/// reason only where it is kept, since the paths of many calls bind the same labels. A level that the path of an earlier call
+		/// led through too adds nothing again. `work` counts each level and each declaration read of one.
+		mutating func add(boundOnPathToCall pathDeclarations: [CallPassingUpPlaces.NearestDeclarations], handedByCall: [SeamSignature.Hole.UncarriedDeclaration], withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field], work: inout Int) {
+			work += pathDeclarations.count + handedByCall.count
+			for level in pathDeclarations {
+				if let number = level.number, !levelsAdded.insert(number).inserted {
 					continue
 				}
 				work += level.declarations.count
-				for declaration in level.declarations {
+				for (declaration, isHandedOn) in level.declarations {
 					add(declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
 				}
+			}
+			for declaration in handedByCall {
+				add(declaration, withReason: reason, isBoundOnPathToCall: true)
 			}
 			for declaration in uncarriedDeclarations {
 				add(declaration, isBoundOnPathToCall: false, isHandedOn: declaration.isHandedOn)
@@ -1338,13 +1416,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// A level that the paths to many calls share, by its number, with whether its values are handed on to the place.
-		private struct LevelAdded: Hashable {
-			let number: Int
-			let isHandedOn: Bool
-		}
-
-		private var levelsAdded = Set<LevelAdded>()
+		/// The numbers of the levels added that the paths to many calls share (`CallPassingUpPlaces.SharedDeclarations`).
+		private var levelsAdded = Set<Int>()
 
 		private mutating func add(_ newDeclaration: SeamSignature.Hole.UncarriedDeclaration, withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason? = nil, isBoundOnPathToCall: Bool, isHandedOn: Bool = false) {
 			func declaration() -> SeamSignature.Hole.UncarriedDeclaration {
@@ -1393,7 +1466,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// The declaration of `property` that a call leads to the place beneath and that no library type on the way hands on.
+		/// The declaration of `property` that a call leads to the place beneath and that nothing on the way hands on.
 		private func declarationNothingHandsOn(_ property: Property) -> SeamSignature.Hole.UncarriedDeclaration? {
 			if let index = indexByLabel[property.label], declarations[index].property == property, !declarations[index].isHandedOn {
 				declarations[index]

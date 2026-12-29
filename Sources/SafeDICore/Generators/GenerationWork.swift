@@ -379,6 +379,10 @@ public struct GenerationWork: Sendable {
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
 		/// each module once.
 		case resolvingWhatAPublicMocksModuleSees
+		/// Listing the library types and public mocks that a module sees, under the SwiftPM plugin’s target graph
+		/// (`SeamResolution.foreignDeclarations(seenByModuleNamed:)`): each that the module or one it depends on declares, a few
+		/// times per module. Those of modules it doesn’t depend on aren’t read.
+		case listingLibraryTypesAModuleSees
 		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.

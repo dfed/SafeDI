@@ -668,8 +668,8 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
-			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
-			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on, or the
+			/// level of the type that declares it (`DependencyTreeGenerator.CallPassingUpPlaces.nearestPathDeclarations(numbers:)`). A library that passes the place up again tells
 			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
 			public internal(set) var isHandedOn: Bool {
 				get {
@@ -2895,7 +2895,7 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarried: Set<Property>
-			/// Those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			/// Those of `uncarried` that a library type on the way or their own level hands on (`UncarriedDeclaration.isHandedOn`).
 			public let handedOn: Set<Property>
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
@@ -3715,15 +3715,17 @@ public struct SeamResolution: Sendable {
 		public let storedPlans: StoredPublicMockPlans?
 	}
 
-	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
+	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
 		self.carriesUnreadTypeComment = carriesUnreadTypeComment
 		self.generatesPlainDependencyTreeInitializers = generatesPlainDependencyTreeInitializers
 		self.foreignDeclarationsSeenByModule = foreignDeclarationsSeenByModule
+		self.moduleNamesSeenByModule = moduleNamesSeenByModule
 		self.currentModule = currentModule
 		self.currentModuleMockCondition = currentModuleMockCondition
 		self.generatedSeams = generatedSeams
 		self.foreignSeams = foreignSeams
 		self.foreignPublicMocks = foreignPublicMocks
+		foreignDeclarationsByModuleName = moduleNamesSeenByModule == nil ? [:] : Self.declarationsByModuleName(seams: foreignSeams, publicMocks: foreignPublicMocks)
 		self.callersComputeFromTargetGraph = callersComputeFromTargetGraph
 		self.callersVisibleInstantiables = callersVisibleInstantiables
 		self.callersVisiblePlainTypeDeclarations = callersVisiblePlainTypeDeclarations
@@ -3756,6 +3758,31 @@ public struct SeamResolution: Sendable {
 	/// `foreignPublicMocks` hold every module's. A seam or public mock only a view holds is never in the global maps,
 	/// which this module's own trees read by type: a type of this module's that shares its name is never taken for it.
 	public let foreignDeclarationsSeenByModule: [String: ForeignDeclarations]?
+	/// Under the plugin's target graph, the names of the modules whose declarations a module sees, itself included; `nil`
+	/// under a build system that runs `generate` once per module, whose views hold what each module sees. The global maps
+	/// hold the seams and public mocks of every module the graph lists, by type, so a module's own `internal` type would be
+	/// taken for the seam of its name that a module it doesn't depend on declares.
+	public let moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)?
+
+	/// Where `moduleNamesSeenByModule` is set, the seams and public mocks of the global maps by the module that declares them, so
+	/// that listing what one module sees doesn’t read those of every other. A type has one entry in each global map, so no two
+	/// modules here hold the same type.
+	private let foreignDeclarationsByModuleName: [String: ForeignDeclarations]
+
+	private static func declarationsByModuleName(seams: [TypeDescription: ForeignSeam], publicMocks: [TypeDescription: ForeignPublicMock]) -> [String: ForeignDeclarations] {
+		var declarations = [String: ForeignDeclarations]()
+		for (type, seam) in seams {
+			if let moduleName = seam.declaringModule.moduleName {
+				declarations[moduleName, default: ForeignDeclarations(seams: [:], publicMocks: [:])].seams[type] = seam
+			}
+		}
+		for (type, publicMock) in publicMocks {
+			if let moduleName = publicMock.declaringModule.moduleName {
+				declarations[moduleName, default: ForeignDeclarations(seams: [:], publicMocks: [:])].publicMocks[type] = publicMock
+			}
+		}
+		return declarations
+	}
 
 	/// The seams and public mocks a module sees among the modules it depends on, by concrete type.
 	public struct ForeignDeclarations: Sendable {
@@ -3764,16 +3791,24 @@ public struct SeamResolution: Sendable {
 			self.publicMocks = publicMocks
 		}
 
-		public let seams: [TypeDescription: ForeignSeam]
-		public let publicMocks: [TypeDescription: ForeignPublicMock]
+		public fileprivate(set) var seams: [TypeDescription: ForeignSeam]
+		public fileprivate(set) var publicMocks: [TypeDescription: ForeignPublicMock]
 	}
 
 	/// The seams and public mocks a nested computation of the signatures of `moduleName`'s seams and public mocks reads,
 	/// which are those that module's own run read: from the views under a build system that runs `generate` once per
-	/// module, and from the global maps under the target graph.
+	/// module, and under the target graph from the global maps, of the modules it depends on alone.
 	public func foreignDeclarations(seenByModuleNamed moduleName: String) -> ForeignDeclarations {
 		if let foreignDeclarationsSeenByModule {
 			foreignDeclarationsSeenByModule[moduleName] ?? ForeignDeclarations(seams: [:], publicMocks: [:])
+		} else if let moduleNamesSeen = moduleNamesSeenByModule?(moduleName) {
+			moduleNamesSeen.reduce(into: ForeignDeclarations(seams: [:], publicMocks: [:])) { seen, moduleName in
+				if let declared = foreignDeclarationsByModuleName[moduleName] {
+					GenerationWork.record(declared.seams.count + declared.publicMocks.count, by: .listingLibraryTypesAModuleSees)
+					seen.seams.merge(declared.seams) { first, _ in first }
+					seen.publicMocks.merge(declared.publicMocks) { first, _ in first }
+				}
+			}
 		} else {
 			ForeignDeclarations(seams: foreignSeams, publicMocks: foreignPublicMocks)
 		}
@@ -3790,6 +3825,7 @@ public struct SeamResolution: Sendable {
 			foreignSeams: foreignDeclarations.seams,
 			foreignPublicMocks: foreignDeclarations.publicMocks,
 			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule,
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
 			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
