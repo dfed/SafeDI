@@ -710,6 +710,7 @@ struct SafeDIToolSeamScopeByTypeTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Job_Scope
 		#endif
 
 		extension Root {

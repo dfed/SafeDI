@@ -228,6 +228,8 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Style
+		import class Feature.Theme
 		#endif
 
 		extension Root {
@@ -2575,6 +2577,7 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -3161,6 +3164,7 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {

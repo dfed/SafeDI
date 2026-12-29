@@ -204,6 +204,58 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		])
 	}
 
+	/// `Root` forwards the `House` that it makes a `Log`, which the `Shade` that fills the place of the `Desk` beneath it reads. That
+	/// `Log` is never `Root`’s own, which so waits for its turn after the `Mate`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsPropertiesAsDeclared_whenFillReadsValueItsCallIsForwarded(readsOnlyIfAvailable: Bool) async throws {
+		let (receives, log) = readsOnlyIfAvailable ? ("@Received(onlyIfAvailable: true)", "Log?") : ("@Received", "Log")
+		try await expectCreations(
+			"Mate, Log",
+			byLastOf: "_ = Root()",
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					Self.creations,
+					"public protocol Shading {}",
+					Self.type("Log", reversed: false),
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Desk: Instantiable {
+					    init(shade: any Shading) { self.shade = shade }
+					    @Instantiated public let shade: any Shading
+					}
+					""",
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class House: Instantiable {
+					    init(log: Log, desk: Desk) {
+					        self.log = log
+					        self.desk = desk
+					    }
+					    @Forwarded public let log: Log
+					    @Instantiated public let desk: Desk
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])
+					public final class Shade: Instantiable, Shading {
+					    public init(log: \(log)) { self.log = log }
+					    \(receives) public let log: \(log)
+					}
+					""",
+					Self.type("Mate", reversed: false),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: [
+						"@Instantiated public let houseBuilder: Instantiator<House>",
+						"@Instantiated public let mate: Mate",
+						"@Instantiated public let log: Log",
+					]),
+				].map { "import Feature\n\n\($0)" }, dependencies: ["Feature"]),
+			],
+		)
+	}
+
 	/// The manual shows a `Page` that declares `badge` before `screen`, and says that some library types create the one first
 	/// and some the other.
 	@Test(arguments: [(EntryOfManualsCycle.page, "Badge, Screen"), (.pageUnderLabelOfCycle, "Screen, Badge"), (.screen, "Screen, Badge")])

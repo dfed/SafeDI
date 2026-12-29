@@ -117,6 +117,9 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			for isRootOnMainActor in [false, true] {
 				#expect(draws.contains { $0.shelf != nil && $0.isCupActor == isCupActor && $0.isRootOnMainActor == isRootOnMainActor }, "cup an actor \(isCupActor), root on the main actor \(isRootOnMainActor)")
 			}
+			for shelf in GraphFuzzerLibraryActorDraw.Shelf.allCases {
+				#expect(draws.contains { $0.shelf == shelf && $0.isCupActor == isCupActor && $0.isRootOnMainActor }, "cup an actor \(isCupActor), root on the main actor, shelf \(shelf)")
+			}
 		}
 		for declaresPlainInitializers in [false, true] {
 			for isBuiltByPage in [false, true] {
@@ -139,6 +142,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			}
 			for tally in [nil, GraphFuzzerLibraryActorDraw.Ledger.sendable] {
 				#expect(draws.contains { $0.roomLoop?.poleBuilder == poleBuilder && $0.roomLoop?.tally == tally && $0.roomLoop?.blind != .leftOpen && $0.roomLoop?.isPoleActor == true }, "pole's builder \(poleBuilder), tally \(String(describing: tally))")
+			}
+		}
+		for name in GraphFuzzerLibraryActorDraw.Desk.Name.allCases {
+			for isPlaceLazy in [false, true] {
+				#expect(draws.contains { $0.desk?.name == name && $0.desk?.isPlaceLazy == isPlaceLazy }, "desk's binder \(name), a lazy place \(isPlaceLazy)")
+			}
+			for holdsLectern in [false, true] {
+				#expect(draws.contains { $0.desk?.name == name && $0.desk?.holdsLectern == holdsLectern }, "desk's binder \(name), holds the lectern \(holdsLectern)")
 			}
 		}
 		for integration in MultiModuleIntegration.allCases {

@@ -744,8 +744,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [30, 58, 114])
 	}
 
-	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place. No fill has a value that its place
-	/// leaves out, so the fills are judged once.
+	/// Every way round the cycle of a `Shell` is a finding of its own, and each keeps its place. The fills are judged once,
+	/// since no fill is made again inside another here.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPlacesLeftNilInProportionToLibraries_whenFillOfEachPlaceClosesACycle() async throws {
@@ -1000,8 +1000,9 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(placesNamed == [16, 32, 64])
 	}
 
-	/// Each value a builder can't be handed is printed once to put it in source order, however many it is compared with. The fills
-	/// are looked at once, since no type inside them opens a library again.
+	/// Each value a builder can't be handed is printed once to put it in source order, however many it is compared with.
+	/// The fills are looked at once: no fill is made again inside another here, so a second look, which leaves out what such a
+	/// fill reads, would find the same.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_printsWhyPlacesAreNilInProportionToPlaces_whenEveryWindowIsLeftNil() async throws {
@@ -1020,7 +1021,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	/// The first look at the fills stops at the first value a window can't be handed, since the window is `nil` for one as for
-	/// all. A run that found each value of each window found 64, 256 and 1,024 of them.
+	/// all. A run that found each value of each window found 64, 256 and 1,024 of them. No fill is made
+	/// again inside another here, so there is no second look.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWhyPlacesAreNilInProportionToPlaces_whenEveryWindowReadsAsManyHiddenValues() async throws {

@@ -1409,6 +1409,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Token
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -1461,6 +1462,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1506,6 +1508,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI

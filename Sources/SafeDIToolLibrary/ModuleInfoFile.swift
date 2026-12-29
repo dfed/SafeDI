@@ -139,7 +139,7 @@ public struct ModuleInfoFile: Codable, Sendable {
 			filesWithUnexpectedNodes: module.filesWithUnexpectedNodes,
 			conditionalCompilationDecisions: module.conditionalCompilationDecisions,
 			instantiableTypeNamesInAnyClause: module.instantiableTypeNamesInAnyClause,
-			plainTypeDeclarations: module.plainTypeDeclarations,
+			plainTypeDeclarations: module.plainTypeDeclarations.keepingImportKinds(ofTypesEnclosing: module.instantiables),
 			seamSignatures: ModuleSeamSignatures(seamSignatures),
 			publicMockPlans: ModulePublicMockPlans(publicMockPlans, compilesGeneratedMocks: compilesGeneratedMocks),
 			typesOfCalledSeamsTakingABuilder: storesOwnEntryChecksum ? typesOfCalledSeamsTakingABuilder : [],

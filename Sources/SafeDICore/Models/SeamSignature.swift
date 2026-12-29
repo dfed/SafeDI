@@ -498,9 +498,10 @@ public struct SeamSignature: Sendable {
 				/// properties as an instantiator: a lazy wrapper is handed none.
 				case sendableLazyWrapper(builtType: TypeDescription)
 				/// A function no forwarded value can reach: a `@Sendable` fill, whose fulfiller takes what the hole's type, which
-				/// another module declares, forwards; the `Sendable` wrapper the place is held in; or the builder function of a
+				/// another module declares, forwards; the `Sendable` wrapper the place is held in; the builder function of a
 				/// value built by value, which a cycle makes `@Sendable`, where a forwarded property would need an instantiator the
-				/// cycle cannot build by value.
+				/// cycle cannot build by value; or the builder function of a type that another property of the module builds
+				/// without an instantiator, which would pass it no forwarded value.
 				case other
 			}
 
@@ -804,6 +805,9 @@ public struct SeamSignature: Sendable {
 			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
 			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
+			/// Whether the declaration was read from another module's file, which holds its label alone, as
+			/// `UncarriedDeclaration.isReadFromRecord`: `property` then has no type that says what it gives a reader.
+			var isReadFromRecord = false
 		}
 
 		/// A declaration on the path from the root of a fill of the seam call whose tree holds this place, inside another fill
@@ -1943,6 +1947,55 @@ public struct SeamSignature: Sendable {
 		)
 	}
 
+	/// For each place that SafeDI 2.4.6 asked for, the labels of the values that it never handed what fills the place: those that a
+	/// called library type is forwarded, where the place stands inside a `@Sendable` function of that type. The case of a
+	/// `Sendable` level that leads into the call takes them now, unless a level beneath hands its own (`ValuesNeverHandedBefore`).
+	static func labelsNeverHandedBefore(toPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> [Hole.Site: Set<String>] {
+		struct LabelOfLevel: Hashable {
+			let label: String
+			let key: ScopeEnum.Key
+		}
+		func labels(_ enumCase: ScopeEnum.Case, declaredBy type: TypeDescription) -> [String] {
+			(enumCase.values?.fields ?? []).filter { $0.declaringType == type }.map(\.property.label)
+		}
+		var visitedCases = 0
+		var toVisit = [LabelOfLevel]()
+		for scopeEnum in enumsByKey.values where scopeEnum.key.isSendable {
+			visitedCases += scopeEnum.cases.count
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .inner(key, _, _), let .fill(_, _, key, _, _):
+					toVisit += labels(enumCase, declaredBy: key.seamType).map { LabelOfLevel(label: $0, key: key) }
+				case .place, .nested:
+					break
+				}
+			}
+		}
+		var labelsBySite = [Hole.Site: Set<String>]()
+		var visited = Set(toVisit)
+		while let next = toVisit.popLast() {
+			let cases = enumsByKey[next.key]?.cases ?? []
+			visitedCases += cases.count
+			for enumCase in cases where enumCase.values?.fields.contains(where: { $0.property.label == next.label }) != true {
+				switch enumCase.kind {
+				case let .place(sites):
+					for site in sites {
+						labelsBySite[site, default: []].insert(next.label)
+					}
+				case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _):
+					let beneath = LabelOfLevel(label: next.label, key: key)
+					if visited.insert(beneath).inserted {
+						toVisit.append(beneath)
+					}
+				}
+			}
+		}
+		GenerationWork.record(visitedCases, by: .findingPlacesAskedForBefore)
+		guard !labelsBySite.isEmpty else { return [:] }
+		let sitesAskedFor = sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: enumsByKey).askedFor
+		return labelsBySite.filter { sitesAskedFor.contains($0.key) }
+	}
+
 	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level
 	/// (`SitesBefore.askedFor`), and through the fill of another library type’s place only where the enum of
 	/// that place, which the case names, leads to one too: a case whose enum no caller is handed says so itself
@@ -2107,6 +2160,11 @@ public struct SeamSignature: Sendable {
 		struct LevelDeclaration: Hashable {
 			let libraryType: TypeDescription
 			let describedType: TypeDescription?
+
+			/// The name of the type whose level it is, which two libraries can each give a type.
+			var typeName: TypeDescription {
+				describedType ?? libraryType
+			}
 		}
 
 		public struct Key: Codable, Hashable, Sendable {
@@ -2784,6 +2842,8 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarried: Set<Property>
+			/// The labels of those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			public let labelsHandedOn: Set<String>
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
 			public let reenteringPlaceFields: Set<Property>
@@ -2799,6 +2859,7 @@ public struct SeamSignature: Sendable {
 		public struct FactsOfOtherWay: Hashable, Sendable {
 			public let label: String
 			public let uncarried: Set<Property>
+			public let isHandedOn: Bool
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
 			public let reenteringPlaceFields: Set<Property>
@@ -2856,6 +2917,7 @@ public struct SeamSignature: Sendable {
 				SettledContent.Hole(
 					callShape: CallShape.Hole(hole),
 					uncarried: Set(hole.uncarriedDeclarations.map(\.property)),
+					labelsHandedOn: Set(hole.uncarriedDeclarations.lazy.filter(\.isHandedOn).map(\.property.label)),
 					reenteredByCycle: Set(hole.cycleReentryDeclarations.map(\.property)),
 					reenteredByCall: Set(hole.reenteringCallDeclarations.map(\.property)),
 					reenteringPlaceFields: Set(hole.reenteringPlaceFields.map(\.carried.field.property)),
@@ -2863,6 +2925,7 @@ public struct SeamSignature: Sendable {
 						SettledContent.FactsOfOtherWay(
 							label: facts.label,
 							uncarried: Set(facts.uncarriedDeclarations.map(\.property)),
+							isHandedOn: facts.uncarriedDeclarations.contains(where: \.isHandedOn),
 							reenteredByCycle: Set(facts.cycleReentryDeclarations.map(\.property)),
 							reenteredByCall: Set(facts.reenteringCallDeclarations.map(\.property)),
 							reenteringPlaceFields: Set(facts.reenteringPlaceFields.map(\.carried.field.property)),

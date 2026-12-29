@@ -91,6 +91,10 @@ extension MockEnteredSlot {
 			ReservedName.mockEnteredConfigurationMemberName
 		}
 
+		private var hidden: String {
+			ReservedName.mockEnteredHiddenValuesMemberName
+		}
+
 		private var isLeftOut: String {
 			ReservedName.mockEnteredIsLeftOutMemberName
 		}
@@ -107,6 +111,11 @@ extension MockEnteredSlot {
 		/// builds its type.
 		private var groups: [String] {
 			(use.sharesWalkKeys ? [sharedWalkKey] : []) + (use.tellsConstructionsApart ? [builtAlike] : [])
+		}
+
+		/// What each place and value made of a value that hides others carries on.
+		private var hiddenCarriedOn: String {
+			use.hidesValues ? ", \(hidden): \(hidden)" : ""
 		}
 
 		/// What a place holds of a value of the type `boxedType` named `value`.
@@ -129,6 +138,7 @@ extension MockEnteredSlot {
 			let members = [("slot", "Int")]
 				+ (readsNearest ? [("isNearestOfType", "Bool")] : [])
 				+ (use.leavesOut ? [(isLeftOut, "Bool")] : [])
+				+ (use.hidesValues ? [(hidden, "Set<Int>")] : [])
 				+ [("configured", isSendable ? "any Sendable" : "AnyObject"), ("above", "\(form.placeTypeName)?")]
 			let kept = members + groups.map { ($0, "Int?") }
 			let parameters = members.map { "\($0.0): \($0.1)" } + groups.map { "\($0): Int? = nil" }
@@ -141,8 +151,8 @@ extension MockEnteredSlot {
 
 		var enteredDeclaration: [String] {
 			var lines = ["nonisolated struct \(form.enteredTypeName)<Configuration\(isSendable ? ": Sendable" : "")>\(isSendable ? ": Sendable" : "") {"]
-			let leftOutParameter = use.leavesOut ? ", \(isLeftOut): Bool = false" : ""
-			let leftOutArgument = use.leavesOut ? ", \(isLeftOut): \(isLeftOut)" : ""
+			let leftOutParameter = (use.leavesOut ? ", \(isLeftOut): Bool = false" : "") + (use.hidesValues ? ", \(hidden): Set<Int> = []" : "")
+			let leftOutArgument = (use.leavesOut ? ", \(isLeftOut): \(isLeftOut)" : "") + hiddenCarriedOn
 			if isSendable {
 				lines += [
 					"\(indent)let \(configuration): Configuration",
@@ -150,6 +160,9 @@ extension MockEnteredSlot {
 				]
 				if use.leavesOut {
 					lines.append("\(indent)var \(isLeftOut) = false")
+				}
+				if use.hidesValues {
+					lines.append("\(indent)var \(hidden): Set<Int> = []")
 				}
 			} else {
 				lines += [
@@ -163,6 +176,9 @@ extension MockEnteredSlot {
 				if use.leavesOut {
 					lines.append("\(indent)\(indent)self.\(isLeftOut) = \(isLeftOut)")
 				}
+				if use.hidesValues {
+					lines.append("\(indent)\(indent)self.\(hidden) = \(hidden)")
+				}
 				lines += [
 					"\(indent)}",
 					"\(indent)let made: \(made)<Configuration>",
@@ -172,9 +188,15 @@ extension MockEnteredSlot {
 				if use.leavesOut {
 					lines.append("\(indent)let \(isLeftOut): Bool")
 				}
+				if use.hidesValues {
+					lines.append("\(indent)let \(hidden): Set<Int>")
+				}
 			}
 			if use.leavesOut {
-				lines.append("\(indent)var \(ReservedName.mockEnteredLeavingOutMemberName): \(form.enteredTypeName)<Configuration> { \(form.enteredTypeName)<Configuration>(\(boxLabel): \(boxLabel), top: top, \(isLeftOut): true) }")
+				lines.append("\(indent)var \(ReservedName.mockEnteredLeavingOutMemberName): \(form.enteredTypeName)<Configuration> { \(form.enteredTypeName)<Configuration>(\(boxLabel): \(boxLabel), top: top, \(isLeftOut): true\(hiddenCarriedOn)) }")
+			}
+			if use.hidesValues {
+				lines += hidingValuesFunction(form: form, leavesOut: use.leavesOut)
 			}
 			if use.slotCount > 0 {
 				lines += [
@@ -221,7 +243,7 @@ extension MockEnteredSlot {
 		/// - Parameter groups: The numbers the place keeps beside its slot, each under its own name.
 		private func entered(slot: String, isNearestOfType: String, isLeftOut leftOut: String, groups: [String] = []) -> String {
 			let nearestArgument = readsNearest ? ", isNearestOfType: \(isNearestOfType)" : ""
-			let leftOutArgument = use.leavesOut ? ", \(isLeftOut): \(leftOut)" : ""
+			let leftOutArgument = (use.leavesOut ? ", \(isLeftOut): \(leftOut)" : "") + hiddenCarriedOn
 			return "\(form.enteredTypeName)<Handed>(\(boxLabel): \(boxLabel), top: \(form.placeTypeName)(slot: \(slot)\(nearestArgument)\(leftOutArgument), configured: \(boxing(boxLabel)), above: top\(groups.map { ", \($0): \($0)" }.joined()))\(leftOutArgument))"
 		}
 
@@ -249,7 +271,7 @@ extension MockEnteredSlot {
 			let value = use.leavesOut ? "place.\(isLeftOut) && \(isLeftOut) ? \(boxedHanded) : \(found)" : found
 			return [
 				"\(indent)\(indent)if let place = place(of: slot), let found = place.configured as? \(box)<Handed> {",
-				"\(indent)\(indent)\(indent)return \(form.enteredTypeName)<Handed>(\(boxLabel): \(value), top: place\(use.leavesOut ? ", \(isLeftOut): place.\(isLeftOut)" : ""))",
+				"\(indent)\(indent)\(indent)return \(form.enteredTypeName)<Handed>(\(boxLabel): \(value), top: place\(use.leavesOut ? ", \(isLeftOut): place.\(isLeftOut)" : "")\(use.hidesValues ? ", \(hidden): place.\(hidden)" : ""))",
 				"\(indent)\(indent)}",
 			]
 		}

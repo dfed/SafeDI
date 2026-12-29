@@ -1604,20 +1604,20 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				        func __safeDI_x() -> X {
 				            X()
 				        }
-				        func __safeDI_readerBuilder(x: LazilyInstantiated<X>) -> Reader {
-				            let renamed: X = x.instance // Declared as Reader.renamed
+				        func __safeDI_readerBuilder(x: @escaping () -> LazilyInstantiated<X>) -> Reader {
+				            let renamed: X = x().instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_lazyParent() -> LazyParent {
 				            let x = LazilyInstantiated<X>(__safeDI_x)
 				            let readerBuilder = Instantiator<Reader> {
-				                __safeDI_readerBuilder(x: x)
+				                __safeDI_readerBuilder(x: { x })
 				            }
 				            return LazyParent(readerBuilder: readerBuilder, x: x)
 				        }
 				        let lazyParent: LazyParent = __safeDI_lazyParent()
 				        func __safeDI_holder(x: X) -> Holder {
-				            let reader: Reader = __safeDI_readerBuilder(x: LazilyInstantiated<X> { x })
+				            let reader: Reader = __safeDI_readerBuilder(x: { LazilyInstantiated<X> { x } })
 				            return Holder(reader: reader)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -1639,11 +1639,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        func __safeDI_holder(x: X) -> Holder {
-				            let reader: Reader = __safeDI_reader(x: LazilyInstantiated<X> { x })
+				            let reader: Reader = __safeDI_reader(x: { LazilyInstantiated<X> { x } })
 				            return Holder(reader: reader)
 				        }
-				        func __safeDI_reader(x: LazilyInstantiated<X>) -> Reader {
-				            let renamed: X = x.instance // Declared as Reader.renamed
+				        func __safeDI_reader(x: @escaping () -> LazilyInstantiated<X>) -> Reader {
+				            let renamed: X = x().instance // Declared as Reader.renamed
 				            return Reader(renamed: renamed)
 				        }
 				        func __safeDI_valueParent() -> ValueParent {
@@ -1658,7 +1658,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				        func __safeDI_lazyParent() -> LazyParent {
 				            let x = LazilyInstantiated<X>(__safeDI_x)
 				            let readerBuilder = Instantiator<Reader> {
-				                __safeDI_reader(x: x)
+				                __safeDI_reader(x: { x })
 				            }
 				            return LazyParent(readerBuilder: readerBuilder, x: x)
 				        }
@@ -2713,6 +2713,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Base)
 		import Base
+		import class Base.X1
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -2984,17 +2985,17 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        let token = Token()
-		        func __safeDI_box(token: LazilyInstantiated<Token>) -> Box {
-		            let logger = Logger(token: token.instance)
+		        func __safeDI_box(token: @escaping () -> LazilyInstantiated<Token>) -> Box {
+		            let logger = Logger(token: token().instance)
 		            return Box(logger: logger)
 		        }
-		        let box: Box = __safeDI_box(token: LazilyInstantiated<Token> { token })
+		        let box: Box = __safeDI_box(token: { LazilyInstantiated<Token> { token } })
 		        func __safeDI_token() -> Token {
 		            Token()
 		        }
 		        func __safeDI_holder() -> Holder {
 		            let token = LazilyInstantiated<Token>(__safeDI_token)
-		            let box: Box = __safeDI_box(token: token)
+		            let box: Box = __safeDI_box(token: { token })
 		            return Holder(token: token, box: box)
 		        }
 		        let holder: Holder = __safeDI_holder()
@@ -3903,6 +3904,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {

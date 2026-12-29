@@ -23,11 +23,13 @@ extension MockLowering {
 	/// for them; `nil` where `types` holds no root of it.
 	/// - Parameter publicMock: What the root of a public mock names; `nil` for an internal mock.
 	/// - Parameter builders: The builders the mock takes for the places its calls of other modules' public mocks fill.
-	/// - Throws: Where a type's function needs a value that `mock()` neither takes nor makes.
+	/// - Throws: Where a type's function needs a value that `mock()` neither takes nor makes, or would leave out a builder that
+	///   `mock()` takes.
 	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
 		guard let position = types.root(of: instantiable) else { return nil }
 		let module = types.module
 		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
+		try reads.throwPlacesLostInFills(in: module, root: instantiable)
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil)
@@ -103,6 +105,24 @@ extension MockLowering.RootSignature {
 }
 
 extension RootReads {
+	/// - Throws: Where a type that a public mock builds for another module’s place would get `nil` in place of what the builder that
+	///   `mock()` takes makes, though a type around it there reads that builder: every such place.
+	func throwPlacesLostInFills(in module: TypeBodies, root: Instantiable) throws {
+		var reported = Set<PlaceLostInFill>()
+		let errors = functions.flatMap { module.bodies[$0.body].placesLostInFill }.filter { reported.insert($0).inserted }.map { place in
+			DependencyTreeGenerator.DependencyTreeGeneratorError.unreachableMockBuilder(.init(
+				mockedType: root.concreteInstantiable,
+				builtAgainType: place.heldType,
+				holeType: place.holeType,
+				reason: .heldAsValue(by: place.holder, property: place.heldProperty, namesFulfillingType: place.namesFulfillingType),
+				declarationLocation: place.declarationLocation,
+			))
+		}
+		if let error = DependencyTreeGenerator.DependencyTreeGeneratorError.reportingAll(of: errors) {
+			throw error
+		}
+	}
+
 	/// - Throws: Where the mock needs a value that `mock()` neither takes nor makes: the first, in the order its own body
 	///   reads them. A value that a function further in needs and no caller has is one the mock's own body reads from above.
 	func throwMissingValue(in module: TypeBodies, root: Instantiable) throws {
@@ -116,6 +136,7 @@ extension RootReads {
 					mockedType: root.concreteInstantiable,
 					builtAgainType: key.describedType ?? root.concreteInstantiable,
 					holeType: key.holeType,
+					reason: .builtInSendableFunction,
 					declarationLocation: root.declarationLocation,
 				))
 			} else {

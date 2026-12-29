@@ -3056,6 +3056,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Base)
 			import Base
+			import struct Base.Session
 			#endif
 			#if canImport(Mid)
 			import Mid

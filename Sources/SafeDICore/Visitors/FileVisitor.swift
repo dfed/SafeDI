@@ -223,6 +223,7 @@ public final class FileVisitor: SyntaxVisitor {
 			typeDefined(named: node.name.text),
 			access: node.modifiers.access(introducedBy: node.enumKeyword, sourceLocationConverter: sourceLocationConverter),
 			isInstantiable: node.attributes.instantiableMacro != nil,
+			importKind: node.enumKeyword.text,
 		)
 		return .visitChildren
 	}
@@ -418,6 +419,7 @@ public final class FileVisitor: SyntaxVisitor {
 			definedType,
 			access: node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter),
 			isInstantiable: isInstantiable,
+			importKind: node.keyword.tokenKind == .keyword(.actor) ? TokenSyntax.keyword(.class).text : node.keyword.text,
 		)
 
 		// Continue to find child types.
@@ -426,8 +428,8 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Makes `type`, which a type definition with `access` defines, the type whose members the walk visits, and
 	/// records it among `plainTypeDeclarations` when it is not `@Instantiable`.
-	private func enterType(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool) {
-		recordPlainTypeDeclaration(type, access: access, isInstantiable: isInstantiable)
+	private func enterType(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, importKind: String) {
+		recordPlainTypeDeclaration(type, access: access, isInstantiable: isInstantiable, importKind: importKind)
 		parentType = type
 		enclosingTypeAccess.append(access)
 		outerIsInsideDeclarationTheMacroReads.append(isInsideDeclarationTheMacroReads)
@@ -436,13 +438,16 @@ public final class FileVisitor: SyntaxVisitor {
 
 	/// Records `type`, which a declaration with `access` declares, among `plainTypeDeclarations` when it is not
 	/// `@Instantiable`.
-	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool) {
+	/// - Parameter importKind: The word that an import of such a type by itself is written with, which only a type that nothing
+	///   encloses can be imported by, or `nil` for one that can’t enclose another.
+	private func recordPlainTypeDeclaration(_ type: TypeDescription, access: AccessDeclaration, isInstantiable: Bool, importKind: String? = nil) {
 		if !isInstantiable {
 			plainTypeDeclarations.append(PlainTypeDeclaration(
 				typeDescription: type,
 				access: access,
 				enclosingTypeAccess: enclosingTypeAccess,
 				enclosingExtensionAccess: enclosingExtensionAccess,
+				importKind: type.popNested == nil ? importKind : nil,
 			))
 		}
 	}

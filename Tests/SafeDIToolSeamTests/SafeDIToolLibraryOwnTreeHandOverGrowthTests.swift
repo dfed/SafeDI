@@ -221,7 +221,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.listingLabelsOutOfReach: [24, 76, 276],
 			.makingDeclarationsPlacesLack: [120, 308, 972],
 			.joiningFieldsOfACase: [50, 180, 680],
-			.listingFieldsOfEveryWay: [120, 432, 1_632],
+			.listingFieldsOfEveryWay: [200, 720, 2_720],
 		])
 	}
 

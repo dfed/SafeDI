@@ -186,6 +186,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -298,6 +299,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -525,6 +527,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -770,26 +773,26 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
-		        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
-		            let up_cBuilder = up.cBuilder(mark.instance, reader)
+		        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
+		            let reader = MarkReader(mark: mark().instance)
+		            let up_cBuilder = up.cBuilder(mark().instance, reader)
 		            let cBuilder = Instantiator<C> {
 		                __safeDI_cBuilder(up: up_cBuilder)
 		            }
-		            let api: any Api = up.api(mark.instance, reader, cBuilder)
+		            let api: any Api = up.api(mark().instance, reader, cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder, api: api)
 		        }
 		        @inline(never) func __safeDI_cBuilder(up: __safeDI_ApiCarrier_C<any Api>) -> C {
 		            let mark = Mark()
 		            let up_tBuilder = up.tBuilder(mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { mark }, up: up_tBuilder)
+		                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { mark } }, up: up_tBuilder)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder_tBuilder)
+		            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder)
 		        }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
 		        let cBuilder = Instantiator<C> {
@@ -981,6 +984,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#endif
 		#if canImport(Middle)
 		import Middle
+		import class Middle.Tag
 		#endif
 
 		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -1245,6 +1249,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -1375,6 +1380,8 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Tag
 		#endif
 
 		extension Root {
@@ -1619,6 +1626,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Mark
 		#endif
 
 		extension Root {
@@ -1766,6 +1774,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.HoleAnalytics
 		#endif
 
 		extension Root {
@@ -1898,6 +1907,8 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Tag
 		#endif
 
 		extension Root {
@@ -2092,26 +2103,26 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
-		        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
-		            let up_cBuilder = up.cBuilder(mark.instance, reader)
+		        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
+		            let reader = MarkReader(mark: mark().instance)
+		            let up_cBuilder = up.cBuilder(mark().instance, reader)
 		            let cBuilder = Instantiator<C> {
 		                __safeDI_cBuilder(up: up_cBuilder)
 		            }
-		            let `my leaf`: any Api = up.`my leaf`(mark.instance, reader, cBuilder)
+		            let `my leaf`: any Api = up.`my leaf`(mark().instance, reader, cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder, `my leaf`: `my leaf`)
 		        }
 		        @inline(never) func __safeDI_cBuilder(up: __safeDI_ApiCarrier_C<any Api>) -> C {
 		            let mark = Mark()
 		            let up_tBuilder = up.tBuilder(mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { mark }, up: up_tBuilder)
+		                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { mark } }, up: up_tBuilder)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder_tBuilder)
+		            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder)
 		        }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
 		        let cBuilder = Instantiator<C> {
@@ -2240,26 +2251,26 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_mark __safeDI_mark_: @autoclosure @escaping () -> Mark?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let mark = LazilyInstantiated<Mark?>(__safeDI_mark_)
-		        @inline(never) func __safeDI_tBuilder(mark: LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
-		            let up_cBuilder = up.cBuilder(mark.instance, reader)
+		        @inline(never) func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark?>, up: __safeDI_ApiCarrier_T<any Api>) -> T {
+		            let reader = MarkReader(mark: mark().instance)
+		            let up_cBuilder = up.cBuilder(mark().instance, reader)
 		            let cBuilder = Instantiator<C> {
 		                __safeDI_cBuilder(up: up_cBuilder)
 		            }
-		            let api: any Api = up.api(mark.instance, reader, cBuilder)
+		            let api: any Api = up.api(mark().instance, reader, cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder, api: api)
 		        }
 		        @inline(never) func __safeDI_cBuilder(up: __safeDI_ApiCarrier_C<any Api>) -> C {
 		            let mark = Mark()
 		            let up_tBuilder = up.tBuilder(mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark?> { mark }, up: up_tBuilder)
+		                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark?> { mark } }, up: up_tBuilder)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(mark)
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder_tBuilder)
+		            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder)
 		        }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(mark, tBuilder)
 		        let cBuilder = Instantiator<C> {

@@ -70,6 +70,17 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
+	/// The app lists its `Medal` for the other module’s protocol, by that module’s name. The library’s module declares the
+	/// protocol of its place itself, or doesn’t depend on that other module, so the list isn’t meant for the place.
+	@Test(arguments: OtherProtocol.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppListsTypeForAnotherModulesProtocolOfTheName(other: OtherProtocol, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appWithTypeListed(for: other, named: $0) },
+			reversed: reversed,
+		)
+	}
+
 	/// A type fulfills a protocol by listing it, whatever its own name.
 	@Test(arguments: [("Badge", ""), ("Medal", ""), ("Medal", "(any Badge).self")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -258,6 +269,52 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 			case .conformingInstantiable: "@Instantiable\nfinal class \(name): Instantiable, \(name == "Badge" ? "Social.Badge" : "Badge") {\n\tinit() {}\n}"
 			}
 		}
+	}
+
+	/// What the app sees beside the protocol of the library’s place, under its name.
+	enum OtherProtocol: CaseIterable {
+		case unrelated
+		case refining
+		/// A type of the app’s own has the name too.
+		case besideAppsOwnType
+		/// The library’s module only imports the protocol of its place, from a module that declares no `@Instantiable` type.
+		case besideProtocolOfModuleBeneath
+	}
+
+	private static func appWithTypeListed(for other: OtherProtocol, named name: String) -> LibraryOwnTreeApp {
+		let nameInApp = name == "Badge" ? "Signs.Badge" : name
+		return app("type-listed-for-another-protocol", """
+		\(other == .besideProtocolOfModuleBeneath ? "// module: Kit package: Shop\npublic protocol Badge: Sendable {}" : "")
+		// module: Social package: Shop
+		\(other == .besideProtocolOfModuleBeneath ? "import Kit" : "public protocol Badge: Sendable {}")
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		// module: Signs package: Shop
+		\(other == .refining ? "import Social" : "")
+		public protocol \(name): \(other == .refining ? (name == "Badge" ? "Social.Badge" : "Badge") : "Sendable") {}
+		@Instantiable
+		public final class Sign: Instantiable {
+			public init() {}
+		}
+		// module: App package: Shop
+		import Signs
+		import Social
+		\(other == .besideAppsOwnType ? "struct \(name == "Badge" ? "Badge" : "Own") {}" : "")
+		@Instantiable(fulfillingAdditionalTypes: [(any \(nameInApp)).self])
+		public final class Medal: Instantiable, \(nameInApp) {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page, medal: Medal, sign: Sign) { self.page = page; self.medal = medal; self.sign = sign }
+			@Instantiated public let page: Page
+			@Instantiated public let medal: Medal
+			@Instantiated public let sign: Sign
+		}
+		""")
 	}
 
 	private static func appWithOpenPlace(namesake: Namesake, held: String = "(any Badge)?", named name: String) -> LibraryOwnTreeApp {

@@ -150,6 +150,8 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Tag
 		#endif
 
 		extension Root {
@@ -670,6 +672,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Navigator
 		#endif
 
 		extension Root {
@@ -1340,6 +1343,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 		#if canImport(Mid)
 		import Mid
@@ -1594,6 +1598,8 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Tag
 		#endif
 
 		extension Root {
@@ -1874,6 +1880,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -3046,6 +3053,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		#endif
 		#if canImport(Middle)
 		import Middle
+		import class Middle.Tag
 		#endif
 
 		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -3209,6 +3217,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import class Middle.Tag
 			#endif
 
 			nonisolated func __safeDI_level_Inner_55EAB09A2B1AE14D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_AlphaCarrier<__safeDI_Built> {
@@ -3369,6 +3378,7 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 			#endif
 			#if canImport(Middle)
 			import Middle
+			import class Middle.Tag
 			#endif
 
 			nonisolated func __safeDI_level_Inner_486A26556CEDE067<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ZetaCarrier<__safeDI_Built> {

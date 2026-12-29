@@ -112,10 +112,19 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	mutating func generate_throwsNoInstantiableFound_whenOnlyRootOfItsModuleCallsLibraryTypeOfModuleWithRequiredPlaceAndNothingFillsPlaceBeneathOther(integration: MultiModuleIntegration, reversed: Bool) async {
 		let modules = Self.appWithRootBesideLibraryType(fillsStove: false).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(Self.path(of: "App", in: fixtures, integration)):\(Self.line(of: "@Instantiated public let shop: Shop", in: "App", of: modules)):2: error: No @Instantiable type or extension that module `App` can see fulfills `Stove`, which @Instantiated property `stove: any Stove` instantiates in chain: Root -> Shop -> Lane -> Tower -> Suite -> Attic -> Pane -> Cabin. `Cabin` generates its dependency tree in module `Cabins`, which cannot see one either, so the initializer SafeDI generated for it takes `stoveBuilder`, whose member `stove` builds `stove`, and the root `Root` must fill it. Decorate `Stove`, or an extension of it, with @Instantiable; list `Stove` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
-			\(Self.path(of: "Cabins", in: fixtures, integration)):\(Self.line(of: "@Instantiated public let stove: any Stove", in: "Cabins", of: modules)):2: note: `Cabin` instantiates `stove: any Stove` here.
-			"""
+			Self.errorOfMissingStove(root: "@Instantiated public let shop: Shop", chain: "Root -> Shop -> Lane", in: fixtures, of: modules, integration)
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The app’s own root, not one of its library types, leads to the place that would stay `nil`.
+	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNoInstantiableFound_whenRootCallsLibraryTypeBesideModuleWithRequiredPlaceAndNothingFillsPlaceBeneathOther(integration: MultiModuleIntegration, reversed: Bool) async {
+		let modules = Self.appWhoseRootCallsLane().modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			Self.errorOfMissingStove(root: "@Instantiated public let lane: Lane", chain: "Root -> Lane", in: fixtures, of: modules, integration)
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -267,7 +276,30 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	/// `Shop` of the same module calls only the `Lane`, whose `Attic` holds the `Window`. The `Pane` that would fill it leads to
 	/// the `Cabin`’s required `Stove`, which only the app can fill.
 	private static func appWithRootBesideLibraryType(fillsStove: Bool) -> LibraryOwnTreeApp {
-		let modules: [(name: String, declarations: [String])] = [
+		app(named: "root-beside-library-type", of: librariesOfStreetAndLane + [
+			("Malls", [
+				type("Duct", fulfilling: "Vent", []),
+				type("Pane", fulfilling: "Window", ["@Instantiated public let cabin: Cabin"]),
+				type("Shop", isLibraryType: true, ["@Instantiated public let lane: Lane"]),
+				type("Mall", isRoot: true, ["@Instantiated public let street: Street"]),
+			]),
+			("App", (fillsStove ? [type("Range", fulfilling: "Stove", [])] : []) + [type("Root", isRoot: true, ["@Instantiated public let shop: Shop"])]),
+		])
+	}
+
+	/// The root calls the `Lane` itself. Nothing calls the `Street`, whose module has a required place beneath the level of the
+	/// `House`, and nothing fulfills the `Stove`.
+	private static func appWhoseRootCallsLane() -> LibraryOwnTreeApp {
+		app(named: "root-calls-lane", of: librariesOfStreetAndLane + [
+			("App", [
+				type("Pane", fulfilling: "Window", ["@Instantiated public let cabin: Cabin"]),
+				type("Root", isRoot: true, ["@Instantiated public let lane: Lane"]),
+			]),
+		])
+	}
+
+	private static var librariesOfStreetAndLane: [(name: String, declarations: [String])] {
+		[
 			("Plans", [
 				["Window", "Home", "Den", "Vent", "Flat", "Loft", "Stove"].map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
 				type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"]),
@@ -282,15 +314,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 			("Cabins", [type("Cabin", isLibraryType: true, ["@Instantiated public let stove: any Stove"])]),
 			("Streets", [type("Street", isLibraryType: true, ["@Instantiated public let block: Block"])]),
 			("Lanes", [type("Lane", isLibraryType: true, ["@Instantiated public let tower: Tower"])]),
-			("Malls", [
-				type("Duct", fulfilling: "Vent", []),
-				type("Pane", fulfilling: "Window", ["@Instantiated public let cabin: Cabin"]),
-				type("Shop", isLibraryType: true, ["@Instantiated public let lane: Lane"]),
-				type("Mall", isRoot: true, ["@Instantiated public let street: Street"]),
-			]),
-			("App", (fillsStove ? [type("Range", fulfilling: "Stove", [])] : []) + [type("Root", isRoot: true, ["@Instantiated public let shop: Shop"])]),
 		]
-		return app(named: "root-beside-library-type", of: modules)
 	}
 
 	/// The modules beneath the `Alley` and the `Street`.
@@ -348,6 +372,14 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 			public init(\(properties.map { "\($0[0]): \($0[1])" }.joined(separator: ", "))) { \(properties.map { "self.\($0[0]) = \($0[0])" }.joined(separator: "; ")) }
 		\(declarations.map { "\t\($0)" }.joined(separator: "\n"))
 		}
+		"""
+	}
+
+	/// The error for the `Stove` that `declaration` of the app’s root leads to by `chain`.
+	private static func errorOfMissingStove(root declaration: String, chain: String, in fixtures: [String: FixturePaths], of modules: [ModuleFixture], _ integration: MultiModuleIntegration) -> String {
+		"""
+		\(path(of: "App", in: fixtures, integration)):\(line(of: declaration, in: "App", of: modules)):2: error: No @Instantiable type or extension that module `App` can see fulfills `Stove`, which @Instantiated property `stove: any Stove` instantiates in chain: \(chain) -> Tower -> Suite -> Attic -> Pane -> Cabin. `Cabin` generates its dependency tree in module `Cabins`, which cannot see one either, so the initializer SafeDI generated for it takes `stoveBuilder`, whose member `stove` builds `stove`, and the root `Root` must fill it. Decorate `Stove`, or an extension of it, with @Instantiable; list `Stove` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
+		\(path(of: "Cabins", in: fixtures, integration)):\(line(of: "@Instantiated public let stove: any Stove", in: "Cabins", of: modules)):2: note: `Cabin` instantiates `stove: any Stove` here.
 		"""
 	}
 

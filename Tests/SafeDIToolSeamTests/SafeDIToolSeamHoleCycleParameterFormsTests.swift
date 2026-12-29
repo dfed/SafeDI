@@ -165,6 +165,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles.values.first == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Tag
 		#endif
 
 		extension Root {
@@ -242,6 +243,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles.values.first == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Tag
 		#endif
 
 		extension Root {

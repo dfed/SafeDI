@@ -51,9 +51,13 @@ struct TypeBody: Sendable {
 		/// that stands outside the loop hands the reader the value when it enters the loop, and does so in every later round. Says
 		/// nothing about public mocks.
 		var loopEnteredFromOutside: Int?
+		/// The loop that hands such a value back to the type at which a public mock enters it, through the property by which the
+		/// mocked type builds that type too. Such a mock hands the reader the value in every round
+		/// (`TypeBody.loopsEnteredThroughOwnProperty`), and every other public mock does what `isHiddenFromReaderInPublicMocks` says.
+		var loopEnteredThroughOwnProperty: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
-		/// An override does, since a test sets it for each value of its label and type that the mock doesn’t build.
+		/// An override may, where it has a name apart from the label (`TypeBodies.leaveOutOverridesOfDeclaredValues()`).
 		var passesUnprovided = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
@@ -206,6 +210,9 @@ struct TypeBody: Sendable {
 		/// What the body makes of the level it is handed, or of what `member` returns, and hands on in its place
 		/// (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
+		/// Whether every use of the body that makes this level makes it alike, so that the body binds it once where several do
+		/// (`Library.plainLevel(_:leadingOn:)`).
+		var isMadeForEveryUse = false
 		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
@@ -228,14 +235,14 @@ struct TypeBody: Sendable {
 		/// The struct that the call hands over in place of what the body is forwarded, where the function takes that.
 		var structOfForwarded: SeamCarrierValues.Run?
 		/// The item the read is made for.
-		let spot: Int32
+		var spot: Int32
 		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
 		var isMadeInClosure = false
 		/// Whether what the body is handed is a closure that returns the level.
 		var callsClosure = false
-		/// Whether what is read goes to an actor’s initializer, so that a closure makes the read each time it is called: Swift 6.2
-		/// lets the initializer take no value that a closure captures ("sending 'up' risks causing data races"). The Swift 5 mode
-		/// allows it, so there the read is made once, before a builder’s closure (`RootCode.itemLines(at:in:)`).
+		/// Whether what is read goes to an actor’s initializer. Swift 6.2 lets the initializer take no value that a closure captures
+		/// ("sending 'up' risks causing data races"), so what is read before a builder’s closure is given through a function whose
+		/// result is `sending` (`RootCode.isGivenAsNew(_:)`).
 		var isSentToActor = false
 		var answer = Answer.nothing
 
@@ -280,6 +287,10 @@ struct TypeBody: Sendable {
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.
 			case place(use: Int32)
+			/// The value that a loop of a mock's types was entered with, by the read of the given index, or `nil` where the places
+			/// entered say that the value of the given number is hidden (`TypeBodies.valuesKeptByLoops(_:)`). It binds no
+			/// dependency of the type.
+			case keptByLoop(read: Int32, hiddenAs: Int32)
 		}
 
 		let property: Property
@@ -288,12 +299,15 @@ struct TypeBody: Sendable {
 		/// call or level, which binds no dependency of a type, the item's position in place order, so that its calls keep it.
 		let dependency: Int32
 		/// The loop of builders the item is a member of, by the position of the loop's first member, or -1.
-		let loop: Int32
+		var loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
 		var nextInLoop: Int32 = -1
 		/// Whether the item is a value a mock builds for the types beneath it, one of which hands it to a place, or one a type
 		/// builds for itself only if available: `property` may be optional, as the type declares it, and the value never is.
 		var isNeverNil = false
+		/// Whether a mock may build what nothing in the module builds here with a builder that `mock()` takes
+		/// (`MockInlinePlaces`), which then hides every declaration further out.
+		var mayBeBuiltByMock = false
 
 		/// The property as the body binds it.
 		var boundProperty: Property {
@@ -339,7 +353,7 @@ struct TypeBody: Sendable {
 	/// A read, with what answers it.
 	struct Read: Sendable {
 		/// The item the read is made for, or the number of items where the type's own initializer reads.
-		let spot: Int32
+		var spot: Int32
 		var value: Int32
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
@@ -367,7 +381,7 @@ struct TypeBody: Sendable {
 	/// A member of a level's body that holds a level whose places hold other levels makes several calls: the first forms the
 	/// level, and each after it is made in the closure the one before it takes for what its places hold.
 	struct Call: Sendable {
-		let spot: Int32
+		var spot: Int32
 		let body: Int32
 		/// The calls of the same member whose closures this one is made in, outermost first.
 		var within = [Int32]()
@@ -377,6 +391,8 @@ struct TypeBody: Sendable {
 		var isInLoopWithSendableWay = false
 		/// Whether the call is on a way around a loop, so that what the caller is handed is what the loop was entered with.
 		var isInLoop = false
+		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
+		var valuesHidden = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -430,6 +446,8 @@ struct TypeBody: Sendable {
 		/// Whether only types beneath the body's, or what fills its open places, read the value here, where the body's own type
 		/// reads it through another row.
 		var isReadOnlyBeneath = false
+		/// Whether the row holds the value that the loop of the body was entered with (`TypeBodies.valuesKeptByLoops(_:)`).
+		var isEnteredWithLoop = false
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
@@ -998,12 +1016,9 @@ struct TypeBody: Sendable {
 			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
 		}
 
-		/// The library's enums and those of each library the tree calls, for the levels of `keys`.
-		func scopeEnums(for keys: [SeamSignature.ScopeEnum.Key]) -> [SeamSignature.ScopeEnum] {
-			var seen = Set<TypeDescription>()
-			return keys.lazy.map(\.seamType).filter { seen.insert($0).inserted }.flatMap { library in
-				library == type ? scopeEnums : enumsOfCalledLibraries[library] ?? []
-			}
+		/// The enums of the library that the level of `key` is of: this one, or one that the tree calls.
+		func scopeEnums(for key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum] {
+			key.seamType == type ? scopeEnums : enumsOfCalledLibraries[key.seamType] ?? []
 		}
 
 		/// The type of `level`, as the library's extension spells it.
@@ -1270,6 +1285,9 @@ struct TypeBody: Sendable {
 	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
 	/// and where no type reads a value only if available.
 	var loopsOfMockedType = Set<Int>()
+	/// The loops that a public mock's root enters from outside through a property by which a type in the loop builds the same
+	/// type, empty for every other body and where no type reads a value only if available.
+	var loopsEnteredThroughOwnProperty = Set<Int>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -1315,6 +1333,9 @@ struct TypeBody: Sendable {
 	/// The first item the body builds through an erased instantiator that does not forward what its type is forwarded, which
 	/// no root that reaches the body may.
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
+	/// The body’s places that a public mock would hand `nil` though a type around the body reads the builder for them, which
+	/// no mock that reaches the body may.
+	var placesLostInFill = [PlaceLostInFill]()
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
 	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads
@@ -1370,13 +1391,6 @@ struct TypeBody: Sendable {
 		return level.cases[spot].isLevelSentToActor
 	}
 
-	/// Whether the member at `spot` of a level puts a level in the place of another library that an `actor` fills
-	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
-	func putsLevelInPlaceTakenByActor(at spot: Int) -> Bool {
-		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
-		return level.cases[spot].isLevelInPlaceTakenByActor
-	}
-
 	/// Whether the body calls another module's library type, or one of its own module's as another module would.
 	var isLibraryCall: Bool {
 		switch kind {
@@ -1394,6 +1408,11 @@ struct TypeBody: Sendable {
 		case .level, .placeBuilder:
 			false
 		}
+	}
+
+	/// Whether the body hands an `actor`’s initializer what it takes: that of an `actor` it constructs, or its own as a root.
+	var buildsForActor: Bool {
+		constructsActor || isRoot && scope.instantiable.declarationType == .actorType
 	}
 
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
@@ -1509,6 +1528,9 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+	/// The value is the instance of a lazy wrapper that a mock makes, and is there only where a test sets what makes it
+	/// (`TypeBodies.instancesThatTestsSet()`). Only what a mock’s root hands has this form, never a row.
+	static let isOnlyWhereSet = ReadForm(rawValue: 32)
 }
 
 extension TypeBody.ReadValue {

@@ -97,6 +97,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 
 			extension Root {
@@ -398,6 +399,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -870,6 +872,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -1154,6 +1157,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -1252,6 +1257,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Theme
 			#endif
 
 			extension Root {
@@ -1336,6 +1342,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 
 			extension Root {
@@ -1379,6 +1386,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -1648,6 +1656,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Logger
 			#endif
 
 			extension Root {
@@ -2054,6 +2063,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2184,6 +2194,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"Mid.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Shell {
@@ -2250,6 +2261,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
+			import class Feature.Theme
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2350,6 +2363,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2542,6 +2556,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 		#if canImport(Mid)
 		import Mid
@@ -2599,6 +2614,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -2659,6 +2675,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
+		import class Feature.Session
 		#endif
 
 		extension Root {
@@ -2814,6 +2832,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Mid"]?.generatedFiles, ["Mid.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Shell {
@@ -2878,6 +2897,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Cache
 		#endif
 		#if canImport(Mid)
 		import Mid
@@ -2933,6 +2953,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -3024,6 +3045,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -3135,6 +3157,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -3655,6 +3678,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -3949,6 +3973,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -4429,6 +4454,199 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		}
 	}
 
+	/// `Page`, which fills `Board`’s `row`, is built where `Board`’s tree holds `title` as the optional it receives. What `Home`,
+	/// which builds `title` itself, receives changes nothing there, so the error doesn’t advise a receive on `Home`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesCalledSeamThatReceivesValueOnlyIfAvailable_whenPlaceIsBeneathItsFill() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:5: error: `RealMark` receives `title: Title`, which SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markBuilder`) only as `title: Title?`, since `Board`’s tree receives it only if available. Receive it on `RealMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
+			\(fixtures["Boards"]!["Boards.swift"]):18:5: note: `Board` receives `title: Title?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Boards", packageName: "Boards", swiftFileContentByFilePath: [
+						"Boards.swift": """
+						import SafeDI
+
+						public protocol Row: AnyObject {}
+
+						@Instantiable
+						public final class Title: Instantiable, Sendable {
+						    public init() {}
+						}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Board: Instantiable {
+						    public init(row: any Row, title: Title?) {
+						        self.row = row
+						        self.title = title
+						    }
+
+						    @Instantiated let row: any Row
+						    @Received(onlyIfAvailable: true) let title: Title?
+						}
+						""",
+					]),
+					ModuleFixture(name: "Homes", packageName: "Homes", swiftFileContentByFilePath: [
+						"Homes.swift": """
+						import Boards
+						import SafeDI
+
+						public protocol Mark: AnyObject {}
+
+						@Instantiable(fulfillingAdditionalTypes: [Row.self])
+						public final class Page: Instantiable, Row {
+						    public init(mark: any Mark) {
+						        self.mark = mark
+						    }
+
+						    @Instantiated let mark: any Mark
+						}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Home: Instantiable {
+						    public init(board: Board, title: Title) {
+						        self.board = board
+						        self.title = title
+						    }
+
+						    @Instantiated let board: Board
+						    @Instantiated let title: Title
+						}
+						""",
+					], dependencies: ["Boards"]),
+					ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+						"App.swift": """
+						import Boards
+						import Homes
+						import SafeDI
+
+						@Instantiable(fulfillingAdditionalTypes: [Mark.self])
+						public final class RealMark: Instantiable, Mark {
+						    public init(title: Title) {
+						        self.title = title
+						    }
+
+						    @Received let title: Title
+						}
+
+						@Instantiable(isRoot: true)
+						public final class Root: Instantiable {
+						    public init(home: Home) {
+						        self.home = home
+						    }
+
+						    @Instantiated let home: Home
+						}
+						""",
+					], dependencies: ["Boards", "Homes"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// Only an instantiator is passed a forwarded value, so the error advises `@Forwarded` on `Page` only where nothing else in
+	/// the module builds `Page` as a value or lazily.
+	@Test(arguments: ["SendableInstantiator<Page>", "SendableLazilyInstantiated<Page>"], ["Page", "LazilyInstantiated<Page>", "Instantiator<Page>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_advisesForwardingIntoSendableFunction_onlyWhenEveryOtherPropertyBuildsTheTypeWithInstantiator(builderType: String, pageType: String) async {
+		let forwarding = switch (pageType, builderType) {
+		case ("Instantiator<Page>", "SendableInstantiator<Page>"):
+			"Declare `@Forwarded let title: Title` on `Page`, so that function binds it, or declare"
+		case ("Instantiator<Page>", _):
+			"Declare `@Forwarded let title: Title` on `Page`, and `pageBuilder` as `SendableInstantiator<Page>`, so that function binds it, or declare"
+		case (_, _):
+			"Declare"
+		}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):10:5: error: `RealMark` receives `title: Title`, which `Hall` declares outside the `@Sendable` function that builds `pageBuilder: \(builderType)`, and SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. \(forwarding) an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Homes"]!["Homes.swift"]):26:5: note: `Hall` declares `title: Title` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Homes", packageName: "Homes", swiftFileContentByFilePath: [
+						"Homes.swift": """
+						import SafeDI
+
+						public protocol Mark: AnyObject, Sendable {}
+
+						@Instantiable
+						public final class Title: Instantiable, Sendable {
+						    public init() {}
+						}
+
+						@Instantiable
+						public final class Page: Instantiable, Sendable {
+						    public init(mark: any Mark) {
+						        self.mark = mark
+						    }
+
+						    @Instantiated let mark: any Mark
+						}
+
+						@Instantiable
+						public final class Hall: Instantiable {
+						    public init(title: Title, pageBuilder: \(builderType)) {
+						        self.title = title
+						        self.pageBuilder = pageBuilder
+						    }
+
+						    @Instantiated let title: Title
+						    @Instantiated let pageBuilder: \(builderType)
+						}
+
+						@Instantiable(generateDependencyTree: true)
+						public final class Home: Instantiable {
+						    public init(hall: Hall, page: \(pageType), title: Title) {
+						        self.hall = hall
+						        self.page = page
+						        self.title = title
+						    }
+
+						    @Instantiated let hall: Hall
+						    @Instantiated let page: \(pageType)
+						    @Instantiated let title: Title
+						}
+						""",
+					]),
+					ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+						"App.swift": """
+						import Homes
+						import SafeDI
+
+						@Instantiable(fulfillingAdditionalTypes: [Mark.self])
+						public final class RealMark: Instantiable, Mark {
+						    public init(title: Title) {
+						        self.title = title
+						    }
+
+						    @Received let title: Title
+						}
+
+						@Instantiable(isRoot: true)
+						public final class Root: Instantiable {
+						    public init(home: Home) {
+						        self.home = home
+						    }
+
+						    @Instantiated let home: Home
+						}
+						""",
+					], dependencies: ["Homes"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesTypeThatReceivesTheValue_whenLibraryTypeWhoseTreeReceivesItMakesOneItself() async {
@@ -4692,6 +4910,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + (holeIsConstant ? """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {
@@ -4723,6 +4942,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		""" : """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {
@@ -4788,6 +5008,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {
@@ -5028,6 +5249,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Count
 		#endif
 
 		extension Root {
@@ -5272,6 +5494,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Same"]?.generatedFiles, ["Same.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Session
 		#endif
 
 		extension Root {
@@ -5294,6 +5517,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Other"]?.generatedFiles, ["Other.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Badge
 		#endif
 
 		extension Root {
@@ -5695,6 +5919,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -6065,6 +6290,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -6103,6 +6329,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 
 			extension Root {

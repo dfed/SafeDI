@@ -275,7 +275,7 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 				extension Root {
 				    public convenience init() {
 				        let l = L()
-				        func __safeDI_w(l: LazilyInstantiated<L>) -> W {
+				        func __safeDI_w(l: @escaping () -> LazilyInstantiated<L>) -> W {
 				            let uBuilder = Instantiator<U> {
 				                __safeDI_uBuilder(l: l)
 				            }
@@ -284,7 +284,7 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 				            }
 				            return W(uBuilder: uBuilder, vBuilder: vBuilder)
 				        }
-				        func __safeDI_uBuilder(l: LazilyInstantiated<L>) -> U {
+				        func __safeDI_uBuilder(l: @escaping () -> LazilyInstantiated<L>) -> U {
 				            let p = LazilyInstantiated<P>(__safeDI_p)
 				            let w: W = __safeDI_w(l: l)
 				            return U(p: p, w: w)
@@ -292,17 +292,17 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 				        func __safeDI_p() -> P {
 				            let l = LazilyInstantiated<L>(__safeDI_l)
 				            let uBuilder = Instantiator<U> {
-				                __safeDI_uBuilder(l: l)
+				                __safeDI_uBuilder(l: { l })
 				            }
 				            return P(l: l, uBuilder: uBuilder)
 				        }
 				        func __safeDI_l() -> L {
 				            L()
 				        }
-				        func __safeDI_vBuilder(l: LazilyInstantiated<L>) -> V {
-				            V(l: l.instance)
+				        func __safeDI_vBuilder(l: @escaping () -> LazilyInstantiated<L>) -> V {
+				            V(l: l().instance)
 				        }
-				        let w: W = __safeDI_w(l: LazilyInstantiated<L> { l })
+				        let w: W = __safeDI_w(l: { LazilyInstantiated<L> { l } })
 				        self.init(l: l, w: w)
 				    }
 				}

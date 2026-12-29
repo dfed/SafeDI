@@ -123,7 +123,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		}
-		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
+		let hidden = bodies[call.caller].calls[Int(call.call)].valuesHidden
+		let hiding = hidden.isEmpty ? "" : ".\(ReservedName.mockEnteredHidingValuesFunctionName)([\(hidden.map(String.init).joined(separator: ", "))])"
+		let places = held + hiding + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
 			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.sharedWalkKeyBySlot[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.constructionBySlot[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
@@ -161,6 +163,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 			lines.append("let \(localName(of: call)) = \(types.places.mayBeLeftOut[call.caller] ? "\(isLeftOut) ? \(memberOfNoOverrides(at: call)) : " : "")\(member(at: call))")
 		}
 		return lines
+	}
+
+	/// Only a type in a loop keeps a value, and each such type's function takes the places entered.
+	func conditionOfHiddenValue(_ value: Int32, inBody _: Int) -> String? {
+		"\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredHiddenValuesMemberName).contains(\(value))"
 	}
 
 	/// Whether the caller's function was entered left out.

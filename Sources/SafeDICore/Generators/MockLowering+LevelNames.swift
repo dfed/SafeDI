@@ -120,7 +120,7 @@ extension MockLowering {
 		// The root binds each override of what its tree receives only if available under its name before the tree, as it
 		// binds its property nodes (`MockRootTopLevelNames.rootBindingNames`).
 		let redeclaredNames = propertyNodeNames.union(namesTaken.flatReceivedLabels).union(namesTaken.overrideNames)
-		var takenNames = namesTaken.namesDeclaredInBuilderFunctions.union(propertyNodeNames).union(namesTaken.rootLabels).union(aliases.map(\.property.label))
+		var takenNames = namesTaken.namesDeclaredInBuilderFunctions.joined(forQuestions: aliases.count).union(propertyNodeNames).union(namesTaken.rootLabels).union(aliases.map(\.property.label))
 		for alias in aliases where redeclaredNames.contains(alias.property.label) {
 			var name = "\(alias.property.label)_\(alias.property.typeDescription.simplified.asIdentifier)".spelledAsJoinedIdentifier
 			while takenNames.contains(name) {

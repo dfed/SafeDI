@@ -306,6 +306,14 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsSendableClassWithLazyPlace(placeBeside: .none, isLedgerSendable: false), reversed: reversed)
 	}
 
+	/// The author’s mark covers whatever stands beneath `Tray`, a builder of it too, and also where the actor names the class by a
+	/// protocol that promises `Sendable`.
+	@Test(arguments: PlaceBeneathTray.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheApp_whenPlaceStandsBeneathSendableClassOfActor(place: PlaceBeneathTray, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsSendableClass(withPlace: place), reversed: reversed)
+	}
+
 	/// The author of `Tray` answers for what `Tray` holds, and not for what another actor in it keeps, nor for what a builder of the
 	/// actor captures that opens the page again.
 	@Test(arguments: PlaceBesideTray.racing, [false, true])
@@ -457,6 +465,31 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		case inNextPage
 
 		static let racing = [Self.ofActorInTray, .inNextPage]
+	}
+
+	// MARK: PlaceBeneathTray
+
+	/// Where the place stands beneath a `Tray` that is marked `@unchecked Sendable`.
+	enum PlaceBeneathTray: CaseIterable {
+		/// In the tray, which the actor names by its protocol.
+		case ofTrayHeldByProtocol
+		/// In a class that the tray builds.
+		case inCard
+		case inBuilderOfCard
+		/// In another library type.
+		case inFrame
+		case inBuilderOfFrame
+
+		/// The property of `Tray` that leads to the place.
+		var property: (label: String, type: String) {
+			switch self {
+			case .ofTrayHeldByProtocol: ("badge", "LazilyInstantiated<any Badge>")
+			case .inCard: ("card", "Card")
+			case .inBuilderOfCard: ("cardBuilder", "Instantiator<Card>")
+			case .inFrame: ("frame", "Frame")
+			case .inBuilderOfFrame: ("frameBuilder", "Instantiator<Frame>")
+			}
+		}
 	}
 
 	// MARK: LabelOfRow
@@ -1028,6 +1061,76 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			@Instantiable(isRoot: true\(isRootOnMainActor ? ", generatedInitializerAttributes: \"@MainActor\"" : ""))
 			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
 				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// The page’s actor `Sheet` holds a `Tray`, a class marked `@unchecked Sendable`, and beneath it stands a place whose `Pin` reads
+	/// the root’s ledger, which isn’t `Sendable`.
+	private static func appWhoseActorHoldsSendableClass(withPlace place: PlaceBeneathTray) -> LibraryOwnTreeApp {
+		let (label, type) = place.property
+		let heldType = place == .ofTrayHeldByProtocol ? "any Holding" : "Tray"
+		return LibraryOwnTreeApp(
+			name: "actor-that-holds-a-sendable-class-with-a-place-beneath-it",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			public protocol Holding: Sendable {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable
+			public final class Card: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable
+			public final class Mat: Instantiable, Sendable {
+				public init() {}
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Holding).self])
+			public final class Tray: Instantiable, Holding, @unchecked Sendable {
+				public init(\(label): \(type), mat: Mat) { self.\(label) = \(label); self.mat = mat }
+				@Instantiated public let \(label): \(type)
+				@Instantiated public let mat: Mat
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(tray: \(heldType), mat: Mat) { self.tray = tray; self.mat = mat }
+				@Instantiated public let tray: \(heldType)
+				@Instantiated public let mat: Mat
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: Sheet, mat: Mat) { self.sheet = sheet; self.mat = mat }
+				@Instantiated public let sheet: Sheet
+				@Instantiated public let mat: Mat
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+				@Instantiated public let ledger: Ledger
 				@Instantiated public let page: Page
 			}
 			""",

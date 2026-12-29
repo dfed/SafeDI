@@ -427,6 +427,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingBuildsOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesBuiltWithActors: Unit(of: .record, asserting: .flatInRoots),
+		// Which functions of an actor’s loop are declared once is asked of the module’s bodies, not of each root’s.
+		.findingCopiesForActors: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
 		// held once.
@@ -441,6 +443,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingInlinePlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockValuesAnsweredApart: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		.findingPlacesLostInFills: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.sharingMarksOfOneFunction: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.findingValuesTakenIntoFills: Unit(of: .world, asserting: .zeroWithoutSeams),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		// Each mock follows the calls of the functions it writes.

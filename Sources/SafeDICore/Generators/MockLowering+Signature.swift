@@ -160,7 +160,8 @@ extension MockLowering {
 		/// (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 		var inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			var builders = filledCallBuildersByFamily
-			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
+			// The builder the called mocks take `@Sendable` comes before one that is `@Sendable` for its captures alone.
+			for builder in seamMockBuilders.filter({ !$0.family.isLabeledPlain }) + seamMockBuilders.filter(\.family.isLabeledPlain) where !builder.passedUpProperties.isEmpty {
 				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
 				guard builders[family] == nil else { continue }
 				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false, parameterType: builder.parameterType)

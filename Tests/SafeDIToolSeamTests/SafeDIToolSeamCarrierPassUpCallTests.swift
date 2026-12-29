@@ -295,6 +295,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		CarrierCells.expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Network
 		#endif
 		#if canImport(F0)
 		import F0
@@ -1039,6 +1040,7 @@ struct SafeDIToolSeamCarrierPassUpCallTests: ~Copyable {
 		CarrierCells.expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Network
 		#endif
 		#if canImport(F0)
 		import F0

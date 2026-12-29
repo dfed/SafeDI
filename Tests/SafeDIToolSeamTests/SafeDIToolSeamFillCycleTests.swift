@@ -846,6 +846,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Value
 		#endif
 
 		extension Root {
@@ -893,6 +894,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Value
 		#endif
 
 		extension Root {
@@ -944,6 +946,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Value
 		#endif
 
 		extension Root {

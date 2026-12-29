@@ -170,6 +170,7 @@ struct SafeDIToolSeamCarrierIsolationTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {

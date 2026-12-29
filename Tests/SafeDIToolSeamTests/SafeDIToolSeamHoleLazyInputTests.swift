@@ -111,18 +111,18 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_apiBuilder() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier<any Api> {
-		            .init(mid: __safeDI_mid(x: LazilyInstantiated<X?> { nil }), wrap: { values_mid in __safeDI_wrap() })
+		            .init(mid: __safeDI_mid(x: { LazilyInstantiated<X?> { nil } }), wrap: { values_mid in __safeDI_wrap() })
 		        }
-		        func __safeDI_mid(x: LazilyInstantiated<X?>) -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Mid<any Api> {
+		        func __safeDI_mid(x: @escaping () -> LazilyInstantiated<X?>) -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Mid<any Api> {
 		            .init(api2: { __safeDI_api2(x: x) })
 		        }
-		        func __safeDI_api2(x: LazilyInstantiated<X?>) -> Live {
-		            let y: X? = x.instance // Declared as Live.y
+		        func __safeDI_api2(x: @escaping () -> LazilyInstantiated<X?>) -> Live {
+		            let y: X? = x().instance // Declared as Live.y
 		            let inner = Inner(y: y)
 		            return Live(y: y, inner: inner)
 		        }
 		        func __safeDI_wrap() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Wrap<any Api> {
-		            .init(mid: { values_x in __safeDI_mid(x: LazilyInstantiated<X?> { values_x.instance }) })
+		            .init(mid: { values_x in __safeDI_mid(x: { LazilyInstantiated<X?> { values_x.instance } }) })
 		        }
 		        func __safeDI_seam() -> Seam {
 		            _ = Seam.__safeDI_Seam_93DC9938527CAB11.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -1407,6 +1407,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.ExportService
 			#endif
 
 			extension Root {
@@ -1461,19 +1462,20 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.ExportService
 			#endif
 
 			extension Root {
 			    public convenience init() {
 			        let exportService = ExportService()
-			        func __safeDI_exportFeature(exportService: LazilyInstantiated<ExportService>) -> ExportFeature {
+			        func __safeDI_exportFeature(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> ExportFeature {
 			            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self\(Self.pluginComment(integration))
-			            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder(exportService: exportService))
+			            return ExportFeature(__safeDI_exportService: exportService().instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder(exportService: exportService))
 			        }
-			        func __safeDI_uploaderBuilder(exportService: LazilyInstantiated<ExportService>) -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
+			        func __safeDI_uploaderBuilder(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> __safeDI_Feature_ExportFeature.__safeDI_UploaderCarrier<any Uploader> {
 			            .init(uploader: { values_exportService, values_screenBuilder in __safeDI_uploader(exportService: exportService) })
 			        }
-			        func __safeDI_uploader(exportService: LazilyInstantiated<ExportService>) -> DefaultUploader {
+			        func __safeDI_uploader(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> DefaultUploader {
 			            let jobBuilder = Instantiator<UploadJob> {
 			                __safeDI_jobBuilder(exportService: exportService)
 			            }
@@ -1483,17 +1485,17 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			        func __safeDI_reentry() -> Reentry {
 			            let exportService = LazilyInstantiated<ExportService>(__safeDI_exportService)
 			            let featureBuilder = Instantiator<ExportFeature> {
-			                __safeDI_exportFeature(exportService: exportService)
+			                __safeDI_exportFeature(exportService: { exportService })
 			            }
 			            return Reentry(exportService: exportService, featureBuilder: featureBuilder)
 			        }
-			        func __safeDI_jobBuilder(exportService: LazilyInstantiated<ExportService>) -> UploadJob {
-			            UploadJob(exportService: exportService.instance)
+			        func __safeDI_jobBuilder(exportService: @escaping () -> LazilyInstantiated<ExportService>) -> UploadJob {
+			            UploadJob(exportService: exportService().instance)
 			        }
 			        func __safeDI_exportService() -> ExportService {
 			            ExportService()
 			        }
-			        let exportFeature: ExportFeature = __safeDI_exportFeature(exportService: LazilyInstantiated<ExportService> { exportService })
+			        let exportFeature: ExportFeature = __safeDI_exportFeature(exportService: { LazilyInstantiated<ExportService> { exportService } })
 			        self.init(exportService: exportService, exportFeature: exportFeature)
 			    }
 			}

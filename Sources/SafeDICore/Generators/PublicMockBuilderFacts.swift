@@ -152,6 +152,7 @@ extension DependencyTreeGenerator {
 				treeFunctionNames: builderFunctionNames.excludingHoleSites,
 				proof: publicMockContext.proof,
 				instantiables: typeDescriptionToFulfillingInstantiableMap,
+				declaredTypeNames: declaredTypeNames,
 				ownScopeEnums: [:],
 				scopeTypeNames: .publicMock,
 				bindsReceivesAgain: true,
@@ -164,7 +165,7 @@ extension DependencyTreeGenerator {
 		// builders, so the places are read once more, and only where there is such a loop. A place built only if available is
 		// left `nil` in every later round, as in SafeDI 2.4.6, so what a round binds is lost at a required one alone.
 		if holdsLoopThroughFill, holes.contains(where: { !$0.builtType.isOptional }) {
-			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable)
+			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable, in: world)
 			var holesTold = try readHoles()
 			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
 			holes = zip(holes, holesTold).map { hole, told in

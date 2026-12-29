@@ -197,11 +197,12 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
-	/// `Vault` declares a lamp that nothing builds, and the entry stands for that lamp too: it reaches `Vault` and the `Shelf`
-	/// beneath it as well as the readers of the forwarded lamp. 2.4.6 hands `Vault` `nil`.
+	/// `Vault` declares a lamp that nothing builds, so it gets `nil`, as in an app. The entry, which the mock binds under a name of
+	/// its own beside the forwarded lamp, reaches the `Shelf` beneath `Vault` and the readers of the forwarded lamp, as from
+	/// SafeDI 2.4.6.
 	@Test(arguments: [false, true], ["Vault", "Instantiator<Vault>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToTypeThatDeclaresValueNothingBuilds_whenAnotherTypeRenamesForwardedValue(reversesProperties: Bool, vaultType: String) async throws {
+	mutating func mock_handsOverridePastTypeThatDeclaresValueNothingBuilds_whenAnotherTypeRenamesForwardedValue(reversesProperties: Bool, vaultType: String) async throws {
 		try await expectPrint(
 			ofTypes: [
 				FixtureType("Room", arguments: "generateMock: true", properties: [
@@ -222,7 +223,7 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 			""",
 			printed: """
 			["forwarded", "forwarded", "nil", "nil"]
-			["forwarded", "override", "override", "override"]
+			["forwarded", "override", "nil", "override"]
 			""",
 		)
 	}
@@ -231,7 +232,7 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 	/// for the mocked type too, as in 2.4.6.
 	@Test(arguments: [false, true], ["Vault", "Instantiator<Vault>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToTypeThatDeclaresValueNothingBuilds_whenAnotherTypeRenamesForwardedLazyValue(reversesProperties: Bool, vaultType: String) async throws {
+	mutating func mock_handsOverridePastTypeThatDeclaresValueNothingBuilds_whenAnotherTypeRenamesForwardedLazyValue(reversesProperties: Bool, vaultType: String) async throws {
 		try await expectPrint(
 			ofTypes: [
 				FixtureType("Room", arguments: "generateMock: true", properties: [
@@ -252,12 +253,12 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 			""",
 			printed: """
 			["forwarded", "forwarded", "nil", "nil"]
-			["override", "override", "override", "override"]
+			["override", "override", "nil", "override"]
 			""",
 		)
 	}
 
-	/// The mock binds the entry by itself for `Vault`, under a name apart from everything else that it binds.
+	/// The mock binds the entry by itself for what stands beneath `Vault`, under a name apart from everything else that it binds.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsOverrideApart_whenMockedTypeForwardsValueOfItsName(reversesProperties: Bool) async throws {
@@ -280,7 +281,7 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 			print(room.desk.lamp_Lamp_override, [room.lamp, room.desk.readingLamp, room.vault.lamp, room.vault.shelf.lamp].map { $0?.name ?? "nil" })
 			""",
 			printed: """
-			7 ["forwarded", "override", "override", "override"]
+			7 ["forwarded", "override", "nil", "override"]
 			""",
 		)
 	}
@@ -341,7 +342,7 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 			print([room.lamp, room.vault.lamp, room.vault.shelf.lamp, room.hallBuilder.instantiate(Lamp("hall")).shelf.lamp].map { $0?.name ?? "nil" })
 			""",
 			printed: """
-			["override", "override", "override", "hall"]
+			["override", "nil", "nil", "hall"]
 			""",
 		)
 	}

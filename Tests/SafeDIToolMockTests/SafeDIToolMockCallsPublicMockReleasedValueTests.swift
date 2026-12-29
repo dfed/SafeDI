@@ -2554,6 +2554,20 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The fill gets the `Log` its call is forwarded, never the root’s, so its read moves no entry.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInReleasedOrder_whenFillReadsForwardedValueOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsReadForwardedValueOnlyIfAvailable,
+			order: order,
+			printed: #"""
+			Root true true
+			LazyRoot true true
+			"""#,
+		)
+	}
+
 	/// No configuration reaches what a fill builds, so its own function’s default is what it gets, though its hand-written mock
 	/// declares another.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
@@ -2688,12 +2702,70 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		try await expectReleasedPrint(
 			of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: false, motorRequiresLeaf: true),
 			order: order,
+			printed: Self.printOfPublicMockWithFillThatRequiresLeaf(kiosk: "nil"),
+		)
+	}
+
+	/// `Desk` declares a value that nothing provides, and a type beneath it reads that value. The fill of the `Queue`’s place
+	/// builds `Desk` again and is handed nothing of it, so a closure can still take the place of the call.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersClosureInPlaceOfCall_whenFillBuildsTypeAgainThatDeclaresValueNothingProvides(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillBuildsTypeAgainThatDeclaresValueNothingProvides(builder: builder),
+			order: order,
 			printed: """
-			Home.mock, round 1: engine Oak, gauge nil, kiosk nil
-			Home.mock, round 2: engine Oak, gauge nil, kiosk nil
-			Home.mock, round 3: engine Oak, gauge nil, kiosk nil
+			Harbor.mock: Harbor 1
+			  desk: Desk 2 window=nil
+			    peek: Peek 3 window=nil
+			    queueBuilder(): Queue 4 name=queue
+			      beacon: Harbor 5
+			        desk: Desk 6 window=nil
+			          peek: Peek 7 window=nil
+			          queueBuilder(): Queue 8 name=queue
+			            beacon: Harbor 9
+			              desk: Desk 10 window=nil
+			                peek: Peek 11 window=nil
+			                queueBuilder(): Queue 12 name=queue
+			                  beacon: Harbor 13
+			                    desk: Desk 14 window=nil
+			                      peek: Peek 15 window=nil
+			Harbor.mock, queue T: Harbor 1
+			  desk: Desk 2 window=nil
+			    peek: Peek 3 window=nil
+			    queueBuilder(): Queue 4 name=T
+			      beacon: Harbor 5
+			        desk: Desk 6 window=nil
+			          peek: Peek 7 window=nil
+			          queueBuilder(): Queue 8 name=queue
+			            beacon: Harbor 9
+			              desk: Desk 10 window=nil
+			                peek: Peek 11 window=nil
+			                queueBuilder(): Queue 12 name=queue
+			                  beacon: Harbor 13
+			                    desk: Desk 14 window=nil
+			                      peek: Peek 15 window=nil
 			""",
 		)
+	}
+
+	/// What `Motor` requires hides nothing from `Gauge`, which `Kiosk` builds beside the place, nor from `Kiosk` itself: both hold
+	/// the `Label` that a test sets, in every round. Only a `Shelf` that `Kiosk` builds hides it from `Kiosk`.
+	@Test(arguments: [(false, false), (true, false), (true, true)], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypesOfPublicMock_whenFillRequiresItsLabelInAnotherForm(kiosk: (readsLeaf: Bool, hasShelf: Bool), order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		for builder in ["Instantiator", "SendableInstantiator"] {
+			try await expectReleasedPrint(
+				of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: kiosk.readsLeaf, motorRequiresLeaf: true, hasShelf: kiosk.hasShelf),
+				order: order,
+				printed: Self.printOfPublicMockWithFillThatRequiresLeaf(kiosk: kiosk.readsLeaf && !kiosk.hasShelf ? "SetLabel" : "nil"),
+			)
+		}
+	}
+
+	private static func printOfPublicMockWithFillThatRequiresLeaf(kiosk: String) -> String {
+		(1...3).map { "Home.mock, round \($0): engine Oak, gauge nil, kiosk nil\n" }.joined()
+			+ (1...3).map { "Home.mock, leaf set, round \($0): engine Oak, gauge SetLabel, kiosk \(kiosk)" }.joined(separator: "\n")
 	}
 
 	private static let printOfPublicMockWithPlaceInLoop = #"""

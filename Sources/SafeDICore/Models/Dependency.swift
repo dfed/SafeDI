@@ -439,4 +439,14 @@ extension Dependency {
 	public var isInstantiatedOnlyIfAvailable: Bool {
 		source.isInstantiated && property.typeDescription.isOptional
 	}
+
+	/// Whether the dependency is `@Instantiated` with `fulfilledByType`.
+	var namesFulfillingType: Bool {
+		switch source {
+		case let .instantiated(fulfillingTypeDescription, _):
+			fulfillingTypeDescription != nil
+		case .aliased, .forwarded, .received:
+			false
+		}
+	}
 }

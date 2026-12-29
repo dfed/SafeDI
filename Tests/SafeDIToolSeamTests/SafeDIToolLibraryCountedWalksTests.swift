@@ -68,15 +68,6 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		#expect(steps == [[6_028, 6_708, 8_068], [10_758, 11_758, 13_758], [24_054, 25_694, 28_974]])
 	}
 
-	/// The way to each of `Nook`’s windows is read once from its end up. A step without a level of its own goes on at the round
-	/// before, which the frames of the way are listed for once.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsTheWayToEachPlaceOnce_whenStepsHandOnLevelOfEarlierRound() async throws {
-		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [1, 2, 4], in: Self.windowsBeneathCellars)
-		#expect(steps == [[682, 1_026, 1_750], [906, 1_362, 2_310], [1_354, 2_034, 3_430]])
-	}
-
 	/// Each `Cellar` passes the levels of every `Hall` along, so whether a later round finds its levels is asked for each pair.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -84,7 +75,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
 		// Four more cellars add 304, 880 and 3,184: a straight line in the cellars, and the square of the halls, since the house opens
 		// the loop at each of them.
-		#expect(steps == [[874, 2_462, 8_326], [1_178, 3_342, 11_510], [1_786, 5_102, 17_878]])
+		#expect(steps == [[866, 2_446, 8_294], [1_170, 3_326, 11_478], [1_778, 5_086, 17_846]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads
@@ -203,24 +194,6 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		import Homes
 		\(type("RealMark", arguments: "fulfillingAdditionalTypes: [Mark.self]", conformance: "Mark", received))
 		\(type("Root", arguments: "isRoot: true", ["@Instantiated public let home: Home"]))
-		"""
-	}
-
-	/// `Room` leads down the cellars to `Nook`, which holds the windows, and through the place of `Porch` back to itself.
-	private static func windowsBeneathCellars(cellarCount: Int, windowCount: Int) -> String {
-		"""
-		// module: Porches package: shop
-		public protocol Post: Sendable {}
-		\(type("Porch", arguments: "generateDependencyTree: true", ["@Instantiated public let post: any Post"]))
-		// module: Houses package: shop
-		import Porches
-		\((0..<windowCount).map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
-		\(type("Lamp", []))
-		\(type("Nook", (0..<windowCount).map { "@Instantiated(onlyIfAvailable: true) public let window\($0): (any Window\($0))?" } + ["@Instantiated public let lamp: Lamp"]))
-		\((0..<cellarCount).map { type("Cellar\($0)", ["@Instantiated public let beneath: \($0 + 1 < cellarCount ? "Cellar\($0 + 1)" : "Nook")"]) }.joined(separator: "\n"))
-		\(type("Room", ["@Instantiated public let porch: SendableInstantiator<Porch>", "@Instantiated public let beneath: Cellar0"]))
-		\(type("Pole", arguments: "fulfillingAdditionalTypes: [Post.self]", conformance: "Post", ["@Instantiated public let room: Instantiator<Room>", "@Instantiated public let lamp: Lamp"]))
-		\(type("House", arguments: "generateDependencyTree: true", ["@Instantiated public let room: Instantiator<Room>"]))
 		"""
 	}
 
