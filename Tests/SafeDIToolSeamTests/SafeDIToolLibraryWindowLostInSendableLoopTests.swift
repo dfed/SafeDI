@@ -44,6 +44,7 @@ struct SafeDIToolLibraryWindowLostInSendableLoopTests: ~Copyable {
 
 	/// SafeDI 2.4.6 leaves every `Hall`’s window empty without a word.
 	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingTheLineThatHandsLampOn_whenNookMakesItBehindSendableBuilder(reversed: Bool) async throws {
 		let app = Self.app(hallReceivesLamp: false)
 		var files = [URL]()

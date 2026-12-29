@@ -118,5 +118,5 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 200
+	private static let floorSeedCount: UInt64 = 250
 }

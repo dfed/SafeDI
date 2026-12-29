@@ -977,7 +977,7 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// The detached run follows as many ways as the observed one: a test that lowers the limit changes the names of both.
+		// Not an observer but a lower limit that some tests bind, so the run beside the test's needs it too.
 		let waysOfAllSearches = MockParameterHidingLimit.waysOfAllSearches
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
