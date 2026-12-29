@@ -327,7 +327,7 @@ extension DependencyTreeGenerator {
 		// and what they add to the own sites they present back.
 		let calls: [CallPassingUpPlaces]
 		if passesPlacesUp {
-			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, fulfillersHaveLevels: fulfillersHaveLevels) else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.passedUpPlacesNotReadFromFacts), root: seam) }
+			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, instantiables: instantiables, fulfillersHaveLevels: fulfillersHaveLevels) else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.passedUpPlacesNotReadFromFacts), root: seam) }
 			calls = callsFromFacts
 		} else {
 			calls = []
@@ -976,7 +976,7 @@ extension DependencyTreeGenerator {
 	/// - `reenteringPlaceFields`: where neither of those holds the label, the fields of it that the places whose fills make
 	///   such calls carry (`fieldOfReenteringPlace`): inline, the type built again sits beneath such a place and reads its
 	///   field. A field bound above the seam call does not lift it either, for the same reason, until the same change.
-	/// - `carriedByReenteringCalls`: what such a call makes and hands the fill where another library type’s place is filled alike.
+	/// - `carriedByReenteringCalls`: what such a call makes, or a type from it to the place is called with, and hands the fill where another library type’s place is filled alike.
 	///   The fill gets the value of each round. A place that the fill passes up doesn’t: its builder is handed what leads to
 	///   the first round alone, so a caller’s fill of the place would read `nil`, or an older value, in the later ones.
 	fileprivate struct HiddenFromFill {

@@ -29,7 +29,8 @@
 /// Every type’s name starts with `M<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
 /// What the probe reads: whether each `window` of three rounds of the ring is filled, and whether its `Pane` holds the `Lamp`
-/// that the nearest screen above made, itself included, or none where none did.
+/// that the nearest screen above made, itself included, or none where none did. Drawn, `Pane` also reads the value that one
+/// screen is forwarded, which has to be that of the nearest such screen above.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How many screens the ring has: two to four.
@@ -39,7 +40,7 @@
 /// - Whether `House` stands in the module beneath the ring or in the one above it: drawn.
 /// - Which screens have a `window`, and whether it is optional: drawn, at least one.
 /// - Which screen makes the `Lamp`: drawn, or none.
-/// - Which screens are forwarded a value: drawn.
+/// - Which screens are forwarded a value, and which one’s `Pane` reads, if any: both are drawn.
 /// - The builders of the ring, all plain or all `Sendable`: drawn.
 /// - Declaration order and integration: both are drawn.
 ///
@@ -74,6 +75,8 @@ enum GraphFuzzerScreensInRingOfModulesDraw {
 		let isReversed: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// The screen whose forwarded value `Pane` receives if it’s available.
+		let screenWithNumberRead: Int?
 
 		/// The module of the screen at `index`, by the first screen it declares.
 		func module(ofScreen index: Int) -> Int {
@@ -86,20 +89,28 @@ enum GraphFuzzerScreensInRingOfModulesDraw {
 		let screenCount = random.element(of: [2, 3, 4])
 		let screens = Array(0..<screenCount)
 		let windows = screens.filter { _ in random.percentChance(30) }
+		// Two screens in one module are no ring of modules.
+		let screenBesideFoyer: Int? = screenCount > 2 && random.percentChance(50) ? random.element(of: Array(1..<screenCount)) : nil
+		let isNextModuleSeen = random.percentChance(50)
+		let isHouseBeneathRing = random.percentChance(50)
+		let screensWithWindow = Set(windows.isEmpty ? [random.element(of: screens)] : windows)
+		let isWindowOptional = random.percentChance(60)
+		let screenWithLamp = random.percentChance(50) ? random.element(of: screens) : nil
+		let screensWithForwardedValue = screens.filter { _ in random.percentChance(20) }
 		return Draw(
 			seed: seed,
 			screenCount: screenCount,
-			// Two screens in one module are no ring of modules.
-			screenBesideFoyer: screenCount > 2 && random.percentChance(50) ? random.element(of: Array(1..<screenCount)) : nil,
-			isNextModuleSeen: random.percentChance(50),
-			isHouseBeneathRing: random.percentChance(50),
-			screensWithWindow: Set(windows.isEmpty ? [random.element(of: screens)] : windows),
-			isWindowOptional: random.percentChance(60),
-			screenWithLamp: random.percentChance(50) ? random.element(of: screens) : nil,
-			screensWithForwardedValue: Set(screens.filter { _ in random.percentChance(20) }),
+			screenBesideFoyer: screenBesideFoyer,
+			isNextModuleSeen: isNextModuleSeen,
+			isHouseBeneathRing: isHouseBeneathRing,
+			screensWithWindow: screensWithWindow,
+			isWindowOptional: isWindowOptional,
+			screenWithLamp: screenWithLamp,
+			screensWithForwardedValue: Set(screensWithForwardedValue),
 			areBuildersSendable: random.percentChance(30),
 			isReversed: random.percentChance(50),
 			integration: random.percentChance(60) ? .moduleInfo : .swiftPackagePlugin,
+			screenWithNumberRead: !screensWithForwardedValue.isEmpty && random.percentChance(50) ? random.element(of: screensWithForwardedValue) : nil,
 		)
 	}
 
@@ -179,7 +190,7 @@ enum GraphFuzzerScreensInRingOfModulesDraw {
 		] + screenModules + [
 			module("Tower", (draw.isHouseBeneathRing ? [] : house) + [declaration(of: "Street", arguments: ["generateDependencyTree: true"], [Member(attribute: "@Instantiated", label: "house", type: "\(prefix)House")])], dependencies: ["Rooms"] + wings.map { "\(screenNames[$0])Wing" }),
 			module("App", [
-				declaration(of: "Pane", arguments: ["fulfillingAdditionalTypes: [(any \(prefix)Window).self]"], conformance: "Window", [Member(attribute: "@Received(onlyIfAvailable: true)", label: "lamp", type: "\(prefix)Lamp?")]),
+				declaration(of: "Pane", arguments: ["fulfillingAdditionalTypes: [(any \(prefix)Window).self]"], conformance: "Window", [Member(attribute: "@Received(onlyIfAvailable: true)", label: "lamp", type: "\(prefix)Lamp?")] + (draw.screenWithNumberRead.map { [Member(attribute: "@Received(onlyIfAvailable: true)", label: "number\($0)", type: "Int?")] } ?? [])),
 				declaration(of: "Root", arguments: ["isRoot: true"], [Member(attribute: "@Instantiated", label: "street", type: "\(prefix)Street")]),
 			], dependencies: ["Rooms"] + wings.map { "\(screenNames[$0])Wing" } + ["Tower"]),
 		]
@@ -190,6 +201,7 @@ enum GraphFuzzerScreensInRingOfModulesDraw {
 		let prefix = "M\(draw.seed)_"
 		var opener = "root.street.house"
 		var nearestLamp = "nil"
+		var nearestNumber = "nil"
 		var statements = [String]()
 		for step in 0..<(draw.screenCount * 3) {
 			let screen = step % draw.screenCount
@@ -198,15 +210,18 @@ enum GraphFuzzerScreensInRingOfModulesDraw {
 			if draw.screenWithLamp == screen {
 				nearestLamp = "screen\(step).lamp"
 			}
+			if draw.screenWithNumberRead == screen {
+				nearestNumber = "\(step)"
+			}
 			if draw.screensWithWindow.contains(screen) {
-				statements.append("read(\"\(step)\", screen\(step).window, \(nearestLamp))")
+				statements.append("read(\"\(step)\", screen\(step).window, \(nearestLamp), \(nearestNumber))")
 			}
 		}
 		return [GraphFuzzerTemplateDraw.ProbePath(
 			name: "the windows of every round",
 			expression: "{ (root: \(prefix)Root) -> String in "
 				+ "var wrong = [String](); "
-				+ "func read(_ step: String, _ window: (any \(prefix)Window)?, _ lamp: \(prefix)Lamp?) { guard let pane = window as? \(prefix)Pane else { wrong.append(\"no window at \\(step)\"); return }; if pane.lamp !== lamp { wrong.append(\"another lamp at \\(step)\") } }; "
+				+ "func read(_ step: String, _ window: (any \(prefix)Window)?, _ lamp: \(prefix)Lamp?, _ number: Int?) { guard let pane = window as? \(prefix)Pane else { wrong.append(\"no window at \\(step)\"); return }; if pane.lamp !== lamp { wrong.append(\"another lamp at \\(step)\") }; if \(draw.screenWithNumberRead.map { "pane.number\($0)" } ?? "nil") != number { wrong.append(\"another number at \\(step)\") } }; "
 				+ statements.joined(separator: "; ")
 				+ "; return wrong.first ?? \"every window\" }(\(prefix)Root())",
 			expected: "every window",
