@@ -115,31 +115,15 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app("library-renames-value-under-its-own-label"), reversed: reversed)
 	}
 
-	@Test(arguments: [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenCalledLibraryBuildsFillAgainInsideSendableFunction(reversed: Bool) async {
-		// `Studio` builds itself again beneath a `@Sendable` function, and `Painter` with it, whose `detecting` only the caller of
-		// `Mixer` can build.
-		let modules = Self.app("library-builds-itself-again-behind-sendable-builder-beneath-its-fill").modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["Middle.swift"]):\(reversed ? 19 : 20):5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	@Test(arguments: [false, true])
-	mutating func generate_throwsUnreachableOpenPlaceAtTheFirst_whenTwoTypesOfTheModuleDeclareIt(reversed: Bool) async {
-		// `Brush`, which `Painter` builds, declares a `detecting` too, further down in the file.
-		let modules = Self.app("library-builds-itself-again-behind-sendable-builder-beneath-fill-with-two-places").modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["Middle.swift"]):21:5: error: SafeDI cannot hand every `Painter` in `Mixer`’s dependency tree what the caller of `Mixer` builds for `detecting: (any Detecting)?`: the tree builds `Painter` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	/// `Studio` builds itself again beneath a `@Sendable` function, and `Painter` with it, whose `detecting` only the caller of `Mixer`
+	/// can build. In the second app `Brush`, which `Painter` builds, declares a `detecting` too.
+	@Test(arguments: [
+		"library-builds-itself-again-behind-sendable-builder-beneath-its-fill",
+		"library-builds-itself-again-behind-sendable-builder-beneath-fill-with-two-places",
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheCallersValue_whenCalledLibraryBuildsFillAgainInsideSendableFunction(app: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(app), reversed: reversed)
 	}
 
 	@Test(arguments: [false, true])

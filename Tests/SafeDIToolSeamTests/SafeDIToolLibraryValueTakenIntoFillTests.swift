@@ -317,12 +317,13 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	}
 
 	/// The cellar’s plain builder calls the function that is `@Sendable` for the attic alone, and that function can’t capture the
-	/// lock of the attic around the hall. SafeDI once built these apps but for the last, and handed the cellar’s shade no lock.
+	/// lock of the attic around the hall. SafeDI once built most of these apps, and handed the cellar’s shade no lock. With a shelf, the
+	/// library itself is refused: it builds the lamp again inside a `@Sendable` function, which can’t read what its caller builds.
 	@Test(arguments: [
 		(hasShelf: false, isCellarOpenedFirst: false, message: refusalOfAtticsLock),
 		(hasShelf: false, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
-		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
-		(hasShelf: true, isCellarOpenedFirst: false, message: "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."),
+		(hasShelf: true, isCellarOpenedFirst: false, message: refusalOfShopsPlace),
+		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfShopsPlace),
 	])
 	mutating func generate_throwsValueSendableFunctionCannotRead_whenPlainBuilderOpensTheCellar(app: (hasShelf: Bool, isCellarOpenedFirst: Bool, message: String)) async throws {
 		let message = try await diagnostics(of: Self.modules(
@@ -335,6 +336,25 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		))
 
 		#expect(message == app.message)
+	}
+
+	/// Follows the advice of the error above for a house with a shelf: the library’s module declares the `Shade`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsShadeTheLockOfTheAtticAround_whenTheShopsModuleDeclaresTheShade(isCellarOpenedFirst: Bool) async throws {
+		let printed = try await printedRounds(
+			of: Self.modules(
+				hall: ["@Instantiated public let house: House"],
+				hallBuilder: "Instantiator<Hall>",
+				receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+				cellarBuilder: "Instantiator<Cellar>",
+				isCellarOpenedFirst: isCellarOpenedFirst,
+				isShadeOfTheShopsModule: true,
+			),
+			lockOfHall: nil,
+		)
+
+		#expect(printed == "attic, attic, attic, attic, attic, attic, attic, none, attic, attic, attic, none, attic, none\n")
 	}
 
 	/// No library type is called again beneath its own fill, so no call is handed a level: the lamp is a library type that fills
@@ -404,6 +424,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	// MARK: Private
 
 	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies."
+	private static let refusalOfShopsPlace = "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."
 
 	private var filesToDelete: [URL]
 
@@ -462,7 +483,8 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		""", filesToDelete: &filesToDelete)
 	}
 
-	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], porch: [String]? = nil, hallBuilder: String, receive: String, cellarBuilder: String = "SendableInstantiator<Cellar>", isCellarOpenedFirst: Bool, hasShelf: Bool = true) -> [ModuleFixture] {
+	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], porch: [String]? = nil, hallBuilder: String, receive: String, cellarBuilder: String = "SendableInstantiator<Cellar>", isCellarOpenedFirst: Bool, hasShelf: Bool = true, isShadeOfTheShopsModule: Bool = false) -> [ModuleFixture] {
+		let shade = [seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable")]
 		let builders = ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let cellarBuilder: \(cellarBuilder)"]
 		let light = "@Instantiated(fulfilledByType: \"Lamp\") public let light: any Light"
 		let place = hasShelf ? "@Instantiated public let shelf: Shelf" : light
@@ -479,11 +501,10 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Shade\") public let shade: any Shading", "@Instantiated public let hallBuilder: \(hallBuilder)"], conformances: ", Light, @unchecked Sendable"),
 				seamFixtureType(named: "Hall", isFinalClass: true, declarations: hall, conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: [shop], conformances: ", @unchecked Sendable"),
-			] + (porch.map { [seamFixtureType(named: "Porch", isFinalClass: true, declarations: $0, conformances: ", @unchecked Sendable")] } ?? [])).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable"),
+			] + (porch.map { [seamFixtureType(named: "Porch", isFinalClass: true, declarations: $0, conformances: ", @unchecked Sendable")] } ?? []) + (isShadeOfTheShopsModule ? shade : [])).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ((isShadeOfTheShopsModule ? [] : shade) + [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (receive.contains("onlyIfAvailable") ? [] : [lock]) + ["@Instantiated public let shop: Shop"]),
-			].map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
+			]).map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
 		]
 	}
 
