@@ -347,6 +347,8 @@ jobs:
         run: test "$(cat .github/last-stable-release.txt)" = 99.99.99
       - name: Check the script that reads release acceptance's inputs
         run: .github/scripts/release-acceptance-inputs.sh --self-test
+      - name: Check the script that combines release acceptance's reports
+        run: python3 .github/scripts/combine-release-acceptance-reports.py --self-test
       - name: Verify every install snippet was updated
         # Every Markdown line that states a SafeDI version in one of the
         # snippet shapes must now name the scratch version. A snippet in

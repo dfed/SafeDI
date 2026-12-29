@@ -1,4 +1,5 @@
 """usage: combine-release-acceptance-reports.py REPORTS-DIRECTORY CORPUS=SHARD-COUNT...
+       combine-release-acceptance-reports.py --self-test
 
 Checks release acceptance across the reports of release-acceptance.yml's
 comparing shards, each in a folder of its own under REPORTS-DIRECTORY, and
@@ -15,6 +16,9 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     seed <seed> <class>[/<rejection>] [annotations=…] roots=<n> mocks=<n> [skips=…]
     known-break <seed> <reason>      (a listed break the seed shows)
     exempted <seed> <reason>         (a listed defect of the older release)
+    awaiting-decision <seed> <reason> (a listed difference nobody has accepted yet)
+    awaiting-decision-count <n> <reason> (how many the corpus's whole list holds,
+                                     also those the run doesn't judge)
     beyond-comparator <seed> <reason> (a listed graph the comparator cannot describe)
     open-defect <seed> <reason>      (a listed defect of this tree, not fixed yet)
     failure <seed> <class> <detail>  (an unlisted break, or values not compared)
@@ -42,11 +46,17 @@ a failure, a stale seed or a problem; and each corpus's graphs compared by
 value (classes B and F, both releases accepting and compiling cleanly) must
 reach its COMPARED_GRAPH_FLOORS entry, and no more of its entries than its
 UNCALLED_ENTRY_LIMITS entry, where it has one, may go uncalled for want of a
-sample. Exits non-zero otherwise.
+sample. No list may hold a difference that awaits the maintainer's decision: the
+summary counts them by reason. Exits non-zero otherwise.
+
+--self-test runs the script over a planted report with such a difference, and
+over the same report without it.
 """
 
 import os
+import subprocess
 import sys
+import tempfile
 
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
@@ -107,6 +117,43 @@ if judges_whole_lists:
 # entry left out silently would count its graph as compared.
 UNCALLED_ENTRY_LIMITS = {"cross-module-former-tests": 0}
 
+
+
+def self_test():
+    name = "cross-module-closures"
+    count = CORPUS_SEED_COUNTS[name]
+
+    def outcome(*listed_lines):
+        report = "\n".join([
+            f"release-acceptance release=2.4.6 corpus={name} seeds=0..<{count}",
+            *listed_lines,
+            f"classes A=0 B={count} C=0 D=0 E=0 F=0 T=0 X=0",
+            f"compared count={count} sum=1",
+            f"completed {count}",
+        ]) + "\n"
+        with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as directory:
+            with open(os.path.join(directory, "report.txt"), "w", encoding="utf-8") as file:
+                file.write(report)
+            run = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), directory, f"{name}=1"], capture_output=True, text=True)
+        return run.returncode, run.stdout
+
+    status, summary = outcome("exempted 3 reads the nearest value")
+    assert status == 0 and "No unlisted break." in summary, summary
+    status, summary = outcome("awaiting-decision-count 2 calls another builder", "awaiting-decision 3 calls another builder")
+    assert status == 1 and "| calls another builder | 2 |" in summary and "- `2 listed differences await the maintainer's decision`" in summary, summary
+    # The run judges none of the listed seeds.
+    status, summary = outcome("awaiting-decision-count 1 calls another builder")
+    assert status == 1 and "- `1 listed difference awaits the maintainer's decision`" in summary, summary
+    # A shard that names a waiting seed but no count is of another version of the test.
+    status, summary = outcome("awaiting-decision 3 calls another builder")
+    assert status == 1 and "without counting its list" in summary, summary
+    print("Every case passes.")
+
+
+if sys.argv[1:] == ["--self-test"]:
+    self_test()
+    sys.exit()
+
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
 for argument in sys.argv[2:]:
@@ -131,6 +178,8 @@ class Corpus:
         self.compared_count = 0
         self.compared_sum = 0
         self.listed = []
+        # By reason. Each shard of a corpus reports the whole list's counts.
+        self.awaiting_counts = {}
         self.wall_seconds = []
 
 
@@ -182,7 +231,11 @@ for path in report_paths:
             values = dict(field.split("=", 1) for field in fields)
             corpus.compared_count += int(values["count"])
             corpus.compared_sum = (corpus.compared_sum + int(values["sum"])) % (1 << 64)
-        elif kind in ("known-break", "exempted", "beyond-comparator", "open-defect"):
+        elif kind == "awaiting-decision-count":
+            count, _, reason = rest.partition(" ")
+            if corpus.awaiting_counts.setdefault(reason, int(count)) != int(count):
+                problems.append(f"the {corpus_name} corpus's shards count different differences that await a decision: {reason}")
+        elif kind in ("known-break", "exempted", "awaiting-decision", "beyond-comparator", "open-defect"):
             corpus.listed.append(line)
         elif kind in ("failure", "stale", "problem"):
             findings.append(f"{corpus_name}: {line}")
@@ -219,6 +272,15 @@ for name, expected_shard_count in expected_shard_counts.items():
     uncalled_count = corpus.skip_counts.get("no-sample", 0)
     if name in UNCALLED_ENTRY_LIMITS and uncalled_count > UNCALLED_ENTRY_LIMITS[name]:
         problems.append(f"no probe calls {uncalled_count} entries of the {name} corpus, more than its limit of {UNCALLED_ENTRY_LIMITS[name]}")
+    if not corpus.awaiting_counts and any(line.startswith("awaiting-decision ") for line in corpus.listed):
+        problems.append(f"a shard of the {name} corpus lists a difference that awaits a decision without counting its list")
+awaiting_counts = {}
+for corpus in corpora.values():
+    for reason, count in corpus.awaiting_counts.items():
+        awaiting_counts[reason] = awaiting_counts.get(reason, 0) + count
+awaiting_count = sum(awaiting_counts.values())
+if awaiting_count:
+    problems.append("1 listed difference awaits the maintainer's decision" if awaiting_count == 1 else f"{awaiting_count} listed differences await the maintainer's decision")
 problems += findings
 
 release = ", ".join(sorted(releases)) or "unknown"
@@ -261,6 +323,14 @@ for name in names:
         for line in corpus.listed:
             print(f"- `{line}`")
         print()
+if awaiting_counts:
+    print("### Differences that await the maintainer's decision")
+    print()
+    print("| Difference | Seeds listed |")
+    print("|---|---|")
+    for reason, count in sorted(awaiting_counts.items(), key=lambda item: (-item[1], item[0])):
+        print(f"| {reason} | {count} |")
+    print()
 if problems:
     print("**Problems:**")
     print()
