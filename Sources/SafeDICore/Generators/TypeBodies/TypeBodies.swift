@@ -81,10 +81,8 @@ struct TypeBodies: Sendable {
 		notesValuesLost = !declarations.forMockGeneration
 		librariesMakingLevels = Set(levelsLacking.lazy.map { $0.keys[$0.keys.count - 1].seamType })
 		ownLevelsLacking = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0]))
-		// By type, so that a level looks at the mocks of its own type and at no other root of the module.
-		let mocksByType = declarations.forMockGeneration && !levelsLacking.isEmpty ? Dictionary(grouping: boundByRoots.compactMap(\.library), by: \.type) : [:]
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { level in
-			level.keys.count > 1 || Self.takesSendableBuilderAlone(for: level.keys[0], in: mocksByType[level.keys[0].seamType, default: []])
+			level.keys.count > 1 || declarations.forMockGeneration && Self.takesSendableBuilderAlone(for: level.keys[0], in: boundByRoots)
 		}.map { $0.keys[$0.keys.count - 1] })
 		self.levelsFormedInLoops = levelsFormedInLoops
 		for var library in boundByRoots.compactMap(\.library) {
@@ -274,14 +272,14 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Whether one of `mocks`, those of the type that `key`'s level belongs to, takes the `Sendable` builder alone for the
-	/// place, so that no plain level of it comes from a builder of the caller's.
-	private static func takesSendableBuilderAlone(for key: SeamSignature.ScopeEnum.Key, in mocks: [TypeBody.Library]) -> Bool {
+	/// Whether the mock that `key`'s level belongs to takes the `Sendable` builder alone for the place, so that no plain
+	/// level of it comes from a builder of the caller's.
+	private static func takesSendableBuilderAlone(for key: SeamSignature.ScopeEnum.Key, in boundByRoots: [TypeBody.RootBindings]) -> Bool {
 		func ownKey(isSendable: Bool) -> SeamSignature.ScopeEnum.Key {
 			SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: isSendable, describedType: nil)
 		}
-		return mocks.contains { mock in
-			mock.enumsByKey[ownKey(isSendable: false)]?.cases.isEmpty != false && mock.enumsByKey[ownKey(isSendable: true)] != nil
+		return boundByRoots.contains { root in
+			root.library.map { $0.type == key.seamType && $0.enumsByKey[ownKey(isSendable: false)]?.cases.isEmpty != false && $0.enumsByKey[ownKey(isSendable: true)] != nil } ?? false
 		}
 	}
 
