@@ -271,7 +271,7 @@ extension MockEnteredSlot {
 			let value = use.leavesOut ? "place.\(isLeftOut) && \(isLeftOut) ? \(boxedHanded) : \(found)" : found
 			return [
 				"\(indent)\(indent)if let place = place(of: slot), let found = place.configured as? \(box)<Handed> {",
-				"\(indent)\(indent)\(indent)return \(form.enteredTypeName)<Handed>(\(boxLabel): \(value), top: place\(use.leavesOut ? ", \(isLeftOut): place.\(isLeftOut)" : "")\(use.hidesValues ? ", \(hidden): place.\(hidden)" : ""))",
+				"\(indent)\(indent)\(indent)return \(form.enteredTypeName)<Handed>(\(boxLabel): \(value), top: place\(use.leavesOut ? ", \(isLeftOut): place.\(isLeftOut)" : "")\(hiddenValuesOfPlace(hidesValues: use.hidesValues, keepsValuesHidden: use.keepsValuesHidden)))",
 				"\(indent)\(indent)}",
 			]
 		}
