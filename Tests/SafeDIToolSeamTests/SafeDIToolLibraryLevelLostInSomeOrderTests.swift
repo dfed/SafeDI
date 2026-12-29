@@ -49,7 +49,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	@Test(arguments: Tree.losingWindowInSomeOrder, [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenMemberLeadingToLaterRoundTakesValueInSomeOrder(tree: Tree, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
+			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -67,6 +67,21 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenSomeMemberLeadingToLaterRoundTakesNoValueInAnyOrder(tree: Tree, reversed: Bool) async throws {
 		try await compareWithOneModule(tree.app, reversed: reversed)
+	}
+
+	/// The way to a later round goes out of `Arch` through its place and into `Arch` again. The error for two builders of `West`
+	/// already covers the window, so no second one asks about the order.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsOnlyValuesOfTwoBuilds_whenLibraryTypeStandsOnTheWayToTheTypeThatHoldsItAgain(reversed: Bool) async {
+		let modules = Tree.archOnBothSidesOfWest.app.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
+			"""
+			\(fixtures["Rooms"]!.compilerPath(of: "Rooms.swift")):\(Self.line(of: " let window: ", in: "Rooms", of: modules)):2: error: SafeDI fills every place of the builders for `West`’s `den: any Den` (`den` of `denBuilder`) and `West`’s `den: any Den` (`den` of `denSendableBuilder`) with one function, whose tree builds `Room`’s `window: (any Window)?`, which no type that module `Streets` can see fulfills. `House` builds `West` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, or declare an @Instantiable type that fulfills `Den` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!.compilerPath(of: "Houses.swift")):\(Self.line(of: " let den: ", in: "Houses", of: modules)):2: note: `West` instantiates `den: any Den` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	// MARK: Growth
@@ -88,7 +103,13 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [68, 116, 212] : [231, 375, 663]))
+		#expect(steps == (isWindowKept ? [114, 170, 282] : [678, 1_086, 1_902]))
+	}
+
+	/// The number of the first line of `moduleName`’s file that holds `declaration`.
+	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
+		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
+		return content.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains(declaration) }! + 1
 	}
 
 	// MARK: Tree
@@ -100,6 +121,13 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		let house: [(type: String, properties: [String])]
 		var isWindowRequired = false
 		var isPaneInStreets = false
+		/// What `West` declares beside its `den` and the builder of `East`.
+		var westBesideDen = [String]()
+		/// Why the later `Room` can’t read its window, as the error says it.
+		var whereRoomIsBuiltAgain = "inside a `@Sendable` function, which cannot read it"
+		/// The protocol of another module that a type fulfills. A `Garden` fills the place of `Arch`, a library type of `Shapes`, so
+		/// that a way to `East` leads through a library that `Houses` calls.
+		static let protocols = ["House": "Home", "Garden": "Beyond"]
 		/// How many types stand between `East` and `West`, each with a `den` of its own.
 		var lanes = 0
 
@@ -118,6 +146,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			Tree(name: "porch reads nothing", house: [("House", [yard, porch]), ("Yard", [east]), ("Porch", [west])]),
 			Tree(name: "porch reads yard of its own", house: [("House", [yard, porch]), ("Yard", [east]), ("Porch", [west, yard, step]), ("Step", [receivedYard])]),
 			Tree(name: "gate reads nothing", house: [("House", [yard, porch, "@Instantiated let gate: Instantiator<Gate>"]), ("Yard", [east]), ("Porch", [west, receivedYard]), ("Gate", ["@Forwarded let key: Int"])]),
+			Tree(name: "garden behind arch opens east", house: [("House", [west, "@Instantiated let arch: Arch"]), ("Garden", [east])], whereRoomIsBuiltAgain: "beneath a type of another module, and only that module’s code can read it there"),
 		]
 
 		static let keepingWindowInEveryOrder = [
@@ -128,12 +157,24 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			Tree(name: "either of two yards starts first", house: [("House", [yard, "@Instantiated let yardToo: Yard", porch]), ("Yard", [east]), ("Porch", [west, receivedYard, "@Received let yardToo: Yard"])]),
 		]
 
+		/// `Arch` stands both on the way to `West` and in it.
+		static let archOnBothSidesOfWest = Tree(
+			name: "arch on both sides of west",
+			house: [
+				("House", [yard, "@Instantiated let yardToo: Yard"]),
+				("Garden", [east]),
+				("Yard", ["@Instantiated let archToo: SendableInstantiator<Arch>", "@Instantiated let west: Instantiator<West>"]),
+			],
+			westBesideDen: ["@Instantiated let arch: Arch"],
+		)
+
 		static let westBesideEast = [("House", [west, east])]
 		static let readingYardOnly = [("House", [yard, porch]), ("Yard", [east]), ("Porch", [west, receivedYard])]
 
 		var app: LibraryOwnTreeApp {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 			let pane = type.type("Pane", conformance: "Window", fulfilling: "Window", [])
+			let arch = type.type("Arch", isLibraryType: true, ["@Instantiated let beyond: any Beyond"])
 			let typesOfLoop = (0..<lanes).map { "Lane\($0)" } + ["West"]
 			return LibraryOwnTreeApp(
 				name: name,
@@ -142,12 +183,14 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 				public protocol Home: Sendable {}
 				public protocol Den: Sendable {}
 				public protocol Window: Sendable {}
+				public protocol Beyond: Sendable {}
+				\(house.contains { $0.type == "Garden" } ? arch : "")
 				// module: Houses package: shop
 				import Shapes
-				\(house.map { type.type($0.type, isLibraryType: $0.type == "House", conformance: $0.type == "House" ? "Home" : nil, fulfilling: $0.type == "House" ? "Home" : nil, $0.properties) }.joined(separator: "\n"))
+				\(house.map { type.type($0.type, isLibraryType: $0.type == "House", conformance: Self.protocols[$0.type], fulfilling: Self.protocols[$0.type], $0.properties) }.joined(separator: "\n"))
 				\(type.type("East", ["@Instantiated let other: Instantiator<\(typesOfLoop[0])>"]))
 				\((0..<lanes).map { type.type("Lane\($0)", ["@Instantiated let den: any Den", "@Instantiated let next: Instantiator<\(typesOfLoop[$0 + 1])>"]) }.joined(separator: "\n"))
-				\(type.type("West", ["@Instantiated let den: any Den", "@Instantiated let other: SendableInstantiator<East>"]))
+				\(type.type("West", ["@Instantiated let den: any Den", "@Instantiated let other: SendableInstantiator<East>"] + westBesideDen))
 				// module: Rooms package: shop
 				import Shapes
 				\(type.type("Room", isLibraryType: true, conformance: "Den", fulfilling: "Den", ["@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") let window: \(window)"]))
