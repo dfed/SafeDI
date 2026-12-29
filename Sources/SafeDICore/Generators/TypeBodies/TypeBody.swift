@@ -1464,6 +1464,8 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+	/// The wrapper is the locked one the generated file declares, around a lazy value the user declares as a plain one.
+	static let isGeneratedWrapper = ReadForm(rawValue: 32)
 }
 
 extension TypeBody.ReadValue {
