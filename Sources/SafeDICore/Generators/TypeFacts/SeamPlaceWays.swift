@@ -262,6 +262,39 @@ struct SeamPlaceWays {
 		}.map(\.declared)
 	}
 
+	/// The properties that `type` instantiates, in declaration order; none where the module doesn't see the type.
+	func instantiatedDependencies(of type: TypeDescription) -> [Dependency] {
+		(instantiable(fulfilling: type)?.dependencies ?? []).filter(\.isInstantiated)
+	}
+
+	/// Whether the module sees the type that `dependency` instantiates, and it declares no dependency.
+	func buildsFromNothing(_ dependency: Dependency) -> Bool {
+		instantiable(fulfilling: dependency.asInstantiatedType)?.dependencies.isEmpty == true
+	}
+
+	/// Whether `type` could have to build one of its properties with `labels` before one of `dependencies`, which it instantiates,
+	/// wherever it declares them: a type in the tree of one of these receives such a label, or a sibling whose tree does, or is
+	/// one the module doesn't see. A type that receives the label of another declaration counts too. Work: each type once.
+	func waits(for labels: Set<String>, toBuild dependencies: [Dependency], of type: TypeDescription) -> Bool {
+		let siblingsByLabel = Dictionary(grouping: instantiatedDependencies(of: type), by: \.property.label)
+		var visited: Set = [type]
+		var pending = dependencies.map(\.asInstantiatedType)
+		while let next = pending.popLast() {
+			guard let instantiable = instantiable(fulfilling: next) else { return true }
+			guard visited.insert(instantiable.concreteInstantiable).inserted else { continue }
+			GenerationWork.record(instantiable.dependencies.count, by: .findingPlaceWays)
+			for dependency in instantiable.dependencies {
+				if let received = Self.propertyReceived(by: dependency) {
+					guard !labels.contains(received.label) else { return true }
+					pending += (siblingsByLabel[received.label] ?? []).map(\.asInstantiatedType)
+				} else if dependency.isInstantiated {
+					pending.append(dependency.asInstantiatedType)
+				}
+			}
+		}
+		return false
+	}
+
 	/// What stands above each place that a call fills on the place's other ways, where the fill's tree may build it again.
 	func declarationsOnOtherWays() -> DeclarationsOnOtherWays {
 		DeclarationsOnOtherWays(ways: self)

@@ -132,7 +132,7 @@ struct SafeDIToolGraphFuzzerLoopThroughTwoPlacesDrawTests {
 			integration: .moduleInfo,
 		)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: [GraphFuzzerLoopThroughTwoPlacesDraw.graph(of: draw)])
-		#expect(outcomes == [.rejected(causeLine: "App.swift:5:1: error: SafeDI cannot call the builders for `S7_Attic`’s `window: (any S7_Windowing)?` (`window` of `s7_WindowingOptionalBuilder`) and `S7_Attic`’s `window: (any S7_Windowing)?` (`window` of `s7_WindowingOptionalSendableBuilder`) everywhere: a cycle builds `S7_Room` again inside a `@Sendable` function, which cannot read them, so its value, `S7_Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `S7_Windowing` in module `Feature` or a module it lists among its SafeDI dependencies.")])
+		#expect(outcomes == [.rejected(causeLine: "App.swift:5:1: error: SafeDI cannot call the builders for `S7_Attic`’s `window: (any S7_Windowing)?` (`window` of `s7_WindowingOptionalBuilder`) and `S7_Attic`’s `window: (any S7_Windowing)?` (`window` of `s7_WindowingOptionalSendableBuilder`) everywhere: a cycle builds `S7_Room` again inside a `@Sendable` function, which cannot read them, so its value, `S7_Pane`, would be `nil` there. Move `S7_Pane` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.")])
 	}
 
 	// MARK: Private

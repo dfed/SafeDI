@@ -702,11 +702,6 @@ struct TypeBody: Sendable {
 			return labelsByHoleType
 		}
 
-		/// Whether the signature marks a place of `holeType` as `nil` in later rounds of a loop, for the app that fills it.
-		func leavesNilInLaterRounds(at holeType: SeamSignature.HoleType) -> Bool {
-			holes.contains { $0.holeType == holeType && $0.declarationLeavingNil != nil }
-		}
-
 		let type: TypeDescription
 		/// The names under which the library's generated initializer reads its parameters, which none of its functions takes.
 		let parameterNames: Set<String>
@@ -954,7 +949,8 @@ struct TypeBody: Sendable {
 					} else {
 						false
 					}
-					guard isPlace || !levelsHeld.isEmpty, includingForwardedValues || !enumCase.isHandedValueByInstantiator, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
+					// A builder that is called with a value leads to no level that the library’s own code could read.
+					guard isPlace && !enumCase.isHandedValueByInstantiator || !levelsHeld.isEmpty, includingForwardedValues || !enumCase.isHandedValueByInstantiator, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
 					return (position, levelsHeld)
 				}
 			}
@@ -1011,9 +1007,9 @@ struct TypeBody: Sendable {
 
 		/// Whether another module alone can read the member of `enumCase`, whatever values the member takes, if any. The member
 		/// of a level that is no carrier's takes a struct even with no value to hand, and only the module that declares the
-		/// struct can make it: its initializer is `internal`.
+		/// struct can make it, unless its initializer is `public` (`isReadByOtherModules(inSendableEnum:)`).
 		private func isReadOnlyByItsModule(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
-			librariesOfOtherModules.contains(scopeEnum.key.seamType) && enumCase.memberValuesTypeName != nil && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
+			librariesOfOtherModules.contains(scopeEnum.key.seamType) && enumCase.memberValuesTypeName != nil && !enumCase.isReadByOtherModules(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
 		}
 
 		/// What the members at `positions` of `scopeEnum` return without taking values.

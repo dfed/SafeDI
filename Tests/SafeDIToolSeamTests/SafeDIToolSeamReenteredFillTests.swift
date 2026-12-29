@@ -305,12 +305,12 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -5113,12 +5113,12 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct relayBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct relayBuilder_secondBuilder_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -5276,16 +5276,16 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -5300,9 +5300,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 
 		        nonisolated public enum DefaultSecond_Scope {
-		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -5460,11 +5460,11 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
 		            nonisolated public struct mid_Sendable_Values: Sendable {}
@@ -5480,9 +5480,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 
 		        nonisolated public enum DefaultSecond_Scope {
-		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -5497,9 +5497,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        }
 
 		        nonisolated public enum Mid_Scope {
-		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct subBBuilder_secondBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -5653,9 +5653,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
 		            nonisolated public struct hubBuilder_Values: Sendable {}
@@ -6370,12 +6370,12 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
-		            nonisolated public struct relayBuilder_secondBuilder_Values: Sendable {}
+		            nonisolated public struct relayBuilder_secondBuilder_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -6576,9 +6576,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstSendableBuilder_Values: Sendable {}
+		        nonisolated public struct top_firstSendableBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -6744,9 +6744,9 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Gadget {
-		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct top_firstBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct top_secondBuilder_Values: Sendable {}
+		        nonisolated public struct top_secondBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public enum DefaultFirst_Scope {
 		            nonisolated public struct hubBuilder_Values: Sendable {}
