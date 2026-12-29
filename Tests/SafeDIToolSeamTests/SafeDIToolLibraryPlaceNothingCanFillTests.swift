@@ -757,6 +757,18 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [23, 43, 83])
 	}
 
+	/// Every root builds one library type, and so leaves one place `nil`.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesLeftNilInProportionToRoots_whenEachRootLeavesAPlaceNil() async throws {
+		var steps = [Int]()
+		for roots in [4, 8, 16] {
+			let app = Self.app(streetsOfRoots: Array(repeating: ["Street"], count: roots), shellBuilders: ["shellBuilder"], name: "place-closes-cycle-\(roots)-roots")
+			try await steps.append(findingPlacesLeftNil(in: app.modules(reversed: false)))
+		}
+		#expect(steps == [11, 15, 23])
+	}
+
 	/// The walk up from the innermost place climbs every fill around it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -1219,7 +1231,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	private static func app(streetsOfRoots: [[String]], shellBuilders: [String], name: String) -> LibraryOwnTreeApp {
 		let shells = shellBuilders.map { "@Instantiated public let \($0): \($0 == "shellBuilder" ? "Instantiator" : "SendableInstantiator")<Shell>" }
-		let roots = zip(["Root", "SecondRoot"], streetsOfRoots).map { root, streets in
+		let namesOfRoots = ["Root", "SecondRoot"] + streetsOfRoots.indices.dropFirst(2).map { "Root\($0)" }
+		let roots = zip(namesOfRoots, streetsOfRoots).map { root, streets in
 			type(root, isRoot: true, streets.map { "@Instantiated public let \($0.lowercased()): \($0)" })
 		}
 		let text = """

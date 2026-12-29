@@ -172,19 +172,19 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 
 	/// Each mock builds the next, and only the last holds a mismatch. A mock is read as a root and beneath the one that
 	/// builds it: 2N - 1 edges for N mocks.
-	@Test
+	@Test(arguments: [(mocks: "generateMock: true", counts: [57, 117, 237]), (mocks: "generateMock: .public", counts: [57, 117, 237])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachMockOnce_whenLastOfChainOfMocksHoldsMismatch() async throws {
-		let counts = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithChain(ofMocks: $0) })
-		#expect(counts == [57, 117, 237])
+	mutating func generate_readsEachMockOnce_whenLastOfChainOfMocksHoldsMismatch(mocks: String, counts: [Int]) async throws {
+		let countsRead = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithChain(ofMocks: $0, declaredWith: mocks) })
+		#expect(countsRead == counts)
 	}
 
 	/// Each mock enters the loop at another type, and only the last type of the loop holds a mismatch.
-	@Test
+	@Test(arguments: [(mocks: "generateMock: true", counts: [117, 237, 477]), (mocks: "generateMock: .public", counts: [117, 237, 477])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachTypeOfLoopAFixedNumberOfTimes_whenEachIsMockAndLastHoldsMismatch() async throws {
-		let counts = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithLoop(ofMocks: $0) })
-		#expect(counts == [117, 237, 477])
+	mutating func generate_readsEachTypeOfLoopAFixedNumberOfTimes_whenEachIsMockAndLastHoldsMismatch(mocks: String, counts: [Int]) async throws {
+		let countsRead = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithLoop(ofMocks: $0, declaredWith: mocks) })
+		#expect(countsRead == counts)
 	}
 
 	/// M mocks beside share a chain of N types, which is read once for all of them: M + N + 2 edges.
@@ -389,18 +389,18 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 	}
 
 	/// A chain of `mockCount` mocks, each building the next, whose last holds a mismatch.
-	private static func appWithChain(ofMocks mockCount: Int) -> [String] {
+	private static func appWithChain(ofMocks mockCount: Int, declaredWith arguments: String) -> [String] {
 		gear(forwarding: Mismatch.otherType.forwarded) + (1...mockCount).map { index in
-			type("Link\(index)", arguments: "generateMock: true", [index < mockCount ? "@Instantiated let link\(index + 1): Link\(index + 1)" : instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")])
+			type("Link\(index)", arguments: arguments, [index < mockCount ? "@Instantiated let link\(index + 1): Link\(index + 1)" : instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")])
 		}
 	}
 
 	/// A loop of `mockCount` mocks, each opening the next, whose last opens the first. The last holds a mismatch, or each of
 	/// `holdingMismatches`.
-	private static func appWithLoop(ofMocks mockCount: Int, holdingMismatches: [Int]? = nil) -> [String] {
+	private static func appWithLoop(ofMocks mockCount: Int, declaredWith arguments: String = "generateMock: true", holdingMismatches: [Int]? = nil) -> [String] {
 		gear(forwarding: Mismatch.otherType.forwarded) + (1...mockCount).map { index in
 			let next = index % mockCount + 1
-			return type("Link\(index)", arguments: "generateMock: true", ((holdingMismatches ?? [mockCount]).contains(index) ? [instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")] : []) + ["@Instantiated let link\(next)Builder: Instantiator<Link\(next)>"])
+			return type("Link\(index)", arguments: arguments, ((holdingMismatches ?? [mockCount]).contains(index) ? [instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")] : []) + ["@Instantiated let link\(next)Builder: Instantiator<Link\(next)>"])
 		}
 	}
 
