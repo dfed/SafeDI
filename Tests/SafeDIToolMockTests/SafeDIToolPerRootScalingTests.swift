@@ -314,6 +314,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
+		.findingLoopsRefusedBefore: Unit(of: .seam, asserting: .noInteraction),
 		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.matchingReceiversToParameters: Unit(of: .seam, asserting: .noInteraction),
 		.findingLabelsNoParameterCanPass: Unit(of: .seam, asserting: .noInteraction),
