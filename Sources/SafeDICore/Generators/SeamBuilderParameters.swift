@@ -2778,13 +2778,17 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
 		/// Where the finding names several places, the first declared of the properties each place's declaration has to stand
-		/// before (`ownPropertyToDeclareBefore`), or `nil` where one of the places has none.
-		var mergedPropertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty?
+		/// before (`ownPropertyDeclaredBefore`), or `nil` where one of the places has none.
+		var mergedPropertyDeclaredBefore: SeamSignature.Hole.DeclaredProperty?
 		/// Where the reader's module can only build the finding's declaration beside what leads to the place
 		/// (`receiveInstantiatorRemedies`), every other property of the declaration's type that leads to a place the finding
 		/// names, in declaration order (`SeamPlaceWays.properties(of:leadingTo:)`): a library's file tells only the first that
 		/// the declaration is built after. Empty where the types the module reads don't show them.
 		private(set) var siblingsLeadingToPlaces = [SeamSignature.Hole.DeclaredProperty]()
+		/// The properties that the declaration's type declares from the one it is built after on, and that the fills of the places
+		/// in the declaration receive, in declaration order: the declaration can stand before that one if these stand before it
+		/// too. `nil` where they can't, or where the module doesn't tell.
+		private(set) var siblingsReceivedByFills: [Property]?
 		/// For a cycle a fill closes on the seam's path, what makes two such findings one fix: the case, the closer, the
 		/// declaration it closes on, and how many declarations of the path lie beneath that declaration. The places of one
 		/// case reach the declaration along routes of their own, which only name a path; of those at one depth only the
@@ -2817,14 +2821,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 		}
 
-		/// The property on the way to the finding's own place that its declaration can be moved before, so that the library
-		/// builds the declaration first and hands it to the place: `nil` where the declaration already stands before it, as
-		/// where its tree waits for that property, and where its tree receives a label no type above the seam holds, since
-		/// that may be the property itself or a sibling that waits for it.
-		private var ownPropertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty? {
+		/// The property on the way to the finding's own place that its declaration stands after in the declaring type: `nil` where
+		/// the declaration already stands before it, as where its tree waits for that property.
+		private var ownPropertyDeclaredBefore: SeamSignature.Hole.DeclaredProperty? {
 			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
 			      case .other = declaration.reason,
-			      declaration.isBuildableAboveSeam,
 			      let declarationLocation = declaration.declarationLocation,
 			      let next = hole.declaredSitePath.first(where: { $0.property == declaration.builtAfter && $0.declaringType == declaration.declaringType }),
 			      let nextLocation = next.declarationLocation,
@@ -2834,9 +2835,21 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			return next
 		}
 
-		/// The property the message says to declare the finding's declaration before.
+		/// The first property that leads to a place the message names and that the finding's declaration stands after, or `nil`
+		/// where one of the places has none.
+		private var firstPropertyDeclaredBefore: SeamSignature.Hole.DeclaredProperty? {
+			mergedPlaces == nil ? ownPropertyDeclaredBefore : mergedPropertyDeclaredBefore
+		}
+
+		/// The property the message says to declare the finding's declaration before, so that the library builds the declaration
+		/// first and hands it to the place: `nil` where its tree receives a label no type above the seam holds, since that may
+		/// be the property itself or a sibling that waits for it. Where only the fills of the places in its tree receive such a
+		/// label, the declaring type tells whether it is one of these (`siblingsReceivedByFills`).
 		private var propertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty? {
-			mergedPlaces == nil ? ownPropertyToDeclareBefore : mergedPropertyToDeclareBefore
+			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
+			      declaration.isBuildableAboveSeam || siblingsReceivedByFills != nil
+			else { return nil }
+			return firstPropertyDeclaredBefore
 		}
 
 		/// The places the message names, in the order of their types, then their labels.
@@ -2849,7 +2862,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		var withoutPlaces: FillFinding {
 			var finding = self
 			finding.mergedPlaces = []
-			finding.mergedPropertyToDeclareBefore = nil
+			finding.mergedPropertyDeclaredBefore = nil
 			finding.siblingsLeadingToPlaces = []
 			return finding
 		}
@@ -2865,9 +2878,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			GenerationWork.record(places.count, by: .mergingFillFindings)
 			merged.mergedPlaces = eachPlaceOnce(places)
 			merged.filledPlacesOfFindingsStoodFor = findings.flatMap(\.filledPlaces)
-			// Before the first of them, the declaration is before every one.
-			let properties = findings.compactMap(\.propertyToDeclareBefore)
-			merged.mergedPropertyToDeclareBefore = properties.count < findings.count ? nil : properties.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
+			// Before the first of them, the declaration is before every one, with the siblings that stand from that one on.
+			let moves = findings.compactMap { finding in finding.firstPropertyDeclaredBefore.map { (property: $0, siblings: finding.siblingsReceivedByFills) } }
+			let first = moves.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.property.declarationLocation, $1.property.declarationLocation) }
+			merged.mergedPropertyDeclaredBefore = moves.count < findings.count ? nil : first?.property
+			merged.siblingsReceivedByFills = first?.siblings
 			merged.siblingsLeadingToPlaces = Self.inDeclarationOrder(findings.flatMap(\.siblingsLeadingToPlaces))
 			return merged
 		}
@@ -3007,7 +3022,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		func namingShortestWay(readFrom closedWays: inout ClosedWays) -> FillFinding {
 			guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = kind,
 			      let closer
-			else { return namingSiblings(readFrom: closedWays.placeWays) }
+			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays) }
 			let namedCloser = Closer(
 				caseKey: closer.caseKey,
 				closingProperty: closer.closingProperty,
@@ -3093,6 +3108,25 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			var finding = self
 			finding.siblingsLeadingToPlaces = Self.inDeclarationOrder(namedPlaces.flatMap { placeWays.properties(of: declaration.declaringType, leadingTo: $0) })
 				.filter { $0.property != declaration.property }
+			return finding
+		}
+
+		/// The finding with `siblingsReceivedByFills`, where the module sees the fills of the places in its declaration. A sibling
+		/// can move only where its type, which the module sees, declares nothing that it could wait for. Work: the declaring
+		/// type's own properties, once.
+		private func lookingForSiblingsReceivedByFills(readFrom placeWays: SeamPlaceWays) -> FillFinding {
+			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
+			      !declaration.labelsOnlySeamHolds.isEmpty,
+			      !declaration.holdsPlaceFilledElsewhere,
+			      let builtAfter = firstPropertyDeclaredBefore?.property
+			else { return self }
+			let laterSiblings = placeWays.instantiatedDependencies(of: declaration.declaringType).drop { $0.property != builtAfter }
+			let receivedSiblings = laterSiblings.filter { declaration.labelsOnlySeamHolds.contains($0.property.label) }
+			guard !laterSiblings.isEmpty,
+			      receivedSiblings.allSatisfy({ $0.property != builtAfter && placeWays.buildsFromNothing($0) })
+			else { return self }
+			var finding = self
+			finding.siblingsReceivedByFills = receivedSiblings.map(\.property)
 			return finding
 		}
 
@@ -3364,7 +3398,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				remedies.append(fulfillRemedy(seamModule))
 				if let propertyToDeclareBefore {
-					remedies.append("declare `\(declaration.property.label)` before `\(propertyToDeclareBefore.property.label)` in `\(declaration.declaringType.asSource)`")
+					// A sibling that a fill of the declaration's places receives is built before it.
+					let siblings = siblingsReceivedByFills ?? []
+					let siblingsFirst = siblings.isEmpty ? "" : "\(listed(siblings.map { "`\($0.label)`" })) and then "
+					remedies.append("declare \(siblingsFirst)`\(declaration.property.label)` before `\(propertyToDeclareBefore.property.label)` in `\(declaration.declaringType.asSource)`")
 				}
 				// What a message about a place built inside a `@Sendable` function, `functionProperty`'s, says of the values its
 				// builder is handed, and the remedy every such message ends with when it has no other.
@@ -3805,9 +3842,10 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 		var declaration = self
 		let labelsReceivedByFills = placesInTree.map(labelsReceivedByFillJudgingPlace)
 		declaration.holdsPlaceFilledElsewhere = labelsReceivedByFills.contains { $0 == nil }
-		declaration.isBuildableAboveSeam = labelsReceivedByFills.allSatisfy { labels in
-			labels?.allSatisfy { labelsHeldAboveSeam.contains($0) } ?? false
+		for case let labels? in labelsReceivedByFills {
+			declaration.labelsOnlySeamHolds.formUnion(labels.subtracting(labelsHeldAboveSeam))
 		}
+		declaration.isBuildableAboveSeam = !declaration.holdsPlaceFilledElsewhere && declaration.labelsOnlySeamHolds.isEmpty
 		return declaration
 	}
 }

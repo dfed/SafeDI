@@ -262,6 +262,16 @@ struct SeamPlaceWays {
 		}.map(\.declared)
 	}
 
+	/// The properties that `type` instantiates, in declaration order; none where the module doesn't see the type.
+	func instantiatedDependencies(of type: TypeDescription) -> [Dependency] {
+		(instantiable(fulfilling: type)?.dependencies ?? []).filter(\.isInstantiated)
+	}
+
+	/// Whether the module sees the type that `dependency` instantiates, and it declares no dependency.
+	func buildsFromNothing(_ dependency: Dependency) -> Bool {
+		instantiable(fulfilling: dependency.asInstantiatedType)?.dependencies.isEmpty == true
+	}
+
 	/// What stands above each place that a call fills on the place's other ways, where the fill's tree may build it again.
 	func declarationsOnOtherWays() -> DeclarationsOnOtherWays {
 		DeclarationsOnOtherWays(ways: self)
