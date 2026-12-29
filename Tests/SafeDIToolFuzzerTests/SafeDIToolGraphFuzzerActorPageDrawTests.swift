@@ -87,7 +87,6 @@ struct SafeDIToolGraphFuzzerActorPageDrawTests {
 			compileVerification: .returningOutcomeOnly,
 			checksEveryWorldReport: false,
 			filesToDelete: &filesToDelete,
-			generatesAsRunNoTestObserves: true,
 		)
 		let compilation = try #require(output.compilation)
 		guard let failure = compilation.failure else { return [] }
