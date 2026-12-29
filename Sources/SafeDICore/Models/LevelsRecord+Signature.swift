@@ -335,10 +335,11 @@ extension StoredPublicMockPlan {
 	}
 
 	/// Whether one way, of one builder, leads to each place of the plan, and hands on or withholds each label once, as the one
-	/// property that every level of `record` hands on under the label: the record then says of the place what the plan does,
-	/// with nothing to tell apart. Most mocks are such, and reading each place back costs as much as making the record.
+	/// property that every level of `record` hands on under the label, with no plain builder beside a `@Sendable` one, which could
+	/// share a level that only one of them leads to a place from: the record then says of the place what the plan does, with
+	/// nothing to tell apart. Most mocks are such, and reading each place back costs as much as making the record.
 	private func saysOneThingOfEachPlace(in record: LevelsRecord) -> Bool {
-		guard let propertyByLabel = record.propertyByLabel else { return false }
+		guard Set(record.builders.lazy.map(\.enumKey.isSendable)).count <= 1, let propertyByLabel = record.propertyByLabel else { return false }
 		return holes.allSatisfy { $0.isHandedEachLabelOnOneWayAtMost(asIn: propertyByLabel) }
 			&& Set(GenerationWork.taking(holes, by: .readingLevelsRecords).lazy.map(\.fillCaseKey)).count == holes.count
 	}
