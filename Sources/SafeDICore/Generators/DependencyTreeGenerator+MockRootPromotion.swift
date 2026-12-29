@@ -968,6 +968,7 @@ extension DependencyTreeGenerator {
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
 		importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
+		moduleNamesWithSourcesRead: Set<String>? = nil,
 	) -> DeclaredTypeNames {
 		var moduleNamesByTypeName = [String: Set<String?>]()
 		for instantiable in instantiables where !instantiable.declarationType.isExtension {
@@ -997,7 +998,7 @@ extension DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName, importKindsByTypeName: importKindsByTypeName, dependencyModuleNames: dependencyModuleNames, imports: imports)
+		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName, importKindsByTypeName: importKindsByTypeName, dependencyModuleNames: dependencyModuleNames, imports: imports, moduleNamesWithSourcesRead: moduleNamesWithSourcesRead)
 	}
 
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when

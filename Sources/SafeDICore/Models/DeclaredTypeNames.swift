@@ -28,17 +28,22 @@ struct DeclaredTypeNames: Sendable {
 	///   - dependencyModuleNames: The modules that the named module depends on, or some of them and through these the rest, as
 	///     far as SafeDITool is told.
 	///   - imports: The imports of the named module, as far as SafeDITool is told, or `nil` where
-	///     `dependencyModuleNames` already names every module that a module can import.
+	///     `moduleNamesWithSourcesRead` is given.
+	///   - moduleNamesWithSourcesRead: The modules all of whose files SafeDITool reads, or `nil` where it isn’t told of every
+	///     module beneath the one it generates code for. No module’s dependencies name another one, such as a system module or a
+	///     binary target.
 	init(
 		moduleNamesByTypeName: [String: Set<String?>] = [:],
 		importKindsByTypeName: [String: [String?: Set<String>]] = [:],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
 		imports: (@Sendable (_ moduleName: String) -> [ModuleImport])? = nil,
+		moduleNamesWithSourcesRead: Set<String>? = nil,
 	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
 		self.importKindsByTypeName = importKindsByTypeName
 		self.dependencyModuleNames = dependencyModuleNames
 		self.imports = imports
+		self.moduleNamesWithSourcesRead = moduleNamesWithSourcesRead
 	}
 
 	/// What an import tells of the types that it lets a module name.
@@ -107,12 +112,21 @@ struct DeclaredTypeNames: Sendable {
 	}
 
 	/// Whether the module named `moduleName` may mean a type of one of the modules `declaringModuleNames` where it writes
-	/// `name`. A module that doesn’t run SafeDI is in no module’s dependencies where each module is generated from the module
-	/// info of those it depends on, so there the imports tell of it: those of the module itself, and those that a module
-	/// beneath it re-exports. What a module that doesn’t run SafeDI re-exports, SafeDITool isn’t told. True where it isn’t told
-	/// which modules depend on which. `modulesBeneath` keeps what a module depends on and imports for the next name it writes.
+	/// `name`. True where SafeDITool isn’t told which modules depend on which.
+	///
+	/// Where SafeDITool reads the files of every module beneath, only a module without files to read, such as a system module,
+	/// is in no module’s dependencies. The name may be such a module’s type where no module that SafeDITool reads explains it.
+	///
+	/// Where each module is generated from the module info of those it depends on, a module that doesn’t run SafeDI is in no
+	/// module’s dependencies either, so there the imports tell of it: those of the module itself, and those that a module
+	/// beneath it re-exports. What a module that doesn’t run SafeDI re-exports, SafeDITool isn’t told. `modulesBeneath` keeps
+	/// what a module depends on and imports for the next name it writes.
 	func moduleMayMean(_ name: String, declaredInOneOfModulesNamed declaringModuleNames: Set<String>, writtenInModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> Bool {
 		guard let moduleNamesPossiblyMeant = moduleNamesPossiblyDeclaring(name, writtenInModuleNamed: moduleName, reading: &modulesBeneath), declaringModuleNames.isDisjoint(with: moduleNamesPossiblyMeant) else { return true }
+		if let moduleNamesWithSourcesRead {
+			return moduleNamesByTypeName[name, default: []].isDisjoint(with: moduleNamesPossiblyMeant)
+				&& !declaringModuleNames.isSubset(of: moduleNamesWithSourcesRead)
+		}
 		// A module means its own type wherever it declares one.
 		guard let imports, !moduleNamesByTypeName[name, default: []].contains(moduleName) else { return false }
 		let importedModules: ImportedModules
@@ -165,4 +179,5 @@ struct DeclaredTypeNames: Sendable {
 	private let importKindsByTypeName: [String: [String?: Set<String>]]
 	private let dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)?
 	private let imports: (@Sendable (_ moduleName: String) -> [ModuleImport])?
+	private let moduleNamesWithSourcesRead: Set<String>?
 }
