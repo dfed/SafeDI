@@ -464,7 +464,6 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,
 				activeCompilationConditions: ["DEBUG"],
-				generatesAsRunNoTestObserves: true,
 			)
 		}
 		return workTotals.recorded.first { $0.step == .answeringReadsFromAbove }?.elementCount ?? 0
