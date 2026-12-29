@@ -477,11 +477,12 @@ struct MockParameterHiding {
 						let next = Way(type: target, passed: passed, declared: declared)
 						if tellsApart {
 							let ahead = ahead(of: next, types, steps: &steps)
+							guard steps <= limit else { return found }
 							guard let ahead, waysAhead.insert(ahead).inserted else { continue }
 						} else {
 							steps += 1
+							guard steps <= limit else { return found }
 						}
-						guard steps <= limit else { return found }
 						newestWays.append(next)
 					}
 				}
