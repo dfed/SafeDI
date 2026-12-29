@@ -548,7 +548,9 @@ extension SeamSiteWalk {
 			// fill, up to the next `@Sendable` function. A level hands on each of its type’s values, those that the type declares
 			// after the place too.
 			var areLevelsHandedOn = [Bool]()
-			GenerationWork.record(met.route.count, by: .presentingPassedUpPlaces)
+			if isPublicMockCall {
+				GenerationWork.record(met.route.count, by: .presentingPassedUpPlaces)
+			}
 			var isBeforeSendableFunction = false
 			for step in met.route.reversed() {
 				switch step.kind {
