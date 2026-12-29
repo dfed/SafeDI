@@ -450,8 +450,8 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// Each scope in the trees of the library types that the app calls, read once for a label received in two forms. It’s counted by
 		// itself since it got a name; before that, each called type’s tree was read apart and no step said so.
 		#expect(scopesReadForLabels == [22, 31, 42, 55])
-		// Which loops and fills come again beneath each type, joined along each call, counted by itself since it got a name.
-		#expect(wordsJoined == [60, 92, 132, 180])
+		// No type’s tree holds a loop or a fill that comes again, so nothing is joined.
+		#expect(wordsJoined == [0, 0, 0, 0])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
 		// Each scope that a scope builds and each place that a list of the places in a tree is joined from, counted by itself for

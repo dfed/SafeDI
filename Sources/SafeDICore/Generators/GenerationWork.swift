@@ -176,8 +176,8 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
 		case findingScopesOnSeveralRoutes
 		/// Finding which loops and which fills of a library's tree come again beneath each of its types, along every call and along
-		/// those that pass no fill (`SeamSiteWalk.joiningIntoCallers(_:wordCount:of:callers:)`): a word for every 64 loops and fills,
-		/// at each call of a type each time that what the type reaches has grown.
+		/// those that pass no fill (`PositionSet.unions(of:reachedBy:startingWith:countedBy:)`): a word for every 64 loops and fills,
+		/// for each type and each of its calls once.
 		case joiningWhatSeamSitesReach
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead

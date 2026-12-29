@@ -1665,11 +1665,10 @@ struct SeamSiteWalk {
 		let bitByCycle: [CycleID: Int]
 		/// Each passed fill's bit, after the cycles'.
 		let bitByFill: [TypeFactsTakenFill: Int]
-		let wordCount: Int
-		/// `wordCount` words per variant of `variants`.
-		let words: [UInt64]
-		/// As `words`, of what each variant's subtree reaches along calls that pass no fill.
-		let wordsOutsideFills: [UInt64]
+		/// The bits of each variant of `variants`.
+		let bits: [PositionSet]
+		/// As `bits`, of what each variant's subtree reaches along calls that pass no fill.
+		let bitsOutsideFills: [PositionSet]
 		let variants: TypeFactsTreeIDs
 		/// By the cycle identity of what a fill builds, the first fill some route builds in line: a call beneath it that fills
 		/// another place with the same type leads back into it. It may stand for the fill on the route, since every fill of one
@@ -1677,15 +1676,11 @@ struct SeamSiteWalk {
 		let firstFillBuiltInLineByCycle: [CycleID: Int32]
 
 		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {
-			Self.contains(bit, at: variants.position(of: Int(variant)) * wordCount, of: words)
+			bits[variants.position(of: Int(variant))].contains(bit)
 		}
 
 		func containsOutsideFills(_ bit: Int, beneath variant: VariantID) -> Bool {
-			Self.contains(bit, at: variants.position(of: Int(variant)) * wordCount, of: wordsOutsideFills)
-		}
-
-		private static func contains(_ bit: Int, at firstWord: Int, of words: [UInt64]) -> Bool {
-			words[firstWord + bit / 64] & (1 << UInt64(bit % 64)) != 0
+			bitsOutsideFills[variants.position(of: Int(variant))].contains(bit)
 		}
 	}
 
@@ -1898,9 +1893,8 @@ struct SeamSiteWalk {
 	}
 
 	/// `ReachSets` of `tree`: each variant's own bits, joined into every variant that reaches it along a call some route
-	/// builds in line (`buildsInLine`), until nothing changes: the walk goes beneath no other call, and a call no route
-	/// builds in line closes on every route, so no identity above it need be kept for it. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
-	/// of recurring identities and fills.
+	/// builds in line (`buildsInLine`): the walk goes beneath no other call, and a call no route builds in line closes on
+	/// every route, so no identity above it need be kept for it. The variants of a loop reach the same, so each call is read once.
 	private static func reachSets(of tree: TypeFactsTree, in world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>, fillByEdge: [Int32: Int32]) -> ReachSets {
 		var nodeCountByCycle = [CycleID: Int]()
 		var cycleIsOnCycle = Set<CycleID>()
@@ -1927,31 +1921,29 @@ struct SeamSiteWalk {
 				bitByFill[identity] = bitByCycle.count + bitByFill.count
 			}
 		}
-		let wordCount = max(1, (bitByCycle.count + bitByFill.count + 63) / 64)
-		var words = [UInt64](repeating: 0, count: tree.variants.count * wordCount)
-		var callers = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
-		var callersOutsideFills = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
+		let noBits = PositionSet(count: bitByCycle.count + bitByFill.count)
+		var ownBits = [PositionSet](repeating: noBits, count: tree.variants.count)
+		var callees = [Set<Int>](repeating: [], count: tree.variants.count)
+		var calleesOutsideFills = callees
 		var firstFillBuiltInLineByCycle = [CycleID: Int32]()
-		func set(_ bit: Int, of variant: Int) {
-			words[tree.variants.position(of: variant) * wordCount + bit / 64] |= 1 << UInt64(bit % 64)
-		}
 		for variant in tree.variants {
+			let position = tree.variants.position(of: Int(variant))
 			let declaration = world.declaration(of: variant)
 			if let bit = bitByCycle[world.cycle(of: declaration)] {
-				set(bit, of: Int(variant))
+				ownBits[position].insert(bit)
 			}
 			for fill in fillsByDeclaration[declaration] ?? [] {
 				if let bit = bitByFill[fill] {
-					set(bit, of: Int(variant))
+					ownBits[position].insert(bit)
 				}
 			}
 			// Only the calls some route builds in line: the walk goes beneath no other.
 			let callOffset = world.variants.callOffset(of: Int(variant))
 			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
 			for (index, (callee, edge)) in zip(world.calls(of: variant), world.edgeFacts(from: declaration)).enumerated() where callee >= 0 && buildsInLine[callOffset + index] {
-				callers[Int(callee)].append(variant)
+				callees[position].insert(tree.variants.position(of: Int(callee)))
 				if !edge.isFill {
-					callersOutsideFills[Int(callee)].append(variant)
+					calleesOutsideFills[position].insert(tree.variants.position(of: Int(callee)))
 				}
 				if let fill = fillByEdge[Int32(edgeOffset + index)] {
 					let cycle = world.cycle(of: world.declaration(of: callee))
@@ -1959,43 +1951,15 @@ struct SeamSiteWalk {
 				}
 			}
 		}
+		let bits = PositionSet.unions(of: ownBits, reachedBy: callees, startingWith: noBits, countedBy: .joiningWhatSeamSitesReach)
 		return ReachSets(
 			bitByCycle: bitByCycle,
 			bitByFill: bitByFill,
-			wordCount: wordCount,
-			words: joiningIntoCallers(words, wordCount: wordCount, of: tree, callers: callers),
-			wordsOutsideFills: joiningIntoCallers(words, wordCount: wordCount, of: tree, callers: callersOutsideFills),
+			bits: bits,
+			bitsOutsideFills: calleesOutsideFills == callees ? bits : PositionSet.unions(of: ownBits, reachedBy: calleesOutsideFills, startingWith: noBits, countedBy: .joiningWhatSeamSitesReach),
 			variants: tree.variants,
 			firstFillBuiltInLineByCycle: firstFillBuiltInLineByCycle,
 		)
-	}
-
-	/// `ownWords`, `wordCount` for each variant of `tree`, with those of every variant a variant reaches joined into its own,
-	/// up `callers`.
-	private static func joiningIntoCallers(_ ownWords: [UInt64], wordCount: Int, of tree: TypeFactsTree, callers: TypeFactsTreeColumn<[VariantID]>) -> [UInt64] {
-		var words = ownWords
-		var pending = Array(tree.variants)
-		var wordsJoined = 0
-		defer { GenerationWork.record(wordsJoined, by: .joiningWhatSeamSitesReach) }
-		while let variant = pending.popLast() {
-			let firstWord = tree.variants.position(of: Int(variant)) * wordCount
-			wordsJoined += callers[Int(variant)].count * wordCount
-			for caller in callers[Int(variant)] {
-				let callersFirstWord = tree.variants.position(of: Int(caller)) * wordCount
-				var changed = false
-				for word in 0..<wordCount {
-					let joined = words[callersFirstWord + word] | words[firstWord + word]
-					if joined != words[callersFirstWord + word] {
-						words[callersFirstWord + word] = joined
-						changed = true
-					}
-				}
-				if changed {
-					pending.append(caller)
-				}
-			}
-		}
-		return words
 	}
 
 	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call. With it, whether the
