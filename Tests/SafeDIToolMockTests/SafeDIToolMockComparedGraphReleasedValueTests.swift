@@ -748,6 +748,95 @@ struct SafeDIToolMockComparedGraphReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `X` reads `v2` only if available. It is built by `v2`’s own builder, which is made before `v2` is, and beneath `C`, where
+	/// no type declares `v2`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNothing_whenTypeReadingAValueOnlyIfAvailableIsBuiltByTheValuesOwnBuilderAndWhereNoTypeDeclaresIt() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Root", attribute: "isRoot: true, generateMock: true", declarations: ["@Instantiated let h: H", "@Instantiated let c: C"]),
+				releasedValueType(named: "C", declarations: ["@Instantiated let v1: T1"]),
+				releasedValueType(named: "H", declarations: ["@Instantiated let v2: T2"]),
+				releasedValueType(named: "T1", declarations: ["@Instantiated let x: X", "@Instantiated let v5Builder: Instantiator<T5>"]),
+				releasedValueType(named: "T5", declarations: ["@Instantiated let v1: LazilyInstantiated<T1>"]),
+				releasedValueType(named: "T2", declarations: ["@Instantiated let v5Builder: Instantiator<T5>"]),
+				releasedValueType(named: "X", declarations: ["@Received(onlyIfAvailable: true) let v2: T2?"]),
+			],
+			showing: #"""
+			walk.show("Root.mock()", Root.mock())
+			walk.show("Root()", Root())
+			"""#,
+			printed: #"""
+			Root.mock() = Root#1
+			Root#1: h=H#1 c=C#1
+			H#1: v2=T2#1
+			T2#1: v5Builder=builder
+			T2#1.v5Builder() = T5#1
+			T5#1: v1=lazy#1
+			C#1: v1=T1#1
+			T1#1: x=X#1 v5Builder=builder
+			X#1: v2=nil
+			T1#1.v5Builder() = T5#2
+			T5#2: v1=lazy#2
+			lazy#1.instance = T1#2
+			T1#2: x=X#2 v5Builder=builder
+			X#2: v2=nil
+			T1#2.v5Builder() = T5#3
+			T5#3: v1=lazy#3
+			lazy#2.instance = T1#3
+			T1#3: x=X#3 v5Builder=builder
+			X#3: v2=nil
+			T1#3.v5Builder() = T5#4
+			T5#4: v1=lazy#4
+			lazy#3.instance = T1#4
+			T1#4: x=X#4 v5Builder=builder
+			X#4: v2=nil
+			T1#4.v5Builder() = T5#5
+			T5#5: v1=lazy#5
+			lazy#4.instance = T1#5
+			T1#5: x=X#5 v5Builder=builder
+			X#5: v2=nil
+			lazy#5.instance = T1#6
+			T1#6: x=X#6 v5Builder=builder
+			X#6: v2=nil
+			Root() = Root#2
+			Root#2: h=H#2 c=C#2
+			H#2: v2=T2#2
+			T2#2: v5Builder=builder
+			T2#2.v5Builder() = T5#6
+			T5#6: v1=lazy#6
+			C#2: v1=T1#7
+			T1#7: x=X#7 v5Builder=builder
+			X#7: v2=nil
+			T1#7.v5Builder() = T5#7
+			T5#7: v1=lazy#7
+			lazy#6.instance = T1#8
+			T1#8: x=X#8 v5Builder=builder
+			X#8: v2=nil
+			T1#8.v5Builder() = T5#8
+			T5#8: v1=lazy#8
+			lazy#7.instance = T1#9
+			T1#9: x=X#9 v5Builder=builder
+			X#9: v2=nil
+			T1#9.v5Builder() = T5#9
+			T5#9: v1=lazy#9
+			lazy#8.instance = T1#10
+			T1#10: x=X#10 v5Builder=builder
+			X#10: v2=nil
+			T1#10.v5Builder() = T5#10
+			T5#10: v1=lazy#10
+			lazy#9.instance = T1#11
+			T1#11: x=X#11 v5Builder=builder
+			X#11: v2=nil
+			lazy#10.instance = T1#12
+			T1#12: x=X#12 v5Builder=builder
+			X#12: v2=nil
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

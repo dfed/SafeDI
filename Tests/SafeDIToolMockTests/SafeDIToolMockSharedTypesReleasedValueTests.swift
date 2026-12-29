@@ -388,7 +388,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	/// `Panel` builds `session` lazily, and `Widget` receives a `Session` of that label only if available.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderNothing_whenPanelBuildsItsOnlyIfAvailableLabelLazily() async throws {
+	mutating func mock_handsReaderTheLazyValue_whenPanelBuildsItsOnlyIfAvailableLabelLazily() async throws {
 		try await expectReleasedValues(
 			of: [
 				releasedValueType(named: "Screen", attribute: "generateMock: true", declarations: ["@Instantiated let page: Page"]),
