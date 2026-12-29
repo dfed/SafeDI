@@ -346,24 +346,24 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 		)
 	}
 
-	/// The rename beneath `Vault` is hidden from the mock’s own values by the place, so `mock()` takes only the builder.
+	/// Each rename beneath `Vault` is hidden from the mock’s own values by the place, so `mock()` takes only the builder.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsTypesBeneathPlaceWhatItsBuilderGives_whenMockTakesNoValueBesideIt(isReversed: Bool) async throws {
 		try await expectPrint(
 			of: [
-				Self.type("Shelf", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true) let mine: Lamp?"], isReversed: isReversed),
+				Self.type("Shelf", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true) let mine: Lamp?", "@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp?.self, onlyIfAvailable: true) let whole: Lamp?"], isReversed: isReversed),
 				Self.type("Vault", ["@Instantiated let shelf: Shelf", "@Instantiated(onlyIfAvailable: true) let lamp: Lamp?"], isReversed: isReversed),
 				Self.type("Porch", attribute: "@Instantiable(generateMock: .public)", ["@Forwarded let lamp: Lamp?", "@Instantiated let vault: Vault"], isReversed: isReversed),
 			],
 			program: """
 			for porch in [Porch.mock(lamp: forwarded), Porch.mock(lamp: forwarded, lampOptionalBuilder: { built })] {
-			    tell([porch.vault.lamp, porch.vault.shelf.lamp, porch.vault.shelf.mine])
+			    tell([porch.vault.lamp, porch.vault.shelf.lamp, porch.vault.shelf.mine, porch.vault.shelf.whole])
 			}
 			""",
 			printed: """
-			nil nil nil
-			built built built
+			nil nil nil nil
+			built built built built
 
 			""",
 		)
