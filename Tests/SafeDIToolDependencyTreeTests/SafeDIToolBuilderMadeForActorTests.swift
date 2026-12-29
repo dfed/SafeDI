@@ -2737,7 +2737,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            let serviceBuilder = __safeDI_make_serviceBuilder()
 		            return Cache(__safeDI_reader_ReadingBuilder: __safeDI_reader_ReadingBuilder(serviceBuilder: serviceBuilder))
 		        }
-		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
+		        func __safeDI_reader_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Middle_Cache.__safeDI_Reader_ReadingCarrier<any Reading> {
 		            .init(store: __safeDI_store(serviceBuilder: serviceBuilder))
 		        }
 		        func __safeDI_store(serviceBuilder: ErasedInstantiator<(), AnyService>) -> __safeDI_Library_Store.__safeDI_Reader_ReadingCarrier<any Reading> {
