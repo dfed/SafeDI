@@ -32,7 +32,8 @@
 /// the one that is an error, or filled by a library between
 /// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can rely on a `nil`
 /// there: SafeDI 2.4.6 gave the required place `nil` too, so the library never compiled. The same goes for a module whose fill
-/// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`).
+/// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`), and for one with a loop of library types that
+/// SafeDI 2.4.6 refused (`LoopsRefusedBefore`), which marks the module's library types as such a required place does.
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
@@ -220,6 +221,154 @@ enum ValuesNeverHandedBefore {
 			GenerationWork.record(visitedSteps, by: .findingPlacesLeftNil)
 			return found
 		}
+	}
+}
+
+/// Whether SafeDI 2.4.6 refused a module for a loop of library types.
+///
+/// A module can close a loop through places it fills: a room's place takes a hall, and the hall's place takes the room again.
+/// Where the hall receives a label that the room doesn't, the call that opens the room again hands the hall the builder of the
+/// first round. SafeDI 2.4.6 reported that, whether or not the hall requires the value. SafeDI hands each round its own values
+/// now, so the module is built. No app relies on a place that stays `nil` beside such a loop (`PlacesLeftNil`).
+///
+/// Only what SafeDI 2.4.6 is sure to have refused counts: a loop entered at the type whose place the reader fills, and a reader that
+/// is a library type and hands the label on at each of its places that lead back.
+enum LoopsRefusedBefore {
+	/// Whether a tree of `roots` holds such a loop.
+	/// - Parameters:
+	///   - roots: The types whose own trees the module generates.
+	///   - instantiables: The declarations that the module sees.
+	///   - seamRoots: The library types that those trees call, with their signatures.
+	static func areHeld(byTreesOf roots: [Instantiable], in instantiables: [TypeDescription: Instantiable], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Bool {
+		let steps = Steps(from: roots, in: instantiables, calling: seamRoots)
+		defer { GenerationWork.record(steps.visitedStepCount, by: .findingLoopsRefusedBefore) }
+		guard steps.fillsByType.contains(where: { !$0.isEmpty }) else { return false }
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: zip(steps.builtByType, steps.fillsByType).map { built, fills in built.union(fills.lazy.map(\.target)) })
+		func fillsLeadingBack(_ type: Int) -> [Steps.Fill] {
+			steps.fillsByType[type].filter { loops[$0.target] == loops[type] }
+		}
+		// The fills of each loop that a call from outside it meets first.
+		var fillsByLoop = [Int: [Steps.Fill]]()
+		for type in steps.typesBuiltByRoots.union(steps.types.indices.flatMap { type in
+			steps.builtByType[type].union(steps.fillsByType[type].map(\.target)).filter { loops[$0] != loops[type] }
+		}) {
+			let fills = fillsLeadingBack(type)
+			if !fills.isEmpty {
+				fillsByLoop[loops[type], default: []] += fills
+			}
+		}
+		guard !fillsByLoop.isEmpty else { return false }
+		// The library types of each loop that receive a label and hand it on wherever they lead back.
+		var readersByLabelByLoop = [Int: [String: [Int]]]()
+		for type in steps.types.indices where fillsByLoop[loops[type]] != nil {
+			let fills = fillsLeadingBack(type)
+			guard !fills.isEmpty else { continue }
+			for label in steps.labelsReceivedByLibraryType[type] ?? [] where fills.allSatisfy({ $0.labelsHandedOn.contains(label) }) {
+				readersByLabelByLoop[loops[type], default: [:]][label, default: []].append(type)
+			}
+		}
+		// Each step of a loop by the type it leads to: the type it leads from, and the labels handed on where it fills a place.
+		var stepsInto = [[(source: Int, labelsHandedOn: Set<String>)]](repeating: [], count: steps.types.count)
+		for (type, built) in steps.builtByType.enumerated() where fillsByLoop[loops[type]] != nil {
+			for builtType in built where loops[builtType] == loops[type] {
+				stepsInto[builtType].append((type, []))
+			}
+			for fill in fillsLeadingBack(type) {
+				stepsInto[fill.target].append((type, fill.labelsHandedOn))
+			}
+		}
+		// Every label of every loop is looked at, so that the work counted follows no order of a dictionary.
+		var isRefused = false
+		for (loop, fills) in fillsByLoop {
+			for (label, readers) in readersByLabelByLoop[loop] ?? [:] {
+				let fillsLackingLabel = fills.filter { $0.hole.property.label != label && !$0.labelsHandedOn.contains(label) }
+				guard !fillsLackingLabel.isEmpty else { continue }
+				// Each type whose tree reads the label from above it.
+				var typesReading = Set(readers)
+				var typesToVisit = readers
+				var visitedSteps = 0
+				while let type = typesToVisit.popLast() {
+					visitedSteps += stepsInto[type].count
+					for (source, labelsHandedOn) in stepsInto[type] where !labelsHandedOn.contains(label) && !steps.labelsBound[source].contains(label) && typesReading.insert(source).inserted {
+						typesToVisit.append(source)
+					}
+				}
+				GenerationWork.record(visitedSteps + fills.count, by: .findingLoopsRefusedBefore)
+				isRefused = isRefused || fillsLackingLabel.contains { typesReading.contains($0.target) }
+			}
+		}
+		return isRefused
+	}
+
+	/// The types that a module's trees build, with the steps between them. A library type leads only to what fills its places.
+	private struct Steps {
+		struct Fill {
+			let hole: SeamSignature.Hole
+			/// The labels that the place hands what fills it on some way.
+			let labelsHandedOn: Set<String>
+			let target: Int
+		}
+
+		init(from roots: [Instantiable], in instantiables: [TypeDescription: Instantiable], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) {
+			var indexByType = [TypeDescription: Int]()
+			func index(of instantiable: Instantiable) -> Int {
+				let type = instantiable.concreteInstantiable
+				if let index = indexByType[type] {
+					return index
+				} else {
+					indexByType[type] = types.count
+					types.append(instantiable)
+					return types.count - 1
+				}
+			}
+			func typesBuilt(by instantiable: Instantiable) -> Set<Int> {
+				var built = Set<Int>()
+				for dependency in instantiable.dependencies where dependency.isInstantiated {
+					visitedStepCount += 1
+					if let builtInstantiable = DependencyTreeGenerator.productionInstantiable(fulfilling: dependency.asInstantiatedType, in: instantiables) {
+						built.insert(index(of: builtInstantiable))
+					}
+				}
+				return built
+			}
+			for root in roots {
+				typesBuiltByRoots.formUnion(typesBuilt(by: root))
+			}
+			var type = 0
+			while type < types.count {
+				labelsBound.append(Set(types[type].dependencies.compactMap { dependency in
+					switch dependency.source {
+					case .instantiated, .aliased, .forwarded: dependency.property.label
+					case .received: nil
+					}
+				}))
+				if let signature = (seamRoots[types[type].concreteInstantiable] ?? nil)?.signature {
+					labelsReceivedByLibraryType[type] = signature.parameters.map(\.property.label)
+					fillsByType.append(signature.holes.compactMap { hole in
+						visitedStepCount += 1
+						return DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables).map { fulfiller in
+							Fill(hole: hole, labelsHandedOn: Set(hole.fieldsOfEveryWay.map(\.property.label)), target: index(of: fulfiller))
+						}
+					})
+					builtByType.append([])
+				} else {
+					builtByType.append(typesBuilt(by: types[type]))
+					fillsByType.append([])
+				}
+				type += 1
+			}
+		}
+
+		private(set) var types = [Instantiable]()
+		/// The labels that each type binds for what it builds.
+		private(set) var labelsBound = [Set<String>]()
+		/// What the types without a signature build themselves, by the type.
+		private(set) var builtByType = [Set<Int>]()
+		/// What fills the places of each library type.
+		private(set) var fillsByType = [[Fill]]()
+		private(set) var labelsReceivedByLibraryType = [Int: [String]]()
+		private(set) var typesBuiltByRoots = Set<Int>()
+		private(set) var visitedStepCount = 0
 	}
 }
 
