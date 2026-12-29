@@ -126,11 +126,23 @@ extension SeamSignature.Places {
 					}
 					continue
 				}
-				// A parameter of the seam is the caller's own, which a fill reads from its own scope.
-				guard !declaration.isSeamParameter else { continue }
+				// A parameter of the seam is the caller's own, which a fill reads from its own scope. So is a value that a library
+				// type the seam calls only received, where the seam hands that call its own parameter.
+				guard !declaration.isSeamParameter, !Self.isSeamParameterHandedOn(declaration, at: index, position: position, along: route, places: places) else { continue }
 				uncarried.append(.boundOutsideSendableFunction(level: level, declaration: index, functionLevel: innermostFunction))
 				labelsBoundOutsideSendableFunction.insert(label)
 			}
+		}
+
+		/// Whether `declaration`, at `index` of the level at `position`, is the field of a library type’s place that holds what the
+		/// type received, and the nearest declaration above the call that handed it on is the seam’s own parameter in the same form.
+		/// Each step goes to a declaration farther up the route.
+		private static func isSeamParameterHandedOn(_ declaration: Declaration, at index: Int, position: Int, along route: Route, places: SeamSignature.Places) -> Bool {
+			guard declaration.isFieldOfSeamParameter,
+			      let handedOn = Self.declaration(before: index, at: position, ofLabel: declaration.field.property.label, along: route, places: places),
+			      handedOn.field.property == declaration.field.property
+			else { return false }
+			return handedOn.isSeamParameter && !handedOn.isForwarded
 		}
 
 		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
