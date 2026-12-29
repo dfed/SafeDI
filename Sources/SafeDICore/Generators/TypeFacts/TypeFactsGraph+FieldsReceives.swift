@@ -789,8 +789,9 @@ extension TypeFactsGraph {
 				(fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = reads
 			}
 		}
-		let receivesWithForwarded = siblingOrderReceives(leavingOutForwarded: false)
-		let isCallWithFillForwardedValue = receivesWithForwarded != nil && fillHoles.contains { edge, _ in
+		// In a finished app SafeDI 2.4.6 never took a read of what a call is forwarded for one of the caller’s.
+		let receivesWithForwarded = siblingOrderReceives(leavingOutForwarded: !forMockGeneration)
+		let isCallWithFillForwardedValue = forMockGeneration && receivesWithForwarded != nil && fillHoles.contains { edge, _ in
 			nodes[TypeFactsGraph.source(ofEdge: Int(edge), in: graph)].scope.instantiable.dependencies.contains { $0.source == .forwarded }
 		}
 		let receivesWithoutForwarded = isCallWithFillForwardedValue ? siblingOrderReceives(leavingOutForwarded: true) : receivesWithForwarded
