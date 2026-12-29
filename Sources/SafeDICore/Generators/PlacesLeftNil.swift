@@ -97,9 +97,6 @@ struct WaysThroughScopes {
 			steps.append((source, place))
 		}
 		for (index, scope) in scopes.enumerated() {
-			if scope.seamCall?.leavesNoPlaceNil == true {
-				callsLeavingNoPlaceNil.insert(index)
-			}
 			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) {
 				addStep(from: index, to: builtScope, filling: nil)
 			}
@@ -115,8 +112,6 @@ struct WaysThroughScopes {
 	/// The step that fills each place, by the type called and the place's case.
 	private(set) var stepByPlace = [TypeDescription: [String: Int]]()
 	private var stepsByTarget = [Int: [Int]]()
-	/// The scopes that are calls which leave no place `nil` (`SeamCall.leavesNoPlaceNil`).
-	private var callsLeavingNoPlaceNil = Set<Int>()
 
 	/// Adds a step from the scope at `source` to nothing this holds, and returns it. `place` is what a call passes up there.
 	mutating func addStep(outOf source: Int, passingUp place: (calledType: TypeDescription, hole: SeamSignature.Hole)?) -> Int {
@@ -130,8 +125,7 @@ struct WaysThroughScopes {
 		// What SafeDI 2.4.6 wrote at the places of each type called, found once.
 		var sitesBeforeByCalledType = [TypeDescription: SeamSignature.SitesBefore]()
 		return PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, canStayNil: { step in
-			guard !callsLeavingNoPlaceNil.contains(steps[step].source),
-			      let (calledType, hole) = steps[step].place,
+			guard let (calledType, hole) = steps[step].place,
 			      let signature = (seamRoots[calledType] ?? nil)?.signature
 			else { return false }
 			let sites = sitesBeforeByCalledType[calledType] ?? signature.sitesBefore()
