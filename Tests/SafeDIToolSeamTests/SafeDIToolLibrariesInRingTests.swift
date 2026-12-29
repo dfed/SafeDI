@@ -26,6 +26,7 @@ import Testing
 /// Every one of them is a library type of a module of its own that sees none of the others: `Top`, which builds `House`, is the
 /// first that sees them all. So `Top` alone can lead from one round of the ring to the next, through what each module’s
 /// builder returns. It handed on the builder itself where the level that the builder makes was needed, which didn’t compile.
+/// The app’s module lists every module beneath it, as one that declares a root has to.
 struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	// MARK: Initialization
 
@@ -74,12 +75,16 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 	@Test(arguments: [2, 3], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLastModuleOfRingMakesIt(moduleCount: Int, reversed: Bool) async throws {
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLastModuleOfRingMakesIt(moduleCount: Int, reversed: Bool) async {
 		// One module hands `Window` the `Lamp` from the second round on. The place’s builder, which `Top` passes up, takes none.
-		let error = try await #require(throws: SafeDIToolMultiModuleTestError.self) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: Ring(moduleCount: moduleCount, lampModule: moduleCount).app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(6 + moduleCount):2: error: `Window` receives `lamp: Lamp?`, which `C\(moduleCount)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: (any V)?` (`value` of `vOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["M\(moduleCount)"]!["M\(moduleCount).swift"]):\(reversed ? 5 : 6):2: note: `C\(moduleCount)` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Ring(moduleCount: moduleCount, lampModule: moduleCount).app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		#expect("\(error.underlyingError)" == "")
 	}
 
 	// MARK: Private
@@ -156,6 +161,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			// module: App package: shop
 			import Base
 			import Top
+			\((1...moduleCount).map { "import M\($0)" }.joined(separator: "\n"))
 			\(isFilled ? type.type("Window", conformance: "V", fulfilling: "V", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]) : "")
 			\(type.type("Root", isRoot: true, ["@Instantiated let street: Street"]))
 			"""
