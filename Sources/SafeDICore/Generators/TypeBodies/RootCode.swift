@@ -1027,13 +1027,16 @@ struct RootCode {
 	/// type, so its code compiled where another module that the file imports has a type of that name too, as `Notification` in
 	/// Foundation. Every other function that takes a value named its type there too, and imports nothing.
 	///
-	/// Each is a type that an `@Instantiable` declaration of another module declares, or the outermost type that encloses it.
+	/// Each is a type that an `@Instantiable` declaration of another module declares, or the outermost type that encloses it,
+	/// which a third module declares where an extension of its type holds the declaration.
 	/// Nothing is imported where SafeDITool doesn’t know the word that declares the type, as where an `@Instantiable`
-	/// extension of it does.
+	/// extension of it does, or where only the third module’s file holds it, which a run given module info files doesn’t read, or
+	/// where the file’s module can’t name the type, which then means another one.
 	///
 	/// It looks once at each row of the functions the root writes, as their first lines do, which spell it.
 	func typesToImport(declaredTypeNames: DeclaredTypeNames) -> Set<FulfillerImports.Fulfiller> {
-		guard let root = reads.functions.first, let writingModuleName = module.bodies[root.body].scope.instantiable.moduleName else { return [] }
+		guard let root = reads.functions.first.map({ module.bodies[$0.body].scope.instantiable }), let writingModuleName = root.moduleName else { return [] }
+		let writingModule = ModuleIdentity(moduleName: writingModuleName, packageName: root.packageName)
 		var types = Set<FulfillerImports.Fulfiller>()
 		var valuesSeen = Set<Int32>()
 		for function in reads.functions where function.sharedName == nil {
@@ -1049,24 +1052,25 @@ struct RootCode {
 				      let instantiable = module.instantiables[value.property.typeDescription.unwrapped],
 				      instantiable.concreteInstantiable == value.property.typeDescription.unwrapped,
 				      let moduleName = instantiable.moduleName, moduleName != writingModuleName,
+				      AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(AccessLevel.required(toConstructFrom: writingModule, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName), isOwnFile: false)),
 				      let typeName = instantiable.concreteInstantiable.outermostTypeName,
-				      let importKind = importKind(ofOutermostTypeOf: instantiable, named: typeName, declaredInModuleNamed: moduleName, declaredTypeNames: declaredTypeNames)
+				      let declaration = declaration(ofOutermostTypeOf: instantiable, named: typeName, namedInModuleNamed: moduleName, declaredTypeNames: declaredTypeNames)
 				else { continue }
-				types.insert(FulfillerImports.Fulfiller(importingByItself: typeName, ofModuleNamed: moduleName, kind: importKind))
+				types.insert(FulfillerImports.Fulfiller(importingByItself: typeName, ofModuleNamed: declaration.moduleName, kind: declaration.importKind))
 			}
 		}
 		return types
 	}
 
-	/// The word that an import by itself of the outermost type enclosing the type of `instantiable`, or of that type where
-	/// nothing encloses it, is written with.
-	private func importKind(ofOutermostTypeOf instantiable: Instantiable, named typeName: String, declaredInModuleNamed moduleName: String, declaredTypeNames: DeclaredTypeNames) -> String? {
+	/// The module that declares the outermost type enclosing the type of `instantiable`, or that type where nothing encloses
+	/// it, and the word that an import of it by itself is written with.
+	private func declaration(ofOutermostTypeOf instantiable: Instantiable, named typeName: String, namedInModuleNamed moduleName: String, declaredTypeNames: DeclaredTypeNames) -> (moduleName: String, importKind: String)? {
 		if instantiable.concreteInstantiable.popNested == nil {
-			instantiable.declarationType.importKind
+			instantiable.declarationType.importKind.map { (moduleName, $0) }
 		} else if let enclosing = module.instantiables[.simple(name: typeName, generics: [])], enclosing.moduleName == moduleName, enclosing.concreteInstantiable == .simple(name: typeName, generics: []) {
-			enclosing.declarationType.importKind
+			enclosing.declarationType.importKind.map { (moduleName, $0) }
 		} else {
-			declaredTypeNames.importKind(ofTypeNamed: typeName, declaredInModuleNamed: moduleName)
+			declaredTypeNames.importableDeclaration(ofTypeNamed: typeName, namedInModuleNamed: moduleName)
 		}
 	}
 

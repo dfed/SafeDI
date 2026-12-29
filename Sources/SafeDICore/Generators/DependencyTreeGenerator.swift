@@ -113,9 +113,15 @@ public actor DependencyTreeGenerator {
 				plainTypeDeclarations: viewPlainTypeDeclarations.filter { canName($0.levelBeforeExtendedTypeCap, $0.moduleName, $0.packageName) },
 			)
 		} ?? (instantiables: viewInstantiables, plainTypeDeclarations: viewPlainTypeDeclarations)
+		let dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = if let modulesRead = emittingModule?.modulesReadByRunOfModule {
+			{ moduleName in modulesRead(moduleName).moduleNames }
+		} else {
+			nil
+		}
 		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
+			dependencyModuleNames: dependencyModuleNames,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,

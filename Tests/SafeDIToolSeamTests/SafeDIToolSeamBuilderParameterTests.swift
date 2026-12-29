@@ -4781,6 +4781,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		""" : """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {

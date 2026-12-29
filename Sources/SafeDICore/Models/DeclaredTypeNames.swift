@@ -25,9 +25,16 @@ struct DeclaredTypeNames: Sendable {
 	///     SafeDITool does not know.
 	///   - importKindsByTypeName: The words that each module’s declarations of a type that isn’t `@Instantiable`, of each
 	///     name, are imported by themselves with (`PlainTypeDeclaration.importKind`).
-	init(moduleNamesByTypeName: [String: Set<String?>] = [:], importKindsByTypeName: [String: [String?: Set<String>]] = [:]) {
+	///   - dependencyModuleNames: The modules that the named module depends on, or some of them and through these the rest, as
+	///     far as SafeDITool is told.
+	init(
+		moduleNamesByTypeName: [String: Set<String?>] = [:],
+		importKindsByTypeName: [String: [String?: Set<String>]] = [:],
+		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
+	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
 		self.importKindsByTypeName = importKindsByTypeName
+		self.dependencyModuleNames = dependencyModuleNames
 	}
 
 	/// Whether any module declares a type named `name`.
@@ -41,19 +48,34 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
 
-	/// Whether the module named `moduleName` declares a type named `name`.
-	func isDeclared(_ name: String, inModuleNamed moduleName: String) -> Bool {
-		moduleNamesByTypeName[name, default: []].contains(moduleName)
+	/// The modules one of which may declare the type that the module named `moduleName` writes as `name`: that module alone
+	/// where it declares a type of the name, and otherwise each module that it depends on, directly or not, as far as SafeDI
+	/// reads them. `nil` where SafeDITool isn’t told which modules depend on which.
+	func moduleNamesPossiblyDeclaring(_ name: String, writtenInModuleNamed moduleName: String) -> Set<String>? {
+		guard !moduleNamesByTypeName[name, default: []].contains(moduleName) else { return [moduleName] }
+		guard let dependencyModuleNames else { return nil }
+		var moduleNames: Set<String> = [moduleName]
+		var moduleNamesToVisit = [moduleName]
+		while let visitedModuleName = moduleNamesToVisit.popLast() {
+			for dependencyModuleName in dependencyModuleNames(visitedModuleName) where moduleNames.insert(dependencyModuleName).inserted {
+				moduleNamesToVisit.append(dependencyModuleName)
+			}
+		}
+		return moduleNames
 	}
 
-	/// The word that an import by itself of the type named `name`, which isn’t `@Instantiable` and which the module named
-	/// `moduleName` declares, is written with, or `nil` where SafeDITool doesn’t know it or its declarations, each in a clause
-	/// of an `#if` block, differ in it.
-	func importKind(ofTypeNamed name: String, declaredInModuleNamed moduleName: String) -> String? {
-		guard let importKinds = importKindsByTypeName[name]?[moduleName], importKinds.count == 1 else { return nil }
-		return importKinds.first
+	/// The module that declares the type, not `@Instantiable`, that the module named `moduleName` writes as `name`, and the
+	/// word that an import of the type by itself is written with. `nil` where SafeDITool doesn’t know the word, where more
+	/// than one module may declare the type, or where its declarations, each in a clause of an `#if` block, differ in the
+	/// word.
+	func importableDeclaration(ofTypeNamed name: String, namedInModuleNamed moduleName: String) -> (moduleName: String, importKind: String)? {
+		guard let importKindsByModuleName = importKindsByTypeName[name] else { return nil }
+		let declaringModuleNames = (moduleNamesPossiblyDeclaring(name, writtenInModuleNamed: moduleName) ?? [moduleName]).filter { importKindsByModuleName[$0] != nil }
+		guard declaringModuleNames.count == 1, let declaringModuleName = declaringModuleNames.first, let importKinds = importKindsByModuleName[declaringModuleName], importKinds.count == 1 else { return nil }
+		return importKinds.first.map { (declaringModuleName, $0) }
 	}
 
 	private let moduleNamesByTypeName: [String: Set<String?>]
 	private let importKindsByTypeName: [String: [String?: Set<String>]]
+	private let dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)?
 }

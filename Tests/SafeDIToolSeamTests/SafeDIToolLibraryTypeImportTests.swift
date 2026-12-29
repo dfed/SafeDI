@@ -150,6 +150,55 @@ struct SafeDIToolLibraryTypeImportTests: ~Copyable {
 		#expect(generated.components(separatedBy: "\n").filter { $0.contains("import ") && $0.contains("Social") } == importOfLamp.imports)
 	}
 
+	/// The lamp stands in an extension of a type that `Paint` declares, so that module is the one to import the type from. `Shades`
+	/// has a type of the name too. Only a build that hands the run every module’s sources says what declares the type.
+	@Test(arguments: ["enum", "struct", "final class"])
+	mutating func generate_importsEnclosingTypeFromModuleThatDeclaresIt_whenAnotherModulesExtensionOfItHoldsTheValue(declaringWords: String) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Paint", packageName: "Shop", swiftFileContent: ["public \(declaringWords) Lamps {}"]),
+				ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: [Self.door]),
+				ModuleFixture(name: "Social", packageName: "Shop", swiftFileContent: [
+					"""
+					import Doors
+					import Paint
+					extension Lamps {
+						\(LampDeclaration.class.source)
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Hall).self])
+					public final class Passage: Instantiable, Hall {
+						public init(lamp: Lamps.Lamp) { self.lamp = lamp }
+						@Received public let lamp: Lamps.Lamp
+					}
+					@Instantiable
+					public final class Room: Instantiable {
+						public init(lamp: Lamps.Lamp, door: Door) { self.lamp = lamp; self.door = door }
+						@Instantiated public let lamp: Lamps.Lamp
+						@Instantiated public let door: Door
+					}
+					""",
+				], dependencies: ["Doors", "Paint"]),
+				ModuleFixture(name: "Shades", packageName: "Shop", swiftFileContent: ["public struct Lamps {}"]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					"""
+					import Shades
+					import Social
+					@Instantiable(isRoot: true)
+					final class Root: Instantiable {
+						init(room: Room) { self.room = room }
+						@Instantiated let room: Room
+					}
+					""",
+				], dependencies: ["Doors", "Paint", "Social", "Shades"]),
+			],
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+
+		let generated = try #require(output.modules["App"]?.generatedFiles.values.first)
+		#expect(generated.components(separatedBy: "\n").filter { $0.contains("import ") && $0.contains("Paint") } == ["import Paint", "import \(declaringWords.replacingOccurrences(of: "final ", with: "")) Paint.Lamps"])
+	}
+
 	/// Another module imports by itself no type that holds nothing `@Instantiable`, so the module’s info says nothing of it.
 	@Test
 	mutating func generate_storesWhatDeclaresAPlainType_onlyWhereItHoldsAnInstantiableType() async throws {

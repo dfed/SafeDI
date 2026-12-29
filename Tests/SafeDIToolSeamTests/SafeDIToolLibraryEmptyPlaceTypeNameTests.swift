@@ -71,7 +71,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 	}
 
 	/// The app lists its `Medal` for the other module’s protocol, by that module’s name. The library’s module declares the
-	/// protocol of its place itself, so the list isn't meant for the place.
+	/// protocol of its place itself, or doesn’t depend on that other module, so the list isn’t meant for the place.
 	@Test(arguments: OtherProtocol.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesPlaceEmpty_whenAppListsTypeForAnotherModulesProtocolOfTheName(other: OtherProtocol, reversed: Bool) async throws {
@@ -277,13 +277,16 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		case refining
 		/// A type of the app’s own has the name too.
 		case besideAppsOwnType
+		/// The library’s module only imports the protocol of its place, from a module that declares no `@Instantiable` type.
+		case besideProtocolOfModuleBeneath
 	}
 
 	private static func appWithTypeListed(for other: OtherProtocol, named name: String) -> LibraryOwnTreeApp {
 		let nameInApp = name == "Badge" ? "Signs.Badge" : name
 		return app("type-listed-for-another-protocol", """
+		\(other == .besideProtocolOfModuleBeneath ? "// module: Kit package: Shop\npublic protocol Badge: Sendable {}" : "")
 		// module: Social package: Shop
-		public protocol Badge: Sendable {}
+		\(other == .besideProtocolOfModuleBeneath ? "import Kit" : "public protocol Badge: Sendable {}")
 		@Instantiable(generateDependencyTree: true)
 		public final class Page: Instantiable {
 			public init(badge: (any Badge)?) { self.badge = badge }
