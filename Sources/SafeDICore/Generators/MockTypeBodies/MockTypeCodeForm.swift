@@ -126,7 +126,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		}
-		let hidden = bodies[call.caller].calls[Int(call.call)].valuesHidden.filter(hiddenValues.valuesAskedFor.contains)
+		let (allHidden, hiddenForGood) = hiddenValues.valuesHidden(by: bodies[call.caller].calls[Int(call.call)])
+		// A value that stays hidden stands in the set with its complement (`MockEnteredSlot.hiddenValuesOfPlace`).
+		let hidden = allHidden + hiddenForGood.map { ~$0 }
 		let hiding = hidden.isEmpty ? "" : ".\(ReservedName.mockEnteredHidingValuesFunctionName)([\(hidden.map(String.init).joined(separator: ", "))])"
 		let places = held + hiding + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
