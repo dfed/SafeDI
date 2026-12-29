@@ -78,7 +78,7 @@ struct SafeDIToolPublicMockOfActorTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Library"],
 		)
 
-		#expect(output.mockFiles["JobQueue+SafeDIMock.swift"] == generatedFileHeader + """
+		#expect(output.mockFiles["Job+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension JobQueue {
 		    nonisolated public enum SafeDIMockScope_Cover {
@@ -191,7 +191,7 @@ struct SafeDIToolPublicMockOfActorTests: ~Copyable {
 		    public enum __safeDI_JobQueue_mock_734005C2E3931186 {}
 		}
 		#endif
-		""", "Unexpected output \(output.mockFiles["JobQueue+SafeDIMock.swift"] ?? "")")
+		""", "Unexpected output \(output.mockFiles["Job+SafeDIMock.swift"] ?? "")")
 	}
 
 	// MARK: Private
