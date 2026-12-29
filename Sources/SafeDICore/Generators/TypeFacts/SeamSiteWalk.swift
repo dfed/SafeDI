@@ -1187,6 +1187,8 @@ struct SeamSiteWalk {
 		}
 		/// Those labels that `answers` leaves to the seam’s caller though a loop through a library type’s place binds them anew. The
 		/// loop comes back to a type on the walk’s route above the value, or to the one right beneath it, which fills that place.
+		/// A position counts levels and the walk’s route counts steps, but both lead to the same type: a fill’s step stands for two
+		/// levels, and the step of what it builds, which always follows, for none.
 		func labelsReboundByLoops(of answers: SeamSignature.Places.RouteAnswers, reentryMemo: inout SeamCycleReentryMemo) -> Set<String> {
 			guard let lastPosition = answers.positionsHandedOnByCalls.values.max(), let root = walk.route.first else { return [] }
 			GenerationWork.record(lastPosition, by: .findingValuesOfLaterRounds)

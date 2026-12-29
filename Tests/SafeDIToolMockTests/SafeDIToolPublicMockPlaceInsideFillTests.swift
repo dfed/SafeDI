@@ -1116,6 +1116,90 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [(labelOfFirst: "alphaBuilder", labelOfSecond: "zetaBuilder"), (labelOfFirst: "zetaBuilder", labelOfSecond: "alphaBuilder")])
+	mutating func generate_namesWayThroughWhatMixerReceivesFirst_whenMockBuildsTwoForItThatLeadToThePlaceEquallyShort(labelOfFirst: String, labelOfSecond: String) async {
+		// `Vault`’s mock builds `One` and `Two` for `Mixer`, each of which leads to the place by one `Shelf`. Which of them the
+		// error names follows the order `Mixer` declares them in, never their labels.
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "libraries", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Keeping {}
+
+			@Instantiable(generateMock: .public)
+			public final class Vault: Instantiable {
+			    package init(mixer: Mixer) {
+			        self.mixer = mixer
+			    }
+			    @Instantiated let mixer: Mixer
+			}
+
+			@Instantiable
+			public final class Mixer: Instantiable {
+			    public init(\(labelOfFirst): Instantiator<One>, \(labelOfSecond): Instantiator<Two>) {
+			        self.\(labelOfFirst) = \(labelOfFirst)
+			        self.\(labelOfSecond) = \(labelOfSecond)
+			    }
+			    @Received let \(labelOfFirst): Instantiator<One>
+			    @Received let \(labelOfSecond): Instantiator<Two>
+			}
+
+			@Instantiable
+			public final class One: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public final class Two: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(keeper: any Keeping) {
+			        self.keeper = keeper
+			    }
+			    @Instantiated(fulfilledByType: "Keeper") let keeper: any Keeping
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Keeper: Keeping, Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(vault: Vault) {
+			        self.vault = vault
+			    }
+			    @Instantiated let vault: Vault
+			}
+			"""], dependencies: ["Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Shelf`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> \(labelOfFirst) -> One -> shelfBuilder -> Shelf -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`; declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies; or give `shelfBuilder` on `Keeper` another label, so the cycle closes at `keeper` itself.
+			\(fixtures["Library"]!["Library.swift"]):28:5: note: `One` instantiates `shelfBuilder: Instantiator<Shelf>` here.
+			\(fixtures["Library"]!["Library.swift"]):36:5: note: `Two` instantiates `shelfBuilder: Instantiator<Shelf>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// Each `Archive` builds the called type again, so the called mock’s file holds a level more for it. The levels are read once
 	/// for the module, however many of its mocks make the call.
 	@Test

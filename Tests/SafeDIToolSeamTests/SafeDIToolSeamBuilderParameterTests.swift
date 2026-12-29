@@ -4461,7 +4461,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	mutating func generate_namesCalledSeamThatReceivesValueOnlyIfAvailable_whenPlaceIsBeneathItsFill() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:5: error: `RealMark` receives `title: Title`, which SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markBuilder`) only as `title: Title?`, since `Board`’s tree receives it only if available. Receive it on `RealMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
+			\(fixtures["App"]!["App.swift"]):11:5: error: `RealMark` receives `title: Title`, which SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markBuilder`) only as `title: Title?`, since `Board`’s tree receives it only if available. Declare `@Received let title: Title` on `Board`, or receive it on `RealMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
 			\(fixtures["Boards"]!["Boards.swift"]):18:5: note: `Board` receives `title: Title?` here.
 			"""
 		}) {
@@ -4653,7 +4653,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// `Home` makes a `title` of its own, so it has no receive to change. `Board`, whose place leads back to `Ring`, has.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveMark.swift"]):10:5: error: `LiveMark` receives `title: Title`, which SafeDI hands the builder for `Ring`’s `mark: any Mark` (`mark` of `liveMark_MarkSendableBuilder`) only as `title: Title?`, since `Home`’s tree receives it only if available. Declare `@Received let title: Title` on `Board`, or receive it on `LiveMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
+			\(fixtures["App"]!["LiveMark.swift"]):10:5: error: `LiveMark` receives `title: Title`, which SafeDI hands the builder for `Ring`’s `mark: any Mark` (`mark` of `liveMark_MarkSendableBuilder`) only as `title: Title?`, since `Board`’s tree receives it only if available. Declare `@Received let title: Title` on `Board`, or receive it on `LiveMark` with `@Received(onlyIfAvailable: true) let title: Title?`.
 			\(fixtures["Boards"]!["Board.swift"]):9:5: note: `Board` receives `title: Title?` here.
 			"""
 		}) {

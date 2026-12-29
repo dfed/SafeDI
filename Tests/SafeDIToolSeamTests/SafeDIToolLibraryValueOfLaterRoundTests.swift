@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// A library type that hands the badge it takes from its own caller on to `Shelf`, whose place it fills. `Service`, which fills
@@ -88,6 +89,24 @@ struct SafeDIToolLibraryValueOfLaterRoundTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: loop.app.name, modules: loop.app.modules(reversed: reversed), oneModule: loop.app.oneModule(reversed: reversed), probe: loop.app.probe, filesToDelete: &files)
 	}
 
+	/// The search for loops that bind the badge again visits each type on the way down to the type that hands it on, once for each
+	/// place: twice as many types between `Screen` and `Shelf` take twice the steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_visitsEachTypeAboveTheValueOnce_whenMoreTypesLeadToTheLibraryTypeThatTakesIt() async throws {
+		var steps = [Int]()
+		for floorCount in [8, 16, 32] {
+			let modules = LoopThroughShelf(badgeOfRelay: .absent, floorCount: floorCount).app.modules(reversed: false)
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &filesToDelete)
+			}
+			steps.append(work.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(steps[1] > steps[0])
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -116,6 +135,8 @@ struct SafeDIToolLibraryValueOfLaterRoundTests: ~Copyable {
 		var typeOpenedByRelay = TypeOpenedByRelay.shelf
 		/// Whether the loop is the app’s: its `Label` opens `Relay`, which builds `Screen`.
 		var isRelayOpenedByLabel = false
+		/// How many plain types lie between `Screen` and the library type it opens.
+		var floorCount = 0
 
 		var typeOfReceivedBadge: String {
 			isBadgeRequired ? "Badge" : "Badge?"
@@ -148,6 +169,8 @@ struct SafeDIToolLibraryValueOfLaterRoundTests: ~Copyable {
 			let relay = type("Relay", (badgeOfRelay == .absent ? [] : [badgeOfRelay.rawValue]) + ["@Instantiated public let next: \(isRelayOpenedByLabel ? "Screen" : typeOpenedByRelay.rawValue)"])
 			let relayBuilder = "@Instantiated public let relayBuilder: Instantiator<Relay>"
 			let isGateAround = typeOpenedByRelay == .gate
+			let first = isGateAround ? "Gate" : isShelfInsidePorch ? "Porch" : "Shelf"
+			let floors = (0..<floorCount).map { type("Floor\($0)", ["@Instantiated public let first: \($0 + 1 == floorCount ? first : "Floor\($0 + 1)")"]) }
 			return """
 			// module: Library package: Shop
 
@@ -178,7 +201,8 @@ struct SafeDIToolLibraryValueOfLaterRoundTests: ~Copyable {
 
 			\(isGateAround ? type("Keeper", attribute: "(fulfillingAdditionalTypes: [(any Keeping).self])", conformance: ", Keeping", ["@Instantiated public let shelf: Shelf", relayBuilder]) : "")
 
-			\(type("Screen", attribute: library, ["@Instantiated public let first: \(isGateAround ? "Gate" : isShelfInsidePorch ? "Porch" : "Shelf")"]))
+			\(floors.joined(separator: "\n"))
+			\(type("Screen", attribute: library, ["@Instantiated public let first: \(floorCount == 0 ? first : "Floor0")"]))
 
 			// module: App package: Shop
 			import Library
