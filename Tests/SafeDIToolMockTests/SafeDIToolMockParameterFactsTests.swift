@@ -1174,6 +1174,8 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		case cycleThatDeclaresOneLabelAtEveryTypeButOne
 		/// A cycle of types that each mock, two of which declare a label the tree of every other leaves a value of.
 		case cycleThatDeclaresOneLabelAtTwoTypes
+		/// The same, where one of the two builds the other, so that every way to them passes all the others.
+		case cycleThatDeclaresOneLabelAtTwoNeighbors
 		/// A cycle of types that each mock, every second of which declares a label the others each leave a value of their own of.
 		case cycleThatLeavesManyValuesOfOneLabel
 		/// A chain of types beneath one mock, each of which declares a label of its own and leaves a value of another to the mock.
@@ -1182,12 +1184,12 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		case mockThatPromotesManyTypes
 
 		/// The shapes whose work grows with their types, or with their types times their labels.
-		static let growing: [Shape] = [.chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatDeclaresEveryLabel, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatLeavesManyValuesOfOneLabel, .chainThatLeavesAValuePerType, .mockThatPromotesManyTypes]
+		static let growing: [Shape] = [.chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatDeclaresEveryLabel, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatDeclaresOneLabelAtTwoNeighbors, .cycleThatLeavesManyValuesOfOneLabel, .chainThatLeavesAValuePerType, .mockThatPromotesManyTypes]
 
 		/// Ten times what the work may grow by where the size doubles.
 		var tenfoldGrowthAllowed: Int {
 			switch self {
-			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatLeavesTwoValues, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .mockThatPromotesManyTypes:
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatLeavesTwoValues, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatDeclaresOneLabelAtTwoNeighbors, .mockThatPromotesManyTypes:
 				21
 			case .chainThatLeavesAValuePerType:
 				// Each row of the values a tree leaves holds a word per 64 of them.
@@ -1199,7 +1201,7 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 
 		func mockCount(size: Int) -> Int {
 			switch self {
-			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleWithShortcutsThatDeclaresEveryLabel, .cycleThatDeclaresEveryLabel, .cycleThatLeavesTwoValues, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatLeavesManyValuesOfOneLabel:
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleWithShortcutsThatDeclaresEveryLabel, .cycleThatDeclaresEveryLabel, .cycleThatLeavesTwoValues, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatDeclaresOneLabelAtTwoNeighbors, .cycleThatLeavesManyValuesOfOneLabel:
 				size
 			case .chainThatLeavesAValuePerType, .mockThatPromotesManyTypes:
 				1
@@ -1299,10 +1301,11 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 				return (leaves + (0..<size).map { index in
 					cycleType(index, of: size, declaring: ["@Instantiated let firstLeaf: FirstLeaf", "@Instantiated let secondLeaf: SecondLeaf"])
 				}).joined(separator: "\n")
-			case .cycleThatDeclaresOneLabelAtTwoTypes:
+			case .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatDeclaresOneLabelAtTwoNeighbors:
 				let leaf = plainType("Leaf", declaring: ["@Instantiated let value: Value"])
+				let secondDeclarer = self == .cycleThatDeclaresOneLabelAtTwoNeighbors ? 1 : size / 2
 				let types = (0..<size).map { index in
-					cycleType(index, of: size, declaring: [index.isMultiple(of: size / 2) ? "@Received let value: Other" : "@Instantiated let leaf: Leaf"])
+					cycleType(index, of: size, declaring: [index == 0 || index == secondDeclarer ? "@Received let value: Other" : "@Instantiated let leaf: Leaf"])
 				}
 				return ([leaf] + types).joined(separator: "\n")
 			case .cycleThatDeclaresOneLabelAtEveryTypeButOne:
