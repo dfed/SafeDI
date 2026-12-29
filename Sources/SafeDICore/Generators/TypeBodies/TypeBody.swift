@@ -834,8 +834,7 @@ struct TypeBody: Sendable {
 					} else {
 						false
 					}
-					// A builder that is called with a value leads to no level that the library's own code could read.
-					let levelsReached = isPlace && !enumCase.isHandedValueByInstantiator || !levelsHeld.isEmpty ? levelsHeld + levels.dropFirst() : []
+					let levelsReached = isPlace || !levelsHeld.isEmpty ? levelsHeld + levels.dropFirst() : []
 					guard !levelsReached.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
 					ways.append(levelsReached, reachedFrom: next, position: position)
 				}
