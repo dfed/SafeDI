@@ -3341,6 +3341,34 @@ extension GraphFuzzerFixture {
 		return (probes, mocksWithoutSamples)
 	}
 
+	/// A probe calling each generated mock that takes values its tree receives only if available, with a sample of every
+	/// such value it can be handed and of each parameter it requires, each sample named by its parameter, so that an
+	/// override that reaches no receiver, or a receiver handed the required value in its place, differs. A probe's name
+	/// lists what it hands, so two releases' probes are compared where both mocks take the same.
+	func optionalOverrideProbes(generatedFiles: [String: String]) -> [DifferentialValueProbe] {
+		let samples = GraphFuzzerSampleValues(fixture: self, model: GraphFuzzerMockMirrorModel(fixture: self, readsExistentialAndQualifiedSpellings: true), includesGraphsSplitAcrossModules: true)
+		let mockFileSuffix = "+SafeDIMock.swift"
+		return generatedFiles.sorted { $0.key < $1.key }.filter { $0.key.hasSuffix(mockFileSuffix) }.compactMap { fileName, contents in
+			let optionalValues = GraphFuzzerMockOverrides.overrideFields(contents).filter(GraphFuzzerMockOverrides.isOnlyIfAvailableOverride).compactMap { field in
+				samples.expression(ofType: field.type, named: field.label).flatMap { $0 == "nil" ? nil : (label: field.label, sample: $0) }
+			}
+			let requiredParameters = GraphFuzzerMockOverrides.requiredParameters(contents)
+			let requiredValues = requiredParameters.compactMap { parameter -> (label: String, sample: String)? in
+				// An argument of an autoclosure is the value the closure returns.
+				let argumentType = parameter.type.contains("@autoclosure") ? GraphFuzzerSampleValues.functionSignature(of: parameter.type)?.returnType : parameter.type
+				return argumentType.flatMap { samples.expression(ofType: $0, named: parameter.label) }.map { (label: parameter.label, sample: $0) }
+			}
+			guard !optionalValues.isEmpty, requiredValues.count == requiredParameters.count else { return nil }
+			let mockedType = String(fileName.dropLast(mockFileSuffix.count))
+			let overrides = "safeDIOverrides: .init(\(optionalValues.map { "\($0.label): \($0.sample)" }.joined(separator: ", ")))"
+			return DifferentialValueProbe(
+				name: "\(mockedType).mock(\((requiredValues.map { "\($0.label):" } + ["safeDIOverrides:"] + optionalValues.map { "\($0.label):" }).joined(separator: " ")))",
+				expression: "\(mockedType).mock(\((requiredValues.map { "\($0.label): \($0.sample)" } + [overrides]).joined(separator: ", ")))",
+				knownRightExpression: nil,
+			)
+		}
+	}
+
 	/// What the name of the probe that builds the seam corpus's `RetainHome` through a hand-written builder ends with,
 	/// which `GraphFuzzerRetentionCounts.judgedThroughHandWrittenBuilder` reads.
 	static let handWrittenBuilderProbeNameSuffix = " built through a hand-written builder"
