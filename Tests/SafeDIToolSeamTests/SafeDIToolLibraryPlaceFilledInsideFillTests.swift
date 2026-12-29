@@ -1216,7 +1216,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		let modules = Self.app(text: app.app.text).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.declaring)` declares outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.declaring)` declares outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Move `View` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(ofLampIn: app.declaring, module: "Houses", of: modules)):5: note: `\(app.declaring)` declares `lamp: Lamp` here.
 			""" + (app.app.lampOfStreet == .made ? """
 

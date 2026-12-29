@@ -633,7 +633,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: SendableLazilyInstantiated<Tag>`, which `Step` declares between where `Hub` instantiates `pageBuilder: SendableInstantiator<Page>` and where `Step` instantiates it again. Inline, the `Page` built again receives `Step`’s `tag`, but SafeDI hands the builder for `Card`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let tag: SendableLazilyInstantiated<Tag>` on `Card`, so each `Page` passes its `Card` the `tag` of its own level, which the builder is then handed, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: `LiveApi` receives `tag: SendableLazilyInstantiated<Tag>`, which `Step` declares between where `Hub` instantiates `pageBuilder: SendableInstantiator<Page>` and where `Step` instantiates it again. Inline, the `Page` built again receives `Step`’s `tag`, but SafeDI hands the builder for `Card`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let tag: SendableLazilyInstantiated<Tag>` on `Card`, so each `Page` passes its `Card` the `tag` of its own level, which the builder is then handed, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Step.swift"]):8:5: note: `Step` declares `tag: SendableLazilyInstantiated<Tag>` here.
 			"""
 		}) {

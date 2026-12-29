@@ -75,11 +75,10 @@ struct PlacesReadingFromAbove {
 		self.words = words
 	}
 
-	/// Whether no place that one of `declarations` leads to can read one of `labels` from above it.
+	/// Whether no place that one of `declarations` leads to can read one of `labels`, each of them followed, from above it.
 	func readNone(of labels: [String], beneath declarations: [Int]) -> Bool {
 		var asked = [UInt64](repeating: 0, count: wordCount)
-		for label in labels {
-			guard let position = positions[label] else { return false }
+		for position in labels.compactMap({ positions[$0] }) {
 			asked[position / 64] |= 1 << UInt64(position % 64)
 		}
 		return declarations.allSatisfy { declaration in

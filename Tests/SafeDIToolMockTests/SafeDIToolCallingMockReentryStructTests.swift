@@ -3085,7 +3085,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -3218,9 +3218,9 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
-			        nonisolated public struct page_loggerBuilder_Values: Sendable {}
+			        nonisolated public struct page_loggerBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -3374,7 +3374,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -3524,7 +3524,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -3683,7 +3683,7 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -3821,14 +3821,14 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableMockScope_Analytics {
-			        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
-			        nonisolated public struct page_serviceBuilder_Sendable_Values: Sendable {}
+			        nonisolated public struct page_serviceBuilder_Sendable_Values: Sendable { public init() {} }
 
 			        nonisolated public enum DefaultService_Scope {
-			            nonisolated public struct pageBuilder_serviceBuilder_Values: Sendable {}
+			            nonisolated public struct pageBuilder_serviceBuilder_Values: Sendable { public init() {} }
 
-			            nonisolated public struct pageBuilder_serviceBuilder_Sendable_Values: Sendable {}
+			            nonisolated public struct pageBuilder_serviceBuilder_Sendable_Values: Sendable { public init() {} }
 
 			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -4507,9 +4507,9 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableMockScope_Analytics {
-		        nonisolated public struct page_serviceBuilder_Values: Sendable {}
+		        nonisolated public struct page_serviceBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct page_loggerBuilder_Values: Sendable {}
+		        nonisolated public struct page_loggerBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

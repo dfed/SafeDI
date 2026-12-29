@@ -73,10 +73,10 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 
 		extension Gate {
 		    nonisolated public enum SafeDISendableScope_WindowOptional {
-		        nonisolated public struct block_homeBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct block_homeBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum House_Scope {
-		            nonisolated public struct home_denBuilder_Values: Sendable {}
+		            nonisolated public struct home_denBuilder_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -103,14 +103,9 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<(any Window)?>) {
 		        @inline(never) func __safeDI_homeBuilder(up: SafeDISendableScope_WindowOptional.House_Scope.__safeDI_Builder<(any Window)?>) -> __safeDI_Plans_Block.__safeDI_HomeCarrier<any Home> {
-		            .init(home: { __safeDI_home(up: up.home_denBuilder(SafeDISendableScope_WindowOptional.House_Scope.home_denBuilder_Values()), up_above: { {
-		                    @Sendable nonisolated func __safeDI_noScope_Block_SafeDICarrierScope_Home<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Plans_Block.__safeDI_HomeCarrier<__safeDI_Built> {
-		                        .init(home: { __safeDI_builder() })
-		                    }
-		                    return __safeDI_noScope_Block_SafeDICarrierScope_Home({ up.home_denBuilder(SafeDISendableScope_WindowOptional.House_Scope.home_denBuilder_Values()) })
-		                }() }) })
+		            .init(home: { __safeDI_home(up: up.home_denBuilder(SafeDISendableScope_WindowOptional.House_Scope.home_denBuilder_Values()), up_above: { up.home_denBuilder(SafeDISendableScope_WindowOptional.House_Scope.home_denBuilder_Values()) }) })
 		        }
-		        @inline(never) func __safeDI_home(up: __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>, up_above: @escaping @Sendable () -> __safeDI_Plans_Block.__safeDI_HomeCarrier<__safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>>) -> House {
+		        @inline(never) func __safeDI_home(up: __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>, up_above: @escaping @Sendable () -> __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>) -> House {
 		            _ = House.__safeDI_House_2E7128ABC1E7F94D.self // If this line does not compile, compile the code SafeDI generates for module Houses into Houses: under Bazel, add Houses’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return House(__safeDI_denBuilder: __safeDI_denBuilder(up: up), __safeDI_denSendableBuilder: __safeDI_denSendableBuilder(up: up_above))
 		        }
@@ -121,11 +116,11 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 		            _ = Room.__safeDI_Room_9CA740170F72134C.self
 		            return Room(__safeDI_windowOptionalBuilder: up)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_denSendableBuilder(up: @escaping @Sendable () -> __safeDI_Plans_Block.__safeDI_HomeCarrier<__safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>>) -> __safeDI_Houses_House.SafeDISendableScope_Den.__safeDI_Builder<any Den> {
+		        @inline(never) @Sendable nonisolated func __safeDI_denSendableBuilder(up: @escaping @Sendable () -> __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>) -> __safeDI_Houses_House.SafeDISendableScope_Den.__safeDI_Builder<any Den> {
 		            .init(block_homeBuilder: { _ in __safeDI_block_homeBuilder(up: up()) }, block_homeBuilder_Sendable: { _ in __safeDI_denSendableBuilder(up: up) })
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_block_homeBuilder(up: __safeDI_Plans_Block.__safeDI_HomeCarrier<__safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>>) -> __safeDI_Plans_Block.__safeDI_HomeCarrier<__safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<any Den>> {
-		            .init(home: { __safeDI_home_(up: up.home()) })
+		        @inline(never) @Sendable nonisolated func __safeDI_block_homeBuilder(up: __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>) -> __safeDI_Plans_Block.__safeDI_HomeCarrier<__safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<any Den>> {
+		            .init(home: { __safeDI_home_(up: up) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_home_(up: __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<__safeDI_Streets_Room.__safeDI_WindowOptionalCarrier<(any Window)?>>) -> __safeDI_Houses_House.SafeDIScope_Den.__safeDI_Builder<any Den> {
 		            .init(den: { values in __safeDI_den_(up: up.den(values)) })
@@ -257,7 +252,7 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 			}
 			looks.append(work.recorded.reduce(0) { $1.step == .findingMembersOfFillersLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(looks == [9, 9, 9])
+		#expect(looks == [8, 8, 8])
 	}
 
 	// MARK: Town

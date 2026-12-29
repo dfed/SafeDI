@@ -309,7 +309,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		let modules = Self.app(form: .sendableLazy, flagPlace: flagPlace).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(flagPlace.owner.type)`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Declare an @Instantiable type that fulfills `Flag` in module `\(flagPlace.owner.module)` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(flagPlace.owner.type)`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Move `Pennant` to module `\(flagPlace.owner.module)` or a module that `\(flagPlace.owner.module)` lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

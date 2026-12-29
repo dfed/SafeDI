@@ -28,7 +28,7 @@ extension SeamSiteWalk {
 	/// fill again aren't worth meeting.
 	/// - Parameter givenWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
 	/// - Parameter fulfillersHaveLevels: Whether a library that fills a place and is filled itself has a level of its own.
-	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
+	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, instantiables: [TypeDescription: Instantiable], fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
 		var walk = givenWalk
 		struct MetCall {
@@ -277,6 +277,27 @@ extension SeamSiteWalk {
 				}
 			})
 		}.sorted { $0.order.lexicographicallyPrecedes($1.order) }.map(\.reentry)
+		// By call and place, what the types on the way to the place are forwarded.
+		var forwardedByPlace = [ForwardedToPlace: [SeamSignature.Hole.UncarriedDeclaration]]()
+		/// What the types from the one that `call` builds to `hole`, a place of that call, are forwarded, but for what
+		/// `hole` tells of itself: a type leaves out what it’s forwarded where a `@Sendable` function stands before its place.
+		/// Without `call`, what the types beneath the one that the call builds are.
+		func valuesForwarded(leadingTo hole: SeamSignature.Hole, ofCallOf call: DeclarationID?) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			let key = ForwardedToPlace(call: call, hole: hole.identity)
+			if let known = forwardedByPlace[key] {
+				return known
+			} else {
+				let typesToPlace = [call.map { world.graph.nodes[Int($0)].scope.instantiable }].compactMap(\.self) + hole.typesToOwner.compactMap { instantiables[$0.type] }
+				GenerationWork.record(typesToPlace.count, by: .gatheringHiddenValuesOfFills)
+				var forwarded = typesToPlace.flatMap { Self.forwardedDeclarations(of: $0, countedBy: .gatheringHiddenValuesOfFills) }
+				if !forwarded.isEmpty {
+					let labelsTold = Set(hole.fields.filter { !$0.isSeamParameter }.map(\.property.label) + hole.uncarriedDeclarations.map(\.property.label))
+					forwarded.removeAll { labelsTold.contains($0.property.label) }
+				}
+				forwardedByPlace[key] = forwarded
+				return forwarded
+			}
+		}
 		/// What a call that enters fills again hides from each of them: what the path to it from the root of the fill that holds
 		/// it declares, the first of each label, and that fill's place.
 		struct PathToReenteringCall {
@@ -287,6 +308,8 @@ extension SeamSiteWalk {
 			/// has no scope above it, and this is `nil`.
 			let callingType: TypeDescription?
 			let declarations: [SeamSignature.Hole.UncarriedDeclaration]
+			/// What the types on the way to each place that a fill of the path fills are forwarded (`valuesForwarded(leadingTo:ofCallOf:)`).
+			let forwardedToPlaces: [SeamSignature.Hole.UncarriedDeclaration]
 			/// Whether the call is, or stands inside, a `@Sendable` function that the fill opens.
 			let isBehindSendableFunction: Bool
 		}
@@ -313,6 +336,15 @@ extension SeamSiteWalk {
 				key += pathRoute.flatMap { [Int($0.level.variant), Int($0.level.edge)] }
 				key.append(-1)
 			}
+			var forwardedToPlaces = [SeamSignature.Hole.UncarriedDeclaration]()
+			for step in reentry.route[fillPosition...] {
+				guard case .fill = step.kind, let filledHole = walk.filledHole(ofEdge: step.level) else { continue }
+				let forwarded = valuesForwarded(leadingTo: filledHole, ofCallOf: nil)
+				if !forwarded.isEmpty {
+					key.append(Int(bitPattern: filledHole.identity))
+					forwardedToPlaces += forwarded
+				}
+			}
 			if let known = pathByKey[key] {
 				return known
 			} else {
@@ -329,6 +361,7 @@ extension SeamSiteWalk {
 					calledSeam: world.graph.nodes[Int(reentry.call)].scope.instantiable.concreteInstantiable,
 					callingType: hasScopeAbove ? instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable : nil,
 					declarations: declarationsOnPath,
+					forwardedToPlaces: forwardedToPlaces,
 					isBehindSendableFunction: isBehindSendableFunction,
 				))
 				return paths.count - 1
@@ -337,14 +370,15 @@ extension SeamSiteWalk {
 		/// Where what is hidden from a fill is read from: the holes that calls pass the fill for, and the paths to those calls, by
 		/// their position in `paths`, each once in the order the calls are met.
 		struct SourcesOfHidden {
-			private(set) var holes = [SeamSignature.Hole]()
+			private(set) var holes = [(hole: SeamSignature.Hole, forwarded: [SeamSignature.Hole.UncarriedDeclaration])]()
 			private(set) var paths = [Int]()
 			private var holesAdded = Set<ObjectIdentifier>()
 			private var pathsAdded = Set<Int>()
 
-			mutating func add(_ hole: SeamSignature.Hole) {
+			/// Adds `hole`, a place that a call passes the fill for, with what the types on the way to it are forwarded.
+			mutating func add(_ hole: SeamSignature.Hole, forwarded: @autoclosure () -> [SeamSignature.Hole.UncarriedDeclaration]) {
 				if holesAdded.insert(hole.identity).inserted {
-					holes.append(hole)
+					holes.append((hole, forwarded()))
 				}
 			}
 
@@ -370,7 +404,7 @@ extension SeamSiteWalk {
 					return reusedEdge >= edgeOffset && reusedEdge < edgeOffset + Int32(world.edgeFacts(from: declaration).count)
 				}), let pathHole = walk.filledHole(ofEdge: reentry.route[fillPosition].level) else { continue }
 				if let reenteredHole {
-					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(reenteredHole)
+					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(reenteredHole, forwarded: valuesForwarded(leadingTo: reenteredHole, ofCallOf: reentry.call))
 				}
 				guard let callProperty else { continue }
 				guard let path = pathByFillPosition[fillPosition] ?? path(of: reentry, under: callProperty, fromFillAt: fillPosition, filling: pathHole) else { return nil }
@@ -392,7 +426,7 @@ extension SeamSiteWalk {
 			} else {
 				let position: Int
 				if let sources = sourcesByFill[fill] {
-					let key = sources.paths + [-1] + sources.holes.map { Int(bitPattern: $0.identity) }
+					let key = sources.paths + [-1] + sources.holes.map { Int(bitPattern: $0.hole.identity) }
 					if let known = hiddenBySources[key] {
 						position = known
 					} else {
@@ -400,7 +434,7 @@ extension SeamSiteWalk {
 						hiddenBySources[key] = position
 						var hidden = hiddenOnPathsByPaths[sources.paths] ?? hiddenOnPaths(sources.paths.map { paths[$0] })
 						hiddenOnPathsByPaths[sources.paths] = hidden
-						for hole in sources.holes {
+						for (hole, forwarded) in sources.holes {
 							GenerationWork.record(hole.uncarriedDeclarations.count + hole.fields.count, by: .gatheringHiddenValuesOfFills)
 							for declaration in hole.uncarriedDeclarations {
 								hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
@@ -416,6 +450,9 @@ extension SeamSiteWalk {
 									reason: .other,
 								))
 							}
+							for declaration in forwarded {
+								hidden.fieldsOfReenteringCalls[declaration.property.label, default: []].append(declaration)
+							}
 						}
 						hiddenFromFills.append(hidden)
 					}
@@ -430,13 +467,16 @@ extension SeamSiteWalk {
 		/// leave uncarried.
 		func hiddenOnPaths(_ paths: [PathToReenteringCall]) -> DependencyTreeGenerator.FillReentryHidings {
 			var hidden = DependencyTreeGenerator.FillReentryHidings()
-			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
+			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.forwardedToPlaces.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
 			for path in paths {
 				if let callingType = path.callingType {
 					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
 					for declaration in path.declarations {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call, canBeDeclaredBeforeCall: false))
 					}
+				}
+				for declaration in path.forwardedToPlaces {
+					hidden.fieldsOfReenteringCalls[declaration.property.label, default: []].append(declaration)
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
 				for field in path.hole.fields where !field.isSeamParameter {
@@ -606,17 +646,7 @@ extension SeamSiteWalk {
 			}
 			areLevelsHandedOn.reverse()
 
-			let calledType = node.scope.instantiable
-			let forwardedToCall = calledType.dependencies.filter(\.isForwarded).map { dependency in
-				SeamSignature.Hole.UncarriedDeclaration(
-					property: dependency.property,
-					declaringType: calledType.concreteInstantiable,
-					declarationLocation: dependency.declarationLocation,
-					builtAfter: nil,
-					reason: .other,
-				)
-			}
-			GenerationWork.record(forwardedToCall.count, by: .listingDeclarationsOnTheWayToCalls)
+			let forwardedToCall = forwardedDeclarations(of: node.scope.instantiable, countedBy: .listingDeclarationsOnTheWayToCalls)
 
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
@@ -636,6 +666,27 @@ extension SeamSiteWalk {
 			))
 		}
 		return passingUp
+	}
+
+	/// A place of a call, or of any call that takes it.
+	private struct ForwardedToPlace: Hashable {
+		let call: DeclarationID?
+		let hole: ObjectIdentifier
+	}
+
+	/// What a call of `calledType` forwards it.
+	private static func forwardedDeclarations(of calledType: Instantiable, countedBy step: GenerationWork.Step) -> [SeamSignature.Hole.UncarriedDeclaration] {
+		let forwarded = calledType.dependencies.filter(\.isForwarded).map { dependency in
+			SeamSignature.Hole.UncarriedDeclaration(
+				property: dependency.property,
+				declaringType: calledType.concreteInstantiable,
+				declarationLocation: dependency.declarationLocation,
+				builtAfter: nil,
+				reason: .other,
+			)
+		}
+		GenerationWork.record(forwarded.count, by: step)
+		return forwarded
 	}
 }
 

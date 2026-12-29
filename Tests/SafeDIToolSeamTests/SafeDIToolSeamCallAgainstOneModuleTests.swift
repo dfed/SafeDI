@@ -182,7 +182,7 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		// One module builds the lazy value first, for the fill; a library cannot know that a fill reads it.
 		let error = try #require(await messages(ofRunning: Self.lazyValueBesideSendableBuilder.modules(reversed: true)))
 		#expect(error == [
-			"error: `Second` receives `first: any Service`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `service: any Service` (`service` of `second_ServiceBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Second` in module `Lib` or a module it lists among its SafeDI dependencies, or declare `first` before `service` in `Screen`.",
+			"error: `Second` receives `first: any Service`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `service: any Service` (`service` of `second_ServiceBuilder`), so SafeDI does not hand it to that builder. Move `Second` to module `Lib` or a module that `Lib` lists among its SafeDI dependencies, or declare `first` before `service` in `Screen`.",
 			"note: `Screen` declares `first: LazilyInstantiated<any Service>` here.",
 		])
 	}
