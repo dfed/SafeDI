@@ -1389,7 +1389,7 @@ extension DependencyTreeGenerator {
 			}
 			// Another call can lead to the place beneath a value that nothing hands on, which says more.
 			for index in hole.uncarriedDeclarations.indices where hole.uncarriedDeclarations[index].isHandedOn {
-				if let added = indexByLabel[hole.uncarriedDeclarations[index].property.label], !declarations[added].isHandedOn {
+				if let added = indexByLabel[hole.uncarriedDeclarations[index].property.label], !declarations[added].isHandedOn, declarations[added].property == hole.uncarriedDeclarations[index].property {
 					work += 1
 					presented.uncarriedDeclarations[index] = declarations[added]
 				}
