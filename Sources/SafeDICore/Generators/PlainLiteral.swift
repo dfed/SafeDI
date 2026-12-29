@@ -59,7 +59,8 @@ struct PlainLiteral: Hashable, Sendable {
 	}
 
 	/// The functions that compare a value with a literal of one of `kinds`, one for each kind and one more: Swift takes a
-	/// kind’s own where the value is of its type, and the other for any other type, whose `==` may be the project’s. Both take an optional, so that Swift chooses between them alike for a value that isn’t one.
+	/// kind’s own where the value is of its type, and the other for any other type, whose `==` may be the project’s. Both take an
+	/// optional, so that Swift chooses between them alike for a value that isn’t one.
 	static func isDefaultDeclarations(comparing kinds: Set<Kind>, indent: String) -> [String] {
 		guard !kinds.isEmpty else { return [] }
 		let name = ReservedName.mockConfigurationIsDefaultFunctionName
