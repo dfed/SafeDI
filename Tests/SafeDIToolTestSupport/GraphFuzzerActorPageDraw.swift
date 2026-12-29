@@ -118,8 +118,10 @@ enum GraphFuzzerActorPageDraw {
 				.inLibrary
 			} else if actors.isCacheActor, client == .none, isPageMockPublic, lamp == .builtByCache, !isPlaceSendable {
 				.inLibrary
-			} else if actors.isPageActor || hold == .sendableInstantiator, sharesLedger {
+			} else if hold == .sendableInstantiator, sharesLedger {
 				// The app’s function that fills the place of a `Sendable` builder is `@Sendable`, so it can’t capture the ledger.
+				.inAppAsCapture
+			} else if actors.isPageActor, sharesLedger {
 				.inApp
 			} else {
 				nil
@@ -141,7 +143,10 @@ enum GraphFuzzerActorPageDraw {
 
 	enum Refusal: CaseIterable, Equatable {
 		case inLibrary
+		/// The app gives an actor what the root keeps, which Swift finds only in code whose types it has checked.
 		case inApp
+		/// A `@Sendable` function of the app captures the ledger, which Swift finds as it checks the types.
+		case inAppAsCapture
 	}
 
 	static let cells: [Cell] = {

@@ -71,11 +71,14 @@ struct SafeDIToolPublicMockOfActorTests: ~Copyable {
 	/// the test’s builder, which the mock doesn’t hold.
 	@Test
 	mutating func mock_readsLevelBeforeBuilderOfActor_whenBuilderIsMadeBeforeOtherPlace() async throws {
-		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [Self.libraryContent(hold: .instantiator, isReversed: true)],
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-		)
+		let modules = [
+			ModuleFixture(
+				name: "Library",
+				packageName: "Library",
+				swiftFileContentByFilePath: ["Library.swift": Self.libraryContent(hold: .instantiator, isReversed: true)],
+			),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 
 		#expect(output.mockFiles["JobQueue+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG

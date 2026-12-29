@@ -43,7 +43,7 @@ struct SafeDIToolGraphFuzzerActorPageDrawTests {
 	}
 
 	/// Each app that release 2.4.6’s code makes Swift refuse is refused, in the same module. Swift compiles no app whose library it
-	/// refuses, so the two kinds compile apart.
+	/// refuses, and looks for what an app gives away only where it finds no captured value, so the kinds compile apart.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the apps, which compile only when compile verification is enabled"), arguments: GraphFuzzerActorPageDraw.Refusal.allCases, parts)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesCodeSwiftRefuses_whereSafeDI246Does(refusal: GraphFuzzerActorPageDraw.Refusal, part: Int) async throws {
@@ -52,11 +52,11 @@ struct SafeDIToolGraphFuzzerActorPageDrawTests {
 	}
 
 	/// Every app that Swift refuses as one module is refused with a library too, but for the race that release 2.4.6 leaves silent
-	/// as well.
-	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the apps, which compile only when compile verification is enabled"), arguments: parts)
+	/// as well. The apps whose `@Sendable` functions capture the ledger compile apart, as above.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the apps, which compile only when compile verification is enabled"), arguments: [false, true], parts)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func generate_writesCodeSwiftRefuses_whereSwiftRefusesTheAppAsOneModule(part: Int) async throws {
-		let cells = Self.cells(ofPart: part, where: { _ in true })
+	func generate_writesCodeSwiftRefuses_whereSwiftRefusesTheAppAsOneModule(isBuilderSendable: Bool, part: Int) async throws {
+		let cells = Self.cells(ofPart: part, where: { ($0.hold == .sendableInstantiator) == isBuilderSendable })
 		let refusedAsOneModule = try await Set(Self.refusedCells(in: GraphFuzzerActorPageDraw.oneModule(of: cells)))
 		#expect(cells.filter { $0.refusal == nil && refusedAsOneModule.contains($0.number) }.map(\.number) == cells.filter(\.isKnownSilentRace).map(\.number))
 	}
