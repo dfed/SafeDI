@@ -3957,19 +3957,80 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks each function whose objects an `actor` holds in a mock, itself or through any number of classes, builders and lazy
-	/// values that aren’t `Sendable` (`TypeBody.isHeldByActor`).
+	/// Marks each function whose objects an `actor` holds in a mock (`TypeBody.isHeldByActor`), and each call that makes one of
+	/// these objects outside such a function (`TypeBody.Call.isMadeForActor`). An `actor` holds what its own function builds,
+	/// and what it receives: an object that a function above makes for it, and all that is handed to that object. It holds
+	/// them itself or through any number of classes, builders and lazy values that aren’t `Sendable`.
 	///
-	/// It visits each function at most once and its calls once, in a module where a type declares a value that nothing provides.
+	/// The way down ends at a call that a `@Sendable` function makes again (`TypeBody.Call.isRepeatedInSendableFunction`): it
+	/// hands `nil` there for an `actor` (`RootReads`), and all beneath read the value from it. So the function it calls stays
+	/// unmarked, and hands the value on for the callers that no `actor` holds.
+	///
+	/// It visits each function at most once and its calls once, each row at most once from each call of its body, and each item
+	/// at most once with what its calls hand on, in a module where a type declares a value that nothing provides.
 	private mutating func markFunctionsHeldByActors() {
 		guard bodies.contains(where: \.declaresUnprovidedValue) else { return }
-		var bodiesToVisit = bodies.indices.filter { bodies[$0].scope.instantiable.declarationType == .actorType }
+		let actors = bodies.indices.filter { bodies[$0].scope.instantiable.declarationType == .actorType }
+		guard !actors.isEmpty else { return }
+		var steps = 0
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for index in bodies.indices {
+			steps += 1 + bodies[index].calls.count
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+		}
+		var bodiesToVisit = actors
+		var rowsTaken = Set<RowOfBody>()
+		var itemsTaken = Set<ItemOfBody>()
+		var rowsToVisit = actors.flatMap { index in bodies[index].rows.indices.map { RowOfBody(body: index, row: $0) } }
+		while let taken = rowsToVisit.popLast() {
+			guard rowsTaken.insert(taken).inserted else { continue }
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				var answers = [bodies[caller].calls[call].answers[taken.row]]
+				while let answer = answers.popLast() {
+					switch answer {
+					case .row, .handed:
+						if let above = row(answering: answer, in: caller) {
+							rowsToVisit.append(above)
+						}
+					case let .item(item), let .made(item):
+						guard itemsTaken.insert(ItemOfBody(body: caller, item: item)).inserted else { continue }
+						switch bodies[caller].items[Int(item)].kind {
+						case let .built(_, first, _):
+							for call in bodies[caller].calls[Int(first)...].prefix(while: { $0.spot == item }).indices where !bodies[Int(bodies[caller].calls[call].body)].isSendable {
+								bodies[caller].calls[call].isMadeForActor = true
+								if !bodies[caller].calls[call].isRepeatedInSendableFunction {
+									bodiesToVisit.append(Int(bodies[caller].calls[call].body))
+								}
+								steps += 1 + bodies[caller].calls[call].answers.count
+								answers += bodies[caller].calls[call].answers
+							}
+						case let .alias(_, read, _, _):
+							answers.append(bodies[caller].reads[Int(read)].answer)
+						case .evaluated, .unavailable, .place:
+							break
+						}
+					case .forwarded, .field, .level, .nothing, .notBoundYet:
+						break
+					}
+				}
+			}
+		}
 		while let index = bodiesToVisit.popLast() {
 			guard !bodies[index].isHeldByActor else { continue }
 			bodies[index].isHeldByActor = true
-			GenerationWork.record(1 + bodies[index].calls.count, by: .answeringReadsFromAbove)
-			bodiesToVisit += bodies[index].calls.map { Int($0.body) }.filter { !bodies[$0].isSendable }
+			steps += 1 + bodies[index].calls.count
+			bodiesToVisit += bodies[index].calls.filter { !$0.isRepeatedInSendableFunction }.map { Int($0.body) }.filter { !bodies[$0].isSendable }
 		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// An item of a body, by the indices of both.
+	private struct ItemOfBody: Hashable {
+		let body: Int
+		let item: Int32
 	}
 
 	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from

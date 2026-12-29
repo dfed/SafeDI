@@ -458,7 +458,7 @@ struct RootReads {
 	/// for one that isn’t.
 	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
 		let called = bodies[Int(call.body)]
-		guard called.isSendable || call.isInSendableFunction || called.scope.instantiable.declarationType == .actorType || call.isRepeatedInSendableFunction && bodies[functions[caller].body].isHeldByActor else { return false }
+		guard called.isSendable || call.isInSendableFunction || called.scope.instantiable.declarationType == .actorType || call.isRepeatedInSendableFunction && (call.isMadeForActor || bodies[functions[caller].body].isHeldByActor) else { return false }
 		return isHandedToPlainFunctionsAlone(row, handedBy: call, of: caller)
 	}
 

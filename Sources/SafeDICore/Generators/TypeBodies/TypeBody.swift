@@ -387,6 +387,9 @@ struct TypeBody: Sendable {
 		/// goes on around from here through a `Sendable` wrapper: a mock gives the types beneath the same of what nothing
 		/// provides in both.
 		var isRepeatedInSendableFunction = false
+		/// Whether the call makes an object that an `actor` receives, or one handed to such an object, while no `actor` holds the
+		/// caller’s own. Marked in a mock’s functions alone (`TypeBodies.markFunctionsHeldByActors()`).
+		var isMadeForActor = false
 	}
 
 	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
@@ -1293,7 +1296,8 @@ struct TypeBody: Sendable {
 	/// here is such a level (`TypeBodies.markLevelsBeneathActors()`).
 	var isBeneathActor = false
 	/// Whether an `actor` holds what the function builds, itself or through objects and builders that ordinary functions make: the
-	/// `actor`’s own function, and each that it reaches by calls of ordinary functions. Marked in a mock’s functions alone
+	/// `actor`’s own function, and each that it reaches by calls of ordinary functions, but for those that a `@Sendable`
+	/// function makes again. Marked in a mock’s functions alone
 	/// (`TypeBodies.markFunctionsHeldByActors()`).
 	var isHeldByActor = false
 	/// Whether the level is one that a library gives an `actor` as `sending`: its own type is that `actor`.
