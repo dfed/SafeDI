@@ -961,11 +961,14 @@ struct TypeBody: Sendable {
 		func level(_ key: SeamSignature.ScopeEnum.Key, holding held: SeamSignature.ScopeEnum.Key, madeOfLevelsOn ways: WaysThroughFills) -> MadeLevel? {
 			var steps = 0
 			defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+			let calledEnums = scopeEnums(for: key)
+			steps += calledEnums.count
+			let calledEnumsByKey = Dictionary(calledEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 			var keys = [key]
 			var partByKey = [key: 0]
 			var parts = [MadeLevel.Part]()
 			while parts.count < keys.count {
-				guard let scopeEnum = scopeEnums(for: keys[parts.count]).first(where: { $0.key == keys[parts.count] }) else { return nil }
+				guard let scopeEnum = calledEnumsByKey[keys[parts.count]] else { return nil }
 				var members = [MadeLevel.Member]()
 				for enumCase in scopeEnum.cases {
 					steps += 1
