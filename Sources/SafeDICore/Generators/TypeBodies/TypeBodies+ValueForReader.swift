@@ -362,6 +362,9 @@ extension TypeBodies {
 		var rowsLeftOutForType = [RowOfBody]()
 		var answers = [(body: Int, call: Int, row: Int, isForAllBeneath: Bool)]()
 		var overridesOfOwnBuilder = [OverrideOfOwnBuilder]()
+		var rowsHiddenByMockedType = [(call: Int, row: Int)]()
+		// Those that only the mocked type leaves out, so that the type gets the value where another type builds it.
+		var rowsReadAgain = Set<RowOfBody>()
 		let optionalRowsByBody = bodies.map(optionalRows(of:))
 		for index in bodies.indices {
 			let body = bodies[index]
@@ -409,7 +412,9 @@ extension TypeBodies {
 						&& body.items[Int(called.spot)].property.label == read.property.label
 						&& !read.property.propertyType.isSendable
 						&& optionalRow.isHiddenByAnyType
-					if isHiddenByType || isHiddenInSendableFunction && origin != .overrideOfOnlyIfAvailable {
+					if isHiddenByType, body.isRoot, origin == .overrideOfOnlyIfAvailable {
+						rowsHiddenByMockedType.append((call, row))
+					} else if isHiddenByType || isHiddenInSendableFunction && origin != .overrideOfOnlyIfAvailable {
 						answers.append((index, call, row, true))
 					} else if isHiddenInSendableFunction {
 						overridesOfOwnBuilder.append(OverrideOfOwnBuilder(body: index, call: call, row: row, isHiddenFromCalledType: isHiddenByCalledBody && isHiddenBeneath))
@@ -419,6 +424,20 @@ extension TypeBodies {
 					}
 				}
 				steps += optionalRowsByBody[Int(called.body)].count
+			}
+			if !rowsHiddenByMockedType.isEmpty {
+				let rowsHanded = callsHandingValueHiddenByMockedType(rowsHiddenByMockedType, ofRoot: index)
+				for (call, row) in rowsHiddenByMockedType {
+					let called = Int(body.calls[call].body)
+					if !rowsHanded.contains(where: { $0 == (call, row) }) {
+						answers.append((index, call, row, true))
+					} else if optionalRowsByBody[called].contains(where: { $0.row == row && $0.isReceivedByType }) {
+						// The type that the mocked one instantiates reads `nil` itself, and what it builds still gets the value.
+						answers.append((index, call, row, false))
+						rowsReadAgain.insert(RowOfBody(body: called, row: row))
+					}
+				}
+				rowsHiddenByMockedType.removeAll()
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
@@ -436,9 +455,11 @@ extension TypeBodies {
 				rowsLeftOutForType.append(RowOfBody(body: Int(called.body), row: handed.row))
 			}
 		}
-		guard !rowsLeftOutForType.isEmpty else { return (answers, [:], []) }
+		let rowsReadBeneathMockedType = rowsReadAgain.isEmpty ? [:] : rowsReadBeneath(Array(rowsReadAgain), rowsHidden: rowsReadAgain)
+		guard !rowsLeftOutForType.isEmpty else { return (answers, rowsReadBeneathMockedType, []) }
 		let rowsHidden = rowsHidden(optionalRowsByBody: optionalRowsByBody)
-		return (answers, rowsReadBeneath(rowsLeftOutForType, rowsHidden: rowsHidden), rowsHidden)
+		let rowsReadBeneath = rowsReadBeneath(rowsLeftOutForType, rowsHidden: rowsHidden).merging(rowsReadBeneathMockedType) { $0 + $1.filter(Set($1).subtracting($0).contains) }
+		return (answers, rowsReadBeneath, rowsHidden.subtracting(rowsReadAgain.subtracting(rowsLeftOutForType)))
 	}
 
 	/// An override that a call by a `Sendable` builder of the override’s own label hands.

@@ -202,11 +202,13 @@ extension TypeBodies {
 						}
 					} else {
 						GenerationWork.record(bodies[index].calls[call].answers.count, by: .answeringReadsFromAbove)
-						if bodies[index].calls[call].propertyHandedToItself(by: bodies[index]).map({ values[Int(value.value)].isHidden(by: $0) }) == true {
+						// A mock enters the loop with its own value all the same, for the functions that read it whoever calls them.
+						let isHiddenOverride = isHidden && bodies[index].isRoot && bodies[index].origin(of: answer) == .overrideOfOnlyIfAvailable
+						if isHiddenOverride || bodies[index].calls[call].propertyHandedToItself(by: bodies[index]).map({ values[Int(value.value)].isHidden(by: $0) }) == true {
 							bodies[index].calls[call].valuesHidden.append(number)
 						}
-						bodies[index].calls[call].answers.append(isHidden ? .nothing : answer)
-						bodies[index].calls[call].forms.append(isHidden ? [] : form)
+						bodies[index].calls[call].answers.append(isHidden && !isHiddenOverride ? .nothing : answer)
+						bodies[index].calls[call].forms.append(isHidden && !isHiddenOverride ? [] : form)
 					}
 				}
 			}
