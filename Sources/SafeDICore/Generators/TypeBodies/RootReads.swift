@@ -1361,15 +1361,16 @@ struct RootReads {
 	/// Finds `functionsForActors`, and has each take from its callers what its copy takes, so that both functions have the same
 	/// text: a value of the root’s that the plain one would capture, and `nil` for a value that only the calls of the copy have.
 	///
-	/// It looks at each call of those functions once and compares each of their rows with the copy’s, once more for each time
-	/// it leaves out a function that one calls.
+	/// Which bodies those are and whether they read alike is the module’s (`TypeBodies.copiesForActors`). What each root adds is the
+	/// form in which its calls hand over each value. So a root looks at each call of those functions that it writes and twice at each
+	/// of their rows.
 	mutating func findFunctionsForActors(in module: TypeBodies) {
 		let stepsBefore = rowSteps
 		var toVisit = [(plain: Int, caller: Int?)]()
 		// What a function that the module’s mocks share calls is written with that function.
 		for (index, function) in functions.enumerated() where function.sharedName == nil {
 			let body = bodies[function.body]
-			guard body.constructsActor || body.isRoot && body.scope.instantiable.declarationType == .actorType else { continue }
+			guard body.buildsForActor else { continue }
 			toVisit.append((index, nil))
 			toVisit += body.calls.lazy.filter { !$0.isInPlace }.map { (self.function(ofBody: $0.body), nil) }
 		}
@@ -1392,13 +1393,14 @@ struct RootReads {
 		}
 		// A function that calls one with no such copy, or with rows that differ, has other rows than its copy too.
 		var takesOtherRows = Set<Int>()
-		var toLeaveOut = callersOfOthers + functionsForActors.filter { !canTakeRows(ofFunction: $0.value.sendable, in: $0.key) }.map(\.key)
+		var toLeaveOut = callersOfOthers + functionsForActors.filter { module.copiesForActors[functions[$0.key].body]?.readsAlike != true || !canTakeRows(ofFunction: $0.value.sendable, in: $0.key) }.map(\.key)
 		while let plain = toLeaveOut.popLast() {
 			guard takesOtherRows.insert(plain).inserted else { continue }
 			toLeaveOut += functionsForActors[plain]?.callers ?? []
 		}
 		for (plain, copy) in functionsForActors where !takesOtherRows.contains(plain) {
 			for row in bodies[functions[plain].body].rows.indices {
+				rowSteps += 1
 				let (taken, copied) = (functions[plain].firstRow + row, functions[copy.sendable].firstRow + row)
 				rows[taken].form = rows[copied].form
 				rows[taken].capturedValue = rows[copied].capturedValue
@@ -1412,26 +1414,26 @@ struct RootReads {
 	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
 	/// with one name for both.
 	private func sendableCopy(ofFunction function: Int, in module: TypeBodies) -> Int? {
-		let body = bodies[functions[function].body]
-		guard !body.isRoot, functions[function].sharedName == nil, places[function] == nil, !isSendable(function: function),
-		      let copy = module.sendableCopy(of: body), reaches(body: Int32(copy))
+		guard functions[function].sharedName == nil, places[function] == nil,
+		      let copy = module.copiesForActors[functions[function].body], reaches(body: Int32(copy.body))
 		else { return nil }
-		let sendable = self.function(ofBody: Int32(copy))
-		return bodies[copy].isDeclaredOncePerModule == body.isDeclaredOncePerModule && places[sendable] == nil && isSendable(function: sendable) ? sendable : nil
+		let sendable = self.function(ofBody: Int32(copy.body))
+		return places[sendable] == nil && isSendable(function: sendable) ? sendable : nil
 	}
 
 	/// Whether each call of the plain function `plain` can hand over what the function `sendable` of the same body takes: the
 	/// value the call has, as it is, or `nil` where the call has none and the parameter is optional.
+	///
+	/// A call that has the value in another form than a `LazilyInstantiated` parameter makes a wrapper in its argument, one for each
+	/// call, where the function’s `actor`s need one each. `findWrappersMadeForEachActor()` has answered that for the rows as they
+	/// stand, so a function takes no such parameter in another form than its own.
 	private mutating func canTakeRows(ofFunction sendable: Int, in plain: Int) -> Bool {
-		let (plainBody, sendableBody) = (bodies[functions[plain].body], bodies[functions[sendable].body])
-		guard plainBody.rows.count == sendableBody.rows.count else { return false }
-		return plainBody.rows.indices.allSatisfy { index in
+		bodies[functions[plain].body].rows.indices.allSatisfy { index in
 			rowSteps += 1
 			let (row, copy) = (rows[functions[plain].firstRow + index], rows[functions[sendable].firstRow + index])
-			guard values[Int(plainBody.rows[index].value)].property == values[Int(sendableBody.rows[index].value)].property,
-			      row.madeMember == nil, copy.madeMember == nil, !row.takesMaker, !copy.takesMaker
-			else { return false }
+			guard row.madeMember == nil, copy.madeMember == nil, !row.takesMaker, !copy.takesMaker, row.isWrapperReturnedByClosure == copy.isWrapperReturnedByClosure else { return false }
 			guard copy.exists, copy.capturedValue == nil else { return row.exists == copy.exists && row.capturedValue == copy.capturedValue }
+			guard !copy.isPlainWrapperTaken || row.form == copy.form && row.capturedValue == nil else { return false }
 			guard row.exists else { return copy.form.contains(.mayBeNil) }
 			return row.form.union(copy.form) == copy.form && row.form.union(.mayBeNil) == copy.form.union(.mayBeNil)
 				&& (row.isCapturedAsSendable == copy.isCapturedAsSendable || !copy.form.contains(.isNotSendableWrapper))

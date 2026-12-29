@@ -311,6 +311,7 @@ struct TypeBodies: Sendable {
 			// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
 			findFunctionsDeclaredOncePerModule()
 		}
+		findCopiesForActors()
 	}
 
 	/// The closures of a value that mocks take and types evaluate: what a `@Sendable` function reads, and what any other does.
@@ -333,6 +334,9 @@ struct TypeBodies: Sendable {
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()
 	private(set) var bodies = [TypeBody]()
+	/// The `@Sendable` body of the same type or level as each body that builds an `actor` or what an `actor`’s initializer takes, and
+	/// each that such a one calls, by that body’s index (`findCopiesForActors()`).
+	private(set) var copiesForActors = [Int: CopyForActor]()
 	/// Each value some body reads, by its index.
 	private(set) var values = [TypeBody.ReadValue]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
@@ -3788,6 +3792,41 @@ struct TypeBodies: Sendable {
 			.level(LibraryLevel(key: key, takesPlaceBuilder: body.placeBuilder >= 0, levelsHeldAtPlaces: body.levelsHeldAtPlaces), group: body.levelGroup, isSendable: true, library: body.library)
 		}
 		return indexByKey[sendableKey].map(Int.init)
+	}
+
+	/// A `@Sendable` body beside one of the same type or level that isn’t `@Sendable`.
+	struct CopyForActor {
+		/// The index of the `@Sendable` body.
+		let body: Int
+		/// Whether both bodies read the same properties from above, in one order, so that each function can take what the other does.
+		let readsAlike: Bool
+	}
+
+	/// Finds `copiesForActors`, which every root and every mock that writes both functions asks for
+	/// (`RootReads.findFunctionsForActors(in:)`).
+	///
+	/// Each call of those bodies is looked at once, and each of their rows is compared once, for the whole module.
+	private mutating func findCopiesForActors() {
+		var toVisit = [Int]()
+		for (index, body) in bodies.enumerated() where body.buildsForActor {
+			toVisit.append(index)
+			toVisit += body.calls.lazy.filter { !$0.isInPlace }.map { Int($0.body) }
+		}
+		guard !toVisit.isEmpty else { return }
+		var steps = 0
+		var visited = Set<Int>()
+		while let index = toVisit.popLast() {
+			steps += 1
+			let body = bodies[index]
+			guard visited.insert(index).inserted, !body.isRoot, !body.isSendable, let copy = sendableCopy(of: body), bodies[copy].isDeclaredOncePerModule == body.isDeclaredOncePerModule else { continue }
+			steps += body.rows.count
+			copiesForActors[index] = CopyForActor(
+				body: copy,
+				readsAlike: body.rows.map { values[Int($0.value)].property } == bodies[copy].rows.map { values[Int($0.value)].property },
+			)
+			toVisit += body.calls.lazy.filter { !$0.isInPlace }.map { Int($0.body) }
+		}
+		GenerationWork.record(steps, by: .findingCopiesForActors)
 	}
 
 	/// Orders the rows of each body as its function takes them, by one rule for every function: what the type itself

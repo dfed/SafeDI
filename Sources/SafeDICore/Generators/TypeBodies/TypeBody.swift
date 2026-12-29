@@ -1371,6 +1371,11 @@ struct TypeBody: Sendable {
 		}
 	}
 
+	/// Whether the body hands an `actor`’s initializer what it takes: that of an `actor` it constructs, or its own as a root.
+	var buildsForActor: Bool {
+		constructsActor || isRoot && scope.instantiable.declarationType == .actorType
+	}
+
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
 	var constructsConstantsInPlace: Bool {
 		switch kind {

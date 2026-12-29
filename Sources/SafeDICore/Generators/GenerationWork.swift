@@ -923,14 +923,20 @@ public struct GenerationWork: Sendable {
 		/// (`RootReads.findFunctionsRunByActors()`). Where there is such a function, also each call of a level and each row a call
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function that builds an `actor` or what an `actor`’s initializer takes, or that such a function calls, once for each
-		/// such call and each row of both, to find its `@Sendable` copy (`RootReads.findFunctionsForActors(in:)`). And the names of each function that builds an `actor` with a
-		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). It
-		/// grows with what the root writes.
+		/// such call and twice for each of its rows, to have it take what its `@Sendable` copy takes
+		/// (`RootReads.findFunctionsForActors(in:)`). And the names of each function that builds an `actor` with a level, which what
+		/// it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). It grows with what the
+		/// root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
-		/// each place that a called public mock leaves to it. Also the search for `@Sendable` copies of what an `actor` takes.
+		/// each place that a called public mock leaves to it. Also each function that
+		/// builds what an `actor` takes, as for a root (`settlingReadsOfRoot`).
 		case settlingReadsOfMock
+		/// Finding the `@Sendable` body beside each body that builds an `actor` or what an `actor`’s initializer takes, and beside
+		/// each that such a one calls, and comparing the rows of the two (`TypeBodies.findCopiesForActors()`): each such call and
+		/// each such row, once for the module.
+		case findingCopiesForActors
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot
