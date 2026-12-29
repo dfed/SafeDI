@@ -84,7 +84,7 @@ extension SeamSignature.Hole {
 			// this expression in reasonable time”.
 			guard fields == other.fields, uncarriedDeclarations.count == other.uncarriedDeclarations.count else { return false }
 			for (declaration, otherDeclaration) in zip(uncarriedDeclarations, other.uncarriedDeclarations) {
-				guard declaration.declarationLocation == otherDeclaration.declarationLocation, declaration == otherDeclaration || declaration.namingNoSiblingBuiltBefore == otherDeclaration.namingNoSiblingBuiltBefore else { return false }
+				guard declaration.isAlikeButForSiblingBuiltBefore(otherDeclaration) else { return false }
 			}
 			return cycleReentryDeclarations == other.cycleReentryDeclarations
 				&& reenteringCallDeclarations == other.reenteringCallDeclarations
@@ -919,22 +919,13 @@ extension SeamSignature.Hole {
 }
 
 extension SeamSignature.Hole.UncarriedDeclaration {
-	/// The declaration with no sibling named that it is built after.
-	fileprivate var namingNoSiblingBuiltBefore: Self {
-		Self(
-			storing: property,
-			declaringType: declaringType,
-			declarationLocation: declarationLocation,
-			parameterTakingType: parameterTakingType,
-			builtAfter: nil,
-			reason: reason,
-			isBoundFromCallersArgument: isBoundFromCallersArgument,
-			isBuildableAboveSeam: isBuildableAboveSeam,
-			labelsHeldAboveSeam: labelsHeldAboveSeam,
-			placesInTree: placesInTree,
-			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
-			isHandedOn: isHandedOn,
-		)
+	/// Whether the declaration is `other` but for the sibling it is built after, and for whether a file told of it. Each way to a
+	/// place asks this of every value above the place, so what most often differs is compared first, and no copy is made.
+	fileprivate func isAlikeButForSiblingBuiltBefore(_ other: Self) -> Bool {
+		guard identity != other.identity else { return true }
+		guard declarationLocation == other.declarationLocation, isBoundFromCallersArgument == other.isBoundFromCallersArgument, isBuildableAboveSeam == other.isBuildableAboveSeam, holdsPlaceFilledElsewhere == other.holdsPlaceFilledElsewhere, isHandedOn == other.isHandedOn else { return false }
+		guard property == other.property, declaringType == other.declaringType, parameterTakingType == other.parameterTakingType else { return false }
+		return reason == other.reason && labelsHeldAboveSeam == other.labelsHeldAboveSeam && placesInTree == other.placesInTree
 	}
 }
 
