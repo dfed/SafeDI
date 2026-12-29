@@ -529,7 +529,7 @@ struct RootCode {
 		}
 		for (index, item) in body.items.enumerated() where item.property.propertyType.isConstant {
 			switch item.kind {
-			case .unavailable, .place:
+			case .unavailable, .place, .besidePlace:
 				break
 			case let .alias(_, read, _, _),
 			     let .evaluated(_, read, _),
@@ -1661,7 +1661,7 @@ struct RootCode {
 	/// What binds the item at `spot` in the language mode that `readsFirst` holds for.
 	private func bindingLines(at spot: Int, in function: Int) throws -> BindingLines {
 		let body = module.bodies[reads.functions[function].body]
-		guard !isStoodInFor(spot, of: body, in: function) else { return BindingLines(before: [], statements: []) }
+		guard !isStoodInFor(spot, of: body, in: function), !body.isUnreadBesidePlace(at: spot) else { return BindingLines(before: [], statements: []) }
 		guard body.items[spot].loop >= 0 else {
 			return BindingLines(before: linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function), statements: [[binding(at: spot, in: function)]])
 		}
@@ -1685,7 +1685,7 @@ struct RootCode {
 		let caller = reads.functions[function].body
 		return switch module.bodies[caller].items[spot].kind {
 		case let .built(_, call, _): form.lines(before: TypeCodeCall(caller: caller, call: call))
-		case .alias, .evaluated, .keptByLoop, .place, .unavailable: []
+		case .alias, .besidePlace, .evaluated, .keptByLoop, .place, .unavailable: []
 		}
 	}
 
@@ -1709,7 +1709,7 @@ struct RootCode {
 					? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 					: "let \(property.asSource) = nil"
 				return ScopeGenerator.referencingDeclaration(of: code, by: reference)
-			case .keptByLoop:
+			case .besidePlace, .keptByLoop:
 				return "let \(property.asSource) = \(value(at: spot, in: function))"
 			case .evaluated:
 				return "let \(property.label) = \(value(at: spot, in: function))"
@@ -1763,6 +1763,9 @@ struct RootCode {
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
 			guard source.exists else { return "nil" }
 			return (form.conditionOfHiddenValue(number, inBody: reads.functions[function].body).map { "\($0) ? nil : " } ?? "") + source.value
+		case let .besidePlace(read):
+			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
+			return (source.exists ? "\(source.value) ?? " : "") + name(ofItem: spot - 1, in: function)
 		case let .evaluated(_, read, isBuilder):
 			let closure = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
 			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }

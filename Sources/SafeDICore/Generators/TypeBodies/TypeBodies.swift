@@ -294,6 +294,7 @@ struct TypeBodies: Sendable {
 			leaveOutUnusedRows(rowsNotHandedOn)
 			markRowsHiddenFromReaders()
 			leaveOutOverridesOfDeclaredValues()
+			leaveOutOverridesBesidePlaces()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -759,6 +760,15 @@ struct TypeBodies: Sendable {
 		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, isUnprovided: isUnprovided, dependency: dependency)
 	}
 
+	/// The value of the index `value` as a read asks for it past a type that instantiates it only if available, where nothing
+	/// in the module builds it (`TypeBody.ReadValue.passesUnprovided`).
+	private mutating func index(ofValuePastUnprovided value: Int32, isInSendableFunction: Bool) -> Int32 {
+		var past = values[Int(value)]
+		past.passesUnprovided = true
+		past.isUnprovidedInSendableFunction = isInSendableFunction
+		return index(of: past)
+	}
+
 	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
 	private mutating func index(ofSpelling property: Property, of value: Int32) -> Int32 {
 		let spelling = Spelling(value: value, type: property.typeDescription.asSource)
@@ -992,6 +1002,14 @@ struct TypeBodies: Sendable {
 				if !isLeftOut, let use = levelUse(ofMemberFor: property.label, returning: nil, isInSendableFunction: property.propertyType.isSendable, holeType: holeType, at: spot, for: dependency, in: &body) {
 					body.items.append(TypeBody.Item(property: property, kind: .place(use: Int32(body.levelUses.count)), dependency: dependency, loop: loop))
 					body.levelUses.append(use)
+					if declarations.forMockGeneration, !body.isRoot, !body.isBuiltInFill, loop < 0, property.propertyType.isConstant, instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable {
+						var past = self.read(property, onlyIfAvailable: true, at: body.items.count, for: -1)
+						past.value = self.index(ofValuePastUnprovided: past.value, isInSendableFunction: body.isSendable)
+						// The item takes its name once all that the body binds is known (`settleReads(forMockGeneration:)`).
+						body.items.append(TypeBody.Item(property: property, kind: .besidePlace(read: Int32(body.reads.count)), dependency: -1, loop: -1))
+						body.reads.append(past)
+						body.bindsBesidePlace = true
+					}
 				} else {
 					body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 				}
@@ -1844,6 +1862,9 @@ struct TypeBodies: Sendable {
 			takeValuesBesideLazyWrappers()
 			readRenamesBesideReceives()
 		}
+		if forMockGeneration {
+			nameItemsBesidePlaces()
+		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
 			// its fields instead (`lookUp(_:at:inLevel:)`).
@@ -1957,13 +1978,14 @@ struct TypeBodies: Sendable {
 					}
 				}
 			}
-			if let answer {
+			if case let .item(place)? = answer, !isRequired, let read = bodies[index].readBesidePlace(place) {
+				let row = addRow(of: bodies[index].reads[read].value, isRequired: false, readers: readers, spelledAs: spelling, in: index)
+				bodies[index].reads[read].answer = .row(row)
+				return (.item(place + 1), form)
+			} else if let answer {
 				return (answer, form)
 			} else if !isRequired, !values[Int(value)].isGivenOnlyByOverride, !values[Int(value)].passesUnprovided, isReadPastUnprovided(value, at: spot, in: index, bindings: bindings) {
-				var past = values[Int(value)]
-				past.passesUnprovided = true
-				past.isUnprovidedInSendableFunction = bodies[index].isSendable
-				return (.row(addRow(of: self.index(of: past), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
+				return (.row(addRow(of: self.index(ofValuePastUnprovided: value, isInSendableFunction: bodies[index].isSendable), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
 			} else if !values[Int(value)].isGivenOnlyByOverride, !values[Int(value)].passesUnprovided, let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
 				return (.row(addRow(of: taken.value, isRequired: true, readers: .declaring, spelledAs: taken.spelling, in: index)), form)
@@ -2428,7 +2450,10 @@ struct TypeBodies: Sendable {
 		let labelsGiven = forMockGeneration ? labelsGivenBesideUnprovidedReads() : nil
 		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
-				if let labelsGiven, bodies[index].reads[read].isUnprovided, !labelsGiven.contains(values[Int(bodies[index].reads[read].value)].property.label) {
+				if case .besidePlace? = bodies[index].item(at: bodies[index].reads[read].spot)?.kind {
+					// Asked for only once a type beneath reads it.
+					continue
+				} else if let labelsGiven, bodies[index].reads[read].isUnprovided, !labelsGiven.contains(values[Int(bodies[index].reads[read].value)].property.label) {
 					// No caller has a value to hand, so none is asked for one.
 					bodies[index].reads[read].answer = .nothing
 					bodies[index].reads[read].form = []
@@ -3036,6 +3061,17 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
+		for body in bodies where body.bindsBesidePlace {
+			for call in body.calls {
+				steps += call.answers.count
+				for (row, own) in call.answers.indices.lazy.compactMap({ row in ownRows[RowOfBody(body: Int(call.body), row: row)].map { (row, $0) } }) {
+					// Beneath a second type that instantiates the value only if available, what the place of the first holds is hidden.
+					if case .item = call.answers[own], call.answers[own] != call.answers[row] {
+						rowsKeptApart.append(RowOfBody(body: Int(call.body), row: row))
+					}
+				}
+			}
+		}
 		if !rowsKeptApart.isEmpty {
 			var rowsHandedOn = [RowOfBody: [RowOfBody]]()
 			for index in bodies.indices {
@@ -3357,7 +3393,7 @@ struct TypeBodies: Sendable {
 	private func gives(_ binding: Binding, _ value: TypeBody.ReadValue, in body: TypeBody) -> Bool {
 		switch binding {
 		case let .item(item):
-			!Self.isUnprovided(body.items[Int(item)]) && Self.form(of: value, givenBy: body.items[Int(item)].boundProperty) != nil
+			!Self.isUnprovided(body.items[Int(item)]) && body.readBesidePlace(item) == nil && Self.form(of: value, givenBy: body.items[Int(item)].boundProperty) != nil
 		case let .forwarded(position):
 			Self.form(of: value, givenByForwarded: position, in: body) != nil
 		}
@@ -4085,9 +4121,10 @@ struct TypeBodies: Sendable {
 		case let .handed(call, row):
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
 		case let .item(item):
-			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
+			switch bodies[index].items[Int(item)].kind {
+			case let .keptByLoop(read, _), let .besidePlace(read):
 				row(answering: bodies[index].reads[Int(read)].answer, in: index)
-			} else {
+			case .built, .alias, .evaluated, .unavailable, .place:
 				nil
 			}
 		case .made, .forwarded, .field, .level, .nothing, .notBoundYet:

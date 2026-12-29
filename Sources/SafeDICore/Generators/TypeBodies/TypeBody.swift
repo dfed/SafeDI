@@ -288,6 +288,11 @@ struct TypeBody: Sendable {
 			/// entered say that the value of the given number is hidden (`TypeBodies.valuesKeptByLoops(_:)`). It binds no
 			/// dependency of the type.
 			case keptByLoop(read: Int32, hiddenAs: Int32)
+			/// What the types beneath a type of a public mock get for the place bound just before the item, which the type
+			/// instantiates only if available and nothing in the module builds: the override that a test sets, by the read of the
+			/// given index, or else what the place holds (`TypeBodies.leaveOutOverridesBesidePlaces()`). It binds no dependency
+			/// of the type, and is written only where some type reads it.
+			case besidePlace(read: Int32)
 		}
 
 		let property: Property
@@ -1272,6 +1277,8 @@ struct TypeBody: Sendable {
 	var loopOfCalls: Int32 = -1
 	/// Whether the body calls itself, directly or through others.
 	var isInLoopOfCalls = false
+	/// Whether the body has an item that stands for a place's value beneath its type (`Item.Kind.besidePlace`).
+	var bindsBesidePlace = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
 	/// The indexes of `calls` in the order a type’s configuration lists what they build: that of a tree without places, since
