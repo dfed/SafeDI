@@ -35,7 +35,7 @@ import Foundation
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
 /// Cells not listed, each with its reason:
-/// - A `Harbor` that receives the `Tone` itself: `SafeDIToolPublicMockRequiredPlaceInLoopTests` holds what its place gets.
+/// - A `Harbor` that receives the `Tone` itself: `SafeDIToolPublicMockPlaceReadsRoundsValueTests` holds what its place gets.
 /// - The SwiftPM plugin’s way of running the tool: `Final` reads the same two public mocks there.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerPlaceReadsRoundsValueDraw {
@@ -50,6 +50,8 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 	struct Cell: Equatable {
 		let number: Int
 		let sideBuildsTone: Bool
+		/// Whether `Reader` requires `detecting` rather than building it only if available.
+		let isPlaceRequired: Bool
 		/// Whether `Live` requires the `Tone` rather than reading it only if available.
 		let liveRequiresTone: Bool
 		/// Whether `Harbor` builds a `Bell`, which reads the `Tone` only if available.
@@ -74,11 +76,13 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 	}
 
 	static let cells: [Cell] = [false, true].flatMap { sideBuildsTone in
-		[false, true].flatMap { liveRequiresTone in
-			[false, true].flatMap { hasBell in
-				[false, true].flatMap { buildersAreSendable in
-					[false, true].map { isReversed in
-						(sideBuildsTone: sideBuildsTone, liveRequiresTone: liveRequiresTone, hasBell: hasBell, buildersAreSendable: buildersAreSendable, isReversed: isReversed)
+		[true, false].flatMap { isPlaceRequired in
+			[false, true].flatMap { liveRequiresTone in
+				[false, true].flatMap { hasBell in
+					[false, true].flatMap { buildersAreSendable in
+						[false, true].map { isReversed in
+							(sideBuildsTone: sideBuildsTone, isPlaceRequired: isPlaceRequired, liveRequiresTone: liveRequiresTone, hasBell: hasBell, buildersAreSendable: buildersAreSendable, isReversed: isReversed)
+						}
 					}
 				}
 			}
@@ -87,6 +91,7 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 		Cell(
 			number: number,
 			sideBuildsTone: choices.sideBuildsTone,
+			isPlaceRequired: choices.isPlaceRequired,
 			liveRequiresTone: choices.liveRequiresTone,
 			hasBell: choices.hasBell,
 			buildersAreSendable: choices.buildersAreSendable,
@@ -127,7 +132,7 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 			type("Bell", [readsTone]),
 			type("Reader", [
 				("@Instantiated", "queueBuilder", builder(of: "Queue")),
-				("@Instantiated", "detecting", "any \(prefix)Detecting"),
+				cell.isPlaceRequired ? ("@Instantiated", "detecting", "any \(prefix)Detecting") : ("@Instantiated(onlyIfAvailable: true)", "detecting", "(any \(prefix)Detecting)?"),
 			]),
 			type(
 				"Harbor",
