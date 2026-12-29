@@ -5457,6 +5457,92 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// Roots that each build a `Log` and, through a builder, a public mock that is forwarded one, by value or lazily. What fills
+	/// the place two modules down receives that `Log` only if available.
+	static let fillsReadForwardedValueOnlyIfAvailable = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable
+			public final class Log: Instantiable {
+			    public init() {}
+			}
+
+			public protocol Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) { self.shade = shade }
+			    @Instantiated public let shade: any Shading
+			}
+
+			public protocol LazyShading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LazyLamp: Instantiable {
+			    init(shade: any LazyShading) { self.shade = shade }
+			    @Instantiated public let shade: any LazyShading
+			}
+			"""#),
+			Module(name: "Homes", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class House: Instantiable {
+			    init(log: Log, lamp: Lamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: Log
+			    @Instantiated public let lamp: Lamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LazyHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: LazyLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: LazyLamp
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Homes"], types: #"""
+			import Homes
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])
+			public final class Shade: Instantiable, Shading {
+			    public init(log: Log?) { self.log = log }
+			    @Received(onlyIfAvailable: true) public let log: Log?
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any LazyShading).self])
+			public final class LazyShade: Instantiable, LazyShading {
+			    public init(log: LazilyInstantiated<Log>?) { self.log = log }
+			    @Received(onlyIfAvailable: true) public let log: LazilyInstantiated<Log>?
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(houseBuilder: Instantiator<House>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<House>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class LazyRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<LazyHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<LazyHouse>
+			    @Instantiated public let log: Log
+			}
+			"""#),
+		],
+		program: { order in #"""
+		let log = Log()
+		let forwarded = Log()
+		let root = Root.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		let shade = root.houseBuilder.instantiate(forwarded).lamp.shade as! Shade
+		print("Root", root.log === log, shade.log === forwarded)
+		let lazyRoot = LazyRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		let lazyShade = lazyRoot.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade as! LazyShade
+		print("LazyRoot", lazyRoot.log === log, lazyShade.log?.instance === forwarded)
+		"""# },
+	)
+
 	/// A type whose hand-written mock returns another type than the places ask for, so that mocks build it with
 	/// `instantiate()`: in the fills of a library type and of a public mock, beneath a fill, and beside them. The default of
 	/// its mock’s `name` stands in its configuration alone, which reaches nothing that a fill builds.

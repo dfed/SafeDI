@@ -659,7 +659,8 @@ extension TypeFactsGraph {
 			}
 		}
 		// What the fills’ callers read, by the rows of what each fill’s tree requires and receives only if available
-		// unwrapped: with `leavingOutForwarded`, none of what the call is forwarded.
+		// unwrapped: with `leavingOutForwarded`, none of what the call is forwarded. A read made only if available of what it
+		// is forwarded is never the caller’s, so it is left out either way.
 		func fillCallerReads(required requiredRows: BitRows, onlyIfAvailableUnwrapped: BitRows, leavingOutForwarded: Bool) -> (required: [[Int32]], onlyIfAvailableUnwrapped: [[Int32]]) {
 			// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
 			// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:)`).
@@ -675,7 +676,7 @@ extension TypeFactsGraph {
 			// makes its own fills, that fill reads the nearest declaration above the call, which is built before it.
 			for (edge, hole) in fillHoles where makesFillsAtEveryCall || !graph.isReentered(Int(edge)) {
 				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
-				let forwarded = leavingOutForwarded ? forwarded(toCall: source) : (provided: [], formsRead: [])
+				let forwarded = forwarded(toCall: source)
 				// The type that owns the place declares what the fill builds, nearer than any declaration of the caller, so a read of
 				// it in the fill's tree is never the caller's. A place that is a builder is read by a type the fill opens, once it is built.
 				let labelBeingBuilt = ScopeGenerator.isBuilder(hole.property) ? nil : propertyFactsOfNodes.labels[Int(nodeProperties[Int(graph.edgeTargets[Int(edge)])])]
@@ -717,7 +718,7 @@ extension TypeFactsGraph {
 					func readsCallerPastAnotherForm(_ property: Int32) -> Bool {
 						propertyFactsOfNodes.labels[Int(property)] != labelBeingBuilt && receives.fillRows?.bound.contains(property, inRow: Int(edge)) == false
 					}
-					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !forwarded.provided.contains(property) && (readsCaller(property) || readsCallerPastAnotherForm(property)) {
+					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !(leavingOutForwarded && forwarded.provided.contains(property)) && (readsCaller(property) || readsCallerPastAnotherForm(property)) {
 						fillCallerRequired[source].append(property)
 					}
 					for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !forwarded.formsRead.contains(property) && readsCaller(property) {
@@ -737,7 +738,7 @@ extension TypeFactsGraph {
 					for field in hole.fields where (!field.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains(field.property.label) {
 						boundLabels.insert(ids.id(ofLabel: field.property.label))
 					}
-					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !forwarded.provided.contains(property) && !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !(leavingOutForwarded && forwarded.provided.contains(property)) && !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
 						fillCallerRequired[source].append(property)
 					}
 					for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !forwarded.formsRead.contains(property) && !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
@@ -774,8 +775,9 @@ extension TypeFactsGraph {
 				(fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = reads
 			}
 		}
-		let receivesWithForwarded = siblingOrderReceives(leavingOutForwarded: false)
-		let isCallWithFillForwardedValue = receivesWithForwarded != nil && fillHoles.contains { edge, _ in
+		// In a finished app SafeDI 2.4.6 never took a read of what a call is forwarded for one of the caller’s.
+		let receivesWithForwarded = siblingOrderReceives(leavingOutForwarded: !forMockGeneration)
+		let isCallWithFillForwardedValue = forMockGeneration && receivesWithForwarded != nil && fillHoles.contains { edge, _ in
 			nodes[TypeFactsGraph.source(ofEdge: Int(edge), in: graph)].scope.instantiable.dependencies.contains { $0.source == .forwarded }
 		}
 		let receivesWithoutForwarded = isCallWithFillForwardedValue ? siblingOrderReceives(leavingOutForwarded: true) : receivesWithForwarded
