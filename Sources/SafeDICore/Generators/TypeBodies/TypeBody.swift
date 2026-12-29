@@ -113,6 +113,34 @@ struct TypeBody: Sendable {
 		var isOfPlacesBuiltOnlyIfAvailable: Bool {
 			keys[keys.count - 1].holeType.builtType.isOptional
 		}
+
+		/// For each member of `way`, which leads to the level that the first `madeLevels` levels are made around, the one of these
+		/// whose place is built with the value the member is handed, or `nil` where it is handed none. The whole is `nil` where a
+		/// member takes a value that nothing hands on there.
+		///
+		/// A place that an instantiator holds is built with what the instantiator forwards, and so is the member that leads out of
+		/// its library. Each level that is made stands for one library that the loop came through, so the last such
+		/// member of the way is handed what the innermost of these levels is, the one before it what the next one out is, and so on.
+		func levelsHandingValues(toMembersOf way: [LevelStep], madeLevels: Int) -> [Int?]? {
+			var index = madeLevels
+			var levels = [Int?]()
+			for step in way.reversed() {
+				let enumCase = step.scopeEnum.cases[step.position]
+				guard case .place = enumCase.kind else {
+					levels.append(nil)
+					continue
+				}
+				index -= 1
+				if !enumCase.isHandedValueByInstantiator {
+					levels.append(nil)
+				} else if index >= 0, keys[index].holeType == step.scopeEnum.key.holeType {
+					levels.append(index)
+				} else {
+					return nil
+				}
+			}
+			return levels.reversed()
+		}
 	}
 
 	/// A level a type makes for a type it builds, all of whose members return levels the type can read.
@@ -122,14 +150,17 @@ struct TypeBody: Sendable {
 			let scopeEnum: SeamSignature.ScopeEnum
 			/// What the member of each case returns, in the cases' order.
 			let members: [Member]
+			/// The level that its places hold, where it is one of a library that the tree calls.
+			var levelHeld: SeamSignature.ScopeEnum.Key?
 		}
 
 		enum Member: Sendable {
 			/// What the last of `way` returns, members that take no values, read one after another from the level the type is
 			/// handed: that level itself where there is none.
 			case read(way: [LevelStep])
-			/// The level at `part` in `parts`.
-			case made(part: Int)
+			/// The level at `part` in `parts`, held by the levels `outerLevels`, one within the other: none but in a level of a
+			/// library that the tree calls, which can hold itself so.
+			case made(part: Int, outerLevels: [SeamSignature.ScopeEnum.Key])
 		}
 
 		/// Never empty: the level made comes first, and each other one after the level whose member holds it. They are a list,
@@ -216,6 +247,8 @@ struct TypeBody: Sendable {
 		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
+		/// How many levels the places of `levelMadeAround` hold, one within the other: its last keys.
+		var levelsHeldInMade = 1
 		/// The level the body makes around what the member returns: that of a call whose places are filled, all of which hold
 		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`), or
 		/// that `memberOfFillersLevel` returns where the body has no such `member`.
@@ -903,7 +936,9 @@ struct TypeBody: Sendable {
 		///
 		/// With `includingValuesOfOtherModules`, a member counts too that only the module which declares its values’ struct can
 		/// call: such ways tell why no other leads to a level.
-		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false) -> WaysThroughFills {
+		///
+		/// Without `includingForwardedValues`, no way leads through a place whose instantiator forwards a value.
+		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false, includingForwardedValues: Bool = true) -> WaysThroughFills {
 			WaysThroughFills(from: key, countedAs: includingValuesOfOtherModules ? .findingPlacesAskedForBefore : .answeringReadsFromAbove) { key in
 				guard let scopeEnum = enumsByKey[key] else { return [] }
 				return scopeEnum.cases.enumerated().compactMap { position, enumCase in
@@ -915,7 +950,7 @@ struct TypeBody: Sendable {
 						false
 					}
 					// A builder that is called with a value leads to no level that the library’s own code could read.
-					guard isPlace && !enumCase.isHandedValueByInstantiator || !levelsHeld.isEmpty, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
+					guard isPlace && !enumCase.isHandedValueByInstantiator || !levelsHeld.isEmpty, includingForwardedValues || !enumCase.isHandedValueByInstantiator, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
 					return (position, levelsHeld)
 				}
 			}
@@ -928,6 +963,41 @@ struct TypeBody: Sendable {
 				guard case let .nested(heldKey, _, _) = scopeEnum.cases[position].kind else { return nil }
 				return heldKey
 			}
+		}
+
+		/// The level `key` of a library that this one's tree calls, whose places hold the level `held`, made of
+		/// levels that `ways` leads to: each of its members returns one, or a level made so itself. `nil` where some
+		/// member would return what no way leads to.
+		func level(_ key: SeamSignature.ScopeEnum.Key, holding held: SeamSignature.ScopeEnum.Key, madeOfLevelsOn ways: WaysThroughFills) -> MadeLevel? {
+			var steps = 0
+			defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+			let calledEnums = scopeEnums(for: key)
+			steps += calledEnums.count
+			let calledEnumsByKey = Dictionary(calledEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+			var keys = [key]
+			var partByKey = [key: 0]
+			var parts = [MadeLevel.Part]()
+			while parts.count < keys.count {
+				guard let scopeEnum = calledEnumsByKey[keys[parts.count]] else { return nil }
+				var members = [MadeLevel.Member]()
+				for enumCase in scopeEnum.cases {
+					steps += 1
+					let levelsOfMember = enumCase.levelsHeld
+					guard let innermost = levelsOfMember.last else { return nil }
+					if let way = ways.way(to: Level(keys: levelsOfMember + [held]), in: self) {
+						members.append(.read(way: way))
+					} else {
+						let part = partByKey[innermost, default: keys.count]
+						if part == keys.count {
+							partByKey[innermost] = part
+							keys.append(innermost)
+						}
+						members.append(.made(part: part, outerLevels: levelsOfMember.dropLast()))
+					}
+				}
+				parts.append(MadeLevel.Part(scopeEnum: scopeEnum, members: members, levelHeld: held))
+			}
+			return MadeLevel(parts: parts)
 		}
 
 		/// Whether code of the library's module can read the member of `enumCase` with no value at hand.
@@ -983,7 +1053,7 @@ struct TypeBody: Sendable {
 					if let way = ways.way(to: heldKey, in: self) {
 						members.append(.read(way: way))
 					} else {
-						members.append(.made(part: keys.count))
+						members.append(.made(part: keys.count, outerLevels: []))
 						keys.append(heldKey)
 					}
 				}

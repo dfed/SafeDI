@@ -131,7 +131,7 @@ struct SafeDIToolLibraryValueMadeOnSomeWaysTests: ~Copyable {
 			})
 		}
 		// Twice the lofts and the places take less than two and a half times the steps.
-		#expect(steps == [[610, 374], [802, 614], [1_058, 538], [1_250, 778], [2_914, 1_874]])
+		#expect(steps == [[494, 280], [654, 504], [870, 352], [1_030, 576], [2_504, 1_360]])
 	}
 
 	// MARK: Shape

@@ -152,8 +152,8 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
-	/// `Tabs` opens one of `Chat` and `News` with a thread-safe builder and the other with a plain one. One function builds the
-	/// label for both, and it is `@Sendable` for one of them alone, so the library’s own run refuses the app in both orders.
+	/// `Tabs` opens `Chat` and `News`, one with a thread-safe builder and one with a plain one. One function builds the label for
+	/// both, and it is `@Sendable` for one of them alone, so the library’s own run refuses them in both property orders.
 	@Test(arguments: [
 		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: false),
 		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true),
