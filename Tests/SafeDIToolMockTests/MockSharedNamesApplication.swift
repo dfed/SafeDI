@@ -177,6 +177,48 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// The names of the wrappers that a mock makes of two values it takes are looked for among nine types beneath it, one of
+	/// which declares the name of one wrapper for a value of its own.
+	static let nameOfMocksWrapperDeclaredByOneOfNineTypes = Self(
+		modules: [
+			Module(name: "App", dependencies: [], types: #"""
+			public final class Lamp { public init() {} }
+			public final class Fan { public init() {} }
+			@Instantiable
+			public final class Rug: Instantiable { public init() {} }
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(hall: Hall, \#((1...8).map { "room\($0): Room\($0)" }.joined(separator: ", "))) { self.hall = hall; \#((1...8).map { "self.room\($0) = room\($0)" }.joined(separator: "; ")) }
+			    @Instantiated let hall: Hall
+			\#((1...8).map { "    @Instantiated let room\($0): Room\($0)" }.joined(separator: "\n"))
+			}
+
+			@Instantiable
+			public final class Hall: Instantiable {
+			    public init(lamp: LazilyInstantiated<Lamp>, fan: LazilyInstantiated<Fan>, lamp_lazilyInstantiated: Rug) { self.lamp = lamp; self.fan = fan; self.lamp_lazilyInstantiated = lamp_lazilyInstantiated }
+			    @Received let lamp: LazilyInstantiated<Lamp>
+			    @Received let fan: LazilyInstantiated<Fan>
+			    @Instantiated let lamp_lazilyInstantiated: Rug
+			}
+
+			\#((1...8).map { """
+			@Instantiable
+			public final class Room\($0): Instantiable {
+			    public init(rug_\($0): Rug) { self.rug_\($0) = rug_\($0) }
+			    @Instantiated let rug_\($0): Rug
+			}
+			""" }.joined(separator: "\n\n"))
+			"""#),
+		],
+		program: { _ in #"""
+		let lamp = Lamp()
+		let fan = Fan()
+		let hall = Home.mock(fan: fan, lamp: lamp).hall
+		print("lamp:", hall.lamp.instance === lamp)
+		print("fan:", hall.fan.instance === fan)
+		"""# },
+	)
+
 	/// Two libraries that a third calls each hand its one place a value of their own.
 	static let twoLibrariesWhoseFillsTakeTheirOwnValue = Self(
 		modules: [
