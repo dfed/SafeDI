@@ -308,6 +308,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.spellingAnswersMadeAgain: Unit(of: .seam, asserting: .noInteraction),
 		.findingTypesWithLevel: Unit(of: .seam, asserting: .noInteraction),
 		.comparingLevelsAskedFor: Unit(of: .seam, asserting: .noInteraction),
+		.makingLevelsHoldingOthers: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
