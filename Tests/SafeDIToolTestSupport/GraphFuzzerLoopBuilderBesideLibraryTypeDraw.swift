@@ -23,7 +23,8 @@ import Foundation
 /// A draw of a library whose `Room` holds a plain builder of a `Hall`, a library type of another module, beside a second library
 /// type, `Porch`, with a place that the same type fills. SafeDI once refused each of these apps where a `Sendable` builder made
 /// the type at a place, though nothing beneath it read `Room`’s builder. It also once wrote code that didn’t compile where the
-/// app’s type required that builder while `Room` was still building it.
+/// app’s type required that builder while `Room` was still building it. Where `House` builds the type outside the loop
+/// too, the places inside it once lost the builder without a word.
 ///
 /// `Halls` has the library types `Hall`, with the places `wall` and `roof`, and `Porch`, with the place `wall`. In `Houses`,
 /// `Tile` fills `roof` and receives `hallBuilder`, which closes the loop, and `Brick` fills `wall`, holds a `Shade` and leaves
@@ -32,7 +33,7 @@ import Foundation
 /// comparator compiles many seeds’ graphs into one batch.
 ///
 /// What each probe reads: whether the `Pane` and the `Shade` beneath the `Porch`, and beneath the `Hall` of two rounds, each hold
-/// a builder that builds a `Hall`.
+/// a builder that builds a `Hall`, and whether those beneath a `Brick` outside the loop hold none.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What `Room` holds of `Porch`: drawn, nothing, the type by value and a builder of it.
@@ -41,6 +42,7 @@ import Foundation
 /// - How `Pane` reads `hallBuilder`: drawn, not at all, only if available and required.
 /// - Whether the library’s own `Shade` receives it only if available, beside the app’s type: drawn.
 /// - Whether `window` is built only if available: drawn.
+/// - Whether `House` builds a `Brick` of its own beside the `Room`, where no `hallBuilder` is in reach: drawn.
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
@@ -95,6 +97,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 		let windowIsOnlyIfAvailable: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		let houseBuildsBrick: Bool
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -109,6 +112,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 			shadeReadsOnlyIfAvailable: random.percentChance(40),
 			windowIsOnlyIfAvailable: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			houseBuildsBrick: random.percentChance(40),
 		)
 	}
 
@@ -117,7 +121,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 	/// - What `Porch` builds finds the builder only where `Room` makes it first. A type of the library that reads it moves it
 	///   to the front. The app’s type isn’t known when the library is generated, so there the declared order counts.
 	/// - A `Hall` made beneath a function that is still being built has no builder yet, so no way hands one to a type that
-	///   requires it once `Porch` stands beside the loop.
+	///   requires it once `Porch` stands beside the loop. The `Brick` of the `House` has none either.
 	static func isBuilt(_ draw: Draw, isReversed: Bool) -> Bool {
 		if draw.wallOfHall == .bySendableBuilder || (draw.porch != nil && draw.wallOfPorch == .bySendableBuilder) {
 			draw.read == .none && !draw.shadeReadsOnlyIfAvailable
@@ -128,7 +132,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 			case .onlyIfAvailable:
 				draw.porch == nil || draw.shadeReadsOnlyIfAvailable || draw.declaresPorchFirst == isReversed
 			case .required:
-				draw.porch == nil
+				draw.porch == nil && !draw.houseBuildsBrick
 			}
 		}
 	}
@@ -213,7 +217,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 			declaration(of: "Brick", fulfilling: "Wall", [window, instantiated("shade", "\(prefix)Shade")]),
 			declaration(of: "Tile", fulfilling: "Roof", [received]),
 			declaration(of: "Room", draw.declaresPorchFirst ? porch + builder : builder + porch),
-			declaration(of: "House", macro: library, [instantiated("room", "\(prefix)Room")]),
+			declaration(of: "House", macro: library, [instantiated("room", "\(prefix)Room")] + (draw.houseBuildsBrick ? [instantiated("brick", "\(prefix)Brick")] : [])),
 		]
 		let app = [
 			declaration(of: "Pane", fulfilling: "Window", readByPane),
@@ -235,7 +239,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 		}
 	}
 
-	/// The probes of `draw`’s graph: one for each `Brick` that `Room` leads to.
+	/// The probes of `draw`’s graph: one for each `Brick` that `Room` leads to, and one for that of the `House`.
 	static func probePaths(of draw: Draw, form: Form) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = typePrefix(of: draw, form: form)
 		func brick(_ owner: String, _ made: MadeAtPlace) -> String {
@@ -259,7 +263,7 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 		case .throughBuilder:
 			[("the porch", brick("\(room).porchBuilder.instantiate()", draw.wallOfPorch))]
 		}
-		return (porch + [
+		let bricksOfRoom = (porch + [
 			("the first hall", brick("\(room).hallBuilder.instantiate()", draw.wallOfHall)),
 			("the next hall", brick(nextHall, draw.wallOfHall)),
 		]).map { place in
@@ -274,6 +278,18 @@ enum GraphFuzzerLoopBuilderBesideLibraryTypeDraw {
 				name: "what the brick of \(place.name) holds",
 				expression: "{ (brick: \(prefix)Brick) -> String in \(statements.joined(separator: "; ")) }(\(place.brick))",
 				expected: "all there",
+			)
+		}
+		let bricksOutsideTheLoop = draw.houseBuildsBrick ? ["\(prefix)Root().house.brick"] : []
+		return bricksOfRoom + bricksOutsideTheLoop.map { brick in
+			let statements = ["guard (brick.window as Any) is \(prefix)Pane else { return \"no pane\" }"]
+				+ (draw.read == .none ? [] : ["guard (brick.window as! \(prefix)Pane).hallBuilder == nil else { return \"a builder for the pane\" }"])
+				+ (draw.shadeReadsOnlyIfAvailable ? ["guard brick.shade.hallBuilder == nil else { return \"a builder for the shade\" }"] : [])
+				+ ["return \"no builder\""]
+			return GraphFuzzerTemplateDraw.ProbePath(
+				name: "what the brick of the house holds",
+				expression: "{ (brick: \(prefix)Brick) -> String in \(statements.joined(separator: "; ")) }(\(brick))",
+				expected: "no builder",
 			)
 		}
 	}
