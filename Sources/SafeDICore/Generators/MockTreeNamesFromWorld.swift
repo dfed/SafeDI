@@ -451,11 +451,11 @@ enum MockTreeNamesFromWorld {
 				// The module's mocks share the scope of a call inside a fill, whose leaf receives nothing where a public mock makes
 				// the call too, so what an internal mock takes for it is read from the call.
 				for passing in fillTreeNames?.callsPassingUpBuilders ?? [] where instantiable.generateMock != .public {
-					MockLowering.PassedUpBuilderFamily.add(passedUpBy: passing.call, receivedBy: passing.call.passedParameters.map(\.dependency), capturesSendably: visit.isInside || passing.isInsideSendableFunction, to: &passedUpBuilderFamilies)
+					MockLowering.PassedUpBuilderFamily.add(passedUpBy: passing.call, receivedBy: passing.call.passedParameters.map(\.dependency), capturesSendably: visit.isInside || passing.isInsideSendableFunction, isInsideFill: true, to: &passedUpBuilderFamilies)
 				}
 			}
 			if Self.isCallThatPassesUpBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
-				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, isInsideFill: false, to: &passedUpBuilderFamilies)
 			}
 			for dependency in dependencies(of: visit.declaration) {
 				namesDeclaredInBuilderFunctions.insert(dependency.property.label)

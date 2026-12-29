@@ -1967,7 +1967,9 @@ actor ScopeGenerator: Sendable {
 	/// renames the first's builder. Where the forms differ, the builder takes the type the twin takes (`parameterType(of:)`
 	/// below), and a call whose form takes a value the builder does not is handed an adapter (`SeamMockBuilder.adapters`).
 	///
-	/// A builder is labeled from what it builds alone, as a seam's builder is (`DependencyTreeGenerator.stems(of:)`), with
+	/// A builder is labeled from what it builds alone, as a seam's builder is (`DependencyTreeGenerator.stems(of:)`), and as
+	/// the called mocks label it where only a call inside a `@Sendable` builder function makes it `@Sendable`
+	/// (`SeamMockBuilder.Family.isLabeledPlain`), with
 	/// `_` appended while another parameter of `mock()` has the label (`otherParameterLabels`, and the flat received
 	/// properties it is not). The body calls it by its label, unless a name the tree binds at any level has it
 	/// (`namesBoundInTheTree`): then by a name of its own apart from every builder function of the tree, which `mock()`
@@ -2016,9 +2018,27 @@ actor ScopeGenerator: Sendable {
 		}
 		// Every builder the calls pass up joins the builder of its family, in the order of the flat received properties, which
 		// is a sorted order; a family the mock builds no place of is a builder of its own, after those it builds places of.
+		//
+		// A builder that a `@Sendable` builder function captures only for calls inside fills, and that every called mock takes
+		// as a plain one, keeps the plain label: only its type is `@Sendable` (`PassedUpBuilderFamily.isLabeledPlain`). It
+		// stands apart from the builder the called mocks take `@Sendable`, whose label is another, and is one with the plain
+		// builder of its hole type that other calls pass up. Where the mock builds plain places of the hole type or fills of
+		// them itself, that builder has the plain label, and this one the `@Sendable` one’s.
+		let holeTypesOfOwnPlainBuilders = Set((familiesInOrder + filledFamilies.map(\.family)).lazy.filter { !$0.isSendable }.map(\.holeType))
+		let holeTypesLabeledPlain = Set(flatReceivedProperties.compactMap { property -> SeamSignature.HoleType? in
+			guard let passedUp = passedUpBuilders[property], passedUp.isLabeledPlain, passedUp.family.isSendable else { return nil }
+			return passedUp.family.holeType
+		}).subtracting(holeTypesOfOwnPlainBuilders)
+		func family(ofPassedUp property: Property) -> MockRootParameters.SeamMockBuilder.Family? {
+			passedUpBuilders[property].map { passedUp in
+				passedUp.isLabeledPlain && holeTypesLabeledPlain.contains(passedUp.family.holeType)
+					? MockRootParameters.SeamMockBuilder.Family(holeType: passedUp.family.holeType, isSendable: true, isLabeledPlain: true)
+					: passedUp.family
+			}
+		}
 		var passedUpPropertiesByFamily = [MockRootParameters.SeamMockBuilder.Family: [Property]]()
 		for property in flatReceivedProperties {
-			guard let family = passedUpBuilders[property]?.family else { continue }
+			guard let family = family(ofPassedUp: property) else { continue }
 			if placesByFamily[family] == nil, fillPlacesByFamily[family] == nil, passedUpPropertiesByFamily[family] == nil {
 				familiesInOrder.append(family)
 			}
@@ -2068,7 +2088,7 @@ actor ScopeGenerator: Sendable {
 		var labels = GeneratedNameAllocator(reserving: otherParameterLabels.union(flatReceivedProperties.filter { !passedUpProperties.contains($0) }.map(\.label)))
 		var builders = familiesInOrder.map { family in
 			let stem = stems[family.holeType, default: ""]
-			let label = labels.claim(family.isSendable ? DependencyTreeGenerator.sendableBuilderLabel(ofStem: stem) : DependencyTreeGenerator.plainBuilderLabel(ofStem: stem))
+			let label = labels.claim(family.isSendable && !family.isLabeledPlain ? DependencyTreeGenerator.sendableBuilderLabel(ofStem: stem) : DependencyTreeGenerator.plainBuilderLabel(ofStem: stem))
 			var builder = MockRootParameters.SeamMockBuilder(label: label, internalName: label, family: family, places: placesByFamily[family, default: []], fillPlaces: fillPlacesByFamily[family, default: []], passedUpProperties: passedUpPropertiesByFamily[family, default: []], parameterType: parameterType(of: family))
 			builder.filledCallBuilders = filledFamilies.first { $0.family == family }?.callBuilders ?? []
 			return builder
