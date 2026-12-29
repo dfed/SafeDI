@@ -54,8 +54,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			filesToDelete: &filesToDelete,
 		)
 		let file = try #require(output.generatedFiles?["R+SafeDI.swift"])
-		let extensionText = try #require(file.range(of: "extension ").map { String(file[$0.lowerBound...]) })
-		#expect(ConstructionText(extensionText.trimmingCharacters(in: .newlines))?.functionCount == 5 * memberCount)
+		#expect(file.components(separatedBy: "func ").count - 1 == 5 * memberCount)
 	}
 
 	@Test
