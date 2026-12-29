@@ -122,7 +122,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		}
 		// One for each declaration that a call tells of, whose number grows with the screens read, the calls that lead back to each
 		// and what stands above them.
-		#expect(steps == [648, 4_144, 28_896])
+		#expect(steps == [396, 2_296, 15_216])
 	}
 
 	/// In the same library, each screen is read three times, and each reading calls all the others. The call of a screen is kept
@@ -147,7 +147,8 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for screenCount in [4, 8, 16] {
 			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls, .presentingPassedUpPlaces], in: Self.tour(ofScreens: screenCount)))
 		}
-		#expect(steps == [])
+		// Each of the N places compares what the N calls tell of the up to N screens above them.
+		#expect(steps == [[2_522, 16_564], [15_486, 94_552], [117_446, 614_560]])
 	}
 
 	// MARK: Apps
