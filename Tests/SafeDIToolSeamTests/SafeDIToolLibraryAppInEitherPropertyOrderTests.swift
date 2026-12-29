@@ -120,6 +120,34 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Case` fills a place of `Room` and builds `Relay`, a library type that builds `Hall` again, before or after the `Lamp` that
+	/// the app’s `Pane` in that `Hall` reads.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsCase_whenCaseOpensLibraryLoopBesideItsLamp(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "loop-opened-beside-lamp", """
+		// module: Halls package: shop
+		public protocol Entry: Sendable {}
+		public protocol Alcove: Sendable {}
+		\(Loops.type("Lamp", []))
+		\(Loops.type("Hall", isLibraryType: true, ["@Instantiated let alcove: any Alcove"]))
+		\(Loops.type("Relay", isLibraryType: true, ["@Instantiated let hall: Hall"]))
+		\(Loops.type("Room", isLibraryType: true, ["@Instantiated let entry: any Entry"]))
+		\(Loops.type("Top", isLibraryType: true, ["@Instantiated let room: Room", "@Instantiated let hall: Hall"]))
+		// module: Houses package: shop
+		import Halls
+		public protocol Window: Sendable {}
+		\(Loops.type("Case", conformance: "Entry", fulfilling: "Entry", ["@Instantiated let lamp: Lamp", "@Instantiated let relayBuilder: Instantiator<Relay>"]))
+		\(Loops.type("Shelf", conformance: "Alcove", fulfilling: "Alcove", ["@Instantiated let window: any Window"]))
+		\(Loops.type("Host", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let top: Top"]))
+		// module: App package: shop
+		import Halls
+		import Houses
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let host: Host"]))
+		"""), reversed: reversed)
+	}
+
 	/// The loop of `Room`, `Hall`, `Attic` and `Shelf` closes on `Hall`, whether `House`’s way in reaches `Attic` first through
 	/// `Nook`’s `@Sendable` function or first beside it.
 	@Test(arguments: [false, true])

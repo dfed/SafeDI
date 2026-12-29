@@ -71,12 +71,19 @@ struct SafeDIToolGraphFuzzerLoopBuilderBesideLibraryTypeDrawTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func isAccepted_isFalse_onlyForTheAppsThatCannotGetTheBuilder() async throws {
-		for draw in Self.floorDraws {
-			for isReversed in [false, true] {
-				let isAccepted = try await GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerLoopBuilderBesideLibraryTypeDraw.graph(of: draw, form: isReversed ? .librariesReversed : .libraries))
-				#expect(isAccepted == GraphFuzzerLoopBuilderBesideLibraryTypeDraw.isBuilt(draw, isReversed: isReversed), "Seed \(draw.seed)\(isReversed ? " reversed" : "")")
-			}
+		for app in try await Self.floorAcceptance.value {
+			#expect(app.asDrawn == GraphFuzzerLoopBuilderBesideLibraryTypeDraw.isBuilt(app.draw, isReversed: false), "Seed \(app.draw.seed)")
+			#expect(app.reversed == GraphFuzzerLoopBuilderBesideLibraryTypeDraw.isBuilt(app.draw, isReversed: true), "Seed \(app.draw.seed) reversed")
 		}
+	}
+
+	/// SafeDI builds an app in both property orders or refuses it in both, but for the known issues. A repair of one fails this
+	/// test, so the entry goes with it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func isAccepted_differsByPropertyOrder_onlyInTheKnownIssues() async throws {
+		let seeds = try await Self.floorAcceptance.value.filter { $0.asDrawn != $0.reversed }.map(\.draw.seed)
+		#expect(seeds == Self.seedsBuiltInOnePropertyOrder)
 	}
 
 	/// Judges each app of the floor that SafeDI builds, in both property orders, beside the same types in one module.
@@ -97,6 +104,24 @@ struct SafeDIToolGraphFuzzerLoopBuilderBesideLibraryTypeDrawTests {
 
 	/// How many seeds, from 0, the floor judges.
 	private static let floorSeedCount: UInt64 = 64
+
+	/// Whether SafeDI builds each app of the floor, in both property orders, shared by the tests that read it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let floorAcceptance = SharedTestWork {
+		var acceptance = [(draw: GraphFuzzerLoopBuilderBesideLibraryTypeDraw.Draw, asDrawn: Bool, reversed: Bool)]()
+		for draw in floorDraws {
+			try await acceptance.append((
+				draw: draw,
+				asDrawn: GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerLoopBuilderBesideLibraryTypeDraw.graph(of: draw, form: .libraries)),
+				reversed: GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerLoopBuilderBesideLibraryTypeDraw.graph(of: draw, form: .librariesReversed)),
+			))
+		}
+		return acceptance
+	}
+
+	/// Known issues: seeds that SafeDI builds only where `Room` declares `hallBuilder` before what it holds of `Porch`, though one
+	/// module builds them. `Pane` reads the builder only if available and `Shade` doesn’t, so the library doesn’t
+	/// know that `Porch` needs the builder and keeps the declared order. In the other order SafeDI’s error names both properties.
+	private static let seedsBuiltInOnePropertyOrder: [UInt64] = [0, 1, 5, 8, 20, 43]
 
 	private static let floorDraws = (UInt64(0)..<floorSeedCount).map(GraphFuzzerLoopBuilderBesideLibraryTypeDraw.draw(seed:))
 }
