@@ -1390,9 +1390,12 @@ extension GraphFuzzerLoopMatrixSource {
 		return probes
 	}
 
-	/// The entries of `generatedFiles` that no probe calls, since each requires a value no sample stands for.
-	func entriesWithoutProbes(generatedFiles: [String: String], seed: UInt64) -> [String] {
-		entryCalls(generatedFiles: generatedFiles, seed: seed).filter(\.probes.isEmpty).map(\.callee)
+	/// The names of the probes that call each entry of `generatedFiles`, by the entry with its labels,
+	/// `Root.mock(service:safeDIOverrides:)`: none for an entry that requires a value no sample stands for.
+	func probeNamesByEntry(generatedFiles: [String: String], seed: UInt64) -> [String: Set<String>] {
+		Dictionary(entryCalls(generatedFiles: generatedFiles, seed: seed).map { call in
+			("\(call.callee)(\(call.labels.map { "\($0):" }.joined()))", Set(call.probes.map(\.name)))
+		}, uniquingKeysWith: { $0.union($1) })
 	}
 
 	/// The parameters of `generatedFiles`' entries that no probe passes a value, since no sample stands for one:
@@ -1402,7 +1405,7 @@ extension GraphFuzzerLoopMatrixSource {
 	}
 
 	/// Each entry of `generatedFiles` with the probes that call it.
-	private func entryCalls(generatedFiles: [String: String], seed: UInt64) -> [(callee: String, probes: [DifferentialValueProbe], labelsWithoutSamples: [String])] {
+	private func entryCalls(generatedFiles: [String: String], seed: UInt64) -> [(callee: String, labels: [String], probes: [DifferentialValueProbe], labelsWithoutSamples: [String])] {
 		let samples = Samples(source: self, typeNamePrefix: GraphFuzzerFixture.typeNamePrefix(forSeed: seed))
 		let typeNames = Set((types.map(\.name) + initializerParameters.keys).map { samples.typeNamePrefix + $0 })
 		var entries = [Entry]()
@@ -1415,16 +1418,23 @@ extension GraphFuzzerLoopMatrixSource {
 			builderTypes.merge(collector.builderTypes) { first, _ in first }
 			overrideTypes.merge(collector.overrideTypes) { first, _ in first }
 		}
+		// Another module's code names a library's builder type beneath the alias of the library's type.
+		for (alias, typeName) in GraphFuzzerTypeAliases.typesByAlias(declaredIn: generatedFiles.values) {
+			for (name, builderType) in builderTypes where name.hasPrefix("\(typeName).") {
+				builderTypes[alias + name.dropFirst(typeName.count)] = builderType
+			}
+		}
 		return entries.map { entry in
+			let labels = entry.parameters.map(\.label)
 			if entry.takesBuilderForEachPlace {
 				var places = BuilderPlaces(builderTypes: builderTypes, samples: samples)
-				return (entry.callee, [places.probe(of: entry)].compactMap(\.self), [])
+				return (entry.callee, labels, [places.probe(of: entry)].compactMap(\.self), [])
 			} else {
 				let arguments = entry.parameters.map { parameter in
 					samples.expression(of: parameter.type, named: parameter.label).map { "\(parameter.label): \($0)" }
 				}
 				let labelsWithoutSamples = zip(entry.parameters, arguments).filter { $1 == nil }.map(\.0.label)
-				guard zip(entry.parameters, arguments).allSatisfy({ $0.hasDefault || $1 != nil }) else { return (entry.callee, [], labelsWithoutSamples) }
+				guard zip(entry.parameters, arguments).allSatisfy({ $0.hasDefault || $1 != nil }) else { return (entry.callee, labels, [], labelsWithoutSamples) }
 				var probes = [DifferentialValueProbe]()
 				func addCall(passing isPassed: (_ index: Int) -> Bool) {
 					let passed = arguments.indices.filter { !entry.parameters[$0].hasDefault || isPassed($0) }.compactMap { arguments[$0] }
@@ -1435,7 +1445,7 @@ extension GraphFuzzerLoopMatrixSource {
 					addCall { $0 == index }
 				}
 				addCall { _ in true }
-				guard passesOverrides, entry.parameters.contains(where: { $0.label == "safeDIOverrides" }) else { return (entry.callee, probes, labelsWithoutSamples) }
+				guard passesOverrides, entry.parameters.contains(where: { $0.label == "safeDIOverrides" }) else { return (entry.callee, labels, probes, labelsWithoutSamples) }
 				var overrides = OverridePlaces(overrideTypes: overrideTypes, samples: samples)
 				let required = zip(entry.parameters, arguments).compactMap { $0.hasDefault ? nil : $1 }
 				for place in overrides.places(ofStructureNamed: "\(entry.callee.prefix { $0 != "." }).\(OverridePlaces.overridesName)") {
@@ -1452,7 +1462,7 @@ extension GraphFuzzerLoopMatrixSource {
 						expression: "\(entry.callee)(\((required + ["safeDIOverrides: \(value)"]).joined(separator: ", ")))",
 					))
 				}
-				return (entry.callee, probes, labelsWithoutSamples.filter { $0 != "safeDIOverrides" } + overrides.placesWithoutSamples.map { "safeDIOverrides.\($0)" })
+				return (entry.callee, labels, probes, labelsWithoutSamples.filter { $0 != "safeDIOverrides" } + overrides.placesWithoutSamples.map { "safeDIOverrides.\($0)" })
 			}
 		}
 	}
