@@ -77,14 +77,22 @@ struct SafeDIToolGraphFuzzerSharedTypeNameDrawTests {
 	}
 
 	/// Judges every seed of the floor. Where the app’s module sees two types of a name that generated code spells, the code says
-	/// which module’s it means.
+	/// which module’s it means, except where it names the type only as what a function returns: Swift refuses that app, which
+	/// never builds with another value.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_whetherOrNotTheAppNeedsAModuleName(needsModuleName: Bool) async throws {
 		let draws = Self.draws(needingModuleName: needsModuleName)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerSharedTypeNameDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
-			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+			if draw.returnsTypeOfUnclearName {
+				guard case let .generatedCodeDoesNotCompile(causeLine) = outcome, causeLine.hasSuffix("error: 'T\(draw.seed)_Session' is ambiguous for type lookup in this context") else {
+					Issue.record("Seed \(draw.seed) doesn’t stop with Swift’s error: \(outcome)")
+					continue
+				}
+			} else {
+				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+			}
 		}
 	}
 
