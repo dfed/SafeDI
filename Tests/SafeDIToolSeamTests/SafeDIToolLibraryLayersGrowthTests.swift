@@ -147,9 +147,12 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(listedPlaces == [1, 1, 1])
 		#expect(work == [27, 35, 43])
 		// The library's run finds what a loop hands on once for the ways and the places together, and reads the loop's calls once
-		// for each loop that is left when screens built above are taken out, never for each order of them. These counts are twice
-		// the tool's, since a test's run looks at each library a second time to confirm what the tool skips.
-		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [426, 1_422, 4_070])
+		// for each loop that is left when screens built above are taken out, never for each order of them. Of the 213 steps for four
+		// screens, 21 read the library's calls, 72 read those of ten loops once more without the screens above, and 120 are the four
+		// calls of a screen in each of 30 looks at what a loop declares. A read for each order of the screens takes 85 steps for
+		// four screens, but nearly six times as many for each further one, and 2,347 for six. The counts are doubled, since a
+		// test's run looks at each library a second time to confirm what the tool skips.
+		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [213, 711, 2_035].map { 2 * $0 })
 		// What the loop hands each fill on a way grows with the fills and their labels.
 		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [14, 20, 26])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
