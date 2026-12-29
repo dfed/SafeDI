@@ -330,7 +330,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [106, 170, 298])
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [])
+		// A loop of 12 types or more binds more labels than the site has frames, so what each frame binds is gathered once for
+		// all its loops. That adds nine steps for each type in place of eight: 292, 364 and 652 at 24, 32 and 64 types.
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [.findingValuesMadeAnew])
+		#expect(work.map { $0[.findingValuesMadeAnew, default: 0] } == [101, 133, 220])
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
