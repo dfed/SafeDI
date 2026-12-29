@@ -614,7 +614,7 @@ struct RootReads {
 			var found = Set<TypeBody.Answer>()
 			if case .type = body.kind {
 				rowSteps += body.reads.count
-				for read in body.reads where read.spot == Int32(body.items.count) && !read.isInSendableClosure && !read.isInClosureSentToActor {
+				for read in body.reads where isMadeForType(read, in: body) && !read.isInSendableClosure && !read.isInClosureSentToActor {
 					if case .constant = values[Int(read.value)].property.propertyType {
 						found.insert(read.answer)
 					}
@@ -622,6 +622,16 @@ struct RootReads {
 			}
 			valuesRead[function] = found
 			return found.contains { handSameValue($0, answer, in: function) }
+		}
+	}
+
+	/// Whether `read` is made for the type that `body` builds: for its initializer, or for a property that receives the value
+	/// under another name, which the function binds before it builds the type.
+	private func isMadeForType(_ read: TypeBody.Read, in body: TypeBody) -> Bool {
+		if body.items.indices.contains(Int(read.spot)), case .alias = body.items[Int(read.spot)].kind {
+			true
+		} else {
+			read.spot == Int32(body.items.count)
 		}
 	}
 
