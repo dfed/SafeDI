@@ -665,7 +665,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
 		}
-		#expect(steps == [6_921, 25_715, 105_775, 27_337, 126_409, 174_021, 269_245])
+		#expect(steps == [6_843, 25_559, 105_539, 27_179, 126_091, 173_575, 268_543])
 	}
 
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
