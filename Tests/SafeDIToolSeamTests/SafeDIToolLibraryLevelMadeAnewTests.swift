@@ -369,7 +369,9 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		        nonisolated public struct room_Values {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct window_Values {}
+		            nonisolated public struct window_Values {
+		                public let porchBuilder: SendableInstantiator<Porch>
+		            }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -468,21 +470,21 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		            return Pole(lamp: lamp, roomBuilder: roomBuilder)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_roomBuilder(up: SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<any Window>) -> Room {
-		            let window: any Window = up.window(SafeDIScope_Window.Room_Scope.window_Values())
 		            let up_above_porchBuilder_postBuilder = up_above.porchBuilder_postBuilder
 		            let up_above_porchBuilder_postBuilder_Sendable = up_above.porchBuilder_postBuilder_Sendable
 		            let porchBuilder = SendableInstantiator<Porch> {
 		                __safeDI_porchBuilder(up: up_above_porchBuilder_postBuilder(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Values()), up_above: up_above_porchBuilder_postBuilder_Sendable(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Sendable_Values()))
 		            }
+		            let window: any Window = up.window(SafeDIScope_Window.Room_Scope.window_Values(porchBuilder: porchBuilder))
 		            return Room(window: window, porchBuilder: porchBuilder)
 		        }
 		        @inline(never) func __safeDI_room(up: SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<any Window>) -> Room {
-		            let window: any Window = up.window(SafeDIScope_Window.Room_Scope.window_Values())
 		            let up_above_porchBuilder_postBuilder = up_above.porchBuilder_postBuilder
 		            let up_above_porchBuilder_postBuilder_Sendable = up_above.porchBuilder_postBuilder_Sendable
 		            let porchBuilder = SendableInstantiator<Porch> {
 		                __safeDI_porchBuilder(up: up_above_porchBuilder_postBuilder(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Values()), up_above: up_above_porchBuilder_postBuilder_Sendable(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Sendable_Values()))
 		            }
+		            let window: any Window = up.window(SafeDIScope_Window.Room_Scope.window_Values(porchBuilder: porchBuilder))
 		            return Room(window: window, porchBuilder: porchBuilder)
 		        }
 		        let room: Room = __safeDI_room(up: __safeDI_windowBuilder.room(SafeDIScope_Window.room_Values()), up_above: __safeDI_windowSendableBuilder.room_Sendable(SafeDISendableScope_Window.room_Sendable_Values()))
@@ -493,7 +495,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		public typealias __safeDI_Houses_House = House
 
 		extension House {
-		    public enum __safeDI_House_4E90E8B3C714A1C5 {}
+		    public enum __safeDI_House_C6F4B791BFE0306D {}
 		}
 		""")
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
@@ -515,7 +517,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		            .init(room: { _ in __safeDI_room() })
 		        }
 		        func __safeDI_room() -> __safeDI_Houses_House.SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window> {
-		            .init(window: { _ in Pane(lamp: nil) })
+		            .init(window: { values in Pane(lamp: nil) })
 		        }
 		        @Sendable nonisolated func __safeDI_windowSendableBuilder() -> __safeDI_Houses_House.SafeDISendableScope_Window.__safeDI_Builder<any Window> {
 		            .init(room_Sendable: { _ in __safeDI_room_Sendable() })
@@ -530,10 +532,10 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		            .init(roomBuilder: { values in __safeDI_roomBuilder(lamp: values.lamp) })
 		        }
 		        @Sendable nonisolated func __safeDI_roomBuilder(lamp: Lamp?) -> __safeDI_Houses_House.SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window> {
-		            .init(window: { _ in Pane(lamp: lamp) })
+		            .init(window: { values in Pane(lamp: lamp) })
 		        }
 		        func __safeDI_house() -> House {
-		            _ = House.__safeDI_House_4E90E8B3C714A1C5.self // If this line does not compile, compile the code SafeDI generates for module Houses into Houses: under Bazel, add Houses’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            _ = House.__safeDI_House_C6F4B791BFE0306D.self // If this line does not compile, compile the code SafeDI generates for module Houses into Houses: under Bazel, add Houses’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return House(__safeDI_windowBuilder: __safeDI_windowBuilder(), __safeDI_windowSendableBuilder: __safeDI_windowSendableBuilder())
 		        }
 		        let house: House = __safeDI_house()
