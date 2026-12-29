@@ -327,7 +327,7 @@ struct RootCode {
 	/// which Swift 6.2 refuses for what a closure captures ("sending 'up' risks causing data races"). The member says `sending`
 	/// too, so Swift has checked what the level holds where the caller fills its places, and the actors of one builder share only
 	/// the level itself, whose parts nothing changes: a `LazilyInstantiated` that the caller makes for it is made anew for each
-	/// object (`RootReads.findWrappersMadeForEachActor()`), which Swift wouldn't ask for. Of a member that doesn't say so, as a
+	/// reader (`RootReads.findWrappersMadeForEachReader()`), which Swift wouldn't ask for. Of a member that doesn't say so, as a
 	/// carrier's `let`, nothing is checked, so Swift decides here.
 	private static func isGivenAsNew(_ use: TypeBody.LevelUse) -> Bool {
 		guard use.isSentToActor, let (scopeEnum, position) = use.member else { return false }
@@ -1130,7 +1130,7 @@ struct RootCode {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
 		let (linesBefore, value) = form.returning(construction(of: function.body, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
-			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
+			source(ofRead: body.reads[Int(read)], in: index)
 		}, fromFunctionOfBody: function.body)
 		let isOnlyStatement = linesBefore.isEmpty && body.items.indices.allSatisfy { isStoodInFor($0, of: body, in: index) } && !body.rows.indices.contains { reads.rows[function.firstRow + $0].isMade }
 		return linesBefore + [(isOnlyStatement ? value : "return \(value)") + Self.comment(onConstructionOf: body)]
@@ -1147,9 +1147,9 @@ struct RootCode {
 		var arguments = body.arguments.map { argument in
 			switch argument {
 			case let .read(label, read):
-				TypeConstruction.Argument(label: label, value: source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index).value)
+				TypeConstruction.Argument(label: label, value: source(ofRead: body.reads[Int(read)], in: index).value)
 			case let .levelWithoutScope(label, read):
-				Self.levelWithoutScope(labeled: label, calling: source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index).value)
+				Self.levelWithoutScope(labeled: label, calling: source(ofRead: body.reads[Int(read)], in: index).value)
 			case let .bound(label, value):
 				TypeConstruction.Argument(label: label, value: value)
 			}
@@ -1630,7 +1630,7 @@ struct RootCode {
 				return "let \(isSpelledByConstruction ? property.label : property.asSource) = \(value(at: spot, in: function))"
 			case let .alias(fulfilling, read, isErased, reference):
 				let answer = body.reads[Int(read)].answer
-				let source = source(of: answer, given: body.reads[Int(read)].form, in: function)
+				let source = source(ofRead: body.reads[Int(read)], in: function)
 				let code = source.exists
 					? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 					: "let \(property.asSource) = nil"
@@ -1682,9 +1682,9 @@ struct RootCode {
 			// An instantiator keeps the builder the place's member returns; any other wrapper is made around a call of it.
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
-			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
+			return source(ofRead: body.reads[Int(read)], in: function).value
 		case let .evaluated(_, read, isBuilder):
-			let closure = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
+			let closure = source(ofRead: body.reads[Int(read)], in: function).value
 			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }
 			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(closure))" : "\(wrapper) { \(closure)() }"
@@ -1768,7 +1768,11 @@ struct RootCode {
 			guard !reads.rows[index].isParameter || !reads.rows[index].takesMaker else {
 				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), givenTo: reads.rows[index], of: module.values[Int(body.rows[Int(row)].value)].property, in: function))
 			}
-			let found = source(of: reads.answer(toRow: Int(row), handedBy: call, of: function), given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let answer = reads.answer(toRow: Int(row), handedBy: call, of: function)
+			var found = source(of: answer, given: call.forms[Int(row)], isHandedOn: true, in: function)
+			if module.bodies[reads.functions[function].body].captures(answer, for: call) {
+				found = capturedBySendableClosure(found, answering: answer, in: function)
+			}
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
 	}
@@ -1786,6 +1790,17 @@ struct RootCode {
 		}
 		let value = taken.form.contains(.isLazy) ? wrapped(source, of: type, as: taken) : source.value
 		return TypeConstruction.Argument(label: rowNames[index].spelledAsArgumentLabel, value: taken.isReadByClosureForActor ? Self.closureReading(value) : value)
+	}
+
+	/// `source`, which `answer` finds, as a `@Sendable` function or closure that captures it reads it. Where the function takes a
+	/// closure for a lazy wrapper, Swift has to say that this closure isn’t `Sendable`, as it says of a captured
+	/// `LazilyInstantiated`. In the Swift 5 language mode Swift 6.2.3 says nothing of a captured closure. So the closure is read as
+	/// a `@Sendable` one, and Swift warns (“using non-Sendable parameter 'x' in a context expecting a '@Sendable' closure”). In
+	/// the Swift 6 mode either way is an error.
+	private func capturedBySendableClosure(_ source: Source, answering answer: TypeBody.Answer, in function: Int) -> Source {
+		guard let closure = source.closureReturningWrapper, case let .row(row) = answer, let parameter = parameter(ofRow: Int(row), in: function) else { return source }
+		let sendable = "\(closure) as \(TypeDescription.attributed(parameter.typeDescription, specifiers: [], attributes: ["Sendable"]).asSource)"
+		return Source(expression: "(\(sendable))()", form: source.form, closureReturningWrapper: sendable)
 	}
 
 	/// The closure that returns `source` as the lazy wrapper `taken` takes (`RootReads.Row.isWrapperReturnedByClosure`): the one
@@ -1902,20 +1917,22 @@ struct RootCode {
 		}
 	}
 
-	/// What reads the row of the index `row` in its own function: its name, or a call of the closure the function takes for it.
-	private func readOfRow(_ row: Int) -> String {
-		rowNames[row] + (reads.rows[row].isReadByClosureForActor || reads.rows[row].isWrapperReturnedByClosure ? "()" : "")
-	}
-
 	/// The name of the item of the index `item` in the body of `function`.
 	private func name(ofItem item: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		return body.name(of: body.items[item].property)
 	}
 
-	/// The row of the index `row`, which the code reads as `name`: nothing where no call hands it a value.
+	/// The row of the index `row`, whose parameter has the name `name`: nothing where no call hands it a value. Where the
+	/// parameter is a closure that returns the value, the read calls it.
 	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
-		reads.rows[row].exists ? Source(expression: name, form: reads.form(of: answer, given: form, in: function), closureReturningWrapper: reads.rows[row].isWrapperReturnedByClosure ? rowNames[row] : nil) : Source()
+		let taken = reads.rows[row]
+		guard taken.exists else { return Source() }
+		return Source(
+			expression: taken.isReadByClosureForActor || taken.isWrapperReturnedByClosure ? "\(name)()" : name,
+			form: reads.form(of: answer, given: form, in: function),
+			closureReturningWrapper: taken.isWrapperReturnedByClosure ? name : nil,
+		)
 	}
 
 	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {
@@ -2188,6 +2205,14 @@ struct RootCode {
 		)
 	}
 
+	/// What `read`, one of the body’s own reads, finds.
+	private func source(ofRead read: TypeBody.Read, in function: Int) -> Source {
+		let source = source(of: read.answer, given: read.form, in: function)
+		return read.isInSendableClosure || module.bodies[reads.functions[function].body].isMadeInSendableFunction(Int(read.spot))
+			? capturedBySendableClosure(source, answering: read.answer, in: function)
+			: source
+	}
+
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
@@ -2199,7 +2224,7 @@ struct RootCode {
 		case let .forwarded(position):
 			Source(expression: module.bodies[reads.functions[function].body].name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
 		case let .row(row):
-			source(ofRow: reads.index(ofRow: row, in: function), named: readOfRow(reads.index(ofRow: row, in: function)), answering: answer, given: form, in: function)
+			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
 			source(ofRow: reads.index(ofRow: row, handedByCallAt: call, of: function), named: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", answering: answer, given: form, in: function)
 		case let .level(use):

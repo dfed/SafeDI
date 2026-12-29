@@ -41,6 +41,8 @@ import Foundation
 /// - How many classes stand between a room and that builder (none, one, two): drawn.
 /// - How the actor reaches `Child` (a lazy value, a builder, a lazy value whose own child reads the ledger): drawn.
 /// - Whether the root's mock builds the rooms: drawn where the app alone declares them.
+/// - Whether every type of that app has a mock of its own, so that the mocks share the functions that build the types: drawn where
+///   the mock builds the rooms.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - The library's Swift language mode (5 or 6): drawn where the library's rooms hold the builder of an actor, or
 ///   of the second library's type, themselves. The app is in the Swift 5 mode.
@@ -102,6 +104,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		let classesBetween: Int
 		let reader: Reader
 		let isMock: Bool
+		let everyTypeHasMock: Bool
 		let propertiesAreReversed: Bool
 		let isLibraryInSwift6Mode: Bool
 
@@ -121,6 +124,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		let isMock = random.percentChance(40)
 		let propertiesAreReversed = random.percentChance(50)
 		let isLibraryInSwift6Mode = random.percentChance(50)
+		let everyTypeHasMock = random.percentChance(50)
 		return Draw(
 			seed: seed,
 			heldBySecondRoom: heldBySecondRoom,
@@ -128,6 +132,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			classesBetween: classesBetween,
 			reader: reader,
 			isMock: site == .appRooms && isMock,
+			everyTypeHasMock: site == .appRooms && isMock && everyTypeHasMock,
 			propertiesAreReversed: propertiesAreReversed,
 			isLibraryInSwift6Mode: isLibraryInSwift6Mode && classesBetween == 0 && [.libraryRooms, .fillOfLibraryActor, .actorInPlaceOfSecondLibrary].contains(site),
 		)
@@ -144,6 +149,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		let prefix = draw.typePrefix
 		func declaration(of type: String, as kind: String = "final class", macroArguments: String = "", conformances: String = "", _ members: [Member]) -> String {
 			let members = draw.propertiesAreReversed ? members.reversed() : members
+			let macroArguments = macroArguments.isEmpty && draw.everyTypeHasMock ? "generateMock: true" : macroArguments
 			return """
 			@Instantiable\(macroArguments.isEmpty ? "" : "(\(macroArguments))")
 			public \(kind) \(prefix)\(type): Instantiable\(conformances) {

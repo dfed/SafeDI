@@ -1307,9 +1307,9 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_rowBuilder(item: LazilyInstantiated<Item?>) -> Row {
+			        func __safeDI_rowBuilder(item: @escaping () -> LazilyInstantiated<Item?>) -> Row {
 			            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
-			            return Row(item: item.instance, panelBuilder: panelBuilder)
+			            return Row(item: item().instance, panelBuilder: panelBuilder)
 			        }
 			        @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
 			            let item = SendableLazilyInstantiated<Item>(__safeDI_item_)
@@ -1325,13 +1325,13 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			        }
 			        func __safeDI_item() -> Item {
 			            let rowBuilder = Instantiator<Row> {
-			                __safeDI_rowBuilder(item: LazilyInstantiated<Item?> { nil })
+			                __safeDI_rowBuilder(item: { LazilyInstantiated<Item?> { nil } })
 			            }
 			            return Item(rowBuilder: rowBuilder)
 			        }
 			        let item = LazilyInstantiated<Item>(__safeDI_item)
 			        let rowBuilder = Instantiator<Row> {
-			            __safeDI_rowBuilder(item: LazilyInstantiated<Item?> { item.instance })
+			            __safeDI_rowBuilder(item: { LazilyInstantiated<Item?> { item.instance } })
 			        }
 			        self.init(item: item, rowBuilder: rowBuilder)
 			    }
@@ -1575,20 +1575,20 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>) -> Hub {
+			        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: leaf)
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+			        func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
-			            return Reader(opener: opener, leaf: leaf.instance)
+			            return Reader(opener: opener, leaf: leaf().instance)
 			        }
 			        func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-			            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
+			            let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } })
 			            return Opener(leaf: leaf, hub: hub)
 			        }
 			        func __safeDI_leaf() -> Leaf {
@@ -1597,37 +1597,37 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			        func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
 			            let hubLazy = SendableLazilyInstantiated<Hub> {
-			                __safeDI_hubLazy(leaf: LazilyInstantiated<Leaf> { leaf })
+			                __safeDI_hubLazy(leaf: { LazilyInstantiated<Leaf> { leaf } })
 			            }
 			            return Provider(leaf: leaf, hubLazy: hubLazy)
 			        }
-			        @Sendable nonisolated func __safeDI_hubLazy(leaf: LazilyInstantiated<Leaf>) -> Hub {
+			        @Sendable nonisolated func __safeDI_hubLazy(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder_(leaf: leaf)
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder_)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_readerBuilder_(leaf: LazilyInstantiated<Leaf>) -> Reader {
+			        @Sendable nonisolated func __safeDI_readerBuilder_(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener_()
-			            return Reader(opener: opener, leaf: leaf.instance)
+			            return Reader(opener: opener, leaf: leaf().instance)
 			        }
 			        @Sendable nonisolated func __safeDI_opener_() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
-			            let hub: Hub = __safeDI_hubLazy(leaf: leaf)
+			            let hub: Hub = __safeDI_hubLazy(leaf: { leaf })
 			            return Opener(leaf: leaf, hub: hub)
 			        }
 			        @Sendable nonisolated func __safeDI_providerBuilder_() -> Provider {
 			            let leaf = Leaf()
 			            let hubLazy = SendableLazilyInstantiated<Hub> {
-			                __safeDI_hubLazy(leaf: LazilyInstantiated<Leaf> { leaf })
+			                __safeDI_hubLazy(leaf: { LazilyInstantiated<Leaf> { leaf } })
 			            }
 			            return Provider(leaf: leaf, hubLazy: hubLazy)
 			        }
 			        @Sendable nonisolated func __safeDI_leaf_() -> Leaf {
 			            Leaf()
 			        }
-			        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
+			        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { nil } })
 			        self.init(hub: hub)
 			    }
 			}
@@ -1715,12 +1715,12 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		            Leaf()
 		        }
 		        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
 		            let inner = Instantiator<Inner> {
 		                __safeDI_inner(leaf: leaf)
 		            }
-		            return Reader(opener: opener, leaf: leaf.instance, inner: inner)
+		            return Reader(opener: opener, leaf: leaf().instance, inner: inner)
 		        }
 		        @Sendable nonisolated func __safeDI_opener() -> Opener {
 		            let leaf = SendableLazilyInstantiated<Leaf>(__safeDI_leaf_)
@@ -1731,7 +1731,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_hub_(leaf: SendableLazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf.instance })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf.instance } })
 		            }
 		            let providerBuilder = SendableInstantiator<Provider>(__safeDI_providerBuilder)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
@@ -1746,12 +1746,12 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_leaf_() -> Leaf {
 		            Leaf()
 		        }
-		        @Sendable nonisolated func __safeDI_inner(leaf: LazilyInstantiated<Leaf>) -> Inner {
-		            Inner(leaf: leaf.instance)
+		        @Sendable nonisolated func __safeDI_inner(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+		            Inner(leaf: leaf().instance)
 		        }
 		        func __safeDI_hub() -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: leaf)
+		                __safeDI_readerBuilder(leaf: { leaf })
 		            }
 		            let providerBuilder = SendableInstantiator<Provider>(__safeDI_providerBuilder)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
@@ -1765,6 +1765,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
 		#expect(warnings == nil || warnings == [
 			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 		])
 	}
 
@@ -1867,7 +1868,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		    ) -> Root {
 		        let leaf: Leaf? = safeDIOverrides.leaf
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
 		            func __safeDI_make_readerBuilder() -> Instantiator<Reader> {
 		                Instantiator<Reader> {
 		                    __safeDI_readerBuilder(readerBuilder: __safeDI_make_readerBuilder(), leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
@@ -1879,24 +1880,24 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
 		        }
-		        func __safeDI_readerBuilder(readerBuilder: Instantiator<Reader>, leaf: LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
+		        func __safeDI_readerBuilder(readerBuilder: Instantiator<Reader>, leaf: @escaping () -> LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
 		            let openerBuilder = Instantiator<Opener> {
 		                __safeDI_openerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.openerBuilder))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, readerBuilder, leaf.instance) } else { Reader(openerBuilder: openerBuilder, readerBuilder: readerBuilder, leaf: leaf.instance) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, readerBuilder, leaf().instance) } else { Reader(openerBuilder: openerBuilder, readerBuilder: readerBuilder, leaf: leaf().instance) }
 		        }
 		        func __safeDI_openerBuilder(__safeDI_entered: __safeDI_Entered<Opener.SafeDIMockConfiguration>) -> Opener {
 		            let leaf = LazilyInstantiated<Leaf> {
 		                __safeDI_leaf(safeDIBuilder: __safeDI_entered.configuration.leaf)
 		            }
-		            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance }, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration()))
+		            let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } }, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration()))
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hub, leaf) } else { Opener(hub: hub, leaf: leaf) }
 		        }
 		        func __safeDI_providerBuilder(__safeDI_entered: __safeDI_Entered<Provider.SafeDIMockConfiguration>) -> Provider {
 		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
 		            func __safeDI_make_readerBuilder_() -> Instantiator<Reader> {
 		                Instantiator<Reader> {
-		                    __safeDI_readerBuilder(readerBuilder: __safeDI_make_readerBuilder_(), leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
+		                    __safeDI_readerBuilder(readerBuilder: __safeDI_make_readerBuilder_(), leaf: { LazilyInstantiated<Leaf?> { leaf } }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
 		                }
 		            }
 		            let readerBuilder = __safeDI_make_readerBuilder_()
@@ -1905,7 +1906,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub))
+		        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { leaf } }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub))
 		        return Root(hub: hub)
 		    }
 		}
@@ -2077,9 +2078,9 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let leaf = Leaf()
-		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf = leaf.instance // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf = leaf().instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        @Sendable nonisolated func __safeDI_opener() -> Opener {
@@ -2089,7 +2090,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_hub_(leaf: LazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: leaf)
+		                __safeDI_readerBuilder(leaf: { leaf })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
@@ -2098,7 +2099,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        }
 		        func __safeDI_hub() -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
@@ -2111,6 +2112,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
 		#expect(warnings == nil || warnings == [
 			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 		])
 	}
 
