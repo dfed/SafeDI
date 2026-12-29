@@ -436,11 +436,12 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.findingSeamReentrySteps, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
 		// `House` holds a builder of each loop, so the walk of a loop’s places looks at a label of each other loop. These are upper
-		// limits, today’s counts. A change may lower them and never raise them.
+		// limits, today’s counts. A change may lower them and never raise them. Each loop takes about 200 steps of `findingValuesMadeAnew`
+		// to find what is bound on all ways round to each of its types.
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [5_582, 11_758, 26_030],
+			.findingValuesMadeAnew: [6_398, 13_454, 29_678],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_024, 10_756, 32_188],
 			.listingFieldsOfEveryWay: [52, 136, 400],

@@ -23,7 +23,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A library’s loop goes on past another library whose place it fills. A type of the loop leads to the app’s place with a plain
-/// builder and with a `Sendable` one, and a function that isn’t handed the plain one passes on what the root handed it.
+/// builder and with a `Sendable` one, and what a thread-safe function builds reads the one of its own round.
 struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 	// MARK: Initialization
 
@@ -39,23 +39,11 @@ struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// The `Hall` inside a `Lamp` passes on the `Sendable` builder that `Shop` was handed, which knows of no `Attic`. So the shade
-	/// beneath the next `Cellar` would get `nil`, or the lock of `Root`, in place of the lock of the `Attic` around it.
+	/// Where `Shop` opens its `Hall` with a plain builder and the `Lamp` opens the next one before it holds the shade, no level of
+	/// the lamp leads on to that `Hall`. It is handed the one that `Shop` was, which knows of no `Attic`, so the shade beneath the
+	/// next `Cellar` would get `nil`, or the lock of `Root`, in place of the lock of the `Attic` around it.
 	@Test(arguments: ["Lock", "Lock?"], [false, true])
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenHallInsideTheLampPassesOnTheLevelOfTheRoot(lockType: String, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Kit"]!["Kit.swift"]):\(reversed ? 16 : 15):2: note: `Attic` declares `lock: Lock` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(lockType: lockType).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// The same where the `Lamp` opens its `Hall` before it holds the shade, so that no level of the lamp leads on to the `Hall`.
-	@Test(arguments: ["Lock", "Lock?"], [false, true])
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenTheLampOpensTheHallBeforeItsShade(lockType: String, reversed: Bool) async {
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlainBuildersOpenTheHallBeforeTheShade(lockType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
@@ -66,18 +54,36 @@ struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 		}
 	}
 
-	/// A `Sendable` builder of the `Hall` further in, in a `Wing` beside it, changes nothing: which level the `Hall` inside a `Lamp`
-	/// passes on would follow the order of the properties of `Shop`.
+	/// A type of the loop reads the level of its own round where it stands in a thread-safe function too, though `Shop` was handed a
+	/// `Sendable` one for it: the `Hall` inside a `Lamp` hands the shade beneath the next `Cellar` the lock of the `Attic` around it.
+	///
+	/// As with SafeDI 2.4.6, the house’s `atticBuilder` keeps the root’s lock alive, which one module’s doesn’t.
 	@Test(arguments: ["Lock", "Lock?"], [false, true])
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenAWingOpensTheHallWithASendableBuilder(lockType: String, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Kit"]!["Kit.swift"]):\(reversed ? 16 : 15):2: note: `Attic` declares `lock: Lock` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(lockType: lockType, hasWing: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryShadeTheLockAroundIt_whenShopHoldsTheHall(lockType: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(lockType: lockType), judgesRetention: lockType == "Lock?", reversed: reversed)
+	}
+
+	/// The same where the `Hall` opens its `House` with a builder.
+	@Test(arguments: ["Lock", "Lock?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryShadeTheLockAroundIt_whenTheHallOpensItsHouseWithABuilder(lockType: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(lockType: lockType, houseOfHall: "houseBuilder: Instantiator<House>"), reversed: reversed)
+	}
+
+	/// The same with a `Sendable` builder of the `Hall` further in, in a `Wing` beside it. The house’s `atticBuilder` keeps the root’s
+	/// lock here too.
+	@Test(arguments: ["Lock", "Lock?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryShadeTheLockAroundIt_whenAWingOpensTheHallWithASendableBuilder(lockType: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(lockType: lockType, hasWing: true), judgesRetention: lockType == "Lock?", reversed: reversed)
+	}
+
+	/// The same where `Shop` enters the loop at the `House` with a plain builder, and at the `Hall` with a `Sendable` one.
+	@Test(arguments: ["Lock", "Lock?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryShadeTheLockAroundIt_whenShopOpensTheHouseBesideTheHall(lockType: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(lockType: lockType, hallOfShop: "hallBuilder: SendableInstantiator<Hall>", opensHallBeforeShade: true, shopOpensHouse: true), reversed: reversed)
 	}
 
 	/// A `Hall` that `Shop` opens with a `Sendable` builder is built in a thread-safe function, which is handed the level of the
@@ -92,7 +98,7 @@ struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 	@Test(arguments: ["Lock", "Lock?"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryShadeTheLockAroundIt_whenTheLibraryOfTheLampDeclaresTheShade(lockType: String, reversed: Bool) async throws {
-		try await compareWithOneModule(Self.app(lockType: lockType, declaresShadeInFeature: true), reversed: reversed)
+		try await compareWithOneModule(Self.app(lockType: lockType, declaresShadeInFeature: true, hallOfShop: "hallBuilder: Instantiator<Hall>", opensHallBeforeShade: true), reversed: reversed)
 	}
 
 	/// Without a thread-safe function in the loop, every `Hall` is handed the level of the `Lamp` around it.
@@ -107,15 +113,15 @@ struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
+	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, judgesRetention: Bool = true, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, judgesRetention: judgesRetention, filesToDelete: &files)
 	}
 
 	/// `House` of `Kit` opens an `Attic`, which makes a lock, and a `Cellar`, which makes none. Both hold a shelf with a light. `Lamp`
 	/// of `Feature` is that light, holds the app’s shade and opens a `Hall` with another `House`.
-	private static func app(lockType: String, roomBuilder: String = "SendableInstantiator", declaresShadeInFeature: Bool = false, hallOfShop: String = "hall: Hall", opensHallBeforeShade: Bool = false, hasWing: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(lockType: String, roomBuilder: String = "SendableInstantiator", declaresShadeInFeature: Bool = false, hallOfShop: String = "hall: Hall", opensHallBeforeShade: Bool = false, houseOfHall: String = "house: House", hasWing: Bool = false, shopOpensHouse: Bool = false) -> LibraryOwnTreeApp {
 		let shadeAndHall = ["@Instantiated public let shade: any Shading", "@Instantiated public let hallBuilder: Instantiator<Hall>"]
 		let shelf = "@Instantiated public let shelf: Shelf"
 		let lock = "@Instantiated public let lock: Lock"
@@ -132,8 +138,8 @@ struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 		import Kit
 		public protocol Shading: AnyObject, Sendable {}
 		\(declaresShadeInFeature ? shade + "\n" : "")\(type("Lamp", arguments: "fulfillingAdditionalTypes: [Light.self]", conformance: "Light", opensHallBeforeShade ? shadeAndHall.reversed() : shadeAndHall))
-		\(type("Hall", ["@Instantiated public let house: House"]))
-		\(hasWing ? type("Wing", ["@Instantiated public let hallBuilder: SendableInstantiator<Hall>"]) + "\n" : "")\(type("Shop", arguments: "generateDependencyTree: true", ["@Instantiated public let \(hallOfShop)"] + (hasWing ? ["@Instantiated public let wing: Wing"] : [])))
+		\(type("Hall", ["@Instantiated public let \(houseOfHall)"]))
+		\(hasWing ? type("Wing", ["@Instantiated public let hallBuilder: SendableInstantiator<Hall>"]) + "\n" : "")\(type("Shop", arguments: "generateDependencyTree: true", (shopOpensHouse ? ["@Instantiated public let houseBuilder: Instantiator<House>"] : []) + ["@Instantiated public let \(hallOfShop)"] + (hasWing ? ["@Instantiated public let wing: Wing"] : [])))
 		// module: App package: App
 		import Feature
 		import Kit

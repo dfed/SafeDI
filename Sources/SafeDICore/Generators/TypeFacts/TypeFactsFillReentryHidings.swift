@@ -785,6 +785,17 @@ extension TypeFactsGraph {
 					pending.append(step.target)
 				}
 			}
+			// The calls that some path from the root reaches through a `@Sendable` function, whose level takes no value.
+			var visitedBehindSendableFunction = Set<Int>()
+			pending = visited.filter { $0 != root && isBuiltInSendableFunctionOfItsOwn(states.stateKeys[$0].declaration) }
+			while let state = pending.popLast() {
+				guard visitedBehindSendableFunction.insert(state).inserted else { continue }
+				work += 1
+				for fillEdge in reenteringEdges(of: state) {
+					hiddenByFillKey[fillEdge.key]?.labelsOfReenteringPlacesNotHandedOn.formUnion(pathHole.fieldsOfEveryWay.lazy.filter { !$0.isSeamParameter }.map(\.property.label))
+				}
+				pending += steps(of: state).map(\.target)
+			}
 			// Each label's first declaration on the paths to each re-entering call, with the type that makes the call's
 			// scope's parent, a state visited once per first declaration of each label it is reached with.
 			// No path declaration hides anything from a fill no call inside it re-enters.

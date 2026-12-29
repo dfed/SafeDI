@@ -54,7 +54,14 @@ struct WaysToPlaces {
 					parents[child.declaration].append(declaration)
 					ways[declaration].append(Way(target: child.declaration, property: child.filledHole == nil ? childNode.property : nil))
 					children[declaration].insert(child.declaration)
-					if (child.filledHole?.property ?? childNode.property)?.propertyType.isSendable == true || child.filledHole?.isSendable == true {
+					// A fill of a called library's place opens the level of its own round, plain ones included, so in a library's own
+					// tree the types beneath it need no level from outside, though the place's builder is `Sendable`.
+					let isSendableWay = if let hole = child.filledHole {
+						declarations.forMockGeneration && (hole.property.propertyType.isSendable || hole.isSendable)
+					} else {
+						childNode.property?.propertyType.isSendable == true
+					}
+					if isSendableWay {
 						sendableEdges.append((declaration, child.declaration))
 					}
 				}
@@ -190,7 +197,8 @@ struct WaysToPlaces {
 	}
 
 	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder. A call
-	/// that enters the loop from outside is on no such way.
+	/// that enters the loop from outside is on no such way. In a library's own tree only a builder that a type of the loop holds
+	/// counts, not that of a place which the loop fills.
 	func isInLoopWithSendableWay(from caller: Int, to called: Int) -> Bool {
 		loops[caller] == loops[called] && isInLoopWithSendableWay(called)
 	}

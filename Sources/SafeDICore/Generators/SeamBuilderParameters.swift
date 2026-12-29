@@ -196,6 +196,7 @@ extension DependencyTreeGenerator {
 			let key: String
 		}
 		var hiddenByFill = [FillOfCall: HiddenFromFill]()
+		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
 		// The fills around a site, and of what each hides, the labels the types from its root down to the site declare. Sites
 		// told of the same fills and labels share what they cannot read, since a list for each site grew with the sites times
 		// what the fills hide.
@@ -239,7 +240,7 @@ extension DependencyTreeGenerator {
 				if let known = hiddenByFill[fill] {
 					hiddenFromFill = known
 				} else {
-					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, fillingModule: seamModule)
+					hiddenFromFill = HiddenFromFill(hidings[fill.key] ?? FillReentryHidings(), ofFillOf: fillHole, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fillAround.fill, filling: fillHole, on: siteWalk), fillingModule: seamModule)
 					hiddenByFill[fill] = hiddenFromFill
 				}
 				fillsAroundSite.append(fill)
@@ -586,6 +587,14 @@ extension DependencyTreeGenerator {
 		// Each field set copies all of the hole’s, and nearly every place has none of these, as a new hole has none.
 		if !reenteringCallDeclarations.isEmpty {
 			hole.reenteringCallDeclarations = reenteringCallDeclarations
+			if !contents.labelsLostByLevelsMadeAnew.isEmpty {
+				// The error for a call whose `Sendable` builder loses the value names the type to declare in the library, so the loop
+				// that the call closes needs none. For a plain builder it advises to hand the value on, which this loop loses again.
+				let labels = contents.labelsLostByLevelsMadeAnew.intersection(reenteringCallDeclarations.lazy
+					.filter { $0.reenteredPlace.isBuiltBySendableBuilder || $0.reenteredPlace.property.propertyType.isSendable }
+					.map(\.property.label))
+				hole.cycleReentryDeclarations.removeAll { labels.contains($0.property.label) }
+			}
 		}
 		if !reenteringPlaceFields.isEmpty {
 			hole.reenteringPlaceFields = reenteringPlaceFields
@@ -745,7 +754,7 @@ extension DependencyTreeGenerator {
 				if let key, let hidden = hiddenFromFills[key] {
 					return (context.declaredLabels, true, hidden)
 				} else {
-					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, fillingModule: seamModule)
+					let hidden = HiddenFromFill(context.hidden, ofFillOf: context.fillHole, labelsCarried: context.labelsCarried, fillingModule: seamModule)
 					if let key {
 						hiddenFromFills.setValue(hidden, for: key)
 					}
@@ -953,11 +962,22 @@ extension DependencyTreeGenerator {
 		/// - Parameters:
 		///   - hidden: What the calls inside the fills of the seam call hide from the fill.
 		///   - hole: The hole it fills.
+		///   - labelsCarried: The labels that the call’s places filled alike carry (`SeamSiteWalk.LabelsCarriedByFills`). One that a way
+		///     lacks is read as if no way had it, unless each call inside the fills hands its own round’s value on. A place built inside
+		///     a `@Sendable` function also has to carry it on its own way, the first declared: on a way that lacks it, a value that a
+		///     library type makes further out stays outside that function, and `hole` doesn’t say so. So such an app can be refused in
+		///     one order of the properties and built in the other. Where a call takes the value along on every way, the label is left
+		///     out again afterwards (`SeamValuesTakenIntoFills.leaveOutLabelsTakenAlong(ofPlaces:)`), in both orders.
 		///   - fillingModule: The module of the seam whose call the fill is of.
-		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, fillingModule: ModuleIdentity) {
+		init(_ hidden: FillReentryHidings, ofFillOf hole: SeamSignature.Hole, labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels, fillingModule: ModuleIdentity) {
 			// A label that only some of the ways to the place tell of is hidden on the others.
 			let labelsTold = hole.labelsTold
-			var labelsReadElsewhere = labelsTold.onEveryWay
+			let labelsOfFields = Set(hole.fields.map(\.property.label))
+			var labelsReadElsewhere = labelsCarried.onEveryWay.intersection(labelsTold.onEveryWay).union(labelsCarried.onSomeWay.lazy.filter { label in
+				(!hole.isSendable || labelsOfFields.contains(label)) && hidden.isHandedOnByEveryCall(label)
+			})
+			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
+			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
@@ -2464,6 +2484,14 @@ extension DependencyTreeGenerator {
 		var fieldsOfReenteringPlaces = [String: [SeamSignature.Hole.FieldOfReenteringPlace]]()
 		/// The labels of those fields whose fill makes the call inside a `@Sendable` function.
 		var labelsOfFieldsBehindSendableFunctions = Set<String>()
+		/// The labels of those fields that some call doesn’t hand on: a `@Sendable` function, whose level takes no value, stands
+		/// between the place and the call.
+		var labelsOfReenteringPlacesNotHandedOn = Set<String>()
+
+		/// Whether each call that these hide `label` for hands the place opened again the value of its own round.
+		func isHandedOnByEveryCall(_ label: String) -> Bool {
+			calledCopyDeclarations[label] == nil && !labelsOfReenteringPlacesNotHandedOn.contains(label) && pathDeclarations[label, default: []].allSatisfy(\.isHandedOn)
+		}
 	}
 }
 
@@ -2820,21 +2848,28 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 
 		/// `findings` without those that advise a reader to receive the value only if available where another place is refused to
-		/// the same reader however it receives the value: the advice would leave the other error standing.
+		/// the same reader however it receives the value: the advice would leave the other error standing. Where a place’s fill opens a
+		/// library type again, one place of the reader can be refused for that and another for the loop it makes: the first error
+		/// names the calls that make the loop, so the second one tells nothing new.
 		static func leavingOutUselessAdvice(_ findings: [FillFinding]) -> [FillFinding] {
 			struct Receive: Hashable {
 				let label: String
 				let type: TypeDescription
 			}
 			var receivesRefusedInAnyForm = Set<Receive>()
+			var typesDeclaringCarriedValues = [Receive: Set<TypeDescription>]()
 			for finding in findings {
 				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
 					receivesRefusedInAnyForm.insert(Receive(label: reader.property.label, type: reader.type))
+				} else if case let .fieldOfReenteringPlace(reader, _, carried, _, _, _) = finding.kind {
+					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type), default: []].formUnion(carried.map(\.field.declaringType))
 				}
 			}
 			return findings.filter { finding in
 				if case let .fieldHeldOnSomeWaysOnly(reader, _, _) = finding.kind {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
+				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
+					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
 				} else {
 					true
 				}
@@ -3757,6 +3792,8 @@ extension DependencyTreeGenerator {
 		let hidden: FillReentryHidings
 		let fillHole: SeamSignature.Hole
 		let declaredLabels: Set<String>
+		/// The labels that the places of the call’s fills which build the same carry (`SeamSiteWalk.LabelsCarriedByFills`).
+		let labelsCarried: SeamSiteWalk.LabelsCarriedByFills.Labels
 		/// The position of `hidden` among those a walk of the seam's calls gathered, which tells that two contexts hold the same;
 		/// `nil` where the context is made for one place.
 		var hiddenPosition: Int?

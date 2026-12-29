@@ -56,6 +56,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// where a loop, a `@Sendable` function, a rename or a library in another library's tree stands, none of which these
 		// shapes draw, or it grows with a world's declarations. `SafeDIToolPerRootScalingTests` judges every step on mock roots,
 		// and the tests that name a step count it on the shape that runs it.
+		// Finding the values that calls take along runs only where a place misses a label for a `@Sendable` function, which no
+		// seam shape here opens: `SafeDIToolLibraryValueTakenIntoFillTests` counts it as the houses and as the locks grow.
+		// Finding the places lost inside a public mock's fills is a public mock's: `SafeDIToolPublicMockPlaceHeldAsValueTests`
+		// counts it.
+		// Sharing the marks of a function's variants runs only where a tree opens a `@Sendable` function:
+		// `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -77,6 +83,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingHomesOfMockTypes,
 			.findingInlinePlacesOfMockTypes,
 			.findingLabelsReceivedInCycles,
+			.findingPlacesLostInFills,
+			.findingValuesTakenIntoFills,
 			.findingCapturesOfRoot,
 			.findingFunctionsOfCarriedLevels,
 			.findingLoopsEnteredWithSendableWay,
@@ -163,6 +171,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingLabelsOfPresentedWays,
 			.findingLabelsNoParameterCanPass,
 			.sharingFillFieldsAsPrefixes,
+			.sharingMarksOfOneFunction,
 			.sizingClosableCycles,
 			.sizingWorldFoldColumns,
 			.spellingAnswersMadeAgain,

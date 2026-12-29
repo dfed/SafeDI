@@ -287,6 +287,11 @@ extension SeamSignature.Hole {
 			ofFields.subtracting(onEveryWay)
 		}
 
+		/// Those that some way to the place tells of and another doesn’t.
+		var onSomeWaysOnly: Set<String> {
+			onSomeWay.subtracting(onEveryWay)
+		}
+
 		fileprivate mutating func join(_ other: Self) {
 			onEveryWay.formIntersection(other.onEveryWay)
 			onSomeWay.formUnion(other.onSomeWay)
@@ -407,6 +412,32 @@ extension SeamSignature.Hole {
 	/// It makes the list anew each time, so a reader that asks more than one thing of it keeps it.
 	var fieldsOfEveryWay: [Field] {
 		GenerationWork.taking(fields + factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
+	}
+
+	/// The labels the place carries a field of on every way to it.
+	var labelsCarriedOnEveryWay: Set<String> {
+		var labels = Set(fields.map(\.property.label))
+		for facts in factsOfOtherWays where facts.fields.isEmpty {
+			labels.remove(facts.label)
+		}
+		for way in waysFromOtherRoot {
+			labels.formIntersection(way.labelsCarriedOnEveryWay)
+		}
+		return labels
+	}
+
+	/// Takes from every way what calls that open a library type again hide of the labels for which `isLeftOut` holds.
+	mutating func leaveOutReenterings(ofLabels isLeftOut: (String) -> Bool) {
+		if reenteringCallDeclarations.contains(where: { isLeftOut($0.property.label) }) {
+			reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
+		}
+		if reenteringPlaceFields.contains(where: { isLeftOut($0.carried.field.property.label) }) {
+			reenteringPlaceFields.removeAll { isLeftOut($0.carried.field.property.label) }
+		}
+		for index in factsOfOtherWays.indices where isLeftOut(factsOfOtherWays[index].label) && !(factsOfOtherWays[index].reenteringCallDeclarations.isEmpty && factsOfOtherWays[index].reenteringPlaceFields.isEmpty) {
+			factsOfOtherWays[index].reenteringCallDeclarations = []
+			factsOfOtherWays[index].reenteringPlaceFields = []
+		}
 	}
 
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.

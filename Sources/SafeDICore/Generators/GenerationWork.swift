@@ -129,12 +129,12 @@ public struct GenerationWork: Sendable {
 		/// The calls beneath a level share its list: with a list for each call, it grew with the calls times what is declared
 		/// above them.
 		case listingDeclarationsOnTheWayToCalls
-		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`):
+		/// Collecting what a cycle's scopes declare from a seam's facts world for the sites the facts walk places (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`):
 		/// each type of the loop beneath a place a cycle closes on, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
 		/// Finding the types that a seam's tree builds between a place a cycle closes on and the calls that close it
-		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): each call of each type of a loop, when the types built
+		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`): each call of each type of a loop, when the types built
 		/// above a place are taken out of it one after another and once more for the place itself. A loop without one of its types is
 		/// read once, whatever the places beneath, and no way around a loop is walked.
 		case findingSeamReentrySteps
@@ -811,6 +811,21 @@ public struct GenerationWork: Sendable {
 		/// one of its functions captures, and each row the root's own body hands a function it calls. It visits no row of the
 		/// functions, of which each screen's can hold one for every screen built before it.
 		case findingLabelsReadOfForwarded
+		/// Finding the places that a public mock would leave `nil` inside its fills though a type around them reads the builder
+		/// (`ReadersInFills.placesLost(in:)`), where some type reads the builder for a kind of place that another leaves out: each
+		/// body of the module and each call one makes inside a fill, once, and, for each such kind of place, each body that leads
+		/// to a place left out or to a reader, with each of its callers and calls.
+		case findingPlacesLostInFills
+		/// Sharing the marks of `@Sendable` functions among the variants that one function serves, a group's fills apart from its
+		/// others (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:entersLoopWithSendableWay:)`): each variant of a group,
+		/// once each time the calls are walked.
+		case sharingMarksOfOneFunction
+		/// Finding the types of a library type’s tree that every way hands a value which a call beneath a fill took into a
+		/// `@Sendable` function (`SeamValuesTakenIntoFills`), in a tree with a place that misses a label for such a function. Once
+		/// for all labels: each edge of the tree, and for the declarations that lead to such a place, twice each edge, each
+		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
+		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
+		case findingValuesTakenIntoFills
 	}
 
 	/// The step that did the work.
