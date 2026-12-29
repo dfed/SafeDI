@@ -246,13 +246,14 @@ extension TypeBodies {
 	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value.
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
-	/// Swift refuses both for one that isn’t. A public mock’s readers get `nil` too.
+	/// Swift refuses both for one that isn’t. A wrapper that a public mock is passed gives its instance to no reader, as in an app that
+	/// forwards one: only what `safeDIOverrides` holds counts as set.
 	///
 	/// The work grows with what the roots of such mocks hand, and once per module with what the calls beneath hand on. A module
 	/// without such a mock has its roots’ items looked at once.
 	func instancesThatTestsSet() -> [(root: Int, call: Int, row: Int, item: Int32)] {
 		var instances = [(root: Int, item: Int32, property: Property)]()
-		for root in roots where !bodies[root].isPublicMock {
+		for root in roots {
 			let body = bodies[root]
 			for (index, item) in body.items.enumerated() where item.origin == .madeForTypesBeneath && item.property.typeDescription.isOptional {
 				guard case let .built(built, _, _) = item.kind, let instanceType = item.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType, !body.scope.instantiable.dependencies.contains(where: { $0.property.label == item.property.label }) else { continue }
