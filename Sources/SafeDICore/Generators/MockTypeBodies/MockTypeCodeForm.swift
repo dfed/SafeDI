@@ -58,6 +58,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 		false
 	}
 
+	var constructsTypeOfRoot: Bool {
+		publicMock != nil
+	}
+
 	var bodies: [TypeBody] {
 		types.module.bodies
 	}

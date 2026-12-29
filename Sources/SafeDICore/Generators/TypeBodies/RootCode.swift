@@ -296,7 +296,8 @@ struct RootCode {
 	/// unless it can be read first at no cost (`holdsMoreThanItReads(_:in:)`). The member is a closure the library's caller wrote, so it runs once
 	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
-	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
+	/// parameter of the function ("sending 'boardBuilder' risks causing data races"). So does the public mock of a type that is
+	/// itself an `actor`: the mock makes its root in place of the type's initializer (`constructsTypeOfRoot`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -310,6 +311,7 @@ struct RootCode {
 			return []
 		}
 		guard !body.levelUses.isEmpty else { return [] }
+		let constructsActor = body.constructsActor || body.isRoot && form.constructsTypeOfRoot && body.scope.instantiable.declarationType == .actorType
 		let firstItemsReading = firstItemsReadingInstances(in: function)
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		// How many uses make each level that the function binds once, and the name it binds it under.
@@ -328,10 +330,10 @@ struct RootCode {
 				return name
 			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
+			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || constructsActor && HolderOfValue.isReadBeforeActor(use, inClosureOf: wrapperType) || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
-			guard !body.constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
+			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
@@ -910,7 +912,7 @@ struct RootCode {
 		let taker = asksAboutErasers ? "@Sendable () -> Taker?" : "Taker.Type"
 		var lines = [
 			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: \(taker)) -> Value { value }",
-			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: \(taker)) -> Value { value }",
+			"\(prefix)func \(giverName)<Taker, Value>(_ value: \(HolderOfValue.generatedCode.spelling("Value")), to _: \(taker)) -> Value { value }",
 		]
 		if asksAboutErasers {
 			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: @Sendable () -> Others?, and _: Child.Type, in _: Eraser.Type) -> @Sendable () -> (Others, Eraser)? { { nil } }")
@@ -962,7 +964,7 @@ struct RootCode {
 		let prefix = "\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)"
 		return (sharesObjectsWithActors ? [
 			"\(prefix)<Read, Object: Sendable>(reading _: () -> Read, _ make: () -> Object) -> Object { make() }",
-			"\(prefix)<Read, Object>(reading _: () -> sending Read, _ make: () -> Object) -> Object { make() }",
+			"\(prefix)<Read, Object>(reading _: () -> \(HolderOfValue.generatedCode.spelling("Read")), _ make: () -> Object) -> Object { make() }",
 		] : []) + (readsInstancesThroughClosures ? [
 			"\(prefix)<Instance>(readingInstanceOf wrapper: () -> \(Dependency.lazilyInstantiatedType)<Instance>) -> Instance { wrapper().\(Dependency.lazilyInstantiatedInstancePropertyName) }",
 		] : []) + (givesLevelsToActors ? [lineGivingLevelsToActors] : [])
@@ -970,7 +972,7 @@ struct RootCode {
 
 	/// The function that gives the level of an actor as new.
 	private var lineGivingLevelsToActors: String {
-		"\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)<Level>(_ make: () -> Level) -> sending Level { make() }"
+		"\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)<Level>(_ make: () -> Level) -> \(HolderOfValue.generatedCode.spelling("Level")) { make() }"
 	}
 
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
@@ -2079,15 +2081,15 @@ struct RootCode {
 			// leads from the actor back through another library type, the level’s member doesn’t say it, so the closure doesn’t
 			// either: with `sending` here alone, Swift 6.2.3 refuses every such level (“task or actor isolated value cannot be
 			// sent”).
-			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isReadUncheckedForActor ? type : .attributed(type, specifiers: ["sending"], attributes: [])))
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: HolderOfValue(isGivenAway: !taken.isReadUncheckedForActor).spelling(type)))
 		} else if taken.takesMaker {
 			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
 			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports
 			// the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
-			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isGivenToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type))
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: HolderOfValue(isGivenAway: taken.isGivenToActor).spelling(type)))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
-			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)
+			Property(label: rowNames[index], typeDescription: HolderOfValue(isGivenAway: taken.isSentToActor).spelling(type))
 		}
 	}
 
