@@ -91,6 +91,8 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feat_F = F
+
 		extension F {
 		    public enum __safeDI_F_BCA2D47B8701CAB6 {}
 		}
@@ -420,6 +422,75 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		}
 	}
 
+	/// `Stocked`’s mock calls `F`’s as `Root`’s does, but instantiates the `db` that the fill reads, so only `Root`’s call is an error.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenOnlyOneOfTwoMocksThatCallThePublicMockHasTheValue() async {
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .seamAndPublicMock,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: """
+			@Instantiable(generateMock: true)
+			final class Stocked: Instantiable {
+				init(db: Db, f: F) { self.db = db; self.f = f }
+				@Instantiated let db: Db
+				@Instantiated let f: F
+			}
+			""",
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// As above, but `Stocked`’s mock also calls `G`’s, whose fill `RealTool` leads back to `G` round a loop that opens `Wheel`
+	/// with and without the `note` above it. The mock’s own tree can’t say what the fill hides there, so SafeDI judges it with the
+	/// module’s other mocks, and still finds nothing wrong with it.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenTheMockThatHasTheValueCallsOneWhoseFillLeadsBackRoundALoop() async {
+		func type(_ name: String, isPublic: Bool = true, attribute: String = "", conformance: String? = nil, _ declarations: [String]) -> String {
+			"""
+			@Instantiable\(attribute)
+			\(isPublic ? "public " : "")final class \(name): \(conformance.map { "\($0), " } ?? "")Instantiable {
+			\(Self.typeBody(initializerAccess: "", declarations: declarations))
+			}
+			"""
+		}
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .publicMockOnly,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: [
+				type("RealTool", isPublic: false, attribute: "(fulfillingAdditionalTypes: [Tool.self])", conformance: "Tool", ["@Instantiated let wheelBuilder: Instantiator<Wheel>", "@Instantiated let spokeBuilder: Instantiator<Spoke>", "@Received let note: Note"]),
+				type("Note", isPublic: false, []),
+				type("Wheel", isPublic: false, ["@Instantiated let spokeBuilder: Instantiator<Spoke>", "@Instantiated let note: Note", "@Instantiated let hubBuilder: SendableInstantiator<Hub>"]),
+				type("Spoke", isPublic: false, ["@Instantiated let gBuilder: Instantiator<G>", "@Instantiated let hubBuilder: Instantiator<Hub>"]),
+				type("Hub", isPublic: false, ["@Instantiated let wheelBuilder: Instantiator<Wheel>"]),
+				type("Stocked", isPublic: false, attribute: "(generateMock: true)", ["@Instantiated let db: Db", "@Instantiated let f: F", "@Instantiated let g: G"]),
+			].joined(separator: "\n\n"),
+			calledTypesModuleDeclarations: [
+				"public protocol Tool: AnyObject {}",
+				type("G", attribute: "(generateMock: .public)", ["@Instantiated let bench: Bench"]),
+				type("Bench", isPublic: false, ["@Instantiated let tool: any Tool"]),
+			].joined(separator: "\n\n"),
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: SendablePlaceCaller.allCases, CalledTypeDeclaration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_fillsSendablePlaceAsTwin_whenCalledTypesModuleFulfillsPlace(caller: SendablePlaceCaller, calledTypes: CalledTypeDeclaration) async throws {
@@ -456,6 +527,7 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		liveDeclarations: [String] = ["@Received let db: Db"],
 		rootDeclarations: [String] = ["@Instantiated let db: Db", "@Instantiated let f: F"],
 		appDeclarations: String = "",
+		calledTypesModuleDeclarations: String = "",
 		declaresLiveInCalledTypesModule: Bool = false,
 		flatParameterLabels: Set<String> = [],
 		expectedTwinInitializerLabels: [String] = [],
@@ -491,6 +563,9 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			"""
 			if declaresLiveInCalledTypesModule {
 				content += "\n\n" + live
+			}
+			if !calledTypesModuleDeclarations.isEmpty {
+				content += "\n\n" + calledTypesModuleDeclarations
 			}
 			return content
 		}

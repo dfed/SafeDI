@@ -884,15 +884,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		        let panelBuilder = SendableInstantiator<Panel> {
 		            __safeDI_panelBuilder(__safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_panelBuilder__overrides))
 		        }
-		        func __safeDI_badge_(safeDIBuilder: (() -> Badge)?) -> Badge {
-		            _ = Badge.__safeDI_Badge_mock_63D1D1017554CF58.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder() } else { Badge.__safeDI_mock() }
-		        }
-		        func __safeDI_station_(safeDIOverrides: __safeDI_App_Station_MockConfiguration) -> Station {
-		            let badge: Badge = __safeDI_badge_(safeDIBuilder: safeDIOverrides.badge)
-		            return Station.__safeDI_init(badge: badge, safeDIBuilder: safeDIOverrides.safeDIBuilder)
-		        }
-		        let station: Station = __safeDI_station_(safeDIOverrides: safeDIOverrides.station)
+		        let station: Station = __safeDI_station(safeDIOverrides: safeDIOverrides.station)
 		        return Panel(panelBuilder: panelBuilder, station: station)
 		    }
 		}

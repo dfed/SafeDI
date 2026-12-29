@@ -4223,32 +4223,32 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        let mark = LazilyInstantiated<Mark> {
 		            __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		        }
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
-		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
-		            let up_cBuilder = up.cBuilder(SafeDIMockScope_Api.T_Scope.cBuilder_Values(mark: mark.instance, reader: reader))
+		        func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
+		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark().instance) } else { MarkReader(mark: mark().instance) }
+		            let up_cBuilder = up.cBuilder(SafeDIMockScope_Api.T_Scope.cBuilder_Values(mark: mark().instance, reader: reader))
 		            let cBuilder = Instantiator<C> {
 		                __safeDI_cBuilder(up: up_cBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration()))
 		            }
-		            let api: any Api = up.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
+		            let api: any Api = up.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark().instance, reader: reader, cBuilder: cBuilder))
 		            return T.__safeDI_init(reader: reader, cBuilder: cBuilder, api: api, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_cBuilder(up: SafeDIMockScope_Api.C_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
 		            let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		            let up_tBuilder = up.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark))
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true))
+		                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark> { mark } }, up: up_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true))
 		            }
 		            return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(SafeDIMockScope_Api.tBuilder_Values(mark: mark))
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true))
+		            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true))
 		        }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(SafeDIMockScope_Api.cBuilder_Values(mark: mark, tBuilder: tBuilder))
 		        let cBuilder = Instantiator<C> {
 		            __safeDI_cBuilder(up: __safeDI_apiBuilder_cBuilder, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cBuilder))
 		        }
-		        let t: T = __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder.t(SafeDIMockScope_Api.t_Values(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder)), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t))
+		        let t: T = __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder.t(SafeDIMockScope_Api.t_Values(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder)), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t))
 		        return Hub(tBuilder: tBuilder, cBuilder: cBuilder, mark: mark, t: t)
 		    }
 		}
@@ -16486,6 +16486,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16614,6 +16616,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16758,6 +16762,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16886,6 +16892,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}

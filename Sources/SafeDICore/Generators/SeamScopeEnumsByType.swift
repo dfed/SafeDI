@@ -352,7 +352,11 @@ extension DependencyTreeGenerator {
 			// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
 			// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
 			// is `@Sendable`.
-			for (innerKey, builderLabel) in levels.rootEnumKeysInPlaceOrder(of: calledBuilders, calledBy: child, instantiables: instantiables) {
+			let positions = levels.positionsOfRootEnumKeys(of: calledBuilders, calledBy: child, instantiables: instantiables)
+			let filledKeys = Set(plainFills.union(sendableOwnFills).union(sendableBeneathFills).lazy.filter { $0.property == property }.map(\.filledBuilder.innerKey))
+				.compactMap { innerKey in positions[innerKey].map { (innerKey: innerKey, position: $0) } }
+				.sorted { $0.position.index < $1.position.index }
+			for (innerKey, position) in filledKeys {
 				// The case of a place a seam the called seam calls passes up is named after the seam whose tree holds it, never
 				// after where that seam's call is among the called seam's properties.
 				let passingUpSeamStem = innerKey.seamType == child.builtInstantiable?.concreteInstantiable ? nil : DependencyTreeGenerator.seamStem(of: innerKey.seamType)
@@ -361,13 +365,13 @@ extension DependencyTreeGenerator {
 					let fillCase = SeamDeclarationGraph.FillCase(property: property, filledBuilder: filledBuilder)
 					guard let fulfiller = placeHolding.fulfillerTypeByTypeAndFillCase[SeamDeclarationGraph.TypeAndFillCase(type: type, fillCase: fillCase)] else { continue }
 					if plainFills.contains(fillCase) {
-						plainCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: fields()))
+						plainCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: position.builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: fields()))
 					}
 					if sendableOwnFills.contains(fillCase) {
-						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: nil))
+						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: position.builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: nil))
 					}
 					if sendableBeneathFills.contains(fillCase) {
-						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: true), fields: fieldsForwardedByFilledKey[innerKey], isSendableBeneath: true))
+						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: position.builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: true), fields: fieldsForwardedByFilledKey[innerKey], isSendableBeneath: true))
 					}
 				}
 			}
@@ -693,6 +697,7 @@ extension DependencyTreeGenerator {
 			}
 			result.enums.append(SeamSignature.ScopeEnum(
 				key: key(of: current),
+				moduleNameOfSeamTypeAlias: ReservedName.moduleNameOfSeamTypeAlias(ofSeam: seam, rootEnumNamed: rootTypeName(isSendable: current.isSendable)),
 				typeName: typeName,
 				rootTypeName: current.type == seamType ? nil : rootTypeName(isSendable: current.isSendable),
 				builderLabel: current.isSendable ? builderLabels.sendable : builderLabels.plain,
@@ -1295,19 +1300,44 @@ extension DependencyTreeGenerator {
 		/// asks.
 		private var firstPathsByCalledSeam = [TypeDescription: [SeamSignature.HoleType: [Int]]]()
 
+		/// A root enum’s place in the order in which the type a call builds first holds a place of each, and the label of the builder
+		/// that is handed it.
+		typealias RootEnumPosition = (index: Int, builderLabel: String)
+
+		/// What `positionsOfRootEnumKeys(of:calledBy:instantiables:)` found for each call. It is kept for each tree, never for the
+		/// module, because which builders a call passes is the tree’s, and it grows with those builders alone.
+		private var rootEnumPositionsByCall = [ObjectIdentifier: [SeamSignature.ScopeEnum.Key: RootEnumPosition]]()
+
 		/// The paths to the places of the libraries that the tree calls.
 		private var placePaths = LibraryPlacePaths()
 
-		/// The keys of the root enums of `calledBuilders`, which `call` passes (`rootEnumKeys(of:)`), by the path to the place at
-		/// which the called type’s tree first holds each one’s hole type. The builders are listed by label, which spells the hole
+		/// The positions of the root enums of `calledBuilders`, which `call` passes (`rootEnumKeys(of:)`), by the path to the place
+		/// at which the called type’s tree first holds each one’s hole type. The builders are listed by label, which spells the hole
 		/// type, so what follows the order of the cases (the name of a function that several reach) would change with how the
-		/// library’s types are named. Reads each place of a called type once, however many calls and hole types ask.
-		fileprivate mutating func rootEnumKeysInPlaceOrder(of calledBuilders: CalledBuilders, calledBy call: Node, instantiables: [TypeDescription: Instantiable]) -> [(key: SeamSignature.ScopeEnum.Key, builderLabel: String)] {
-			let keys = DependencyTreeGenerator.rootEnumKeys(of: calledBuilders)
-			guard keys.count > 1, let calledSeam = call.builtInstantiable?.concreteInstantiable else { return keys }
-			let firstPaths: [SeamSignature.HoleType: [Int]]
+		/// library’s types are named. Puts the builders of a call in order once, and reads each place of a called type once,
+		/// however many calls and hole types ask.
+		fileprivate mutating func positionsOfRootEnumKeys(of calledBuilders: CalledBuilders, calledBy call: Node, instantiables: [TypeDescription: Instantiable]) -> [SeamSignature.ScopeEnum.Key: RootEnumPosition] {
+			if let positions = rootEnumPositionsByCall[ObjectIdentifier(call)] {
+				return positions
+			} else {
+				let keys = DependencyTreeGenerator.rootEnumKeys(of: calledBuilders)
+				GenerationWork.record(keys.count, by: .declaringLevelsOfHoleTypes)
+				let firstPaths = keys.count > 1 ? firstPaths(of: calledBuilders, calledBy: call, instantiables: instantiables) : [:]
+				let ordered = keys.enumerated().sorted { first, second in
+					let (firstPath, secondPath) = (firstPaths[first.element.key.holeType] ?? [], firstPaths[second.element.key.holeType] ?? [])
+					return firstPath == secondPath ? first.offset < second.offset : firstPath.lexicographicallyPrecedes(secondPath)
+				}
+				let positions = Dictionary(ordered.enumerated().map { ($0.element.element.key, (index: $0.offset, builderLabel: $0.element.element.builderLabel)) }, uniquingKeysWith: { first, _ in first })
+				rootEnumPositionsByCall[ObjectIdentifier(call)] = positions
+				return positions
+			}
+		}
+
+		/// The path at which the type that `call` builds first holds a place of each hole type.
+		private mutating func firstPaths(of calledBuilders: CalledBuilders, calledBy call: Node, instantiables: [TypeDescription: Instantiable]) -> [SeamSignature.HoleType: [Int]] {
+			guard let calledSeam = call.builtInstantiable?.concreteInstantiable else { return [:] }
 			if let known = firstPathsByCalledSeam[calledSeam] {
-				firstPaths = known
+				return known
 			} else {
 				var found = [SeamSignature.HoleType: [Int]]()
 				for hole in calledBuilders.holes {
@@ -1318,12 +1348,8 @@ extension DependencyTreeGenerator {
 					}
 				}
 				firstPathsByCalledSeam[calledSeam] = found
-				firstPaths = found
+				return found
 			}
-			return keys.enumerated().sorted { first, second in
-				let (firstPath, secondPath) = (firstPaths[first.element.key.holeType] ?? [], firstPaths[second.element.key.holeType] ?? [])
-				return firstPath == secondPath ? first.offset < second.offset : firstPath.lexicographicallyPrecedes(secondPath)
-			}.map(\.element)
 		}
 
 		/// What the root hands on to each library type it calls (`fieldsHandedOn(toCall:among:)`), kept from the first hole type

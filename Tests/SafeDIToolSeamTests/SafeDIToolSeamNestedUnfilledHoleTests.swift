@@ -140,14 +140,14 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_p0Builder() -> S0.__safeDI_P0Carrier<any P0> {
+		        func __safeDI_p0Builder() -> __safeDI_M0_S0.__safeDI_P0Carrier<any P0> {
 		            .init(p: { __safeDI_p() })
 		        }
 		        func __safeDI_p() -> S1 {
 		            _ = S1.__safeDI_S1_9C5AE37B60FDC075.self\(integration.seamCallComment(type: "S1", declaringModule: "M1"))
 		            return S1(__safeDI_p1OptionalBuilder: __safeDI_p1OptionalBuilder())
 		        }
-		        func __safeDI_p1OptionalBuilder() -> S1.__safeDI_P1OptionalCarrier<(any P1)?> {
+		        func __safeDI_p1OptionalBuilder<__safeDI_Built>() -> __safeDI_M1_S1.__safeDI_P1OptionalCarrier<__safeDI_Built?> {
 		            .init(p: { nil })
 		        }
 		        func __safeDI_s() -> S0 {
@@ -205,16 +205,16 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		import Mid
 		#endif
 
-		nonisolated func __safeDI_level_S0_FE9139C1313DBBA7<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> S0.__safeDI_P0Carrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_S0_FE9139C1313DBBA7<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_M0_S0.__safeDI_P0Carrier<__safeDI_Built> {
 		    .init(p: { __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    public init() {
-		        func __safeDI_p1Builder() -> Host.SafeDIScope_P1.__safeDI_Builder<any P1> {
+		        func __safeDI_p1Builder() -> __safeDI_Mid_Host.SafeDIScope_P1.__safeDI_Builder<any P1> {
 		            .init(s_p0Builder: { _ in __safeDI_level_S0_FE9139C1313DBBA7(__safeDI_placeBuilder: { __safeDI_s_p0Builder() }) })
 		        }
-		        func __safeDI_s_p0Builder() -> S1.__safeDI_P1Carrier<any P1> {
+		        func __safeDI_s_p0Builder() -> __safeDI_M1_S1.__safeDI_P1Carrier<any P1> {
 		            .init(p: { Impl() })
 		        }
 		        func __safeDI_host() -> Host {
@@ -460,14 +460,14 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		            _ = S0.__safeDI_S0_FDC3835787986604.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return S0(__safeDI_aBuilder: __safeDI_aBuilder())
 		        }
-		        func __safeDI_aBuilder() -> S0.__safeDI_ACarrier<A> {
+		        func __safeDI_aBuilder() -> __safeDI_M0_S0.__safeDI_ACarrier<A> {
 		            .init(aBuilder: { { _ in __safeDI_aBuilder_() } })
 		        }
 		        func __safeDI_aBuilder_() -> S1 {
 		            _ = S1.__safeDI_S1_97B8FCB68910DF92.self // If this line does not compile, compile the code SafeDI generates for module M1 into M1: under Bazel, add M1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return S1(__safeDI_bBuilder: __safeDI_bBuilder())
 		        }
-		        func __safeDI_bBuilder() -> S1.__safeDI_BCarrier<B> {
+		        func __safeDI_bBuilder() -> __safeDI_M1_S1.__safeDI_BCarrier<B> {
 		            .init(bBuilder: { { _ in __safeDI_s() } })
 		        }
 		        let s: S0 = __safeDI_s()

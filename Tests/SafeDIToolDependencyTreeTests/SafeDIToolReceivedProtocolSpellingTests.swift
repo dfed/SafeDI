@@ -289,7 +289,7 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_pageBuilder() -> Shelf.__safeDI_PageCarrier<any Page> {
+		        func __safeDI_pageBuilder() -> __safeDI_Kit_Shelf.__safeDI_PageCarrier<any Page> {
 		            .init(page: { values_item in __safeDI_page(item_above: values_item) })
 		        }
 		        func __safeDI_page(item_above: any Readable) -> Subject {
@@ -361,16 +361,16 @@ struct SafeDIToolReceivedProtocolSpellingTests: ~Copyable {
 		import Mid
 		#endif
 
-		nonisolated func __safeDI_level_Shelf_8B730D8718850CB7<__safeDI_Built>(__safeDI_placeBuilder: @escaping (any Readable) -> __safeDI_Built) -> Shelf.__safeDI_PageCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Shelf_8B730D8718850CB7<__safeDI_Built>(__safeDI_placeBuilder: @escaping (any Readable) -> __safeDI_Built) -> __safeDI_Kit_Shelf.__safeDI_PageCarrier<__safeDI_Built> {
 		    .init(page: { values_item in __safeDI_placeBuilder(values_item) })
 		}
 
 		extension Root {
 		    public init() {
-		        func __safeDI_noteBuilder() -> Room.SafeDIScope_Note.__safeDI_Builder<any Note> {
+		        func __safeDI_noteBuilder() -> __safeDI_Mid_Room.SafeDIScope_Note.__safeDI_Builder<any Note> {
 		            .init(shelf_pageBuilder: { _ in __safeDI_level_Shelf_8B730D8718850CB7(__safeDI_placeBuilder: { item in __safeDI_shelf_pageBuilder(item: item) }) })
 		        }
-		        func __safeDI_shelf_pageBuilder(item: any Readable) -> Room.SafeDIScope_Note.NotedPage_Scope.__safeDI_Builder<any Note> {
+		        func __safeDI_shelf_pageBuilder(item: any Readable) -> __safeDI_Mid_Room.SafeDIScope_Note.NotedPage_Scope.__safeDI_Builder<any Note> {
 		            .init(note: { _ in __safeDI_note(item_above: item) })
 		        }
 		        func __safeDI_note(item_above: any Readable) -> Subject {

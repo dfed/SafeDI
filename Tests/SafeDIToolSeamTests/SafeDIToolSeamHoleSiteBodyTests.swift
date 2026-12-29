@@ -104,6 +104,8 @@ struct SafeDIToolSeamHoleSiteBodyTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Office = Office
+
 		extension Office {
 		    public enum __safeDI_Office_2A9E2C96B2DC0CA1 {}
 		}

@@ -89,23 +89,23 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 			        func __safeDI_theme() -> Theme {
 			            Theme()
 			        }
-			        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+			        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 			            let leafBuilder = Instantiator<Leaf> {
 			                __safeDI_leafBuilder(theme: theme)
 			            }
-			            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+			            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 			        }
 			        func __safeDI_second() -> Second {
 			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+			                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 			            }
 			            return Second(theme: theme, leafBuilder: leafBuilder)
 			        }
 			        let second: Second = __safeDI_second()
 			        func __safeDI_third() -> Third {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+			                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 			            }
 			            return Third(leafBuilder: leafBuilder)
 			        }
@@ -166,16 +166,16 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 			        func __safeDI_theme() -> Theme {
 			            Theme()
 			        }
-			        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+			        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 			            let leafBuilder = Instantiator<Leaf> {
 			                __safeDI_leafBuilder(theme: theme)
 			            }
-			            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+			            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 			        }
 			        func __safeDI_second() -> Second {
 			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+			                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 			            }
 			            return Second(theme: theme, leafBuilder: leafBuilder)
 			        }
@@ -186,14 +186,14 @@ struct SafeDIToolNodeRecordsWrapperOrNilTests: ~Copyable {
 			        func __safeDI_first() -> First {
 			            let theme = SendableLazilyInstantiated<Theme>(__safeDI_theme_)
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+			                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 			            }
 			            return First(theme: theme, leafBuilder: leafBuilder)
 			        }
 			        let first: First = __safeDI_first()
 			        func __safeDI_third() -> Third {
 			            let leafBuilder = Instantiator<Leaf> {
-			                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+			                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 			            }
 			            return Third(leafBuilder: leafBuilder)
 			        }

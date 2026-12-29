@@ -23,9 +23,10 @@ import Testing
 @testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
-/// Actors of a library that build themselves again by a `Sendable` builder, in an app whose root is on the main actor. The root
-/// hands the first actor its level and a `@Sendable` function hands each later one its own, and both functions have the same
-/// text, so the root declares one, `@Sendable nonisolated`, whose result Swift lets the actor take.
+/// Types of a library that build themselves again by a `Sendable` builder, in an app whose root is on the main actor, with an
+/// actor among what the app builds for them: the library type itself, or what the app fills its place with. The root hands the
+/// first actor what its initializer takes and a `@Sendable` function hands each later one its own, and both functions have the
+/// same text, so the root declares one, `@Sendable nonisolated`, whose result Swift lets the actor take.
 struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 	// MARK: Initialization
 
@@ -63,10 +64,10 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        @Sendable nonisolated func __safeDI_badgeBuilder() -> Page.__safeDI_BadgeCarrier<any Badge> {
+		        @Sendable nonisolated func __safeDI_badgeBuilder() -> __safeDI_Home_Page.__safeDI_BadgeCarrier<any Badge> {
 		            .init(badge: { values_nextBuilder in Pin() })
 		        }
-		        @Sendable nonisolated func __safeDI_badgeSendableBuilder() -> Page.__safeDI_BadgeSendableCarrier<any Badge> {
+		        @Sendable nonisolated func __safeDI_badgeSendableBuilder() -> __safeDI_Home_Page.__safeDI_BadgeSendableCarrier<any Badge> {
 		            .init(nextBuilder: { __safeDI_badgeBuilder() }, nextBuilder_Sendable: { __safeDI_badgeSendableBuilder() })
 		        }
 		        func __safeDI_page() -> Page {
@@ -155,24 +156,25 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 		#if canImport(Home)
 		import Home
+		import class Home.User
 		#endif
 		#if canImport(Town)
 		import Town
 		#endif
 
-		nonisolated func __safeDI_level_Frame_4B40CBACCB8EB983<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Frame.__safeDI_Tag_MarkCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Frame_4B40CBACCB8EB983<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Home_Frame.__safeDI_Tag_MarkCarrier<__safeDI_Built> {
 		    .init(mark: { __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        @Sendable nonisolated func __safeDI_pin_BadgeBuilder() -> Page.SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge> {
+		        @Sendable nonisolated func __safeDI_pin_BadgeBuilder() -> __safeDI_Town_Page.SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge> {
 		            .init(frame_tag_MarkBuilder: { values in __safeDI_level_Frame_4B40CBACCB8EB983(__safeDI_placeBuilder: { [values_user = values.user] in __safeDI_frame_tag_MarkBuilder(user: values_user) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_frame_tag_MarkBuilder(user: User) -> Page.SafeDIScope_Pin_Badge.Tag_Scope.__safeDI_Builder<any Badge> {
+		        @Sendable nonisolated func __safeDI_frame_tag_MarkBuilder(user: User) -> __safeDI_Town_Page.SafeDIScope_Pin_Badge.Tag_Scope.__safeDI_Builder<any Badge> {
 		            .init(badge: { _ in Pin(user: user) })
 		        }
-		        @Sendable nonisolated func __safeDI_pin_BadgeSendableBuilder() -> Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge> {
+		        @Sendable nonisolated func __safeDI_pin_BadgeSendableBuilder() -> __safeDI_Town_Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge> {
 		            .init(next: { _ in __safeDI_pin_BadgeBuilder() }, next_Sendable: { _ in __safeDI_pin_BadgeSendableBuilder() })
 		        }
 		        func __safeDI_page() -> Page {
@@ -197,6 +199,70 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 				row: (placeOwner == "Row" ? [badge] : []) + ["@Instantiated public let nextBuilder: SendableInstantiator<Page>"],
 				rootHolds: rootHolds,
 			),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles.isEmpty == false)
+	}
+
+	/// The library’s `Shelf` is a class, and the actor is the app’s `Cup`, which fills its place and builds a `Coaster` for itself.
+	/// SafeDI 2.4.7’s first versions declared `__safeDI_coaster` twice, and Swift refused what the plain one returned:
+	/// “sending 'coaster' risks causing data races”.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresWhatActorBuildsOnce_whenActorOfAppFillsPlaceOfClassThatBuildsItselfAgain() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesOfCup(shelfIsActor: false, rootHolds: "Shelf"),
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Home)
+		import Home
+		#endif
+
+		extension Root {
+		    @MainActor public convenience init() {
+		        func __safeDI_glassBuilder() -> __safeDI_Home_Shelf.__safeDI_GlassCarrier<any Glass> {
+		            .init(glass: { values_nextBuilder in __safeDI_glass() })
+		        }
+		        @Sendable nonisolated func __safeDI_glass() -> Cup {
+		            let coaster: Coaster = __safeDI_coaster()
+		            return Cup(coaster: coaster)
+		        }
+		        @Sendable nonisolated func __safeDI_coaster() -> Coaster {
+		            let cork = Cork()
+		            return Coaster(cork: cork)
+		        }
+		        @Sendable nonisolated func __safeDI_glassSendableBuilder() -> __safeDI_Home_Shelf.__safeDI_GlassSendableCarrier<any Glass> {
+		            .init(nextBuilder: { __safeDI_nextBuilder() }, nextBuilder_Sendable: { __safeDI_glassSendableBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_nextBuilder() -> __safeDI_Home_Shelf.__safeDI_GlassCarrier<any Glass> {
+		            .init(glass: { values_nextBuilder in __safeDI_glass() })
+		        }
+		        func __safeDI_shelf() -> Shelf {
+		            _ = Shelf.__safeDI_Shelf_D4DAF5AB9168A064.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
+		            return Shelf(__safeDI_glassBuilder: __safeDI_glassBuilder(), __safeDI_glassSendableBuilder: __safeDI_glassSendableBuilder())
+		        }
+		        let shelf: Shelf = __safeDI_shelf()
+		        self.init(shelf: shelf)
+		    }
+		}
+		""", "Unexpected output \(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// The root holds the shelf in each way that builds it on the main actor, and the actor’s place is one of a class or an actor.
+	@Test(arguments: ["Shelf", "LazilyInstantiated<Shelf>", "Instantiator<Shelf>"].flatMap { rootHolds in [false, true].map { (rootHolds: rootHolds, isActor: $0) } }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftTakes_whenActorOfAppFillsPlaceOfTypeThatBuildsItselfAgain(shelf: (rootHolds: String, isActor: Bool), reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesOfCup(shelfIsActor: shelf.isActor, rootHolds: shelf.rootHolds, reversed: reversed),
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
 		)
@@ -251,35 +317,76 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 		}
 	}
 
-	/// `pages` actors each build themselves again. The root looks at each call of their levels as often, however many there are.
+	/// `count` actors each build themselves again. The root looks at each call of their levels as often, however many there are.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_addsAsMuchForEachActor_whenRootHoldsActorsThatBuildThemselvesAgain() async throws {
+		try await expectAsMuchWorkForEach { count in
+			[
+				ModuleFixture(
+					name: "Home",
+					packageName: "shop",
+					swiftFileContent: ["public protocol Badge {}"] + (0..<count).map {
+						Self.actor(named: "Page\($0)", declarations: ["@Instantiated public let badge: any Badge", "@Instantiated public let nextBuilder: SendableInstantiator<Page\($0)>"])
+					},
+				),
+				ModuleFixture(
+					name: "App",
+					packageName: "shop",
+					swiftFileContent: [
+						Self.pin,
+						Self.root(declarations: (0..<count).map { "@Instantiated public let page\($0): Page\($0)" }),
+					],
+					dependencies: ["Home"],
+				),
+			]
+		}
+	}
+
+	/// `count` classes of the library each build themselves again, and an actor of the app fills the place of each. The root
+	/// looks at each call of the actors as often, however many there are.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsAsMuchForEachActor_whenActorsOfAppFillPlacesOfClassesThatBuildThemselvesAgain() async throws {
+		try await expectAsMuchWorkForEach { count in
+			[
+				ModuleFixture(
+					name: "Home",
+					packageName: "shop",
+					swiftFileContent: (0..<count).flatMap {
+						[
+							"public protocol Glass\($0) {}",
+							seamFixtureType(named: "Shelf\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let glass: any Glass\($0)", "@Instantiated public let nextBuilder: SendableInstantiator<Shelf\($0)>"]),
+						]
+					},
+				),
+				ModuleFixture(
+					name: "App",
+					packageName: "shop",
+					swiftFileContent: Self.coaster + (0..<count).map { Self.cup(named: "Cup\($0)", fulfilling: "Glass\($0)") } + [
+						Self.root(declarations: (0..<count).map { "@Instantiated public let shelf\($0): Shelf\($0)" }),
+					],
+					dependencies: ["Home"],
+				),
+			]
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// Expects that the app’s root takes as many more steps from 20 to 30 of what `modules` counts as from 10 to 20.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func expectAsMuchWorkForEach(modules: (_ count: Int) -> [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		for pages in [10, 20, 30] {
+		for count in [10, 20, 30] {
 			let totals = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
 			_ = try await GenerationWork.$observer.withValue(totals.observer) {
 				try await executeSafeDIToolMultiModuleTest(
-					modules: [
-						ModuleFixture(
-							name: "Home",
-							packageName: "shop",
-							swiftFileContent: ["public protocol Badge {}"] + (0..<pages).map {
-								Self.actor(named: "Page\($0)", declarations: ["@Instantiated public let badge: any Badge", "@Instantiated public let nextBuilder: SendableInstantiator<Page\($0)>"])
-							},
-						),
-						ModuleFixture(
-							name: "App",
-							packageName: "shop",
-							swiftFileContent: [
-								Self.pin,
-								Self.root(declarations: (0..<pages).map { "@Instantiated public let page\($0): Page\($0)" }),
-							],
-							dependencies: ["Home"],
-						),
-					],
+					modules: modules(count),
 					integration: .moduleInfo,
 					compileVerification: .skipped,
 					checksEveryWorldReport: false,
@@ -290,14 +397,10 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 		}
 		for step in [GenerationWork.Step.settlingReadsOfRoot, .writingFunctionLines] {
 			let counts = work.map { $0[step, default: 0] }
-			#expect(counts[0] > 0)
-			#expect(counts[2] - counts[1] == counts[1] - counts[0], "\(step) \(counts)")
+			#expect(counts[0] > 0, sourceLocation: sourceLocation)
+			#expect(counts[2] - counts[1] == counts[1] - counts[0], "\(step) \(counts)", sourceLocation: sourceLocation)
 		}
 	}
-
-	// MARK: Private
-
-	private var filesToDelete: [URL]
 
 	private static let pin = """
 	import Home
@@ -325,6 +428,54 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 				dependencies: ["Home"],
 			),
 		]
+	}
+
+	/// `Shelf`, a library type that builds itself again, has a place that the app’s actor `Cup` fills. The cup builds its own
+	/// `Coaster`, which isn’t `Sendable` and builds a `Cork`. The app’s root is on the main actor and holds `rootHolds`.
+	private static func modulesOfCup(shelfIsActor: Bool, rootHolds: String, reversed: Bool = false) -> [ModuleFixture] {
+		let asWritten = ["@Instantiated public let glass: any Glass", "@Instantiated public let nextBuilder: SendableInstantiator<Shelf>"]
+		let shelf = reversed ? asWritten.reversed() : asWritten
+		return [
+			ModuleFixture(
+				name: "Home",
+				packageName: "shop",
+				swiftFileContent: [
+					"public protocol Glass {}",
+					shelfIsActor ? actor(named: "Shelf", declarations: shelf) : seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: shelf),
+				],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "shop",
+				swiftFileContent: coaster + [
+					cup(named: "Cup", fulfilling: "Glass"),
+					root(declarations: ["@Instantiated public let shelf: \(rootHolds)"]),
+				],
+				dependencies: ["Home"],
+			),
+		]
+	}
+
+	/// `Coaster`, a class that isn’t `Sendable`, and the `Cork` it builds.
+	private static let coaster = [
+		seamFixtureType(named: "Cork", isFinalClass: true, declarations: []),
+		seamFixtureType(named: "Coaster", isFinalClass: true, declarations: ["@Instantiated public let cork: Cork"]),
+	]
+
+	/// An actor of the app, which builds a `Coaster` for itself.
+	private static func cup(named name: String, fulfilling glass: String) -> String {
+		"""
+		import Home
+
+		@Instantiable(fulfillingAdditionalTypes: [(any \(glass)).self])
+		public actor \(name): Instantiable, \(glass) {
+		    public init(coaster: Coaster) {
+		        self.coaster = coaster
+		    }
+
+		    @Instantiated public let coaster: Coaster
+		}
+		"""
 	}
 
 	private static func root(declarations: [String]) -> String {

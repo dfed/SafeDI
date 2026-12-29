@@ -105,6 +105,12 @@ public struct ImportStatement: Codable, Hashable, Sendable {
 		ImportStatement(attribute: attribute, kind: kind, moduleName: moduleName, type: type)
 	}
 
+	/// This import of a type by itself, written beside `wholeModuleImport`, an import of the type’s module: with the
+	/// attributes of that import, but for `@_exported`, since the file needs the type for itself.
+	func beside(_ wholeModuleImport: ImportStatement) -> ImportStatement {
+		ImportStatement(attribute: wholeModuleImport.isExported ? "" : wholeModuleImport.attribute, kind: kind, moduleName: wholeModuleImport.moduleName, type: type)
+	}
+
 	// MARK: Private
 
 	private var attributeStatement: String {

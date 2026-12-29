@@ -36,4 +36,8 @@ struct OnlyIfAvailableOverride {
 	/// The parameter of `mock()` that gives the value while the field isn’t set, where the mock is written from its module’s
 	/// type bodies: the optional form of `receivedProperty` that the mocked type forwards, which an app hands the receivers.
 	var forwardedParameterName: String?
+	/// Where the mocked type forwards the optional form of `receivedProperty`, the name of a second binding that holds what the
+	/// field holds and nothing else. What stands beneath a type that declares the value itself, where nothing builds it, reads
+	/// that one, as such a type hides what the mocked type forwards.
+	var nameBesideForwardedValue: String?
 }

@@ -3409,22 +3409,22 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-			        @inline(never) func __safeDI_authToken(token: LazilyInstantiated<Secret?>) -> Secret {
+			        @inline(never) func __safeDI_authToken(token: @escaping () -> LazilyInstantiated<Secret?>) -> Secret {
 			            let detailBuilder = Instantiator<Detail> {
 			                __safeDI_detailBuilder(token: token)
 			            }
 			            return Secret(detailBuilder: detailBuilder)
 			        }
-			        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Secret?>) -> Detail {
-			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			        @inline(never) func __safeDI_detailBuilder(token: @escaping () -> LazilyInstantiated<Secret?>) -> Detail {
+			            let authToken: Secret? = token().instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
 			        let authToken = LazilyInstantiated<Secret> {
-			            __safeDI_authToken(token: token)
+			            __safeDI_authToken(token: { token })
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            let token: Secret = __safeDI_authToken(token: LazilyInstantiated<Secret?> { nil })
+			            let token: Secret = __safeDI_authToken(token: { LazilyInstantiated<Secret?> { nil } })
 			            return Left(token: token)
 			        }
 			        let left: Left = __safeDI_left()

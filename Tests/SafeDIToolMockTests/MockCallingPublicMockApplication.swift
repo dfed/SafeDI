@@ -1430,8 +1430,8 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// The same loop, closed by the lazy value a `Tag` holds: the types inside the fill of the shelf’s place are built without
-	/// what the mock takes for the place, which is built only if available.
+	/// The same loop, closed by the lazy value a `Tag` holds. What the mock takes for the place, which is built only if
+	/// available, reaches the types inside the fill of the shelf’s place too.
 	static let lazyLoopThroughCalledMockHoldsOpenPlace = Self(
 		modules: [
 			Module(name: "Kit", dependencies: [], types: #"""
@@ -1535,6 +1535,10 @@ extension MockLibraryTypesApplication {
 
 	/// A type of a loop that a `Sendable` builder and a plain one go around calls a public mock, whose place takes a plain
 	/// builder and a `Sendable` one apart.
+	///
+	/// This app and those after it, up to `fillsLoopThroughSendableBuilderOfCalledMock`, each hold one reason for a call to read
+	/// either builder or not to. They are written out so that a red test names its reason and prints a whole tree;
+	/// `GraphFuzzerSendableBuilderAloneInMockDraw` lists the ways the reasons meet.
 	static let loopWithSendableWayCallsPublicMock = Self(
 		modules: [
 			Module(name: "Kit", dependencies: [], types: #"""
@@ -2679,6 +2683,79 @@ extension MockLibraryTypesApplication {
 		program: { _ in #"""
 		describe("Home.mock", Home.mock(), rounds: 1)
 		describe("Home.mock, volume", Home.mock(safeDIOverrides: .init(volume: 2.5)), rounds: 1)
+		"""# },
+	)
+
+	/// What fills the place of another module’s `Shelf` calls the public mock of `Player` without a `volume`, whose type
+	/// `Feature` can’t name, beside a type that receives the
+	/// `volume` of `Feature`’s own type of that name under another label.
+	static let fillHoldsCallThatOmitsValueBesideRename = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			struct Volume {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Player: Instantiable {
+			    init(volume: Volume?, name: String = "player") {
+			        self.volume = volume
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let volume: Volume?
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Volume {
+			    public init(level: Double) {
+			        self.level = level
+			    }
+			    let level: Double
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(player: Player, knob: Knob) {
+			        self.player = player
+			        self.knob = knob
+			    }
+			    @Instantiated let player: Player
+			    @Instantiated let knob: Knob
+			}
+
+			@Instantiable
+			public final class Knob: Instantiable {
+			    public init(loudness: Volume?, name: String = "knob") {
+			        self.loudness = loudness
+			        self.name = name
+			    }
+			    @Received(fulfilledByDependencyNamed: "volume", ofType: Volume.self, onlyIfAvailable: true) let loudness: Volume?
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 1)
+		describe("Home.mock, volume", Home.mock(safeDIOverrides: .init(volume: Volume(level: 2.5))), rounds: 1)
 		"""# },
 	)
 
@@ -5015,8 +5092,8 @@ extension MockLibraryTypesApplication {
 	/// The public mock of `Kiosk` leaves its `engine` open and builds `Kiosk` again through a builder. Beneath it `Gauge` reads
 	/// `leaf` as a `Label` only if available, as `Motor`, which fills the place, does, and `Shelf` requires the label as a `Leaf`.
 	/// `Kiosk` reads `leaf` itself as `Gauge` does where `kioskReadsLeaf` is true.
-	/// Where `motorRequiresLeaf` is true, `Motor` requires the label as `Shelf` does, and the program sets nothing.
-	static func publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: String, kioskReadsLeaf: Bool, motorRequiresLeaf: Bool = false) -> Self {
+	/// Where `motorRequiresLeaf` is true, `Motor` requires the label as `Shelf` does. `Kiosk` builds `Shelf` where `hasShelf` is true.
+	static func publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: String, kioskReadsLeaf: Bool, motorRequiresLeaf: Bool = false, hasShelf: Bool = true) -> Self {
 		Self(
 			modules: [
 				Module(name: "Feature", dependencies: [], types: """
@@ -5040,16 +5117,16 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable(generateMock: .public)
 				public final class Kiosk: Instantiable, @unchecked Sendable {
-				    init(engine: any Engine, \(kioskReadsLeaf ? "leaf: (any Label)?, " : "")shelf: Shelf, gauge: Gauge, kioskBuilder: \(builder)<Kiosk>) {
+				    init(engine: any Engine, \(kioskReadsLeaf ? "leaf: (any Label)?, " : "")\(hasShelf ? "shelf: Shelf, " : "")gauge: Gauge, kioskBuilder: \(builder)<Kiosk>) {
 				        self.engine = engine
 				        self.leaf = \(kioskReadsLeaf ? "leaf" : "nil")
-				        self.shelf = shelf
+				        \(hasShelf ? "self.shelf = shelf" : "")
 				        self.gauge = gauge
 				        self.kioskBuilder = kioskBuilder
 				    }
 				    @Instantiated public let engine: any Engine
 				    \(kioskReadsLeaf ? "@Received(onlyIfAvailable: true) " : "")public let leaf: (any Label)?
-				    @Instantiated public let shelf: Shelf
+				    \(hasShelf ? "@Instantiated public let shelf: Shelf" : "")
 				    @Instantiated public let gauge: Gauge
 				    @Instantiated public let kioskBuilder: \(builder)<Kiosk>
 				}
@@ -5088,7 +5165,7 @@ extension MockLibraryTypesApplication {
 				}
 				printLeaves(of: Home.mock(), named: "Home.mock")
 
-				"""# + (motorRequiresLeaf ? "" : #"printLeaves(of: Home.mock(safeDIOverrides: .init(leaf: SetLabel())), named: "Home.mock, leaf set")"#)
+				"""# + "printLeaves(of: Home.mock(safeDIOverrides: .init(\(motorRequiresLeaf ? "leaf_Label" : "leaf"): SetLabel())), named: \"Home.mock, leaf set\")"
 			},
 		)
 	}
@@ -5266,6 +5343,435 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// Roots that each build a `Log` and, through a builder, a public mock that is forwarded a lazy one. The type that fills
+	/// the mock’s place reads the instance of the wrapper the mock was forwarded. `PlainRoot`’s fill and call are plain. The
+	/// others have a loop or a `Sendable` builder in the fill, a `Sendable` place, or a `Sendable` call that is forwarded a
+	/// plain or a `Sendable` wrapper.
+	static let fillsReadInstanceOfLazyValueCallIsForwarded = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable
+			public final class Log: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+
+			public protocol Shading {
+			    var log: Log { get }
+			}
+
+			public protocol PlainShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class PlainLamp: Instantiable {
+			    init(shade: any PlainShading) { self.shade = shade }
+			    @Instantiated(fulfilledByType: "PlainShade") public let shade: any PlainShading
+			}
+
+			public protocol LoopedShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LoopedLamp: Instantiable {
+			    init(shade: any LoopedShading) { self.shade = shade }
+			    @Instantiated(fulfilledByType: "LoopedShade") public let shade: any LoopedShading
+			}
+
+			public protocol StartedShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class StartedLamp: Instantiable {
+			    init(shade: any StartedShading) { self.shade = shade }
+			    @Instantiated(fulfilledByType: "StartedShade") public let shade: any StartedShading
+			}
+
+			public protocol SentShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class SentLamp: Instantiable {
+			    init(shadeBuilder: SendableErasedInstantiator<(), any SentShading>) { self.shadeBuilder = shadeBuilder }
+			    @Instantiated(fulfilledByType: "SentShade") public let shadeBuilder: SendableErasedInstantiator<(), any SentShading>
+			}
+			"""#),
+			Module(name: "Homes", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class PlainHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: PlainLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: PlainLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LoopedHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: LoopedLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: LoopedLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class StartedHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: StartedLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: StartedLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class SendableHouse: Instantiable {
+			    init(log: SendableLazilyInstantiated<Log>, lamp: PlainLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: SendableLazilyInstantiated<Log>
+			    @Instantiated public let lamp: PlainLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class SentHouse: Instantiable {
+			    init(log: SendableLazilyInstantiated<Log>, lamp: SentLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: SendableLazilyInstantiated<Log>
+			    @Instantiated public let lamp: SentLamp
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Homes"], types: #"""
+			import Homes
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [(any PlainShading).self])
+			public final class PlainShade: Instantiable, PlainShading, @unchecked Sendable {
+			    public init(log: Log) { self.log = log }
+			    @Received public let log: Log
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any LoopedShading).self])
+			public final class LoopedShade: Instantiable, LoopedShading, @unchecked Sendable {
+			    public init(log: Log, ringBuilder: Instantiator<Ring>) { self.log = log; self.ringBuilder = ringBuilder }
+			    @Received public let log: Log
+			    @Instantiated let ringBuilder: Instantiator<Ring>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any StartedShading).self])
+			public final class StartedShade: Instantiable, StartedShading, @unchecked Sendable {
+			    public init(log: Log, bulbBuilder: SendableInstantiator<Bulb>) { self.log = log; self.bulbBuilder = bulbBuilder }
+			    @Received public let log: Log
+			    @Instantiated let bulbBuilder: SendableInstantiator<Bulb>
+			}
+
+			@Instantiable
+			public final class Bulb: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any SentShading).self])
+			public final class SentShade: Instantiable, SentShading, @unchecked Sendable {
+			    public init(log: Log) { self.log = log }
+			    @Received public let log: Log
+			}
+
+			@Instantiable
+			public final class Ring: Instantiable {
+			    public init(ringBuilder: Instantiator<Ring>) { self.ringBuilder = ringBuilder }
+			    @Instantiated let ringBuilder: Instantiator<Ring>
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class PlainRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<PlainHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<PlainHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class LoopedRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<LoopedHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<LoopedHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class StartedRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<StartedHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<StartedHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class SendableLazyRoot: Instantiable {
+			    public init(houseBuilder: SendableInstantiator<SendableHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: SendableInstantiator<SendableHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class SentRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<SentHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<SentHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class SendableRoot: Instantiable {
+			    public init(houseBuilder: SendableInstantiator<PlainHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: SendableInstantiator<PlainHouse>
+			    @Instantiated public let log: Log
+			}
+			"""#),
+		],
+		program: { order in #"""
+		let log = Log()
+		let forwarded = Log()
+		func report(_ root: Any, log rootsLog: Log, shade: any Shading) {
+			print(type(of: root), rootsLog === log, shade.log === forwarded)
+		}
+		let looped = LoopedRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		report(looped, log: looped.log, shade: looped.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let plain = PlainRoot.mock(safeDIOverrides: .init(log: { log }, houseBuilder: .init()))
+		report(plain, log: plain.log, shade: plain.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let sendable = SendableRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: { .init() }", "log: { log }"))))
+		report(sendable, log: sendable.log, shade: sendable.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let sendableLazy = SendableLazyRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: { .init() }", "log: { log }"))))
+		report(sendableLazy, log: sendableLazy.log, shade: sendableLazy.houseBuilder.instantiate(SendableLazilyInstantiated { forwarded }).lamp.shade)
+		let started = StartedRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		report(started, log: started.log, shade: started.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let sent = SentRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		report(sent, log: sent.log, shade: sent.houseBuilder.instantiate(SendableLazilyInstantiated { forwarded }).lamp.shadeBuilder.instantiate())
+		"""# },
+	)
+
+	/// Roots that each build a `Log` and, through a builder, a public mock that is forwarded one, by value or lazily. What fills
+	/// the place two modules down receives that `Log` only if available.
+	static let fillsReadForwardedValueOnlyIfAvailable = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable
+			public final class Log: Instantiable {
+			    public init() {}
+			}
+
+			public protocol Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) { self.shade = shade }
+			    @Instantiated public let shade: any Shading
+			}
+
+			public protocol LazyShading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LazyLamp: Instantiable {
+			    init(shade: any LazyShading) { self.shade = shade }
+			    @Instantiated public let shade: any LazyShading
+			}
+			"""#),
+			Module(name: "Homes", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class House: Instantiable {
+			    init(log: Log, lamp: Lamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: Log
+			    @Instantiated public let lamp: Lamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LazyHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: LazyLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: LazyLamp
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Homes"], types: #"""
+			import Homes
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])
+			public final class Shade: Instantiable, Shading {
+			    public init(log: Log?) { self.log = log }
+			    @Received(onlyIfAvailable: true) public let log: Log?
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any LazyShading).self])
+			public final class LazyShade: Instantiable, LazyShading {
+			    public init(log: LazilyInstantiated<Log>?) { self.log = log }
+			    @Received(onlyIfAvailable: true) public let log: LazilyInstantiated<Log>?
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(houseBuilder: Instantiator<House>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<House>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class LazyRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<LazyHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<LazyHouse>
+			    @Instantiated public let log: Log
+			}
+			"""#),
+		],
+		program: { order in #"""
+		let log = Log()
+		let forwarded = Log()
+		let root = Root.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		let shade = root.houseBuilder.instantiate(forwarded).lamp.shade as! Shade
+		print("Root", root.log === log, shade.log === forwarded)
+		let lazyRoot = LazyRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		let lazyShade = lazyRoot.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade as! LazyShade
+		print("LazyRoot", lazyRoot.log === log, lazyShade.log?.instance === forwarded)
+		"""# },
+	)
+
+	/// `House`’s mock takes the builder of `Kiosk`, which leads back to `House` through its motor, or else builds it. `mock()` also takes a
+	/// builder for the kiosk’s door, which nothing fills, so there is no override of the kiosk that could come before the one it is passed.
+	/// SafeDI 2.4.6’s code for that mock doesn’t compile.
+	static let mockBuildsPassedTypeOnLoopWithPlaceNothingFills = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Hinged {}
+			public protocol Driving {}
+
+			@Instantiable(generateMock: .public)
+			public final class Kiosk: Instantiable {
+			    init(door: (any Hinged)?, motorBuilder: ErasedInstantiator<(), any Driving>) {
+			        self.door = door
+			        self.motorBuilder = motorBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let door: (any Hinged)?
+			    @Instantiated(fulfilledByType: "Driving") let motorBuilder: ErasedInstantiator<(), any Driving>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public final class TestDoor: Hinged {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Driving.self])
+			public final class Engine: Instantiable, Driving {
+			    public init(houseBuilder: Instantiator<House>) {
+			        self.houseBuilder = houseBuilder
+			    }
+			    @Received let houseBuilder: Instantiator<House>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class House: Instantiable {
+			    public init(kioskBuilder: Instantiator<Kiosk>) {
+			        self.kioskBuilder = kioskBuilder
+			    }
+			    @Received let kioskBuilder: Instantiator<Kiosk>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Street: Instantiable {
+			    public init(kioskBuilder: Instantiator<Kiosk>, houseBuilder: Instantiator<House>) {
+			        self.kioskBuilder = kioskBuilder
+			        self.houseBuilder = houseBuilder
+			    }
+			    @Instantiated let kioskBuilder: Instantiator<Kiosk>
+			    @Instantiated let houseBuilder: Instantiator<House>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 5)
+		describe("Street.mock", Street.mock(), rounds: 5)
+		describe("House.mock(hingedOptionalBuilder:)", House.mock(hingedOptionalBuilder: { TestDoor() }), rounds: 5)
+		"""# },
+	)
+
+	/// Two public mocks lead to each other through what fills their lazy places, `Panel`’s with `Desk`, which holds the other one
+	/// twice, plainly and behind a builder, all beneath a `SendableLazilyInstantiated`.
+	static let twoPublicMocksLeadToEachOtherBeneathSendableLazyValue = Self(
+		modules: [
+			Module(name: "Screens", dependencies: [], types: #"""
+			public protocol Paneled {}
+
+			@Instantiable
+			public final class Panel: Instantiable, @unchecked Sendable {
+			    init(content: LazilyInstantiated<any Paneled>) {
+			        self.content = content
+			    }
+			    @Instantiated let content: LazilyInstantiated<any Paneled>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    init(panelBuilder: Instantiator<Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+			"""#),
+			Module(name: "Pages", dependencies: [], types: #"""
+			public protocol Lined {}
+
+			@Instantiable
+			public final class Margin: Instantiable, @unchecked Sendable {
+			    init(line: LazilyInstantiated<any Lined>) {
+			        self.line = line
+			    }
+			    @Instantiated let line: LazilyInstantiated<any Lined>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable, @unchecked Sendable {
+			    init(marginBuilder: Instantiator<Margin>) {
+			        self.marginBuilder = marginBuilder
+			    }
+			    @Instantiated let marginBuilder: Instantiator<Margin>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Screens", "Pages"], types: #"""
+			import Pages
+			import Screens
+
+			@Instantiable
+			public final class Book: Instantiable, @unchecked Sendable {
+			    public init(pageBuilder: Instantiator<Page>, cover: Page) {
+			        self.pageBuilder = pageBuilder
+			        self.cover = cover
+			    }
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let cover: Page
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Paneled.self])
+			public final class Desk: Instantiable, Paneled, @unchecked Sendable {
+			    public init(bookBuilder: Instantiator<Book>) {
+			        self.bookBuilder = bookBuilder
+			    }
+			    @Instantiated let bookBuilder: Instantiator<Book>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Lined.self])
+			public final class Notes: Instantiable, Lined, @unchecked Sendable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(screen: SendableLazilyInstantiated<Screen>) {
+			        self.screen = screen
+			    }
+			    @Instantiated let screen: SendableLazilyInstantiated<Screen>
+			}
+
+			public struct TestPanel: Paneled, Sendable {}
+
+			public struct TestLine: Lined, Sendable {}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock().screen.instance, rounds: 7)
+		describe("Home.mock(paneledSendableBuilder:)", Home.mock(paneledSendableBuilder: { TestPanel() }).screen.instance, rounds: 7)
+		describe("Home.mock(linedSendableBuilder:)", Home.mock(linedSendableBuilder: { TestLine() }).screen.instance, rounds: 7)
+		"""# },
+	)
+
 	/// A type whose hand-written mock returns another type than the places ask for, so that mocks build it with
 	/// `instantiate()`: in the fills of a library type and of a public mock, beneath a fill, and beside them. The default of
 	/// its mock’s `name` stands in its configuration alone, which reaches nothing that a fill builds.
@@ -5439,4 +5945,67 @@ extension MockLibraryTypesApplication {
 		describe("Home.mock", Home.mock(hingedBuilder: { TestDoor() }), rounds: 1)
 		"""# },
 	)
+
+	/// `Harbor` stands in the place of `Queue`’s public mock, so the fill builds the caller’s types again. `Desk` declares a
+	/// `window` that nothing in the module builds, and `Peek` beneath it reads that one.
+	static func fillBuildsTypeAgainThatDeclaresValueNothingProvides(builder: String) -> Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: #"""
+				public protocol Beacon: Sendable {}
+				public protocol Window: Sendable {}
+
+				@Instantiable(generateMock: .public)
+				public final class Queue: Instantiable, Sendable {
+				    init(beacon: any Beacon, name: String = "queue") {
+				        self.beacon = beacon
+				        self.name = name
+				    }
+				    public static func named(_ name: String, beacon: any Beacon) -> Queue {
+				        Queue(beacon: beacon, name: name)
+				    }
+				    @Instantiated public let beacon: any Beacon
+				    let name: String
+				}
+				"""#),
+				Module(name: "App", dependencies: ["Kit"], types: #"""
+				import Kit
+
+				@Instantiable(fulfillingAdditionalTypes: [Beacon.self], generateMock: true)
+				public final class Harbor: Instantiable, Beacon {
+				    public init(desk: Desk) {
+				        self.desk = desk
+				    }
+				    @Instantiated let desk: Desk
+				}
+
+				@Instantiable
+				public final class Desk: Instantiable, @unchecked Sendable {
+				    public init(queueBuilder: \#(builder)<Queue>, window: (any Window)?, peek: Peek) {
+				        self.queueBuilder = queueBuilder
+				        self.window = window
+				        self.peek = peek
+				    }
+				    @Instantiated let queueBuilder: \#(builder)<Queue>
+				    @Instantiated(onlyIfAvailable: true) let window: (any Window)?
+				    @Instantiated let peek: Peek
+				}
+
+				@Instantiable
+				public final class Peek: Instantiable, Sendable {
+				    public init(window: (any Window)?) {
+				        self.window = window
+				    }
+				    @Received(onlyIfAvailable: true) let window: (any Window)?
+				}
+				"""#),
+			],
+			program: { _ in
+				#"""
+				describe("Harbor.mock", Harbor.mock())
+				describe("Harbor.mock, queue T", Harbor.mock(safeDIOverrides: .init(desk: .init(queueBuilder: { beacon in Queue.named("T", beacon: beacon()) }))))
+				"""#
+			},
+		)
+	}
 }

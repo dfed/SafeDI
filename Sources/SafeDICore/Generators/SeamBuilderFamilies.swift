@@ -218,6 +218,7 @@ extension DependencyTreeGenerator {
 		treeFunctionNames: Set<String>,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
+		declaredTypeNames: DeclaredTypeNames,
 		ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
 		scopeTypeNames: ScopeTypeNames = .seam,
 		bindsReceivesAgain: Bool = false,
@@ -437,7 +438,8 @@ extension DependencyTreeGenerator {
 		var callRoutes = [SeamSignature.CallRoute]()
 		var innerScopeNodesByKey = [InnerScopeKey: Set<BindingNode>]()
 		var builders = [SeamSignature.Builder]()
-		var formByFamily = [SeamSignature.ScopeEnum.Key: BuilderForm]()
+		var formByFamily = [SeamSignature.ScopeEnum.Key: (form: BuilderForm, firstPlace: SeamSignature.Hole?)]()
+		// The places of each family, which hold every place of the library type once, beside `builders`.
 		var sitesByFamily = [SeamSignature.ScopeEnum.Key: Set<SeamSignature.Hole.Site>]()
 		var internalNameByFamily = [SeamSignature.ScopeEnum.Key: String]()
 		var levels = LevelsOfEveryHoleType(
@@ -485,12 +487,13 @@ extension DependencyTreeGenerator {
 			for isSendable in [false, true] {
 				let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: isSendable)
 				let typeName = isSendable ? rootTypeNames.sendable : rootTypeNames.plain
+				let moduleNameOfSeamTypeAlias = ReservedName.moduleNameOfSeamTypeAlias(ofSeam: seam, rootEnumNamed: typeName)
 				let nestedEnums = byType.enums.filter { $0.key.isSendable == isSendable && $0.rootTypeName != nil }
 				let cases = byType.rootEnum(isSendable: isSendable)?.cases ?? []
 				// A root with no case of its own takes no builder, and is declared only where the `@Sendable` enum holds an enum
 				// nested in it.
 				guard !cases.isEmpty || !nestedEnums.isEmpty else { continue }
-				ownEnums.append(SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: label(of: holeType, isSendable: isSendable), cases: cases, describesActor: isActor))
+				ownEnums.append(SeamSignature.ScopeEnum(key: key, moduleNameOfSeamTypeAlias: moduleNameOfSeamTypeAlias, typeName: typeName, builderLabel: label(of: holeType, isSendable: isSendable), cases: cases, describesActor: isActor))
 				ownEnums += nestedEnums
 				guard !cases.isEmpty else { continue }
 				let builderLabel = label(of: holeType, isSendable: isSendable)
@@ -500,7 +503,7 @@ extension DependencyTreeGenerator {
 				// at the seam.
 				// The enums the builder reaches: its root, then the enums nested by type its cases lead to, in their order.
 				var narrowest: (level: AccessLevel, cause: TypeAccessProof.Cause?, seam: TypeDescription?) = (seamTypeAccess, nil, nil)
-				let rootEnum = SeamSignature.ScopeEnum(key: key, typeName: typeName, builderLabel: builderLabel, cases: cases, describesActor: isActor)
+				let rootEnum = SeamSignature.ScopeEnum(key: key, moduleNameOfSeamTypeAlias: moduleNameOfSeamTypeAlias, typeName: typeName, builderLabel: builderLabel, cases: cases, describesActor: isActor)
 				let nestedByTypeEnums = byType.enums.filter { $0.rootTypeName != nil }
 				let reachedKeys = Self.enumKeysReached(from: key, in: Dictionary(([rootEnum] + nestedByTypeEnums).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
 				// The places the builder reaches, each by its own access: each place is a case of its own.
@@ -539,7 +542,7 @@ extension DependencyTreeGenerator {
 					.compactMap { holesBySite[$0.site] }
 				let parameterType = ReservedName.levelType(ofEnum: enumType, built: builtType)
 				let form = Self.builderForm(ofPlaces: placesOfReadableType)
-				formByFamily[key] = form
+				formByFamily[key] = (form, placesOfReadableType.first)
 				sitesByFamily[key] = Set(placesOfReadableType.map(\.site))
 				builders.append(SeamSignature.Builder(
 					enumKey: key,
@@ -707,7 +710,16 @@ extension DependencyTreeGenerator {
 		let keysAskedForBefore = Set(builders.lazy.filter { !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey))
 		// The one place that decides where a `@Sendable` builder can stand for the plain one of its hole type.
 		let plainKeysServedBySendableBuilder = Set(builders.lazy.map(\.enumKey).filter { key in
-			!key.isSendable && formByFamily[key].flatMap { form in formByFamily[key.ofSendableFamily].map(form.takesTheSame) } == true
+			guard !key.isSendable, let plain = formByFamily[key], let sendable = formByFamily[key.ofSendableFamily] else { return false }
+			guard plain.form.takesValue, sendable.form.takesValue, let plainPlace = plain.firstPlace, let sendablePlace = sendable.firstPlace else {
+				return plain.form.takesValue == sendable.form.takesValue
+			}
+			return ForwardedValueComparison(
+				ofPlaces: [plainPlace, sendablePlace],
+				holeType: key.holeType,
+				instantiables: instantiables,
+				declaredTypeNames: declaredTypeNames,
+			).forwardsSameValue(plainPlace, as: sendablePlace)
 		})
 		shapedBuilders.plainKeysServedBySendableBuilder = plainKeysServedBySendableBuilder
 		func isServedWithoutPlainBuilder(_ builder: SeamSignature.Builder) -> Bool {
@@ -929,9 +941,9 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// Whether a builder in this form and one in the form `other` take the same value, or both none.
-		func takesTheSame(as other: BuilderForm) -> Bool {
-			forwardedValue?.asSource == other.forwardedValue?.asSource
+		/// Whether the builder takes a value.
+		var takesValue: Bool {
+			forwardedValue != nil
 		}
 	}
 
@@ -996,6 +1008,13 @@ extension DependencyTreeGenerator {
 		/// The modules that declare each place's owner, by owner.
 		let moduleNameByOwner: [TypeDescription: String]
 		let declaredTypeNames: DeclaredTypeNames
+
+		/// Compares places among `places`, which hold values of `holeType`.
+		init(ofPlaces places: [SeamSignature.Hole], holeType: SeamSignature.HoleType, instantiables: [TypeDescription: Instantiable], declaredTypeNames: DeclaredTypeNames) {
+			fillingType = holeType.instantiatedType
+			moduleNameByOwner = Dictionary(places.compactMap { place in instantiables[place.ownerType]?.moduleName.map { (place.ownerType, $0) } }, uniquingKeysWith: { first, _ in first })
+			self.declaredTypeNames = declaredTypeNames
+		}
 
 		/// Whether `place` and `otherPlace` forward the same value.
 		func forwardsSameValue(_ place: SeamSignature.Hole, as otherPlace: SeamSignature.Hole) -> Bool {

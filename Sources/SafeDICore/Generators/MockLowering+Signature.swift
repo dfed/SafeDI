@@ -160,7 +160,8 @@ extension MockLowering {
 		/// (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 		var inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			var builders = filledCallBuildersByFamily
-			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
+			// The builder the called mocks take `@Sendable` comes before one that is `@Sendable` for its captures alone.
+			for builder in seamMockBuilders.filter({ !$0.family.isLabeledPlain }) + seamMockBuilders.filter(\.family.isLabeledPlain) where !builder.passedUpProperties.isEmpty {
 				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
 				guard builders[family] == nil else { continue }
 				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false, parameterType: builder.parameterType)
@@ -487,7 +488,9 @@ extension ScopeGenerator {
 			flatReceivedNames = parameterNames.flatReceivedNames
 			onlyIfAvailableOverrides = parameterNames.onlyIfAvailableOverrides.map { override in
 				guard let wrapper = wrapperParameterByInstance[override.receivedProperty] else { return override }
-				return OnlyIfAvailableOverride(receivedProperty: wrapper, typeDescription: wrapper.typeDescription, name: override.name)
+				// Named by the wrapper that isn't optional, as every other override is by the value it stands for, so that a forwarded
+				// wrapper is found for it (`bindingOverridesAsTypeBodiesReadThem(of:)`).
+				return OnlyIfAvailableOverride(receivedProperty: wrapper.asUnwrappedProperty, typeDescription: .optional(wrapper.typeDescription.unwrapped), name: override.name)
 			}
 		} else {
 			parameterNames = MockRootParameterNames(
@@ -586,6 +589,23 @@ extension ScopeGenerator {
 				override.name
 			}
 		}
+		let propertiesForwarded = Set(forwardedParameters.map(\.property))
+		let overridesOfForwardedValues = onlyIfAvailableOverrides.indices.filter { index in
+			let received = onlyIfAvailableOverrides[index].receivedProperty
+			return !received.typeDescription.isOptional && propertiesForwarded.contains(received.asOptionalProperty)
+		}
+		if !overridesOfForwardedValues.isEmpty {
+			let names = ScopeGenerator.namesApart(
+				preferredNames: overridesOfForwardedValues.map { "\(onlyIfAvailableOverrides[$0].name)_override".spelledAsJoinedIdentifier },
+				typeDescriptions: overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].typeDescription },
+				namesInScope: namesTaken.union(lazilyInstantiatedBindings.map(\.name)),
+				reservedNames: namesDeclaredInBuilderFunctions,
+			)
+			for (index, name) in zip(overridesOfForwardedValues, names) {
+				signature.onlyIfAvailableOverrides[index].nameBesideForwardedValue = name
+			}
+		}
+		// A type beneath can’t receive the instance of a wrapper that the mocked type forwards.
 		// The overrides' bindings, and the receives of parameters and overrides named apart, are
 		// `mock()`'s and the walk's (`lowerMockRootWithTree(of:context:)`).
 		return signature

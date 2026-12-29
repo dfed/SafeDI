@@ -8746,24 +8746,24 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		    ) -> Hub {
 		        let card: Card? = safeDIOverrides.card
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_panelBuilder(badgeBuilder: Instantiator<Badge>, card: LazilyInstantiated<Card?>, __safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		        func __safeDI_panelBuilder(badgeBuilder: Instantiator<Badge>, card: @escaping () -> LazilyInstantiated<Card?>, __safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
 		            let hubBuilder = Instantiator<Hub> {
 		                __safeDI_hubBuilder(card: card, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.hubBuilder))
 		            }
 		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) }
 		        }
-		        func __safeDI_hubBuilder(card: LazilyInstantiated<Card?>, badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+		        func __safeDI_hubBuilder(card: @escaping () -> LazilyInstantiated<Card?>, badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
 		            let panelBuilder = Instantiator<Panel> {
 		                __safeDI_panelBuilder(badgeBuilder: badgeBuilder, card: card, __safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Panel.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
 		            let cardBuilder = Instantiator<Card> {
 		                __safeDI_cardBuilder(card: $0, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Card.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card.instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card().instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card().instance) }
 		        }
 		        func __safeDI_cardBuilder(card: LazilyInstantiated<Card>, badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
 		            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
-		                AnyPanel(__safeDI_panelBuilder(badgeBuilder: badgeBuilder, card: LazilyInstantiated<Card?> { card.instance }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.anyPanelBuilder)))
+		                AnyPanel(__safeDI_panelBuilder(badgeBuilder: badgeBuilder, card: { LazilyInstantiated<Card?> { card.instance } }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.anyPanelBuilder)))
 		            }
 		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(card, anyPanelBuilder) } else { Card(card: card, anyPanelBuilder: anyPanelBuilder) }
 		        }
@@ -8772,7 +8772,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        }
 		        func __safeDI_make_panelBuilder() -> Instantiator<Panel> {
 		            Instantiator<Panel> {
-		                __safeDI_panelBuilder(badgeBuilder: __safeDI_make_badgeBuilder(), card: LazilyInstantiated<Card?> { card }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.panelBuilder))
+		                __safeDI_panelBuilder(badgeBuilder: __safeDI_make_badgeBuilder(), card: { LazilyInstantiated<Card?> { card } }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.panelBuilder))
 		            }
 		        }
 		        func __safeDI_make_badgeBuilder() -> Instantiator<Badge> {

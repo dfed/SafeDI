@@ -38,9 +38,10 @@ public struct LevelsRecord: Codable, Sendable {
 	public let levels: [Level]
 	/// A level: the type a builder is handed, or a type nested in one, with one member for each property that leads to a place.
 	public struct Level: Codable, Sendable {
-		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, typeName: String, rootTypeName: String?, builderLabel: String, describesActor: Bool, takesValuesPositionally: Bool, labelsWithheld: [String], members: [Member]) {
+		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, moduleNameOfSeamTypeAlias: String?, typeName: String, rootTypeName: String?, builderLabel: String, describesActor: Bool, takesValuesPositionally: Bool, labelsWithheld: [String], members: [Member]) {
 			self.key = key
 			self.moduleName = moduleName
+			self.moduleNameOfSeamTypeAlias = moduleNameOfSeamTypeAlias
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
@@ -53,6 +54,8 @@ public struct LevelsRecord: Codable, Sendable {
 		public let key: SeamSignature.ScopeEnum.Key
 		/// The module that declares the type the level describes, where SafeDI was told its name.
 		public let moduleName: String?
+		/// See `SeamSignature.ScopeEnum.moduleNameOfSeamTypeAlias`.
+		public let moduleNameOfSeamTypeAlias: String?
 		public let typeName: String
 		/// The name of the root level this one is nested in, or `nil` for a root level, which a builder is handed.
 		public let rootTypeName: String?

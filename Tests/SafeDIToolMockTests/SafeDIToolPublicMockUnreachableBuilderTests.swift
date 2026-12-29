@@ -43,7 +43,7 @@ struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenPublicMockBuildsItsTypeAgainInsideSendableFunction() async throws {
 		try await expectReleasedValues(
@@ -73,9 +73,93 @@ struct SafeDIToolPublicMockUnreachableBuilderTests: ~Copyable {
 		try await executeSafeDIToolMultiModuleTest(modules: Self.modules(generateMock: "true"), integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
+	/// The plain place of `Gateway`’s `quartz` lies in the function that builds a `Cache` thread-safely again. SafeDI 2.4.6
+	/// writes a mock there that Swift refuses.
+	@Test(arguments: [false, true])
+	mutating func generate_namesTheTypeBuiltAgainAndTheBuilder_whenLibrarysMockCallHoldsThePlaceInsideSendableFunction(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Planner.swift"]):3:1: error: SafeDI cannot hand every `Planner` in `Planner`’s public mock the builder that `mock()` takes for `QuartzDetecting`: the mock builds `Planner` again inside a `@Sendable` function, which cannot read it. To fix this, use `generateMock: true` on `Planner`, whose mock then takes no builder, or declare an @Instantiable type that fulfills `QuartzDetecting` in this module or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfLibrarysMockCall(generateMock: ".public", reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compiles_whenLibrarysMockCallHoldsThePlaceAndTheMockIsInternalAsTheErrorAdvises(reversed: Bool) async throws {
+		try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfLibrarysMockCall(generateMock: "true", reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compiles_whenLibrarysMockCallHoldsThePlaceAndATypeFulfillsItAsTheErrorAdvises(reversed: Bool) async throws {
+		try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfLibrarysMockCall(generateMock: ".public", reversed: reversed, detector: """
+		@Instantiable(fulfillingAdditionalTypes: [(any QuartzDetecting).self])
+		public final class Detector: Instantiable, QuartzDetecting {
+		    public init() {}
+		}
+		"""), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Commons`, whose `Cache` only its own module can build and which opens itself again in a `@Sendable` function, and
+	/// `App`, whose `Planner` fills `Panel`’s place there and opens `Gateway`, which reads `quartz`.
+	private static func modulesOfLibrarysMockCall(generateMock: String, reversed: Bool, detector: String = "") -> [ModuleFixture] {
+		func lines(_ first: String, _ second: String, separator: String = "\n    ") -> String {
+			(reversed ? [second, first] : [first, second]).joined(separator: separator)
+		}
+		return [
+			ModuleFixture(name: "Commons", packageName: "Shop", swiftFileContentByFilePath: ["Gateway.swift": """
+			public protocol Uplanding {}
+
+			public protocol QuartzDetecting: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Gateway: Instantiable {
+			    \(lines("@Instantiated(onlyIfAvailable: true) let quartz: (any QuartzDetecting)?", "@Instantiated let cacheBuilder: Instantiator<Cache>"))
+			    public init(\(lines("quartz: (any QuartzDetecting)?", "cacheBuilder: Instantiator<Cache>", separator: ", "))) {
+			        self.quartz = quartz
+			        self.cacheBuilder = cacheBuilder
+			    }
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    \(lines("@Instantiated let nextCacheBuilder: SendableInstantiator<Cache>", "@Instantiated let panel: Panel"))
+			    package init(\(lines("nextCacheBuilder: SendableInstantiator<Cache>", "panel: Panel", separator: ", "))) {
+			        self.nextCacheBuilder = nextCacheBuilder
+			        self.panel = panel
+			    }
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    @Instantiated let uplanding: any Uplanding
+			    public init(uplanding: any Uplanding) {
+			        self.uplanding = uplanding
+			    }
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: ["Planner.swift": """
+			import Commons
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Uplanding).self], generateMock: \(generateMock))
+			public final class Planner: Instantiable, Uplanding {
+			    @Instantiated let gatewayBuilder: Instantiator<Gateway>
+			    public init(gatewayBuilder: Instantiator<Gateway>) {
+			        self.gatewayBuilder = gatewayBuilder
+			    }
+			}
+
+			\(detector)
+			"""], dependencies: ["Commons"]),
+		]
+	}
 
 	/// `Commons`, whose types build one another again, and `App`, whose `Planner` generates the mock `generateMock` says.
 	private static func modules(generateMock: String) -> [ModuleFixture] {

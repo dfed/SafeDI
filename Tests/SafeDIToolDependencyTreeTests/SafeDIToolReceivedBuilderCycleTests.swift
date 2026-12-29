@@ -3683,6 +3683,33 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + lines.joined(separator: "\n")])
 	}
 
+	/// The first root’s world numbers the values that the second root’s world reads. `Desk`’s loop closes through `Yard`, which
+	/// `Zoo` opens again, before `Wall` receives what `Yard` makes, so those values are met where only their numbers could tell
+	/// which comes first.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameLoop_whenAnEarlierRootMakesItsSixValuesInAnotherOrder() async throws {
+		let values = ["amber", "beryl", "coral", "delft", "ebony", "flint"]
+		let desk = ["@Instantiated let yardBuilder: Instantiator<Yard>", "@Instantiated let zooBuilder: Instantiator<Zoo>", "@Instantiated let wallBuilder: Instantiator<Wall>"]
+		let made = values.map { "@Instantiated let \($0): \($0.capitalized)" }
+		var filesOfRoot = [String?]()
+		for valuesOfEarlierRoot in [values, values.reversed(), ["delft", "amber", "flint", "coral", "beryl", "ebony"]] {
+			let output = try await executeSafeDIToolTest(swiftFileContent: [
+				Self.type("Early", attributes: "(isRoot: true)", valuesOfEarlierRoot.map { "@Instantiated let \($0): \($0.capitalized)" } + ["@Instantiated let sill: Sill"]),
+				Self.type("Sill", valuesOfEarlierRoot.map { "@Received(onlyIfAvailable: true) let \($0): \($0.capitalized)?" }),
+				Self.type("Root", attributes: "(isRoot: true)", made + ["@Instantiated let deskBuilder: Instantiator<Desk>"]),
+				Self.type("Desk", desk),
+				Self.type("Yard", made + ["@Instantiated let deskBuilder: Instantiator<Desk>"]),
+				Self.type("Zoo", "@Instantiated let yardBuilder: Instantiator<Yard>"),
+				Self.type("Wall", values.map { "@Received let \($0): \($0.capitalized)" }),
+			] + values.map { Self.type($0.capitalized) }, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			filesOfRoot.append(output.generatedFiles?["Root+SafeDI.swift"])
+		}
+
+		let fileOfRoot = try #require(filesOfRoot[0])
+		#expect(filesOfRoot == [fileOfRoot, fileOfRoot, fileOfRoot])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesEveryBuilderReceivedOnlyIfAvailable_whenTwentyFourBuildersInOneLoopAreDeclaredOutOfOrder() async throws {

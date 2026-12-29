@@ -137,7 +137,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Outer.__safeDI_ServiceCarrier<any Service> {
 		            .init(service: { DefaultService() })
 		        }
 		        func __safeDI_outer() -> Outer {
@@ -145,9 +145,9 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
-		        @Sendable nonisolated func __safeDI_readerBuilder(value: LazilyInstantiated<Value?>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(value: @escaping () -> LazilyInstantiated<Value?>) -> Reader {
 		            let openerBuilder = SendableInstantiator<Opener>(__safeDI_openerBuilder)
-		            return Reader(openerBuilder: openerBuilder, value: value.instance)
+		            return Reader(openerBuilder: openerBuilder, value: value().instance)
 		        }
 		        @Sendable nonisolated func __safeDI_openerBuilder() -> Opener {
 		            let value = LazilyInstantiated<Value>(__safeDI_value)
@@ -156,7 +156,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_hub_(value: LazilyInstantiated<Value>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(value: LazilyInstantiated<Value?> { value.instance })
+		                __safeDI_readerBuilder(value: { LazilyInstantiated<Value?> { value.instance } })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
@@ -165,7 +165,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		        }
 		        func __safeDI_hub() -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(value: LazilyInstantiated<Value?> { nil })
+		                __safeDI_readerBuilder(value: { LazilyInstantiated<Value?> { nil } })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }

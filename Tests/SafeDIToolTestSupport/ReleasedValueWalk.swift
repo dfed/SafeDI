@@ -61,17 +61,19 @@ func expectReleasedValues(
 }
 
 /// As `expectReleasedValues(of:laps:optimized:showing:printed:filesToDelete:sourceLocation:)`, for `modules`, each listed after those
-/// it depends on.
+/// it depends on. The program compiles with the generated code whatever `compileVerification` is; pass `.skipped` where Swift
+/// warns about that code.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func expectReleasedValues(
 	of modules: [ModuleFixture],
 	laps: Int = 2,
 	showing program: String,
 	printed expected: String,
+	compileVerification: MultiModuleCompileVerification = .recordingIssues,
 	filesToDelete: inout [URL],
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws {
-	let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+	let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: compileVerification, filesToDelete: &filesToDelete)
 	try await expectReleasedPrint(
 		of: DifferentialValuePath(modules: modules.map { module in
 			try DifferentialValueModule(
@@ -80,6 +82,7 @@ func expectReleasedValues(
 				dependencyModuleNames: module.dependencies,
 				fixtureFiles: Dictionary(uniqueKeysWithValues: (module.swiftFileContent + module.swiftFileContentByFilePath.sorted { $0.key < $1.key }.map(\.value)).enumerated().map { ("Type\($0.offset).swift", $0.element) }),
 				generatedFiles: #require(output.modules[module.name]?.generatedFiles, sourceLocation: sourceLocation),
+				swiftLanguageMode: module.compilerSettings.swiftLanguageMode,
 			)
 		}),
 		laps: laps,

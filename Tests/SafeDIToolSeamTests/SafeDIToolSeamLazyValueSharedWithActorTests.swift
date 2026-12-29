@@ -120,8 +120,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			}
 			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .findingPlacesBuiltWithActors ? $1.elementCount : 0) })
 		}
-		#expect(work[0] > 0)
-		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+		#expect(work == (eachHasPlace ? [51, 101, 201] : [33, 63, 123]))
 	}
 
 	// MARK: App

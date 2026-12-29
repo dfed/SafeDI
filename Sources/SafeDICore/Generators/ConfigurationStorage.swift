@@ -46,11 +46,21 @@ struct ConfigurationStorage {
 		let isProvenSendable: Bool
 	}
 
-	/// The fields, in the order the configuration's initializers take them.
-	let fields: [Field]
+	init(fields: [Field], isLeftOutApart: Bool = false) {
+		self.fields = fields + (isLeftOutApart ? [Field(name: ReservedName.mockConfigurationIsLeftOutPropertyName, typeSource: "Bool", parameterTypeSource: "Bool", accessPrefix: "private ", documentation: nil, isProvenSendable: true)] : [])
+		self.isLeftOutApart = isLeftOutApart
+	}
 
-	/// The statement that sets the storage to `values`, one for each field in order, indented by `indent`.
-	func initialization(to values: [String], indent: String) -> [String] {
+	/// The fields, in the order the configuration's initializers take them, then whether the configuration is the one that
+	/// stands for being left out, where it has one.
+	let fields: [Field]
+	/// Whether the configuration has a value that stands for being left out (`MockConfigurationsTellingWhetherSet`).
+	let isLeftOutApart: Bool
+
+	/// The statement that sets the storage to `values`, one for each field that the configuration's initializers take, in
+	/// order, indented by `indent`.
+	func initialization(to values: [String], isLeftOut: Bool = false, indent: String) -> [String] {
+		let values = values + (isLeftOutApart ? ["\(isLeftOut)"] : [])
 		var lines = ["\(indent)\(ReservedName.configurationStoragePropertyName) = \(ReservedName.configurationStorageTypeName)("]
 		// A call spells a keyword label without backticks, which Swift warns about where a call escapes one.
 		lines.append(zip(fields, values).map { field, value in
@@ -58,6 +68,39 @@ struct ConfigurationStorage {
 		}.joined(separator: ",\n"))
 		lines.append("\(indent))")
 		return lines
+	}
+
+	/// The value that stands for a configuration that is left out, whose fields are `values`, indented by `indent`. The
+	/// initializer that makes it is private: a second one that a test sees would leave `SafeDIMockConfiguration.init`, kept
+	/// without a type, for Swift to choose between.
+	func leftOutDeclarations(holding values: [String], accessPrefix: String, indent: String) -> [String] {
+		let memberIndent = "\(indent)\(ScopeGenerator.standardIndent)"
+		let name = ReservedName.mockConfigurationLeftOutName
+		return [
+			"\(indent)/// What stands for this configuration where a test leaves it out.",
+			"\(indent)\(accessPrefix)static var \(name): Self { .init(\(name): ()) }",
+			"",
+			"\(indent)private init(\(name) _: Void) {",
+		] + initialization(to: values, isLeftOut: true, indent: memberIndent) + [
+			"\(indent)}",
+		]
+	}
+
+	/// The property that says whether the configuration overrides nothing: that it is the one that stands for being left out,
+	/// where it has one, or that it passes each of `tests`.
+	func isUnsetDeclaration(tests: [String], indent: String) -> [String] {
+		let allTests = tests.joined(separator: " && ")
+		let isUnset = if !isLeftOutApart {
+			allTests
+		} else if tests.isEmpty {
+			ReservedName.mockConfigurationIsLeftOutPropertyName
+		} else {
+			"\(ReservedName.mockConfigurationIsLeftOutPropertyName) || \(allTests)"
+		}
+		return [
+			"\(indent)/// Whether it overrides nothing, as where a test leaves it out.",
+			"\(indent)var \(ReservedName.mockConfigurationIsUnsetPropertyName): Bool { \(isUnset) }",
+		]
 	}
 
 	/// The computed property that reads each field from the storage, indented by `indent`.

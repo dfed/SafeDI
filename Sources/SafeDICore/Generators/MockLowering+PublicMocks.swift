@@ -136,6 +136,7 @@ extension ScopeGenerator {
 				leavingOut: plan.parameters.compactMap { membersByPassedParameter[$0.name] },
 				mockedTypeModuleName: instantiable.moduleName,
 				context: publicMockContext,
+				tellingWhetherSet: context.typeBodies.configurations.tellingWhetherSet,
 				indent: indent,
 			))
 			lines.append("")

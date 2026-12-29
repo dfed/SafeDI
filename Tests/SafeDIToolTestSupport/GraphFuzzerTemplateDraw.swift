@@ -496,12 +496,13 @@ enum GraphFuzzerTemplateOracle {
 		let name: String
 		let packageName: String
 		let dependencies: [String]
+		let swiftLanguageMode: String
 		let fixtureFiles: [String: String]
 		let generatedFiles: [String: String]
 
-		/// What a batch of graphs must share to compile together: each module's name, package and dependencies.
+		/// What a batch of graphs must share to compile together: each module's name, package, language mode and dependencies.
 		var layout: String {
-			"\(name) \(packageName) \(dependencies.joined(separator: ","))"
+			"\(name) \(packageName) \(swiftLanguageMode) \(dependencies.joined(separator: ","))"
 		}
 
 		/// The module with `graph` in the name of each type its generated code declares once for the module, such as the
@@ -514,6 +515,7 @@ enum GraphFuzzerTemplateOracle {
 				name: name,
 				packageName: packageName,
 				dependencies: dependencies,
+				swiftLanguageMode: swiftLanguageMode,
 				fixtureFiles: fixtureFiles,
 				generatedFiles: generatedFiles.mapValues { code in
 					code.replacing(/__safeDI_\w+/) { names.contains(String($0.output)) ? "\($0.output)_g\(graph)" : String($0.output) }
@@ -529,6 +531,7 @@ enum GraphFuzzerTemplateOracle {
 				dependencyModuleNames: dependencies,
 				fixtureFiles: Dictionary(fixtureFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
 				generatedFiles: Dictionary(generatedFiles.map { (prefix + $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
+				swiftLanguageMode: swiftLanguageMode,
 			)
 		}
 	}
@@ -569,6 +572,7 @@ enum GraphFuzzerTemplateOracle {
 				name: module.name,
 				packageName: module.packageName,
 				dependencies: module.dependencies,
+				swiftLanguageMode: module.compilerSettings.swiftLanguageMode,
 				fixtureFiles: fixtureFiles,
 				generatedFiles: (output.modules[module.name]?.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
 			)
@@ -608,6 +612,7 @@ enum GraphFuzzerTemplateOracle {
 				generatedFiles: generatedFiles,
 				activeCompilationConditions: [],
 				mockConditionalCompilation: nil,
+				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: module.swiftLanguageMode),
 			))
 		}
 		guard let compilation = try await verifyModulesCompile(sources, recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else {

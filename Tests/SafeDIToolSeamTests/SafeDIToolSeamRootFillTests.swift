@@ -57,6 +57,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Service
 		#endif
 
 		extension Root {
@@ -66,7 +67,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder())
 		        }
-		        func __safeDI_appScreen_AnyScreenBuilder() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
+		        func __safeDI_appScreen_AnyScreenBuilder() -> __safeDI_Seam_Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
 		            .init(screenBuilder: { values_id, values_service in { AnyScreen(__safeDI_screenBuilder(id: $0, service: values_service)) } })
 		        }
 		        func __safeDI_screenBuilder(id: Int, service: Service) -> AppScreen {
@@ -100,6 +101,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Service
 		#endif
 
 		extension Root {
@@ -110,7 +112,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder())
 		        }
-		        func __safeDI_appScreen_AnyScreenBuilder() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
+		        func __safeDI_appScreen_AnyScreenBuilder() -> __safeDI_Seam_Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
 		            .init(screenBuilder: { values_id, values_service in { AnyScreen(__safeDI_screenBuilder(id: $0, service: values_service)) } })
 		        }
 		        func __safeDI_screenBuilder(id: Int, service: Service) -> AppScreen {
@@ -145,6 +147,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Service
 		#endif
 
 		extension Root {
@@ -154,7 +157,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		            _ = Last.__safeDI_Last_64640399A387E1E1.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Last(__safeDI_id: id, __safeDI_service: service, __safeDI_appScreen_AnyScreenBuilder: __safeDI_appScreen_AnyScreenBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_appScreen_AnyScreenBuilder() -> Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
+		        @Sendable nonisolated func __safeDI_appScreen_AnyScreenBuilder() -> __safeDI_Seam_Last.__safeDI_AppScreen_AnyScreenCarrier<AnyScreen> {
 		            .init(screenBuilder: { values_id, values_service in { AnyScreen(__safeDI_screenBuilder(id: $0, service: values_service)) } })
 		        }
 		        @Sendable nonisolated func __safeDI_screenBuilder(id: Int, service: Service) -> AppScreen {

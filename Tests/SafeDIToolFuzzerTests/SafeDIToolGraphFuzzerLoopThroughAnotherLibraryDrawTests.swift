@@ -130,7 +130,9 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			}
 		}
 		let draws = Self.drawsWithWindowBehindSendableDoor.filter(\.losesLampBehindSendableDoor)
-		#expect(draws.count >= 5)
+		#expect(draws.count >= 10)
+		// The way round makes the lamp after the level, which goes on past the lamp’s maker to the next round’s window.
+		#expect(draws.count { !$0.beginsAtPassage && [.passage, .cellar].contains($0.makerOfLamp) } >= 5)
 		var refusedSeeds = [UInt64]()
 		for draw in draws {
 			do {
@@ -147,7 +149,7 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_whenThePaneFillsTheWindowBehindASendableDoor() async throws {
 		let draws = Self.drawsWithWindowBehindSendableDoor.filter { !$0.losesLampBehindSendableDoor }
-		#expect(draws.count >= 5)
+		#expect(draws.count(where: \.paneReadsLamp) >= 10)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerLoopThroughAnotherLibraryDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
 			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
@@ -193,5 +195,6 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 	/// How many seeds, from 0, the floor’s batch judges.
 	private static let floorSeedCount: UInt64 = 80
 
-	private static let drawsWithWindowBehindSendableDoor = (0..<floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).fillingWindowBehindSendableDoor }
+	/// Of 200 seeds, since only a fifth of them draw a `Sendable` door.
+	private static let drawsWithWindowBehindSendableDoor = (UInt64(0)..<200).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).fillingWindowBehindSendableDoor }
 }

@@ -127,16 +127,16 @@ struct SafeDIToolSeamFillReadsLoopBuilderTests: ~Copyable {
 		import Shop
 		#endif
 
-		nonisolated func __safeDI_level_Row_AE4C52E2EFE4203B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Row.__safeDI_Cell_ContentCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Row_AE4C52E2EFE4203B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Rows_Row.__safeDI_Cell_ContentCarrier<__safeDI_Built> {
 		    .init(cell: { __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_badgeOptionalBuilder() -> Screen.SafeDIScope_BadgeOptional.__safeDI_Builder<(any Badge)?> {
+		        func __safeDI_badgeOptionalBuilder() -> __safeDI_Shop_Screen.SafeDIScope_BadgeOptional.__safeDI_Builder<(any Badge)?> {
 		            .init(rowBuilder_cell_ContentBuilder: { _ in __safeDI_level_Row_AE4C52E2EFE4203B(__safeDI_placeBuilder: { __safeDI_rowBuilder_cell_ContentBuilder() }) })
 		        }
-		        func __safeDI_rowBuilder_cell_ContentBuilder() -> Screen.SafeDIScope_BadgeOptional.Cell_Scope.__safeDI_Builder<(any Badge)?> {
+		        func __safeDI_rowBuilder_cell_ContentBuilder() -> __safeDI_Shop_Screen.SafeDIScope_BadgeOptional.Cell_Scope.__safeDI_Builder<(any Badge)?> {
 		            .init(badge: { values in RealBadge(rowBuilder: values.rowBuilder) })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -159,16 +159,16 @@ struct SafeDIToolSeamFillReadsLoopBuilderTests: ~Copyable {
 		import Shop
 		#endif
 
-		nonisolated func __safeDI_level_Row_63713ED17FC6696C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Row.__safeDI_Cell_ContentCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Row_63713ED17FC6696C<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Rows_Row.__safeDI_Cell_ContentCarrier<__safeDI_Built> {
 		    .init(cell: { __safeDI_placeBuilder() })
 		}
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_badgeOptionalSendableBuilder() -> Screen.SafeDISendableScope_BadgeOptional.__safeDI_Builder<(any Badge)?> {
+		        @Sendable nonisolated func __safeDI_badgeOptionalSendableBuilder() -> __safeDI_Shop_Screen.SafeDISendableScope_BadgeOptional.__safeDI_Builder<(any Badge)?> {
 		            .init(rowBuilder_cell_ContentBuilder: { _ in __safeDI_level_Row_63713ED17FC6696C(__safeDI_placeBuilder: { __safeDI_rowBuilder_cell_ContentBuilder() }) })
 		        }
-		        @Sendable nonisolated func __safeDI_rowBuilder_cell_ContentBuilder() -> Screen.SafeDIScope_BadgeOptional.Cell_Scope.__safeDI_Builder<(any Badge)?> {
+		        @Sendable nonisolated func __safeDI_rowBuilder_cell_ContentBuilder() -> __safeDI_Shop_Screen.SafeDIScope_BadgeOptional.Cell_Scope.__safeDI_Builder<(any Badge)?> {
 		            .init(badge: { values in RealBadge(rowBuilder: values.rowBuilder) })
 		        }
 		        func __safeDI_screen() -> Screen {

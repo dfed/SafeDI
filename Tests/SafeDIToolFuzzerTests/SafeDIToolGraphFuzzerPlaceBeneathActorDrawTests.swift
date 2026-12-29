@@ -50,10 +50,10 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBeneathActorDraw.draw(seed:))
 		for owner in GraphFuzzerPlaceBeneathActorDraw.Owner.allCases {
-			for isInPlace in [false, true] {
-				#expect(draws.contains { !$0.isActor && $0.isInPlace == isInPlace && $0.owner == owner }, "class, in a place \(isInPlace), \(owner)")
-				for holding in owner != .sheet || isInPlace ? GraphFuzzerPlaceBeneathActorDraw.Holding.allCases : [] {
-					#expect(draws.contains { $0.isActor && $0.isInPlace == isInPlace && $0.owner == owner && $0.holding == holding }, "actor, in a place \(isInPlace), \(owner), \(holding)")
+			for standing in GraphFuzzerPlaceBeneathActorDraw.Standing.allCases {
+				#expect(draws.contains { !$0.isActor && $0.standing == standing && $0.owner == owner }, "class, \(standing), \(owner)")
+				for holding in owner != .sheet || standing != .page ? GraphFuzzerPlaceBeneathActorDraw.Holding.allCases : [] {
+					#expect(draws.contains { $0.isActor && $0.standing == standing && $0.owner == owner && $0.holding == holding }, "actor, \(standing), \(owner), \(holding)")
 				}
 			}
 		}
@@ -62,9 +62,25 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 				#expect(draws.contains { $0.isActor == isActor && $0.ledger == ledger }, "actor \(isActor), \(String(describing: ledger))")
 			}
 		}
-		for integration in MultiModuleIntegration.allCases {
-			#expect(draws.contains { $0.integration == integration }, "\(integration)")
+		for isActor in [false, true] {
+			for standing in [GraphFuzzerPlaceBeneathActorDraw.Standing.page, .place] {
+				for opensInSendableFunction in [false, true] {
+					let isDrawn = draws.contains { $0.owner == .tabInLoop && $0.isActor == isActor && $0.standing == standing && $0.opensNextSheetInSendableFunction == opensInSendableFunction }
+					#expect(isDrawn, "actor \(isActor), \(standing), `Sendable` builder \(opensInSendableFunction)")
+				}
+			}
 		}
+		for integration in MultiModuleIntegration.allCases {
+			for isPageInFurtherLibraries in [false, true] {
+				for hasPin in [false, true] {
+					#expect(draws.contains { $0.isActor && $0.integration == integration && $0.isPageInFurtherLibraries == isPageInFurtherLibraries && $0.hasPin == hasPin }, "\(integration), further libraries \(isPageInFurtherLibraries), Pin \(hasPin)")
+				}
+			}
+		}
+		// SafeDI wrote a library here that Swift 6 refuses until an actor counted as one in a module that doesn’t know its type.
+		#expect(draws.contains {
+			$0.isActor && $0.standing == .deskOnShelf && $0.owner == .sheet && !$0.hasPin && $0.isPageInFurtherLibraries && $0.integration == .moduleInfo
+		}, "An actor’s empty place, in the code of a module that doesn’t know the actor")
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator.
@@ -102,5 +118,5 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 80
+	private static let floorSeedCount: UInt64 = 250
 }

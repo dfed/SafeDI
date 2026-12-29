@@ -22,8 +22,10 @@
 /// from the rows the module's mocks share, asked of the rows and never listed.
 ///
 /// A mock lists the names beneath it nowhere, since mocks that build one type share the names beneath that type: listing
-/// them would grow with the mocks times the names. Each question asks the rows of the mock's own children, and of the fills
-/// of the calls the mock takes builders for.
+/// them would grow with the mocks times the names. A question asks the rows of the mock's own children, and of the fills of
+/// the calls the mock takes builders for. Where a mock has many of either, their rows are joined for it once, a word
+/// for each 64 names, as the fold joins them for the type itself: a mock asks for a name per builder, so asking each child
+/// for each name would take the square of what the mock builds.
 struct NamesBoundInMockTree: Sendable {
 	/// The names each state of a module's facts binds, and the states beneath it.
 	struct Table: Sendable {
@@ -41,8 +43,9 @@ struct NamesBoundInMockTree: Sendable {
 		/// The names the trees of `states` bind.
 		func names(beneath states: [Int32]) -> NamesBoundInMockTree {
 			var bound = NamesBoundInMockTree()
-			if !names.isEmpty, !states.isEmpty {
-				bound.beneath.append((self, states))
+			let states = states.filter { !rows.isEmpty(of: $0) }
+			if !states.isEmpty {
+				bound.beneath.append((self, states.count > SharedNames.maximumStatesAskedForEachName ? .joined(rows.joinedCountedForMockParameters(of: states)) : .rows(states)))
 			}
 			return bound
 		}
@@ -60,10 +63,17 @@ struct NamesBoundInMockTree: Sendable {
 		if listed.contains(name) {
 			true
 		} else {
-			beneath.contains { table, states in
+			beneath.contains { table, names in
 				guard let column = table.columnByName[name] else { return false }
-				GenerationWork.record(states.count, by: .workingOutMockParameters)
-				return states.contains { table.rows.contains(column, of: $0) }
+				switch names {
+				case let .rows(states):
+					GenerationWork.record(states.count, by: .workingOutMockParameters)
+					return states.contains { table.rows.contains(column, of: $0) }
+				case let .joined(words):
+					// One look-up, as of a name listed, which counts as no step: joining the rows counted what they hold.
+					let (word, bit) = column.quotientAndRemainder(dividingBy: 64)
+					return words[word, default: 0] & 1 << UInt64(bit) != 0
+				}
 			}
 		}
 	}
@@ -99,5 +109,16 @@ struct NamesBoundInMockTree: Sendable {
 	}
 
 	private var listed: Set<String>
-	private var beneath = [(table: Table, states: [Int32])]()
+	private var beneath = [(table: Table, names: SharedNames)]()
+
+	/// Names of a table.
+	private enum SharedNames {
+		/// Those the rows of a few states hold, each of which a question asks.
+		case rows([Int32])
+		/// Those the rows of many states hold together, a bit per name, by word.
+		case joined([Int32: UInt64])
+
+		/// Joining rows reads every word of each, which pays where a question would ask more rows than this.
+		static let maximumStatesAskedForEachName = 8
+	}
 }

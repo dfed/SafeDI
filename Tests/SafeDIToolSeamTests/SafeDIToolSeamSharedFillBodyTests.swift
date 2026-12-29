@@ -61,7 +61,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_api(service: Service) -> LiveApi {
@@ -73,7 +73,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -109,7 +109,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service, values_extra in __safeDI_api(service: values_service, extra: values_extra) })
 		        }
 		        func __safeDI_api(service: Service, extra: Extra?) -> LiveApi {
@@ -121,7 +121,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service, extra: nil) })
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -157,7 +157,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		    public convenience init() {
 		        let x = X()
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_api(service: Service) -> LiveApi {
@@ -169,7 +169,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -198,6 +198,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Service
 		#endif
 
 		extension Root {
@@ -207,7 +208,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_api(service: Service) -> LiveApi {
@@ -221,7 +222,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return C(service: service, f0Builder: f0Builder)
 		        }
 		        let f0: F0 = __safeDI_f0(service: service)
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -253,15 +254,16 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Service
 		#endif
 
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(inner: { values_service in __safeDI_inner(service: values_service) })
 		        }
-		        func __safeDI_inner(service: Service) -> F0.__safeDI_ApiCarrier_Inner<any Api> {
+		        func __safeDI_inner(service: Service) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Inner<any Api> {
 		            .init(api: { __safeDI_api(service: service) })
 		        }
 		        func __safeDI_api(service: Service) -> LiveApi {
@@ -283,7 +285,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -318,7 +320,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_api(service: Service) -> LiveApi {
@@ -330,7 +332,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        @Sendable nonisolated func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service in __safeDI_api_(service: values_service) })
 		        }
 		        @Sendable nonisolated func __safeDI_api_(service: Service) -> LiveApi {
@@ -364,6 +366,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			expectGeneratedFiles(app.generatedFiles, ["App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Service
 			#endif
 
 			extension Root {
@@ -373,7 +376,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
-			        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 			            .init(api: { values_service in __safeDI_api(service: values_service) })
 			        }
 			        func __safeDI_api(service: Service) -> LiveApi {
@@ -388,7 +391,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            return C(renamedService: renamedService, f0Builder: f0Builder)
 			        }
 			        let f0: F0 = __safeDI_f0(service: service)
-			        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 			            .init(api: { values_service in __safeDI_api(service: values_service) })
 			        }
 			        func __safeDI_f1() -> F1 {
@@ -404,6 +407,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			expectGeneratedFiles(app.generatedFiles, ["Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Service
 			#endif
 
 			extension Root {
@@ -413,7 +417,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, add the SafeDI plugin to the target that declares F0.
 			            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 			        }
-			        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 			            .init(api: { values_service in __safeDI_api(service: values_service) })
 			        }
 			        func __safeDI_api(service: Service) -> LiveApi {
@@ -428,7 +432,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            return C(renamedService: renamedService, f0Builder: f0Builder)
 			        }
 			        let f0: F0 = __safeDI_f0(service: service)
-			        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 			            .init(api: { values_service in __safeDI_api(service: values_service) })
 			        }
 			        func __safeDI_f1() -> F1 {
@@ -475,10 +479,10 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		        }
 		        let token = SendableLazilyInstantiated<Token>(__safeDI_token)
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_token, values_leafBuilder in __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -493,7 +497,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_token: token.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -536,10 +540,10 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		    public convenience init() {
 		        let token = Token()
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_Feature_Inner.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_token, values_leafBuilder in __safeDI_api(token: values_token) })
 		        }
 		        func __safeDI_api(token: LazilyInstantiated<Token>) -> LiveApi {
@@ -551,7 +555,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_token: token, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -594,10 +598,10 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		    public convenience init() {
 		        let token = Token()
 		        let service = Service()
-		        func __safeDI_liveApi_ApiBuilder() -> F0.__safeDI_LiveApi_ApiCarrier<any Api> {
+		        func __safeDI_liveApi_ApiBuilder() -> __safeDI_Feature_F0.__safeDI_LiveApi_ApiCarrier<any Api> {
 		            .init(inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_LiveApi_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_Feature_Inner.__safeDI_LiveApi_ApiCarrier<any Api> {
 		            .init(apiBuilder: { values_token, values_leafBuilder in { _ in __safeDI_apiBuilder(token: values_token) } })
 		        }
 		        func __safeDI_apiBuilder(token: LazilyInstantiated<Token>) -> LiveApi {
@@ -614,7 +618,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_token: token, __safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_liveApi_ApiBuilder_() -> F1.__safeDI_LiveApi_ApiCarrier<any Api> {
+		        func __safeDI_liveApi_ApiBuilder_() -> __safeDI_Feature_F1.__safeDI_LiveApi_ApiCarrier<any Api> {
 		            .init(inner: __safeDI_inner())
 		        }
 		        func __safeDI_f1() -> F1 {
@@ -639,36 +643,37 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public convenience init() {
 		        let token = Token()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
-		            .init(shelf: __safeDI_shelf(), bench: { values_shelf in __safeDI_bench(token: token) }, model: { values_shelf, values_bench in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, desk: { values_shelf, values_bench, values_model in __safeDI_desk() })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
+		            .init(shelf: __safeDI_shelf(), bench: { values_shelf in __safeDI_bench(token: token) }, model: { values_shelf, values_bench in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, desk: { values_shelf, values_bench, values_model in __safeDI_desk() })
 		        }
-		        func __safeDI_shelf() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
+		        func __safeDI_shelf() -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
-		            .init(api: { __safeDI_api(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Bench<any Api> {
+		            .init(api: { __safeDI_api(token: { LazilyInstantiated<Token> { token } }) })
 		        }
-		        func __safeDI_api(token: LazilyInstantiated<Token>) -> LiveApi {
+		        func __safeDI_api(token: @escaping () -> LazilyInstantiated<Token>) -> LiveApi {
 		            let panel: Panel = __safeDI_panel(token: token)
-		            return LiveApi(token: token.instance, panel: panel)
+		            return LiveApi(token: token().instance, panel: panel)
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Panel {
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        func __safeDI_gadgetBuilder(token: LazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
-		            .init(gadget: { LiveGadget(token: token.instance) })
+		        func __safeDI_gadgetBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Panel.__safeDI_GadgetCarrier<any Gadget> {
+		            .init(gadget: { LiveGadget(token: token().instance) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Model<any Api> {
 		            .init(api: { __safeDI_api(token: token) })
 		        }
-		        func __safeDI_desk() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Desk<any Api> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
 		        func __safeDI_f0() -> F0 {
 		            _ = F0.__safeDI_F0_D77F1C4ECCCA80BE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -688,18 +693,19 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public convenience init() {
 		        let token = Token()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) }, bench: { values_desk, values_model in __safeDI_bench(token: token) }, shelf: { values_desk, values_model, values_bench in __safeDI_shelf() })
 		        }
-		        func __safeDI_desk() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
+		        func __safeDI_desk() -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Desk<any Api> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Model<any Api> {
 		            .init(api: { __safeDI_api(token: token) })
 		        }
 		        func __safeDI_api(token: SendableLazilyInstantiated<Token>) -> LiveApi {
@@ -710,13 +716,13 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        func __safeDI_gadgetBuilder(token: SendableLazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		        func __safeDI_gadgetBuilder(token: SendableLazilyInstantiated<Token>) -> __safeDI_Feature_Panel.__safeDI_GadgetCarrier<any Gadget> {
 		            .init(gadget: { LiveGadget(token: token.instance) })
 		        }
-		        func __safeDI_bench(token: Token) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Bench<any Api> {
 		            .init(api: { __safeDI_api(token: SendableLazilyInstantiated<Token> { token }) })
 		        }
-		        func __safeDI_shelf() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
+		        func __safeDI_shelf() -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
 		        func __safeDI_f0() -> F0 {
@@ -737,18 +743,19 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public convenience init() {
 		        let token = Token()
-		        @Sendable nonisolated func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) }, bench: { values_desk, values_model in __safeDI_bench(token: token) }, shelf: { values_desk, values_model, values_bench in __safeDI_shelf() })
 		        }
-		        @Sendable nonisolated func __safeDI_desk() -> F0.__safeDI_ApiCarrier_Desk<any Api> {
+		        @Sendable nonisolated func __safeDI_desk() -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Desk<any Api> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        @Sendable nonisolated func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> F0.__safeDI_ApiCarrier_Model<any Api> {
+		        @Sendable nonisolated func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Model<any Api> {
 		            .init(api: { __safeDI_api(token: token) })
 		        }
 		        @Sendable nonisolated func __safeDI_api(token: SendableLazilyInstantiated<Token>) -> LiveApi {
@@ -759,13 +766,13 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        @Sendable nonisolated func __safeDI_gadgetBuilder(token: SendableLazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
+		        @Sendable nonisolated func __safeDI_gadgetBuilder(token: SendableLazilyInstantiated<Token>) -> __safeDI_Feature_Panel.__safeDI_GadgetCarrier<any Gadget> {
 		            .init(gadget: { LiveGadget(token: token.instance) })
 		        }
-		        @Sendable nonisolated func __safeDI_bench(token: Token) -> F0.__safeDI_ApiCarrier_Bench<any Api> {
+		        @Sendable nonisolated func __safeDI_bench(token: Token) -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Bench<any Api> {
 		            .init(api: { __safeDI_api(token: SendableLazilyInstantiated<Token> { token }) })
 		        }
-		        @Sendable nonisolated func __safeDI_shelf() -> F0.__safeDI_ApiCarrier_Shelf<any Api> {
+		        @Sendable nonisolated func __safeDI_shelf() -> __safeDI_Feature_F0.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
 		        @Sendable nonisolated func __safeDI_f0Builder() -> F0 {

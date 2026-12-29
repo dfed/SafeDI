@@ -110,21 +110,20 @@ extension SeamSignature.Hole {
 	static func joining(telling ways: [(hole: Self, labelsTold: Set<String>?)]) -> Self? {
 		guard var joined = ways.first?.hole else { return nil }
 		guard ways.count > 1 else { return joined }
-		let firstFacts = joined.factsByLabel()
-		let firstIndexByLabel = Dictionary(firstFacts.enumerated().map { ($1.label, $0) }, uniquingKeysWith: { first, _ in first })
+		var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
+		let (firstFacts, firstIndexByLabel) = joined.factsByLabel(sharing: &listsOfOne)
 		var known = Dictionary(firstFacts.map { ($0.label, KnownFacts(first: $0)) }, uniquingKeysWith: { first, _ in first })
 		var factsOfOtherWays = [FactsOfOtherWay]()
 		for (way, labelsTold) in ways.dropFirst() {
-			let factsOfWay = way.factsByLabel(ofLabels: labelsTold)
+			let (factsOfWay, indexByLabelOfWay) = way.factsByLabel(ofLabels: labelsTold, sharing: &listsOfOne)
 			GenerationWork.record(factsOfWay.count, by: .comparingFormsOfSeamWays)
 			for facts in factsOfWay where known[facts.label, default: KnownFacts(first: FactsOfOtherWay(label: facts.label))].insert(facts) {
 				factsOfOtherWays.append(facts)
 			}
-			let labelsOfWay = Set(factsOfWay.map(\.label))
 			let labelsOfNoDeclaration = if let labelsTold {
-				labelsTold.subtracting(labelsOfWay).compactMap { firstIndexByLabel[$0] }.sorted().map { firstFacts[$0].label }
+				labelsTold.lazy.filter { indexByLabelOfWay[$0] == nil }.compactMap { firstIndexByLabel[$0] }.sorted().map { firstFacts[$0].label }
 			} else {
-				firstFacts.map(\.label).filter { !labelsOfWay.contains($0) }
+				firstFacts.map(\.label).filter { indexByLabelOfWay[$0] == nil }
 			}
 			for label in labelsOfNoDeclaration {
 				let ofNoDeclaration = FactsOfOtherWay(label: label)
@@ -177,6 +176,8 @@ extension SeamSignature.Hole {
 			var hasher = Hasher()
 			for field in facts.fields {
 				hasher.combine(field.property)
+				hasher.combine(field.declaringType)
+				hasher.combine(field.declarationLocation)
 			}
 			for declaration in facts.uncarriedDeclarations {
 				hasher.combine(declaration.property)
@@ -184,10 +185,23 @@ extension SeamSignature.Hole {
 				hasher.combine(declaration.declarationLocation)
 				hasher.combine(declaration.reason)
 				hasher.combine(declaration.placesInTree.count)
+				// Ways through many types to one place tell of its own declaration alike but for the way itself. Its length and a
+				// few properties at each end are hashed, never all of it: a way round a loop is as long as the loop, and as many
+				// ways as the loop’s square can lead round it.
+				let firstPath = declaration.placesInTree.first?.path ?? []
+				hasher.combine(firstPath.count)
+				for property in firstPath.prefix(Self.mostPropertiesHashedAtEachEnd) {
+					hasher.combine(property)
+				}
+				for property in firstPath.suffix(Self.mostPropertiesHashedAtEachEnd) {
+					hasher.combine(property)
+				}
 			}
 			for declaration in facts.cycleReentryDeclarations {
 				hasher.combine(declaration.declaringType)
 				hasher.combine(declaration.closedOnBuiltType)
+				// Where many types open one type again, the ways through them differ in nothing else.
+				hasher.combine(declaration.closedOnDeclaringType)
 				hasher.combine(declaration.reenteringType)
 			}
 			hasher.combine(facts.reenteringCallDeclarations.count)
@@ -198,12 +212,18 @@ extension SeamSignature.Hole {
 		}
 
 		static func == (left: Self, right: Self) -> Bool {
-			left.facts.tellsAlike(right.facts)
+			// The set asks this of forms of other hashes too, where they stand side by side.
+			guard left.hashOfContents == right.hashOfContents else { return false }
+			let tellAlike = left.facts.tellsAlike(right.facts)
+			GenerationWork.record(tellAlike ? 0 : 1, by: .hashingFormsOfSeamWays)
+			return tellAlike
 		}
 
 		func hash(into hasher: inout Hasher) {
 			hasher.combine(hashOfContents)
 		}
+
+		private static let mostPropertiesHashedAtEachEnd = 4
 
 		private let facts: FactsOfOtherWay
 		private let hashOfContents: Int
@@ -251,6 +271,79 @@ extension SeamSignature.Hole {
 		} + waysFromOtherRoot.flatMap(\.waysToldAnew)
 	}
 
+	/// The labels the ways to a place hold a field, a declaration its cycles rebind or an uncarried declaration of. What one way
+	/// holds says nothing of a way that holds none of the label.
+	struct LabelsTold {
+		/// Those that every way tells of.
+		var onEveryWay: Set<String>
+		/// Those that some way tells of.
+		var onSomeWay: Set<String>
+		/// Those that some way holds a field of.
+		var ofFields: Set<String>
+
+		/// Those that some way to the place holds a field of and another tells nothing of.
+		var ofFieldsSomeWayLacks: Set<String> {
+			ofFields.subtracting(onEveryWay)
+		}
+
+		/// Those that some way to the place tells of and another doesn’t.
+		var onSomeWaysOnly: Set<String> {
+			onSomeWay.subtracting(onEveryWay)
+		}
+
+		fileprivate mutating func join(_ other: Self) {
+			onEveryWay.formIntersection(other.onEveryWay)
+			onSomeWay.formUnion(other.onSomeWay)
+			ofFields.formUnion(other.ofFields)
+		}
+	}
+
+	/// The labels that the ways to the place tell of, with those to the other places of its case, which the same fill fills.
+	var labelsTold: LabelsTold {
+		labelsToldByPlacesOfCase ?? labelsToldOnOwnWays
+	}
+
+	/// `holes`, a seam’s places, each that a fill fills told what the other places of its case tell of
+	/// (`labelsToldByPlacesOfCase`), which only the judge of a fill reads. One look at the labels of each such place that shares
+	/// its case.
+	/// - Parameter isFilled: Whether the caller fills the place at an index, which it does for each place of a case or for none.
+	static func tellingLabelsOfTheirCases(_ holes: [Self], isFilled: (Int) -> Bool) -> [Self] {
+		let indicesByCase = Dictionary(grouping: holes.indices) { holes[$0].fillCaseKey }
+		guard indicesByCase.count < holes.count else { return holes }
+		var holesTold = holes
+		for indices in indicesByCase.values where indices.count > 1 && isFilled(indices[0]) {
+			var labelsTold = holes[indices[0]].labelsToldOnOwnWays
+			for index in indices.dropFirst() {
+				labelsTold.join(holes[index].labelsToldOnOwnWays)
+			}
+			GenerationWork.record(indices.count, by: .findingSeamWays)
+			for index in indices {
+				holesTold[index] = holes[index].ofCase(whosePlacesTell: labelsTold)
+			}
+		}
+		return holesTold
+	}
+
+	private var labelsToldOnOwnWays: LabelsTold {
+		var onEveryWay: Set<String>?
+		var onSomeWay = Set<String>()
+		var ofFields = Set<String>()
+		for (way, labelsTold) in waysToldAnew {
+			let labelsOfFields = Set(way.fields.map(\.property.label))
+			let labelsOfWay = labelsOfFields
+				.union(way.declarationsReboundByCycles.map(\.property.label))
+				.union(way.uncarriedDeclarations.map(\.property.label))
+			ofFields.formUnion(labelsOfFields)
+			onSomeWay.formUnion(labelsOfWay)
+			if let labelsTold {
+				onEveryWay?.subtract(labelsTold.subtracting(labelsOfWay))
+			} else {
+				onEveryWay = onEveryWay?.intersection(labelsOfWay) ?? labelsOfWay
+			}
+		}
+		return LabelsTold(onEveryWay: onEveryWay ?? [], onSomeWay: onSomeWay, ofFields: ofFields)
+	}
+
 	/// The hole as its own way to the place holds it.
 	private var firstWay: Self {
 		var first = self
@@ -279,6 +372,9 @@ extension SeamSignature.Hole {
 	/// hole's own hold more, and of as many the ones that leave fewer uncarried. Every way after the second repeats some facts
 	/// of each label it says nothing new of, and what each way holds of labels is the largest thing a hole holds: with the
 	/// hole's own repeated, a place that many siblings lead to held each sibling's declaration once more for every one of them.
+	///
+	/// The label alone is the key: a place holds one value for a label, and whether its type and form fit a fill’s read is asked of
+	/// the place’s field.
 	private func fewestFacts() -> [FactsOfOtherWay] {
 		var countsByLabel = [String: (declarations: Int, uncarried: Int)]()
 		for field in fields {
@@ -317,6 +413,32 @@ extension SeamSignature.Hole {
 		GenerationWork.taking(fields + factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
 	}
 
+	/// The labels the place carries a field of on every way to it.
+	var labelsCarriedOnEveryWay: Set<String> {
+		var labels = Set(fields.map(\.property.label))
+		for facts in factsOfOtherWays where facts.fields.isEmpty {
+			labels.remove(facts.label)
+		}
+		for way in waysFromOtherRoot {
+			labels.formIntersection(way.labelsCarriedOnEveryWay)
+		}
+		return labels
+	}
+
+	/// Takes from every way what calls that open a library type again hide of the labels for which `isLeftOut` holds.
+	mutating func leaveOutReenterings(ofLabels isLeftOut: (String) -> Bool) {
+		if reenteringCallDeclarations.contains(where: { isLeftOut($0.property.label) }) {
+			reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
+		}
+		if reenteringPlaceFields.contains(where: { isLeftOut($0.carried.field.property.label) }) {
+			reenteringPlaceFields.removeAll { isLeftOut($0.carried.field.property.label) }
+		}
+		for index in factsOfOtherWays.indices where isLeftOut(factsOfOtherWays[index].label) && !(factsOfOtherWays[index].reenteringCallDeclarations.isEmpty && factsOfOtherWays[index].reenteringPlaceFields.isEmpty) {
+			factsOfOtherWays[index].reenteringCallDeclarations = []
+			factsOfOtherWays[index].reenteringPlaceFields = []
+		}
+	}
+
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
@@ -324,9 +446,10 @@ extension SeamSignature.Hole {
 
 	/// The labels no fill of the place can be handed on some way to it, in whatever form its tree reads them: a declaration
 	/// on that way binds the label, and the place carries no field of it there, or its field is another declaration's. A fill
-	/// whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A value a public mock binds from its caller's
-	/// argument is not one: the caller's own can be the same value.
-	var labelsNoFillIsHandedOnSomeWay: Set<String> {
+	/// whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`), unless it reads it only if available and
+	/// nothing on those ways gives it one (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). A value a public mock binds from
+	/// its caller's argument is not one: the caller's own can be the same value.
+	var labelsNoFillIsHandedOnSomeWay: LabelsNotHanded {
 		var labels = Set<String>()
 		for declaration in uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
 			labels.insert(declaration.property.label)
@@ -339,18 +462,118 @@ extension SeamSignature.Hole {
 		}
 		labels.formUnion(cycleReentryDeclarations.lazy.map(\.property.label))
 		labels.formUnion(reenteringCallDeclarations.lazy.map(\.property.label))
-		for facts in factsOfOtherWays {
-			for declaration in facts.uncarriedDeclarations where facts.fields.isEmpty ? !declaration.isBoundFromCallersArgument : isNearerThanFields(declaration) {
-				labels.insert(declaration.property.label)
+		var notHanded = LabelsNotHanded(labels)
+		if !labels.isEmpty {
+			// Each list is read where it stands: joined into one, every value that the place is handed would be copied.
+			for field in fields {
+				notHanded.bind(field.property)
 			}
-			if !facts.cycleReentryDeclarations.isEmpty || !facts.reenteringCallDeclarations.isEmpty {
-				labels.insert(facts.label)
+			for declaration in uncarriedDeclarations {
+				notHanded.bind(declaration.property)
+			}
+			for declaration in cycleReentryDeclarations {
+				notHanded.bind(declaration.property)
+			}
+			for declaration in reenteringCallDeclarations {
+				notHanded.bind(declaration.property)
+			}
+			for field in reenteringPlaceFields {
+				notHanded.bind(field.carried.field.property)
+			}
+		}
+		for facts in factsOfOtherWays {
+			if !facts.cycleReentryDeclarations.isEmpty
+				|| !facts.reenteringCallDeclarations.isEmpty
+				|| facts.uncarriedDeclarations.contains(where: { facts.fields.isEmpty ? !$0.isBoundFromCallersArgument : isNearerThanFields($0) })
+			{
+				notHanded.add(facts.label, ofWayBinding: Self.propertiesBound(fields: facts.fields, uncarriedDeclarations: facts.uncarriedDeclarations, cycleReentryDeclarations: facts.cycleReentryDeclarations, reenteringCallDeclarations: facts.reenteringCallDeclarations, reenteringPlaceFields: facts.reenteringPlaceFields))
 			}
 		}
 		for way in waysFromOtherRoot {
-			labels.formUnion(way.labelsNoFillIsHandedOnSomeWay)
+			notHanded.formUnion(way.labelsNoFillIsHandedOnSomeWay)
 		}
-		return labels
+		return notHanded
+	}
+
+	/// The labels that no fill of a place is handed on some way to it, each with what those ways bind of it.
+	struct LabelsNotHanded {
+		/// By label, the properties under it that a way which hands no value of it binds, carried or not, each once. A label has
+		/// few of them, so they are compared with one another rather than hashed, which would read each type's whole name.
+		private var boundByLabel = [String: [Property]]()
+
+		/// - Parameter labels: The labels that one way hands no value of. What that way binds follows (`bind(_:)`).
+		init(_ labels: Set<String> = []) {
+			for label in labels {
+				boundByLabel[label] = []
+			}
+		}
+
+		var isEmpty: Bool {
+			boundByLabel.isEmpty
+		}
+
+		var labels: Set<String> {
+			Set(boundByLabel.keys)
+		}
+
+		/// Whether a type that receives `property` only if available is refused: a declaration on a way that hands no value of the
+		/// label would give it one. Where none would, the type is handed `nil`, as in one module: the nearest declaration of a label
+		/// hides those above it whatever its type, and one above it that would give the type a value is an error of its own there
+		/// (`DependencyTreeGenerator.validatePropertiesAreFulfillable`).
+		func refuses(onlyIfAvailableReadOf property: Property) -> Bool {
+			boundByLabel[property.label]?.contains { ScopeGenerator.provides($0, aFormReadBy: property) } == true
+		}
+
+		/// Adds `label`, which a way that binds `properties` hands no value of.
+		fileprivate mutating func add(_ label: String, ofWayBinding properties: [Property]) {
+			boundByLabel[label] = boundByLabel[label] ?? []
+			for property in properties where property.label == label {
+				bind(property)
+			}
+		}
+
+		fileprivate mutating func formUnion(_ other: Self) {
+			for (label, properties) in other.boundByLabel {
+				boundByLabel[label] = boundByLabel[label] ?? []
+				for property in properties {
+					bind(property)
+				}
+			}
+		}
+
+		/// Adds `property`, which a way binds, unless a value of its label is handed on every way.
+		fileprivate mutating func bind(_ property: Property) {
+			if let index = boundByLabel.index(forKey: property.label), !boundByLabel.values[index].contains(property) {
+				boundByLabel.values[index].append(property)
+			}
+		}
+	}
+
+	/// What a way to the place binds, carried to the place or not.
+	private static func propertiesBound(fields: [Field], uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField]) -> [Property] {
+		var properties = fields.map(\.property)
+		properties += uncarriedDeclarations.lazy.map(\.property)
+		properties += cycleReentryDeclarations.lazy.map(\.property)
+		properties += reenteringCallDeclarations.lazy.map(\.property)
+		properties += reenteringPlaceFields.lazy.map(\.carried.field.property)
+		return properties
+	}
+
+	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
+	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). What a
+	/// module's file tells of a public mock's place by its label alone may give it one: the run works that out again.
+	/// - Parameter values: What the place holds of the label (`valuesByLabel(fieldsBoundByFill:)`).
+	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
+	func bindsNothing(forOnlyIfAvailableReadOf property: Property, among values: ValuesOfLabel, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
+		let uncarriedDeclarations = values.uncarriedDeclarations + calledCopyDeclarations
+		var propertiesBound = Self.propertiesBound(fields: values.fields, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: values.declarationsReboundByCycles, reenteringCallDeclarations: values.reenteringCallDeclarations, reenteringPlaceFields: values.reenteringPlaceFields)
+		if property.label == self.property.label {
+			// The declaration that tells where the place is left `nil` (`declarationLeavingNil`) isn't among those rebound.
+			propertiesBound += cycleReentryDeclarations.lazy.map(\.property).filter { $0 == self.property }
+		}
+		return !uncarriedDeclarations.contains(where: \.isReadFromRecord)
+			&& !values.declarationsReboundByCycles.contains(where: \.isReadFromRecord)
+			&& !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
 	}
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
@@ -407,13 +630,73 @@ extension SeamSignature.Hole {
 			.contains { $0 == property || $0 == property.asUnwrappedProperty }
 	}
 
+	/// What the hole's own lists and its fill hold of one label, each in its list's order.
+	struct ValuesOfLabel {
+		fileprivate(set) var fields = [Field]()
+		/// The fields that the place's own case takes (`enumPlace`).
+		fileprivate(set) var fieldsOfOwnCase = [Field]()
+		fileprivate(set) var uncarriedDeclarations = [UncarriedDeclaration]()
+		fileprivate(set) var declarationsReboundByCycles = [CycleReentryDeclaration]()
+		fileprivate(set) var reenteringCallDeclarations = [ReenteringCallDeclaration]()
+		fileprivate(set) var reenteringPlaceFields = [ReenteringPlaceField]()
+		fileprivate(set) var declarationsHiddenByFields = [DeclarationHiddenByField]()
+		/// The fields that the place's fill binds from what it is handed.
+		fileprivate(set) var fieldsBoundByFill = [Field]()
+
+		/// The declaration that the place leaves uncarried of the label of `property`, which a type receives: the first that would
+		/// give the type a value, or else the first.
+		func uncarriedDeclaration(for property: Property) -> UncarriedDeclaration? {
+			uncarriedDeclarations.first { ScopeGenerator.provides($0.property, aFormReadBy: property) } ?? uncarriedDeclarations.first
+		}
+	}
+
+	/// What the hole's own lists and its fill hold of each label.
+	struct ValuesByLabel {
+		fileprivate var valuesByLabel = [String: ValuesOfLabel]()
+
+		subscript(label: String) -> ValuesOfLabel {
+			valuesByLabel[label] ?? ValuesOfLabel()
+		}
+	}
+
+	/// What the hole's own lists and `fieldsBoundByFill`, those of its fill, hold of each label. Each list is gone through once,
+	/// so a reader that asks for many labels keeps the answer.
+	func valuesByLabel(fieldsBoundByFill: [Field]) -> ValuesByLabel {
+		var byLabel = ValuesByLabel()
+		for field in fields {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fields.append(field)
+		}
+		for field in enumPlace?.values ?? [] {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fieldsOfOwnCase.append(field)
+		}
+		for declaration in uncarriedDeclarations {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].uncarriedDeclarations.append(declaration)
+		}
+		for declaration in declarationsReboundByCycles {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].declarationsReboundByCycles.append(declaration)
+		}
+		for declaration in reenteringCallDeclarations {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].reenteringCallDeclarations.append(declaration)
+		}
+		for field in reenteringPlaceFields {
+			byLabel.valuesByLabel[field.carried.field.property.label, default: .init()].reenteringPlaceFields.append(field)
+		}
+		for declaration in declarationsHiddenByFields {
+			byLabel.valuesByLabel[declaration.property.label, default: .init()].declarationsHiddenByFields.append(declaration)
+		}
+		for field in fieldsBoundByFill {
+			byLabel.valuesByLabel[field.property.label, default: .init()].fieldsBoundByFill.append(field)
+		}
+		return byLabel
+	}
+
 	/// The declaration of the wrapper `property` that a field of its label, a parameter of a seam whose struct carries it, hides
 	/// on the place's path, with that field, where `property` is a `LazilyInstantiated` or `SendableLazilyInstantiated` the
 	/// declaration provides: the nearest such declaration a fill's field hides (`declarationsHiddenByFields`), or the nearest a
 	/// passing-up seam binds above its call that presents the place itself, which the place's own field of a parameter of its
 	/// seam hides.
-	func declarationHiddenByField(providing property: Property) -> (declaration: DeclarationHiddenByField, field: Field)? {
-		declarationHiddenByField(providing: property, fields: fields, hidden: declarationsHiddenByFields, uncarried: uncarriedDeclarations)
+	func declarationHiddenByField(providing property: Property, among values: ValuesOfLabel) -> (declaration: DeclarationHiddenByField, field: Field)? {
+		declarationHiddenByField(providing: property, fields: values.fields, hidden: values.declarationsHiddenByFields, uncarried: values.uncarriedDeclarations)
 	}
 
 	private func declarationHiddenByField(providing property: Property, fields: [Field], hidden declarationsHiddenByFields: [DeclarationHiddenByField], uncarried uncarriedDeclarations: [UncarriedDeclaration]) -> (declaration: DeclarationHiddenByField, field: Field)? {
@@ -435,6 +718,38 @@ extension SeamSignature.Hole {
 		} else {
 			return nil
 		}
+	}
+
+	/// `holes`, in their order but for the cases (`fillCaseKey`) whose first way leads once more round a loop: that one changes
+	/// places with the one that the fewest properties lead to. A fill of the case stands for all of them, and what its tree
+	/// passes on names the whole way to the first one: were that a way round, every library in a chain would double the way of
+	/// the one before it. A way that passes no property twice is no longer than the properties there are, so it stays first.
+	static func shortestWayFirst(among holes: [Self]) -> [Self] {
+		var ordered = holes
+		var firstByCase = [String: (index: Int, leadsRound: Bool)]()
+		for (index, hole) in holes.enumerated() where hole.enumPlace != nil {
+			let caseKey = hole.fillCaseKey
+			if let first = firstByCase[caseKey] {
+				if first.leadsRound, hole.propertiesOnWay < ordered[first.index].propertiesOnWay {
+					ordered.swapAt(first.index, index)
+					firstByCase[caseKey]?.leadsRound = hole.leadsRound
+				}
+			} else {
+				firstByCase[caseKey] = (index, hole.leadsRound)
+			}
+		}
+		return ordered
+	}
+
+	/// How many properties lead to the place, the calls that pass it up included.
+	private var propertiesOnWay: Int {
+		passedUpRoute.count + declaredSitePath.count
+	}
+
+	/// Whether the way to the place passes a property twice.
+	private var leadsRound: Bool {
+		var passed = Set<DeclaredProperty>()
+		return declaredSitePath.contains { !passed.insert($0).inserted } || passedUpRoute.contains { !passed.insert($0).inserted }
 	}
 
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):
@@ -471,8 +786,10 @@ extension SeamSignature.Hole {
 	}
 
 	/// What the hole's own lists hold of each label, or of each of `labels` where some are given, in the order the lists
-	/// first hold it.
-	private func factsByLabel(ofLabels labels: Set<String>? = nil) -> [FactsOfOtherWay] {
+	/// first hold it, with the index of each label's facts. `listsOfOne` holds, by its identity, the list of each declaration
+	/// that stands alone under its label, as nearly all do: the ways that tell of one declaration share its list. The caller
+	/// holds the declarations as long.
+	private func factsByLabel(ofLabels labels: Set<String>? = nil, sharing listsOfOne: inout [ObjectIdentifier: [UncarriedDeclaration]]) -> (facts: [FactsOfOtherWay], indexByLabel: [String: Int]) {
 		var facts = [FactsOfOtherWay]()
 		facts.reserveCapacity(fields.count + uncarriedDeclarations.count)
 		var indexByLabel = [String: Int](minimumCapacity: fields.count + uncarriedDeclarations.count)
@@ -489,7 +806,13 @@ extension SeamSignature.Hole {
 			facts[index(of: field.property.label)].fields.append(field)
 		}
 		for declaration in uncarriedDeclarations where labels?.contains(declaration.property.label) != false {
-			facts[index(of: declaration.property.label)].uncarriedDeclarations.append(declaration)
+			let index = index(of: declaration.property.label)
+			if facts[index].uncarriedDeclarations.isEmpty {
+				facts[index].uncarriedDeclarations = listsOfOne[declaration.identity] ?? [declaration]
+				listsOfOne[declaration.identity] = facts[index].uncarriedDeclarations
+			} else {
+				facts[index].uncarriedDeclarations.append(declaration)
+			}
 		}
 		for declaration in cycleReentryDeclarations where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].cycleReentryDeclarations.append(declaration)
@@ -510,7 +833,7 @@ extension SeamSignature.Hole {
 				facts[index].typesTakingParameters = facts[index].fields.compactMap(\.parameterTakingType).uniqued().flatMap { takingTypes[$0, default: []] }
 			}
 		}
-		return facts
+		return (facts, indexByLabel)
 	}
 
 	/// The labels each of a hole's lists tells of.
@@ -610,7 +933,18 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 			labelsHeldAboveSeam: labelsHeldAboveSeam,
 			placesInTree: placesInTree,
 			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
+			isHandedOn: isHandedOn,
 		)
+	}
+}
+
+extension Property {
+	/// Whether a field that hands this property gives a receive of `property` its value: also the instance of a wrapper, and a
+	/// value to a type that receives it as an optional.
+	func provides(_ property: Property) -> Bool {
+		self == property
+			|| (property.typeDescription.isOptional && self == property.asUnwrappedProperty)
+			|| asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == property || (property.typeDescription.isOptional && $0 == property.asUnwrappedProperty) } == true
 	}
 }
 
@@ -619,9 +953,7 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 extension SeamSignature.Hole.Field {
 	/// Whether the field gives a receive of `property` its value.
 	func provides(_ property: Property) -> Bool {
-		self.property == property
-			|| (property.typeDescription.isOptional && self.property == property.asUnwrappedProperty)
-			|| self.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == property || (property.typeDescription.isOptional && $0 == property.asUnwrappedProperty) } == true
+		self.property.provides(property)
 	}
 
 	/// Whether the field holds the value of `property`, but may be `nil`.

@@ -81,12 +81,19 @@ public enum ReservedName: Hashable, Sendable {
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
 	/// What precedes a place's label in the name under which the functions of the types inside fills read its builder.
 	public static let mockFillPlaceBuilderNamePrefix = "__safeDI_placeBuilder_"
-	/// Whether a public mock's configuration overrides nothing, as one that a test leaves out or writes as `.init()`, for a
-	/// type whose override comes before the value the mock is passed.
+	/// Whether a mock's configuration overrides nothing, for a type whose override comes before another value.
 	public static let mockConfigurationIsUnsetPropertyName = "__safeDI_isUnset"
-	/// Whether a public mock's configuration was made with an initializer that takes a value which can't tell whether a test
-	/// set it.
-	public static let mockConfigurationMayHoldSetValuePropertyName = "__safeDI_mayHoldSetValue"
+	/// The configuration of a type that a test leaves out, where one written as `.init()` can't be told from one that sets a
+	/// value to its default.
+	public static let mockConfigurationLeftOutName = "__safeDI_leftOut"
+	/// Whether a configuration is the one that stands for being left out.
+	public static let mockConfigurationIsLeftOutPropertyName = "__safeDI_isLeftOut"
+	/// Whether a value that a public mock's configuration holds is the default that its type declares.
+	public static let mockConfigurationIsDefaultFunctionName = "__safeDI_isDefault"
+	/// A public mock's configuration with each value that it holds as a closure evaluated.
+	public static let mockConfigurationEvaluatedPropertyName = "__safeDI_evaluated"
+	/// What a builder that a public mock makes is called with, where it decides at each call which builder makes the instance.
+	public static let mockForwardedValuesName = "__safeDI_forwarded"
 	/// Makes a public mock's overrides without those of the values that its `mock()` is passed itself.
 	public static let mockOverridesLeavingOutFunctionName = "__safeDI_leavingOut"
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
@@ -219,6 +226,10 @@ public enum ReservedName: Hashable, Sendable {
 	/// The member of that struct a call along an edge the configurations leave out reads the value it enters a place
 	/// with from: the same configuration and places, entered left out.
 	static let mockEnteredLeavingOutMemberName = "leavingOut"
+	/// The member of that struct that holds the numbers of the values hidden at its place, which a type in a loop hands no
+	/// reader beneath it, and the function that gives the struct with more of them hidden.
+	static let mockEnteredHiddenValuesMemberName = "hiddenValues"
+	static let mockEnteredHidingValuesFunctionName = "hiding"
 
 	/// The name of the static function in a type's extension that a public mock builds the type with when it is built with
 	/// its hand-written mock, and of the function of a public mock that only generated code calls, which takes builder
@@ -233,6 +244,32 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the struct a seam's scope type declares for each of its levels, generic over what the builder returns:
 	/// one stored function per member, each called where the seam binds that level.
 	static let builderStructTypeName = "\(builderFunctionNamePrefix)Builder"
+
+	/// The name of the type alias a seam's module declares for the seam's type, by which generated code spells the types nested
+	/// in it (`SeamSignature.ScopeEnum.type`). A module that calls the seam may see another type of the seam's name – one of
+	/// its own, or one of another module it imports, that SafeDI may know nothing of – and Swift reads the bare name as that
+	/// type or as ambiguous. The module's name in front of the type's is no way out: a module can declare a type of its own
+	/// name, which hides it. An underscore in a name is written `_0`, and the zero that a name in backticks can begin with `_1`,
+	/// so no two types share an alias: a nested type `Plans.Block` and a type `Plans_Block`, `A_.B` and `A._B`, or ``A.`0B` ``
+	/// and `A_B`, have names apart.
+	///
+	/// A project raises SafeDI in all its modules at once, so these names can be removed again.
+	static func seamTypeAliasName(ofSeamType seamType: TypeDescription, inModuleNamed moduleName: String) -> String {
+		let names = [moduleName] + seamType.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
+		let spelledNames = names.map { name in
+			let spelledName = name.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "_0")
+			return spelledName.hasPrefix("0") ? "_1\(spelledName.dropFirst())" : spelledName
+		}
+		return "\(builderFunctionNamePrefix)\(spelledNames.joined(separator: "_"))".spelledAsIdentifier
+	}
+
+	/// The name of the module that declares the type alias `seamTypeAliasName(ofSeamType:inModuleNamed:)` of `seam`: `nil` where
+	/// the seam's module is unknown, where no other module's code can name the seam, where it declares none
+	/// (`Instantiable.typeAliasAttributes`), and for the scope enums of a public mock.
+	static func moduleNameOfSeamTypeAlias(ofSeam seam: Instantiable, rootEnumNamed rootEnumName: String) -> String? {
+		guard seam.effectiveTypeAccess >= .package, seam.typeAliasAttributes != nil, !rootEnumName.hasPrefix(publicMockScopeTypeNamePrefix), !rootEnumName.hasPrefix(sendablePublicMockScopeTypeNamePrefix) else { return nil }
+		return seam.moduleName
+	}
 
 	/// The type of a level of a seam's or a public mock's scope enum `enumType`, which hands its members to the generated
 	/// code that fills the level's places, over `builtType`: for a seam, the carrier of the level, a final class declared

@@ -9419,13 +9419,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_parentBuilder(shared: LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Parent.SafeDIMockConfiguration>) -> Parent {
+		        func __safeDI_parentBuilder(shared: @escaping () -> LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Parent.SafeDIMockConfiguration>) -> Parent {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder_(shared: shared, __safeDI_entered: __safeDI_entered.entering(0, Leaf.SafeDIMockConfiguration()))
 		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, shared.instance) } else { Parent(leafBuilder: leafBuilder, shared: shared.instance) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, shared().instance) } else { Parent(leafBuilder: leafBuilder, shared: shared().instance) }
 		        }
-		        func __safeDI_leafBuilder_(shared: LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		        func __safeDI_leafBuilder_(shared: @escaping () -> LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            let parentBuilder = ErasedInstantiator<(), AnyParent> {
 		                AnyParent(__safeDI_parentBuilder(shared: shared, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.parentBuilder, nearestOfType: true)))
 		            }
@@ -9433,7 +9433,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        }
 		        func __safeDI_leafBuilder(shared: LazilyInstantiated<Shared>, safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
 		            let parentBuilder = Instantiator<Parent> {
-		                __safeDI_parentBuilder(shared: shared, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.parentBuilder))
+		                __safeDI_parentBuilder(shared: { shared }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.parentBuilder))
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shared, parentBuilder) } else { Middle(shared: shared, parentBuilder: parentBuilder) }
 		        }
@@ -9442,7 +9442,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        }
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder(leafBuilder_Middle) } else { Shared(leafBuilder: leafBuilder_Middle) }
 		        let leafBuilder_Leaf = Instantiator<Leaf> {
-		            __safeDI_leafBuilder_(shared: LazilyInstantiated<Shared> { shared }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.leafBuilder_Leaf))
+		            __safeDI_leafBuilder_(shared: { LazilyInstantiated<Shared> { shared } }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.leafBuilder_Leaf))
 		        }
 		        return Parent(leafBuilder: leafBuilder_Leaf, shared: shared)
 		    }

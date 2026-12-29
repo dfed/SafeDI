@@ -44,14 +44,15 @@
 /// building is a back edge: one with no fill edge between the two closes a cycle, which refers to the builder function it
 /// closes on and so to no fill, but makes that function `@Sendable` where a `@Sendable` function lies between; one with a
 /// fill edge between builds its target again inside the fill, a call that hands on every fill of its own the enclosing
-/// call already passes, and so refers to its keys alone. A fill edge of a call inside a call that passes the same key's
+/// call already passes, and so refers to its keys alone; any other type refers there to all that the loop does. A fill edge of a call inside a call that passes the same key's
 /// fill, one the walk has open, is that fill built again, so it takes the column of the outermost such call, decided
 /// when that call is finished. Held only while the graph is built.
 ///
 /// The first walk of a loop ends at the calls and builder functions that are open where it enters the loop, so a node of
 /// the loop then holds less than its subtree refers to where a later path enters the loop at it. Such a path reads what the
 /// whole loop refers to (`LoopReferences`), also through a call's fill, so that no order of the paths decides. A public
-/// mock's caller passes a builder for each form that the fills ask for, so its trees are read so. A library type's and an
+/// mock's caller passes a builder for each form that the fills ask for, so its trees are read so, and a type of its trees
+/// built again inside a fill beneath it refers there to all that the loop does. A library type's and an
 /// app's code read what the first walk found: a plain call that a loop also leads to from a `@Sendable` function counts as
 /// plain there, and what such a loop hands on follows from that (`SeamDeclarationGraph.PlacesOfEveryHoleType`).
 enum TypeFactsFillSendability {
@@ -113,11 +114,6 @@ enum TypeFactsFillSendability {
 		let node: Int32
 		let fills: [Fill]
 		let dispatchers: [Dispatcher]
-
-		/// The key of each of its fills and dispatchers, once.
-		var keys: Set<Int32> {
-			Set(fills.map(\.key) + dispatchers.map(\.key))
-		}
 	}
 
 	/// What a fill's tree refers to.
@@ -631,6 +627,10 @@ enum TypeFactsFillSendability {
 						} else if callByNode[target] >= 0 {
 							// The call built again inside a fill of its own, which passes on each fill it already passes.
 							frames[frames.count - 1].references.addOwnKeys(of: calls[Int(callByNode[target])], work: &work)
+						} else if readsWholeLoops {
+							// A type built again inside a fill beneath it builds there what it builds anywhere, also through the calls that the
+							// walk has yet to reach from it.
+							frames[frames.count - 1].references.raiseLoopRead(to: .read)
 						}
 					default:
 						guard let components else { continue }

@@ -158,6 +158,9 @@ struct MockTypePlaces: Sendable {
 		// What a call from outside every loop enters is handed on to each slot beneath it.
 		var isBeneathEntry = [Bool](repeating: false, count: bodies.count)
 		var isEnteredUnderNoSlot = isBeneathEntry
+		// Many calls may enter one body, whose own calls are the same for each of them.
+		var areCallsHandedOn = isBeneathEntry
+		var callsHandedOn = 0
 		pending = []
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
@@ -169,6 +172,9 @@ struct MockTypePlaces: Sendable {
 				guard slot >= 0 || calls[caller][call].entersNearestOfType else { continue }
 				takesPlaces[Int(called.body)] = true
 				isEnteredUnderNoSlot[Int(called.body)] = isEnteredUnderNoSlot[Int(called.body)] || slot < 0
+				guard !areCallsHandedOn[Int(called.body)] else { continue }
+				areCallsHandedOn[Int(called.body)] = true
+				callsHandedOn += bodies[Int(called.body)].calls.count
 				pending += bodies[Int(called.body)].calls.map { Int($0.body) }
 			}
 		}
@@ -181,10 +187,10 @@ struct MockTypePlaces: Sendable {
 		findBodiesThatMayBeLeftOut(in: module, callers: callers, bodiesBySlot: bodiesBySlot)
 		leavesRepeatsOut = readsFieldBeforeNearest && mayBeLeftOut.contains(true)
 		for (index, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill {
-			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
+			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || body.rows.contains(where: \.isEnteredWithLoop) || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
 		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		GenerationWork.record(calls.reduce(bodies.count + callsHandedOn) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
 		use = use(in: module)
 	}
 
@@ -405,6 +411,7 @@ struct MockTypePlaces: Sendable {
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
 			sharesWalkKeys: sharedWalkKeyBySlot.contains { $0 != nil },
 			tellsConstructionsApart: constructionBySlot.contains { $0 != nil },
+			hidesValues: module.bodies.contains { $0.rows.contains(where: \.isEnteredWithLoop) },
 			slotCount: MockEnteredSlot.numberCount(slotCount: slotCount, sharedWalkKeys: sharedWalkKeyBySlot),
 			readsNearestOfType: calls.contains { $0.contains(where: \.readsNearestOfType) },
 			mostPlacesOnPath: slotCount + bodiesEnteredUnderNoSlot,
@@ -422,7 +429,7 @@ struct MockTypePlaces: Sendable {
 	}
 
 	/// What a path closes on: the property a call builds, as cycle validation reads it, and the type.
-	private struct Identity: Hashable {
+	struct Identity: Hashable {
 		init(of call: TypeBody.Call, in body: TypeBody, module: TypeBodies) {
 			property = body.items[Int(call.spot)].property.asValidatedForDependencyCycles
 			instantiatedType = body.items[Int(call.spot)].property.typeDescription.asInstantiatedType

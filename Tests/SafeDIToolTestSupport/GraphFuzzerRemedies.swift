@@ -302,11 +302,11 @@ enum GraphFuzzerRemedies {
 				// "Declare `@Received let x: X` on `S`, so SafeDI hands it to the builder" (or "on `S` and `T`, so SafeDI hands
 				// it to the builders"), and "Declare `@Received let x: X` on `T`, so each `T` receives the `x` of its own level
 				// and hands it on". A form followed by anything else, such as ", with `x` declared above every `S`",
-				// states a condition the oracle does not meet.
+				// states a condition the oracle does not meet. The error capitalizes only its first remedy.
 				var searchStart = message.startIndex
-				while let declareRange = message.range(of: "Declare `@Received", range: searchStart..<message.endIndex) {
+				while let declareRange = message.range(of: "eclare `@Received", range: searchStart..<message.endIndex) {
 					searchStart = declareRange.upperBound
-					let propertyStart = message.index(declareRange.lowerBound, offsetBy: "Declare `".count)
+					let propertyStart = message.index(declareRange.lowerBound, offsetBy: "eclare `".count)
 					guard let onRange = message.range(of: "` on `", range: propertyStart..<message.endIndex),
 					      let soRange = message.range(of: ", so ", range: onRange.upperBound..<message.endIndex),
 					      let receive = property(declaredIn: message[propertyStart..<onRange.lowerBound]),

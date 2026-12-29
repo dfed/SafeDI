@@ -219,11 +219,7 @@ extension DependencyTreeGenerator {
 		instantiables: [TypeDescription: Instantiable],
 		declaredTypeNames: DeclaredTypeNames,
 	) -> [DependencyTreeGeneratorError] {
-		let comparison = ForwardedValueComparison(
-			fillingType: holeType.instantiatedType,
-			moduleNameByOwner: Dictionary(places.compactMap { place in instantiables[place.ownerType]?.moduleName.map { (place.ownerType, $0) } }, uniquingKeysWith: { first, _ in first }),
-			declaredTypeNames: declaredTypeNames,
-		)
+		let comparison = ForwardedValueComparison(ofPlaces: places, holeType: holeType, instantiables: instantiables, declaredTypeNames: declaredTypeNames)
 		return placesForwardingOtherValues(among: places, comparison: comparison).map { place, reference in
 			.seam(.init(seam: seam, kind: .placesForwardOtherValues(place: place, reference: reference, isSendable: isSendable)))
 		}

@@ -74,6 +74,10 @@ struct RootReads {
 			form.contains(.exists)
 		}
 
+		/// Whether every call hands the instance of the wrapper it finds, which something around the call has read already
+		/// (`takeInstancesReadAlready()`).
+		var takesInstance = false
+
 		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it, or a closure that an
 		/// `actor`’s initializer takes: with the plain one, Swift 6.2 reports "sending value of non-Sendable type '() -> Value'
 		/// risks causing data races" in the Swift 6 language mode. Where some call has the plain wrapper as a declaration, it
@@ -84,6 +88,9 @@ struct RootReads {
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
+		/// Whether the function captures the value where each type that makes it binds it, in place of taking a parameter
+		/// (`readWhereBound(valuesWhere:)`).
+		var isReadWhereBound = false
 		/// The item of the function that would bind the captured value again, under the same name and type: it is not written, and
 		/// what reads it reads the root's value.
 		var itemStoodInFor: Int32?
@@ -108,7 +115,7 @@ struct RootReads {
 		/// Whether the function only hands the value on to functions that make it themselves, or to none.
 		var isUnneeded = false
 		/// Whether the function takes a closure that returns the value’s lazy wrapper, and not the wrapper
-		/// (`findWrappersMadeForEachActor()`).
+		/// (`findWrappersMadeForEachReader()`).
 		var isWrapperReturnedByClosure = false
 
 		/// Whether the function makes the value itself.
@@ -118,7 +125,7 @@ struct RootReads {
 
 		/// Whether the function takes the value as a parameter.
 		var isParameter: Bool {
-			exists && capturedValue == nil && madeMember == nil && !isUnneeded
+			exists && capturedValue == nil && !isReadWhereBound && madeMember == nil && !isUnneeded
 		}
 
 		/// Whether the wrapper that holds the value is a `SendableLazilyInstantiated`: a `@Sendable` function captures it and no
@@ -168,6 +175,9 @@ struct RootReads {
 	private(set) var forwardedPositionsCaptured = Set<Int>()
 	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
 	private(set) var places = [Place?]()
+	/// The functions that capture a value where a type binds it, and where each is declared (`readWhereBound(valuesWhere:)`): none
+	/// of them is among `places`.
+	private(set) var valuesReadWhereBound: ValuesReadWhereBound?
 	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
 	private var functionsNotSendable = Set<Int>()
 
@@ -199,6 +209,12 @@ struct RootReads {
 	private var parametersByRow = [Int: [FieldOfLevel]]()
 	private var usesByParameter = [FieldOfLevel: [(caller: Int, call: TypeBody.Call, row: Int)]]()
 
+	/// By function and row: the function's other rows of the label (`findRowsUnlikeOthersOfTheirLabel()`).
+	private var otherRowsOfLabel = [[[Int]]]()
+	/// The rows, by their index among the root's, that some call may answer with another value than the function's other rows
+	/// of their label.
+	private var rowsUnlikeOthersOfLabel = Set<Int>()
+
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
 	private let functionByBody: [Int: Int]
@@ -222,17 +238,31 @@ struct RootReads {
 		self.init(roots: module.roots, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: step) { _ in nil }
 	}
 
+	/// The reads of every root of `module` together, for the forms that the functions its mocks share take their rows in: where
+	/// some mock’s call makes a lazy wrapper, the function takes a closure that returns it.
+	init(everyMockOf module: TypeBodies) {
+		self.init(everyRootOf: module, countedAs: .settlingReadsOfMock)
+		let stepsBefore = rowSteps
+		findWrappersMadeForEachReader()
+		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfMock)
+	}
+
 	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
-	/// none reads anything of a root. `nil` where the module declares none.
+	/// none reads anything of a root. `nil` where the module declares none. Where one makes a lazy wrapper in what it hands the
+	/// closure it takes for what its places hold, that closure takes one that returns it, as each root’s reads find too.
 	init?(functionsDeclaredOnceIn module: TypeBodies) {
 		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
 		guard !functions.isEmpty else { return nil }
 		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: .settlingReadsOfRoot) { _ in nil }
+		let stepsBefore = rowSteps
+		findWrappersMadeForEachReader()
+		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
+		self.step = step
 		self.handsUnprovidedValues = handsUnprovidedValues
 		overridesReceived = handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : []
 		var functionByBody = [Int: Int]()
@@ -273,6 +303,14 @@ struct RootReads {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
 		answerRows()
+		if takeInstancesReadAlready() {
+			for function in functions where !function.takesRowsAsShared {
+				for row in bodies[function.body].rows.indices {
+					rows[function.firstRow + row].form = []
+				}
+			}
+			answerRows()
+		}
 		if capturesRootValues {
 			findMembersMadeForActors()
 			findBuildersSharedWithActors()
@@ -280,14 +318,18 @@ struct RootReads {
 			findRowsKeptOutsideActors()
 			findRowsWhoseWrapperIsKept()
 			findRootValues()
-			findWrappersMadeForEachActor()
+			findWrappersMadeForEachReader()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
 		}
 		GenerationWork.record(functions.count + rowSteps, by: step)
 	}
 
+	/// What the work that grows with these reads counts as.
+	let step: GenerationWork.Step
 	private var rowSteps = 0
+	/// Whether some function takes a closure that returns a value’s lazy wrapper (`Row.isWrapperReturnedByClosure`).
+	private(set) var returnsWrappersByClosure = false
 	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
 	private var rowsTakingMakers = [(function: Int, row: Int32)]()
 	/// The types of the children that take a value beside an `actor` and that the actor takes, by the value. Where all of them
@@ -356,11 +398,27 @@ struct RootReads {
 			rows[row].capturedValue = nil
 			rows[row].isWrapperReturnedByClosure = false
 		}
+		returnsWrappersByClosure = false
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		findRootValues()
-		findWrappersMadeForEachActor()
+		findWrappersMadeForEachReader()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
+	}
+
+	/// Has no function take the rows `rowsByBody`, which lead to nothing that reads them (`MockValuesHiddenInLoops.rowsLeftOut`).
+	mutating func leaveOut(_ rowsByBody: [Int: [Int]]) {
+		guard !rowsByBody.isEmpty else { return }
+		for function in functions {
+			for row in rowsByBody[function.body, default: []] {
+				rows[function.firstRow + row].form = []
+				rows[function.firstRow + row].rootValue = Row.noValue
+				rows[function.firstRow + row].capturedValue = nil
+			}
+		}
+		let firstForwarded = bodies[functions[0].body].items.count
+		forwardedPositionsCaptured = Set(rows.lazy.compactMap(\.capturedValue).filter { $0 >= firstForwarded }.map { $0 - firstForwarded })
+		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
 	}
 
 	/// Where the root's answers to what the functions `callers` hand the parameter `label` of `library`'s initializer are;
@@ -396,6 +454,16 @@ struct RootReads {
 		functionByBody[Int(body)] ?? 0
 	}
 
+	/// The body of the function of index `index`.
+	func body(of index: Int) -> TypeBody {
+		bodies[functions[index].body]
+	}
+
+	/// The value that `row` of a body reads.
+	func value(of row: TypeBody.Row) -> TypeBody.ReadValue {
+		values[Int(row.value)]
+	}
+
 	/// Whether the root reaches the body of index `body`.
 	func reaches(body: Int32) -> Bool {
 		functionByBody[Int(body)] != nil
@@ -410,6 +478,18 @@ struct RootReads {
 	/// Where the root's answer to the row `row` of the function `function` is.
 	func index(ofRow row: Int32, in function: Int) -> Int {
 		functions[function].firstRow + Int(row)
+	}
+
+	/// The row that `answer` is, of the function itself or of a closure that a call of it hands a library's function.
+	private func indexOfRow(answering answer: TypeBody.Answer, in function: Int) -> Int? {
+		switch answer {
+		case let .row(row):
+			index(ofRow: row, in: function)
+		case let .handed(call, row):
+			index(ofRow: row, handedByCallAt: call, of: function)
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+			nil
+		}
 	}
 
 	/// The form a read answered by `answer` finds its value in, where `form` is the form the body itself gives it in.
@@ -440,13 +520,35 @@ struct RootReads {
 		leavesOut(row, handedBy: call, of: caller) ? .nothing : call.answers[row]
 	}
 
+	/// The names that the root binds and nothing under it reads (`TypeBody.namesOfValuesUnread(where:)`).
+	var namesUnreadByRoot: Set<String> {
+		bodies[functions[0].body].namesOfValuesUnread { row, call in
+			let value = values[Int(bodies[Int(call.body)].rows[row].value)]
+			return !leavesOut(row, handedBy: call, of: 0) && (!value.isUnprovidedInSendableFunction || handsUnprovided(value, answeredBy: call.answers[row], in: 0))
+		}
+	}
+
 	/// Whether `call`, of the function `caller`, hands `nil` for what nothing provides because a `@Sendable` function makes the
-	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
+	/// call again (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root, or because a
+	/// `@Sendable` function would capture a property that `caller` binds to `nil`. SafeDI doesn’t know whether that property’s
+	/// type is `Sendable`, and where it isn’t, Swift 6.2 reports "capture of 'onTap' with non-Sendable type '(() -> Void)?' in a
+	/// '@Sendable' closure".
 	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call, of caller: Int) -> Bool {
-		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
+		let isReadInSendableFunction = held.isCaptured || bodies[Int(call.body)].isSendable
+		guard !isReadInSendableFunction || !isBoundToNil(call.answers[row], in: caller) else { return true }
+		guard call.isRepeatedInSendableFunction else { return false }
 		let value = values[Int(held.value)]
 		return (value.passesUnprovided || held.isDeclaredOnlyIfAvailable) && !handsUnprovided(value, answeredBy: call.answers[row], in: caller)
+	}
+
+	/// Whether `answer` finds a property of the function `caller` that nothing provides, so the function binds it to `nil`.
+	private func isBoundToNil(_ answer: TypeBody.Answer, in caller: Int) -> Bool {
+		if case let .item(item) = answer, case .unavailable = bodies[functions[caller].body].items[Int(item)].kind {
+			true
+		} else {
+			false
+		}
 	}
 
 	/// Whether a `@Sendable` function gets `value`, which nothing provides, where `answer` finds it in the function `caller`:
@@ -459,9 +561,10 @@ struct RootReads {
 	/// The form `call` of the function `caller` hands the row `called`, which its own row `row` answers. A plain wrapper a
 	/// library makes around a value it is handed is no declaration that could be made `Sendable`, so a row a `@Sendable`
 	/// function captures takes its instance.
-	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
+	func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
 		guard !leavesOut(row, handedBy: call, of: caller) else { return [] }
-		let form = form(of: call.answers[row], given: call.forms[row], in: caller)
+		let form = form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isOnlyWhereSet)
+		guard !rows[called].takesInstance else { return form.subtracting([.isLazy, .isDeclaredLazy, .isNotSendableWrapper]) }
 		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
 		return form.subtracting(.isLazy)
 	}
@@ -567,6 +670,112 @@ struct RootReads {
 		}
 	}
 
+	/// Marks the rows that take the instance of a plain `LazilyInstantiated`, which their `@Sendable` functions could not
+	/// capture, where that makes no value earlier: the type each call is made for reads the instance itself, or takes it as
+	/// such a row does, or the type the function builds reads it. As in 2.4.6. Says whether it marked one.
+	private mutating func takeInstancesReadAlready() -> Bool {
+		var isAnyRowMarked = false
+		for function in functions where !function.takesRowsAsShared {
+			for row in bodies[function.body].rows.indices {
+				let index = function.firstRow + row
+				guard rows[index].isCaptured,
+				      rows[index].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]),
+				      !rows[index].form.contains(.mayBeNil)
+				else { continue }
+				rows[index].takesInstance = true
+				isAnyRowMarked = true
+			}
+		}
+		guard isAnyRowMarked else { return false }
+		findRowsUnlikeOthersOfTheirLabel()
+		var valuesRead = [Int: Set<TypeBody.Answer>]()
+		settle { reads, caller, call, row, called in
+			guard reads.rows[called].takesInstance,
+			      !reads.findsInstanceReadAlready(call.answers[row], in: caller, valuesRead: &valuesRead),
+			      !reads.typeReadsInstance(.row(Int32(row)), in: reads.function(ofBody: call.body), valuesRead: &valuesRead)
+			else { return false }
+			reads.rows[called].takesInstance = false
+			return true
+		}
+		return rows.contains(where: \.takesInstance)
+	}
+
+	/// Whether what `answer` finds in the function `caller` is an instance there, or a wrapper whose instance the function's
+	/// type reads.
+	private mutating func findsInstanceReadAlready(_ answer: TypeBody.Answer, in caller: Int, valuesRead: inout [Int: Set<TypeBody.Answer>]) -> Bool {
+		if case let .row(row) = answer, rows[index(ofRow: row, in: caller)].takesInstance {
+			true
+		} else {
+			typeReadsInstance(answer, in: caller, valuesRead: &valuesRead)
+		}
+	}
+
+	/// Whether the type that the function `function` builds takes the instance of what `answer` finds there. `valuesRead`
+	/// holds what each function asked before reads.
+	private mutating func typeReadsInstance(_ answer: TypeBody.Answer, in function: Int, valuesRead: inout [Int: Set<TypeBody.Answer>]) -> Bool {
+		if let values = valuesRead[function] {
+			return values.contains { handSameValue($0, answer, in: function) }
+		} else {
+			let body = bodies[functions[function].body]
+			var found = Set<TypeBody.Answer>()
+			if case .type = body.kind {
+				rowSteps += body.reads.count
+				for read in body.reads where isMadeForType(read, in: body) && !read.isInSendableClosure && !read.isInClosureSentToActor {
+					if case .constant = values[Int(read.value)].property.propertyType {
+						found.insert(read.answer)
+					}
+				}
+			}
+			valuesRead[function] = found
+			return found.contains { handSameValue($0, answer, in: function) }
+		}
+	}
+
+	/// Whether `read` is made for the type that `body` builds: for its initializer, or for a property that receives the value
+	/// under another name, which the function binds before it builds the type.
+	private func isMadeForType(_ read: TypeBody.Read, in body: TypeBody) -> Bool {
+		if body.items.indices.contains(Int(read.spot)), case .alias = body.items[Int(read.spot)].kind {
+			true
+		} else {
+			read.spot == Int32(body.items.count)
+		}
+	}
+
+	/// Finds the rows of one function that read one label, as required and only if available, and that some call may answer with
+	/// different values. The others of the label are one value.
+	private mutating func findRowsUnlikeOthersOfTheirLabel() {
+		otherRowsOfLabel = functions.map { function in
+			let labels = bodies[function.body].rows.map { values[Int($0.value)].property.label }
+			let rowsByLabel = Dictionary(grouping: labels.indices, by: { labels[$0] })
+			return labels.enumerated().map { row, label in
+				(rowsByLabel[label] ?? []).filter { $0 != row }
+			}
+		}
+		settle { reads, caller, call, row, called in
+			guard !reads.rowsUnlikeOthersOfLabel.contains(called) else { return false }
+			for other in reads.otherRowsOfLabel[reads.function(ofBody: call.body)][row] where !reads.rowsUnlikeOthersOfLabel.contains(called - row + other) {
+				guard reads.handSameValue(call.answers[row], call.answers[other], in: caller) else {
+					reads.rowsUnlikeOthersOfLabel.insert(called)
+					return true
+				}
+			}
+			return false
+		}
+	}
+
+	/// Whether `answer` and `other` find one value in the function `function`, as far as `findRowsUnlikeOthersOfTheirLabel()` knows.
+	private func handSameValue(_ answer: TypeBody.Answer, _ other: TypeBody.Answer, in function: Int) -> Bool {
+		if answer == other {
+			true
+		} else if case let .row(row) = answer, case let .row(otherRow) = other {
+			otherRowsOfLabel[function][Int(row)].contains(Int(otherRow))
+				&& !rowsUnlikeOthersOfLabel.contains(index(ofRow: row, in: function))
+				&& !rowsUnlikeOthersOfLabel.contains(index(ofRow: otherRow, in: function))
+		} else {
+			false
+		}
+	}
+
 	/// Whether some `@Sendable` function would capture a wrapper that is not `Sendable`: a builder or a lazy wrapper it reads
 	/// itself, or a `LazilyInstantiated` it reads the instance of, which would be made before anything reads it. The build of
 	/// a root that calls no shared function refuses it (`RootCaptures`).
@@ -600,14 +809,21 @@ struct RootReads {
 	/// taking. Which value it is follows from what answers each call, never from a label. The function is declared after the
 	/// value, so each of its calls is too, and no name of its own hides the value's: the root declares every function itself,
 	/// so no other scope stands between them.
+	///
+	/// The look at the rows after it settles is one for each, and `settle` has counted each row a call hands on already.
 	private mutating func findRootValues() {
 		let root = bodies[functions[0].body]
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootValue != Row.severalValues else { return false }
 			let value: Int32
+			// What a row takes the instance of, the function would capture as the wrapper.
+			guard !reads.rows[called].takesInstance else {
+				reads.rows[called].rootValue = Row.severalValues
+				return true
+			}
 			switch reads.answer(toRow: row, handedBy: call, of: caller) {
 			case let .item(index):
-				value = caller == 0 ? index : Row.severalValues
+				value = caller == 0 && !call.forms[row].contains(.isOnlyWhereSet) ? index : Row.severalValues
 			case let .forwarded(position):
 				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
@@ -643,6 +859,19 @@ struct RootReads {
 				}
 			}
 		}
+	}
+
+	// MARK: Values read where they are bound
+
+	/// Has the functions that call a library, or build what a library’s places hold, capture each value that `isToRead` names, by
+	/// its index among the module’s, in place of taking a parameter, which would name the value’s type (`ValuesReadWhereBound`).
+	mutating func readWhereBound(valuesWhere isToRead: (_ value: Int32) -> Bool) {
+		guard let found = ValuesReadWhereBound.find(in: self, valuesWhere: isToRead) else { return }
+		for row in found.rows {
+			rows[row].isReadWhereBound = true
+		}
+		functionsNotSendable.formUnion(found.functionsNotSendable)
+		valuesReadWhereBound = found
 	}
 
 	// MARK: Builders shared with an actor
@@ -835,90 +1064,50 @@ struct RootReads {
 			|| !call.isInPlace && rowsWhoseWrapperIsKept.contains(index(ofRow: Int32(row), in: self.function(ofBody: call.body)))
 	}
 
-	/// Finds the rows of the functions of levels that take a closure which returns a `LazilyInstantiated`, and not the wrapper:
-	/// where a call of such a function has only an instance to hand, or another wrapper, the wrapper is made anew. A library may
-	/// read the level of an `actor` once and give it to each `actor` that it builds, so a wrapper made in the call’s argument
-	/// would be one for all of them, and a `LazilyInstantiated` has no lock. The closure is called where each object is built.
+	/// Finds the rows that take a closure which returns a `LazilyInstantiated`, and not the wrapper: where a call of the function
+	/// has only an instance to hand, or another wrapper, the wrapper is made anew. A `LazilyInstantiated` has no lock, and what the
+	/// function builds may be many objects that are used on several threads: actors, or classes whose author says that each is safe.
+	/// None of them knows of a wrapper that generated code made, so no two may read the same one. The closure is called where
+	/// the value is read, and each reader has a wrapper of its own around the value that is there.
 	///
-	/// Every function between the one whose call makes the wrapper and the level of the `actor` hands the closure on. A wrapper
-	/// that a user’s code declares, or a library hands, is one for all of them in any case, and a `SendableLazilyInstantiated`
-	/// has a lock.
+	/// Every function between the one whose call makes the wrapper and the one that reads it hands the closure on, however many
+	/// types lie between. A wrapper that a user’s code declares, or a library hands, is one for all of them in any case, and a
+	/// `SendableLazilyInstantiated` has a lock.
 	///
-	/// It visits each call of a level once, and each row that such a wrapper reaches with the calls that hand it on.
-	private mutating func findWrappersMadeForEachActor() {
-		guard functions.contains(where: { bodies[$0.body].formsLevel }), rows.contains(where: \.isPlainWrapperTaken) else { return }
-		let levelsOfActors = levelsGivenToActors()
-		guard !levelsOfActors.isEmpty else { return }
-		var callers = [Int: [(function: Int, call: TypeBody.Call)]]()
-		for (caller, function) in functions.enumerated() where bodies[function.body].formsLevel {
-			for call in bodies[function.body].calls where !call.isInPlace {
-				rowSteps += 1
-				callers[self.function(ofBody: call.body), default: []].append((caller, call))
-			}
-		}
-		// The rows whose wrapper reaches the level of an `actor`, by the row that each is handed on to.
-		var toVisit = [(function: Int, row: Int32)]()
-		for function in levelsOfActors {
-			rowSteps += bodies[functions[function].body].rows.count
-			toVisit += bodies[functions[function].body].rows.indices.map { (function, Int32($0)) }.filter { rows[index(ofRow: $0.1, in: function)].isPlainWrapperTaken }
-		}
+	/// A function that the module’s mocks share says itself which of its rows take one (`SharedFunction.rows`), and what the root
+	/// hands such a row is handed on in the same way.
+	///
+	/// It visits each row once with the calls of its function, and each row that such a wrapper reaches with the calls that hand
+	/// it on.
+	private mutating func findWrappersMadeForEachReader() {
+		guard rows.contains(where: \.isPlainWrapperTaken) else { return }
+		rowSteps += rows.count
 		var rowsHandedOnTo = [Int: [Int]]()
-		var rowsVisited = Set<Int>()
-		var rowsHandedNewWrapper = [Int]()
-		while let (function, row) = toVisit.popLast() {
-			let taken = index(ofRow: row, in: function)
-			guard rowsVisited.insert(taken).inserted else { continue }
-			let callersOfFunction = callers[function] ?? []
-			rowSteps += 1 + callersOfFunction.count
-			var isHandedNewWrapper = false
-			for (caller, call) in callersOfFunction {
-				let answer = answer(toRow: Int(row), handedBy: call, of: caller)
-				if !rows[taken].takesWrapperAsItIs(of: form(of: answer, given: call.forms[Int(row)], in: caller)) {
-					isHandedNewWrapper = true
-				} else if case let .row(above) = answer, rows[index(ofRow: above, in: caller)].isPlainWrapperTaken {
-					rowsHandedOnTo[index(ofRow: above, in: caller), default: []].append(taken)
-					toVisit.append((caller, above))
+		var rowsHandedNewWrapper = rows.indices.filter { rows[$0].isWrapperReturnedByClosure }
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				let called = self.function(ofBody: call.body)
+				rowSteps += 1 + call.answers.count
+				for row in call.answers.indices where rows[functions[called].firstRow + row].isPlainWrapperTaken {
+					let taken = functions[called].firstRow + row
+					let answer = answer(toRow: row, handedBy: call, of: caller)
+					if !rows[taken].takesWrapperAsItIs(of: form(of: answer, given: call.forms[row], in: caller)) {
+						rowsHandedNewWrapper.append(taken)
+					} else if let above = indexOfRow(answering: answer, in: caller), rows[above].isPlainWrapperTaken {
+						rowsHandedOnTo[above, default: []].append(taken)
+					}
 				}
 			}
-			// What a level’s function hands its closure is read where the closure builds an object.
-			if isHandedNewWrapper, case .level = bodies[functions[function].body].kind {
-				rowsHandedNewWrapper.append(taken)
-			}
 		}
-		let rowsOfLevels = rowsHandedNewWrapper.isEmpty ? [] : functions.reduce(into: Set<Int>()) { found, function in
-			if case .level = bodies[function.body].kind {
-				found.formUnion(function.firstRow..<(function.firstRow + bodies[function.body].rows.count))
-			}
-		}
+		var rowsReturnedByClosure = Set<Int>()
 		while let taken = rowsHandedNewWrapper.popLast() {
-			guard rowsOfLevels.contains(taken), !rows[taken].isWrapperReturnedByClosure else { continue }
+			guard rowsReturnedByClosure.insert(taken).inserted else { continue }
 			rows[taken].isWrapperReturnedByClosure = true
+			returnsWrappersByClosure = true
 			let handedOnTo = rowsHandedOnTo[taken] ?? []
 			rowSteps += 1 + handedOnTo.count
 			rowsHandedNewWrapper += handedOnTo
 		}
-	}
-
-	/// The functions of the levels that a library gives an `actor`
-	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`, `SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`), and of
-	/// all that those lead to. It visits each call of a level once, and once more from such a level.
-	private mutating func levelsGivenToActors() -> [Int] {
-		var toVisit = [Int]()
-		for function in functions where bodies[function.body].formsLevel {
-			let body = bodies[function.body]
-			rowSteps += 1 + body.calls.count
-			toVisit += body.calls.filter { !$0.isInPlace && (body.givesLevelToActor(at: Int($0.spot)) || body.putsLevelInPlaceTakenByActor(at: Int($0.spot))) }.map { self.function(ofBody: $0.body) }
-		}
-		var found = [Int]()
-		var functionsVisited = Set<Int>()
-		while let function = toVisit.popLast() {
-			let body = bodies[functions[function].body]
-			guard body.formsLevel, functionsVisited.insert(function).inserted else { continue }
-			found.append(function)
-			rowSteps += 1 + body.calls.count
-			toVisit += body.calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }
-		}
-		return found
 	}
 
 	/// Whether the value of `row` is a builder that isn’t `Sendable`.
@@ -1328,12 +1517,113 @@ struct RootReads {
 		bodies[functions[index].body].isSendable && !functionsNotSendable.contains(index)
 	}
 
+	// MARK: Functions an actor takes a value from
+
+	/// The `@Sendable` function of the same body as a plain one.
+	struct SendableCopy {
+		let sendable: Int
+		/// The plain functions that call the plain one, among those that may be declared once.
+		var callers = [Int]()
+	}
+
+	/// The plain functions that build an `actor`, or that make what an `actor`’s initializer takes, and those they call, each
+	/// with its `@Sendable` copy, where the root declares both (`RootCode.declareFunctionsForActorsOnce()`).
+	private(set) var functionsForActors = [Int: SendableCopy]()
+
+	/// Finds `functionsForActors`, and has each take from its callers what its copy takes, so that both functions have the same
+	/// text: a value of the root’s that the plain one would capture, and `nil` for a value that only the calls of the copy have.
+	///
+	/// Which bodies those are and whether they read alike is the module’s (`TypeBodies.copiesForActors`). What each root adds is the
+	/// form in which its calls hand over each value. So a root looks at each call of those functions that it writes and twice at each
+	/// of their rows.
+	mutating func findFunctionsForActors(in module: TypeBodies) {
+		let stepsBefore = rowSteps
+		var toVisit = [(plain: Int, caller: Int?)]()
+		// What a function that the module’s mocks share calls is written with that function.
+		for (index, function) in functions.enumerated() where function.sharedName == nil {
+			let body = bodies[function.body]
+			guard body.buildsForActor else { continue }
+			toVisit.append((index, nil))
+			toVisit += body.calls.lazy.filter { !$0.isInPlace }.map { (self.function(ofBody: $0.body), nil) }
+		}
+		var callersOfOthers = [Int]()
+		while let (plain, caller) = toVisit.popLast() {
+			rowSteps += 1
+			if functionsForActors[plain] == nil {
+				guard let sendable = sendableCopy(ofFunction: plain, in: module) else {
+					if let caller, !isSendable(function: plain) {
+						callersOfOthers.append(caller)
+					}
+					continue
+				}
+				functionsForActors[plain] = SendableCopy(sendable: sendable)
+				toVisit += bodies[functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (function(ofBody: $0.body), plain) }
+			}
+			if let caller {
+				functionsForActors[plain]?.callers.append(caller)
+			}
+		}
+		// A function that calls one with no such copy, or with rows that differ, has other rows than its copy too.
+		var takesOtherRows = Set<Int>()
+		var toLeaveOut = callersOfOthers + functionsForActors.filter { module.copiesForActors[functions[$0.key].body]?.readsAlike != true || !canTakeRows(ofFunction: $0.value.sendable, in: $0.key) }.map(\.key)
+		while let plain = toLeaveOut.popLast() {
+			guard takesOtherRows.insert(plain).inserted else { continue }
+			toLeaveOut += functionsForActors[plain]?.callers ?? []
+		}
+		for (plain, copy) in functionsForActors where !takesOtherRows.contains(plain) {
+			for row in bodies[functions[plain].body].rows.indices {
+				rowSteps += 1
+				let (taken, copied) = (functions[plain].firstRow + row, functions[copy.sendable].firstRow + row)
+				rows[taken].form = rows[copied].form
+				rows[taken].capturedValue = rows[copied].capturedValue
+				rows[taken].itemStoodInFor = rows[copied].itemStoodInFor
+			}
+		}
+		GenerationWork.record(rowSteps - stepsBefore, by: step)
+	}
+
+	/// The `@Sendable` function of the same body as the plain function `function`, where the root declares both among its
+	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
+	/// with one name for both.
+	private func sendableCopy(ofFunction function: Int, in module: TypeBodies) -> Int? {
+		guard functions[function].sharedName == nil, places[function] == nil, !readsWhereBound(function),
+		      let copy = module.copiesForActors[functions[function].body], reaches(body: Int32(copy.body))
+		else { return nil }
+		let sendable = self.function(ofBody: Int32(copy.body))
+		return places[sendable] == nil && !readsWhereBound(sendable) && isSendable(function: sendable) ? sendable : nil
+	}
+
+	/// Whether `function` captures a value where a type binds it, and is declared there (`ValuesReadWhereBound`).
+	func readsWhereBound(_ function: Int) -> Bool {
+		valuesReadWhereBound?.functions.contains(function) == true
+	}
+
+	/// Whether each call of the plain function `plain` can hand over what the function `sendable` of the same body takes: the
+	/// value the call has, as it is, or `nil` where the call has none and the parameter is optional.
+	///
+	/// A call that has the value in another form than a `LazilyInstantiated` parameter makes a wrapper in its argument, one for each
+	/// call, where the function’s `actor`s need one each. `findWrappersMadeForEachReader()` has answered that for the rows as they
+	/// stand, so a function takes no such parameter in another form than its own.
+	private mutating func canTakeRows(ofFunction sendable: Int, in plain: Int) -> Bool {
+		bodies[functions[plain].body].rows.indices.allSatisfy { index in
+			rowSteps += 1
+			let (row, copy) = (rows[functions[plain].firstRow + index], rows[functions[sendable].firstRow + index])
+			guard row.madeMember == nil, copy.madeMember == nil, !row.takesMaker, !copy.takesMaker, row.isWrapperReturnedByClosure == copy.isWrapperReturnedByClosure else { return false }
+			guard copy.exists, copy.capturedValue == nil else { return row.exists == copy.exists && row.capturedValue == copy.capturedValue }
+			guard !copy.isPlainWrapperTaken || row.form == copy.form && row.capturedValue == nil else { return false }
+			guard row.exists else { return copy.form.contains(.mayBeNil) }
+			return row.form.union(copy.form) == copy.form && row.form.union(.mayBeNil) == copy.form.union(.mayBeNil)
+				&& (row.isCapturedAsSendable == copy.isCapturedAsSendable || !copy.form.contains(.isNotSendableWrapper))
+		}
+	}
+
 	/// The item with which `body` binds the root's value `property` under the name the root binds it under, read through its
 	/// row `row`: a type instantiates the value only if available, and nothing in the module builds it. A type declares a
-	/// label once, so no other item of the body is of that name.
+	/// label once, so no other item of the body is of that name. An item that the mock may build itself
+	/// (`TypeBody.Item.mayBeBuiltByMock`) is another value than the root's.
 	private static func item(of body: TypeBody, bindingAgain property: Property, named name: String, readThroughRow row: Int) -> Int32? {
 		body.reads(ofRow: row).lazy.map { body.reads[Int($0)].spot }.first { spot in
-			guard body.items.indices.contains(Int(spot)), case .alias(_, _, isErased: false, _) = body.items[Int(spot)].kind else { return false }
+			guard body.items.indices.contains(Int(spot)), case .alias(_, _, isErased: false, _) = body.items[Int(spot)].kind, !body.items[Int(spot)].mayBeBuiltByMock else { return false }
 			let bound = body.items[Int(spot)].property
 			return bound.typeDescription == property.typeDescription && body.name(of: bound) == name
 		}

@@ -87,7 +87,7 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			            _ = Checkout.__safeDI_Checkout_33255AC374F2EE36.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            return Checkout(__safeDI_cart: cart, __safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
 			        }
-			        func __safeDI_paymentsBuilder() -> Checkout.__safeDI_PaymentsCarrier<any Payments> {
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier<any Payments> {
 			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) }, cartScreenBuilder: { values_cart, values_payments in __safeDI_cartScreenBuilder() })
 			        }
 			        func __safeDI_payments(cart: Cart?) -> LivePayments {
@@ -96,7 +96,7 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			            }
 			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
 			        }
-			        func __safeDI_cartScreenBuilder() -> Checkout.__safeDI_PaymentsCarrier_CartScreen<any Payments> {
+			        func __safeDI_cartScreenBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier_CartScreen<any Payments> {
 			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) })
 			        }
 			        let checkout: Checkout = __safeDI_checkout(cart: nil)
@@ -264,7 +264,7 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			            _ = Checkout.__safeDI_Checkout_6D6E4A1CDFCA32AA.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
 			        }
-			        func __safeDI_paymentsBuilder() -> Checkout.__safeDI_PaymentsCarrier<any Payments> {
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier<any Payments> {
 			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) })
 			        }
 			        func __safeDI_payments(cart: Cart?) -> LivePayments {
@@ -308,10 +308,10 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			            _ = Checkout.__safeDI_Checkout_719E400D45B54856.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
 			        }
-			        func __safeDI_paymentsBuilder() -> Checkout.__safeDI_PaymentsCarrier<any Payments> {
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier<any Payments> {
 			            .init(screen: __safeDI_screen())
 			        }
-			        func __safeDI_screen() -> Checkout.__safeDI_PaymentsCarrier_CheckoutScreen<any Payments> {
+			        func __safeDI_screen() -> __safeDI_Shared_Checkout.__safeDI_PaymentsCarrier_CheckoutScreen<any Payments> {
 			            .init(payments: { values_cart in __safeDI_payments(cart: values_cart) })
 			        }
 			        func __safeDI_payments(cart: Cart?) -> LivePayments {
@@ -348,11 +348,11 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			import Shared
 			#endif
 
-			nonisolated func __safeDI_level_CartFlow_7AD273665C35D8C4<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> CartFlow.__safeDI_CartItemCarrier<__safeDI_Built> {
+			nonisolated func __safeDI_level_CartFlow_7AD273665C35D8C4<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> __safeDI_Base_CartFlow.__safeDI_CartItemCarrier<__safeDI_Built> {
 			    .init(screenBuilder: __safeDI_level_CartFlow_614FEB32E14C1DCD(__safeDI_placeBuilder: { cart in __safeDI_placeBuilder(cart) }))
 			}
 
-			nonisolated func __safeDI_level_CartFlow_614FEB32E14C1DCD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> CartFlow.__safeDI_CartItemCarrier_CartScreen<__safeDI_Built> {
+			nonisolated func __safeDI_level_CartFlow_614FEB32E14C1DCD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Cart?) -> __safeDI_Built) -> __safeDI_Base_CartFlow.__safeDI_CartItemCarrier_CartScreen<__safeDI_Built> {
 			    .init(item: { values_cart in __safeDI_placeBuilder(values_cart) })
 			}
 
@@ -362,10 +362,10 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			            _ = Checkout.__safeDI_Checkout_700C42C38E35C4CC.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            return Checkout(__safeDI_paymentsBuilder: __safeDI_paymentsBuilder())
 			        }
-			        func __safeDI_paymentsBuilder() -> Checkout.SafeDIScope_Payments.__safeDI_Builder<any Payments> {
+			        func __safeDI_paymentsBuilder() -> __safeDI_Shared_Checkout.SafeDIScope_Payments.__safeDI_Builder<any Payments> {
 			            .init(cartFlow_cartItemBuilder: { _ in __safeDI_level_CartFlow_7AD273665C35D8C4(__safeDI_placeBuilder: { cart in __safeDI_cartFlow_cartItemBuilder(cart: cart) }) })
 			        }
-			        func __safeDI_cartFlow_cartItemBuilder(cart: Cart?) -> Checkout.SafeDIScope_Payments.CartItemImpl_Scope.__safeDI_Builder<any Payments> {
+			        func __safeDI_cartFlow_cartItemBuilder(cart: Cart?) -> __safeDI_Shared_Checkout.SafeDIScope_Payments.CartItemImpl_Scope.__safeDI_Builder<any Payments> {
 			            .init(payments: { _ in __safeDI_payments(cart: cart) })
 			        }
 			        func __safeDI_payments(cart: Cart?) -> LivePayments {
@@ -401,19 +401,19 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_cart: @autoclosure @escaping () -> Cart?) {
 				        let cart = LazilyInstantiated<Cart?>(__safeDI_cart)
-				        @inline(never) func __safeDI_payments(cart: LazilyInstantiated<Cart?>) -> LivePayments {
+				        @inline(never) func __safeDI_payments(cart: @escaping () -> LazilyInstantiated<Cart?>) -> LivePayments {
 				            let retryBuilder = Instantiator<Checkout> {
 				                __safeDI_retryBuilder(cart: cart)
 				            }
-				            return LivePayments(cart: cart.instance, retryBuilder: retryBuilder)
+				            return LivePayments(cart: cart().instance, retryBuilder: retryBuilder)
 				        }
-				        @inline(never) func __safeDI_retryBuilder(cart: LazilyInstantiated<Cart?>) -> Checkout {
+				        @inline(never) func __safeDI_retryBuilder(cart: @escaping () -> LazilyInstantiated<Cart?>) -> Checkout {
 				            _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
-				            return Checkout(__safeDI_cart: cart.instance)
+				            return Checkout(__safeDI_cart: cart().instance)
 				        }
-				        let payments: any Payments = __safeDI_payments(cart: cart)
+				        let payments: any Payments = __safeDI_payments(cart: { cart })
 				        @inline(never) func __safeDI_cartScreenBuilder(cart: Cart) -> CartScreen {
-				            let payments: any Payments = __safeDI_payments(cart: LazilyInstantiated<Cart?> { cart })
+				            let payments: any Payments = __safeDI_payments(cart: { LazilyInstantiated<Cart?> { cart } })
 				            return CartScreen(cart: cart, payments: payments)
 				        }
 				        let cartScreenBuilder = Instantiator<CartScreen> {

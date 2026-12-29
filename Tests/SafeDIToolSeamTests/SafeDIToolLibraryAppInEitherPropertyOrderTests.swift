@@ -95,6 +95,59 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Nook` fills `Room`’s place and builds `Room` again. `Hall` opens a `Room` without a fill too, but every way from `Nook`’s
+	/// builder to `Nook`’s own open place comes back through `Nook`, so the builder is there for `Pane` in both orders.
+	@Test(arguments: ["@Received let roomBuilder: SendableInstantiator<Room>", "@Received(onlyIfAvailable: true) let roomBuilder: SendableInstantiator<Room>?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheBuilderBesideIt_whenFillBuildsTheTypeWhosePlaceItFills(roomBuilder: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "builder-beside-window", """
+		// module: Porches package: shop
+		public protocol Post: Sendable {}
+		public protocol Alcove: Sendable {}
+		\(Loops.type("Hall", isLibraryType: true, ["@Instantiated let post: any Post", "@Instantiated let roomBuilder: Instantiator<Room>"]))
+		\(Loops.type("Room", ["@Instantiated let alcove: any Alcove", "@Received(onlyIfAvailable: true) let hall: SendableInstantiator<Hall>?"]))
+		// module: Houses package: shop
+		import Porches
+		public protocol Window: Sendable {}
+		\(Loops.type("House", isLibraryType: true, ["@Instantiated let roomBuilder: Instantiator<Room>", "@Instantiated let hall: SendableInstantiator<Hall>"]))
+		\(Loops.type("Nook", conformance: "Alcove", fulfilling: "Alcove", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let roomBuilder: SendableInstantiator<Room>"]))
+		\(Loops.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let hallBuilder: Instantiator<Hall>"]))
+		// module: App package: shop
+		import Houses
+		import Porches
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", [roomBuilder]))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		"""), reversed: reversed)
+	}
+
+	/// `Case` fills a place of `Room` and builds `Relay`, a library type that builds `Hall` again, before or after the `Lamp` that
+	/// the app’s `Pane` in that `Hall` reads.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsCase_whenCaseOpensLibraryLoopBesideItsLamp(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "loop-opened-beside-lamp", """
+		// module: Halls package: shop
+		public protocol Entry: Sendable {}
+		public protocol Alcove: Sendable {}
+		\(Loops.type("Lamp", []))
+		\(Loops.type("Hall", isLibraryType: true, ["@Instantiated let alcove: any Alcove"]))
+		\(Loops.type("Relay", isLibraryType: true, ["@Instantiated let hall: Hall"]))
+		\(Loops.type("Room", isLibraryType: true, ["@Instantiated let entry: any Entry"]))
+		\(Loops.type("Top", isLibraryType: true, ["@Instantiated let room: Room", "@Instantiated let hall: Hall"]))
+		// module: Houses package: shop
+		import Halls
+		public protocol Window: Sendable {}
+		\(Loops.type("Case", conformance: "Entry", fulfilling: "Entry", ["@Instantiated let lamp: Lamp", "@Instantiated let relayBuilder: Instantiator<Relay>"]))
+		\(Loops.type("Shelf", conformance: "Alcove", fulfilling: "Alcove", ["@Instantiated let window: any Window"]))
+		\(Loops.type("Host", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let top: Top"]))
+		// module: App package: shop
+		import Halls
+		import Houses
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let host: Host"]))
+		"""), reversed: reversed)
+	}
+
 	/// The loop of `Room`, `Hall`, `Attic` and `Shelf` closes on `Hall`, whether `House`’s way in reaches `Attic` first through
 	/// `Nook`’s `@Sendable` function or first beside it.
 	@Test(arguments: [false, true])
@@ -113,6 +166,31 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 		// module: App package: shop
 		import Houses
 		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received let lamp: Lamp"]))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		"""), reversed: reversed)
+	}
+
+	/// `Pole` fills the place of the `Frame` in both `Gate` and `Door`, and opens the `Room` that holds them. The `Pole` beneath
+	/// `outer` reads that `Room`’s `inner`, so `Room` builds `inner` first in either order, and `outer`’s builder hands it on.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPoleTheGateOfItsRoom_whenRoomHoldsTwoLibraryTypesThatLeadBackToIt(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "gates-that-lead-back", """
+		// module: Porches package: shop
+		public protocol Post: Sendable {}
+		\(Loops.type("Frame", isLibraryType: true, ["@Instantiated let post: any Post"]))
+		\(Loops.type("Gate", isLibraryType: true, ["@Instantiated let frame: Frame"]))
+		\(Loops.type("Door", isLibraryType: true, ["@Instantiated let frame: Frame"]))
+		// module: Houses package: shop
+		import Porches
+		public protocol Window: Sendable {}
+		\(Loops.type("Room", ["@Instantiated let outer: Instantiator<Gate>", "@Instantiated let inner: Door"]))
+		\(Loops.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let room: Instantiator<Room>", "@Received(onlyIfAvailable: true) let inner: Door?", "@Instantiated let window: any Window"]))
+		\(Loops.type("House", isLibraryType: true, ["@Instantiated let inner: Door"]))
+		// module: App package: shop
+		import Houses
+		import Porches
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", []))
 		\(Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 		"""), reversed: reversed)
 	}
@@ -154,6 +232,13 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// `Pole` reads the gate that `Cabin` opens too, only if available, so `Room` makes that one before the other wherever it declares it.
+	@Test(arguments: [["window", "first", "second"], ["window", "second", "first"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPoleTheFirstGateOfItsRoom_whenAnotherLibraryTypeOpensThatGate(order: [String]) async throws {
+		try await compareWithOneModule(Self.roomWithTwoGates(declaring: order, poleReads: ["@Received(onlyIfAvailable: true) let first: Instantiator<FirstGate>?"]), reversed: false)
+	}
 
 	private static func roomWithTwoGates(declaring labels: [String], poleReads: [String] = []) -> LibraryOwnTreeApp {
 		let declarations = [

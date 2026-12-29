@@ -87,7 +87,7 @@ struct ConstructionScope: Sendable {
 	}
 
 	/// See `ScopeRecord.labelsNotHandedToFillBySite`.
-	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>] {
+	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded] {
 		record.labelsNotHandedToFillBySite
 	}
 
@@ -137,16 +137,22 @@ struct ConstructionScope: Sendable {
 		)
 	}
 
+	/// Every property that the scope generates. A caller that needs one of them asks for that one
+	/// (`propertyToGenerate(at:)`), since this makes them all.
 	var propertiesToGenerate: [PropertyToGenerate] {
-		record.propertiesToGenerate.map { propertyToGenerate in
-			switch propertyToGenerate {
-			case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
-				.instantiated(property, ConstructionScope(table: table, record: table[id]), erasedToConcreteExistential: erasedToConcreteExistential, id: propertyID)
-			case let .hole(property, erasedToConcreteExistential):
-				.hole(property, erasedToConcreteExistential: erasedToConcreteExistential)
-			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
-				.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference)
-			}
+		GenerationWork.record(record.propertiesToGenerate.count, by: .listingPropertiesOfScopes)
+		return record.propertiesToGenerate.indices.map(propertyToGenerate)
+	}
+
+	/// The property of `propertiesToGenerate` at `index`.
+	func propertyToGenerate(at index: Int) -> PropertyToGenerate {
+		switch record.propertiesToGenerate[index] {
+		case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
+			.instantiated(property, ConstructionScope(table: table, record: table[id]), erasedToConcreteExistential: erasedToConcreteExistential, id: propertyID)
+		case let .hole(property, erasedToConcreteExistential):
+			.hole(property, erasedToConcreteExistential: erasedToConcreteExistential)
+		case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
+			.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference)
 		}
 	}
 
@@ -176,17 +182,24 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
-	/// The hole of the fill `position` fills before the last of `holeArguments`, read without copying the others. `nil` where
-	/// there are not as many fills.
-	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
-		record.holeArguments.indices.reversed().lazy.filter { index in
-			switch record.holeArguments[index] {
-			case .fill:
-				true
+	/// Of each fill of `holeArguments`, in order, whether the called library type builds the place in a `@Sendable` function, or the
+	/// place holds a `Sendable` builder itself.
+	var fillsBuiltInSendableFunctions: [Bool] {
+		record.holeArguments.compactMap { argument in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole.isSendable || hole.property.propertyType.isSendable
 			case .passUp:
-				false
+				nil
 			}
-		}.dropFirst(position).first.map(hole(ofArgumentAt:))
+		}
+	}
+
+	/// The hole of the fill `position` fills before the last of `holeArguments`, read without going over the others.
+	/// `nil` where there are not as many fills.
+	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
+		GenerationWork.record(1, by: .findingFillsAroundPlaces)
+		return record.fillIndices.dropLast(position).last.map(hole(ofArgumentAt:))
 	}
 
 	let table: ScopeTable

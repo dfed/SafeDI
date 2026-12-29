@@ -37,11 +37,11 @@ struct SeamAssembledPlaces {
 	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesLevelAssembly.variantCycleParameters`).
 	let variantCycleParameters: TypeFactsVariantCycleParameters?
 
-	/// The route in the graph of the hole a `.place` event of `walk` hands, with the route the walk holds at that event:
+	/// The route in the graph of the hole a `.place` event of a walk hands, with the steps on the walk's route at that event:
 	/// each scope's level before its next edge, root first, a fill's call's level followed by the fill's entry level, the
 	/// hole's owner level last; `nil` where a level was not assembled.
-	func route(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> SeamSignature.Places.Route? {
-		guard let levels = levels(of: walk.route), let owner = inLineLevelByDraft[hole.level] else { return nil }
+	func route(along steps: [SeamSiteWalkStep], to hole: SeamSiteWalkStep) -> SeamSignature.Places.Route? {
+		guard let levels = levels(of: steps), let owner = inLineLevelByDraft[hole.level] else { return nil }
 		return SeamSignature.Places.Route(levels: levels + [owner])
 	}
 
@@ -64,14 +64,14 @@ struct SeamAssembledPlaces {
 		return levels
 	}
 
-	/// For each level of the route `route(of:to:)` gives the same hole, the labels its variant's function takes as cycle
+	/// For each level of the route `route(along:to:)` gives the same hole, the labels its variant's function takes as cycle
 	/// parameters at the place the route builds it, in the order it takes them, for `SeamSignature.Places.RouteAnswers` to
 	/// read only those of its level's cycle parameters, and whether that place is a later round's; empty for a fill's entry level. `nil` where no variant's function
 	/// takes a cycle parameter.
-	func cycleParametersAtPosition(of walk: SeamSiteWalk, to level: SeamPlacesLevelID) -> [TypeFactsVariantCycleParameters.ParametersAtPlace]? {
+	func cycleParametersAtPosition(along steps: [SeamSiteWalkStep], to level: SeamPlacesLevelID) -> [TypeFactsVariantCycleParameters.ParametersAtPlace]? {
 		guard let variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
 		var declarations = [DeclarationID?]()
-		for step in walk.route {
+		for step in steps {
 			switch step.kind {
 			case .property:
 				declarations.append(drafts.world.declaration(of: step.level.variant))

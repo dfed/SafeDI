@@ -23,14 +23,17 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init()) {
 		self.types = types
+		self.hiddenValues = hiddenValues
 		self.bodiesWithoutOverrides = bodiesWithoutOverrides
 		self.publicMock = publicMock
 		self.builders = builders
 	}
 
 	let types: MockTypeBodies
+	/// Where the mock hides the values its loops keep. A function that mocks share is in no loop.
+	let hiddenValues: MockValuesHiddenInLoops
 	/// The bodies whose functions construct their type, and those they build in place, without asking for a closure instead of
 	/// an initializer, since no override arrives there (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`).
 	let bodiesWithoutOverrides: Set<Int>?
@@ -53,6 +56,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// causing data races”), as it refuses 2.4.6’s.
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
 		false
+	}
+
+	var constructsTypeOfRoot: Bool {
+		publicMock != nil
 	}
 
 	var bodies: [TypeBody] {
@@ -123,7 +130,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 		} else {
 			types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
 		}
-		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
+		let (allHidden, hiddenForGood) = hiddenValues.valuesHidden(by: bodies[call.caller].calls[Int(call.call)])
+		// A value that stays hidden stands in the set with its complement (`MockEnteredSlot.hiddenValuesOfPlace`).
+		let hidden = allHidden + hiddenForGood.map { ~$0 }
+		let hiding = hidden.isEmpty ? "" : ".\(ReservedName.mockEnteredHidingValuesFunctionName)([\(hidden.map(String.init).joined(separator: ", "))])"
+		let places = held + hiding + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
 			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.sharedWalkKeyBySlot[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.constructionBySlot[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
@@ -161,6 +172,14 @@ struct MockTypeCodeForm: TypeCodeForm {
 			lines.append("let \(localName(of: call)) = \(types.places.mayBeLeftOut[call.caller] ? "\(isLeftOut) ? \(memberOfNoOverrides(at: call)) : " : "")\(member(at: call))")
 		}
 		return lines
+	}
+
+	/// Only a type in a loop keeps a value, and each such type's function takes the places entered.
+	func valueHandedOn(_ value: Int32, fromBody body: Int) -> ValueHandedOnInLoop {
+		guard let isHidden = hiddenValues.isHidden(value, inBody: body) else {
+			return .unless(condition: "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredHiddenValuesMemberName).contains(\(value))")
+		}
+		return isHidden ? .nothing : .asEntered
 	}
 
 	/// Whether the caller's function was entered left out.
@@ -231,15 +250,13 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}
 	}
 
-	/// Only a type without a configuration is constructed in place: at most a closure overrides it, which the caller reads
-	/// there.
+	/// Only a type without a configuration is constructed in place, never a call of another module's mock: at most a closure
+	/// overrides it, which the caller reads there.
 	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall) -> String {
 		switch bodies[index].mockConstruction.override {
 		case .none:
 			return construction.expression.spelled
-		case .overridesOfCalledMock:
-			return Self.handingOverridesOfCalledMock(to: construction)
-		case .configuration, .closure, .closureInPlaceOfCall:
+		case .configuration, .closure, .closureInPlaceOfCall, .overridesOfCalledMock:
 			guard !types.places.calls[call.caller][Int(call.call)].isCut, bodiesWithoutOverrides?.contains(call.caller) != true else { return construction.expression.spelled }
 			return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 		}
@@ -328,7 +345,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor: by the function that builds the
 	/// actor, or on a loop, where the function that makes the builder again may be called for an actor further down. None can
 	/// capture `mock()`'s overrides or a configuration that is not `Sendable`: the caller's function reads the override before.
-	private func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
+	func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
 		let caller = bodies[call.caller]
 		let called = caller.calls[Int(call.call)]
 		let item = caller.items[Int(called.spot)]
@@ -346,7 +363,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return caller.name(of: caller.items[Int(caller.calls[Int(call.call)].spot)].property)
 	}
 
-	private func localName(of call: TypeCodeCall) -> String {
+	func localName(of call: TypeCodeCall) -> String {
 		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
 	}
 

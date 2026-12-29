@@ -3326,7 +3326,7 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 	/// A loop of an actor whose initializer takes the loop's own builder: the function that makes the builder again reads the
 	/// overrides from a local, so what the actor is handed doesn't share a region with `mock()`'s `safeDIOverrides`. The
 	/// values are the ones published SafeDI 2.4.6's mock holds.
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsReleasedValues_whenActorIsHandedBuilderOfItsOwnLoop(buildersFirst: Bool) async throws {
 		func arranged(_ declarations: String...) -> [String] {

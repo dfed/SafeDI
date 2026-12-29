@@ -84,9 +84,9 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let porch_postBuilder: (porch_postBuilder_Values) -> Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let porch_postBuilder: (porch_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(porch_postBuilder: @escaping (porch_postBuilder_Values) -> Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(porch_postBuilder: @escaping (porch_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.porch_postBuilder = porch_postBuilder
 		                }
 		            }
@@ -153,10 +153,10 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
-		                public let porch_postBuilder: @Sendable (porch_postBuilder_Values) -> Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let porch_postBuilder: @Sendable (porch_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
 		                public let porch_postBuilder_Sendable: @Sendable (porch_postBuilder_Sendable_Values) -> SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>
 
-		                public init(porch_postBuilder: @escaping @Sendable (porch_postBuilder_Values) -> Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, porch_postBuilder_Sendable: @escaping @Sendable (porch_postBuilder_Sendable_Values) -> SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                public init(porch_postBuilder: @escaping @Sendable (porch_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, porch_postBuilder_Sendable: @escaping @Sendable (porch_postBuilder_Sendable_Values) -> SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>) {
 		                    self.porch_postBuilder = porch_postBuilder
 		                    self.porch_postBuilder_Sendable = porch_postBuilder_Sendable
 		                }
@@ -186,10 +186,10 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
 		                public let hall_Sendable: @Sendable (hall_Sendable_Values) -> SafeDISendableScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built>
-		                public let porch_postBuilder: @Sendable (porch_postBuilder_Values) -> Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let porch_postBuilder: @Sendable (porch_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
 		                public let porch_postBuilder_Sendable: @Sendable (porch_postBuilder_Sendable_Values) -> SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>
 
-		                public init(hall_Sendable: @escaping @Sendable (hall_Sendable_Values) -> SafeDISendableScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built>, porch_postBuilder: @escaping @Sendable (porch_postBuilder_Values) -> Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, porch_postBuilder_Sendable: @escaping @Sendable (porch_postBuilder_Sendable_Values) -> SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                public init(hall_Sendable: @escaping @Sendable (hall_Sendable_Values) -> SafeDISendableScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built>, porch_postBuilder: @escaping @Sendable (porch_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, porch_postBuilder_Sendable: @escaping @Sendable (porch_postBuilder_Sendable_Values) -> SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built>) {
 		                    self.hall_Sendable = hall_Sendable
 		                    self.porch_postBuilder = porch_postBuilder
 		                    self.porch_postBuilder_Sendable = porch_postBuilder_Sendable
@@ -211,31 +211,31 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(windowOptionalBuilder: @escaping () -> (any Window)?, windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) {
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(hall: { _ in __safeDI_noScope_House_SafeDIScope_WindowOptional_Hall_Scope(__safeDI_builder) }, passage: { _ in __safeDI_noScope_House_SafeDIScope_WindowOptional_Passage_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Hall_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Hall_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDIScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(porch_postBuilder: { _ in __safeDI_noScope_Porch_SafeDICarrierScope_Post({ __safeDI_noScope_House_SafeDIScope_WindowOptional_Pole_Scope(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Porch_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Porch.__safeDI_PostCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Porch_SafeDICarrierScope_Post<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<__safeDI_Built> {
 		            .init(post: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Pole_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Pole_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(window: { _ in __safeDI_builder() }, hall: { _ in __safeDI_noScope_House_SafeDIScope_WindowOptional_Hall_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Passage_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_WindowOptional.Passage_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Passage_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDIScope_WindowOptional.Passage_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(hall: { _ in __safeDI_noScope_House_SafeDIScope_WindowOptional_Hall_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> House.SafeDISendableScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDISendableScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(hall_Sendable: { _ in __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Hall_Scope(__safeDI_builder) }, passage_Sendable: { _ in __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Passage_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Hall_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> House.SafeDISendableScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Hall_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDISendableScope_WindowOptional.Hall_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(porch_postBuilder: { _ in __safeDI_noScope_Porch_SafeDICarrierScope_Post({ __safeDI_noScope_House_SafeDIScope_WindowOptional_Pole_Scope(__safeDI_builder) }) }, porch_postBuilder_Sendable: { _ in __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Pole_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Pole_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> House.SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Pole_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(hall_Sendable: { _ in __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Hall_Scope(__safeDI_builder) }, porch_postBuilder: { _ in __safeDI_noScope_Porch_SafeDICarrierScope_Post({ __safeDI_noScope_House_SafeDIScope_WindowOptional_Pole_Scope(__safeDI_builder) }) }, porch_postBuilder_Sendable: { _ in __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Pole_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Passage_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> House.SafeDISendableScope_WindowOptional.Passage_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Passage_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDISendableScope_WindowOptional.Passage_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(hall_Sendable: { _ in __safeDI_noScope_House_SafeDISendableScope_WindowOptional_Hall_Scope(__safeDI_builder) })
 		        }
 		        self.init(__safeDI_windowOptionalBuilder: __safeDI_noScope_House_SafeDIScope_WindowOptional(windowOptionalBuilder), __safeDI_windowOptionalSendableBuilder: __safeDI_noScope_House_SafeDISendableScope_WindowOptional(windowOptionalSendableBuilder))
@@ -248,11 +248,11 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		            let porch: Porch = __safeDI_porch(up: up.porch_postBuilder(SafeDIScope_WindowOptional.Hall_Scope.porch_postBuilder_Values()), up_above: up_above.porch_postBuilder_Sendable(SafeDISendableScope_WindowOptional.Hall_Scope.porch_postBuilder_Sendable_Values()))
 		            return Hall(porch: porch)
 		        }
-		        @inline(never) func __safeDI_porch(up: Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Porch {
+		        @inline(never) func __safeDI_porch(up: __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Porch {
 		            _ = Porch.__safeDI_Porch_C299A61A150EFF3B.self // If this line does not compile, compile the code SafeDI generates for module Porches into Porches: under Bazel, add Porches’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Porch(__safeDI_postBuilder: __safeDI_postBuilder(up: up, up_above: up_above))
 		        }
-		        @inline(never) func __safeDI_postBuilder(up: Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Porch.__safeDI_PostCarrier<any Post> {
+		        @inline(never) func __safeDI_postBuilder(up: __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<any Post> {
 		            .init(post: { __safeDI_post(up: up.post(), up_above: up_above) })
 		        }
 		        @inline(never) func __safeDI_post(up: SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Pole {
@@ -270,11 +270,11 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		            let window: (any Window)? = up.window(SafeDIScope_WindowOptional.Pole_Scope.window_Values(lamp: lamp, porch: porch, hall: hall))
 		            return Pole(window: window, lamp: lamp, hall: hall, porch: porch)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_porch_(up: Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Porch {
+		        @inline(never) @Sendable nonisolated func __safeDI_porch_(up: __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Porch {
 		            _ = Porch.__safeDI_Porch_C299A61A150EFF3B.self // If this line does not compile, compile the code SafeDI generates for module Porches into Porches: under Bazel, add Porches’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Porch(__safeDI_postBuilder: __safeDI_postBuilder_(up: up, up_above: up_above))
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_postBuilder_(up: Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Porch.__safeDI_PostCarrier<any Post> {
+		        @inline(never) @Sendable nonisolated func __safeDI_postBuilder_(up: __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<any Post> {
 		            .init(post: { __safeDI_post_(up: up.post(), up_above: up_above) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_post_(up: SafeDIScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>, up_above: SafeDISendableScope_WindowOptional.Pole_Scope.__safeDI_Builder<(any Window)?>) -> Pole {
@@ -313,6 +313,8 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Houses_House = House
+
 		extension House {
 		    public enum __safeDI_House_6682FDF350E70AF7 {}
 		}
@@ -336,7 +338,8 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [662, 1_078, 1_910])
+		// Whether a `@Sendable` function reads a level bound outside it takes 12 more steps, however many labels there are.
+		#expect(steps == [674, 1_090, 1_922])
 	}
 
 	/// `House` opens a loop at each of its types, so the app’s call of `House` has a level for each, and a level holds a field for

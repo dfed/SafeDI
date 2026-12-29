@@ -197,7 +197,9 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func probes(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> [DifferentialValueProbe] {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock:
+		case .base, .baseLarge:
+			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).probes + fixture.optionalOverrideProbes(generatedFiles: generatedFiles)
+		case .seam, .publicMock:
 			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).probes
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
@@ -475,6 +477,14 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 	/// The first 16 digits of the SHA-256 digest of `details`, which stands for a text too long for a list of seeds.
 	var detailsDigest: String {
 		String(sha256HexDigest(of: Data(details.utf8)).prefix(16))
+	}
+
+	/// `details` for a reader: the comparator calls the path it compares with the known right one, and here that is only the
+	/// older release's own code, `releaseName`, which may be the wrong one of the two. The digest keeps the comparator's words.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func details(namingRelease releaseName: String) -> String {
+		let knownRight = "\n  known right: "
+		return details.replacing(knownRight, with: "\n  \(releaseName): ".padding(toLength: max(knownRight.count, releaseName.count + 5), withPad: " ", startingAt: 0))
 	}
 
 	/// Why the list of the graphs that trap this tree's generator is out of date for the graph of `seed`, or `nil` where it

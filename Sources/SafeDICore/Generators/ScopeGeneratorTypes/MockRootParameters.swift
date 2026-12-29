@@ -181,10 +181,14 @@ struct MockRootParameters {
 		struct Family: Hashable, Sendable {
 			let holeType: SeamSignature.HoleType
 			let isSendable: Bool
+			/// Whether the builder is `@Sendable` only because a `@Sendable` builder function of the mock captures it: the mocks
+			/// the tree calls take it as a plain one, so it has the plain builder’s label.
+			let isLabeledPlain: Bool
 
-			init(holeType: SeamSignature.HoleType, isSendable: Bool) {
+			init(holeType: SeamSignature.HoleType, isSendable: Bool, isLabeledPlain: Bool = false) {
 				self.holeType = holeType
 				self.isSendable = isSendable
+				self.isLabeledPlain = isLabeledPlain
 			}
 
 			/// The family of a place inside a fill (`FillPlace`): the `@Sendable` one where the place is bound inside a

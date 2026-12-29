@@ -172,10 +172,10 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token token: SendableLazilyInstantiated<Token>) {
-			        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+			        @inline(never) func __safeDI_serviceBuilder() -> __safeDI_Session_Outer.__safeDI_ServiceCarrier<any Service> {
 			            .init(shelf: __safeDI_shelf())
 			        }
-			        @inline(never) func __safeDI_shelf() -> Shelf.__safeDI_ServiceCarrier<any Service> {
+			        @inline(never) func __safeDI_shelf() -> __safeDI_Session_Shelf.__safeDI_ServiceCarrier<any Service> {
 			            .init(service: { values_token, values_leafBuilder in __safeDI_service(token_above: values_token) })
 			        }
 			        @inline(never) func __safeDI_service(token_above: LazilyInstantiated<Token>) -> ServiceImpl {

@@ -126,9 +126,9 @@ struct SafeDIToolLibraryLoopBuilderReadByFillTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_DetectingCarrier_Editor<__safeDI_Built> {
-		        public let loader: Loader.__safeDI_DetectingCarrier<__safeDI_Built>
+		        public let loader: __safeDI_Library_Loader.__safeDI_DetectingCarrier<__safeDI_Built>
 
-		        public init(loader: Loader.__safeDI_DetectingCarrier<__safeDI_Built>) {
+		        public init(loader: __safeDI_Library_Loader.__safeDI_DetectingCarrier<__safeDI_Built>) {
 		            self.loader = loader
 		        }
 		    }
@@ -163,17 +163,19 @@ struct SafeDIToolLibraryLoopBuilderReadByFillTests: ~Copyable {
 		            let loader: Loader = __safeDI_loader(up: up.loader, courierBuilder: courierBuilder)
 		            return Editor(loader: loader)
 		        }
-		        @inline(never) func __safeDI_loader(up: Loader.__safeDI_DetectingCarrier<any Detecting>, courierBuilder: Instantiator<Courier>?) -> Loader {
+		        @inline(never) func __safeDI_loader(up: __safeDI_Library_Loader.__safeDI_DetectingCarrier<any Detecting>, courierBuilder: Instantiator<Courier>?) -> Loader {
 		            _ = Loader.__safeDI_Loader_874F284384A192F4.self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Loader(__safeDI_detectingBuilder: up, __safeDI_providingBuilder: __safeDI_providingBuilder(courierBuilder: courierBuilder))
 		        }
-		        @inline(never) func __safeDI_providingBuilder(courierBuilder: Instantiator<Courier>?) -> Loader.__safeDI_ProvidingCarrier<any Providing> {
+		        @inline(never) func __safeDI_providingBuilder(courierBuilder: Instantiator<Courier>?) -> __safeDI_Library_Loader.__safeDI_ProvidingCarrier<any Providing> {
 		            .init(providing: { Monitor(courierBuilder: courierBuilder) })
 		        }
 		        let courier: Courier = __safeDI_courier(courierBuilder: courierBuilder, up: __safeDI_detectingBuilder.courier(courierBuilder))
 		        self.init(courier: courier)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Mixer = Mixer
 
 		extension Mixer {
 		    public enum __safeDI_Mixer_B9BC8073C7072A28 {}

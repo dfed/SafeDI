@@ -48,13 +48,16 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - A `Detector` that fills `Loader`’s place and reads the builder where `Loader` doesn’t receive it: SafeDI refuses it, as
 ///   2.4.6 does, since `Mixer` passes that place on from a caller that can’t hand it the builder.
+/// - A `Detector` that requires the builder at `Editor`’s place where `Editor` doesn’t receive it and `Monitor` reads it only if
+///   available: the app’s code doesn’t compile, as with 2.4.6 (“'nil' is not compatible with expected argument type”).
+/// - A `Detector` at `Loader`’s place that reads nothing, or in the other form, where `Loader` receives the builder.
 /// - A `Monitor` that requires the builder where `Loader` receives it only if available: SafeDI refuses it.
 /// - The SwiftPM plugin’s integration: a library’s stored file is read the same way under both, and other draws run both.
 /// - A `Sendable` builder on the way: its `@Sendable` function would capture the loop’s plain builder.
 /// - A mock: `mock()` takes a library type’s places as its own parameters, and a public mock of `Mixer` takes the builder in
 ///   its optional form from its own inputs, which count what fills read.
 ///
-/// Seeds 2, 5, 19 and 22 draw the shape whose generated code didn’t compile, in both orders.
+/// Seeds 2, 5, 19, 22 and 31 draw the shape whose generated code didn’t compile, in both orders.
 enum GraphFuzzerLoopBuilderReadByFillDraw {
 	/// "LoopRead" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F7052656164
@@ -101,6 +104,9 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 		let loaderIsBuiltByInstantiator = random.percentChance(50)
 		let editorHoldsDetecting = random.percentChance(30)
 		let loaderRead = random.percentChance(40) ? (fillRead == .required ? .required : read(&random)) : nil
+		let drawnDetectorRead = editorHoldsDetecting ? (random.percentChance(50) ? read(&random) : nil) : loaderRead
+		// The one shape of these whose generated code doesn’t compile (“Cells not drawn”).
+		let isRequiredBesideOptionalFillAlone = editorHoldsDetecting && drawnDetectorRead == .required && fillRead == .onlyIfAvailable && editorRead == nil
 		return Draw(
 			seed: seed,
 			fillRead: fillRead,
@@ -109,7 +115,7 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 			mixerDeclaresBuilder: mixerDeclaresBuilder,
 			loaderIsBuiltByInstantiator: loaderIsBuiltByInstantiator,
 			editorHoldsDetecting: editorHoldsDetecting,
-			detectorRead: editorHoldsDetecting ? (random.percentChance(50) ? read(&random) : nil) : loaderRead,
+			detectorRead: isRequiredBesideOptionalFillAlone ? .onlyIfAvailable : drawnDetectorRead,
 		)
 	}
 

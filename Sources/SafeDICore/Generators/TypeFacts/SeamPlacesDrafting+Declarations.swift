@@ -64,7 +64,7 @@ struct SeamPlacesDeclarationDrafter {
 	}
 
 	/// What decides, for the child a binding of `variant`'s scope builds, whether a type above the seam can build it: the
-	/// labels the seam's caller would hold, sorted. `nil` for an alias, a fill
+	/// labels the seam's caller would hold. `nil` for an alias, a fill
 	/// and a child whose tree receives a label the caller does not hold other than its own.
 	func buildability(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.Buildability? {
 		let targets = world.edges(from: world.declaration(of: variant))
@@ -81,7 +81,7 @@ struct SeamPlacesDeclarationDrafter {
 			world.receives.receivedIncludingFills(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
 		}
 		guard receivedByTree.allSatisfy({ receivedLabels.contains($0) || $0 == property.label }) else { return nil }
-		return SeamSignature.Places.Buildability(labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted())
+		return SeamSignature.Places.Buildability(labelsHeldAboveSeam: receivedLabels.union([property.label]))
 	}
 
 	/// What the call at `level`'s next edge receives, where every route to it closes a cycle: as the tree's scope that closes

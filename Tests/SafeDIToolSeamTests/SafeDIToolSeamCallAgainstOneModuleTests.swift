@@ -216,10 +216,10 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let `values_my token` = Token()
-		        func __safeDI_placeBuilder() -> Screen.__safeDI_PlaceCarrier<any Place> {
+		        func __safeDI_placeBuilder() -> __safeDI_Lib_Screen.__safeDI_PlaceCarrier<any Place> {
 		            .init(holder: __safeDI_holder())
 		        }
-		        func __safeDI_holder() -> Screen.__safeDI_PlaceCarrier_Holder<any Place> {
+		        func __safeDI_holder() -> __safeDI_Lib_Screen.__safeDI_PlaceCarrier_Holder<any Place> {
 		            .init(place: { `values__my token` in Fill(`my token`: `values__my token`, `values_my token`: `values_my token`) })
 		        }
 		        func __safeDI_screen() -> Screen {

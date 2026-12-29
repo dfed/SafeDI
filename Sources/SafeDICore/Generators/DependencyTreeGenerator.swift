@@ -113,9 +113,16 @@ public actor DependencyTreeGenerator {
 				plainTypeDeclarations: viewPlainTypeDeclarations.filter { canName($0.levelBeforeExtendedTypeCap, $0.moduleName, $0.packageName) },
 			)
 		} ?? (instantiables: viewInstantiables, plainTypeDeclarations: viewPlainTypeDeclarations)
+		let dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = if let modulesRead = emittingModule?.modulesReadByRunOfModule {
+			{ moduleName in modulesRead(moduleName).moduleNames }
+		} else {
+			nil
+		}
 		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
+			dependencyModuleNames: dependencyModuleNames,
+			importStatementsOfModule: emittingModule?.importStatementsOfModule,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
@@ -182,18 +189,22 @@ public actor DependencyTreeGenerator {
 		///     other, which lets a proof drop a declaration of a module the mentioning module does not read
 		///     (`TypeAccessProof.ModuleReach`). `nil` when SafeDI is not told, as `query needs` is not: no candidate's
 		///     module then reads another, and every mention reads every module.
+		///   - importStatementsOfModule: The imports of the named module’s files that hold what SafeDI reads, or `nil` where
+		///     `modulesReadByRunOfModule` names every module that a module can import.
 		public init(
 			identity: ModuleIdentity,
 			isOwnFile: @escaping @Sendable (String) -> Bool,
 			isReadableFile: @escaping @Sendable (String) -> Bool,
 			additionalMocksToGenerateLocation: Dependency.DeclarationLocation?,
 			modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?,
+			importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
 		) {
 			self.identity = identity
 			self.isOwnFile = isOwnFile
 			self.isReadableFile = isReadableFile
 			self.additionalMocksToGenerateLocation = additionalMocksToGenerateLocation
 			self.modulesReadByRunOfModule = modulesReadByRunOfModule
+			self.importStatementsOfModule = importStatementsOfModule
 		}
 
 		let identity: ModuleIdentity
@@ -201,6 +212,7 @@ public actor DependencyTreeGenerator {
 		let isReadableFile: @Sendable (String) -> Bool
 		let additionalMocksToGenerateLocation: Dependency.DeclarationLocation?
 		let modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
 	}
 
 	public struct GeneratedRoot: Sendable {
@@ -933,9 +945,9 @@ public actor DependencyTreeGenerator {
 		let runs = (0..<runCount).map { run in
 			(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)
 		}
-		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { [jobs] run, _ in
+		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { [jobs, declaredTypeNames] run, _ in
 			try WrittenRoots(roots: jobs[run].map { job in
-				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, findsCaptures: findsCaptures)
+				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, declaredTypeNames: declaredTypeNames, findsCaptures: findsCaptures)
 			})
 		}.flatMap(\.roots)
 	}
@@ -943,20 +955,33 @@ public actor DependencyTreeGenerator {
 	/// The code of the root of `job`, one of those `rootTrees(of:bodies:leavingOut:dotGraph:valuesTiersOmit:)` writes.
 	/// - Parameters:
 	///   - functionsDeclaredOnce: The functions the module's file declares once for all its roots, by name.
+	///   - declaredTypeNames: The names the modules SafeDI read declare types by.
 	///   - findsCaptures: Whether the root's `@Sendable` functions can capture a wrapper that is not `Sendable`.
-	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], findsCaptures: Bool) throws -> RootScopeInfo {
+	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], declaredTypeNames: DeclaredTypeNames, findsCaptures: Bool) throws -> RootScopeInfo {
 		let root = job.root
 		let scope = root.scope
 		var reads = RootReads(root: job.body, in: bodies)
 		if findsCaptures, reads.mayCaptureNonSendableWrapper() {
 			reads.leaveOutParametersThatEveryCallHandsNil()
 		}
+		var typesOfValues = RootCode.TypesOfValues(namedInFileOf: scope.instantiable, declaredTypeNames: declaredTypeNames, module: bodies)
+		reads.readWhereBound { value in
+			if case .nestedInUnknownType = typesOfValues.naming(ofValue: value) {
+				true
+			} else {
+				false
+			}
+		}
+		reads.findFunctionsForActors(in: bodies)
 		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch
 		} else {
 			var rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
-			try rootCode.declareLevelsOfActorsOnce()
+			// The lines written to be compared are those declared, so they are written as the code below is.
+			try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(root.ownSeamRoot != nil) {
+				try rootCode.declareFunctionsForActorsOnce()
+			}
 			let code = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
@@ -979,7 +1004,7 @@ public actor DependencyTreeGenerator {
 				instantiable: scope.instantiable,
 				sourceFilePath: job.sourceFilePath,
 				built: .nodeRecords(NodeRecordsLayout(code: code)),
-				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
+				fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues)) { $0.formUnion($1.fulfillers) },
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
 				unpassableCycleLabels: [],
@@ -1175,6 +1200,7 @@ public actor DependencyTreeGenerator {
 			nil
 		}
 		let importedModuleNames = Set(importStatementsByModuleName.keys)
+		let typeImportsByModuleName = FulfillerImports.typeImports(for: fulfillers)
 		return importStatementsByModuleName
 			.flatMap { moduleName, importStatements in
 				// A module imported whole in several ways is imported the way that asks for least: without
@@ -1203,7 +1229,14 @@ public actor DependencyTreeGenerator {
 				} else {
 					.noLevel
 				}
-				return writtenImportStatements.map(spelling.source(of:))
+				let typeImports = typeImportsByModuleName[moduleName.spelledWithoutBackticks] ?? []
+				guard !typeImports.isEmpty, let wholeModuleImport = writtenImportStatements.first(where: \.type.isEmpty) else {
+					return writtenImportStatements.map { spelling.source(of: $0, and: []) }
+				}
+				return writtenImportStatements.map { importStatement in
+					// A type is imported by itself beside the whole module, whose import shows that the file can have it.
+					spelling.source(of: importStatement, and: importStatement == wholeModuleImport ? typeImports.map { $0.beside(wholeModuleImport) } : [])
+				}
 			}
 			.sorted()
 			.joined(separator: "\n")
@@ -1223,12 +1256,7 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// A collection of `@Instantiable`-decorated types that are at the roots of their respective dependency trees.
-	lazy var rootInstantiables: Set<TypeDescription> = Set(
-		typeDescriptionToFulfillingInstantiableMap
-			.values
-			.filter(\.isRoot)
-			.map(\.concreteInstantiable),
-	)
+	lazy var rootInstantiables: Set<TypeDescription> = Self.roots(among: typeDescriptionToFulfillingInstantiableMap)
 
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath

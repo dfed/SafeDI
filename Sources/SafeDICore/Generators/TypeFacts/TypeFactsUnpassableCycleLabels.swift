@@ -414,9 +414,12 @@ extension TypeFactsGraph {
 		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
 			self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 		}
+		var mergedLabelCount = 0
+		defer { GenerationWork.record(mergedLabelCount, by: .mergingLabelsOfLoopBodies) }
 		/// `redeclarations` with those of `others`, each label keeping the declaration that comes first in source order.
 		func merging(_ redeclarations: [String: CycleParameter.Redeclaration], _ others: [String: CycleParameter.Redeclaration]) -> [String: CycleParameter.Redeclaration] {
-			redeclarations.merging(others) { $0.preceding($1) }
+			mergedLabelCount += others.count
+			return redeclarations.merging(others) { $0.preceding($1) }
 		}
 		// Every place of a declaration on a cycle, in the order a walk from the root first meets each.
 		var places = [CyclePlace]()

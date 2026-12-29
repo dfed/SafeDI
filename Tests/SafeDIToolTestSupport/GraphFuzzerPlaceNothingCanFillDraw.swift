@@ -252,3 +252,139 @@ enum GraphFuzzerPlaceNothingCanFillDraw {
 		"""
 	}
 }
+
+/// The draw’s second shape: towns in a ring whose places stay `nil`, beside library types that build one of them.
+///
+/// Each `Town` is a library type that builds two streets, which lead to a room with a window as in the first shape. The pane that
+/// fills a window reads the lamp of the town’s other house, which its place isn’t handed, and builds the next `Town` again. `Square`,
+/// a library type of the app’s module, builds a `Street` and a `Town`, and reaches the panes only as the protocols that they fulfill.
+/// What its initializer asks for can’t depend on a library type beside it that names a pane, on the number of tasks, or on both.
+///
+/// The axes of the shape matrix that this shape draws: the towns of the ring, library types on another way round it, which street
+/// `Square` builds, which pane the neighbor names, the number of tasks, the declaration order and the integration. What it leaves
+/// out: values, which the comparison of `Square`’s code with itself doesn’t need.
+extension GraphFuzzerPlaceNothingCanFillDraw {
+	/// "NilTowns" in ASCII.
+	static let ringRandomSeedMask: UInt64 = 0x4E696C546F776E73
+
+	/// One seed’s ring, before it is spelled as source.
+	struct Ring: Equatable {
+		let seed: UInt64
+		let towns: Int
+		/// The library types on another way from the first `Town` back to it, which hold no place.
+		let quietTowns: Int
+		/// The street that `Square` builds beside the first `Town`.
+		let streetOfSquare: Int
+		/// The pane that the neighbor of `Square` builds by its own name.
+		let paneNamedByNeighbor: Int
+		/// The tasks that work out the library types beside a single one.
+		let taskCount: Int
+		let isReversed: Bool
+		let integration: MultiModuleIntegration
+
+		/// What starts the name of each of the graph’s types.
+		var typePrefix: String {
+			"S\(seed)_"
+		}
+	}
+
+	static func ring(seed: UInt64) -> Ring {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ ringRandomSeedMask)
+		let towns = random.element(of: [1, 2, 3])
+		let streets = Array(1...(2 * towns))
+		return Ring(
+			seed: seed,
+			towns: towns,
+			quietTowns: random.element(of: [0, 1, 2]),
+			streetOfSquare: random.element(of: streets),
+			paneNamedByNeighbor: random.element(of: streets),
+			taskCount: random.element(of: [2, 3, 4]),
+			isReversed: random.percentChance(50),
+			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+		)
+	}
+
+	/// The modules of `ring`, each above those before it.
+	/// - Parameter hasNeighbor: Whether a library type beside `Square` builds a pane by its own name.
+	static func modules(of ring: Ring, hasNeighbor: Bool) -> [ModuleFixture] {
+		let prefix = ring.typePrefix
+		let streets = 1...(2 * ring.towns)
+		func instantiated(_ label: String, _ type: String) -> Member {
+			Member(attribute: "@Instantiated", label: label, type: type)
+		}
+		func declaration(of type: String, isLibraryType: Bool = false, isRoot: Bool = false, fulfilling fulfilledType: String? = nil, members: [Member] = []) -> String {
+			let arguments = (isRoot ? ["isRoot: true"] : [])
+				+ (isLibraryType ? ["generateDependencyTree: true"] : [])
+				+ (fulfilledType.map { ["fulfillingAdditionalTypes: [(any \(prefix)\($0)).self]"] } ?? [])
+			return Self.declaration(
+				of: prefix + type,
+				macro: "@Instantiable" + (arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))"),
+				conformances: fulfilledType.map { ", \(prefix)\($0)" } ?? "",
+				members: ring.isReversed ? members.reversed() : members,
+			)
+		}
+		func town(_ index: Int) -> String {
+			"Town\(index % ring.towns)"
+		}
+		func quietTown(_ index: Int) -> String {
+			index == ring.quietTowns ? town(0) : "QuietTown\(index)"
+		}
+		let imports = "import Houses\nimport Plans\nimport Rooms\nimport SafeDI\nimport Streets\n"
+		let plans = ["import SafeDI\n"] + streets.map { street in
+			["Home", "Den", "Window"].map { "public protocol \(prefix)\($0)\(street): Sendable {}\n" }.joined()
+				+ declaration(of: "Lamp\(street)")
+				+ declaration(of: "Block\(street)", isLibraryType: true, members: [
+					Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)House\(street)\")", label: "home", type: "ErasedInstantiator<(), any \(prefix)Home\(street)>"),
+				])
+		}
+		let houses = ["import Plans\nimport SafeDI\n"] + streets.map { street in
+			declaration(of: "House\(street)", isLibraryType: true, fulfilling: "Home\(street)", members: [instantiated("lamp\(street)", "\(prefix)Lamp\(street)"), instantiated("den", "any \(prefix)Den\(street)")])
+		}
+		let rooms = ["import Plans\nimport SafeDI\n"] + streets.map { street in
+			declaration(of: "Room\(street)", isLibraryType: true, fulfilling: "Den\(street)", members: [
+				Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "window", type: "(any \(prefix)Window\(street))?"),
+			])
+		}
+		let streetsOfTowns = ["import Houses\nimport Plans\nimport Rooms\nimport SafeDI\n"] + streets.map { street in
+			declaration(of: "Street\(street)", isLibraryType: true, members: [instantiated("block", "\(prefix)Block\(street)")])
+		}
+		let panes = streets.map { street in
+			let lampOfNeighbor = street.isMultiple(of: 2) ? street - 1 : street + 1
+			return declaration(of: "Pane\(street)", fulfilling: "Window\(street)", members: [
+				Member(attribute: "@Received", label: "lamp\(lampOfNeighbor)", type: "\(prefix)Lamp\(lampOfNeighbor)"),
+				instantiated("townBuilder", "Instantiator<\(prefix)\(town((street + 1) / 2))>"),
+			])
+		}
+		let towns = (0..<ring.towns).map { index in
+			let wayBesides = index == 0 && ring.quietTowns > 0 ? [instantiated("quietBuilder", "Instantiator<\(prefix)\(quietTown(0))>")] : []
+			return declaration(of: town(index), isLibraryType: true, members: [2 * index + 1, 2 * index + 2].map { instantiated("street\($0)", "\(prefix)Street\($0)") } + wayBesides)
+		} + (0..<ring.quietTowns).map { index in
+			declaration(of: quietTown(index), isLibraryType: true, members: [instantiated("nextBuilder", "Instantiator<\(prefix)\(quietTown(index + 1))>")])
+		}
+		let firstTown = instantiated("town", "\(prefix)\(town(0))")
+		let square = declaration(of: "Square", isLibraryType: true, members: [instantiated("street", "\(prefix)Street\(ring.streetOfSquare)"), firstTown])
+		let neighbor = declaration(of: "Neighbor", isLibraryType: true, members: [instantiated("pane", "\(prefix)Pane\(ring.paneNamedByNeighbor)"), firstTown])
+		var membersOfRoot = streets.map { instantiated("lamp\($0)", "\(prefix)Lamp\($0)") }
+		membersOfRoot.append(instantiated("square", "\(prefix)Square"))
+		if hasNeighbor {
+			membersOfRoot.append(instantiated("neighbor", "\(prefix)Neighbor"))
+		}
+		let root = declaration(of: "Root", isRoot: true, members: membersOfRoot)
+		let app: [String] = [imports] + panes + towns + [square] + (hasNeighbor ? [neighbor] : []) + [root]
+		let modules: [(name: String, declarations: [String], dependencies: [String])] = [
+			("Plans", plans, []),
+			("Houses", houses, ["Plans"]),
+			("Rooms", rooms, ["Plans"]),
+			("Streets", streetsOfTowns, ["Plans", "Houses", "Rooms"]),
+			("App", app, ["Plans", "Houses", "Rooms", "Streets"]),
+		]
+		return modules.map { name, declarations, dependencies in
+			ModuleFixture(
+				name: name,
+				packageName: "town",
+				swiftFileContentByFilePath: ["\(name).swift": declarations.joined(separator: "\n")],
+				dependencies: dependencies,
+			)
+		}
+	}
+}

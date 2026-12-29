@@ -419,6 +419,10 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		var listed = [Int]()
 		var fieldsOfEveryWay = [Int]()
 		var scopesReadForLabels = [Int]()
+		var wordsJoined = [Int]()
+		var casesOfLevels = [Int]()
+		var dominators = [Int]()
+		var declarationsMade = [Int]()
 		for places in [3, 4, 5, 6] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -426,20 +430,28 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay && $0.step != .findingLabelsNoParameterCanPass }.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay && $0.step != .findingLabelsNoParameterCanPass && $0.step != .joiningWhatSeamSitesReach && $0.step != .lookingForFulfillersLevels && $0.step != .findingDominators && $0.step != .makingDeclarationsPlacesLack }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 			fieldsOfEveryWay.append(work.recorded.filter { $0.step == .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
 			listed.append(work.recorded.filter { $0.step == .listingPlacesInTrees }.reduce(0) { $0 + $1.elementCount })
 			scopesReadForLabels.append(work.recorded.filter { $0.step == .findingLabelsNoParameterCanPass }.reduce(0) { $0 + $1.elementCount })
+			wordsJoined.append(work.recorded.filter { $0.step == .joiningWhatSeamSitesReach }.reduce(0) { $0 + $1.elementCount })
+			casesOfLevels.append(work.recorded.filter { $0.step == .lookingForFulfillersLevels }.reduce(0) { $0 + $1.elementCount })
+			dominators.append(work.recorded.filter { $0.step == .findingDominators }.reduce(0) { $0 + $1.elementCount })
+			declarationsMade.append(work.recorded.filter { $0.step == .makingDeclarationsPlacesLack }.reduce(0) { $0 + $1.elementCount })
 		}
 		// Of these, 28, 70, 126 and 196 look up the struct of each case that hands on values, `7 * (n * n - n - 2)`. They came with
 		// the structs that libraries share by the values they are handed. They grow with the square of the places on each library
 		// type, so in line with the app’s places. So do the steps that list the types and the places beneath each library type and
 		// that order siblings. 36, 53, 74 and 99 look for values of levels that no round of the loop opened, about two for each place.
-		#expect(steps == [4_994, 7_445, 10_559, 14_366])
+		// 15, 23, 33 and 45 ask which levels give a value, one for each call of a level, `n * n + n + 3`, and twice as many count
+		// the column that says when each child starts, one for each edge of a world of a library.
+		#expect(steps == [5_039, 7_514, 10_658, 14_501])
 		// Each scope in the trees of the library types that the app calls, read once for a label received in two forms. It’s counted by
 		// itself since it got a name; before that, each called type’s tree was read apart and no step said so.
 		#expect(scopesReadForLabels == [22, 31, 42, 55])
+		// Which loops and fills come again beneath each type, joined along each call, counted by itself since it got a name.
+		#expect(wordsJoined == [60, 92, 132, 180])
 		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
 		#expect(joined == [12, 30, 60, 105])
 		// Each scope that a scope builds and each place that a list of the places in a tree is joined from, counted by itself for
@@ -447,6 +459,14 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		#expect(listed == [30, 46, 66, 90])
 		// Each field that the ways to a place carry, once for each of its three readers, for the same reason.
 		#expect(fieldsOfEveryWay == [36, 90, 180, 315])
+		// Each case of a library type's levels, gone through once per call of the type for one that a fulfiller of a place has of
+		// its own, counted by itself for the same reason.
+		#expect(casesOfLevels == [15, 23, 33, 45])
+		// Each node and edge of the graphs that tell what stands on every way to a declaration, counted by themselves for the same
+		// reason.
+		#expect(dominators == [16, 18, 20, 22])
+		// Each value that a way tells its place it can’t be handed, once for all ways that tell of it, for the same reason.
+		#expect(declarationsMade == [108, 212, 372, 600])
 	}
 
 	@Test

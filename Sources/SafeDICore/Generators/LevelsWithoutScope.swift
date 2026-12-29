@@ -69,11 +69,17 @@ extension ScopeGenerator {
 
 		/// The name and declaration of each local function `functionDeclarations(reachedFrom:indent:)` declares, in its order.
 		mutating func functions(reachedFrom roots: [SeamSignature.ScopeEnum.Key], indent: String) -> [(name: String, declaration: String)] {
+			var declaredKeys = Set<SeamSignature.ScopeEnum.Key>()
+			return functions(reachedFrom: roots, declaredKeys: &declaredKeys, indent: indent)
+		}
+
+		/// The same, but for the functions of the levels of `declaredKeys`, which it adds those it declares to: code that builds levels
+		/// of several libraries, one in another, declares each function once.
+		mutating func functions(reachedFrom roots: [SeamSignature.ScopeEnum.Key], declaredKeys: inout Set<SeamSignature.ScopeEnum.Key>, indent: String) -> [(name: String, declaration: String)] {
 			var declarations = [(name: String, declaration: String)]()
-			var visitedKeys = Set<SeamSignature.ScopeEnum.Key>()
 			var keysToVisit = Array(roots.reversed())
 			while let key = keysToVisit.popLast() {
-				guard visitedKeys.insert(key).inserted, let scopeEnum = enumsByKey[key] else { continue }
+				guard let scopeEnum = enumsByKey[key], declaredKeys.insert(key).inserted else { continue }
 				declarations.append((name: Self.functionName(ofLevel: key, in: enumsByKey), declaration: functionDeclaration(of: scopeEnum, indent: indent)))
 				var heldKeys = [SeamSignature.ScopeEnum.Key]()
 				for enumCase in scopeEnum.cases {
@@ -148,7 +154,7 @@ extension ScopeGenerator {
 		}
 
 		private static func functionName(ofLevel key: SeamSignature.ScopeEnum.Key, in enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]) -> String {
-			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.type ?? key.seamType)
+			ReservedName.levelWithoutScopeFunctionName(ofEnum: enumsByKey[key]?.typeForGeneratedNames ?? key.seamType)
 		}
 
 		var knownTypes: KnownTypes?

@@ -158,6 +158,8 @@ struct SafeDIToolSeamCarrierIsolationTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_4F2020B42ED8EAF2 {}
 		}
@@ -168,26 +170,27 @@ struct SafeDIToolSeamCarrierIsolationTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
 		    public \(root == .structRoot ? "" : "convenience ")init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        func __safeDI_detailBuilder(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_workBuilder() -> Home.__safeDI_ApiCarrier_Work<any Api> {
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
 		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        func __safeDI_home() -> Home {

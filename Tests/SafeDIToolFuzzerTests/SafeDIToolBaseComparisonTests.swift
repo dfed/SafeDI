@@ -396,7 +396,7 @@ struct SafeDIToolBaseComparisonTests {
 	/// the test process that does not close on `exec`, for as long as it runs. Foundation's atomic write opens one
 	/// that does not, so a script written with it once failed to start, with a compile another test had started
 	/// holding it open.
-	private static func script(_ body: String, filesToDelete: inout [URL]) throws -> URL {
+	static func script(_ body: String, filesToDelete: inout [URL]) throws -> URL {
 		let file = TestTemporaryDirectory.uniquePath(prefix: "safedi-base-comparison-tool-", pathExtension: "sh")
 		let fileBeingWritten = file.appendingPathExtension("writing")
 		filesToDelete.append(file)

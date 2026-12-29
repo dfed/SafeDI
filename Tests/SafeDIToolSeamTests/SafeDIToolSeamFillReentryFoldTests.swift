@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -129,7 +130,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		extension Screen {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_loggerBuilder() -> Page.__safeDI_LoggerCarrier<any Logger> {
+		        @inline(never) func __safeDI_loggerBuilder() -> __safeDI_Core_Page.__safeDI_LoggerCarrier<any Logger> {
 		            .init(logger: { __safeDI_logger() })
 		        }
 		        @inline(never) func __safeDI_logger() -> DefaultLogger {
@@ -149,7 +150,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
 		            return C(aBuilder: aBuilder)
 		        }
-		        @inline(never) func __safeDI_serviceBuilder() -> Page.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder() -> __safeDI_Core_Page.__safeDI_ServiceCarrier<any Service> {
 		            .init(service: { values_logger in __safeDI_service() })
 		        }
 		        @inline(never) func __safeDI_service() -> DefaultService {
@@ -160,10 +161,10 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            _ = Book.__safeDI_Book_5BCE87B5B8CC6925.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Book(__safeDI_loggerBuilder: __safeDI_loggerBuilder_(), __safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_() -> Book.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder_() -> __safeDI_Mid_Book.__safeDI_ServiceCarrier<any Service> {
 		            .init(pageBuilder: __safeDI_serviceBuilder())
 		        }
-		        @inline(never) func __safeDI_loggerBuilder_() -> Book.__safeDI_LoggerCarrier<any Logger> {
+		        @inline(never) func __safeDI_loggerBuilder_() -> __safeDI_Mid_Book.__safeDI_LoggerCarrier<any Logger> {
 		            .init(pageBuilder: __safeDI_loggerBuilder())
 		        }
 		        @inline(never) func __safeDI_page() -> Page {
@@ -271,7 +272,7 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		extension Screen {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder() -> Page.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder() -> __safeDI_Core_Page.__safeDI_ServiceCarrier<any Service> {
 		            .init(service: { __safeDI_service() })
 		        }
 		        @inline(never) func __safeDI_service() -> DefaultService {
@@ -284,14 +285,14 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            _ = Book.__safeDI_Book_15E1E888FD9DDFFA.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Book(__safeDI_serviceBuilder: __safeDI_serviceBuilder_())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_() -> Book.__safeDI_ServiceCarrier<any Service> {
+		        @inline(never) func __safeDI_serviceBuilder_() -> __safeDI_Mid_Book.__safeDI_ServiceCarrier<any Service> {
 		            .init(pageBuilder: __safeDI_serviceBuilder())
 		        }
 		        @inline(never) func __safeDI_chapter() -> Chapter {
 		            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder())
 		        }
-		        @inline(never) func __safeDI_storeBuilder() -> Chapter.__safeDI_StoreCarrier<any Store> {
+		        @inline(never) func __safeDI_storeBuilder() -> __safeDI_Core_Chapter.__safeDI_StoreCarrier<any Store> {
 		            .init(store: { __safeDI_store() })
 		        }
 		        @inline(never) func __safeDI_store() -> DefaultStore {
@@ -302,10 +303,10 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		            _ = Volume.__safeDI_Volume_4ED582B2CE95B79B.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Volume(__safeDI_shelfBuilder: __safeDI_shelfBuilder(), __safeDI_storeBuilder: __safeDI_storeBuilder_())
 		        }
-		        @inline(never) func __safeDI_storeBuilder_() -> Volume.__safeDI_StoreCarrier<any Store> {
+		        @inline(never) func __safeDI_storeBuilder_() -> __safeDI_Mid_Volume.__safeDI_StoreCarrier<any Store> {
 		            .init(chapter: __safeDI_storeBuilder())
 		        }
-		        @inline(never) func __safeDI_shelfBuilder() -> Volume.__safeDI_ShelfCarrier<any Shelf> {
+		        @inline(never) func __safeDI_shelfBuilder() -> __safeDI_Mid_Volume.__safeDI_ShelfCarrier<any Shelf> {
 		            .init(shelf: { values_chapter in DefaultShelf() })
 		        }
 		        @inline(never) func __safeDI_page() -> Page {
@@ -495,7 +496,56 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		}
 	}
 
+	/// `Live` fills `Step`’s place and leads to `Table`, which builds itself again through `Urn`. Every `Door` leads to every `Gate`, and
+	/// each of those to `Table`, whose function so has a place for each pair of them and takes every cup at each. It lists a cup
+	/// once, not once for each place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsEachValueOncePerFunction_whenPlacesOfFunctionsInFillsLoopAndTheirValuesGrow() async throws {
+		var steps = [[Int]]()
+		for gateCount in [2, 4, 8] {
+			var stepsOfGates = [Int]()
+			for cupCount in [2, 4, 8] {
+				let modules = Self.homeFilledByTableBeneathGates(gateCount: gateCount, cupCount: cupCount)
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				// The walk that the fold is compared with visits every route, which is no work of SafeDI’s.
+				_ = try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+					try await GenerationWork.$observer.withValue(work.observer) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+					}
+				}
+				stepsOfGates.append(work.recorded.reduce(0) { $1.step == .makingStatesInsideFills ? $0 + $1.elementCount : $0 })
+			}
+			steps.append(stepsOfGates)
+		}
+		#expect(steps == [[126, 162, 234], [222, 274, 378], [510, 594, 762]])
+	}
+
 	// MARK: Private
+
+	/// `homeFilledByLibrary`, where `Live` makes the cups that `Table`’s `Reader` receives and leads to `Table`, `Urn` and every door.
+	/// There are as many doors as gates. `Urn` makes cups of its own, so `Table` takes the cups wherever it stands beneath no `Urn`,
+	/// and none beneath one.
+	private static func homeFilledByTableBeneathGates(gateCount: Int, cupCount: Int) -> [ModuleFixture] {
+		let cups: [String] = (0..<cupCount).map { "cup\($0): Cup\($0)" }
+		let gateBuilders: [String] = (0..<gateCount).map { "gate\($0)Builder: Instantiator<Gate\($0)>" }
+		let doorBuilders: [String] = (0..<gateCount).map { "door\($0)Builder: Instantiator<Door\($0)>" }
+		let tableBuilder = "tableBuilder: Instantiator<Table>"
+		let urnBuilder = "urnBuilder: Instantiator<Urn>"
+		var types: [(name: String, properties: [String])] = [
+			("Live", cups + [tableBuilder, urnBuilder] + doorBuilders),
+			("Reader", cups.map { "received \($0)" }),
+			("Table", ["reader: Reader", "open: any Open", "homeBuilder: Instantiator<Home>", urnBuilder] + doorBuilders),
+			("Urn", cups + [tableBuilder]),
+			("Root", ["home: Home"]),
+		]
+		types += (0..<gateCount).map { ("Door\($0)", gateBuilders) }
+		types += (0..<gateCount).map { ("Gate\($0)", [tableBuilder]) }
+		types += (0..<cupCount).map { ("Cup\($0)", []) }
+		return homeFilledByLibrary(places: ["Api"], types: types)
+	}
 
 	private var filesToDelete: [URL]
 

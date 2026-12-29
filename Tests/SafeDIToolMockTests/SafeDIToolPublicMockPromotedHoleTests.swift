@@ -280,6 +280,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feat_D = D
+
 				extension D {
 				    public enum __safeDI_D_47FC6CF11998EC83 {}
 				}
@@ -3002,6 +3004,8 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        self.init(api: api)
 				    }
 				}
+
+				public typealias __safeDI_Base_Other = Other
 
 				extension Other {
 				    public enum __safeDI_Other_D0DF39ED60BA8025 {}

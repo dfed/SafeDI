@@ -104,9 +104,9 @@ extension String {
 	}
 
 	/// The name that this code, which reads a value or a member of it, starts with, as code spells it. A name in backticks may
-	/// hold a dot.
+	/// hold dots and spaces.
 	var nameAtStartOfAccess: Substring {
-		guard hasPrefix("`"), let closing = dropFirst().firstIndex(of: "`") else { return prefix { $0 != "." } }
+		guard hasPrefix("`"), let closing = dropFirst().firstIndex(of: "`") else { return prefix { $0 != "." && $0 != " " } }
 		return self[...closing]
 	}
 

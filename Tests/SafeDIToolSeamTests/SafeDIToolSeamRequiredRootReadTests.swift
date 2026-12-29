@@ -62,17 +62,17 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above)
+			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
@@ -83,14 +83,14 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf)
 			        self.init(hub: hub)
@@ -228,29 +228,29 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			    ) -> Root {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-			        func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
+			        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.readerBuilder))
 			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Hub(readerBuilder: readerBuilder) }
 			        }
-			        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
+			        func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_Entered<Reader.SafeDIMockConfiguration>) -> Reader {
 			            let opener: Opener = __safeDI_opener(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.opener))
-			            let inner = if let safeDIBuilder = __safeDI_entered.configuration.inner { safeDIBuilder(leaf_above.instance) } else { Inner(leaf: leaf_above.instance) }
-			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(opener, leaf.instance, inner) } else { Reader(opener: opener, leaf: leaf.instance, inner: inner) }
+			            let inner = if let safeDIBuilder = __safeDI_entered.configuration.inner { safeDIBuilder(leaf_above().instance) } else { Inner(leaf: leaf_above().instance) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(opener, leaf().instance, inner) } else { Reader(opener: opener, leaf: leaf().instance, inner: inner) }
 			        }
 			        func __safeDI_opener(__safeDI_entered: __safeDI_Entered<Opener.SafeDIMockConfiguration>) -> Opener {
 			            let leaf = LazilyInstantiated<Leaf> {
 			                __safeDI_leaf(safeDIBuilder: __safeDI_entered.configuration.leaf)
 			            }
-			            let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration(), nearestOfType: true))
+			            let hub: Hub = __safeDI_hub(leaf: { leaf }, leaf_above: { leaf }, __safeDI_entered: __safeDI_entered.entering(0, Hub.SafeDIMockConfiguration(), nearestOfType: true))
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, hub) } else { Opener(leaf: leaf, hub: hub) }
 			        }
 			        func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 			            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 			        }
-			        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub, nearestOfType: true))
-			        let otherHub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherHub))
+			        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.hub, nearestOfType: true))
+			        let otherHub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.otherHub))
 			        return Root(hub: hub, otherHub: otherHub)
 			    }
 			}
@@ -278,21 +278,21 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_reader(leaf: leaf, leaf_above: leaf_above)
+			                __safeDI_reader(leaf: { leaf }, leaf_above: { leaf_above })
 			            }
 			            return Hub(providerBuilder: providerBuilder, readerBuilder: readerBuilder)
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_reader(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_reader(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
-			        @inline(never) func __safeDI_reader(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_reader(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
@@ -304,8 +304,8 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf)
 			        self.init(hub: hub)
@@ -337,14 +337,14 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above)
+			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
-			            let renamed: Leaf? = leaf.instance // Declared as Reader.renamed
+			            let renamed: Leaf? = leaf().instance // Declared as Reader.renamed
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
@@ -359,14 +359,14 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf)
 			        self.init(hub: hub)
@@ -398,17 +398,17 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above)
+			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
@@ -419,14 +419,14 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            let renamed: Leaf = leaf.instance // Declared as Inner.renamed
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            let renamed: Leaf = leaf().instance // Declared as Inner.renamed
 			            return Inner(renamed: renamed)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf)
@@ -459,17 +459,17 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        let leaf = LazilyInstantiated<Space.Leaf>(__safeDI_leaf_)
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Space.Leaf>, leaf_above: LazilyInstantiated<Space.Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above)
+			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf_above })
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Space.Leaf>, leaf_above: LazilyInstantiated<Space.Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Space.Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Space.Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Space.Leaf>(__safeDI_leaf)
@@ -480,14 +480,14 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Space.Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Space.Leaf> { leaf }, leaf_above: LazilyInstantiated<Space.Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Space.Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Space.Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_leaf() -> Space.Leaf {
 			            Space.Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Space.Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Space.Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: leaf, leaf_above: leaf)
 			        self.init(hub: hub)
@@ -519,17 +519,17 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
 			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf)
+			                __safeDI_readerBuilder(leaf: { leaf })
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
@@ -540,14 +540,14 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
 			        let hub: Hub = __safeDI_hub(leaf: leaf)
 			        self.init(hub: hub)
@@ -576,39 +576,39 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_leaf leaf: Leaf) {
-			        @inline(never) func __safeDI_hub(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Hub {
+			        @inline(never) func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
 			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf_above)
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hub(leaf: leaf, leaf_above: leaf)
+			                __safeDI_hub(leaf: { leaf }, leaf_above: { leaf })
 			            }
 			            return Opener(leaf: leaf, hubBuilder: hubBuilder)
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_leaf_() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
-			        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			        self.init(hub: hub, leaf: leaf)
 			    }
 			}
@@ -636,12 +636,12 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_leaf __safeDI_leaf_: @autoclosure @escaping () -> Leaf) {
 			        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf_)
-			        @inline(never) func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf>, leaf_above: LazilyInstantiated<Leaf>) -> Reader {
+			        @inline(never) func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>, leaf_above: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
 			            let opener: Opener = __safeDI_opener()
 			            let innerBuilder = Instantiator<Inner> {
 			                __safeDI_innerBuilder(leaf: leaf_above)
 			            }
-			            return Reader(opener: opener, leaf: leaf.instance, innerBuilder: innerBuilder)
+			            return Reader(opener: opener, leaf: leaf().instance, innerBuilder: innerBuilder)
 			        }
 			        @inline(never) func __safeDI_opener() -> Opener {
 			            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
@@ -650,17 +650,17 @@ struct SafeDIToolSeamRequiredRootReadTests: ~Copyable {
 			        @inline(never) func __safeDI_leaf() -> Leaf {
 			            Leaf()
 			        }
-			        @inline(never) func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf>) -> Inner {
-			            Inner(leaf: leaf.instance)
+			        @inline(never) func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
+			            Inner(leaf: leaf().instance)
 			        }
 			        @inline(never) func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
-			            let reader: Reader = __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf> { leaf }, leaf_above: LazilyInstantiated<Leaf> { leaf })
+			            let reader: Reader = __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } }, leaf_above: { LazilyInstantiated<Leaf> { leaf } })
 			            return Provider(leaf: leaf, reader: reader)
 			        }
 			        @inline(never) func __safeDI_hub() -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: leaf, leaf_above: leaf)
+			                __safeDI_readerBuilder(leaf: { leaf }, leaf_above: { leaf })
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)

@@ -1644,7 +1644,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            X()
 			        }
 			        let x = LazilyInstantiated<X>(__safeDI_x)
-			        func __safeDI_aBuilder(x: LazilyInstantiated<X>) -> A {
+			        func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            let dBuilder = Instantiator<D> {
 			                __safeDI_dBuilder(x: x)
@@ -1654,15 +1654,15 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: LazilyInstantiated<X> { x })
+			                __safeDI_aBuilder(x: { LazilyInstantiated<X> { x } })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
-			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-			            D(x: x.instance)
+			        func __safeDI_dBuilder(x: @escaping () -> LazilyInstantiated<X>) -> D {
+			            D(x: x().instance)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x)
+			            __safeDI_aBuilder(x: { x })
 			        }
 			        self.init(x: x, aBuilder: aBuilder)
 			    }
@@ -1734,23 +1734,23 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: LazilyInstantiated<X> { x })
+			                __safeDI_aBuilder(x: { LazilyInstantiated<X> { x } })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
-			        func __safeDI_aBuilder(x: LazilyInstantiated<X>) -> A {
+			        func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            let dBuilder = Instantiator<D> {
 			                __safeDI_dBuilder(x: x)
 			            }
 			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
 			        }
-			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-			            D(x: x.instance)
+			        func __safeDI_dBuilder(x: @escaping () -> LazilyInstantiated<X>) -> D {
+			            D(x: x().instance)
 			        }
 			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x)
+			            __safeDI_aBuilder(x: { x })
 			        }
 			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
 			    }
@@ -1903,13 +1903,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_secondBuilder() -> Second {
 			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 			            let model = LazilyInstantiated<Model> {
-			                __safeDI_model(theme: theme)
+			                __safeDI_model(theme: { theme })
 			            }
 			            return Second(theme: theme, model: model)
 			        }
-			        func __safeDI_model(theme: LazilyInstantiated<Theme>) -> Model {
+			        func __safeDI_model(theme: @escaping () -> LazilyInstantiated<Theme>) -> Model {
 			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
-			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			            return Model(theme: theme().instance, secondBuilder: secondBuilder)
 			        }
 			        func __safeDI_theme() -> Theme {
 			            Theme()
@@ -1917,7 +1917,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
 			        func __safeDI_firstBuilder() -> First {
 			            let theme = Theme()
-			            let model: Model = __safeDI_model(theme: LazilyInstantiated<Theme> { theme })
+			            let model: Model = __safeDI_model(theme: { LazilyInstantiated<Theme> { theme } })
 			            return First(theme: theme, model: model)
 			        }
 			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
@@ -2719,19 +2719,19 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		        func __safeDI_secondBuilder() -> Second {
 		            let theme = Theme()
 		            let model: Model = __safeDI_model(theme: theme)
-		            let screen: Screen = __safeDI_screen(model: LazilyInstantiated<Model> { model }, model_above: LazilyInstantiated<Model> { model })
+		            let screen: Screen = __safeDI_screen(model: { LazilyInstantiated<Model> { model } }, model_above: { LazilyInstantiated<Model> { model } })
 		            return Second(theme: theme, model: model, screen: screen)
 		        }
-		        func __safeDI_screen(model: LazilyInstantiated<Model>, model_above: LazilyInstantiated<Model>) -> Screen {
-		            let panel = Panel(model: model_above.instance)
-		            return Screen(panel: panel, model: model.instance)
+		        func __safeDI_screen(model: @escaping () -> LazilyInstantiated<Model>, model_above: @escaping () -> LazilyInstantiated<Model>) -> Screen {
+		            let panel = Panel(model: model_above().instance)
+		            return Screen(panel: panel, model: model().instance)
 		        }
 		        func __safeDI_firstBuilder() -> First {
 		            let theme = Theme()
 		            let model = LazilyInstantiated<Model> {
 		                __safeDI_model(theme: theme)
 		            }
-		            let screen: Screen = __safeDI_screen(model: model, model_above: model)
+		            let screen: Screen = __safeDI_screen(model: { model }, model_above: { model })
 		            return First(theme: theme, screen: screen, model: model)
 		        }
 		        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
@@ -3486,27 +3486,27 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_hubBuilder(label0: LazilyInstantiated<Label0?>, label1: LazilyInstantiated<Label1?>) -> Hub {
+			        func __safeDI_hubBuilder(label0: @escaping () -> LazilyInstantiated<Label0?>, label1: @escaping () -> LazilyInstantiated<Label1?>) -> Hub {
 			            let member0Builder = Instantiator<Member0> {
 			                __safeDI_member0Builder(label1: label1)
 			            }
 			            let member1Builder = Instantiator<Member1> {
 			                __safeDI_member1Builder(label0: label0)
 			            }
-			            let leaf = Leaf(label0: label0.instance, label1: label1.instance)
+			            let leaf = Leaf(label0: label0().instance, label1: label1().instance)
 			            return Hub(member0Builder: member0Builder, member1Builder: member1Builder, leaf: leaf)
 			        }
-			        func __safeDI_member0Builder(label1: LazilyInstantiated<Label1?>) -> Member0 {
+			        func __safeDI_member0Builder(label1: @escaping () -> LazilyInstantiated<Label1?>) -> Member0 {
 			            let label0 = LazilyInstantiated<Label0>(__safeDI_label0)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hubBuilder(label0: LazilyInstantiated<Label0?> { label0.instance }, label1: label1)
+			                __safeDI_hubBuilder(label0: { LazilyInstantiated<Label0?> { label0.instance } }, label1: label1)
 			            }
 			            return Member0(label0: label0, hubBuilder: hubBuilder)
 			        }
-			        func __safeDI_member1Builder(label0: LazilyInstantiated<Label0?>) -> Member1 {
+			        func __safeDI_member1Builder(label0: @escaping () -> LazilyInstantiated<Label0?>) -> Member1 {
 			            let label1 = LazilyInstantiated<Label1>(__safeDI_label1)
 			            let hubBuilder = Instantiator<Hub> {
-			                __safeDI_hubBuilder(label0: label0, label1: LazilyInstantiated<Label1?> { label1.instance })
+			                __safeDI_hubBuilder(label0: label0, label1: { LazilyInstantiated<Label1?> { label1.instance } })
 			            }
 			            return Member1(label1: label1, hubBuilder: hubBuilder)
 			        }
@@ -3517,7 +3517,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            Label1()
 			        }
 			        let hubBuilder = Instantiator<Hub> {
-			            __safeDI_hubBuilder(label0: LazilyInstantiated<Label0?> { nil }, label1: LazilyInstantiated<Label1?> { nil })
+			            __safeDI_hubBuilder(label0: { LazilyInstantiated<Label0?> { nil } }, label1: { LazilyInstantiated<Label1?> { nil } })
 			        }
 			        self.init(hubBuilder: hubBuilder)
 			    }
@@ -4129,34 +4129,34 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_theme() -> Theme {
 			            Theme()
 			        }
-			        func __safeDI_document(tag: Tag, theme: LazilyInstantiated<Theme>) -> LiveDocument {
+			        func __safeDI_document(tag: Tag, theme: @escaping () -> LazilyInstantiated<Theme>) -> LiveDocument {
 			            let pageBuilder = Instantiator<Page> {
 			                __safeDI_pageBuilder(theme: theme)
 			            }
-			            return LiveDocument(tag: tag, theme: theme.instance, pageBuilder: pageBuilder)
+			            return LiveDocument(tag: tag, theme: theme().instance, pageBuilder: pageBuilder)
 			        }
-			        func __safeDI_pageBuilder(theme: LazilyInstantiated<Theme>) -> Page {
+			        func __safeDI_pageBuilder(theme: @escaping () -> LazilyInstantiated<Theme>) -> Page {
 			            let tag = Tag()
 			            let document: Document = __safeDI_document(tag: tag, theme: theme)
 			            return Page(tag: tag, document: document)
 			        }
 			        func __safeDI_reader() -> Reader {
 			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
-			            let document: any Document = __safeDI_document(tag: tag, theme: theme)
+			            let document: any Document = __safeDI_document(tag: tag, theme: { theme })
 			            return Reader(theme: theme, document: document)
 			        }
 			        let reader: Reader = __safeDI_reader()
 			        func __safeDI_shelf() -> Shelf {
 			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 			            let document = LazilyInstantiated<any Document> {
-			                __safeDI_document(tag: tag, theme: theme)
+			                __safeDI_document(tag: tag, theme: { theme })
 			            }
 			            return Shelf(theme: theme, document: document)
 			        }
 			        let shelf: Shelf = __safeDI_shelf()
 			        func __safeDI_editor() -> Editor {
 			            let theme = Theme()
-			            let document: Document = __safeDI_document(tag: tag, theme: LazilyInstantiated<Theme> { theme })
+			            let document: Document = __safeDI_document(tag: tag, theme: { LazilyInstantiated<Theme> { theme } })
 			            return Editor(theme: theme, document: document)
 			        }
 			        let editor: Editor = __safeDI_editor()

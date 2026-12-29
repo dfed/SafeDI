@@ -213,12 +213,48 @@ struct MockParameterReach {
 		for node in 0..<nodeCount where isBuiltInside[node] && !isInSendableLoop[node] && graph.nodes[node].key.leaf == .none && graph.nodes[node].property != nil {
 			instantiated[2 * node + 1] += children[node].unavailable.map { propertyIDs.id(of: $0) + Int32(propertyCount) }
 		}
+		// A tree that builds a type for `a: A` builds none again beneath itself for `a: LazilyInstantiated<A>`, nor the other
+		// way round: the two close a cycle on each other. So they are one here, or a mock that enters a loop by the one would
+		// seem to go round it once more by the other, and name a parameter apart that nothing hides.
+		var statesOfHiding = states
+		var labelsOfHiding = (0..<2 * nodeCount).map { declaredLabels[$0 / 2] }
+		let firstNodeByNode = Self.firstNodesClosingCyclesOnEachOther(in: graph)
+		if firstNodeByNode.enumerated().contains(where: { $0 != $1 }) {
+			// A tree closes the cycle also where only one of the two is built inside a `@Sendable` function, as all of a loop
+			// with a `Sendable` wrapper is.
+			var isOneBuiltInside = [Bool](repeating: false, count: nodeCount)
+			for (node, first) in firstNodeByNode.enumerated() where isBuiltInside[node] {
+				isOneBuiltInside[first] = true
+			}
+			func stateOfHiding(_ state: Int) -> Int {
+				let first = firstNodeByNode[state / 2]
+				return 2 * first + (isOneBuiltInside[first] ? 1 : state % 2)
+			}
+			var targetsOfHiding = [[Int32]](repeating: [], count: targets.count)
+			var listed = [Set<Int32>](repeating: [], count: targets.count)
+			for state in 0..<2 * nodeCount {
+				let first = stateOfHiding(state)
+				GenerationWork.record(1 + targets[state].count, by: .workingOutMockParameters)
+				for target in targets[state].map({ Int32(stateOfHiding(Int($0))) }) where listed[first].insert(target).inserted {
+					targetsOfHiding[first].append(target)
+				}
+				if first != state {
+					instantiated[first] = Set(instantiated[first]).union(instantiated[state]).sorted()
+					instantiated[state] = []
+					labelsOfHiding[state] = []
+				}
+			}
+			for state in 0..<2 * nodeCount where stateOfHiding(state) != state {
+				targetsOfHiding[state] = [Int32(stateOfHiding(state))]
+			}
+			statesOfHiding = MockParameterStates(targets: targetsOfHiding)
+		}
 		hiding = MockParameterHiding(
-			states: states,
+			states: statesOfHiding,
 			instantiated: instantiated,
-			reached: states.folded(columnCount: 2 * propertyCount, instantiated),
+			reached: statesOfHiding.folded(columnCount: 2 * propertyCount, instantiated),
 			labelByColumn: [false, true].flatMap { isOfOverride in propertyIDs.values.map { MockParameterHiding.label(labelIDs.id(of: $0.label), isOfOverride: isOfOverride) } },
-			declaredLabels: (0..<2 * nodeCount).map { declaredLabels[$0 / 2] },
+			declaredLabels: labelsOfHiding,
 		)
 
 		self.insideRows = insideRows
@@ -226,6 +262,32 @@ struct MockParameterReach {
 		self.isBuiltInside = isBuiltInside
 		inBuildOrder = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targets)
 		asDeclared = MockParameterLists(states: states, items: items, ownItems: ownItems, rows: itemRows, children: targetsAsDeclared)
+	}
+
+	/// By node, the first node of `graph` that a tree closes a cycle on where it meets the node beneath it: the node itself,
+	/// or one of the same tree that builds the same type for the same label, the one lazily and the other at once, as cycle
+	/// validation maps a lazily instantiated property to the instance it stands for
+	/// (`Property.asValidatedForDependencyCycles`).
+	private static func firstNodesClosingCyclesOnEachOther(in graph: OrderedGraph<TypeFactsDeclaration>) -> [Int] {
+		struct BuiltProperty: Hashable {
+			let property: Property
+			/// The declaration’s, but for what tells the two properties apart.
+			let key: TypeFactsDeclaration.Key
+		}
+		var firstNodeByBuiltProperty = [BuiltProperty: Int]()
+		return graph.nodes.enumerated().map { node, declaration in
+			guard declaration.key.leaf == .none, let property = declaration.property else { return node }
+			var key = declaration.key
+			key.property = -1
+			key.erasedToConcreteExistential = false
+			let built = BuiltProperty(property: property.asValidatedForDependencyCycles, key: key)
+			if let first = firstNodeByBuiltProperty[built] {
+				return first
+			} else {
+				firstNodeByBuiltProperty[built] = node
+				return node
+			}
+		}
 	}
 
 	/// Whether a name `mock()` gives can equal `label`: a name apart joins a label and a type's name with an underscore,

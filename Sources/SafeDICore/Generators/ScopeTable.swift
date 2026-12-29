@@ -108,6 +108,9 @@ final class ScopeRecord: Sendable {
 	let instantiatedTypeIDs: [TypeID]
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
+	/// The indices of the fills among `holeArguments`, so that a fill is found by its position without reading the others
+	/// (`ConstructionScope.hole(ofFillBeforeLast:)`).
+	let fillIndices: [Int]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
 	/// (`InnerScopeReaders.labelsSomeInnerRouteLacks(of:)`), by the place's site; a place of none is absent. Found once,
 	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
@@ -119,8 +122,8 @@ final class ScopeRecord: Sendable {
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// The labels no fill of a place that the call of a library type fills is handed on some way to it
 	/// (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`), by the place's site; a place of none is absent. A fill whose tree
-	/// reads one is an error. Found once, when the call's record is made.
-	let labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// reads one that those ways bind for it is an error. Found once, when the call's record is made.
+	let labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded]
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
 	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
 	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
@@ -195,6 +198,7 @@ final class ScopeRecord: Sendable {
 		self.propertiesToGenerate = propertiesToGenerate
 		self.instantiatedTypeIDs = instantiatedTypeIDs
 		holeArguments = []
+		fillIndices = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
 		labelsNotHandedToFillBySite = [:]
@@ -263,9 +267,17 @@ final class ScopeRecord: Sendable {
 		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
 		// the inner seams' readers nor the called seam's place query.
 		var filledPlaces = [SeamSignature.Hole]()
-		for case let .fill(hole, _, _) in holeArguments {
-			filledPlaces.append(hole)
+		var fillIndices = [Int]()
+		for (index, argument) in holeArguments.enumerated() {
+			switch argument {
+			case let .fill(hole, _, _):
+				filledPlaces.append(hole)
+				fillIndices.append(index)
+			case .passUp:
+				break
+			}
 		}
+		self.fillIndices = fillIndices
 		let calledBuilders = filledPlaces.isEmpty ? nil : scope.calledBuilders
 		var labelsSomeInnerRouteLacksBySite = [SeamSignature.Hole.Site: Set<String>]()
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
@@ -283,7 +295,7 @@ final class ScopeRecord: Sendable {
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
-		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: Set<String>]()
+		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: SeamSignature.Hole.LabelsNotHanded]()
 		if scope.publicMockCall == nil {
 			for hole in filledPlaces {
 				let labels = hole.labelsNoFillIsHandedOnSomeWay
@@ -630,12 +642,21 @@ struct FrozenScopeMap {
 		// put in the table together, after the last is made.
 		var passRecords = [Int: ScopeRecord]()
 		for (id, scope) in callScopeByID.sorted(by: { $0.key.index < $1.key.index }) {
+			let placesOfCall = scope.seamCall?.holes ?? []
+			let fulfillments = placesOfCall.map { hole -> (id: ScopeID, type: TypeDescription)? in
+				guard scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] == nil,
+				      let key = fulfillingKey(hole),
+				      let fillScope = passScopeMap[key],
+				      let fillID = frozenScopeMap.table.id(forKey: key)
+				else { return nil }
+				return (fillID, fillScope.instantiable.concreteInstantiable)
+			}
 			var holeArguments = [ScopeRecord.HoleArgument]()
 			var fillingTypes = [TypeDescription]()
-			for hole in scope.seamCall?.holes ?? [] {
-				if scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] == nil, let key = fulfillingKey(hole), let fillScope = passScopeMap[key], let fillID = frozenScopeMap.table.id(forKey: key) {
-					holeArguments.append(.fill(hole, fillID, frozenScopeMap.fillContext(of: hole)))
-					fillingTypes.append(fillScope.instantiable.concreteInstantiable)
+			for (hole, fulfillment) in zip(SeamSignature.Hole.tellingLabelsOfTheirCases(placesOfCall) { fulfillments[$0] != nil }, fulfillments) {
+				if let fulfillment {
+					holeArguments.append(.fill(hole, fulfillment.id, frozenScopeMap.fillContext(of: hole)))
+					fillingTypes.append(fulfillment.type)
 				} else {
 					holeArguments.append(.passUp(hole))
 				}

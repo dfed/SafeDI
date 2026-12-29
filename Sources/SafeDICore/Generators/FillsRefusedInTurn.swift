@@ -227,7 +227,7 @@ struct FillsRefusedInTurn {
 				let signature = (seamRoots[type] ?? nil)?.signature
 				for hole in signature?.holes ?? [] {
 					guard let fulfillingType = fulfillingType(hole) else { continue }
-					let labelsNotGivenOnSomeWay = nodes(ofLabels: hole.labelsNoFillIsHandedOnSomeWay)
+					let labelsNotGivenOnSomeWay = nodes(ofLabels: hole.labelsNoFillIsHandedOnSomeWay.labels)
 					let place = self.node(ofPlaceOf: type, fillCaseKey: hole.fillCaseKey)
 					addBuild(of: fulfillingType, by: node, filling: place, giving: nodes(ofLabels: hole.fields.lazy.map(\.property.label)).subtracting(labelsNotGivenOnSomeWay), butNotOnSomeWay: labelsNotGivenOnSomeWay, to: &self)
 				}
@@ -306,7 +306,7 @@ struct FillsRefusedInTurn {
 		/// The build that each possible read was found through, on a way to a type that reads the label itself. Such a type’s own
 		/// read has none.
 		private var buildsOfPossibleReads = [Read: Int]()
-		/// The other builds that a possible read was met through.
+		/// The other builds that a possible read was met through and that weren’t looked at since for another way to it.
 		private var otherBuildsOfPossibleReads = [Read: [Int]]()
 		/// By possible read and by place, the reads that were found through it.
 		private var readsFoundThroughReads = [Read: [Read]]()
@@ -333,10 +333,15 @@ struct FillsRefusedInTurn {
 							certainReadsToVisit.append(readOfBuilder)
 						}
 					}
-				} else if let place = placesToRefuse.popLast() {
-					guard !isRefused[place] else { continue }
-					isRefused[place] = true
-					for placeMade in placesMade(byRefusing: place) {
+				} else {
+					// All of them at once: what several of them lead to is looked for on other ways only once.
+					var newlyRefusedPlaces = [Int]()
+					for place in placesToRefuse where !isRefused[place] {
+						isRefused[place] = true
+						newlyRefusedPlaces.append(place)
+					}
+					placesToRefuse = []
+					for placeMade in placesMade(byRefusing: newlyRefusedPlaces) {
 						isMade[placeMade] = true
 						certainReadsToVisit += readsAwaitingPlaces[placeMade]
 					}
@@ -385,11 +390,25 @@ struct FillsRefusedInTurn {
 			return true
 		}
 
-		/// Takes the reads away that no way is left for without the fill of `place`. Returns the places whose fills no possible
+		/// The next of the other builds that `read` was met through that still leads to it, if any does. None is looked at twice:
+		/// a refused fill stays refused, and a read of what is built that comes back meets its builds again.
+		private mutating func nextBuild(leadingTo read: Read) -> Int? {
+			while let build = otherBuildsOfPossibleReads[read]?.popLast() {
+				GenerationWork.record(1, by: .findingPlacesLeftNil)
+				if passes(read.label, through: graph.builds[build]), possibleReads.contains(Read(type: graph.builds[build].builtType, label: read.label)) {
+					return build
+				}
+			}
+			return nil
+		}
+
+		/// Takes the reads away that no way is left for without the fills of `places`. Returns the places whose fills no possible
 		/// read makes an error any more.
-		private mutating func placesMade(byRefusing place: Int) -> [Int] {
-			var readsToTakeAway = readsFoundThroughPlaces[place].filter { read in
-				buildsOfPossibleReads[read].map { graph.builds[$0].place == place } ?? false
+		private mutating func placesMade(byRefusing places: [Int]) -> [Int] {
+			var readsToTakeAway = places.flatMap { place in
+				readsFoundThroughPlaces[place].filter { read in
+					buildsOfPossibleReads[read].map { graph.builds[$0].place == place } ?? false
+				}
 			}
 			var readsWithoutWay = [Read]()
 			while let read = readsToTakeAway.popLast() {
@@ -402,9 +421,7 @@ struct FillsRefusedInTurn {
 			}
 			var readsWithAnotherWay = [Read]()
 			for read in readsWithoutWay where !possibleReads.contains(read) {
-				let otherBuilds = otherBuildsOfPossibleReads[read] ?? []
-				GenerationWork.record(1 + otherBuilds.count, by: .findingPlacesLeftNil)
-				if let build = otherBuilds.first(where: { passes(read.label, through: graph.builds[$0]) && possibleReads.contains(Read(type: graph.builds[$0].builtType, label: read.label)) }), addPossibleRead(read, through: build) {
+				if let build = nextBuild(leadingTo: read), addPossibleRead(read, through: build) {
 					readsWithAnotherWay.append(read)
 				}
 			}

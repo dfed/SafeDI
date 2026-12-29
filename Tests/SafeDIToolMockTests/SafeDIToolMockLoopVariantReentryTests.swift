@@ -1386,25 +1386,25 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let mark = LazilyInstantiated<Mark> {
 		    __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		}
-		func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: SafeDIMockScope_Engine.T_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T_MockConfiguration>) -> T {
+		func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: SafeDIMockScope_Engine.T_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T_MockConfiguration>) -> T {
 		    let next = Instantiator<C> {
 		        __safeDI_next(up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_C_MockConfiguration(), nearestOfType: true))
 		    }
-		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T_Scope.engine_Values(mark: mark.instance, next: next))
-		    return T.__safeDI_init(mark: mark.instance, next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T_Scope.engine_Values(mark: mark().instance, next: next))
+		    return T.__safeDI_init(mark: mark().instance, next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		func __safeDI_next(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		    let up_tBuilder = up.tBuilder(SafeDIMockScope_Engine.C_Scope.tBuilder_Values(mark: mark))
 		    let tBuilder = Instantiator<T> {
-		        __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
+		        __safeDI_tBuilder(mark: { LazilyInstantiated<Mark> { mark } }, up: up_tBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
 		    }
 		    return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let __safeDI_engineBuilder_tBuilder = __safeDI_engineBuilder.tBuilder(SafeDIMockScope_Engine.tBuilder_Values(mark: mark))
 		let __safeDI_engineBuilder_tBuilder2 = SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>(tBuilder: { [level = __safeDI_engineBuilder.tBuilder(SafeDIMockScope_Engine.tBuilder_Values(mark: mark))] _ in level })
 		let tBuilder = Instantiator<T> {
-		    __safeDI_tBuilder(mark: mark, up: __safeDI_engineBuilder_tBuilder, up_above: __safeDI_engineBuilder_tBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder))
+		    __safeDI_tBuilder(mark: { mark }, up: __safeDI_engineBuilder_tBuilder, up_above: __safeDI_engineBuilder_tBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder))
 		}
 		let __safeDI_engineBuilder_cBuilder = __safeDI_engineBuilder.cBuilder(SafeDIMockScope_Engine.cBuilder_Values(mark: mark, tBuilder: tBuilder))
 		let cBuilder = Instantiator<C> {
@@ -2652,26 +2652,26 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let mark = LazilyInstantiated<Mark> {
 		    __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		}
-		func __safeDI_e(mark: LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
+		func __safeDI_e(mark: @escaping () -> LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T0_MockConfiguration>) -> T0 {
 		    let d = Instantiator<T1> {
 		        __safeDI_d(mark: mark, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.d, nearestOfType: true))
 		    }
 		    let a = Instantiator<T1> {
 		        __safeDI_d(mark: mark, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.a, nearestOfType: true))
 		    }
-		    return T0.__safeDI_init(d: d, a: a, mark: mark.instance, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    return T0.__safeDI_init(d: d, a: a, mark: mark().instance, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
-		func __safeDI_d(mark: LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
+		func __safeDI_d(mark: @escaping () -> LazilyInstantiated<Mark?>, __safeDI_entered: __safeDI_Entered<__safeDI_T1_MockConfiguration>) -> T1 {
 		    let c = Instantiator<T1> {
 		        __safeDI_d(mark: mark, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_T1_MockConfiguration(), nearestOfType: true))
 		    }
 		    let d = Instantiator<T0> {
 		        __safeDI_e(mark: mark, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_T0_MockConfiguration(), nearestOfType: true))
 		    }
-		    return T1.__safeDI_init(mark: mark.instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		    return T1.__safeDI_init(mark: mark().instance, c: c, d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let e = Instantiator<T0> {
-		    __safeDI_e(mark: LazilyInstantiated<Mark?> { mark.instance }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
+		    __safeDI_e(mark: { LazilyInstantiated<Mark?> { mark.instance } }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.e))
 		}
 		func __safeDI_d_(up: SafeDIMockScope_Engine.T3_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T3_MockConfiguration>) -> T3 {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
@@ -2687,7 +2687,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		}
 		func __safeDI_d_3(mark: Mark?, __safeDI_entered: __safeDI_Entered<__safeDI_T2_MockConfiguration>) -> T2 {
 		    let d = Instantiator<T0> {
-		        __safeDI_e(mark: LazilyInstantiated<Mark?> { mark }, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d, nearestOfType: true))
+		        __safeDI_e(mark: { LazilyInstantiated<Mark?> { mark } }, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.d, nearestOfType: true))
 		    }
 		    return T2.__safeDI_init(d: d, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
@@ -4935,21 +4935,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// Each type of the loop is reached over both ways in, and each way is compared by the labels of the types above it.
 				// What the later rounds hold is found, and the types beneath each place are listed, once for each type above.
 				[
-					.comparingFormsOfSeamWays: [1_174, 4_516, 17_680],
+					.comparingFormsOfSeamWays: [1_019, 3_917, 15_329],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
 					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringDeclaringMarks:
 				// As in `ring`.
 				[
-					.comparingFormsOfSeamWays: [1_249, 4_663, 17_971],
+					.comparingFormsOfSeamWays: [1_082, 4_040, 15_572],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
 					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringForwardingClosures:
 				// As in `ring`.
 				[
-					.comparingFormsOfSeamWays: [1_311, 4_535, 16_743],
+					.comparingFormsOfSeamWays: [1_175, 4_071, 15_047],
 					.findingValuesOfLaterRounds: [134, 558, 2_270],
 					.listingPlacesInTrees: [107, 347, 1_211],
 				]
@@ -4964,7 +4964,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.answeringReadsFromAbove: [236, 614, 1_802],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
 					.collectingDeclarationsOfACycle: [120, 528, 2_208],
-					.comparingFormsOfSeamWays: [7_582, 58_078, 453_694],
+					.comparingFormsOfSeamWays: [7_427, 57_479, 451_343],
 					.findingSeamReentrySteps: [864, 3_456, 13_824],
 					.findingSeamRouteChildren: [600, 2_352, 9_312],
 					.findingSeamWays: [144, 576, 2_304],
@@ -4972,6 +4972,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.foldingPromotionRecordFacts: [582, 1_734, 5_766],
 					.hashingFormsOfSeamWays: [657, 10_935, 101_907],
 					.listingPlacesInTrees: [1_212, 8_328, 61_008],
+					.makingDeclarationsPlacesLack: [247, 925, 3_577],
 					.orderingRowsOfTypeBodies: [126, 396, 1_368],
 					.readingPlacesOfEveryHoleType: [145, 577, 2_305],
 					.walkingTreeForBuilders: [1_312, 5_212, 20_788],
@@ -4983,13 +4984,14 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.answeringReadsFromAbove: [332, 944, 3_032],
 					.collectingCycleReentriesFromFacts: [313, 1_201, 4_705],
 					.collectingDeclarationsOfACycle: [145, 577, 2_305],
-					.comparingFormsOfSeamWays: [7_937, 52_157, 373_877],
+					.comparingFormsOfSeamWays: [7_769, 51_533, 371_477],
 					.findingSeamReentrySteps: [1_216, 4_456, 16_984],
 					.findingSeamRouteChildren: [962, 3_650, 14_210],
 					.findingSeamWays: [169, 625, 2_401],
 					.findingValuesOfLaterRounds: [300, 1_176, 4_656],
 					.foldingPromotionRecordFacts: [1_017, 3_165, 10_917],
 					.listingPlacesInTrees: [588, 2_328, 9_264],
+					.makingDeclarationsPlacesLack: [336, 1_248, 4_800],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],
 					.readingPlacesOfEveryHoleType: [170, 626, 2_402],
 					.walkingTreeForBuilders: [1_655, 6_179, 23_867],

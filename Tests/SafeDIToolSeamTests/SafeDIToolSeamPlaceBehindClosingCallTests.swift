@@ -202,10 +202,10 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let yard_porchBuilder: (yard_porchBuilder_Values) -> Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let yard_porchBuilder: (yard_porchBuilder_Values) -> __safeDI_Part_Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<__safeDI_Built>>
 		            public let bench: (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>
 
-		            public init(yard_porchBuilder: @escaping (yard_porchBuilder_Values) -> Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<__safeDI_Built>>, bench: @escaping (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>) {
+		            public init(yard_porchBuilder: @escaping (yard_porchBuilder_Values) -> __safeDI_Part_Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<__safeDI_Built>>, bench: @escaping (bench_Values) -> SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<__safeDI_Built>) {
 		                self.yard_porchBuilder = yard_porchBuilder
 		                self.bench = bench
 		            }
@@ -284,7 +284,7 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_leafBuilder: SafeDIScope_Leaf.__safeDI_Builder<Leaf>, __safeDI_leafSendableBuilder: SafeDISendableScope_Leaf.__safeDI_Builder<Leaf>) {
-		        @inline(never) func __safeDI_porchBuilder(up: Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard.__safeDI_PorchCarrier<any Porch> {
+		        @inline(never) func __safeDI_porchBuilder(up: __safeDI_Part_Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> __safeDI_Part_Yard.__safeDI_PorchCarrier<any Porch> {
 		            .init(porch: { __safeDI_porch(up: up.porch(), up_above: up_above) })
 		        }
 		        @inline(never) func __safeDI_porch(up: SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Alley {
@@ -332,7 +332,7 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		            }
 		            return Crate(leaf: leaf, alley: alley)
 		        }
-		        @inline(never) func __safeDI_yard(up: Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard {
+		        @inline(never) func __safeDI_yard(up: __safeDI_Part_Yard.__safeDI_PorchCarrier<SafeDIScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>>, up_above: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Yard {
 		            _ = Yard.__safeDI_Yard_00449E03A53EF7C9.self // If this line does not compile, compile the code SafeDI generates for module Part into Part: under Bazel, add Part’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Yard(__safeDI_porchBuilder: __safeDI_porchBuilder(up: up, up_above: up_above))
 		        }
@@ -341,6 +341,8 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		        self.init(yard: yard, bench: bench)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Street = Street
 
 		extension Street {
 		    public enum __safeDI_Street_7DC280BC8BF78451 {}

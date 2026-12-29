@@ -714,18 +714,19 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 		return text
 	}
 
-	/// `text`, from the tool's run over a graph this renaming renamed, with the renaming undone.
+	/// `text`, from the tool's run over a graph this renaming renamed, with the renaming undone, also in the name of a
+	/// library type's alias, which writes an underscore as `_0` (`ReservedName.seamTypeAliasName(ofSeamType:inModuleNamed:)`).
 	func restore(_ text: String, typeNamePrefix: String) -> String {
 		var text = text
 		if movesTypeNamesAcrossWrapperNames {
 			text = text.replacingOccurrences(
-				of: "(?<![A-Za-z0-9])[AZ](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "[A-Za-z])",
+				of: "(?<![A-Za-z0-9])[AZ](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "0?[A-Za-z])",
 				with: String(typeNamePrefix.prefix(1)),
 				options: .regularExpression,
 			)
 			// A builder's label is the type's name with its leading capitals lowered.
 			text = text.replacingOccurrences(
-				of: "(?<![A-Za-z0-9])[az](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "[A-Za-z])",
+				of: "(?<![A-Za-z0-9])[az](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "0?[A-Za-z])",
 				with: typeNamePrefix.prefix(1).lowercased(),
 				options: .regularExpression,
 			)
@@ -746,9 +747,9 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 	private func reversingOrders(in text: String, typeNamePrefix: String) -> String {
 		var text = text
 		if reversesTypeNames {
-			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix) + "(?:Root|AnyT|T|Missing|Cycle)([0-9])")
+			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix) + "0?(?:Root|AnyT|T|Missing|Cycle)([0-9])")
 			// A builder's label is the type's name with its leading capitals lowered.
-			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix.prefix(1).lowercased() + typeNamePrefix.dropFirst()) + "(?:Root|AnyT|T|Missing|Cycle)([0-9])")
+			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix.prefix(1).lowercased() + typeNamePrefix.dropFirst()) + "0?(?:Root|AnyT|T|Missing|Cycle)([0-9])")
 		}
 		if reversesLabels {
 			text = Self.reversingIndices(in: text, pattern: Self.renamedLabelPattern)
@@ -764,11 +765,30 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 		case let .accepted(generatedFiles, warnings):
 			.accepted(
 				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.map {
-					(restore($0.key, typeNamePrefix: typeNamePrefix), restore($0.value, typeNamePrefix: typeNamePrefix))
+					(restore($0.key, typeNamePrefix: typeNamePrefix), Self.sortingImportsOfTypes(in: restore($0.value, typeNamePrefix: typeNamePrefix)))
 				}),
 				warnings: warnings.map { restore($0, typeNamePrefix: typeNamePrefix) },
 			)
 		}
+	}
+
+	/// `code` with the imports of single types that follow one another (`import class Core.Badge`) sorted, as the tool sorts
+	/// them by the names that a renaming changes.
+	private static func sortingImportsOfTypes(in code: String) -> String {
+		func importsType(_ line: Substring) -> Bool {
+			line.hasPrefix("import ") && line.split(separator: " ").count == 3
+		}
+		var lines = [Substring]()
+		var imports = [Substring]()
+		for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
+			if importsType(line) {
+				imports.append(line)
+			} else {
+				lines += imports.sorted() + [line]
+				imports = []
+			}
+		}
+		return (lines + imports.sorted()).joined(separator: "\n")
 	}
 
 	/// The names to give the files of `fixture`, in its order: their own names or, when this renaming reverses
@@ -16343,8 +16363,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 				Range(match.range(at: index), in: line).map { String(line[$0]) } ?? ""
 			}
 		}
+		// Another module's code names a seam by its alias in a level's type and by its own name in a call.
+		let typesByAlias = GraphFuzzerTypeAliases.typesByAlias(declaredIn: generatedFiles.values)
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where !contents.isEmpty {
-			let lines = contents.components(separatedBy: "\n")
+			let lines = GraphFuzzerTypeAliases.spellingTypesOfAliases(in: contents, typesByAlias: typesByAlias).components(separatedBy: "\n")
 			var extendedType: String?
 			// A call inside a fill passes the seam's dispatcher, which reaches the fill.
 			var dispatcherNamesBySeam = [String: Set<String>]()
@@ -18616,7 +18638,8 @@ struct GraphFuzzerToolRuns {
 			let changedMocks = valueOracle.drawnMockFileNamesChanged
 			guard changedMocks.isEmpty else {
 				let changes = changedMocks.map { "\($0) as the corpus run generates it:\n\(plan.drawnMockFiles[$0] ?? "")\nAs the value-oracle run generates it:\n\(valueOracleFiles[$0] ?? "(none)")" }
-				return GraphFuzzerFailure(seed: fixture.seed, kind: .valueOracleFixtureChangesDrawnMocks, details: "\(changes.joined(separator: "\n"))\n\(fixtureDescription)")
+				let parametersOfOneRun = changedMocks.map { "\($0): \(GraphFuzzerOracle.parametersOnlyOneRunTakes(corpusRun: plan.drawnMockFiles[$0] ?? "", valueOracleRun: valueOracleFiles[$0] ?? "").joined(separator: "; ")).\n" }
+				return GraphFuzzerFailure(seed: fixture.seed, kind: .valueOracleFixtureChangesDrawnMocks, details: "\(changes.joined(separator: "\n"))\nParameters that the functions of only one run take:\n\(parametersOfOneRun.joined())\(fixtureDescription)")
 			}
 			let rootMocksTakingParameters = plan.rootTypeNames.compactMap { rootTypeName -> String? in
 				let parameters = GraphFuzzerMockOverrides.mockParameters(valueOracleFiles[rootTypeName + mockFileSuffix] ?? "")
@@ -19158,6 +19181,40 @@ struct GraphFuzzerToolRuns {
 		case .rejected:
 			[:]
 		}
+	}
+}
+
+/// The aliases by which other modules’ generated code names a module’s types. Checks of text alone read them on every macOS, so
+/// they stand outside `GraphFuzzerOracle`.
+enum GraphFuzzerTypeAliases {
+	/// How the alias by which other modules' code names a library type, at file scope, begins.
+	static let declarationStarts = ["public typealias __safeDI_", "package typealias __safeDI_"]
+
+	/// The library types that the aliases `contents`, generated files, declare stand for, by the alias’s name.
+	static func typesByAlias(declaredIn contents: some Sequence<String>) -> [String: String] {
+		var typesByAlias = [String: String]()
+		for line in contents.lazy.flatMap({ $0.split(separator: "\n") }) where declarationStarts.contains(where: line.hasPrefix) {
+			let words = line.split(separator: " ")
+			if words.count == 5 {
+				typesByAlias[String(words[2])] = String(words[4])
+			}
+		}
+		return typesByAlias
+	}
+
+	/// `code` with each alias of `typesByAlias` spelled as the type it stands for.
+	static func spellingTypesOfAliases(in code: String, typesByAlias: [String: String]) -> String {
+		var spelled = ""
+		var name = ""
+		for character in code + " " {
+			if character.isLetter || character.isNumber || character == "_" {
+				name.append(character)
+			} else {
+				spelled += (typesByAlias[name] ?? name) + String(character)
+				name = ""
+			}
+		}
+		return String(spelled.dropLast())
 	}
 }
 
@@ -20507,6 +20564,7 @@ enum GraphFuzzerOracle {
 				|| beginsPublicConfigurationDeclaration(at: index)
 				|| declaresTypeOfItsModule(lines[index])
 				|| declaresFunctionOfItsModule(lines[index])
+				|| declaresTypeAliasOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
 					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
@@ -20520,6 +20578,10 @@ enum GraphFuzzerOracle {
 		/// Whether `line` begins a function SafeDI declares once for the module at file scope.
 		func declaresFunctionOfItsModule(_ line: Substring) -> Bool {
 			functionOfItsModuleStarts.contains(where: line.hasPrefix)
+		}
+		/// Whether `line` declares the alias by which other modules' code names a library type, at file scope after its extension.
+		func declaresTypeAliasOfItsModule(_ line: Substring) -> Bool {
+			GraphFuzzerTypeAliases.declarationStarts.contains(where: line.hasPrefix)
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -20536,15 +20598,17 @@ enum GraphFuzzerOracle {
 				continue
 			}
 			let isConditional = lines[index].hasPrefix("#if ")
-			let isForwarder = lines[index].hasPrefix("@usableFromInline ")
-			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
+			let isTypeAlias = declaresTypeAliasOfItsModule(lines[index])
+			let isOneLine = isTypeAlias || lines[index].hasPrefix("@usableFromInline ")
+			let end = isOneLine ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
 			guard !declaresFunctionOfItsModule(lines[index]) else {
 				functionsBeforeTheirFile.append(block.joined(separator: "\n"))
 				index = end + 1
 				continue
 			}
-			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
+			let aliasedType = isTypeAlias ? lines[index].range(of: " = ").map { String(lines[index][$0.upperBound...]) } : nil
+			let extendedType = aliasedType ?? block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
 			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
 			} else if !isConditional {
@@ -20574,6 +20638,11 @@ enum GraphFuzzerOracle {
 			let moduleName = String(fileName.prefix { $0 != "/" })
 			var block = [Substring]()
 			func endBlock() {
+				// The last import before an `#endif`: which one that is differs, since each of the plugin's files imports by
+				// itself only the types that it names.
+				if block.first?.hasPrefix("import ") == true {
+					block.removeAll { $0 == "#endif" }
+				}
 				let text = block.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
 				if !text.isEmpty {
 					blocksByModuleName[moduleName, default: []].insert(text)
@@ -20661,7 +20730,7 @@ enum GraphFuzzerOracle {
 	/// block, a public mock's module-level configuration or a forwarder of a default, a function or a type the module
 	/// declares once, or an import. A type of the module follows an extension in one flow and a configuration in the other
 	/// (public mock corpus seed 137, `__safeDI_Made`), so without a start of its own it would make the block before it differ.
-	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts + typeOfItsModuleStarts
+	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts + typeOfItsModuleStarts + GraphFuzzerTypeAliases.declarationStarts
 
 	/// How the first line of a function SafeDI declares once for a module, at file scope, begins: the function of a library's
 	/// level that reads nothing around it, plain or `@Sendable`.
@@ -21149,6 +21218,25 @@ enum GraphFuzzerOracle {
 		}
 
 		"""
+	}
+
+	/// The parameters that a builder function of only one of two generated files takes, functions compared by name, each written
+	/// on one line: `ext(entered: Entered) in the value-oracle run`. In the order of the functions' names.
+	static func parametersOnlyOneRunTakes(corpusRun: String, valueOracleRun: String) -> [String] {
+		func parametersByFunction(in contents: String) -> [String: Set<String>] {
+			var parametersByFunction = [String: Set<String>]()
+			for line in contents.split(separator: "\n") {
+				guard let match = line.firstMatch(of: /\bfunc (\w+)\((.*)\) -> .* \{$/) else { continue }
+				parametersByFunction[String(match.1), default: []].formUnion(topLevelParameters(String(match.2)).map { $0.trimmingCharacters(in: .whitespaces) })
+			}
+			return parametersByFunction
+		}
+		let (corpusRun, valueOracleRun) = (parametersByFunction(in: corpusRun), parametersByFunction(in: valueOracleRun))
+		return Set(corpusRun.keys).union(valueOracleRun.keys).sorted().flatMap { function in
+			let (inCorpusRun, inValueOracleRun) = (corpusRun[function, default: []], valueOracleRun[function, default: []])
+			return inCorpusRun.subtracting(inValueOracleRun).sorted().map { "\(function)(\($0)) in the corpus run" }
+				+ inValueOracleRun.subtracting(inCorpusRun).sorted().map { "\(function)(\($0)) in the value-oracle run" }
+		}
 	}
 
 	/// `parameters`, the text between an initializer's parentheses, split at the commas outside any brackets. The `>`

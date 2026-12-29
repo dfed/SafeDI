@@ -246,13 +246,13 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
 		            .init(listBuilder: __safeDI_listBuilder())
 		        }
-		        func __safeDI_listBuilder() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		        func __safeDI_listBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_List<any Service> {
 		            .init(row: { values_onTap in __safeDI_row(onTap: values_onTap) })
 		        }
-		        func __safeDI_row(onTap: @escaping OnTap) -> Home.__safeDI_ServiceCarrier_Row<any Service> {
+		        func __safeDI_row(onTap: @escaping OnTap) -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_Row<any Service> {
 		            .init(service: { DefaultService(onTap: onTap) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -354,13 +354,13 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> Home.__safeDI_ServiceSendableCarrier<any Service> {
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceSendableCarrier<any Service> {
 		            .init(listBuilder: { __safeDI_listBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_listBuilder() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		        @Sendable nonisolated func __safeDI_listBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_List<any Service> {
 		            .init(row: { values_onTap in __safeDI_row(onTap: values_onTap) })
 		        }
-		        @Sendable nonisolated func __safeDI_row(onTap: @escaping OnTap) -> Home.__safeDI_ServiceCarrier_Row<any Service> {
+		        @Sendable nonisolated func __safeDI_row(onTap: @escaping OnTap) -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_Row<any Service> {
 		            .init(service: { DefaultService(onTap: onTap) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -614,6 +614,8 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_09D1225AC56897B1 {}
 		}
@@ -706,13 +708,13 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_defaultService_ServiceBuilder() -> Home.__safeDI_DefaultService_ServiceCarrier<any Service> {
+		        func __safeDI_defaultService_ServiceBuilder() -> __safeDI_Feature_Home.__safeDI_DefaultService_ServiceCarrier<any Service> {
 		            .init(listBuilder: __safeDI_listBuilder())
 		        }
-		        func __safeDI_listBuilder() -> Home.__safeDI_DefaultService_ServiceCarrier_List<any Service> {
+		        func __safeDI_listBuilder() -> __safeDI_Feature_Home.__safeDI_DefaultService_ServiceCarrier_List<any Service> {
 		            .init(row: { values_onTap in __safeDI_row(onTap: values_onTap) })
 		        }
-		        func __safeDI_row(onTap: @escaping OnTap) -> Home.__safeDI_DefaultService_ServiceCarrier_Row<any Service> {
+		        func __safeDI_row(onTap: @escaping OnTap) -> __safeDI_Feature_Home.__safeDI_DefaultService_ServiceCarrier_Row<any Service> {
 		            .init(serviceBuilder: { { _ in __safeDI_serviceBuilder(onTap: onTap) } })
 		        }
 		        func __safeDI_serviceBuilder(onTap: @escaping OnTap) -> DefaultService {
@@ -807,10 +809,10 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
 		            .init(listBuilder: __safeDI_listBuilder())
 		        }
-		        func __safeDI_listBuilder() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		        func __safeDI_listBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_List<any Service> {
 		            .init(service: { values_onTap in __safeDI_service(onTap: values_onTap) })
 		        }
 		        func __safeDI_service(onTap: @escaping OnTap) -> DefaultService {
@@ -913,13 +915,13 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
 		            .init(listBuilder: __safeDI_listBuilder())
 		        }
-		        func __safeDI_listBuilder() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		        func __safeDI_listBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_List<any Service> {
 		            .init(row: { values_onTap in __safeDI_row(onTap: values_onTap) })
 		        }
-		        func __safeDI_row(onTap: @escaping OnTap) -> Home.__safeDI_ServiceCarrier_Row<any Service> {
+		        func __safeDI_row(onTap: @escaping OnTap) -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_Row<any Service> {
 		            .init(service: { __safeDI_service(onTap: onTap) })
 		        }
 		        func __safeDI_service(onTap: @escaping OnTap) -> DefaultService {
@@ -1025,10 +1027,10 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		            _ = Home.__safeDI_Home_36E6A51A140A7247.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Home(__safeDI_onTap: onTap, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
-		        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
 		            .init(list: { values_onTap in __safeDI_list(onTap: values_onTap) }, service: { values_onTap, values_list in __safeDI_service(onTap: values_onTap) })
 		        }
-		        func __safeDI_list(onTap: @escaping OnTap) -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		        func __safeDI_list(onTap: @escaping OnTap) -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_List<any Service> {
 		            .init(service: { __safeDI_service(onTap: onTap) })
 		        }
 		        func __safeDI_service(onTap: @escaping OnTap) -> DefaultService {
@@ -1216,16 +1218,16 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_otherServiceBuilder() -> Home.__safeDI_OtherServiceCarrier<any OtherService> {
+		        func __safeDI_otherServiceBuilder() -> __safeDI_Feature_Home.__safeDI_OtherServiceCarrier<any OtherService> {
 		            .init(panelBuilder: __safeDI_panelBuilder())
 		        }
-		        func __safeDI_panelBuilder() -> Home.__safeDI_OtherServiceCarrier_Panel<any OtherService> {
+		        func __safeDI_panelBuilder() -> __safeDI_Feature_Home.__safeDI_OtherServiceCarrier_Panel<any OtherService> {
 		            .init(otherService: { values in DefaultOtherService(extra7: values.extra7) })
 		        }
-		        func __safeDI_serviceBuilder() -> Home.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier<any Service> {
 		            .init(listBuilder: { values_panelBuilder in __safeDI_listBuilder() })
 		        }
-		        func __safeDI_listBuilder() -> Home.__safeDI_ServiceCarrier_List<any Service> {
+		        func __safeDI_listBuilder() -> __safeDI_Feature_Home.__safeDI_ServiceCarrier_List<any Service> {
 		            .init(service: { values_onTap in __safeDI_service(onTap: values_onTap) })
 		        }
 		        func __safeDI_service(onTap: @escaping OnTap) -> DefaultService {
@@ -1651,11 +1653,11 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
 		    .init(modelBuilder: { values_onRefresh in __safeDI_level_Inner_BCF58849142A00AF(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_onRefresh) }) })
 		}
 
-		nonisolated func __safeDI_level_Inner_BCF58849142A00AF<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Model<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_BCF58849142A00AF<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Model<__safeDI_Built> {
 		    .init(service: { __safeDI_placeBuilder() })
 		}
 
@@ -1674,13 +1676,13 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		            _ = Outer.__safeDI_Outer_F28FD9AB5F20D4D1.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(onRefresh: onRefresh))
 		        }
-		        func __safeDI_gadgetBuilder(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        func __safeDI_gadgetBuilder(onRefresh: @escaping Refresh) -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(onRefresh: onRefresh, __safeDI_placeBuilder: { onRefresh_handed in __safeDI_inner_serviceBuilder_(onRefresh: onRefresh_handed) }) })
 		        }
-		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(onRefresh: @escaping Refresh, __safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		        func __safeDI_inner_serviceBuilder<__safeDI_Built>(onRefresh: @escaping Refresh, __safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 		            .init(pageBuilder: __safeDI_level_Inner_CDF60459E3E95921(__safeDI_placeBuilder: { onRefresh_handed in __safeDI_placeBuilder(onRefresh_handed) }), modelBuilder: { values_pageBuilder in __safeDI_level_Inner_BCF58849142A00AF(__safeDI_placeBuilder: { __safeDI_placeBuilder(onRefresh) }) })
 		        }
-		        func __safeDI_inner_serviceBuilder_(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		        func __safeDI_inner_serviceBuilder_(onRefresh: @escaping Refresh) -> __safeDI_Session_Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in LocalGadget(onRefresh: onRefresh) })
 		        }
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
@@ -1828,11 +1830,11 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(pageBuilder: __safeDI_level_Inner_CDF60459E3E95921(__safeDI_placeBuilder: { onRefresh in __safeDI_placeBuilder(onRefresh) }))
 		}
 
-		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_CDF60459E3E95921<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
 		    .init(service: { values_onRefresh, values_pageBuilder in __safeDI_placeBuilder(values_onRefresh) })
 		}
 
@@ -1847,10 +1849,10 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		            _ = Outer.__safeDI_Outer_E57251CCFE3D25DC.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder())
 		        }
-		        func __safeDI_gadgetBuilder() -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		        func __safeDI_gadgetBuilder() -> __safeDI_Session_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { onRefresh in __safeDI_inner_serviceBuilder(onRefresh: onRefresh) }) })
 		        }
-		        func __safeDI_inner_serviceBuilder(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		        func __safeDI_inner_serviceBuilder(onRefresh: @escaping Refresh) -> __safeDI_Session_Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in LocalGadget(onRefresh: onRefresh) })
 		        }
 		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
@@ -1996,11 +1998,11 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		import Session
 		#endif
 
-		nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (@escaping Refresh) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
 		    .init(pageBuilder: { __safeDI_level_Inner_70E1E13087192662(__safeDI_placeBuilder: { onRefresh in __safeDI_placeBuilder(onRefresh) }) })
 		}
 
-		nonisolated func __safeDI_level_Inner_70E1E13087192662<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
+		nonisolated func __safeDI_level_Inner_70E1E13087192662<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping Refresh) -> __safeDI_Built) -> __safeDI_Core_Inner.__safeDI_ServiceCarrier_Page<__safeDI_Built> {
 		    .init(service: { values_onRefresh, values_pageBuilder in __safeDI_placeBuilder(values_onRefresh) })
 		}
 
@@ -2015,10 +2017,10 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		            _ = Outer.__safeDI_Outer_C8F2724D8E4E0937.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Outer(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> Outer.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget> {
+		        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> __safeDI_Session_Outer.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget> {
 		            .init(inner_serviceSendableBuilder: { _ in __safeDI_level_Inner_B5DE6097F33ED541(__safeDI_placeBuilder: { onRefresh in __safeDI_inner_serviceSendableBuilder(onRefresh: onRefresh) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder(onRefresh: @escaping Refresh) -> Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
+		        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder(onRefresh: @escaping Refresh) -> __safeDI_Session_Outer.SafeDIScope_Gadget.LocalService_Scope.__safeDI_Builder<any Gadget> {
 		            .init(gadget: { _ in LocalGadget(onRefresh: onRefresh) })
 		        }
 		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {

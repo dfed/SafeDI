@@ -91,6 +91,8 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Screen = Screen
+
 			extension Screen {
 			    public enum __safeDI_Screen_CFA799E24BD6A85E {}
 			}
@@ -108,10 +110,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
 			            .init(analytics: { DefaultAnalytics() })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -147,10 +149,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built?> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built?> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -227,6 +229,8 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Screen = Screen
+
 			extension Screen {
 			    public enum __safeDI_Screen_5069BC58D77A6CC3 {}
 			}
@@ -244,7 +248,7 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built?> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -292,9 +296,9 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			extension Shell {
 			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			    nonisolated public final class __safeDI_AnalyticsOptionalCarrier<__safeDI_Built> {
-			        public let screenBuilder: Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built>
+			        public let screenBuilder: __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built>
 
-			        public init(screenBuilder: Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built>) {
+			        public init(screenBuilder: __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built>) {
 			            self.screenBuilder = screenBuilder
 			        }
 			    }
@@ -302,7 +306,7 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_analyticsOptionalBuilder: __safeDI_AnalyticsOptionalCarrier<Analytics?>) {
-			        @inline(never) func __safeDI_screenBuilder(up: Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?>) -> Screen {
+			        @inline(never) func __safeDI_screenBuilder(up: __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?>) -> Screen {
 			            _ = Screen.__safeDI_Screen_CFA799E24BD6A85E.self\(Self.callComment(integration, seam: "Screen", module: "Feature"))
 			            return Screen(__safeDI_analyticsOptionalBuilder: up)
 			        }
@@ -312,6 +316,8 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        self.init(screenBuilder: screenBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Mid_Shell = Shell
 
 			extension Shell {
 			    public enum __safeDI_Shell_669BF07F20D367DE {}
@@ -333,13 +339,13 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Shell.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder() -> __safeDI_Mid_Shell.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
 			            .init(screenBuilder: __safeDI_screenBuilder())
 			        }
-			        func __safeDI_screenBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_screenBuilder() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
 			            .init(analytics: { DefaultAnalytics() })
 			        }
 			        func __safeDI_shell() -> Shell {
@@ -364,13 +370,13 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Shell.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built>() -> __safeDI_Mid_Shell.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built?> {
 			            .init(screenBuilder: __safeDI_screenBuilder())
 			        }
-			        func __safeDI_screenBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_screenBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built?> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built?> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_shell() -> Shell {
@@ -487,6 +493,8 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Screen = Screen
+
 			extension Screen {
 			    public enum __safeDI_Screen_CA7A4C4EED7ADD62 {}
 			}
@@ -516,10 +524,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension FeatureRoot {
 			    public init() {
-			        func __safeDI_analyticsOptionalBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier<Analytics?> {
+			        func __safeDI_analyticsOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier<__safeDI_Built?> {
 			            .init(detail: __safeDI_detail())
 			        }
-			        func __safeDI_detail() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        func __safeDI_detail<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built?> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {
@@ -562,6 +570,8 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			        self.init(detail: detail)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_CFA799E24BD6A85E {}
@@ -671,6 +681,8 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Screen = Screen
+
 			extension Screen {
 			    public enum __safeDI_Screen_D65A6032F5C64155 {}
 			}
@@ -688,10 +700,10 @@ struct SafeDIToolSeamInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_analyticsOptionalSendableBuilder() -> Screen.__safeDI_AnalyticsOptionalSendableCarrier<Analytics?> {
+			        @Sendable nonisolated func __safeDI_analyticsOptionalSendableBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalSendableCarrier<__safeDI_Built?> {
 			            .init(detailBuilder: { __safeDI_detailBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_detailBuilder() -> Screen.__safeDI_AnalyticsOptionalCarrier_Detail<Analytics?> {
+			        @Sendable nonisolated func __safeDI_detailBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_AnalyticsOptionalCarrier_Detail<__safeDI_Built?> {
 			            .init(analytics: { nil })
 			        }
 			        func __safeDI_screen() -> Screen {

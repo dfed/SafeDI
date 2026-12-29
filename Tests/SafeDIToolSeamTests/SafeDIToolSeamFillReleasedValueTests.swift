@@ -44,7 +44,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	// MARK: Tests
 
 	/// `Home` and `Inner` each hold a `service` of their own protocol, and the app’s `LiveService` holds an `Inner`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsTwoPlacesOfOneLabelApart_whenOneSeamIsCalledInsideTheOthersFillAndBesideIt() async throws {
 		try await expectReleasedValues(
@@ -86,7 +86,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `LiveScreen` fills `Office` and holds the seam `Panel`, whose fill `DefaultApi` receives the root’s `token`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheAppsToken_whenAFillInsideAnotherFillReceivesIt() async throws {
 		try await expectReleasedValues(
@@ -129,7 +129,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `LiveGadget` fills `Home` and builds `Home` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenAFillBuildsItsSeamAgain() async throws {
 		try await expectReleasedValues(
@@ -182,7 +182,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 
 	/// `LiveService` receives the `session` its seam declares before the place, and its `Inner` the `service` being built,
 	/// only if available.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheSeamsSessionAndNilForItsPlace_whenAFillsTreeReceivesBoth() async throws {
 		try await expectReleasedValues(
@@ -224,7 +224,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `Home` holds `any Gadget` and `AnyGadget`, and `LiveGadget` fills both.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsBothPlaces_whenOneIsErasedToAConcreteType() async throws {
 		try await expectReleasedValues(
@@ -269,7 +269,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `DefaultFirst`, a fill in `Middle`, builds the seam `SubB` by a `SendableInstantiator`, which `Top` holds too.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsEveryPlace_whenAFillCallsAnotherSeamByASendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -324,7 +324,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 
 	/// `DefaultFirst` builds a loop of `Loop` and `Inner`, closed by a `SendableInstantiator`, and `Loop` holds the seam
 	/// `SubB`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsEveryPlace_whenASeamIsCalledInALoopWithASendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -391,7 +391,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `DefaultParcel` declares `credential` and builds `Alpha`, whose loop with `Beta` declares it again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsTheNearestCredential_whenAFillBuildsALoopWithASendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -442,7 +442,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 
 	/// `First` declares `y` as a value and `Second` lazily above the `Panel` that holds the place, and the fill receives
 	/// nothing.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsBothPlaces_whenTheirOwnersDeclareAValueTheFillIgnoresInTwoForms() async throws {
 		try await expectReleasedValues(
@@ -487,7 +487,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `Second` declares `y` and a lazy `z` of the same type, and the fill receives `y`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachFillItsOwnersY_whenOneOwnerAlsoDeclaresALazyValueOfThatType() async throws {
 		try await expectReleasedValues(
@@ -534,7 +534,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// As `DefaultFirst` above, with `DefaultSecond` holding an `api` only the app fills.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsEveryPlace_whenAFillInASendableBuilderHoldsAPlaceTheAppFills() async throws {
 		try await expectReleasedValues(
@@ -648,7 +648,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `Hub` holds a chain of four types, the last of which holds the place.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsThePlace_whenItIsBeneathAChainOfTheSeamsTypes() async throws {
 		try await expectReleasedValues(
@@ -692,7 +692,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// `Hub` holds a lattice of nine types, each built to its right and beneath it, and each holds the place.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsEveryPlace_whenEachTypeOfALatticeHoldsOne() async throws {
 		try await expectReleasedValues(
@@ -756,7 +756,7 @@ struct SafeDIToolSeamFillReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with the place in the far corner alone.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsThePlaceOnEveryRoute_whenOnlyTheFarCornerOfALatticeHoldsIt() async throws {
 		try await expectReleasedValues(

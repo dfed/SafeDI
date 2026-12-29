@@ -49,7 +49,9 @@ enum ImmediateDominators {
 			}
 		}
 		var predecessors = [[Int]](repeating: [], count: nodes.count)
+		var edgeCount = 0
 		for (number, node) in nodes.enumerated() {
+			edgeCount += successors[node].count
 			for successor in successors[node] {
 				predecessors[numbers[target(successor)]].append(number)
 			}
@@ -79,6 +81,7 @@ enum ImmediateDominators {
 			}
 			immediateDominators[nodes[node]] = nodes[dominators[node]]
 		}
+		GenerationWork.record(nodes.count + edgeCount + forest.climbedCount, by: .findingDominators)
 		return immediateDominators
 	}
 
@@ -96,6 +99,8 @@ enum ImmediateDominators {
 		var semidominators: [Int]
 		/// The parent of each node, or an ancestor its path was shortened to.
 		var parents: [Int]
+		/// The nodes climbed so far, once for each path that led through them.
+		private(set) var climbedCount = 0
 		/// The node with the lowest semidominator on the path between each node and its parent, the node included.
 		private var lowest: [Int]
 
@@ -109,6 +114,7 @@ enum ImmediateDominators {
 				path.append(current)
 				current = parents[current]
 			}
+			climbedCount += path.count
 			for node in path.reversed() {
 				let parent = parents[node]
 				if semidominators[lowest[parent]] < semidominators[lowest[node]] {

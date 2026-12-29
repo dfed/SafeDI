@@ -683,6 +683,79 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	/// `DefaultService` builds a `Screen` under the label `next`, which `Screen` itself builds. Under a label of its own the cycle re-enters
+	/// through `Screen`’s initializer, so the error names that way out though `DefaultService` builds a `Screen` already.
+	@Test(arguments: [false, true])
+	mutating func mock_advisesLabelOfItsOwn_whenFillBuildsMocksTypeUnderLabelThatItsTreeBuilds(isReversed: Bool) async {
+		let properties = ["    @Instantiated let panel: Instantiator<Panel>", "    @Instantiated let next: Instantiator<Screen>"]
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, next: Instantiator<Screen>) {
+			        self.panel = panel
+			        self.next = next
+			    }
+
+			\((isReversed ? properties.reversed() : properties).joined(separator: "\n"))
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(next: Instantiator<Screen>) {
+			        self.next = next
+			    }
+
+			    @Instantiated let next: Instantiator<Screen>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `next: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> next -> Screen -> panel -> Panel -> service -> DefaultService -> next, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `next: Instantiator<Screen>` here.",
+		])
+	}
+
+	/// The error’s first advice spells one property, `screenBuilder: Instantiator<Screen>`. It helps wherever the property that closes
+	/// the cycle has another label or is another kind of builder.
+	@Test(arguments: [(property: "next: Instantiator<Screen>", builder: "serviceBuilder"), (property: "screenBuilder: SendableInstantiator<Screen>", builder: "serviceSendableBuilder")])
+	mutating func mock_advisesBuilderOfPublicMocksType_whenFillClosesItsCycleThroughAnotherPropertyOfThatType(closing: (property: String, builder: String)) async {
+		let label = closing.property.prefix { $0 != ":" }
+		let messages = await errorMessagesGenerating(screenHolding: closing.property, fillHolding: closing.property)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `\(closing.builder)`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `\(closing.property)`, which `Screen`’s tree is building where it builds `service` (Screen -> \(label) -> Screen -> panel -> Panel -> service -> DefaultService -> \(label), and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `\(closing.property)` here.",
+		])
+	}
+
+	/// What that error advises.
+	@Test
+	mutating func mock_buildsFill_whenFillHoldsBuilderOfPublicMocksTypeAsCycleErrorAdvises() async {
+		let messages = await errorMessagesGenerating(screenHolding: "next: Instantiator<Screen>", fillHolding: "screenBuilder: Instantiator<Screen>")
+		#expect(messages == [])
+	}
+
 	@Test(arguments: [false, true])
 	mutating func mock_reportsEachFillOnce_whenTwoMocksCallOneMockWhoseFillClosesACycle(isReversed: Bool) async {
 		// `Home` and `Shop` both call the mock of `Screen`, and `Shop` calls the mock of `Page` too. The fills of both close a
@@ -2784,6 +2857,60 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		return (roots + [hub] + sharedTypes + fills).joined()
 	}
 
+	/// The errors for the public mock of `Screen`, which holds `screenProperty` beside a `Panel` whose `Service` the app’s
+	/// `DefaultService` fills, which holds `fillProperty`.
+	private mutating func errorMessagesGenerating(screenHolding screenProperty: String, fillHolding fillProperty: String) async -> [String] {
+		func label(of property: String) -> String {
+			String(property.prefix { $0 != ":" })
+		}
+		return await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, \(screenProperty)) {
+			        self.panel = panel
+			        self.\(label(of: screenProperty)) = \(label(of: screenProperty))
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			    @Instantiated let \(screenProperty)
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
+			public final class DefaultService: Service, Instantiable {
+			    public init(\(fillProperty)) {
+			        self.\(label(of: fillProperty)) = \(label(of: fillProperty))
+			    }
+
+			    @Instantiated let \(fillProperty)
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			""",
+		)
+	}
+
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {
 		let modules = Self.feedAndApp(feed: feed, app: app)
 		var filesMade = [URL]()
@@ -3523,10 +3650,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -3692,10 +3819,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Home.__safeDI_Home_5A588B912F83F0D7.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Home(__safeDI_service: service.instance, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: { values_service in __safeDI_screenBuilder() })
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Feat_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(api: { values_id in LiveApi(id: values_id, service: service) })
 		        }
 		        func __safeDI_root() -> Root {

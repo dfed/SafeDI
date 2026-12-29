@@ -78,9 +78,9 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let first_secondBuilder: (first_secondBuilder_Values) -> FirstFill.__safeDI_SecondCarrier<SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built>>
+		                public let first_secondBuilder: (first_secondBuilder_Values) -> __safeDI_FirstModule_FirstFill.__safeDI_SecondCarrier<__safeDI_SecondModule_SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built>>
 
-		                public init(first_secondBuilder: @escaping (first_secondBuilder_Values) -> FirstFill.__safeDI_SecondCarrier<SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built>>) {
+		                public init(first_secondBuilder: @escaping (first_secondBuilder_Values) -> __safeDI_FirstModule_FirstFill.__safeDI_SecondCarrier<__safeDI_SecondModule_SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built>>) {
 		                    self.first_secondBuilder = first_secondBuilder
 		                }
 		            }
@@ -88,9 +88,9 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let outer_firstBuilder: (outer_firstBuilder_Values) -> Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let outer_firstBuilder: (outer_firstBuilder_Values) -> __safeDI_Base_Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(outer_firstBuilder: @escaping (outer_firstBuilder_Values) -> Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(outer_firstBuilder: @escaping (outer_firstBuilder_Values) -> __safeDI_Base_Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.outer_firstBuilder = outer_firstBuilder
 		            }
 		        }
@@ -100,21 +100,21 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_placeOptionalBuilder: SafeDIScope_PlaceOptional.__safeDI_Builder<(any Place)?>) {
-		        @inline(never) func __safeDI_firstBuilder(up: Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<(any Place)?>>) -> Outer.__safeDI_FirstCarrier<any First> {
+		        @inline(never) func __safeDI_firstBuilder(up: __safeDI_Base_Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<(any Place)?>>) -> __safeDI_Base_Outer.__safeDI_FirstCarrier<any First> {
 		            .init(first: { __safeDI_first(up: up.first().first_secondBuilder(SafeDIScope_PlaceOptional.FirstFill_Scope.first_secondBuilder_Values())) })
 		        }
-		        @inline(never) func __safeDI_first(up: FirstFill.__safeDI_SecondCarrier<SecondFill.__safeDI_PlaceOptionalCarrier<(any Place)?>>) -> FirstFill {
+		        @inline(never) func __safeDI_first(up: __safeDI_FirstModule_FirstFill.__safeDI_SecondCarrier<__safeDI_SecondModule_SecondFill.__safeDI_PlaceOptionalCarrier<(any Place)?>>) -> FirstFill {
 		            _ = FirstFill.__safeDI_FirstFill_B4376CE352423B02.self // If this line does not compile, compile the code SafeDI generates for module FirstModule into FirstModule: under Bazel, add FirstModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return FirstFill(__safeDI_secondBuilder: __safeDI_secondBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_secondBuilder(up: FirstFill.__safeDI_SecondCarrier<SecondFill.__safeDI_PlaceOptionalCarrier<(any Place)?>>) -> FirstFill.__safeDI_SecondCarrier<any Second> {
+		        @inline(never) func __safeDI_secondBuilder(up: __safeDI_FirstModule_FirstFill.__safeDI_SecondCarrier<__safeDI_SecondModule_SecondFill.__safeDI_PlaceOptionalCarrier<(any Place)?>>) -> __safeDI_FirstModule_FirstFill.__safeDI_SecondCarrier<any Second> {
 		            .init(second: { __safeDI_second(up: up.second()) })
 		        }
-		        @inline(never) func __safeDI_second(up: SecondFill.__safeDI_PlaceOptionalCarrier<(any Place)?>) -> SecondFill {
+		        @inline(never) func __safeDI_second(up: __safeDI_SecondModule_SecondFill.__safeDI_PlaceOptionalCarrier<(any Place)?>) -> SecondFill {
 		            _ = SecondFill.__safeDI_SecondFill_C89FF17F4E65AC1A.self // If this line does not compile, compile the code SafeDI generates for module SecondModule into SecondModule: under Bazel, add SecondModule’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return SecondFill(__safeDI_placeOptionalBuilder: up)
 		        }
-		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<(any Place)?>>) -> Outer {
+		        @inline(never) func __safeDI_outer(up: __safeDI_Base_Outer.__safeDI_FirstCarrier<SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<(any Place)?>>) -> Outer {
 		            _ = Outer.__safeDI_Outer_44738787B5F1EF5A.self // If this line does not compile, compile the code SafeDI generates for module Base into Base: under Bazel, add Base’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Outer(__safeDI_firstBuilder: __safeDI_firstBuilder(up: up))
 		        }
@@ -125,24 +125,26 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		    /// For code you write that gives no `placeOptionalBuilder`: every place that it builds is `nil`.
 		    /// To give it, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`, and call the initializer that takes it.
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Caller.SafeDIScope_PlaceOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Upper_Caller.SafeDIScope_PlaceOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(outer_firstBuilder: { _ in __safeDI_noScope_Outer_SafeDICarrierScope_First({ __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Outer_SafeDICarrierScope_First<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_FirstCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Outer_SafeDICarrierScope_First<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Base_Outer.__safeDI_FirstCarrier<__safeDI_Built> {
 		            .init(first: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Caller.SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Upper_Caller.SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(first_secondBuilder: { _ in __safeDI_noScope_FirstFill_SafeDICarrierScope_Second({ __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_FirstFill_SafeDICarrierScope_Second<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> FirstFill.__safeDI_SecondCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_FirstFill_SafeDICarrierScope_Second<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_FirstModule_FirstFill.__safeDI_SecondCarrier<__safeDI_Built> {
 		            .init(second: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_SecondModule_SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built> {
 		            .init(place: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_placeOptionalBuilder: __safeDI_noScope_Caller_SafeDIScope_PlaceOptional({ nil }))
 		    }
 		}
+
+		public typealias __safeDI_Upper_Caller = Caller
 
 		extension Caller {
 		    public enum __safeDI_Caller_C2D9C201A999DD9B {}

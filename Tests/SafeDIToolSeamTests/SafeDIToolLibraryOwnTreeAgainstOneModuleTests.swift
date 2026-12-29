@@ -85,10 +85,10 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsBuilderBuiltWhereItIsCalled_whenLibraryBuildsNearerBuilderOfTheFill(reversed: Bool) async throws {
-		// Not claimed by the rewrite: where it is not built, it keeps 2.4.6's error.
-		let modules = Self.nearerBuilder.modules(reversed: reversed)
-		let error = try #require(await messages(ofRunning: modules))
-		#expect(error.first == Self.nearerBuilderRejection)
+		// Not claimed by the rewrite: where `Panel`’s builder is not built, it keeps 2.4.6's error. `DefaultWidget` asks for a
+		// builder of another type, which one module hands it `nil` for, so no message names it as the reader.
+		let error = try #require(await messages(ofRunning: Self.nearerBuilder.modules(reversed: reversed)))
+		#expect(error == Self.nearerBuilderRejection)
 	}
 
 	@Test(arguments: librariesThatBuildLibraries, [false, true])
@@ -271,14 +271,20 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// the fill's builder. 2.4.6 refuses it in both orders.
 	private static let nearerBuilder = app("nearer-builder-erased_panelpass_othertype_decl_mid")
 
-	/// 2.4.6's first message for `nearerBuilder`, in both orders.
-	private static let nearerBuilderRejection = "error: `DefaultWidget` receives `detailBuilder: Instantiator<Other>?`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `DefaultWidget` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies."
+	/// What `generate` refuses `nearerBuilder` with, in both orders.
+	private static let nearerBuilderRejection = [
+		"error: SafeDI cannot generate the dependency tree of `Panel`: its tree receives `detailBuilder` as `detailBuilder: ErasedInstantiator<(), any Detail>` on `Panel` and `detailBuilder: Instantiator<Other>?` on `DefaultWidget`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Rename one of the properties, or @Instantiated one of them inside the tree.",
+		"note: `Panel` receives `detailBuilder: ErasedInstantiator<(), any Detail>` here.",
+		"note: `DefaultWidget` receives `detailBuilder: Instantiator<Other>?` here.",
+		"error: `Panel` receives `detailBuilder: ErasedInstantiator<(), any Detail>`, which `Screen`’s tree is building where it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`). Inline, `Panel` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `detailBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.",
+		"note: `Screen` instantiates `detailBuilder: ErasedInstantiator<(), any Detail>` here.",
+	]
 
 	/// A library declares a value and builds another library of its module whose place the app fills with a type that reads
 	/// it; in `inner-library-value-declared` the app builds the inner library itself too, beneath a type of its own.
 	private static let librariesThatBuildLibraries = [
-		app("inner-library-value-declared", openUntil: refusedAsByLastRelease),
-		app("library-builds-library-of-its-module", openUntil: refusedAsByLastRelease),
+		app("inner-library-value-declared", openUntil: refusedAsByLastRelease, rejection: "error: `DefaultDetail` receives `session: Session?`, which `Screen` builds where it calls `Section`, but `Screen` passes the builder for `Section`’s `detail: any Detail` (`detail` of `defaultDetail_DetailBuilder`) on from its own caller, which cannot hand it `Screen`’s values. Declare `@Received(onlyIfAvailable: true) let session: Session?` on `Section`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `DefaultDetail` in module `Lib` or a module it lists among its SafeDI dependencies, so `Screen` fills the builder itself."),
+		app("library-builds-library-of-its-module", openUntil: refusedAsByLastRelease, rejection: "error: `Fill` receives `token: Token?`, which `Lib1` builds where it calls `Lib2`, but `Lib1` passes the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) on from its own caller, which cannot hand it `Lib1`’s values. Declare `@Received(onlyIfAvailable: true) let token: Token?` on `Lib2`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies, so `Lib1` fills the builder itself."),
 	]
 
 	/// What `generate` refuses `declared-not-handed` with, as written.
@@ -302,9 +308,12 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// Shapes 2.4.6 refuses when split and builds in one module: a loop reopened beneath the place's type (`loop`), a fill that
 	/// builds a type being built above it (`closes`), a fill that builds the library again (`again`, which works today), a value
 	/// declared outside a `Sendable` builder's function (`sendable`).
-	private static let shapesRefusedWhenSplit = ["loop", "closes", "again", "sendable"].map { name in
-		app(name, openUntil: name == "again" ? nil : refusedAsByLastRelease)
-	}
+	private static let shapesRefusedWhenSplit = [
+		app("loop", openUntil: refusedAsByLastRelease, rejection: "error: `Fill` receives `token: Token?`, which `A` declares between where `B` instantiates `shared: Shared` and where `A` instantiates it again. Inline, the `Shared` built again receives `A`’s `token`, but SafeDI hands the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let token: Token?` on `Shared`, so each `Shared` receives the `token` of its own level and hands it on, or declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies."),
+		app("closes", openUntil: refusedAsByLastRelease, rejection: "error: SafeDI cannot fill the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) in `Lib`’s dependency tree: `A`, beneath `Fill`, which fills it, instantiates `shared: Shared`, which `Lib`’s tree is building where it builds `hole` (Lib -> a -> A -> shared -> Shared -> hole -> Fill -> aBuilder -> A -> shared, and other ways to the same place). Code generated outside module `Lib` cannot refer to the function `Lib`’s initializer builds `Shared` with, and building it again would hand it other values than `Lib`’s tree holds. Instantiate `Lib` where `A` builds `Shared` (`@Instantiated let libBuilder: Instantiator<Lib>`), so the cycle re-enters through the initializer SafeDI generates for `Lib`; declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies; or give `shared` on `A` another label, so the cycle closes at `hole` itself.", reversedRejection: "error: SafeDI cannot fill the builder for `Shared`’s `hole: any V` (`hole` of `fill_VBuilder`) in `Lib`’s dependency tree: `A`, beneath `Fill`, which fills it, instantiates `shared: Shared`, which `Lib`’s tree is building where it builds `hole` (Lib -> b -> B -> shared -> Shared -> hole -> Fill -> aBuilder -> A -> shared, and other ways to the same place). Code generated outside module `Lib` cannot refer to the function `Lib`’s initializer builds `Shared` with, and building it again would hand it other values than `Lib`’s tree holds. Instantiate `Lib` where `A` builds `Shared` (`@Instantiated let libBuilder: Instantiator<Lib>`), so the cycle re-enters through the initializer SafeDI generates for `Lib`; declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies; or give `shared` on `A` another label, so the cycle closes at `hole` itself."),
+		app("again"),
+		app("sendable", openUntil: refusedAsByLastRelease, rejection: "error: `Fill` receives `token: Token`, which `B` declares outside the `@Sendable` function that builds `sharedBuilder: SendableInstantiator<Shared>`, and SafeDI hands the builder for `Shared`’s `hole: any V` (`hole` of `fill_VSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Fill` in module `Lib` or a module it lists among its SafeDI dependencies."),
+	]
 
 	/// The eager forms of `loop`, `closes` and `again`, which the ordinary cycle check refuses.
 	private static let eagerForms = [
@@ -360,7 +369,8 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Expects `app`, each module generated on its own, to build for `Root()` what the same types build in one module, and to
-	/// keep no more of it alive. An app open in this order is expected to be refused, so the test fails once it no longer is.
+	/// keep no more of it alive. An app open in this order is expected to be refused with its `rejection`, so the test fails
+	/// once it no longer is.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -369,7 +379,8 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 			try await withKnownIssue(Comment(rawValue: reason)) {
 				try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
 			} matching: { issue in
-				issue.error is SafeDIToolMultiModuleTestError
+				guard let error = issue.error as? SafeDIToolMultiModuleTestError else { return false }
+				return Self.messages(of: error).first == app.rejection(reversed: reversed)
 			}
 		} else {
 			try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
@@ -386,11 +397,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	static let limitsOfManyLoops = DifferentialValueLimits.loopsOfBuildersFuzzerGraph.tellingContextsApart(byCalls: 2)
 
 	/// Expects `probe`, or `splitProbe` in `modules`, to build the same values in `modules` as in `oneModule`, and to keep no
-	/// more of them alive. An app whose loops of builders branch passes `limits` that end its probe. `modulesBeneath` is what
-	/// `executeSafeDIToolMultiModuleTest` takes, for modules that list only what they import.
+	/// more of them alive if `judgesRetention`. An app whose loops of builders branch passes `limits` that end its probe.
+	/// `modulesBeneath` is what `executeSafeDIToolMultiModuleTest` takes, for modules that list only what they import.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, modulesBeneath: modulesBeneath, filesToDelete: &filesToDelete)
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], integration: MultiModuleIntegration = .moduleInfo, oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), judgesRetention: Bool = true, modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, modulesBeneath: modulesBeneath, filesToDelete: &filesToDelete)
 		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
 		guard compileVerificationIsEnabled else { return }
 		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -399,7 +410,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 			feature: DifferentialValuePath(output: output, modules: modules),
 			knownRight: DifferentialValuePath(output: oneModuleOutput, modules: oneModule),
 			probes: [DifferentialValueProbe(name: probe, expression: splitProbe ?? probe, knownRightExpression: probe)],
-			judgesRetention: true,
+			judgesRetention: judgesRetention,
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])
@@ -417,9 +428,14 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			return nil
 		} catch let error as SafeDIToolMultiModuleTestError {
-			return "\(error.underlyingError)".split(separator: "\n").map { line in
-				["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
-			}
+			return Self.messages(of: error)
+		}
+	}
+
+	/// The messages of `error`, each without the place it points at.
+	private static func messages(of error: SafeDIToolMultiModuleTestError) -> [String] {
+		"\(error.underlyingError)".split(separator: "\n").map { line in
+			["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
 		}
 	}
 }
@@ -459,6 +475,9 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// module before it.
 	var dependsOnlyOnImports = false
 
+	/// The modules that a Bazel or Tuist project builds without SafeDI (`ModuleFixture.runsSafeDI`).
+	var moduleNamesNotRunningSafeDI = Set<String>()
+
 	/// The expression both sides evaluate.
 	var probe: String {
 		openedValues ?? "\(root)()"
@@ -485,6 +504,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
 				dependencies: sections.prefix(index).map(\.name).filter { !dependsOnlyOnImports || section.source.contains("import \($0)\n") },
+				runsSafeDI: !moduleNamesNotRunningSafeDI.contains(section.name),
 				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode ?? self.swiftLanguageMode),
 			)
 		}

@@ -154,6 +154,21 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 	}
 
+	/// `Room` opens its view from a plain builder too, and there `House`’s level hands its lamp on. The view that the `Sendable`
+	/// builder opens would still silently get the root’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOnlyPlainOneOfTwoBuildersOfThePlaceHandsItOn(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):13:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builders for `Room`’s `porchBuilder: ErasedInstantiator<(), any Viewing>` (`porchBuilder` of `view_ViewingBuilder`) and `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builders itself. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builders itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):5: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfPlaceFilledByLibrary(erasure: "Sendable", isLampBuiltByHouse: true, opensHall: true, opensPorch: true)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `Towns` leaves `Room`’s window `nil`, since its `Pane` receives a lamp that `House` keeps to itself. So nothing builds the
 	/// hall inside the pane, and `House`’s lamp is not one that a fill of the hall’s wall could miss.
 	@Test(arguments: ["Hall", "SendableInstantiator<Hall>"], [false, true])
@@ -284,6 +299,11 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		AppOfLibraryTypesInARow(isLampReadByView: true),
 		AppOfLibraryTypesInARow(isLampReadOnlyIfAvailable: true),
 		AppOfLibraryTypesInARow(isHallOpenedByStreet: false),
+		AppOfLibraryTypesInARow(isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true),
+		AppOfLibraryTypesInARow(lampOfWing: .received, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true),
+		AppOfLibraryTypesInARow(lampOfWing: .received, isLampReadByRoom: true, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true),
+		AppOfLibraryTypesInARow(isLampReadOnlyIfAvailable: true, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true),
+		AppOfLibraryTypesInARow(lampOfWing: .received, lampOfStreet: .received, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillInsideSendableFillTheCallersLamp_whenLibraryTypesInARowOnlyReceiveIt(app: AppOfLibraryTypesInARow, reversed: Bool) async throws {
@@ -311,15 +331,10 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOneOfLibraryTypesInARowDeclaresIt(app: AppOfLibraryTypesInARow, reversed: Bool) async {
 		let modules = Self.app(text: app.text).modules(reversed: reversed)
-		func line(ofLampIn type: String, module: String) -> Int {
-			let lines = modules.first { $0.name == module }!.swiftFileContentByFilePath["\(module).swift"]!.components(separatedBy: "\n")
-			let start = lines.firstIndex { $0.hasPrefix("public final class \(type):") }!
-			return lines[start...].firstIndex { $0.hasSuffix(" let lamp: Lamp") }! + 1
-		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(line(ofLampIn: "Picture", module: "App")):5: error: `Picture` receives `lamp: Lamp`, which `\(app.typeDeclaringLamp)` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
-			\(fixtures["Houses"]!["Houses.swift"]):\(line(ofLampIn: app.typeDeclaringLamp, module: "Houses")):5: note: `\(app.typeDeclaringLamp)` declares `lamp: Lamp` here.
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.typeDeclaringLamp)` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(ofLampIn: app.typeDeclaringLamp, module: "Houses", of: modules)):5: note: `\(app.typeDeclaringLamp)` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -347,6 +362,41 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: forwardedPass.text).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 	}
 
+	/// `Region` opens the room in `Yard`, whose lamp nothing hands on, and through `Town`, another library that passes the place
+	/// up and whose `House` hands its lamp on. The picture in the yard’s room would silently get the root’s lamp, whichever of
+	/// the two `Region` lists first.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenAnotherLibraryOnAnotherWayHandsOnItsOwn(integration: MultiModuleIntegration, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(ofModule: "App", fixtures: fixtures, integration: integration)):12:5: error: `Picture` receives `lamp: Lamp`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.
+			\(Self.path(ofModule: "Regions", fixtures: fixtures, integration: integration)):\(reversed ? 12 : 13):5: note: `Yard` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfRegion(isRoomOpenedByYard: true)).modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Where both ways lead through a `House`, each picture gets the lamp of its own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillInsideFillTheNearestLamp_whenLibrariesOnBothWaysHandOnTheirOwn(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfRegion(isRoomOpenedByYard: false), openedValues: """
+		{
+			let root = Root()
+			let houses = [root.region.yardBuilder.instantiate(), root.region.townBuilder.instantiate().house]
+			return [root.lamp] + houses.flatMap { house in
+				let view = (house.den as! Room).view as! View
+				return [house.lamp, (view.hallBuilder.instantiate().wallBuilder.instantiate() as! Picture).lamp]
+			} as [Any]
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// The `Room` around the picture is forwarded a lamp of its own, which is nearer than the one that `House` declares.
 	@Test(arguments: ForwardedLampApp.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -366,6 +416,47 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
+	/// The `Room` around the picture is forwarded the lamp inside a wrapper that builds it when it is first read.
+	@Test(arguments: ForwardedLampApp.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillInsideSendableFillTheLampInsideForwardedWrapper_whenLibraryTypeAboveItsRoomDeclaresAnother(forwardedLamp: ForwardedLampApp, reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfForwardedLamp(forwardedLamp, isLampInsideWrapper: true), openedValues: """
+		{
+			let root = Root()
+			let house = root.town.houseBuilder.instantiate()\(forwardedLamp == .manorAboveHouse ? ".house" : "")
+			let lamp = SendableLazilyInstantiated { Lamp() }
+			let room = house.denBuilder.instantiate(lamp)\(forwardedLamp == .houseOpensRoomItself ? "" : " as! Room")
+			let view = room.viewBuilder.instantiate() as! View
+			return [root.lamp, lamp.instance] + [root.town.hallBuilder, view.hallBuilder].map { ($0.instantiate().wallBuilder.instantiate() as! Picture).lamp } as [Any]
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
+	/// The room is forwarded a lamp or none, and the picture gets just that, `nil` too, never `House`’s lamp or the root’s. Where the
+	/// room’s place is `Corner`’s, a second `Sendable` builder stands beneath the room.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillInsideSendableFillWhatItsRoomIsForwarded_whenRoomTakesOptionalLamp(isPlaceOfCorner: Bool, reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfForwardedLamp(.anotherLibraryFillsHouse, isLampOptional: true, isPlaceOfCorner: isPlaceOfCorner), openedValues: """
+		{
+			let root = Root()
+			let house = root.town.houseBuilder.instantiate()
+			let lamp: Lamp? = Lamp()
+			return [root.lamp, house.lamp, lamp as Any] + [lamp, nil].map { forwarded in
+				let room = house.denBuilder.instantiate(forwarded) as! Room
+				let view = room.\(isPlaceOfCorner ? "cornerBuilder.instantiate()." : "")viewBuilder.instantiate() as! View
+				return (view.hallBuilder.instantiate().wallBuilder.instantiate() as! Picture).lamp as Any
+			}
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// `Room` is forwarded a lamp, but the `Attic` that `House` opens beside it is not, so the picture in the attic would
 	/// silently get the root’s lamp.
 	@Test(arguments: [false, true])
@@ -378,6 +469,51 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfForwardedLamp(.anotherLibraryFillsHouse, isAtticBesideRoom: true)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Core`’s `Nook` keeps its lamp to itself above the attic, where nothing hands one. `Rooms` has a type of its own, beneath a
+	/// room that is forwarded a lamp, which stands on the way to the corner alone: whether it is called `Nook` too changes nothing.
+	@Test(arguments: ["Nook", "Recess"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenAnotherModulesTypeOfTheNameStandsBeneathAForwardedLamp(other: String, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `Nook` builds above `Town`’s call of `Attic` and `Corner`, but `Town` passes the builders for `Attic`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Attic`’s tree and `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Corner`’s tree on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builders itself.
+			\(fixtures["Core"]!["Core.swift"]):\(reversed ? 21 : 19):5: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfNooks(other: other)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The fill of the window builds `House` again, beneath the `Porch` that declares a lamp of its own. The wall that stands
+	/// in the view itself would get another lamp there than inline; the attic beside it hands its wall one of its own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampOfThePlaceWhoseFillBuildsItsLibraryAgain_whenAnotherWayToThePlaceDeclaresItsOwn(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which the builder for `Porch`’s `window: any Glazing` (`window` of `glazingBuilder`) carries from `Porch`, and that builder’s fill instantiates `House` again (`houseBuilder`). Inline, `Picture` would read `Porch`’s `lamp` inside that `House`, but the call passes the builder on as module `Towns` fills it, whose scope there does not carry `lamp`, so `Picture` would get another value. Declare `@Received let lamp: Lamp` on `House`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Houses` or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHouseBuiltAgainBeneathItsWindow).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `House` keeps its lamp to itself above `Corner`’s place. `Room`, which fills the house, opens the corner by a `Sendable`
+	/// builder, which leaves the house’s level out, beside the corner itself, which takes it in: without the first way the
+	/// picture would silently get the root’s lamp there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOneOfTwoWaysToThePlaceLeavesTheLibrarysLevelOut(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Corner`, but `Town` passes the builder for `Corner`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Corner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["Core"]!["Core.swift"]):\(reversed ? 19 : 18):5: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfCornerOpenedInBothForms).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -416,6 +552,46 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 		#expect(counts[0] > 0)
 		#expect((counts[2] - counts[1]) * 10 <= (counts[1] - counts[0]) * 2 * 11)
+	}
+
+	/// `House` opens a room through each of `size` builders and forwards it `size` lamps, which are handed on in `size` times `size`
+	/// lines. Twice the size is four times the work, as each builder’s lamps are read once and not once for each lamp.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsReadsOfValuesLeftOutInProportionToTheValuesHandedOn_whenManyBuildersEachHandOnManyLamps() async throws {
+		var counts = [Int]()
+		for size in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfForwardedLamps(roomCount: size, lampCount: size)).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			counts.append(work.recorded.filter { $0.step == .findingReadsOfValuesPlacesLeaveOut }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(counts[0] > 0)
+		#expect((counts[2] - counts[1]) * 10 <= (counts[1] - counts[0]) * 4 * 11, "\(counts)")
+	}
+
+	/// `House` leaves values of its own out at places that views fill, and the views’ pictures read them all. Each place lists each
+	/// value, so twice the places or twice the values are twice the work, and both together four times.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsReadsOfValuesLeftOutInProportionToWhatThePlacesList_whenPlacesAndValuesOfOneLevelDouble() async throws {
+		var counts = [Int]()
+		for (placeCount, valueCount) in [(4, 4), (8, 4), (16, 4), (4, 8), (4, 16), (8, 8), (16, 16)] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHouse(places: placeCount, values: valueCount)).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			counts.append(work.recorded.filter { $0.step == .findingReadsOfValuesPlacesLeaveOut }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(counts == [42, 70, 126, 66, 114, 110, 342])
+		#expect(counts[2] - counts[1] <= 2 * (counts[1] - counts[0]))
+		#expect(counts[4] - counts[3] <= 2 * (counts[3] - counts[0]))
+		#expect(counts[6] <= 4 * counts[5])
 	}
 
 	// MARK: Private
@@ -656,6 +832,16 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
+	/// The path of the one file of the module `name`, as an error spells it.
+	private static func path(ofModule name: String, fixtures: [String: FixturePaths], integration: MultiModuleIntegration) -> String {
+		switch integration {
+		case .moduleInfo:
+			fixtures[name]!["\(name).swift"]
+		case .swiftPackagePlugin:
+			NormalizedFilePath(fixtures[name]!.compilerPath(of: "\(name).swift")).path
+		}
+	}
+
 	private static func app(text: String, openedValues: String? = nil) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(name: "fill-inside-fill", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: openedValues)
 	}
@@ -778,8 +964,9 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 	/// A library type `Street` that builds `House`, whose place `Room` of a third library fills. `Room` leaves a place open
 	/// itself. The app’s `View` fills it and receives the lamp, or where it `opensHall`, opens a library type whose place
-	/// `Picture` fills, which receives the lamp. `Street` opens that type too.
-	private static func textOfPlaceFilledByLibrary(erasure: String, isLampBuiltByHouse: Bool, opensHall: Bool = false) -> String {
+	/// `Picture` fills, which receives the lamp. `Street` opens that type too. Where the room `opensPorch`, a plain builder opens
+	/// the view beside the other one.
+	private static func textOfPlaceFilledByLibrary(erasure: String, isLampBuiltByHouse: Bool, opensHall: Bool = false, opensPorch: Bool = false) -> String {
 		"""
 		// module: Plans package: shop
 
@@ -811,11 +998,13 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
 		public final class Room: Instantiable, Resting, @unchecked Sendable {
-		    public init(viewBuilder: \(erasure)ErasedInstantiator<(), any Viewing>) {
+		    public init(viewBuilder: \(erasure)ErasedInstantiator<(), any Viewing>\(opensPorch ? ", porchBuilder: ErasedInstantiator<(), any Viewing>" : "")) {
 		        self.viewBuilder = viewBuilder
+		        \(opensPorch ? "self.porchBuilder = porchBuilder" : "")
 		    }
 
 		    @Instantiated(fulfilledByType: "View") public let viewBuilder: \(erasure)ErasedInstantiator<(), any Viewing>
+		    \(opensPorch ? "@Instantiated(fulfilledByType: \"View\") public let porchBuilder: ErasedInstantiator<(), any Viewing>" : "")
 		}
 
 		// module: Halls package: shop
@@ -885,6 +1074,39 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		"""
 	}
 
+	/// Where `Street` fills the place of `House` with a plain type of its own module, the place that this type leaves open is
+	/// `Street`’s own. A lamp that a library type makes or is forwarded is nearer than the app’s, and the fill inside `Room`’s
+	/// `Sendable` builder can’t be handed it. Where `Street` makes the lamp, the `Hall` that it opens itself has an error too.
+	@Test(arguments: [
+		(app: AppOfLibraryTypesInARow(lampOfHouse: .made, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true), declaring: "House"),
+		(app: AppOfLibraryTypesInARow(lampOfWing: .made, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true), declaring: "Wing"),
+		(app: AppOfLibraryTypesInARow(lampOfManor: .forwarded, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true), declaring: "Manor"),
+		(app: AppOfLibraryTypesInARow(lampOfStreet: .made, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true), declaring: "Manor"),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampOutsideSendableFunction_whenLampIsMadeOrForwardedAboveTheCallersOwnFill(app: (app: AppOfLibraryTypesInARow, declaring: String), reversed: Bool) async {
+		let modules = Self.app(text: app.app.text).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.declaring)` declares outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(ofLampIn: app.declaring, module: "Houses", of: modules)):5: note: `\(app.declaring)` declares `lamp: Lamp` here.
+			""" + (app.app.lampOfStreet == .made ? """
+
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `Street` builds where it calls `Hall`, but `Street` passes the builder for `Hall`’s `wallBuilder: ErasedInstantiator<(), any Hanging>` (`wallBuilder` of `picture_HangingBuilder`) on from its own caller, which cannot hand it `Street`’s values. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Picture` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["Streets"]!["Streets.swift"]):\(Self.line(ofLampIn: "Street", module: "Streets", of: modules)):5: note: `Street` declares `lamp: Lamp` here.
+			""" : "")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The line of the lamp that `type` declares or receives in `module`’s file.
+	private static func line(ofLampIn type: String, module: String, of modules: [ModuleFixture]) -> Int {
+		let lines = modules.first { $0.name == module }!.swiftFileContentByFilePath["\(module).swift"]!.components(separatedBy: "\n")
+		let start = lines.firstIndex { $0.hasPrefix("public final class \(type):") }!
+		return lines[start...].firstIndex { $0.hasSuffix(" let lamp: Lamp") }! + 1
+	}
+
 	/// `Street` builds `Manor`, which builds `House`, whose place `Room` of a third library fills. All of them are library types.
 	/// `Room` leaves a place open in turn, which the app’s `View` fills. `View` opens `Hall`, whose place `Picture` fills, which
 	/// receives the lamp.
@@ -909,9 +1131,15 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		var isLampReadOnlyIfAvailable = false
 		/// Whether `Street` opens the hall itself, beside the one that `View` opens.
 		var isHallOpenedByStreet = true
+		var lampOfStreet = LampOnTheWay.absent
+		var isLampReadByRoom = false
+		/// Whether `House` and `Wing` are plain types, so that `Manor` leaves the place of `House` open.
+		var isManorTheOnlyLibraryOfHouses = false
+		/// Whether `Room` is a plain type of the module of `Street`, so that `Street` leaves the place of `Room` open.
+		var isRoomBuiltByStreet = false
 
 		var testDescription: String {
-			"manor \(lampOfManor) house \(lampOfHouse)\(hasCottageBetween ? " cottage" : "")\(lampOfWing.map { " wing \($0)" } ?? "")\(isLampReadByView ? " read by view" : "")\(isLampReadOnlyIfAvailable ? " only if available" : "")\(isHallOpenedByStreet ? "" : " no hall in street")"
+			"manor \(lampOfManor) house \(lampOfHouse)\(hasCottageBetween ? " cottage" : "")\(lampOfWing.map { " wing \($0)" } ?? "")\(isLampReadByView ? " read by view" : "")\(isLampReadOnlyIfAvailable ? " only if available" : "")\(isHallOpenedByStreet ? "" : " no hall in street")\(lampOfStreet == .absent ? "" : " street \(lampOfStreet)")\(isLampReadByRoom ? " read by room" : "")\(isManorTheOnlyLibraryOfHouses ? " plain house" : "")\(isRoomBuiltByStreet ? " room of street" : "")"
 		}
 
 		/// The type whose lamp is nearest above `Room` and isn’t the app’s.
@@ -940,7 +1168,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 
 		var text: String {
-			func libraryType(_ name: String, lamp: LampOnTheWay, building properties: [(label: String, type: String)]) -> String {
+			func libraryType(_ name: String, lamp: LampOnTheWay, building properties: [(label: String, type: String)], isPlain: Bool = false) -> String {
 				let lampParameter = switch lamp {
 				case .absent: [(label: String, type: String)]()
 				case .receivedOnlyIfAvailable: [(label: "lamp", type: "Lamp?")]
@@ -948,7 +1176,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 				}
 				let parameters = lampParameter + properties
 				return """
-				@Instantiable(generateDependencyTree: true)
+				@Instantiable\(isPlain ? "" : "(generateDependencyTree: true)")
 				public final class \(name): Instantiable {
 				    public init(\(parameters.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 				        \(parameters.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; "))
@@ -966,6 +1194,18 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			let house = (label: "house", type: built("House", lamp: lampOfHouse))
 			let wing = lampOfWing.map { [(label: "wing", type: built("Wing", lamp: $0))] } ?? []
 			let read = isLampReadOnlyIfAvailable ? (type: "Lamp?", declaration: LampOnTheWay.receivedOnlyIfAvailable.rawValue) : (type: "Lamp", declaration: LampOnTheWay.received.rawValue)
+			let room = """
+			@Instantiable(\(isRoomBuiltByStreet ? "" : "generateDependencyTree: true, ")fulfillingAdditionalTypes: [Resting.self])
+			public final class Room: Instantiable, Resting, @unchecked Sendable {
+			    public init(\(isLampReadByRoom ? "lamp: Lamp, " : "")viewBuilder: SendableErasedInstantiator<(), any Viewing>) {
+			        \(isLampReadByRoom ? "self.lamp = lamp; " : "")self.viewBuilder = viewBuilder
+			    }
+
+			    \(isLampReadByRoom ? LampOnTheWay.received.rawValue : "")
+			    @Instantiated(fulfilledByType: "View") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>
+			}
+
+			"""
 			return """
 			// module: Plans package: shop
 
@@ -981,22 +1221,11 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			// module: Houses package: shop
 			import Plans
 
-			\(libraryType("House", lamp: lampOfHouse, building: [(label: "den", type: "any Resting")]))
+			\(libraryType("House", lamp: lampOfHouse, building: [(label: "den", type: "any Resting")], isPlain: isManorTheOnlyLibraryOfHouses))
 			\(hasCottageBetween ? libraryType("Cottage", lamp: .received, building: [house]) : "")
-			\(lampOfWing.map { libraryType("Wing", lamp: $0, building: [house]) } ?? "")
+			\(lampOfWing.map { libraryType("Wing", lamp: $0, building: [house], isPlain: isManorTheOnlyLibraryOfHouses) } ?? "")
 			\(libraryType("Manor", lamp: lampOfManor, building: [hasCottageBetween ? (label: "house", type: "Cottage") : house] + wing))
-			// module: Rooms package: shop
-			import Plans
-
-			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
-			public final class Room: Instantiable, Resting, @unchecked Sendable {
-			    public init(viewBuilder: SendableErasedInstantiator<(), any Viewing>) {
-			        self.viewBuilder = viewBuilder
-			    }
-
-			    @Instantiated(fulfilledByType: "View") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>
-			}
-
+			\(isRoomBuiltByStreet ? "" : "// module: Rooms package: shop\nimport Plans\n\n\(room)")
 			// module: Halls package: shop
 			import Plans
 
@@ -1013,14 +1242,15 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			import Halls
 			import Houses
 			import Plans
-			import Rooms
+			\(isRoomBuiltByStreet ? "" : "import Rooms")
 
-			\(libraryType("Street", lamp: .absent, building: [(label: "manor", type: built("Manor", lamp: lampOfManor))] + (isHallOpenedByStreet ? [(label: "hall", type: "Hall")] : [])))
+			\(isRoomBuiltByStreet ? room : "")
+			\(libraryType("Street", lamp: lampOfStreet, building: [(label: "manor", type: built("Manor", lamp: lampOfManor))] + (isHallOpenedByStreet ? [(label: "hall", type: "Hall")] : [])))
 			// module: App package: shop
 			import Halls
 			import Houses
 			import Plans
-			import Rooms
+			\(isRoomBuiltByStreet ? "" : "import Rooms")
 			import Streets
 
 			@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
@@ -1500,18 +1730,80 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		"""
 	}
 
-	/// `count` library types with a place each, beneath a lamp of its own, and an app whose view of each opens the next one,
-	/// the last one the first again. Each view builds a lamp, so no value is left out.
-	private static func textOfForwardedLamp(_ app: ForwardedLampApp, isAtticBesideRoom: Bool = false, houseCount: Int = 1) -> String {
+	/// `Manor` declares `lampCount` lamps. Its `House` opens a `Room` through each of `roomCount` builders, and each room is forwarded
+	/// lamps of its own. The app’s `View` fills the room’s place and opens a `Hall`, whose place `Picture` fills, which receives
+	/// every lamp.
+	private static func textOfForwardedLamps(roomCount: Int, lampCount: Int) -> String {
+		func type(_ name: String, _ arguments: String, conformances: String = "", _ declarations: [String]) -> String {
+			let properties = declarations.map { String($0.split(separator: " let ", maxSplits: 1)[1]) }
+			let labels = properties.map { String($0.prefix { $0 != ":" }) }
+			return """
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable\(conformances), @unchecked Sendable {
+			    public init(\(properties.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
+			\(declarations.map { "    \($0)" }.joined(separator: "\n"))
+			}
+
+			"""
+		}
+		func lamps(_ source: String) -> [String] {
+			(0..<lampCount).map { "@\(source) public let lamp\($0): Lamp\($0)" }
+		}
+		let library = "(generateDependencyTree: true)"
+		return """
+		// module: Core package: shop
+
+		public protocol Viewing: AnyObject, Sendable {}
+		public protocol Hanging: AnyObject, Sendable {}
+		\((0..<lampCount).map { type("Lamp\($0)", "", []) }.joined())
+		\(type("Hall", library, ["@Instantiated(fulfilledByType: \"Picture\") public let wallBuilder: ErasedInstantiator<(), any Hanging>"]))
+		\(type("Room", library, lamps("Forwarded") + ["@Instantiated(fulfilledByType: \"View\") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>"]))
+		\(type("House", library, (0..<roomCount).map { "@Instantiated public let room\($0)Builder: Instantiator<Room>" }))
+		\(type("Manor", library, lamps("Instantiated") + ["@Instantiated public let house: House"]))
+		// module: Towns package: shop
+
+		import Core
+
+		\(type("Town", library, ["@Instantiated public let manorBuilder: SendableInstantiator<Manor>", "@Instantiated public let hallBuilder: Instantiator<Hall>"]))
+		// module: App package: shop
+
+		import Core
+		import Towns
+
+		\(type("Picture", "(fulfillingAdditionalTypes: [Hanging.self])", conformances: ", Hanging", lamps("Received")))
+		\(type("View", "(fulfillingAdditionalTypes: [Viewing.self])", conformances: ", Viewing", ["@Instantiated public let hallBuilder: Instantiator<Hall>"]))
+		\(type("Root", "(isRoot: true)", lamps("Instantiated") + ["@Instantiated public let town: Town"]))
+		"""
+	}
+
+	/// `Town` opens `houseCount` houses with a lamp each, or a `Manor` with one around each, and in each house a `Room` that is forwarded
+	/// another lamp. The app’s `View` fills the room’s place, or that of the `Corner` in it, and opens a `Hall`, whose place `Picture`
+	/// fills, which receives the lamp.
+	private static func textOfForwardedLamp(_ app: ForwardedLampApp, isAtticBesideRoom: Bool = false, houseCount: Int = 1, isLampOptional: Bool = false, isPlaceOfCorner: Bool = false, isLampInsideWrapper: Bool = false) -> String {
+		let receivedLamp = isLampOptional ? "Lamp?" : "Lamp"
+		let forwardedLamp = isLampInsideWrapper ? "SendableLazilyInstantiated<\(receivedLamp)>" : receivedLamp
+		let place = isPlaceOfCorner
+			? (label: "cornerBuilder", type: "SendableInstantiator<Corner>")
+			: (label: "viewBuilder", type: "SendableErasedInstantiator<(), any Viewing>")
 		let room = """
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
 		public final class Room: Instantiable, Resting, @unchecked Sendable {
-		    public init(lamp: Lamp, viewBuilder: SendableErasedInstantiator<(), any Viewing>) {
+		    public init(lamp: \(forwardedLamp), \(place.label): \(place.type)) {
 		        self.lamp = lamp
+		        self.\(place.label) = \(place.label)
+		    }
+
+		    @Forwarded public let lamp: \(forwardedLamp)
+		    @Instantiated\(isPlaceOfCorner ? "" : "(fulfilledByType: \"View\")") public let \(place.label): \(place.type)
+		}
+		"""
+		let corner = """
+		@Instantiable
+		public final class Corner: Instantiable, @unchecked Sendable {
+		    public init(viewBuilder: SendableErasedInstantiator<(), any Viewing>) {
 		        self.viewBuilder = viewBuilder
 		    }
 
-		    @Forwarded public let lamp: Lamp
 		    @Instantiated(fulfilledByType: "View") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>
 		}
 		"""
@@ -1560,14 +1852,14 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			"""
 			@Instantiable(generateDependencyTree: true)
 			public final class House\(suffix): Instantiable, @unchecked Sendable {
-			    public init(\(houseBuildsLamp ? "lamp: Lamp, " : "")denBuilder: \(isRoomInHousesModule ? "Instantiator<Room>" : "ErasedInstantiator<Lamp, any Resting>")\(isAtticBesideRoom ? ", loft: any Lofting" : "")) {
+			    public init(\(houseBuildsLamp ? "lamp: Lamp, " : "")denBuilder: \(isRoomInHousesModule ? "Instantiator<Room>" : "ErasedInstantiator<\(forwardedLamp), any Resting>")\(isAtticBesideRoom ? ", loft: any Lofting" : "")) {
 			        \(houseBuildsLamp ? "self.lamp = lamp" : "")
 			        self.denBuilder = denBuilder
 			        \(isAtticBesideRoom ? "self.loft = loft" : "")
 			    }
 
 			    \(houseBuildsLamp ? "@Instantiated public let lamp: Lamp" : "")
-			    @Instantiated\(isRoomInHousesModule ? "" : "(fulfilledByType: \"Room\")") public let denBuilder: \(isRoomInHousesModule ? "Instantiator<Room>" : "ErasedInstantiator<Lamp, any Resting>")
+			    @Instantiated\(isRoomInHousesModule ? "" : "(fulfilledByType: \"Room\")") public let denBuilder: \(isRoomInHousesModule ? "Instantiator<Room>" : "ErasedInstantiator<\(forwardedLamp), any Resting>")
 			    \(isAtticBesideRoom ? "@Instantiated public let loft: any Lofting" : "")
 			}
 			"""
@@ -1593,6 +1885,8 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		\(isAtticBesideRoom ? attic : "")
 
+		\(isPlaceOfCorner ? corner : "")
+
 		// module: Towns package: shop
 		import Core
 		import Rooms
@@ -1605,6 +1899,443 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		    }
 
 		    \(suffixes.map { "@Instantiated public let house\($0)Builder: SendableInstantiator<\(houseType)\($0)>" }.joined(separator: "\n    "))
+		    @Instantiated public let hallBuilder: Instantiator<Hall>
+		}
+
+		// module: App package: shop
+		import Core
+		import Rooms
+		import Towns
+
+		@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+		public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+		    public init(lamp: \(receivedLamp)) {
+		        self.lamp = lamp
+		    }
+
+		    @Received\(isLampOptional ? "(onlyIfAvailable: true)" : "") public let lamp: \(receivedLamp)
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Viewing.self])
+		public final class View: Instantiable, Viewing, @unchecked Sendable {
+		    public init(hallBuilder: Instantiator<Hall>) {
+		        self.hallBuilder = hallBuilder
+		    }
+
+		    @Instantiated public let hallBuilder: Instantiator<Hall>
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(lamp: Lamp, town: Town) {
+		        self.lamp = lamp
+		        self.town = town
+		    }
+
+		    @Instantiated public let lamp: Lamp
+		    @Instantiated public let town: Town
+		}
+		"""
+	}
+
+	private static let textOfCornerOpenedInBothForms = """
+	// module: Core package: shop
+
+	public protocol Resting: AnyObject, Sendable {}
+	public protocol Viewing: AnyObject, Sendable {}
+	public protocol Hanging: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Lamp: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class House: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, den: any Resting) {
+	        self.lamp = lamp
+	        self.den = den
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let den: any Resting
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Hall: Instantiable, @unchecked Sendable {
+	    public init(wall: any Hanging) {
+	        self.wall = wall
+	    }
+
+	    @Instantiated public let wall: any Hanging
+	}
+
+	// module: Rooms package: shop
+	import Core
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Corner: Instantiable, @unchecked Sendable {
+	    public init(view: any Viewing) {
+	        self.view = view
+	    }
+
+	    @Instantiated public let view: any Viewing
+	}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
+	public final class Room: Instantiable, Resting, @unchecked Sendable {
+	    public init(cornerBuilder: SendableInstantiator<Corner>, corner: Corner) {
+	        self.cornerBuilder = cornerBuilder
+	        self.corner = corner
+	    }
+
+	    @Instantiated public let cornerBuilder: SendableInstantiator<Corner>
+	    @Instantiated public let corner: Corner
+	}
+
+	// module: Towns package: shop
+	import Core
+	import Rooms
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Town: Instantiable, @unchecked Sendable {
+	    public init(house: House, hallBuilder: Instantiator<Hall>) {
+	        self.house = house
+	        self.hallBuilder = hallBuilder
+	    }
+
+	    @Instantiated public let house: House
+	    @Instantiated public let hallBuilder: Instantiator<Hall>
+	}
+
+	// module: App package: shop
+	import Core
+	import Rooms
+	import Towns
+
+	@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+	public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+	    public init(lamp: Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Received public let lamp: Lamp
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Viewing.self])
+	public final class View: Instantiable, Viewing, @unchecked Sendable {
+	    public init(hall: Hall) {
+	        self.hall = hall
+	    }
+
+	    @Instantiated public let hall: Hall
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, town: Town) {
+	        self.lamp = lamp
+	        self.town = town
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let town: Town
+	}
+	"""
+
+	/// `Attic` binds `lamp` to a `Rug` on a third way to the room, so the picture asks for a lamp only if available. The library
+	/// tells of the rug and of both lamps, and the yard’s, which nothing hands on, stands for the lamps in every order. In one
+	/// order, the picture in the yard’s room would otherwise silently get none.
+	@Test(arguments: [
+		[.yard, .town, .attic], [.yard, .attic, .town], [.town, .yard, .attic], [.town, .attic, .yard], [.attic, .yard, .town], [.attic, .town, .yard],
+	] as [[OpeningOfRegion]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenThirdWayBindsItsLabelToAnotherType(openings: [OpeningOfRegion]) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):12:5: error: `Picture` receives `lamp: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.
+			\(fixtures["Regions"]!["Regions.swift"]):13:5: note: `Yard` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfRegion(isRoomOpenedByYard: true, openings: openings, isLampOfPictureOptional: true)).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	enum OpeningOfRegion: String, CustomTestStringConvertible {
+		case yard = "Instantiator<Yard>"
+		case town = "SendableInstantiator<Town>"
+		case attic = "Instantiator<Attic>"
+
+		var testDescription: String {
+			label
+		}
+
+		var label: String {
+			switch self {
+			case .yard: "yardBuilder"
+			case .town: "townBuilder"
+			case .attic: "atticBuilder"
+			}
+		}
+	}
+
+	/// - Parameter isLampOfPictureOptional: Whether the picture asks for a lamp only if available, and the app has none of its own.
+	private static func textOfRegion(isRoomOpenedByYard: Bool, openings: [OpeningOfRegion] = [.yard, .town], isLampOfPictureOptional: Bool = false) -> String {
+		let yard = """
+		@Instantiable
+		public final class Yard: Instantiable, @unchecked Sendable {
+		    public init(room: LazilyInstantiated<Room>, lamp: Lamp) {
+		        self.room = room
+		        self.lamp = lamp
+		    }
+
+		    @Instantiated public let room: LazilyInstantiated<Room>
+		    @Instantiated public let lamp: Lamp
+		}
+		"""
+		let attic = """
+		@Instantiable
+		public final class Attic: Instantiable, @unchecked Sendable {
+		    public init(room: LazilyInstantiated<Room>, lamp: Rug) {
+		        self.room = room
+		        self.lamp = lamp
+		    }
+
+		    @Instantiated public let room: LazilyInstantiated<Room>
+		    @Instantiated public let lamp: Rug
+		}
+		"""
+		let typeOfOpening = { (opening: OpeningOfRegion) in opening == .yard && !isRoomOpenedByYard ? "Instantiator<House>" : opening.rawValue }
+		let lamp = isLampOfPictureOptional ? "Lamp?" : "Lamp"
+		return """
+		// module: Core package: shop
+
+		public protocol Resting: AnyObject, Sendable {}
+		public protocol Viewing: AnyObject, Sendable {}
+		public protocol Hanging: AnyObject, Sendable {}
+
+		@Instantiable
+		public final class Lamp: Instantiable, Sendable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Rug: Instantiable, Sendable {
+		    public init() {}
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable, @unchecked Sendable {
+		    public init(den: any Resting, lamp: Lamp) {
+		        self.den = den
+		        self.lamp = lamp
+		    }
+
+		    @Instantiated public let den: any Resting
+		    @Instantiated public let lamp: Lamp
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Hall: Instantiable, @unchecked Sendable {
+		    public init(wallBuilder: ErasedInstantiator<(), any Hanging>) {
+		        self.wallBuilder = wallBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "Picture") public let wallBuilder: ErasedInstantiator<(), any Hanging>
+		}
+
+		// module: Rooms package: shop
+		import Core
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
+		public final class Room: Instantiable, Resting, @unchecked Sendable {
+		    public init(view: any Viewing) {
+		        self.view = view
+		    }
+
+		    @Instantiated public let view: any Viewing
+		}
+
+		// module: Towns package: shop
+		import Core
+		import Rooms
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Town: Instantiable, @unchecked Sendable {
+		    public init(house: House, hallBuilder: SendableInstantiator<Hall>) {
+		        self.house = house
+		        self.hallBuilder = hallBuilder
+		    }
+
+		    @Instantiated public let house: House
+		    @Instantiated public let hallBuilder: SendableInstantiator<Hall>
+		}
+
+		// module: Regions package: shop
+		import Core
+		import Rooms
+		import Towns
+
+		\(isRoomOpenedByYard ? yard : "")
+		\(openings.contains(.attic) ? attic : "")
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Region: Instantiable, @unchecked Sendable {
+		    public init(\(openings.map { "\($0.label): \(typeOfOpening($0))" }.joined(separator: ", "))) {
+		        \(openings.map { "self.\($0.label) = \($0.label)" }.joined(separator: "\n        "))
+		    }
+
+		    \(openings.map { "@Instantiated public let \($0.label): \(typeOfOpening($0))" }.joined(separator: "\n    "))
+		}
+
+		// module: App package: shop
+		import Core
+		import Regions
+		import Rooms
+		import Towns
+
+		@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+		public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+		    public init(lamp: \(lamp)) {
+		        self.lamp = lamp
+		    }
+
+		    @Received\(isLampOfPictureOptional ? "(onlyIfAvailable: true)" : "") public let lamp: \(lamp)
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Viewing.self])
+		public final class View: Instantiable, Viewing, @unchecked Sendable {
+		    public init(hallBuilder: SendableInstantiator<Hall>) {
+		        self.hallBuilder = hallBuilder
+		    }
+
+		    @Instantiated public let hallBuilder: SendableInstantiator<Hall>
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(\(isLampOfPictureOptional ? "" : "lamp: Lamp, ")region: Region) {
+		        \(isLampOfPictureOptional ? "" : "self.lamp = lamp")
+		        self.region = region
+		    }
+
+		    \(isLampOfPictureOptional ? "" : "@Instantiated public let lamp: Lamp")
+		    @Instantiated public let region: Region
+		}
+		"""
+	}
+
+	/// `Core`’s `Nook` builds a lamp, a `Room` that is forwarded another, and an `Attic` with a place. `Room` holds `Rooms`’ own type
+	/// `other`, which leads to a `Corner` with a place of the same type. `Town` passes both places up. The app’s `View` fills them and
+	/// opens a `Hall`, whose place `Picture` fills, which receives the lamp.
+	private static func textOfNooks(other: String) -> String {
+		"""
+		// module: Core package: shop
+		public protocol Resting: AnyObject, Sendable {}
+		public protocol Lofting: AnyObject, Sendable {}
+		public protocol Viewing: AnyObject, Sendable {}
+		public protocol Hanging: AnyObject, Sendable {}
+
+		@Instantiable
+		public final class Lamp: Instantiable, Sendable {
+		    public init() {}
+		}
+
+		@Instantiable
+		final class Nook: Instantiable, @unchecked Sendable {
+		    init(lamp: Lamp, denBuilder: ErasedInstantiator<Lamp, any Resting>, loft: any Lofting) {
+		        self.lamp = lamp
+		        self.denBuilder = denBuilder
+		        self.loft = loft
+		    }
+
+		    @Instantiated let lamp: Lamp
+		    @Instantiated(fulfilledByType: "Room") let denBuilder: ErasedInstantiator<Lamp, any Resting>
+		    @Instantiated let loft: any Lofting
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable, @unchecked Sendable {
+		    init(nook: Nook) {
+		        self.nook = nook
+		    }
+
+		    @Instantiated let nook: Nook
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Hall: Instantiable, @unchecked Sendable {
+		    public init(wallBuilder: ErasedInstantiator<(), any Hanging>) {
+		        self.wallBuilder = wallBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "Picture") public let wallBuilder: ErasedInstantiator<(), any Hanging>
+		}
+
+		// module: Rooms package: shop
+		import Core
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Corner: Instantiable, @unchecked Sendable {
+		    public init(lamp: Lamp, viewBuilder: SendableErasedInstantiator<(), any Viewing>) {
+		        self.lamp = lamp
+		        self.viewBuilder = viewBuilder
+		    }
+
+		    @Forwarded public let lamp: Lamp
+		    @Instantiated(fulfilledByType: "View") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>
+		}
+
+		@Instantiable
+		final class Shelf: Instantiable, @unchecked Sendable {
+		    init(cornerBuilder: SendableInstantiator<Corner>) {
+		        self.cornerBuilder = cornerBuilder
+		    }
+
+		    @Instantiated let cornerBuilder: SendableInstantiator<Corner>
+		}
+
+		@Instantiable
+		final class \(other): Instantiable, @unchecked Sendable {
+		    init(shelf: Shelf) {
+		        self.shelf = shelf
+		    }
+
+		    @Instantiated let shelf: Shelf
+		}
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
+		public final class Room: Instantiable, Resting, @unchecked Sendable {
+		    init(lamp: Lamp, recess: \(other)) {
+		        self.lamp = lamp
+		        self.recess = recess
+		    }
+
+		    @Forwarded let lamp: Lamp
+		    @Instantiated let recess: \(other)
+		}
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Lofting.self])
+		public final class Attic: Instantiable, Lofting, @unchecked Sendable {
+		    public init(viewBuilder: SendableErasedInstantiator<(), any Viewing>) {
+		        self.viewBuilder = viewBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "View") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>
+		}
+
+		// module: Towns package: shop
+		import Core
+		import Rooms
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Town: Instantiable, @unchecked Sendable {
+		    public init(houseBuilder: SendableInstantiator<House>, hallBuilder: Instantiator<Hall>) {
+		        self.houseBuilder = houseBuilder
+		        self.hallBuilder = hallBuilder
+		    }
+
+		    @Instantiated public let houseBuilder: SendableInstantiator<House>
 		    @Instantiated public let hallBuilder: Instantiator<Hall>
 		}
 
@@ -1632,7 +2363,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 
 		@Instantiable(isRoot: true)
-		public final class Root: Instantiable {
+		public final class Root: Instantiable, @unchecked Sendable {
 		    public init(lamp: Lamp, town: Town) {
 		        self.lamp = lamp
 		        self.town = town
@@ -1644,6 +2375,152 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		"""
 	}
 
+	private static let textOfHouseBuiltAgainBeneathItsWindow = """
+	// module: Houses package: shop
+
+	public protocol Viewing: AnyObject, Sendable {}
+	public protocol Glazing: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Lamp: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	public final class Porch: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, window: any Glazing) {
+	        self.lamp = lamp
+	        self.window = window
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let window: any Glazing
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class House: Instantiable, @unchecked Sendable {
+	    public init(view: any Viewing, porch: Porch) {
+	        self.view = view
+	        self.porch = porch
+	    }
+
+	    @Instantiated public let view: any Viewing
+	    @Instantiated public let porch: Porch
+	}
+
+	// module: Towns package: shop
+	import Houses
+
+	public protocol Hanging: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Wall: Instantiable, @unchecked Sendable {
+	    public init(picture: any Hanging) {
+	        self.picture = picture
+	    }
+
+	    @Instantiated public let picture: any Hanging
+	}
+
+	@Instantiable
+	public final class Attic: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, wall: Wall) {
+	        self.lamp = lamp
+	        self.wall = wall
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let wall: Wall
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Viewing.self])
+	public final class View: Instantiable, Viewing, @unchecked Sendable {
+	    public init(wall: Wall, attic: Attic) {
+	        self.wall = wall
+	        self.attic = attic
+	    }
+
+	    @Instantiated public let wall: Wall
+	    @Instantiated public let attic: Attic
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Glazing.self])
+	public final class Window: Instantiable, Glazing, @unchecked Sendable {
+	    public init(houseBuilder: Instantiator<House>) {
+	        self.houseBuilder = houseBuilder
+	    }
+
+	    @Instantiated public let houseBuilder: Instantiator<House>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Town: Instantiable, @unchecked Sendable {
+	    public init(house: House) {
+	        self.house = house
+	    }
+
+	    @Instantiated public let house: House
+	}
+
+	// module: App package: shop
+	import Houses
+	import Towns
+
+	@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+	public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+	    public init(lamp: Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Received public let lamp: Lamp
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, town: Town) {
+	        self.lamp = lamp
+	        self.town = town
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let town: Town
+	}
+	"""
+
+	/// `House` builds `values` lamps, and `places` views, each of which builds lamps of its own for its picture. The first view opens
+	/// `House` again.
+	private static func textOfHouse(places: Int, values: Int) -> String {
+		func type(_ name: String, _ arguments: String, conformances: String = "", _ declarations: [String]) -> String {
+			let properties = declarations.map { $0.components(separatedBy: " let ")[1].components(separatedBy: ": ") }
+			return """
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable\(conformances) {
+			    public init(\(properties.map { "\($0[0]): \($0[1])" }.joined(separator: ", "))) { \(properties.map { "self.\($0[0]) = \($0[0])" }.joined(separator: "; ")) }
+			\(declarations.map { "    \($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let lamps = (0..<values).map { "@Instantiated public let lamp\($0): Lamp\($0)" }
+		return """
+		// module: Plans package: shop
+		\((0..<places).map { "public protocol Viewing\($0): AnyObject {}" }.joined(separator: "\n"))
+		\((0..<values).map { type("Lamp\($0)", "", []) }.joined(separator: "\n"))
+		// module: Houses package: shop
+		import Plans
+		\(type("House", "(generateDependencyTree: true)", (0..<places).map { "@Instantiated(fulfilledByType: \"View\($0)\") public let view\($0)Builder: ErasedInstantiator<(), any Viewing\($0)>" } + lamps))
+		// module: App package: shop
+		import Houses
+		import Plans
+		\((0..<places).map { view in
+			type("View\(view)", "(fulfillingAdditionalTypes: [Viewing\(view).self])", conformances: ", Viewing\(view)", lamps + ["@Instantiated public let picture: Picture"] + (view == 0 ? ["@Instantiated public let houseBuilder: Instantiator<House>"] : []))
+		}.joined(separator: "\n"))
+		\(type("Picture", "", (0..<values).map { "@Received public let lamp\($0): Lamp\($0)" }))
+		\(type("Root", "(isRoot: true)", ["@Instantiated public let house: House"]))
+		"""
+	}
+
+	/// `count` library types with a place each, beneath a lamp of its own, and an app whose view of each opens the next one,
+	/// the last one the first again. Each view builds a lamp, so no value is left out.
 	private static func textOfViews(count: Int) -> String {
 		let views = 0..<count
 		return """

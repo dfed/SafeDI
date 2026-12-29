@@ -795,19 +795,41 @@ extension DependencyTreeGenerator {
 	/// The names `instantiables` and `plainTypeDeclarations` declare types by at file scope. A type of such a name hides the
 	/// standard library's type or the module of that name, so comparing an erased instantiator's first generic argument with
 	/// a built type's forwarded properties does not see through it. An extension declares no type of the name it extends.
-	static func namesOfTypesDeclaredAtFileScope(instantiables: [Instantiable], plainTypeDeclarations: [PlainTypeDeclaration]) -> DeclaredTypeNames {
+	static func namesOfTypesDeclaredAtFileScope(
+		instantiables: [Instantiable],
+		plainTypeDeclarations: [PlainTypeDeclaration],
+		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
+		importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
+	) -> DeclaredTypeNames {
 		var moduleNamesByTypeName = [String: Set<String?>]()
 		for instantiable in instantiables where !instantiable.declarationType.isExtension {
 			if case let .simple(name, _) = instantiable.concreteInstantiable {
 				moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
 			}
 		}
+		var importKindsByTypeName = [String: [String?: Set<String>]]()
 		for declaration in plainTypeDeclarations where declaration.extendedType == nil {
 			if case let .simple(name, _) = declaration.typeDescription {
 				moduleNamesByTypeName[name, default: []].insert(declaration.moduleName)
+				if let importKind = declaration.importKind {
+					importKindsByTypeName[name, default: [:]][declaration.moduleName, default: []].insert(importKind)
+				}
 			}
 		}
-		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName)
+		let imports: (@Sendable (_ moduleName: String) -> [DeclaredTypeNames.ModuleImport])? = if let importStatementsOfModule {
+			{ moduleName in
+				importStatementsOfModule(moduleName).map { importStatement in
+					DeclaredTypeNames.ModuleImport(
+						moduleName: importStatement.moduleName.spelledWithoutBackticks,
+						typeName: importStatement.type.isEmpty ? nil : importStatement.type.spelledWithoutBackticks,
+						isExported: importStatement.isExported,
+					)
+				}
+			}
+		} else {
+			nil
+		}
+		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName, importKindsByTypeName: importKindsByTypeName, dependencyModuleNames: dependencyModuleNames, imports: imports)
 	}
 
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when

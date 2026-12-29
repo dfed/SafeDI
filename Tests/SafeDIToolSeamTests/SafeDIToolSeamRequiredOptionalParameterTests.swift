@@ -1360,6 +1360,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"App.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Secret
 				#endif
 
 				extension Root {
@@ -1384,6 +1385,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Secret
 				#endif
 
 				extension Root {
@@ -1475,6 +1477,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Feature.swift": generatedFileHeader + """
 				#if canImport(Core)
 				import Core
+				import class Core.Secret
 				#endif
 
 				extension Root {
@@ -1516,6 +1519,7 @@ struct SafeDIToolSeamRequiredOptionalParameterTests: ~Copyable {
 				"Root+SafeDI.swift": generatedFileHeader + """
 				#if canImport(Core)
 				import Core
+				import class Core.Secret
 				#endif
 
 				extension Root {

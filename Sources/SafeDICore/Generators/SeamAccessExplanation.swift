@@ -119,7 +119,7 @@ enum SeamAccessExplanation {
 			let compilerRequirement = seamAccessIsRequiredByPublicMock
 				? "if \(name(type)) is narrower than `\(neededLevel.spelledOnGeneratedDeclaration)`, the compiler then requires it to be `\(neededLevel.spelledOnGeneratedDeclaration)`"
 				: "the compiler may then require \(name(seam))’s initializer, and so \(name(seam)), to be narrower"
-			remedies.append("declare `@\(Dependency.Source.receivedRawValue) let \(parameter.label): \(type.asSource)` on \(name(seam)), so that its initializer, which the compiler checks, states how visible \(name(type)) is (\(compilerRequirement))")
+			remedies.append("declare `@\(Dependency.Source.receivedRawValue) let \(parameter.label): \(parameter.typeDescription.asSource)` on \(name(seam)), so that its initializer, which the compiler checks, states how visible \(name(type)) is (\(compilerRequirement))")
 		}
 		remedies += causeRemedies(cause, neededLevel: neededLevel)
 		let parameterLevelText = "`\(parameterLevel.spelledOnGeneratedDeclaration)`"

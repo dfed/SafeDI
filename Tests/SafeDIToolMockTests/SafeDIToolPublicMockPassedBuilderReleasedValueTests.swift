@@ -114,6 +114,46 @@ struct SafeDIToolPublicMockPassedBuilderReleasedValueTests: ~Copyable {
 		], reversed: reversed)
 	}
 
+	@Test(arguments: ["LazilyInstantiated", "SendableLazilyInstantiated"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsPassedLazyWrapperOrNil_whenRenameReadOnlyIfAvailableNamesWrapperThatIsNotOptional(wrapper: String, reversed: Bool) async throws {
+		// `ofType` names the wrapper as a type above would declare it, without `?`, and the mock’s parameter defaults to `nil`.
+		// The code that published SafeDI 2.4.6 generates for these types doesn’t compile.
+		try await expect("mocked true, beneath true, not passed true, beneath true", from: """
+		public func probe() -> String {
+			let passed = \(wrapper)<Player> { Player() }
+			return "mocked \\(Reader.mock(player: passed).current === passed), beneath \\(Page.mock(player: passed).readerBuilder.instantiate().current === passed), not passed \\(Reader.mock().current == nil), beneath \\(Page.mock().readerBuilder.instantiate().current == nil)"
+		}
+		""", types: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable {
+				public init(readerBuilder: Instantiator<Reader>) {
+					self.readerBuilder = readerBuilder
+				}
+
+				@Instantiated let readerBuilder: Instantiator<Reader>
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Reader: Instantiable {
+				public init(current: \(wrapper)<Player>?) {
+					self.current = current
+				}
+
+				@Received(fulfilledByDependencyNamed: "player", ofType: \(wrapper)<Player>.self, onlyIfAvailable: true) let current: \(wrapper)<Player>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Player: Instantiable, Sendable {
+				public init() {}
+			}
+			""",
+		], reversed: reversed)
+	}
+
 	@Test(arguments: [(false, "Instantiator"), (true, "Instantiator"), (false, "SendableInstantiator"), (true, "SendableInstantiator")])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsPassedBuilder_whenLoopBuildsReceivedBuilderToo(reversed: Bool, builder: String) async throws {

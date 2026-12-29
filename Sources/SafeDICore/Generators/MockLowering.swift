@@ -168,17 +168,15 @@ public enum MockLowering {
 		let constructionAttributes: String?
 		/// What the construction returns: the concrete type, or what a hand-written mock returns.
 		let constructionReturnType: TypeDescription
-		/// Whether the construction is an actor's initializer, which takes each argument into the actor's isolation: the
+		/// Who holds what the arguments are handed. An actor’s initializer takes each into the actor’s isolation: the
 		/// construction function takes each `sending`, and so does the builder that overrides it
 		/// (`MockLowering.BuilderParameters`).
-		let sendsArguments: Bool
+		let holderOfArguments: HolderOfValue
 		// A node beneath a repeated configured ancestor records only the construction it builds
 		// with, which declares a construction function (`ScopeGenerator.collectPublicConstructionNodes`).
 		/// Whether the record describes the type's module-level configuration too, as the node that records the
 		/// configuration's does.
 		var describesConfiguration = true
-		/// Whether the type's configuration tells whether a test set it (`MockOverridesBeforePassedValues`).
-		var tellsWhetherSet = false
 		// What the construction function and the module-level configuration make the shared file
 		// import: the record's own fulfillers, and the mocked type of the root whose walk recorded it.
 		/// The declarations whose modules the construction's code needs imported (`ConfigurationRecord.fulfillers`).

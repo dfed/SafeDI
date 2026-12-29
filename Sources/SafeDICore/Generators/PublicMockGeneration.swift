@@ -120,15 +120,23 @@ struct PublicStructMember {
 	let settingTest: SettingTest
 
 	/// How a member tells whether a test set it.
-	enum SettingTest {
+	enum SettingTest: Equatable {
 		/// It is `nil` where no test set it.
 		case isNotNil
-		/// It is a configuration that tells itself.
-		case ofConfiguration
-		/// It can't tell: it holds the declaration's own default where no test set it, or a closure that evaluates what the
-		/// test wrote.
+		/// It is this literal, the declaration's own default, where no test set it.
+		case isNotLiteral(PlainLiteral)
+		/// It is `nil` where no test set it, which keeps the declaration's own default, this literal, for a parameter whose type
+		/// isn’t optional. A test that writes the literal out sets nothing either.
+		case isNeitherNilNorLiteral(PlainLiteral)
+		/// It is a configuration that tells itself, once its values are evaluated where `isEvaluated` holds.
+		case ofConfiguration(isEvaluated: Bool)
+		/// It can't tell: it holds what the declaration's own default evaluates to where no test set it, and comparing with
+		/// that would evaluate the default once more.
 		case none
 	}
+
+	/// Whether the member holds a default-valued parameter's value as a closure that evaluates it.
+	var holdsValueAsClosure = false
 
 	/// The type the struct's storage (`ConfigurationStorage`) takes the member as: its stored type, or, where the
 	/// initializer takes the member as an `@autoclosure` of its stored function type, that type `@escaping`.
@@ -151,15 +159,14 @@ extension ScopeGenerator {
 	/// it, which only a module-level configuration whose every member is proven so does
 	/// (`MockLowering.publicConfigurationDeclarations(of:context:sendableConfigurationTypeNames:)`).
 	///
-	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members. Where a member can't
-	/// tell, each level has an initializer without such members too, which Swift picks for a call that names none of them,
-	/// and the configuration holds whether it was made with one that takes them.
-	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, indent: String) -> [String] {
+	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members. Where a member isn't
+	/// `nil` unless set (`isLeftOutApart`), the configuration holds whether it is the one that stands for being left out, and
+	/// one that a test writes is unset only where each value is the default that its type declares. One that holds its values
+	/// as closures tells once they are evaluated (`isEvaluated`), so that no expression a test writes runs a second time.
+	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, isLeftOutApart: Bool = false, isEvaluated: Bool = false, indent: String) -> [String] {
 		// A mock's `SafeDIOverrides` whose only member was a closure its call cannot be handed keeps its initializer.
 		guard !members.isEmpty else { return ["\(indent)public init() {}"] }
 		let memberIndent = "\(indent)\(standardIndent)"
-		let mayHoldSetValue = ReservedName.mockConfigurationMayHoldSetValuePropertyName
-		let holdsMemberThatCannotTell = tellsWhetherSet && members.contains { $0.settingTest == .none }
 		let storage = ConfigurationStorage(fields: members.map { member in
 			ConfigurationStorage.Field(
 				name: member.name,
@@ -169,13 +176,10 @@ extension ScopeGenerator {
 				documentation: member.documentation,
 				isProvenSendable: member.isProvenSendable,
 			)
-		} + (holdsMemberThatCannotTell ? [ConfigurationStorage.Field(name: mayHoldSetValue, typeSource: "Bool", parameterTypeSource: "Bool", accessPrefix: "private ", documentation: nil, isProvenSendable: true)] : []))
+		}, isLeftOutApart: isLeftOutApart)
 		var lines = [String]()
-		var namesTakenByInitializers = Set<[String]>()
-		let levels = publicInitializerLevels(of: members)
-		for (level, takesMembersThatCannotTell) in levels.flatMap({ level in holdsMemberThatCannotTell ? [(level, false), (level, true)] : [(level, true)] }) {
-			let takenMembers = members.filter { $0.access >= level && (takesMembersThatCannotTell || $0.settingTest != .none) }
-			guard namesTakenByInitializers.insert(takenMembers.map(\.name)).inserted else { continue }
+		for level in publicInitializerLevels(of: members) {
+			let takenMembers = members.filter { $0.access >= level }
 			let takenNames = Set(takenMembers.map(\.name))
 			let levelPrefix = level == .internal ? "" : "\(level.spelledOnGeneratedDeclaration) "
 			if takenMembers.isEmpty {
@@ -188,8 +192,7 @@ extension ScopeGenerator {
 				lines.append("\(indent)) {")
 			}
 			lines.append(contentsOf: storage.initialization(
-				to: members.map { takenNames.contains($0.name) ? $0.name : $0.omittedValue }
-					+ (holdsMemberThatCannotTell ? ["\(takenMembers.contains { $0.settingTest == .none })"] : []),
+				to: members.map { takenNames.contains($0.name) ? $0.name : $0.omittedValue },
 				indent: memberIndent,
 			))
 			lines.append("\(indent)}")
@@ -197,30 +200,142 @@ extension ScopeGenerator {
 		}
 		// A public struct always has a member: a module-level configuration has its builder, and a public mock declares its
 		// `SafeDIOverrides` only for a tree with a node.
+		if isLeftOutApart {
+			// A public declaration’s default argument names it.
+			lines.append(contentsOf: storage.leftOutDeclarations(holding: members.map(\.omittedValue), accessPrefix: "@usableFromInline ", indent: indent))
+			lines.append("")
+		}
 		lines.append(contentsOf: storage.readers(indent: indent))
 		if tellsWhetherSet {
-			let tests = members.compactMap { member in
-				switch member.settingTest {
-				case .isNotNil:
-					"\(member.name) == nil"
-				case .ofConfiguration:
-					"\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
-				case .none:
-					nil
-				}
-			} + (holdsMemberThatCannotTell ? ["!\(mayHoldSetValue)"] : [])
-			lines.append("\(indent)/// Whether it overrides nothing, as where a test leaves it out.")
-			lines.append("\(indent)var \(ReservedName.mockConfigurationIsUnsetPropertyName): Bool { \(tests.joined(separator: " && ")) }")
+			lines.append(contentsOf: storage.isUnsetDeclaration(tests: members.contains(where: \.holdsValueAsClosure) ? [] : unsetTests(of: members), indent: indent))
+			if isEvaluated {
+				lines.append(contentsOf: evaluatedDeclarations(of: members, storage: storage, indent: indent))
+			} else {
+				lines.append(contentsOf: PlainLiteral.isDefaultDeclarations(comparing: kindsCompared(by: members), indent: indent))
+			}
 		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: indent))
 		return lines
 	}
 
+	/// What each member has to pass for a test to have set none of them.
+	private static func unsetTests(of members: [PublicStructMember]) -> [String] {
+		guard !members.contains(where: { $0.settingTest == .none }) else { return [] }
+		return members.map { member in
+			switch member.settingTest {
+			case .isNotNil, .none:
+				"\(member.name) == nil"
+			case let .isNotLiteral(literal):
+				literal.isDefaultTest(of: member.name)
+			case let .isNeitherNilNorLiteral(literal):
+				"(\(member.name) == nil || \(literal.isDefaultTest(of: member.name)))"
+			case .ofConfiguration:
+				"\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
+			}
+		}
+	}
+
+	/// The kinds of the literals that `members` compare what they hold with, where each member can tell whether it is set.
+	private static func kindsCompared(by members: [PublicStructMember]) -> Set<PlainLiteral.Kind> {
+		guard !members.contains(where: { $0.settingTest == .none }) else { return [] }
+		return Set(members.compactMap { member -> PlainLiteral.Kind? in
+			switch member.settingTest {
+			case let .isNotLiteral(literal), let .isNeitherNilNorLiteral(literal): literal.kind
+			case .isNotNil, .none, .ofConfiguration: nil
+			}
+		})
+	}
+
+	/// The property that evaluates what `members` hold as closures, once, and what it takes: it holds each value it can hold,
+	/// one of a type that is `Sendable`, and leaves a closure of any other type as it is, which then counts as set.
+	private static func evaluatedDeclarations(of members: [PublicStructMember], storage: ConfigurationStorage, indent: String) -> [String] {
+		let memberIndent = "\(indent)\(standardIndent)"
+		let name = ReservedName.mockConfigurationEvaluatedPropertyName
+		let storageName = ReservedName.configurationStoragePropertyName
+		func local(_ member: PublicStructMember) -> String {
+			"\(ReservedName.builderFunctionNamePrefix)\(member.name)".spelledAsJoinedIdentifier
+		}
+		var lines = [
+			"\(indent)/// This configuration with each value evaluated that it holds as a closure, so that whether it is set and what it builds",
+			"\(indent)/// read the same value.",
+			"\(indent)var \(name): Self {",
+		]
+		if storage.isLeftOutApart {
+			lines.append("\(memberIndent)guard !\(ReservedName.mockConfigurationIsLeftOutPropertyName) else { return self }")
+		}
+		var values = [String]()
+		var tests = [String]()
+		var kinds = Set<PlainLiteral.Kind>()
+		var kindsBesideNil = Set<PlainLiteral.Kind>()
+		var evaluatesOptional = false
+		for member in members {
+			switch member.settingTest {
+			case let .isNotLiteral(literal):
+				kinds.insert(literal.kind)
+				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name), unlessSet: \(literal.source))")
+				values.append("\(local(member)).value")
+				tests.append("\(local(member)).isUnset")
+			case let .isNeitherNilNorLiteral(literal) where member.holdsValueAsClosure:
+				kindsBesideNil.insert(literal.kind)
+				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name), unlessNilOr: \(literal.source))")
+				values.append("\(local(member)).value")
+				tests.append("\(local(member)).isUnset")
+			case .isNotNil where member.holdsValueAsClosure:
+				evaluatesOptional = true
+				lines.append("\(memberIndent)let \(local(member)) = Self.\(name)(\(member.name))")
+				values.append("\(local(member)).value")
+				tests.append("\(local(member)).isUnset")
+			case .ofConfiguration(isEvaluated: true):
+				lines.append("\(memberIndent)let \(local(member)) = \(member.name).\(name)")
+				values.append(local(member))
+				tests.append("\(local(member)).\(ReservedName.mockConfigurationIsUnsetPropertyName)")
+			case .ofConfiguration(isEvaluated: false):
+				values.append(member.name)
+				tests.append("\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)")
+			case .isNeitherNilNorLiteral, .isNotNil, .none:
+				values.append(member.name)
+				tests.append("\(member.name) == nil")
+			}
+		}
+		lines.append("\(memberIndent)return Self(\(storageName): \(ReservedName.configurationStorageTypeName)(")
+		lines.append((zip(storage.fields, values + (storage.isLeftOutApart ? [tests.joined(separator: " && ")] : [])).map { field, value in
+			"\(memberIndent)\(standardIndent)\(field.name.spelledAsArgumentLabel): \(value)"
+		}).joined(separator: ",\n"))
+		lines += [
+			"\(memberIndent)))",
+			"\(indent)}",
+			"",
+			"\(indent)private init(\(storageName): \(ReservedName.configurationStorageTypeName)) { self.\(storageName) = \(storageName) }",
+		]
+		func function(of generics: String, taking valueType: String, unsetValue parameter: String, returning result: String) -> String {
+			let argument = parameter.isEmpty ? "" : ", \(parameter)"
+			return "\(indent)private static func \(name)\(generics)(_ value: @escaping @Sendable () -> \(valueType)\(argument)) -> (value: @Sendable () -> \(valueType), isUnset: Bool) { \(result) }"
+		}
+		if evaluatesOptional {
+			lines.append(function(of: "<Value: Sendable>", taking: "Value?", unsetValue: "", returning: "let value = value(); return ({ value }, value == nil)"))
+			lines.append(function(of: "<Value>", taking: "Value?", unsetValue: "", returning: "(value, false)"))
+		}
+		for kind in PlainLiteral.Kind.allCases where kinds.contains(kind) {
+			lines.append(function(of: "", taking: "\(kind.typeSource)?", unsetValue: "unlessSet unsetValue: \(kind.typeSource)", returning: "let value = value(); return ({ value }, value == unsetValue)"))
+		}
+		for kind in PlainLiteral.Kind.allCases where kindsBesideNil.contains(kind) {
+			lines.append(function(of: "", taking: "\(kind.typeSource)?", unsetValue: "unlessNilOr unsetValue: \(kind.typeSource)", returning: "let value = value(); return ({ value }, value == nil || value == unsetValue)"))
+		}
+		if !kinds.isEmpty {
+			lines.append(function(of: "<Value>", taking: "Value", unsetValue: "unlessSet _: Value", returning: "(value, false)"))
+		}
+		if !kindsBesideNil.isEmpty {
+			lines.append(function(of: "<Value: Sendable>", taking: "Value?", unsetValue: "unlessNilOr _: Value", returning: "let value = value(); return ({ value }, value == nil)"))
+			lines.append(function(of: "<Value>", taking: "Value?", unsetValue: "unlessNilOr _: Value", returning: "(value, false)"))
+		}
+		return lines
+	}
+
 	/// A member holding a default-valued parameter's value of `valueType`. A struct a `@Sendable` builder function reads
 	/// holds a `@Sendable` closure that returns the value, which its initializer takes as an autoclosure, so that the
 	/// function captures no value whose type may not be `Sendable`.
-	/// - Parameter isNilWhereUnset: Whether the member is `nil` where no test set it.
+	/// - Parameter settingTest: How the value tells whether a test set it.
 	static func publicDefaultMember(
 		name: String,
 		valueType: TypeDescription,
@@ -228,7 +343,7 @@ extension ScopeGenerator {
 		defaultExpression: String,
 		omittedValue: String,
 		requiresSendable: Bool,
-		isNilWhereUnset: Bool,
+		settingTest: PublicStructMember.SettingTest,
 		documentation: String,
 	) -> PublicStructMember {
 		if requiresSendable {
@@ -242,7 +357,8 @@ extension ScopeGenerator {
 				isUnlabeled: false,
 				documentation: documentation,
 				isProvenSendable: true,
-				settingTest: .none,
+				settingTest: settingTest,
+				holdsValueAsClosure: true,
 			)
 		} else {
 			PublicStructMember(
@@ -254,7 +370,7 @@ extension ScopeGenerator {
 				omittedValue: omittedValue,
 				isUnlabeled: false,
 				documentation: documentation,
-				settingTest: isNilWhereUnset ? .isNotNil : .none,
+				settingTest: settingTest,
 			)
 		}
 	}
@@ -855,6 +971,8 @@ extension ScopeGenerator {
 		}
 
 		// The received dependencies the mock builds and those received only if available, each `T? = nil`, by name.
+		// Item 249 of the 2.4.8 list: the mock offers one also where another type under its label hides it from every reader,
+		// or from those in later rounds of a loop, so that a test can pass a value no application could hold there.
 		var promotedParameterNames = [Property: String]()
 		var optionalReceivedParameters = [PublicMockParameter]()
 		for (property, parameterName) in publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(leadingParameters.map(\.name))) {

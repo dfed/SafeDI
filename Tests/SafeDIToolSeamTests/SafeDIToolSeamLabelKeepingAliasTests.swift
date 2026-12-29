@@ -560,14 +560,14 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        @inline(never) func __safeDI_reader(authToken_above: LazilyInstantiated<Secret?>) -> Reader {
-			            let authToken: (any Auth)? = authToken_above.instance // Declared as Reader.authToken
+			        @inline(never) func __safeDI_reader(authToken_above: @escaping () -> LazilyInstantiated<Secret?>) -> Reader {
+			            let authToken: (any Auth)? = authToken_above().instance // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
-			        let reader: Reader = __safeDI_reader(authToken_above: authToken)
+			        let reader: Reader = __safeDI_reader(authToken_above: { authToken })
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader(authToken_above: LazilyInstantiated<Secret?> { authToken })
+			            let reader: Reader = __safeDI_reader(authToken_above: { LazilyInstantiated<Secret?> { authToken } })
 			            return Detail(authToken: authToken, reader: reader)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
@@ -1941,6 +1941,7 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			integration == .moduleInfo ? "Feature.swift" : "Screen+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Core)
 			import Core
+			import class Core.Secret
 			#endif
 
 			extension Screen {

@@ -447,16 +447,13 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
+		        @Sendable nonisolated func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout()) } else { Client(timeout: safeDIOverrides.timeout()) }
 		        }
 		        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
-		        @Sendable nonisolated func __safeDI_clientBuilder(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout()) } else { Client(timeout: safeDIOverrides.timeout()) }
-		        }
 		        let __safeDI_clientBuilder__overrides = safeDIOverrides.clientBuilder
 		        let clientBuilder = SendableInstantiator<Client> {
-		            __safeDI_clientBuilder(safeDIOverrides: __safeDI_clientBuilder__overrides)
+		            __safeDI_client(safeDIOverrides: __safeDI_clientBuilder__overrides)
 		        }
 		        return Root(client: client, clientBuilder: clientBuilder)
 		    }
@@ -1129,6 +1126,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure").
 		// `Hub` is in a loop and `Opener` builds it outside every `@Sendable` function, so the value stays lazy and the
 		// compiler reports the capture, as it does for a production root of the same tree.
+		// Release 2.4.6 refused both with an error of its own, so neither builds on any version, and there is no refusal by
+		// SafeDI left to test. `Opener` holding a `SendableLazilyInstantiated<Leaf>` is the way out on each.
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -1187,8 +1186,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: fixture.sorted { $0.key < $1.key }.map(\.value), generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
 		#expect(warnings == nil || warnings == [
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-		])
+			"using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure",
+		], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	@Test
@@ -1311,8 +1310,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(warnings == nil || Set(warnings ?? []) == [
 			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
 			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in an isolated closure; this is an error in the Swift 6 language mode",
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-		])
+			"using non-Sendable parameter 'ink' in a context expecting a '@Sendable' closure",
+		], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	// MARK: Private
@@ -3364,23 +3363,17 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    ) -> Member {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_memberMaker(__safeDI_entered: __safeDI_SendableEntered<Member.SafeDIMockConfiguration>) -> Member {
-		            let middle: Middle = __safeDI_middle_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middle))
+		            let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middle))
 		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafBuilder__overrides))
 		            }
 		            return Member(middle: middle, leafBuilder: leafBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_middle_(__safeDI_entered: __safeDI_SendableEntered<Middle.SafeDIMockConfiguration>) -> Middle {
-		            let memberMaker = SendableInstantiator<Member> {
-		                __safeDI_memberMaker(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Member.SafeDIMockConfiguration()))
-		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberMaker) } else { Middle(memberMaker: memberMaker) }
-		        }
 		        @Sendable nonisolated func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            Leaf()
 		        }
-		        func __safeDI_middle(__safeDI_entered: __safeDI_SendableEntered<Middle.SafeDIMockConfiguration>) -> Middle {
+		        @Sendable nonisolated func __safeDI_middle(__safeDI_entered: __safeDI_SendableEntered<Middle.SafeDIMockConfiguration>) -> Middle {
 		            let memberMaker = SendableInstantiator<Member> {
 		                __safeDI_memberMaker(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Member.SafeDIMockConfiguration()))
 		            }
@@ -3992,28 +3985,19 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_itemBuilder(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
+		        @Sendable nonisolated func __safeDI_itemBuilder(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Item(value: safeDIOverrides.value()) }
 		        }
-		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+		        @Sendable nonisolated func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 		            let itemBuilder = Instantiator<Item> {
 		                __safeDI_itemBuilder(safeDIOverrides: safeDIOverrides.itemBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(itemBuilder) } else { Store(itemBuilder: itemBuilder) }
 		        }
 		        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
-		        @Sendable nonisolated func __safeDI_itemBuilder_(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Item(value: safeDIOverrides.value()) }
-		        }
-		        @Sendable nonisolated func __safeDI_storeBuilder(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-		            let itemBuilder = Instantiator<Item> {
-		                __safeDI_itemBuilder_(safeDIOverrides: safeDIOverrides.itemBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(itemBuilder) } else { Store(itemBuilder: itemBuilder) }
-		        }
 		        let __safeDI_storeBuilder__overrides = safeDIOverrides.storeBuilder
 		        let storeBuilder = SendableInstantiator<Store> {
-		            __safeDI_storeBuilder(safeDIOverrides: __safeDI_storeBuilder__overrides)
+		            __safeDI_store(safeDIOverrides: __safeDI_storeBuilder__overrides)
 		        }
 		        return Root(store: store, storeBuilder: storeBuilder)
 		    }
@@ -4124,28 +4108,19 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_itemBuilder(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
+			        @Sendable nonisolated func __safeDI_itemBuilder(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
 			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Item(value: safeDIOverrides.value()) }
 			        }
-			        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+			        @Sendable nonisolated func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 			            let itemBuilder = Instantiator<Item> {
 			                __safeDI_itemBuilder(safeDIOverrides: safeDIOverrides.itemBuilder)
 			            }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(itemBuilder) } else { Store(itemBuilder: itemBuilder) }
 			        }
 			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
-			        @Sendable nonisolated func __safeDI_itemBuilder_(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Item(value: safeDIOverrides.value()) }
-			        }
-			        @Sendable nonisolated func __safeDI_storeBuilder(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-			            let itemBuilder = Instantiator<Item> {
-			                __safeDI_itemBuilder_(safeDIOverrides: safeDIOverrides.itemBuilder)
-			            }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(itemBuilder) } else { Store(itemBuilder: itemBuilder) }
-			        }
 			        let __safeDI_storeBuilder__overrides = safeDIOverrides.storeBuilder
 			        let storeBuilder = SendableInstantiator<Store> {
-			            __safeDI_storeBuilder(safeDIOverrides: __safeDI_storeBuilder__overrides)
+			            __safeDI_store(safeDIOverrides: __safeDI_storeBuilder__overrides)
 			        }
 			        return Root(store: store, storeBuilder: storeBuilder)
 			    }
@@ -4273,28 +4248,19 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_itemBuilder(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
+				        @Sendable nonisolated func __safeDI_itemBuilder(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
 				            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Item(value: safeDIOverrides.value()) }
 				        }
-				        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+				        @Sendable nonisolated func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 				            let itemBuilder = Instantiator<Item> {
 				                __safeDI_itemBuilder(safeDIOverrides: safeDIOverrides.itemBuilder)
 				            }
 				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(itemBuilder) } else { Store(itemBuilder: itemBuilder) }
 				        }
 				        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
-				        @Sendable nonisolated func __safeDI_itemBuilder_(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
-				            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value()) } else { Item(value: safeDIOverrides.value()) }
-				        }
-				        @Sendable nonisolated func __safeDI_storeBuilder(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-				            let itemBuilder = Instantiator<Item> {
-				                __safeDI_itemBuilder_(safeDIOverrides: safeDIOverrides.itemBuilder)
-				            }
-				            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(itemBuilder) } else { Store(itemBuilder: itemBuilder) }
-				        }
 				        let __safeDI_storeBuilder__overrides = safeDIOverrides.storeBuilder
 				        let storeBuilder = SendableInstantiator<Store> {
-				            __safeDI_storeBuilder(safeDIOverrides: __safeDI_storeBuilder__overrides)
+				            __safeDI_store(safeDIOverrides: __safeDI_storeBuilder__overrides)
 				        }
 				        return Root(store: store, storeBuilder: storeBuilder)
 				    }
@@ -4620,26 +4586,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let storeBuilder = SendableInstantiator<Store> {
 		            __safeDI_storeBuilder(safeDIOverrides: __safeDI_storeBuilder__overrides)
 		        }
-		        func __safeDI_item_(safeDIOverrides: Item.SafeDIMockConfiguration) -> Item {
-		            let near = LazilyInstantiated<Near> {
-		                __safeDI_near_(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.near))
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(near) } else { Item(near: near) }
-		        }
-		        func __safeDI_near_(__safeDI_entered: __safeDI_SendableEntered<Near.SafeDIMockConfiguration>) -> Near {
-		            let far = SendableLazilyInstantiated<Far> {
-		                __safeDI_far(__safeDI_entered: __safeDI_entered.entering(0, Far.SafeDIMockConfiguration()))
-		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(far) } else { Near(far: far) }
-		        }
-		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-		            let item = LazilyInstantiated<Item> {
-		                __safeDI_item_(safeDIOverrides: safeDIOverrides.item)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(item) } else { Store(item: item) }
-		        }
 		        let store = LazilyInstantiated<Store> {
-		            __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+		            __safeDI_storeBuilder(safeDIOverrides: safeDIOverrides.store)
 		        }
 		        return Root(storeBuilder: storeBuilder, store: store)
 		    }

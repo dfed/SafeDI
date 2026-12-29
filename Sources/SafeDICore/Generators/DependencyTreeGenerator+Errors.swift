@@ -2205,22 +2205,45 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// A builder that a public mock takes for the places of one type, where the mock builds the type that declares such a
-		/// place again inside a `@Sendable` function. That function can't capture the builder, which isn't `@Sendable`, and
-		/// `mock()` takes none that such a function may read.
+		/// A builder that a public mock takes for the places of one type, where the mock builds a type that declares such a
+		/// place, or leads to it, in a function that is handed no way to the builder.
 		struct UnreachableMockBuilder: Hashable {
+			enum Reason: Hashable {
+				/// The mock builds the type again inside a `@Sendable` function. That function can't capture the builder, which
+				/// isn't `@Sendable`, and `mock()` takes none that such a function may read.
+				case builtInSendableFunction
+				/// A type that the mock builds for a place of another module holds the type as a value (`PlaceLostInFill`).
+				case heldAsValue(by: TypeDescription, property: Property, namesFulfillingType: Bool)
+			}
+
 			/// The type whose public mock takes the builder.
 			let mockedType: TypeDescription
 			/// The type built again, which declares the place or leads to it.
 			let builtAgainType: TypeDescription
 			let holeType: SeamSignature.HoleType
+			let reason: Reason
 			let declarationLocation: Dependency.DeclarationLocation?
 
 			var sourceDiagnostic: SourceDiagnostic {
-				SourceDiagnostic(
+				let mockedType = mockedType.asSource
+				let builtAgainType = builtAgainType.asSource
+				let holeType = holeType.instantiatedType
+				let (cause, remedy) = switch reason {
+				case .builtInSendableFunction:
+					(
+						"the mock builds `\(builtAgainType)` again inside a `@Sendable` function, which cannot read it",
+						"use `generateMock: true` on `\(mockedType)`, whose mock then takes no builder",
+					)
+				case let .heldAsValue(holder, property, namesFulfillingType):
+					(
+						"the `\(builtAgainType)` that `\(holder.asSource)` holds as `\(property.label)` would be built without it",
+						"change the type of `\(holder.asSource)`’s `\(property.label)` to `\(namesFulfillingType ? "\(Dependency.erasedInstantiatorType)<(), " : "\(Dependency.instantiatorType)<")\(property.typeDescription.asSource)>`",
+					)
+				}
+				return SourceDiagnostic(
 					severity: .error,
 					location: declarationLocation,
-					message: "SafeDI cannot hand every `\(builtAgainType.asSource)` in `\(mockedType.asSource)`’s public mock the builder that `mock()` takes for `\(holeType.instantiatedType.asSource)`: the mock builds `\(builtAgainType.asSource)` again inside a `@Sendable` function, which cannot read it. To fix this, use `generateMock: true` on `\(mockedType.asSource)`, whose mock then takes no builder, or \(SeamAccessExplanation.fulfillRemedy(fulfilling: holeType.instantiatedType, seamModuleName: nil, effect: nil)).",
+					message: "SafeDI cannot hand every `\(builtAgainType)` in `\(mockedType)`’s public mock the builder that `mock()` takes for `\(holeType.asSource)`: \(cause). To fix this, \(remedy), or \(SeamAccessExplanation.fulfillRemedy(fulfilling: holeType, seamModuleName: nil, effect: nil)).",
 				)
 			}
 		}

@@ -40,6 +40,14 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsPlacesInProportionToThem_whenTypeThatFillsPlaceOfPublicMockHoldsMorePlaces() async throws {
+		let work = try await countedWork(ofSizes: [8, 16, 32], in: Self.mockWhoseFillHoldsPlaces, by: [.listingPlacesInTrees])
+
+		#expect(work == [.listingPlacesInTrees: [35, 67, 131]])
+	}
+
 	/// 4, 8 and 16 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: Shape.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -79,19 +87,21 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			case .filledCalls, .filledCallsThatReadCaller, .loopsThatSeeLazyValue:
 				[:]
 			case .nestedFills:
-				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth.
-				[.readingFillTrees: [82, 208, 604]]
+				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth. Reading one lists
+				// the properties of each of its types.
+				[.readingFillTrees: [82, 208, 604], .listingPropertiesOfScopes: [19, 53, 169]]
 			case .loopsBesidePlaces:
 				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
 				// the place, so each loop adds a line for each loop before it.
 				[
 					.answeringReadsFromAbove: [178, 482, 1_474],
-					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
+					.comparingFormsOfSeamWays: [1_164, 4_248, 16_176],
 					.findingSeamWays: [336, 1_056, 3_648],
 					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.listingFieldsOfEveryWay: [48, 224, 960],
+					.makingDeclarationsPlacesLack: [288, 768, 2_304],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_304, 4_400, 15_968],
+					.readingLevelsRecords: [1_096, 3_600, 12_832],
 				]
 			case .placeOnSeveralPaths:
 				[
@@ -100,7 +110,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					// which only the lists it found were counted, read 812, 11,540 and 79,652.
 					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above.
-					.readingLevelsRecords: [516, 1_224, 2_928],
+					.readingLevelsRecords: [480, 1_140, 2_748],
 				]
 			}
 		}
@@ -158,6 +168,39 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			app: [
 				fulfillingType("LiveApi", fulfilling: "Api"),
 				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: (0..<count).map { "@Instantiated let seam\($0): Seam" })),
+			],
+		)
+	}
+
+	/// A public mock that calls another module's public mock, whose type it can't build itself, and fills its place with a type
+	/// that leaves `count` places open.
+	private static func mockWhoseFillHoldsPlaces(count: Int) -> [ModuleFixture] {
+		SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Shelf: Instantiable {
+					init(api: any Api) {
+						self.api = api
+					}
+
+					@Instantiated let api: any Api
+				}
+				""",
+			],
+			app: (0..<count).map { "public protocol Part\($0) {}" } + [
+				fulfillingType("LiveApi", fulfilling: "Api", declaring: (0..<count).map { "@Instantiated let part\($0): any Part\($0)" }),
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+					public init(shelf: Shelf) {
+						self.shelf = shelf
+					}
+
+					@Instantiated public let shelf: Shelf
+				}
+				""",
 			],
 		)
 	}

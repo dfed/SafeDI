@@ -106,6 +106,23 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksForOtherPlaces_whenPlaceThatNoBuilderCanTakeIsOfTypeWithoutOwnTree(reversed: Bool) async throws {
+		// `Crank` is no library type here, so `Garage`’s own tree holds the place of its `spark`.
+		try await expect(
+			"""
+			[Garage(), Street().garage, Root().street.garage].flatMap { garage in
+				let motor = garage.carBuilder.instantiate().drive as! Motor
+				return [(motor.engine as! Piston).oil as Any, (motor.starter as! Crank).spark as Any]
+			}
+			""",
+			toEqual: "[Oil?.none as Any, Spark?.none as Any, Oil?.none as Any, Spark?.none as Any, ThinOil() as Oil? as Any, Spark?.none as Any]",
+			in: Self.garageText(configuresPlainInitializers: false, sparkAccess: "package", crankHasOwnTree: false),
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsBuildersLabel_whenNewlyAskedPlaceHasTypeOfSameName(reversed: Bool) async throws {
 		// `Cars.Radio` and `Cars_Radio` give one name, so a builder of one is named apart from a builder of the other. SafeDI 2.4.6
 		// named `Garage`’s builder apart from the place it left `nil`, and `Street`’s from none, since it saw no such place there.
@@ -212,6 +229,126 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		)
 	}
 
+	/// The types that the plain and the `@Sendable` builder of an oil forward, each spelled by another library type.
+	enum ForwardedGrades: CaseIterable {
+		case sameSpelling
+		case withAndWithoutModule
+		case withAndWithoutAny
+
+		var pistonsAndCans: (String, String) {
+			switch self {
+			case .sameSpelling: ("Int", "Int")
+			case .withAndWithoutModule: ("Int", "Swift.Int")
+			case .withAndWithoutAny: ("any Grade", "Grade")
+			}
+		}
+	}
+
+	@Test(arguments: ForwardedGrades.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEveryPlaceWhatSendableBuilderBuilds_whenBothBuildersForwardOneTypeInTwoSpellings(grades: ForwardedGrades, reversed: Bool) async throws {
+		// The initializer that takes only the `@Sendable` builder gives it to `Piston`’s place too, which takes the same value.
+		let (pistonForwards, canForwards) = grades.pistonsAndCans
+		let text = Self.garageText(pistonForwards: pistonForwards, canForwards: canForwards).replacingOccurrences(of: "public protocol Oil: AnyObject {}", with: """
+		public protocol Oil: AnyObject {}
+		public protocol Grade: Sendable {}
+		extension Int: Grade {}
+		""") + """
+
+		// module: App package: Shop
+		import Cars
+		import Garages
+		import Motors
+		@Instantiable(fulfillingAdditionalTypes: [Oil.self])
+		public final class ThinOil: Instantiable, Oil {
+			public init(grade: \(pistonForwards)) { self.grade = grade }
+			@Forwarded public let grade: \(pistonForwards)
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(garage: Garage) { self.garage = garage }
+			@Instantiated public let garage: Garage
+		}
+		"""
+		try await expect(
+			"""
+			{
+				let garage = Garage(thinOil_OilSendableBuilder: { ThinOil(grade: $0) })
+				return [garage.canBuilder.instantiate().oil.instantiate(1), ((garage.carBuilder.instantiate().drive as! Motor).engine as! Piston).oil.instantiate(2)]
+			}()
+			""",
+			toEqual: "[ThinOil(grade: 1) as any Oil, ThinOil(grade: 2) as any Oil]",
+			in: text,
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEveryPlaceWhatSendableBuilderBuilds_whenBothBuildersOfALoopForwardAValue(reversed: Bool) async throws {
+		// SafeDI 2.4.6 gave `Cottage` only the initializer that takes the `@Sendable` builder.
+		try await expect(
+			"""
+			{
+				let cottage = Cottage(glass_WindowSendableBuilder: { Glass(grade: $0) })
+				return [cottage.passage.window.instantiate(1), cottage.room.instantiate().passage.window.instantiate(2)]
+			}()
+			""",
+			toEqual: "[Glass(grade: 1) as any Window, Glass(grade: 2) as any Window]",
+			in: Self.cottageOfPassageAndRoomText(window: "@Instantiated(fulfilledByType: \"Glass\") public let window: ErasedInstantiator<Int, any Window>", glassIsForwardedGrade: true),
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesInitializerOfSendableBuilderAlone_whenItLeadsToEveryPlaceOfThePlainOne(opensShed: Bool) async throws {
+		// `Shed` stands outside the loop, so the `@Sendable` builder doesn’t lead to its window, and nor did it on SafeDI 2.4.6.
+		let text = Self.cottageOfPassageAndRoomText(window: "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?", glassIsForwardedGrade: false, opensShed: opensShed)
+		let app = LibraryOwnTreeApp(name: "sendable-builder-alone", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		let initializers = output.modules["Home"]?.generatedFiles["Home.swift"].map(Self.initializers)
+		let initializerOfBothBuilders = """
+		/// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
+		public convenience init(windowOptionalBuilder: @escaping () -> (any Window)?, windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) {
+		"""
+		let initializerOfLevels = """
+		/// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		/// From code you write, call the initializer above instead.
+		public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?>, __safeDI_windowOptionalSendableBuilder: SafeDISendableScope_WindowOptional.__safeDI_Builder<(any Window)?>) {
+		"""
+		let initializerOfSendableBuilder = """
+		/// For code you write that gives no `windowOptionalBuilder`: `windowOptionalSendableBuilder` also builds what `windowOptionalBuilder` would.
+		/// To give it, call the initializer that takes it.
+		public convenience init(windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) {
+		"""
+		#expect(initializers == [initializerOfBothBuilders, initializerOfLevels] + (opensShed ? [] : [initializerOfSendableBuilder]))
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesCallToHandWrittenInitializer_whenItTakesSendableBuilderThatStandsForPlainOneToo(reversed: Bool) async throws {
+		// SafeDI would write an initializer with the same argument beside it, which Swift refuses. The call builds what the person
+		// who wrote the initializer gives: no window of the caller’s.
+		let text = Self.cottageOfPassageAndRoomText(window: "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?", glassIsForwardedGrade: false)
+		try await expect(
+			"""
+			{
+				let cottage = Cottage(windowOptionalSendableBuilder: { Glass() })
+				return [cottage.passage.window as Any, cottage.room.instantiate().passage.window as Any]
+			}()
+			""",
+			toEqual: "[Optional(Shutter() as any Window) as Any, Optional(Shutter() as any Window) as Any]",
+			in: text.replacingOccurrences(of: "public final class Cottage: Instantiable, @unchecked Sendable {", with: """
+			public final class Cottage: Instantiable, @unchecked Sendable {
+				public convenience init(windowOptionalSendableBuilder: @escaping @Sendable () -> (any Window)?) { self.init(windowOptionalBuilder: { Shutter() }, windowOptionalSendableBuilder: { Shutter() }) }
+			"""),
+			oneModuleOf: text,
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftBuilds_whenPlainAndSendableBuilderOfOneTypeForwardDifferentValues(plainOneForwards: Bool, reversed: Bool) async throws {
@@ -265,7 +402,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(sparkOptionalBuilder: @escaping () -> (any Spark)?) {
-		        @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
 		            .init(spark: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_sparkOptionalBuilder: __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional(sparkOptionalBuilder))
@@ -278,6 +415,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		        self.init(spark: spark)
 		    }
 		}
+
+		public typealias __safeDI_Garages_Crank = Crank
 
 		extension Crank {
 		    public enum __safeDI_Crank_EC6EFDA9D51CFD66 {}
@@ -292,9 +431,9 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>
 
-		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>) {
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>) {
 		                    self.drive_engineBuilder = drive_engineBuilder
 		                }
 		            }
@@ -315,9 +454,9 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.carBuilder_driveBuilder = carBuilder_driveBuilder
 		            }
 		        }
@@ -344,9 +483,9 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let drive_starterBuilder: (drive_starterBuilder_Values) -> Motor.__safeDI_StarterCarrier<Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built>>
+		                public let drive_starterBuilder: (drive_starterBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_StarterCarrier<__safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built>>
 
-		                public init(drive_starterBuilder: @escaping (drive_starterBuilder_Values) -> Motor.__safeDI_StarterCarrier<Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built>>) {
+		                public init(drive_starterBuilder: @escaping (drive_starterBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_StarterCarrier<__safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built>>) {
 		                    self.drive_starterBuilder = drive_starterBuilder
 		                }
 		            }
@@ -354,9 +493,9 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.carBuilder_driveBuilder = carBuilder_driveBuilder
 		            }
 		        }
@@ -364,37 +503,37 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(oilOptionalBuilder: @escaping () -> (any Oil)?, oilOptionalSendableBuilder: @escaping @Sendable () -> (any Oil)?, sparkOptionalBuilder: @escaping () -> (any Spark)?) {
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(carBuilder_driveBuilder: { _ in __safeDI_noScope_Car_SafeDICarrierScope_Drive({ __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Car_SafeDICarrierScope_Drive<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Car.__safeDI_DriveCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Car_SafeDICarrierScope_Drive<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<__safeDI_Built> {
 		            .init(drive: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(drive_engineBuilder: { _ in __safeDI_noScope_Motor_SafeDICarrierScope_Engine({ __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Engine<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Motor.__safeDI_EngineCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Engine<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Built> {
 		            .init(engine: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
 		            .init(oil: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDISendableScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Garage.SafeDISendableScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDISendableScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDISendableScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(canBuilder: { _ in __safeDI_noScope_Garage_SafeDIScope_OilOptional_Can_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Can_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.Can_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Can_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_OilOptional.Can_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(oil: { _ in __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_SparkOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_SparkOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(carBuilder_driveBuilder: { _ in __safeDI_noScope_Car_SafeDICarrierScope_Drive({ __safeDI_noScope_Garage_SafeDIScope_SparkOptional_Motor_Scope(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_SparkOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_SparkOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(drive_starterBuilder: { _ in __safeDI_noScope_Motor_SafeDICarrierScope_Starter({ __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Starter<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Motor.__safeDI_StarterCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Starter<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Motors_Motor.__safeDI_StarterCarrier<__safeDI_Built> {
 		            .init(starter: { _ in __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
 		            .init(spark: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_oilOptionalBuilder: __safeDI_noScope_Garage_SafeDIScope_OilOptional(oilOptionalBuilder), __safeDI_oilOptionalSendableBuilder: __safeDI_noScope_Garage_SafeDISendableScope_OilOptional(oilOptionalSendableBuilder), __safeDI_sparkOptionalBuilder: __safeDI_noScope_Garage_SafeDIScope_SparkOptional(sparkOptionalBuilder))
@@ -403,28 +542,28 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_oilOptionalBuilder: SafeDIScope_OilOptional.__safeDI_Builder<(any Oil)?>, __safeDI_oilOptionalSendableBuilder: SafeDISendableScope_OilOptional.__safeDI_Builder<(any Oil)?>, __safeDI_sparkOptionalBuilder: SafeDIScope_SparkOptional.__safeDI_Builder<(any Spark)?>) {
-		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>, up_above: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		        @inline(never) func __safeDI_driveBuilder(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>, up_above: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<any Drive> {
 		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_OilOptional.Motor_Scope.drive_engineBuilder_Values()), up_above: up_above.drive().drive_starterBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_starterBuilder_Values())) })
 		        }
-		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>, up_above: Motor.__safeDI_StarterCarrier<Crank.__safeDI_SparkOptionalCarrier<(any Spark)?>>) -> Motor {
+		        @inline(never) func __safeDI_drive(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>, up_above: __safeDI_Motors_Motor.__safeDI_StarterCarrier<__safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<(any Spark)?>>) -> Motor {
 		            _ = Motor.__safeDI_Motor_B6DF28B82C0BC58C.self // If this line does not compile, compile the code SafeDI generates for module Motors into Motors: under Bazel, add Motors’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up), __safeDI_starterBuilder: __safeDI_starterBuilder(up: up_above))
 		        }
-		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		        @inline(never) func __safeDI_engineBuilder(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<any Engine> {
 		            .init(engine: { __safeDI_engine(up: up.engine()) })
 		        }
-		        @inline(never) func __safeDI_engine(up: Piston.__safeDI_OilOptionalCarrier<(any Oil)?>) -> Piston {
+		        @inline(never) func __safeDI_engine(up: __safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<(any Oil)?>) -> Piston {
 		            _ = Piston.__safeDI_Piston_0CFC4946F581AF7A.self
 		            return Piston(__safeDI_oilOptionalBuilder: up)
 		        }
-		        @inline(never) func __safeDI_starterBuilder(up: Motor.__safeDI_StarterCarrier<Crank.__safeDI_SparkOptionalCarrier<(any Spark)?>>) -> Motor.__safeDI_StarterCarrier<any Starter> {
+		        @inline(never) func __safeDI_starterBuilder(up: __safeDI_Motors_Motor.__safeDI_StarterCarrier<__safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<(any Spark)?>>) -> __safeDI_Motors_Motor.__safeDI_StarterCarrier<any Starter> {
 		            .init(starter: { values_engine in __safeDI_starter(up: up.starter(values_engine)) })
 		        }
-		        @inline(never) func __safeDI_starter(up: Crank.__safeDI_SparkOptionalCarrier<(any Spark)?>) -> Crank {
+		        @inline(never) func __safeDI_starter(up: __safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<(any Spark)?>) -> Crank {
 		            _ = Crank.__safeDI_Crank_EC6EFDA9D51CFD66.self
 		            return Crank(__safeDI_sparkOptionalBuilder: up)
 		        }
-		        @inline(never) func __safeDI_carBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>, up_above: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
+		        @inline(never) func __safeDI_carBuilder(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>, up_above: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
 		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self // If this line does not compile, compile the code SafeDI generates for module Cars into Cars: under Bazel, add Cars’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up, up_above: up_above))
 		        }
@@ -448,6 +587,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Garages_Garage = Garage
+
 		extension Garage {
 		    public enum __safeDI_Garage_1C99BA5F42E1C32E {}
 		}
@@ -464,7 +605,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(oilOptionalBuilder: @escaping () -> (any Oil)?) {
-		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
 		            .init(oil: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_oilOptionalBuilder: __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional(oilOptionalBuilder))
@@ -477,6 +618,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		        self.init(oil: oil)
 		    }
 		}
+
+		public typealias __safeDI_Garages_Piston = Piston
 
 		extension Piston {
 		    public enum __safeDI_Piston_0CFC4946F581AF7A {}
@@ -510,7 +653,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    package convenience init(sparkOptionalBuilder: @escaping () -> (any Spark)?) {
-		        @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
 		            .init(spark: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_sparkOptionalBuilder: __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional(sparkOptionalBuilder))
@@ -523,6 +666,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		        self.init(spark: spark)
 		    }
 		}
+
+		package typealias __safeDI_Garages_Crank = Crank
 
 		extension Crank {
 		    public enum __safeDI_Crank_AAEF55CEB2AD31F9 {}
@@ -537,9 +682,9 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>
 
-		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>) {
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built>>) {
 		                    self.drive_engineBuilder = drive_engineBuilder
 		                }
 		            }
@@ -547,9 +692,9 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let carBuilder_driveBuilder: (carBuilder_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(carBuilder_driveBuilder: @escaping (carBuilder_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.carBuilder_driveBuilder = carBuilder_driveBuilder
 		            }
 		        }
@@ -558,19 +703,19 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		    /// `spark` of `Crank` is `nil`: a `public` initializer can’t take a builder for it. `Crank`’s own `@Instantiable` declaration is `package`.
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(oilOptionalBuilder: @escaping () -> (any Oil)?) {
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_OilOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(carBuilder_driveBuilder: { _ in __safeDI_noScope_Car_SafeDICarrierScope_Drive({ __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Car_SafeDICarrierScope_Drive<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Car.__safeDI_DriveCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Car_SafeDICarrierScope_Drive<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<__safeDI_Built> {
 		            .init(drive: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Garage.SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Garage_SafeDIScope_OilOptional_Motor_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Garage.SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(drive_engineBuilder: { _ in __safeDI_noScope_Motor_SafeDICarrierScope_Engine({ __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Engine<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Motor.__safeDI_EngineCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Motor_SafeDICarrierScope_Engine<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Built> {
 		            .init(engine: { __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
 		            .init(oil: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_oilOptionalBuilder: __safeDI_noScope_Garage_SafeDIScope_OilOptional(oilOptionalBuilder))
@@ -579,33 +724,33 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_oilOptionalBuilder: SafeDIScope_OilOptional.__safeDI_Builder<(any Oil)?>) {
-		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		        @inline(never) func __safeDI_driveBuilder(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<any Drive> {
 		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_OilOptional.Motor_Scope.drive_engineBuilder_Values())) })
 		        }
-		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>) -> Motor {
+		        @inline(never) func __safeDI_drive(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>) -> Motor {
 		            _ = Motor.__safeDI_Motor_B6DF28B82C0BC58C.self // If this line does not compile, compile the code SafeDI generates for module Motors into Motors: under Bazel, add Motors’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up), __safeDI_starterBuilder: __safeDI_starterBuilder())
 		        }
-		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		        @inline(never) func __safeDI_engineBuilder(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<__safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<(any Oil)?>>) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<any Engine> {
 		            .init(engine: { __safeDI_engine(up: up.engine()) })
 		        }
-		        @inline(never) func __safeDI_engine(up: Piston.__safeDI_OilOptionalCarrier<(any Oil)?>) -> Piston {
+		        @inline(never) func __safeDI_engine(up: __safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<(any Oil)?>) -> Piston {
 		            _ = Piston.__safeDI_Piston_0CFC4946F581AF7A.self
 		            return Piston(__safeDI_oilOptionalBuilder: up)
 		        }
-		        @inline(never) func __safeDI_starterBuilder() -> Motor.__safeDI_StarterCarrier<any Starter> {
+		        @inline(never) func __safeDI_starterBuilder() -> __safeDI_Motors_Motor.__safeDI_StarterCarrier<any Starter> {
 		            .init(starter: { values_engine in __safeDI_starter() })
 		        }
 		        @inline(never) func __safeDI_starter() -> Crank {
 		            _ = Crank.__safeDI_Crank_AAEF55CEB2AD31F9.self
 		            return Crank(__safeDI_sparkOptionalBuilder: {
-		                    @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
+		                    @Sendable nonisolated func __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Crank.__safeDI_SparkOptionalCarrier<__safeDI_Built> {
 		                        .init(spark: { __safeDI_builder() })
 		                    }
 		                    return __safeDI_noScope_Crank_SafeDICarrierScope_SparkOptional({ nil })
 		                }())
 		        }
-		        @inline(never) func __safeDI_carBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>) -> Car {
+		        @inline(never) func __safeDI_carBuilder(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_OilOptional.Motor_Scope.__safeDI_Builder<(any Oil)?>>) -> Car {
 		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self // If this line does not compile, compile the code SafeDI generates for module Cars into Cars: under Bazel, add Cars’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
 		        }
@@ -621,6 +766,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		        self.init(oilOptionalBuilder: { nil })
 		    }
 		}
+
+		public typealias __safeDI_Garages_Garage = Garage
 
 		extension Garage {
 		    public enum __safeDI_Garage_8EEEF16F26D6875A {}
@@ -638,7 +785,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(oilOptionalBuilder: @escaping () -> (any Oil)?) {
-		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Garages_Piston.__safeDI_OilOptionalCarrier<__safeDI_Built> {
 		            .init(oil: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_oilOptionalBuilder: __safeDI_noScope_Piston_SafeDICarrierScope_OilOptional(oilOptionalBuilder))
@@ -651,6 +798,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		        self.init(oil: oil)
 		    }
 		}
+
+		public typealias __safeDI_Garages_Piston = Piston
 
 		extension Piston {
 		    public enum __safeDI_Piston_0CFC4946F581AF7A {}
@@ -683,6 +832,15 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: "kept-initializer", modules: app(of: text).modules(reversed: reversed), oneModule: app(of: textOfOneModule ?? text).oneModule(reversed: reversed).map(Self.spelledAsOneModule), probe: expected, splitProbe: expression, filesToDelete: &files)
+	}
+
+	/// The first line of each convenience initializer in `generatedCode`, below the lines of its comment.
+	private static func initializers(in generatedCode: String) -> [String] {
+		let lines = generatedCode.split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+		return lines.indices.filter { lines[$0].hasPrefix("public convenience init(") }.map { index in
+			let comment = lines[..<index].reversed().prefix { $0.hasPrefix("///") }.reversed()
+			return (comment + [lines[index]]).joined(separator: "\n")
+		}
 	}
 
 	/// `module`, which joins every module of an app, without their configurations, of which one module declares at most one, and
@@ -841,10 +999,80 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		"""
 	}
 
+	/// `Cottage` opens the loop of `Passage`, whose porch’s `Pole` leads back to it, in plain code and through a `Room` in a
+	/// `@Sendable` function. `window` is the place of `Passage`, and of a `Shed` where `Cottage` opens one too.
+	private static func cottageOfPassageAndRoomText(window: String, glassIsForwardedGrade: Bool, opensShed: Bool = false) -> String {
+		let windowType = window.components(separatedBy: " let window: ")[1]
+		let shed = """
+		@Instantiable
+		public final class Shed: Instantiable, @unchecked Sendable {
+			public init(window: \(windowType)) { self.window = window }
+			\(window)
+		}
+		"""
+		return """
+		// module: Core package: Shop
+		public protocol Post: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		public final class Shutter: Window { public init() {} }
+		@Instantiable(generateDependencyTree: true)
+		public final class Porch: Instantiable, @unchecked Sendable {
+			public init(post: any Post) { self.post = post }
+			@Instantiated public let post: any Post
+		}
+		// module: Home package: Shop
+		import Core
+		#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+		@Instantiable
+		public final class Passage: Instantiable, @unchecked Sendable {
+			public init(window: \(windowType), porch: Instantiator<Porch>) { self.window = window; self.porch = porch }
+			\(window)
+			@Instantiated public let porch: Instantiator<Porch>
+		}
+		@Instantiable
+		public final class Room: Instantiable, @unchecked Sendable {
+			public init(passage: Passage) { self.passage = passage }
+			@Instantiated public let passage: Passage
+		}
+		@Instantiable(fulfillingAdditionalTypes: [Post.self])
+		public final class Pole: Instantiable, Post, @unchecked Sendable {
+			public init(passage: Instantiator<Passage>) { self.passage = passage }
+			@Instantiated public let passage: Instantiator<Passage>
+		}
+		\(opensShed ? shed : "")
+		@Instantiable(generateDependencyTree: true)
+		public final class Cottage: Instantiable, @unchecked Sendable {
+			public init(\(opensShed ? "shed: Shed, " : "")passage: Passage, room: SendableInstantiator<Room>) { \(opensShed ? "self.shed = shed; " : "")self.passage = passage; self.room = room }
+			\(opensShed ? "@Instantiated public let shed: Shed" : "")
+			@Instantiated public let passage: Passage
+			@Instantiated public let room: SendableInstantiator<Room>
+		}
+		// module: App package: Shop
+		import Core
+		import Home
+		@Instantiable(fulfillingAdditionalTypes: [Window.self])
+		public final class Glass: Instantiable, Window, Sendable {
+			public init(\(glassIsForwardedGrade ? "grade: Int" : "")) { \(glassIsForwardedGrade ? "self.grade = grade" : "") }
+			\(glassIsForwardedGrade ? "@Forwarded public let grade: Int" : "")
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(cottage: Cottage) { self.cottage = cottage }
+			@Instantiated public let cottage: Cottage
+		}
+		"""
+	}
+
 	/// `Garage` leads to an `Oil` of `Piston`, beneath the level of `Motor`, and in a `@Sendable` function to one of `Can`. The
 	/// builder of one of them forwards a value.
 	private static func garageText(plainOneForwards: Bool) -> String {
-		let (pistonType, canType) = plainOneForwards ? ("ErasedInstantiator<Int, any Oil>", "any Oil") : ("any Oil", "SendableErasedInstantiator<Int, any Oil>")
+		plainOneForwards ? garageText(pistonForwards: "Int", canForwards: nil) : garageText(pistonForwards: nil, canForwards: "Int")
+	}
+
+	/// The same, where `Piston`’s builder forwards a value of `pistonForwards`, or none, and `Can`’s one of `canForwards`.
+	private static func garageText(pistonForwards: String?, canForwards: String?) -> String {
+		let pistonType = pistonForwards.map { "ErasedInstantiator<\($0), any Oil>" } ?? "any Oil"
+		let canType = canForwards.map { "SendableErasedInstantiator<\($0), any Oil>" } ?? "any Oil"
 		return """
 		// module: Cars package: Shop
 		public protocol Drive: AnyObject {}
@@ -869,12 +1097,12 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Engine.self])
 		public final class Piston: Instantiable, Engine {
 			public init(oil: \(pistonType)) { self.oil = oil }
-			@Instantiated\(plainOneForwards ? "(fulfilledByType: \"ThinOil\")" : "") public let oil: \(pistonType)
+			@Instantiated\(pistonForwards == nil ? "" : "(fulfilledByType: \"ThinOil\")") public let oil: \(pistonType)
 		}
 		@Instantiable
 		public final class Can: Instantiable, @unchecked Sendable {
 			public init(oil: \(canType)) { self.oil = oil }
-			@Instantiated\(plainOneForwards ? "" : "(fulfilledByType: \"ThinOil\")") public let oil: \(canType)
+			@Instantiated\(canForwards == nil ? "" : "(fulfilledByType: \"ThinOil\")") public let oil: \(canType)
 		}
 		@Instantiable(generateDependencyTree: true)
 		public final class Garage: Instantiable {
@@ -885,7 +1113,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		"""
 	}
 
-	private static func garageText(configuresPlainInitializers: Bool, garageTakesArguments: Bool = false, garageHoldsCans: Bool = false, sparkAccess: String = "public") -> String {
+	private static func garageText(configuresPlainInitializers: Bool, garageTakesArguments: Bool = false, garageHoldsCans: Bool = false, sparkAccess: String = "public", crankHasOwnTree: Bool = true) -> String {
 		let configuration = configuresPlainInitializers ? "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)" : ""
 		let garageInitializer = garageTakesArguments ? """
 		public init(carBuilder: Instantiator<Car>, radio: any Radio, user: User) { self.carBuilder = carBuilder; self.radio = radio; self.user = user }
@@ -937,7 +1165,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 			public init(oil: (any Oil)?) { self.oil = oil }
 			@Instantiated(onlyIfAvailable: true) public let oil: (any Oil)?
 		}
-		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Starter.self])
+		@Instantiable(\(crankHasOwnTree ? "generateDependencyTree: true, " : "")fulfillingAdditionalTypes: [Starter.self])
 		\(sparkAccess) final class Crank: Instantiable, Starter {
 			\(sparkAccess) init(spark: (any Spark)?) { self.spark = spark }
 			@Instantiated(onlyIfAvailable: true) \(sparkAccess) let spark: (any Spark)?

@@ -45,7 +45,7 @@ struct SafeDIToolSeamArgumentReleasedValueTests: ~Copyable {
 
 	/// `Home`, a seam, builds `Leaf` beneath an `Instantiator` and beneath a `SendableInstantiator`, and the app fills the `Api` that
 	/// `Leaf` holds.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsEveryPlace_whenSeamBuildsOneTypeByAPlainAndByASendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -91,7 +91,7 @@ struct SafeDIToolSeamArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// As above, with `Home`’s builders declared in the other order.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsEveryPlace_whenSeamDeclaresItsSendableBuilderBeforeItsPlainOne() async throws {
 		try await expectReleasedValues(
@@ -138,7 +138,7 @@ struct SafeDIToolSeamArgumentReleasedValueTests: ~Copyable {
 
 	/// `Leaf`, a seam, requires `theme`, receives `style` only if available, and builds itself again. `Styled` declares both, and
 	/// `Plain` only the theme.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsWhatEachCallerHasRoundTheLoop_whenSeamRequiresOneLabelAndReceivesAnotherOnlyIfAvailable() async throws {
 		try await expectReleasedValues(
@@ -188,7 +188,7 @@ struct SafeDIToolSeamArgumentReleasedValueTests: ~Copyable {
 
 	/// `Detail`’s public mock builds `Panel` by a `SendableInstantiator`, and the app fills the `Api` that `Panel` holds with a type that
 	/// receives the `id` that `Detail` forwards.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_fillsAPlaceInASendableBuilder_whenRootsMockCallsAnotherModulesPublicMock() async throws {
 		try await expectReleasedValues(

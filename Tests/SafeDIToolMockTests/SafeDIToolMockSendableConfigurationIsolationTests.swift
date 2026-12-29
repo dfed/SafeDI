@@ -686,16 +686,13 @@ struct SafeDIToolMockSendableConfigurationIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
+			        @Sendable nonisolated func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
 			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
 			        }
 			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
-			        @Sendable nonisolated func __safeDI_clientBuilder(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
-			        }
 			        let __safeDI_clientBuilder__overrides = safeDIOverrides.clientBuilder
 			        let clientBuilder = SendableInstantiator<Client> {
-			            __safeDI_clientBuilder(safeDIOverrides: __safeDI_clientBuilder__overrides)
+			            __safeDI_client(safeDIOverrides: __safeDI_clientBuilder__overrides)
 			        }
 			        return Root(client: client, clientBuilder: clientBuilder)
 			    }

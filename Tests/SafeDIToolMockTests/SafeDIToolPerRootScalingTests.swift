@@ -76,8 +76,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
+			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -108,8 +110,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
+			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
@@ -294,13 +298,19 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
 		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
+		.readingTypesOfLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.matchingReceiversToParameters: Unit(of: .seam, asserting: .noInteraction),
 		.findingLabelsNoParameterCanPass: Unit(of: .seam, asserting: .noInteraction),
+		.findingMemosHandedToFills: Unit(of: .seam, asserting: .noInteraction),
+		.listingLabelsOfPresentedWays: Unit(of: .seam, asserting: .noInteraction),
+		.lookingForFulfillersLevels: Unit(of: .seam, asserting: .noInteraction),
 		.findingFillsThatReadForwardedValues: Unit(of: .world, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.findingVariantsBuiltInEachRound: Unit(of: .seam, asserting: .noInteraction),
 		.spellingAnswersMadeAgain: Unit(of: .seam, asserting: .noInteraction),
+		.findingTypesWithLevel: Unit(of: .seam, asserting: .noInteraction),
 		.comparingLevelsAskedFor: Unit(of: .seam, asserting: .noInteraction),
+		.makingLevelsHoldingOthers: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -311,11 +321,13 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.listingDeclarationsOnTheWayToCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFulfillersOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingFillsAroundPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingPlaceWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.findingValuesOfLaterRounds: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.joiningWhatSeamSitesReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -325,13 +337,17 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringHiddenValuesOfFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.makingDeclarationsHiddenFromFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingFieldsOfEveryWay: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingPropertiesOfScopes: Unit(of: .record, asserting: .noInteraction),
 		.listingPlacesInTrees: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.makingDeclarationsPlacesLack: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingDominators: Unit(of: .module, asserting: .flatInRoots),
 		.buildingMockRootWorld: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingLabelsReceivedInCycles: Unit(of: .world, asserting: .noInteraction),
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
 		.workingOutMockParameters: Unit(of: .world, asserting: .noInteraction),
+		.listingRowsOfMockParameters: Unit(of: .world, asserting: .noInteraction),
 		// Only `query needs` lists a root's built nodes, one list per queried root; `generate` reads them only for a module that
 		// holds a wrong erased instantiator, once for all its mock roots, which SafeDIToolMockErasedInstantiatorInFillTests counts.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
@@ -383,6 +399,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
 		.passingOptionalReads: Unit(of: .world, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
+		.mergingLabelsOfLoopBodies: Unit(of: .world, asserting: .noInteraction),
+		.readingMentionedDeclarations: Unit(of: .module, asserting: .flatInRoots),
 		.findingEntriesOfGroupsJoinedByTwins: Unit(of: .world, asserting: .noInteraction),
 		.makingStatesInsideFills: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamRouteChildren: Unit(of: .seam, asserting: .noInteraction),
@@ -409,6 +427,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingBuildsOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesBuiltWithActors: Unit(of: .record, asserting: .flatInRoots),
+		// Which functions of an actor’s loop are declared once is asked of the module’s bodies, not of each root’s.
+		.findingCopiesForActors: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
 		// held once.
@@ -423,6 +443,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingInlinePlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockValuesAnsweredApart: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		.findingPlacesLostInFills: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.sharingMarksOfOneFunction: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.findingValuesTakenIntoFills: Unit(of: .world, asserting: .zeroWithoutSeams),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		// Each mock follows the calls of the functions it writes.
@@ -432,6 +455,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each mock reads what its own `mock()` takes.
 		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
+		.findingLabelsReadOfForwarded: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		// Each mock hands its own calls what its own `mock()` takes.
 		.settlingReadsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),

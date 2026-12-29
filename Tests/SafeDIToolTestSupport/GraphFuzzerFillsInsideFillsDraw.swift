@@ -52,8 +52,8 @@ import Foundation
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerFillsInsideFillsDraw {
-	/// "FillFill" in ASCII.
-	static let randomSeedMask: UInt64 = 0x46696C6C46696C6C
+	/// "NestFill" in ASCII.
+	static let randomSeedMask: UInt64 = 0x4E65737446696C6C
 
 	/// The form of the places that the fills fill.
 	enum PlaceForm: CaseIterable, Equatable {

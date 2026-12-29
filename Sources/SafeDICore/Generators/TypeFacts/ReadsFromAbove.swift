@@ -149,19 +149,53 @@ struct BitRows: Sendable {
 		return columns
 	}
 
-	/// The first column set in a row that `held`, a bit per column, lacks, and whether it is the only one: `nil` where it
+	/// The columns set in a row that lie in `range`, in increasing order, for rows with no space, whose columns are their
+	/// IDs. It reads only the words of the row that the range spans, the first of which a binary search finds.
+	///
+	/// - Parameter readWordCount: Raised by how many words the range spans.
+	func columns(inRow row: Int, in range: Range<Int32>, readWordCount: inout Int) -> [Int32] {
+		var words = wordRange(ofRow: row)
+		// A row's words are in increasing order.
+		var next = words.lowerBound
+		while !words.isEmpty {
+			let middle = words.lowerBound + words.count / 2
+			if wordIndices[middle] < range.lowerBound / 64 {
+				words = middle + 1..<words.upperBound
+				next = middle + 1
+			} else {
+				words = words.lowerBound..<middle
+				next = middle
+			}
+		}
+		var columns = [Int32]()
+		while next < wordRange(ofRow: row).upperBound, wordIndices[next] * 64 < range.upperBound {
+			readWordCount += 1
+			var word = wordBits[next]
+			while word != 0 {
+				let column = wordIndices[next] * 64 + Int32(word.trailingZeroBitCount)
+				if range.contains(column) {
+					columns.append(column)
+				}
+				word &= word - 1
+			}
+			next += 1
+		}
+		return columns
+	}
+
+	/// The first column set in a row that `held`, the bits of each word that has any, lacks, and whether it is the only one: `nil` where it
 	/// lacks none. For rows with no space, whose columns are their IDs.
 	///
 	/// - Parameters:
 	///   - passedWordCount: How many of the row's first words `held` is known to hold, raised to what this read finds.
 	///   - readWordCount: Raised by how many words this reads.
-	func firstColumn(inRow row: Int, lackedBy held: [UInt64], passedWordCount: inout Int, readWordCount: inout Int) -> (column: Int32, isOnlyOne: Bool)? {
+	func firstColumn(inRow row: Int, lackedBy held: [Int32: UInt64], passedWordCount: inout Int, readWordCount: inout Int) -> (column: Int32, isOnlyOne: Bool)? {
 		let words = wordRange(ofRow: row)
 		var first: Int32?
 		for index in words.dropFirst(passedWordCount) {
 			readWordCount += 1
 			let word = wordIndices[index]
-			let lacked = wordBits[index] & ~held[Int(word)]
+			let lacked = wordBits[index] & ~held[word, default: 0]
 			if lacked != 0 {
 				if let first {
 					return (first, false)
@@ -177,6 +211,13 @@ struct BitRows: Sendable {
 			passedWordCount = words.count
 		}
 		return first.map { ($0, true) }
+	}
+
+	/// Hands each word of a row that has a bit set to `body`, in increasing order.
+	func forEachWord(inRow row: Int, _ body: (_ word: Int32, _ bits: UInt64) -> Void) {
+		for index in wordRange(ofRow: row) {
+			body(wordIndices[index], wordBits[index])
+		}
 	}
 
 	/// How many IDs a row holds.

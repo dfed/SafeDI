@@ -171,6 +171,16 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		rarelySetFields?.fields.enclosingExtensionAccess
 	}
 
+	/// The attributes that the type alias of a type with `generateDependencyTree: true` is declared with
+	/// (`ReservedName.seamTypeAliasName(ofSeamType:inModuleNamed:)`): each `@available` and `@_spi` of the type and of the types
+	/// it is nested in, as spelled. `nil` where SafeDI declares no alias: for any other type, and where Swift would refuse it, or
+	/// SafeDI can't tell – for a type nested in a generic one, one in an extension, whose extended type is declared elsewhere,
+	/// and one with an attribute inside an `#if` block.
+	public var typeAliasAttributes: String? {
+		get { rarelySetFields?.fields.typeAliasAttributes }
+		set { updateRarelySetFields { $0.typeAliasAttributes = newValue } }
+	}
+
 	/// Attributes to add to the initializers SafeDI generates for this type (e.g. `"@MainActor"`) – a root's `init()`,
 	/// and each tier of a type with `generateDependencyTree: true`: the macro's
 	/// `generatedAttributes` when it is given, else its `generatedInitializerAttributes`. The declaration's own: a
@@ -657,6 +667,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var mockDeclarationModuleName: String?
 		var mockDeclarationPackageName: String?
 		var declaredName: TypeDescription?
+		var typeAliasAttributes: String?
 	}
 
 	/// `RarelySetFields` behind a reference, compared and hashed by its fields, so an `Instantiable` equals another
@@ -692,6 +703,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 				true
 			case .actorType, .classType, .structType:
 				false
+			}
+		}
+
+		/// The word that an import of the type by itself is written with, or `nil` for an extension, which declares no type.
+		var importKind: String? {
+			switch self {
+			case .actorType, .classType: "class"
+			case .structType: "struct"
+			case .extensionType: nil
 			}
 		}
 	}
@@ -749,6 +769,7 @@ extension Instantiable {
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
 		case declaredName
+		case typeAliasAttributes
 		case sourceFilePath
 		case declarationLocation
 	}
@@ -770,6 +791,7 @@ extension Instantiable {
 				mockDeclarationModuleName: container.decodeIfPresent(String.self, forKey: .mockDeclarationModuleName),
 				mockDeclarationPackageName: container.decodeIfPresent(String.self, forKey: .mockDeclarationPackageName),
 				declaredName: container.decodeIfPresent(TypeDescription.self, forKey: .declaredName),
+				typeAliasAttributes: container.decodeIfPresent(String.self, forKey: .typeAliasAttributes),
 			)),
 			isRoot: container.decode(Bool.self, forKey: .isRoot),
 			generatesDependencyTree: container.decode(Bool.self, forKey: .generatesDependencyTree),
@@ -838,6 +860,7 @@ extension Instantiable {
 		try container.encode(dependencyLabelsInUnselectedClauses, forKey: .dependencyLabelsInUnselectedClauses)
 		try container.encode(dependencyLabelsInsideConditionalBlocks, forKey: .dependencyLabelsInsideConditionalBlocks)
 		try container.encodeIfPresent(declaredName, forKey: .declaredName)
+		try container.encodeIfPresent(typeAliasAttributes, forKey: .typeAliasAttributes)
 		try container.encodeIfPresent(sourceFilePath, forKey: .sourceFilePath)
 		try container.encodeIfPresent(declarationLocation, forKey: .declarationLocation)
 	}

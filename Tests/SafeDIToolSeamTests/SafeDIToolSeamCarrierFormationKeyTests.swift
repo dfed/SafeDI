@@ -112,6 +112,8 @@ struct SafeDIToolSeamCarrierFormationKeyTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_51CCE29F2E3406F9 {}
 		}
@@ -123,19 +125,19 @@ struct SafeDIToolSeamCarrierFormationKeyTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detail: __safeDI_detail())
 		        }
-		        func __safeDI_detail() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detail() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { ApiImpl() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(screenBuilder: { __safeDI_screenBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(detail: { values_id in __safeDI_detail_() })
 		        }
-		        @Sendable nonisolated func __safeDI_detail_() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detail_() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { ApiImpl() })
 		        }
 		        func __safeDI_home() -> Home {
@@ -219,6 +221,8 @@ struct SafeDIToolSeamCarrierFormationKeyTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Seam_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_51CCE29F2E3406F9 {}
 		}
@@ -230,19 +234,19 @@ struct SafeDIToolSeamCarrierFormationKeyTests: ~Copyable {
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detail: __safeDI_detail())
 		        }
-		        func __safeDI_detail() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detail() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { ApiImpl() })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(screenBuilder: { __safeDI_screenBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(detail: { values_id in __safeDI_detail_() })
 		        }
-		        @Sendable nonisolated func __safeDI_detail_() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detail_() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { ApiImpl() })
 		        }
 		        func __safeDI_home() -> Home {

@@ -44,7 +44,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	// MARK: Tests
 
 	/// `A` and `B` each receive the other’s `SendableInstantiator`, and are built from the root and from its mock.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValuesFromRootAndMock_whenTwoSendableBuildersReceiveEachOther() async throws {
 		try await expectReleasedValues(
@@ -94,7 +94,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `First` and `Second` each declare the loop of `A` and `B` and a router, spelled `any Routing` and `Routing`. Every `B` of a
 	/// parent’s loop holds that parent’s router, also a `B` that an `A` builds.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachParentsRouterRoundItsLoop_whenTwoParentsDeclareTheLoopAndSpellTheRouterApart() async throws {
 		try await expectReleasedValues(
@@ -147,7 +147,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `A` receives `bBuilder`, `B`’s child `E` receives `dBuilder`, and `D` receives `aBuilder`, so the ring runs through what `B`
 	/// builds.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenRingOfBuildersRunsThroughAMembersTree() async throws {
 		try await expectReleasedValues(
@@ -199,7 +199,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` declares a `bBuilder` of its own, which hides the root’s from the types beneath `A`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenAMemberDeclaresTheBuilderTheRootDeclaresToo() async throws {
 		try await expectReleasedValues(
@@ -240,7 +240,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// `B` receives `otherBuilder`, which `Holder` declares as a rename of `aBuilder`, and `A` receives `bBuilder`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenAMemberReceivesARenameOfItsSiblingsBuilder() async throws {
 		try await expectReleasedValues(
@@ -293,7 +293,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` receives `bBuilder`, `B` builds `C`, and `C` declares `aBuilder` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenTheWayBackToAMemberRunsThroughATypeThatDeclaresItAgain() async throws {
 		try await expectReleasedValues(
@@ -343,7 +343,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// Each of four builders receives the next.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenFourBuildersReceiveOneAnotherInARing() async throws {
 		try await expectReleasedValues(
@@ -421,7 +421,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `Root` holds a `B` and `X` a `SendableLazilyInstantiated<B>`, and the `C` that `B` builds holds one too, which closes the
 	/// loop. No lazy value is shared between two holders.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenSendableLazyValueClosesALoopThatAConstantAlsoOpens() async throws {
 		try await expectReleasedValues(
@@ -464,7 +464,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `Second` builds `model` as a constant and `First` as a `SendableLazilyInstantiated`. In either, `Screen` holds the model
 	/// and theme of the parent that built it.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_sharesEachModelWithItsScreen_whenLoopBuildsTheModelAsAConstantAndAsASendableLazyValue() async throws {
 		try await expectReleasedValues(

@@ -45,7 +45,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 
 	/// `Section` builds `x` as a value, and `Holder` beneath it builds `x` lazily. Each screen’s mock gives either its own `Clock`, and an
 	/// override of one leaves the other.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsOneClockOfEachForm_whenScreensShareTypeHoldingLabelAsValueAndLazyWrapper() async throws {
 		try await expectReleasedValues(
@@ -96,7 +96,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// Each screen builds `x` as a value beside `panel`, whose `holder`, two levels beneath, builds `x` lazily.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsClockOfItsOwnBesideLazyOne_whenScreenBuildsLabelThatSharedTypeBuildsLazily() async throws {
 		try await expectReleasedValues(
@@ -140,7 +140,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Section` builds `x` as a value, and `Holder` beneath it builds `y`, a lazy `Clock` too.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsClockForEachLabel_whenScreensShareTypeHoldingOneTypeUnderTwoLabels() async throws {
 		try await expectReleasedValues(
@@ -184,7 +184,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Editor` and `Preview` build each other beneath `Holder`, with `Chart` beneath the loop and `Banner` outside it.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsLoopAndWhatStandsBesideIt_whenTwoMocksShareBoth() async throws {
 		try await expectReleasedValues(
@@ -259,7 +259,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Alpha` and `Beta` receive each other’s builders, and `Helper` is built by `Alpha` in the loop and by `Panel` outside it.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsSharedHelperInsideAndOutsideLoop_whenLoopOfReceivedBuildersStandsAboveIt() async throws {
 		try await expectReleasedValues(
@@ -344,7 +344,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Panel` builds `session`. `Feed` requires it and `Widget` receives it only if available. `Page` has a mock too.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsSessionToBothReaders_whenOneReceivesItOnlyIfAvailable() async throws {
 		try await expectReleasedValues(
@@ -386,7 +386,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Panel` builds `session` lazily, and `Widget` receives a `Session` of that label only if available.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsReaderTheLazyValue_whenPanelBuildsItsOnlyIfAvailableLabelLazily() async throws {
 		try await expectReleasedValues(
@@ -420,7 +420,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// Nothing the module sees builds `gadget`, so each public mock takes a builder of it. `Banner` reaches no such place.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPlaceAndWhatStandsBesideIt_whenTwoPublicMocksShareBoth() async throws {
 		try await expectReleasedValues(
@@ -457,7 +457,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Page` builds `Panel`, whose module leaves `api` to its callers, so both mocks call `Panel`’s with a `LiveApi`, which builds `Clock`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWhatItPassesToAnotherModulesMock_whenTwoMocksShareTheCall() async throws {
 		try await expectReleasedValues(
@@ -507,7 +507,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 
 	/// `Loop1` to `Loop4` each build the next, and `Loop4` builds `Loop1`. `Root2` enters at `Loop2`. What its mock builds is the same
 	/// whether it is the only mock of the module or each type has one.
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsOverrideInEveryRound_whenRootEntersLoopAtItsSecondType(mocksEveryType: Bool) async throws {
 		try await expectReleasedValues(
@@ -564,7 +564,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Panel` and `Store` stand at another depth in each screen, and `Clock` beneath them, in `Box` and in `Late` itself.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsOwnClockForEveryPlace_whenScreensHoldSharedTypesAtDifferentDepths() async throws {
 		try await expectReleasedValues(
@@ -605,7 +605,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Shared` reads three values beneath `Page`. `Near` builds them itself, and `Far` has them built by `Holder`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsReaderItsScreensOwnValues_whenOnlyOneScreenBuildsThemItself() async throws {
 		try await expectReleasedValues(
@@ -646,7 +646,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Page` receives a `Session` only if available, and `Screen` builds one of that label lazily, and a `Clock` as `Page` does.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsPageNothing_whenScreenBuildsItsOnlyIfAvailableLabelLazily() async throws {
 		try await expectReleasedValues(
@@ -670,7 +670,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// Each screen builds one `Theme`, which `Shared` reads in every `Page` that the `Sendable` builder makes.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPagesAroundTheOneTheme_whenScreensBuildThemThroughSendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -709,7 +709,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `First` and `Third` hold the `Sendable` builder of `Store` in `Panel`, `Second` itself.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsStoreAnewForEachScreen_whenOneScreenHoldsItsSendableBuilderBeneathPanel() async throws {
 		try await expectReleasedValues(
@@ -754,7 +754,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Holder`, which a `Sendable` builder makes, and `Plain` both hold a `Panel` and a `Gauge`, each with a `Leaf`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsLeafInsideAndOutsideSendableBuilder_whenPlainParentHoldsItToo() async throws {
 		try await expectReleasedValues(
@@ -802,7 +802,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Screen0` holds a `Leaf`, a `Sendable` builder of a type with one, and a `Page` with one beneath `Holder`. `Screen1` holds `Page` beneath `Box`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsLeafForEachHolder_whenScreenHoldsItBesideSendableBuilderAndSharedParent() async throws {
 		try await expectReleasedValues(
@@ -844,7 +844,7 @@ struct SafeDIToolMockSharedTypesReleasedValueTests: ~Copyable {
 	}
 
 	/// `Chain1` requires a builder of `Log`, and `Shared`, two levels above, receives a `Log` only if available.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLinkItsOwnLogBuilder_whenSharedTypeAboveReceivesLogOnlyIfAvailable() async throws {
 		try await expectReleasedValues(

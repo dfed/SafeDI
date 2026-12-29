@@ -46,7 +46,8 @@ import Foundation
 ///   the value that the next round’s `Keeper` requires.
 /// - A `Panel` that instantiates `mark` only if available in a graph with `Notes` and no thread-safe function: the mock then
 ///   offers an override of `mark` beside the one it makes and hands `Peek` the override alone, so `Peek` gets `nil` with
-///   nothing set, where an app gives it the value made. SafeDI 2.4.6 does so too.
+///   nothing set, where an app gives it the value made. SafeDI 2.4.6 does so too in the same graph without its loop; with
+///   the loop its code doesn’t compile.
 /// - A `Mark` that isn’t `Sendable`: a mock whose loop is thread-safe can’t capture it, in SafeDI 2.4.6 either, and
 ///   `GraphFuzzerSetMockValueDraw` draws one outside loops.
 /// - A public mock: it takes a builder of `mark`, which `GraphFuzzerMockValueInTwoFormsDraw` draws in loops.

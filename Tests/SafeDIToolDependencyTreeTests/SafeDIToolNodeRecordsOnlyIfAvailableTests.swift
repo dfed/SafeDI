@@ -706,22 +706,22 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_t4Builder(lazyT4: LazilyInstantiated<T4?>) -> T3 {
+		        func __safeDI_t4Builder(lazyT4: @escaping () -> LazilyInstantiated<T4?>) -> T3 {
 		            let t2Builder = Instantiator<T2> {
 		                __safeDI_t2Builder(lazyT4: lazyT4)
 		            }
 		            return T3(t2Builder: t2Builder)
 		        }
-		        func __safeDI_t2Builder(lazyT4: LazilyInstantiated<T4?>) -> T2 {
+		        func __safeDI_t2Builder(lazyT4: @escaping () -> LazilyInstantiated<T4?>) -> T2 {
 		            let anyT1Builder = ErasedInstantiator<(), AnyT1> {
 		                AnyT1(__safeDI_anyT1Builder())
 		            }
-		            return T2(anyT1Builder: anyT1Builder, lazyT4: lazyT4.instance)
+		            return T2(anyT1Builder: anyT1Builder, lazyT4: lazyT4().instance)
 		        }
 		        func __safeDI_anyT1Builder() -> T1 {
 		            let lazyT4 = LazilyInstantiated<T4>(__safeDI_lazyT4)
 		            let t3Builder = Instantiator<T3> {
-		                __safeDI_t4Builder(lazyT4: LazilyInstantiated<T4?> { lazyT4.instance })
+		                __safeDI_t4Builder(lazyT4: { LazilyInstantiated<T4?> { lazyT4.instance } })
 		            }
 		            return T1(lazyT4: lazyT4, t3Builder: t3Builder)
 		        }
@@ -729,7 +729,7 @@ struct SafeDIToolNodeRecordsOnlyIfAvailableTests: ~Copyable {
 		            T4()
 		        }
 		        let t4Builder = Instantiator<T3> {
-		            __safeDI_t4Builder(lazyT4: LazilyInstantiated<T4?> { nil })
+		            __safeDI_t4Builder(lazyT4: { LazilyInstantiated<T4?> { nil } })
 		        }
 		        let t1Builder = Instantiator<T1>(__safeDI_anyT1Builder)
 		        self.init(t4Builder: t4Builder, t1Builder: t1Builder)

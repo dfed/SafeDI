@@ -58,6 +58,27 @@ struct SafeDIToolLibraryLoopEnteredTwiceTests: ~Copyable {
 		try await compareWithOneModule(Loop(room: Loop.roomWithNook).app, reversed: reversed)
 	}
 
+	/// `Passage` opens `Room` in a `@Sendable` function, and `House` opens both of them in plain code. Which of the two a type
+	/// declares first once decided whether SafeDI built the app or stopped it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsOwnLamp_whenOneOfTheTypesEnteredStandsBehindSendableBuilder(reversed: Bool) async throws {
+		let receivesLamp = "@Received(onlyIfAvailable: true) let lamp: Lamp?"
+		try await compareWithOneModule(
+			Loop.app(
+				types: [
+					("Lamp", []),
+					("Room", ["@Instantiated let lamp: Lamp", "@Instantiated let hall: Instantiator<Hall>"]),
+					("Hall", [receivesLamp, "@Instantiated let passage: Passage"]),
+					("Passage", [receivesLamp, "@Instantiated let room: SendableInstantiator<Room>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]),
+					("House", ["@Instantiated let passage: Instantiator<Passage>", "@Instantiated let room: Instantiator<Room>"]),
+				],
+				pane: [receivesLamp],
+			),
+			reversed: reversed,
+		)
+	}
+
 	/// The way back leads through `Door`, which stands beneath both types that `House` enters, and the window is built only if
 	/// available. What fills it builds `House` again, so each `Lamp` reaches the next `House` too.
 	@Test(arguments: [false, true])

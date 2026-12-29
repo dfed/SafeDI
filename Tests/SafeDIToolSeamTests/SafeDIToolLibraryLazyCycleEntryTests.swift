@@ -185,6 +185,8 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_House = House
+
 		extension House {
 		    public enum __safeDI_House_D434763C2B36D2A3 {}
 		}
@@ -200,31 +202,31 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_shadingBuilder() -> House.__safeDI_ShadingCarrier<any Shading> {
+		        func __safeDI_shadingBuilder() -> __safeDI_Feature_House.__safeDI_ShadingCarrier<any Shading> {
 		            .init(sideDoor: { values_hall in __safeDI_sideDoor() })
 		        }
-		        func __safeDI_sideDoor() -> House.__safeDI_ShadingCarrier_Door<any Shading> {
+		        func __safeDI_sideDoor() -> __safeDI_Feature_House.__safeDI_ShadingCarrier_Door<any Shading> {
 		            .init(roomBuilder: { __safeDI_roomBuilder() })
 		        }
-		        func __safeDI_roomBuilder() -> House.__safeDI_ShadingCarrier_Room<any Shading> {
+		        func __safeDI_roomBuilder() -> __safeDI_Feature_House.__safeDI_ShadingCarrier_Room<any Shading> {
 		            .init(shade: { values_lamp, values_door in Shade(door: values_door) }, door: { values_lamp in __safeDI_sideDoor() })
 		        }
-		        @Sendable nonisolated func __safeDI_shadingSendableBuilder() -> House.__safeDI_ShadingSendableCarrier<any Shading> {
+		        @Sendable nonisolated func __safeDI_shadingSendableBuilder() -> __safeDI_Feature_House.__safeDI_ShadingSendableCarrier<any Shading> {
 		            .init(hall_Sendable: __safeDI_hall_Sendable(), sideDoor_Sendable: __safeDI_door_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_hall_Sendable() -> House.__safeDI_ShadingSendableCarrier_Hall<any Shading> {
+		        @Sendable nonisolated func __safeDI_hall_Sendable() -> __safeDI_Feature_House.__safeDI_ShadingSendableCarrier_Hall<any Shading> {
 		            .init(door: { __safeDI_door() }, door_Sendable: __safeDI_door_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_door() -> House.__safeDI_ShadingCarrier_Door<any Shading> {
+		        @Sendable nonisolated func __safeDI_door() -> __safeDI_Feature_House.__safeDI_ShadingCarrier_Door<any Shading> {
 		            .init(roomBuilder: { __safeDI_roomBuilder_() })
 		        }
-		        @Sendable nonisolated func __safeDI_roomBuilder_() -> House.__safeDI_ShadingCarrier_Room<any Shading> {
+		        @Sendable nonisolated func __safeDI_roomBuilder_() -> __safeDI_Feature_House.__safeDI_ShadingCarrier_Room<any Shading> {
 		            .init(shade: { values_lamp, values_door in Shade(door: values_door) }, door: { values_lamp in __safeDI_door() })
 		        }
-		        @Sendable nonisolated func __safeDI_door_Sendable() -> House.__safeDI_ShadingSendableCarrier_Door<any Shading> {
+		        @Sendable nonisolated func __safeDI_door_Sendable() -> __safeDI_Feature_House.__safeDI_ShadingSendableCarrier_Door<any Shading> {
 		            .init(roomBuilder: { __safeDI_roomBuilder_() }, roomBuilder_Sendable: { __safeDI_roomBuilder_Sendable() })
 		        }
-		        @Sendable nonisolated func __safeDI_roomBuilder_Sendable() -> House.__safeDI_ShadingSendableCarrier_Room<any Shading> {
+		        @Sendable nonisolated func __safeDI_roomBuilder_Sendable() -> __safeDI_Feature_House.__safeDI_ShadingSendableCarrier_Room<any Shading> {
 		            .init(door: { __safeDI_door() }, door_Sendable: { __safeDI_door_Sendable() })
 		        }
 		        func __safeDI_house() -> House {
@@ -367,6 +369,8 @@ struct SafeDIToolLibraryLazyCycleEntryTests: ~Copyable {
 		        self.init(hall: hall, sideDoor: sideDoor)
 		    }
 		}
+
+		public typealias __safeDI_Feature_House = House
 
 		extension House {
 		    public enum __safeDI_House_D60087E3616E9B6F {}

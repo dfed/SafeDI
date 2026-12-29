@@ -67,6 +67,18 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(factsOfTwoMore == [12, 12])
 	}
 
+	/// `Store`'s public mock takes 100, 200 and 400 values that it can’t build, each received by a type of its own. Which
+	/// modules receive a value is read from the few words that hold it, so twice the values are twice the work.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksOutParametersInProportionToThem_whenPublicMockTakesHundredsOfValues() async throws {
+		var steps = [Int]()
+		for valueCount in [100, 200, 400] {
+			try await steps.append(work(at: .workingOutMockParameters, in: [Self.storeTakingValues(count: valueCount)]))
+		}
+		#expect(steps == [1_808, 3_608, 7_208])
+	}
+
 	/// `Harbor`'s mock fills the place of `Queue`'s public mock with a loop that runs through the fill, in which each of 2, 3
 	/// and 4 layers builds the next in two ways. Each layer adds the same work, however many ways lead through it.
 	@Test
@@ -94,11 +106,14 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 			let work = workByStep.map { $0[step, default: 0] }
 			return work[2] - work[1] > work[1] - work[0]
 		}
-		#expect(stepsAddingMore == [.comparingFormsOfSeamWays])
+		#expect(stepsAddingMore == [.joiningWhatSeamSitesReach, .comparingFormsOfSeamWays])
+		// Which loops and fills come again beneath each type, joined along each call: 648 for the first two further layers and
+		// 872 for the next two.
+		#expect(workByStep.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [894, 1_542, 2_414])
 		// The plan comes from the walk that lists a library's places. With twice the layers, twice as many types are walked, and
 		// each compares the labels of twice as many layers above it, so the comparison grows no faster than their square.
 		let comparisons = workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] }
-		#expect(comparisons == [12_439, 23_914, 36_902])
+		#expect(comparisons == [14_814, 29_269, 46_053])
 		#expect(comparisons[2] <= 4 * comparisons[0])
 	}
 
@@ -149,6 +164,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 
 	private enum DependencyKind: String {
 		case instantiated = "@Instantiated"
+		case received = "@Received"
 		case receivedOnlyIfAvailable = "@Received(onlyIfAvailable: true)"
 	}
 
@@ -175,6 +191,19 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		\(dependencies.map { "    \($0.kind.rawValue) let \($0.label): \($0.type)" }.joined(separator: "\n"))
 		}
 		"""
+	}
+
+	/// A module whose `Store` has a public mock and builds `count` readers, each of which receives a value that no type builds.
+	private static func storeTakingValues(count: Int) -> ModuleFixture {
+		ModuleFixture(name: "Values", packageName: "values", swiftFileContentByFilePath: ["Values.swift": """
+		import SafeDI
+
+		\((0..<count).map { "public final class Value\($0) {}" }.joined(separator: "\n"))
+
+		\((0..<count).map { type("Reader\($0)", [Dependency(.received, "value\($0)", "Value\($0)")]) }.joined(separator: "\n\n"))
+
+		\(type("Store", attribute: "@Instantiable(generateMock: .public)", (0..<count).map { Dependency(.instantiated, "reader\($0)", "Reader\($0)") }))
+		"""])
 	}
 
 	private static func chainReceivingOmittedValue(length: Int) -> ModuleFixture {

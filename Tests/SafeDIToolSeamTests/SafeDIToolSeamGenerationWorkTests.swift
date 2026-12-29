@@ -56,6 +56,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// where a loop, a `@Sendable` function, a rename or a library in another library's tree stands, none of which these
 		// shapes draw, or it grows with a world's declarations. `SafeDIToolPerRootScalingTests` judges every step on mock roots,
 		// and the tests that name a step count it on the shape that runs it.
+		// Finding the values that calls take along runs only where a place misses a label for a `@Sendable` function, which no
+		// seam shape here opens: `SafeDIToolLibraryValueTakenIntoFillTests` counts it as the houses and as the locks grow.
+		// Finding the places lost inside a public mock's fills is a public mock's: `SafeDIToolPublicMockPlaceHeldAsValueTests`
+		// counts it.
+		// Sharing the marks of a function's variants runs only where a tree opens a `@Sendable` function:
+		// `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -72,9 +78,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingEscapingTypeNames,
 			.findingFillsThatReadForwardedValues,
 			.findingPlacesBuiltWithActors,
+			.findingCopiesForActors,
 			.findingHomesOfMockTypes,
 			.findingInlinePlacesOfMockTypes,
 			.findingLabelsReceivedInCycles,
+			.findingPlacesLostInFills,
+			.findingValuesTakenIntoFills,
 			.findingCapturesOfRoot,
 			.findingFunctionsOfCarriedLevels,
 			.findingLoopsEnteredWithSendableWay,
@@ -98,7 +107,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingRootEnumOfAFamily,
 			.findingSeamReentrySteps,
 			.findingSeamWays,
+			.findingTypesWithLevel,
 			.comparingLevelsAskedFor,
+			.makingLevelsHoldingOthers,
 			.findingValuesMadeAnew,
 			.findingVariantsBuiltInEachRound,
 			.findingValuesOfLaterRounds,
@@ -129,6 +140,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingFieldsOfEveryWay,
 			.listingPlacesInTrees,
 			.listingPlacesLeftNil,
+			.listingPropertiesOfScopes,
 			.listingTreesOfPublicMocks,
 			.makingBuildersOfFilledFamilies,
 			.makingDeclarationsHiddenFromFills,
@@ -154,16 +166,23 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.seedingRootReadArrivals,
 			.settlingReadsOfMock,
 			.settlingLoopsOfLibraryTypes,
+			.readingTypesOfLoopsOfLibraryTypes,
 			.matchingReceiversToParameters,
+			.findingMemosHandedToFills,
+			.listingLabelsOfPresentedWays,
 			.findingLabelsNoParameterCanPass,
 			.sharingFillFieldsAsPrefixes,
+			.sharingMarksOfOneFunction,
 			.sizingClosableCycles,
 			.sizingWorldFoldColumns,
 			.spellingAnswersMadeAgain,
 			.validatingMockRootChildrenRequiringEachOther,
 			.walkingCycleFunctionBodies,
+			.mergingLabelsOfLoopBodies,
+			.readingMentionedDeclarations,
 			.walkingMockRootCycleSubtrees,
 			.workingOutMockParameters,
+			.listingRowsOfMockParameters,
 			.writingLoopsOfRoot,
 			.walkingBackFromPlacesBeneath,
 		])
@@ -362,10 +381,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		withKnownIssue(Self.readsPlacesTwice) {
-			#expect(steps == [60, 116, 228, 452])
-		}
-		#expect(zip(steps, [120, 232, 456, 904]).allSatisfy(<=))
+		#expect(steps == [60, 116, 228, 452])
 	}
 
 	@Test
@@ -384,10 +400,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		withKnownIssue(Self.readsPlacesTwice) {
-			#expect(steps == [98, 242, 722, 2_450])
-		}
-		#expect(zip(steps, [128, 288, 800, 2_592]).allSatisfy(<=))
+		#expect(steps == [98, 242, 722, 2_450])
 	}
 
 	@Test
@@ -399,10 +412,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		withKnownIssue(Self.readsPlacesTwice) {
-			#expect(steps == [10, 18, 34, 66])
-		}
-		#expect(zip(steps, [20, 36, 68, 132]).allSatisfy(<=))
+		#expect(steps == [10, 18, 34, 66])
 	}
 
 	@Test
@@ -416,10 +426,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		withKnownIssue(Self.readsPlacesTwice) {
-			#expect(ordered == [10, 18, 34, 66])
-		}
-		#expect(zip(ordered, [20, 36, 68, 132]).allSatisfy(<=))
+		#expect(ordered == [10, 18, 34, 66])
 	}
 
 	@Test(arguments: [false, true])
@@ -434,10 +441,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await kept.append(Self.work(in: .keepingHiddenValuesOfPlaces, ofModules: modules, under: .moduleInfo))
 		}
 		if areCallsInsideFill {
-			withKnownIssue(Self.readsPlacesTwice) {
-				#expect(kept == [92, 124, 188, 316])
-			}
-			#expect(zip(kept, [184, 248, 376, 632]).allSatisfy(<=))
+			#expect(kept == [92, 124, 188, 316])
 		} else {
 			#expect(kept == [60, 92, 156, 284])
 		}
@@ -457,10 +461,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			gathered.append(work[.gatheringHiddenValuesOfFills, default: 0])
 			kept.append(work[.keepingHiddenValuesOfPlaces, default: 0])
 		}
-		// The library type's places are read twice, since a loop leads through what fills them: the second time each is told what
-		// the levels that the loop hands on leave out.
-		#expect(gathered == [2 * 128, 2 * 448, 2 * 1_664])
-		#expect(kept == [2 * 36, 2 * 68, 2 * 132])
+		#expect(gathered == [128, 448, 1_664])
+		#expect(kept == [36, 68, 132])
 	}
 
 	@Test
@@ -499,7 +501,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [14, 26, 50, 98])
+		#expect(steps == [20, 36, 68, 132])
 	}
 
 	@Test(arguments: [true, false])
@@ -539,7 +541,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own mock is written from the bodies of its types, which
 		// finds where each type is built and what fills each place once per seam. The mock of a seam alone in its
 		// module has no function another mock could share, so no home is looked for there. Its calls are looked at twice: once for
-		// the places and once for what the module’s shared functions are asked. The six declarations of each seam are looked
+		// the places and once for what the module’s shared functions are asked. Those of each type that a call from outside a
+		// loop enters are looked at once more, six for each seam. The six declarations of each seam are looked
 		// at once for its homes.
 		var countsBySeams = [[Int]]()
 		for seamCount in [2, 4, 8] {
@@ -557,13 +560,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				workLog.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 			})
 		}
-		#expect(countsBySeams == [[12, 44], [24, 88], [48, 176]])
+		#expect(countsBySeams == [[12, 56], [24, 112], [48, 224]])
 	}
 
 	// MARK: Private
-
-	/// Why a count of what a library type's places read is higher than its test promises, though never more than twice as high.
-	private static let readsPlacesTwice: Comment = "The places of a library type whose loop closes through a fill that a call passes on by name are read twice, the second time once the levels of its builders are known. The change that reads them once takes this known issue out."
 
 	/// How much work `generate`'s runs over `modules` did in `step`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

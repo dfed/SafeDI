@@ -116,14 +116,12 @@ struct MockParameterFacts {
 		// What the calls of other modules' public mocks beneath each declaration omit, and what any other reader reads of it.
 		var omittedProperties = TypeFactsInterner<Property>()
 		let omittedByCall = graph.nodes.map { node -> [Int32] in
-			(node.scope.publicMockCall?.omittedParameters ?? []).compactMap { parameter in
-				switch parameter.role {
-				case let .received(property, _):
-					omittedProperties.id(of: property.asUnwrappedProperty)
-				case .forwarded, .constructionDefault, .overrides, .optionalBuilder:
-					nil
-				}
+			var omitted = [Int32]()
+			// Only a value that the tree receives can be one that a call omits.
+			for case let .received(property, _) in (node.scope.publicMockCall?.omittedParameters ?? []).lazy.map(\.role) {
+				omitted.append(omittedProperties.id(of: property.asUnwrappedProperty))
 			}
+			return omitted
 		}
 		var idByOmittedProperty = [Property: Int32]()
 		for (id, property) in omittedProperties.values.enumerated() {

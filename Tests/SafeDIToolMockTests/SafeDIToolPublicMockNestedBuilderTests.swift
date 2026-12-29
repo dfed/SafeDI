@@ -3321,10 +3321,10 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		extension Screen {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_LiveService_ServiceSendableCarrier<__safeDI_Built>: Sendable {
-		        public let panel: @Sendable () -> Panel.__safeDI_LiveService_ServiceCarrier<__safeDI_Built>
+		        public let panel: @Sendable () -> __safeDI_Core_Panel.__safeDI_LiveService_ServiceCarrier<__safeDI_Built>
 		        public let serviceBuilder: @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder
 
-		        public init(panel: @escaping @Sendable () -> Panel.__safeDI_LiveService_ServiceCarrier<__safeDI_Built>, serviceBuilder: @escaping @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder) {
+		        public init(panel: @escaping @Sendable () -> __safeDI_Core_Panel.__safeDI_LiveService_ServiceCarrier<__safeDI_Built>, serviceBuilder: @escaping @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder) {
 		            self.panel = panel
 		            self.serviceBuilder = serviceBuilder
 		        }
@@ -3333,7 +3333,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_liveService_ServiceSendableBuilder: __safeDI_LiveService_ServiceSendableCarrier<any Service>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panel(up: Panel.__safeDI_LiveService_ServiceCarrier<any Service>) -> Panel {
+		        @inline(never) @Sendable nonisolated func __safeDI_panel(up: __safeDI_Core_Panel.__safeDI_LiveService_ServiceCarrier<any Service>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9FEE5F70C886577B.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_liveService_ServiceBuilder: up)
 		        }
@@ -3345,6 +3345,8 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        self.init(panel: panel, serviceBuilder: serviceBuilder)
 		    }
 		}
+
+		public typealias __safeDI_App_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_DF708D18715237E1 {}

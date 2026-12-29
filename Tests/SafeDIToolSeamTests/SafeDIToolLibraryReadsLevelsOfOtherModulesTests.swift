@@ -77,10 +77,24 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		try await compareWithOneModule(Self.appOfYard, reversed: reversed, probe: Self.windowsOfYard, splitProbe: Self.windowsOfYard)
 	}
 
+	/// `Room` reaches its attic by a way of its own and by one through `Block`’s fill. Two ways to a level are equally long, and the one
+	/// found last comes first in the order of the properties, or wells of three depths have ways of three lengths open at once.
+	@Test(arguments: [(atticSteps: 2, wells: []), (atticSteps: 4, wells: [0, 2, 4])], [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenWaysOfSeveralLengthsLeadToItsLevels(app: (atticSteps: Int, wells: [Int]), reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
+			"""
+			\(fixtures["Streets"]!["Streets.swift"]):\(app.wells.isEmpty ? 27 : 56):2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: (any Window)?`: the tree builds `Room` again beneath a type of another module, and only that module’s code can read it there. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfGate(isStreetInHouses: false, atticSteps: app.atticSteps, wells: app.wells).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Growth
 
 	/// Each window is a place of its own type, whose levels are walked a set number of times. The walk counted leaves no member
-	/// out, so the one beside it, through the members that the module can call, takes no more steps.
+	/// out, so the one beside it, through the members that the module can call, takes no more steps. The search for a place
+	/// lost in some order of the properties adds a set number of steps for each window.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForReasonsInProportionToPlaces_whenOnlyAnotherModuleCanMakeTheValuesOnTheWayToThem() async {
@@ -97,7 +111,60 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [144, 288, 576])
+		#expect(steps == [2_187, 4_347, 8_667])
+	}
+
+	/// `Room` opens the last library of a chain, each of which fills two places of the one before it. A way that leads into the
+	/// first library stands in one of twice as many lists of levels with each library, which the walk doesn’t tell apart.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForReasonsWithoutTellingWaysThroughFillsApart_whenEachLibraryOfChainFillsTwoPlaces() async {
+		let countedSteps = [GenerationWork.Step.findingPlacesAskedForBefore, .answeringReadsFromAbove]
+		var steps = [[Int]]()
+		for libraries in [4, 6, 8, 10] {
+			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries).modules(reversed: false)
+			// `Streets` is refused, and `App` is never reached. What the modules beneath take isn’t counted: the code of a library of
+			// the chain itself has a function for each way.
+			let modulesBeneath = Array(modules.dropLast(2))
+			var stepsOfModules = [[Int]]()
+			for modules in [modules, modulesBeneath] {
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				do {
+					_ = try await GenerationWork.$observer.withValue(work.observer) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+					}
+					#expect(modules.count == modulesBeneath.count)
+				} catch {
+					#expect(modules.count > modulesBeneath.count)
+				}
+				stepsOfModules.append(countedSteps.map { step in work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 } })
+			}
+			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
+		}
+		#expect(steps == [[2_028, 870], [2_970, 870], [3_912, 870], [4_854, 870]])
+	}
+
+	/// `Room` opens two chains of types, and at each rung both open one type with a window. The two ways to that window are
+	/// equally long, and part at `Room` itself. Beneath a chain of `libraries` the work grows with the types alike.
+	@Test(arguments: [0, 4])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForReasonsInProportionToTypes_whenTwoEquallyLongChainsOpenEachOfThem(libraries: Int) async {
+		var steps = [Int]()
+		for rungs in [8, 16, 32, 64] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries, rungs: rungs).modules(reversed: false)
+			await #expect(throws: (any Error).self) {
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == (libraries == 0 ? [1_578, 2_946, 5_874, 12_162] : [3_318, 4_686, 7_614, 13_902]))
 	}
 
 	// MARK: Private
@@ -123,8 +190,12 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 	"""
 
 	/// `House` builds a `Block`, whose place `House` fills. `Street` reads the later rounds’ `Den` through `Gate`’s level. With
-	/// `hasGateBadge`, `Gate` makes a `Badge` that nothing beneath it reads.
-	private static func appOfGate(isStreetInHouses: Bool, isWindowRequired: Bool = false, hasGateBadge: Bool = false, isPaneInStreets: Bool = false, windows: Int = 1) -> LibraryOwnTreeApp {
+	/// `hasGateBadge`, `Gate` makes a `Badge` that nothing beneath it reads. `Room` builds the last of `libraries`, a chain of library
+	/// types in modules of their own that each hold the one before it, and fill both its places with types that have two places.
+	/// It also opens the first of `rungs` `Left`s and of as many `Right`s, each of which opens the next one of its kind and the
+	/// `Rung` of its number, which has a window. Its first of `atticSteps` steps leads to the last, which holds an `Attic` with a window
+	/// and, for each of `wells`, a `Well` whose place is as many pipes away. `Street` then holds `Gate` alone.
+	private static func appOfGate(isStreetInHouses: Bool, isWindowRequired: Bool = false, hasGateBadge: Bool = false, isPaneInStreets: Bool = false, windows: Int = 1, libraries: Int = 0, rungs: Int = 0, atticSteps: Int = 0, wells: [Int] = []) -> LibraryOwnTreeApp {
 		let numbers = [""] + (1..<windows).map(String.init)
 		func window(_ number: String) -> String {
 			isWindowRequired ? "any Window\(number)" : "(any Window\(number))?"
@@ -135,8 +206,111 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			public init() {}
 		}
 		"""
+		let importsOfChain = (0..<libraries).map { "import Chain\($0)" }.joined(separator: "\n")
+		func places(ofLibrary library: Int) -> String {
+			"""
+				public init(first: any First\(library), second: any Second\(library)) { self.first = first; self.second = second }
+				@Instantiated public let first: any First\(library)
+				@Instantiated public let second: any Second\(library)
+			"""
+		}
+		let chain = (0..<libraries).map { library in
+			"""
+			// module: Chain\(library) package: Town
+			\((0..<library).map { "import Chain\($0)" }.joined(separator: "\n"))
+			public protocol First\(library): Sendable {}
+			public protocol Second\(library): Sendable {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Library\(library): Instantiable, @unchecked Sendable {
+			\(library == 0 ? places(ofLibrary: 0) : """
+				public init(library: Library\(library - 1)) { self.library = library }
+				@Instantiated public let library: Library\(library - 1)
+			""")
+			}
+			\(library == 0 ? "" : ["First", "Second"].map { place in
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [(any \(place)\(library - 1)).self])
+				public final class \(place)Of\(library): Instantiable, \(place)\(library - 1), @unchecked Sendable {
+				\(places(ofLibrary: library))
+				}
+				"""
+			}.joined(separator: "\n"))
+
+
+			"""
+		}.joined()
+		let fillsOfChain = libraries == 0 ? "" : ["First", "Second"].map { place in
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [(any \(place)\(libraries - 1)).self])
+			public final class \(place)OfApp: Instantiable, \(place)\(libraries - 1), @unchecked Sendable {
+				public init() {}
+			}
+			"""
+		}.joined(separator: "\n")
+		let sides = stride(from: 1, through: rungs, by: 1).map { rung in
+			let isLast = rung == rungs
+			return ["Left", "Right"].map { side in
+				"""
+				@Instantiable
+				public final class \(side)\(rung): Instantiable, @unchecked Sendable {
+					public init(\(isLast ? "" : "next: SendableInstantiator<\(side)\(rung + 1)>, ")rung: SendableInstantiator<Rung\(rung)>) { \(isLast ? "" : "self.next = next; ")self.rung = rung }
+					\(isLast ? "" : "@Instantiated public let next: SendableInstantiator<\(side)\(rung + 1)>\n\t")@Instantiated public let rung: SendableInstantiator<Rung\(rung)>
+				}
+
+				"""
+			}.joined() + """
+			@Instantiable
+			public final class Rung\(rung): Instantiable, @unchecked Sendable {
+				public init(window: (any Window)?) { self.window = window }
+				@Instantiated(onlyIfAvailable: true) public let window: (any Window)?
+			}
+
+			"""
+		}.joined()
+		let wellModule = wells.isEmpty ? "" : "// module: Wells package: Town\n" + wells.enumerated().map { well, pipes in
+			let types = (0...pipes).map { pipe in
+				let next = pipe == pipes ? "any Water\(well)" : "SendableInstantiator<Pipe\(well)x\(pipe + 1)>"
+				return """
+				@Instantiable\(pipe == 0 ? "(generateDependencyTree: true)" : "")
+				public final class \(pipe == 0 ? "Well\(well)" : "Pipe\(well)x\(pipe)"): Instantiable, @unchecked Sendable {
+					public init(next: \(next)) { self.next = next }
+					@Instantiated public let next: \(next)
+				}
+
+				"""
+			}.joined()
+			return "public protocol Water\(well): Sendable {}\n\(types)"
+		}.joined()
+		let steps = (0..<atticSteps).map { step in
+			let isLast = step + 1 == atticSteps
+			let properties = isLast ? [(name: "attic", type: "Attic")] + wells.indices.map { (name: "well\($0)", type: "SendableInstantiator<Well\($0)>") } : [(name: "next", type: "SendableLazilyInstantiated<Step\(step + 1)>")]
+			return """
+			@Instantiable
+			public final class Step\(step): Instantiable, @unchecked Sendable {
+				public init(\(properties.map { "\($0.name): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.name) = \($0.name)" }.joined(separator: "; ")) }
+				\(properties.map { "@Instantiated public let \($0.name): \($0.type)" }.joined(separator: "\n\t"))
+			}
+
+			"""
+		}.joined() + (atticSteps == 0 ? "" : """
+		@Instantiable
+		public final class Attic: Instantiable, @unchecked Sendable {
+			public init(window: (any Window)?) { self.window = window }
+			@Instantiated(onlyIfAvailable: true) public let window: (any Window)?
+		}
+
+		""") + wells.indices.map { well in
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [(any Water\(well)).self])
+			public final class Bucket\(well): Instantiable, Water\(well), @unchecked Sendable {
+				public init(attic: Attic) { self.attic = attic }
+				@Instantiated public let attic: Attic
+			}
+
+			"""
+		}.joined()
 		return app(named: "level-of-gate", text: """
-		// module: Plans package: Town
+		\(chain)\(wellModule)// module: Plans package: Town
 		public protocol Home: Sendable {}
 		public protocol Den: Sendable {}
 		\(numbers.map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
@@ -162,24 +336,25 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			public init(\(hasGateBadge ? "badge: Badge, " : "")block: Block) { \(hasGateBadge ? "self.badge = badge; " : "")self.block = block }
 			\(hasGateBadge ? "@Instantiated public let badge: Badge\n\t" : "")@Instantiated public let block: Block
 		}
-		\(isStreetInHouses ? "" : "// module: Streets package: Town\nimport Plans\nimport Houses")
-		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])
+		\(isStreetInHouses ? "" : "// module: Streets package: Town\nimport Plans\nimport Houses")\(libraries == 0 ? "" : "\n" + importsOfChain)\(wells.isEmpty ? "" : "\nimport Wells")
+		\(sides)\(steps)@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])
 		public final class Room: Instantiable, Den, @unchecked Sendable {
-			public init(\(numbers.map { "window\($0): \(window($0))" }.joined(separator: ", "))) { \(numbers.map { "self.window\($0) = window\($0)" }.joined(separator: "; ")) }
-			\(numbers.map { "@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") public let window\($0): \(window($0))" }.joined(separator: "\n\t"))
+			public init(\(rungs == 0 ? "" : "left: SendableInstantiator<Left1>, right: SendableInstantiator<Right1>, ")\(libraries == 0 ? "" : "library: Library\(libraries - 1), ")\(numbers.map { "window\($0): \(window($0))" }.joined(separator: ", "))\(atticSteps == 0 ? "" : ", step: Step0")) { \(rungs == 0 ? "" : "self.left = left; self.right = right; ")\(libraries == 0 ? "" : "self.library = library; ")\(numbers.map { "self.window\($0) = window\($0)" }.joined(separator: "; "))\(atticSteps == 0 ? "" : "; self.step = step") }
+			\(rungs == 0 ? "" : "@Instantiated public let left: SendableInstantiator<Left1>\n\t@Instantiated public let right: SendableInstantiator<Right1>\n\t")\(libraries == 0 ? "" : "@Instantiated public let library: Library\(libraries - 1)\n\t")\(numbers.map { "@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") public let window\($0): \(window($0))" }.joined(separator: "\n\t"))\(atticSteps == 0 ? "" : "\n\t@Instantiated public let step: Step0")
 		}
 		@Instantiable(generateDependencyTree: true)
 		public final class Street: Instantiable, @unchecked Sendable {
-			public init(house: House, gate: Gate) { self.house = house; self.gate = gate }
-			@Instantiated public let house: House
-			@Instantiated public let gate: Gate
+			public init(\(atticSteps == 0 ? "house: House, " : "")gate: Gate) { \(atticSteps == 0 ? "self.house = house; " : "")self.gate = gate }
+			\(atticSteps == 0 ? "@Instantiated public let house: House\n\t" : "")@Instantiated public let gate: Gate
 		}
 		\(isPaneInStreets ? pane : "")
 		// module: App package: Town
 		import Plans
 		import Houses
 		\(isStreetInHouses ? "" : "import Streets")
+		\(importsOfChain)
 		\(isPaneInStreets ? "" : pane)
+		\(fillsOfChain)
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable, @unchecked Sendable {
 			public init(street: Street) { self.street = street }

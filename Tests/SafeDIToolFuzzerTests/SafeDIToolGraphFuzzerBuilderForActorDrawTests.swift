@@ -121,6 +121,15 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 		for reading in GraphFuzzerBuilderForActorDraw.Reading.allCases {
 			#expect(draws.count { $0.reading == reading } >= 10, "\(reading)")
 		}
+		for erasedChildCount in [1, 2, 14] {
+			#expect(draws.count { $0.erasedChildCount == erasedChildCount } >= 10, "\(erasedChildCount) erased")
+		}
+		for sendableHalf in GraphFuzzerBuilderForActorDraw.SendableHalf.allCases {
+			#expect(draws.count { $0.erasedChildCount > 0 && $0.childSendability != .nothing && $0.sendableHalf == sendableHalf } >= 10, "\(sendableHalf) of erased child")
+		}
+		#expect(draws.count { $0.erasedChildCount > 0 && $0.childSendability == .nothing && $0.form == .instantiator && $0.loopOwners == .two } >= 10, "erased, neither Sendable")
+		#expect(draws.count(where: \.screenMakesActorThatTakesBuilder) >= 10, "actor beside")
+		#expect(draws.count(where: \.childTakesBothBuilders) >= 10, "child takes both builders")
 	}
 
 	@Test
@@ -203,7 +212,7 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 240
+	private static let floorSeedCount: UInt64 = 264
 	/// Seeds of the floor whose code Swift 6 refuses ("sending 'serviceBuilder' risks causing data races", or another label) with
 	/// the `Sources` of c767ef0884, the commit before an actor's function made the builder itself. 47, 103, 107, 152 and 156
 	/// fail too where the function of a child that builds an actor of its own takes what makes the builder and not the builder,
@@ -221,7 +230,7 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 6, 208]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 240
+	private static let judgedSeedFloor = 264
 	/// Seeds of the floor whose graph the tool refuses today.
 	private static let refusedSeeds: [UInt64] = []
 	/// Seeds of the floor that fail today, and how.

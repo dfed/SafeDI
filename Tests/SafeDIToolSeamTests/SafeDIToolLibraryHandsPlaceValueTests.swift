@@ -22,7 +22,7 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: App.withFillThatLeadsBack + App.withLoopThroughBoard, [false, true])
+	@Test(arguments: App.withFillThatLeadsBack + App.withLoopThroughBoard + App.withLampOfDoor, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsAppsTypeTheValueOfItsRound_whenEveryWayToThePlaceHandsIt(app: App, reversed: Bool) async throws {
 		let ownTree = app.ownTree
@@ -78,6 +78,20 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 		}
 	}
 
+	/// `Pole` makes a lamp in each round of the loop, and the window that reads it stands in a type that fills another library’s
+	/// place beside the loop. In one module each round’s window holds the lamp of its own round, which no builder can hand it here.
+	@Test(arguments: [false, true], [false, true])
+	mutating func generate_throwsUnfulfillable_whenWindowInFillBesideLoopReadsTheLampOfItsRound(isBehindTwoFills: Bool, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Porch` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `\(isBehindTwoFills ? "Key" : "Bolt")`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 18 : 17):2: note: `Pole` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: App.windowInFillBesideLoop(isBehindTwoFills: isBehindTwoFills).ownTree.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What each level hands on is read once for each way that hands on fewer values, and here every way hands on the same.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -92,10 +106,8 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		withKnownIssue("A loop that closes through a fill that a call passes on by name is walked too, with its chain read twice, which takes 60 steps for a cellar instead of 48.") {
-			#expect(steps == [499, 691, 1_075])
-		}
-		#expect(zip(steps, [597, 837, 1_317]).allSatisfy(<=))
+		// The labels that each step hands on are read once for every level, the `Sendable` ones too: 44 steps for a cellar.
+		#expect(steps == [465, 641, 993])
 	}
 
 	// MARK: Apps
@@ -230,6 +242,61 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 				],
 				filler: DeclaredType("RealMark", conformance: "Mark", [received]),
 				root: "@Instantiated let home: Home",
+			)
+		}
+
+		/// `Door`, which `Room` opens in a `@Sendable` function, makes a lamp and hands it to its place. `Passage` fills the place and
+		/// leads back to `Room`, whose window then holds the lamp of its own `Door`, and not the one of `House`.
+		static let withLampOfDoor = [
+			lampOfDoor(testDescription: "Door’s lamp, with a Room that Passage holds", passage: "Room", house: "Instantiator<Room>", houseMakesLamp: true, pane: "@Received let lamp: Lamp"),
+			lampOfDoor(testDescription: "Door’s lamp, with a Room that Passage opens", passage: "Instantiator<Room>", house: "Room", houseMakesLamp: true, pane: "@Received let lamp: Lamp"),
+			lampOfDoor(testDescription: "Door’s lamp alone, with a Room that Passage holds", passage: "Room", house: "Instantiator<Room>", houseMakesLamp: false, pane: "@Received(onlyIfAvailable: true) let lamp: Lamp?"),
+			lampOfDoor(testDescription: "Door’s lamp alone, with a Room that Passage opens", passage: "Instantiator<Room>", house: "Room", houseMakesLamp: false, pane: "@Received(onlyIfAvailable: true) let lamp: Lamp?"),
+		]
+
+		private static func lampOfDoor(testDescription: String, passage: String, house: String, houseMakesLamp: Bool, pane: String) -> App {
+			let lamp = "@Instantiated let lamp: Lamp"
+			return App(
+				testDescription: testDescription,
+				libraries: [
+					("Feature", ["Hall"], [
+						DeclaredType("Lamp", []),
+						DeclaredType("Door", isLibraryType: true, [lamp, "@Instantiated let hall: any Hall"]),
+					]),
+					("Middle", ["Window"], [
+						DeclaredType("Passage", conformance: "Hall", ["@Instantiated let room: \(passage)"]),
+						DeclaredType("Room", ["@Instantiated let door: SendableInstantiator<Door>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]),
+						DeclaredType("House", isLibraryType: true, (houseMakesLamp ? [lamp] : []) + ["@Instantiated let room: \(house)"]),
+					]),
+				],
+				filler: DeclaredType("Pane", conformance: "Window", [pane]),
+				root: "@Instantiated let house: House",
+			)
+		}
+
+		/// `Room`, `Porch` and `Pole`, which fills the place of `Porch`, lead round, and `Room` opens `Gate`, whose place `Bolt` fills.
+		/// `Bolt` holds the window, or the library type `Case`, whose place `Key` fills with the window in it.
+		static func windowInFillBesideLoop(isBehindTwoFills: Bool) -> App {
+			let window = "@Instantiated let window: any Window"
+			return App(
+				testDescription: "a window behind \(isBehindTwoFills ? "two fills" : "one fill")",
+				libraries: [
+					("Porches", ["Post", "Latch", "Lock"], [
+						DeclaredType("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]),
+						DeclaredType("Gate", isLibraryType: true, ["@Instantiated let latch: any Latch"]),
+						DeclaredType("Case", isLibraryType: true, ["@Instantiated let lock: any Lock"]),
+					]),
+					("Houses", ["Window"], [
+						DeclaredType("Lamp", []),
+						DeclaredType("Room", ["@Instantiated let gate: Instantiator<Gate>", "@Instantiated let porch: SendableInstantiator<Porch>"]),
+						DeclaredType("Pole", conformance: "Post", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]),
+						DeclaredType("Bolt", conformance: "Latch", [isBehindTwoFills ? "@Instantiated let box: Case" : window]),
+					] + (isBehindTwoFills ? [DeclaredType("Key", conformance: "Lock", [window])] : []) + [
+						DeclaredType("House", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>"]),
+					]),
+				],
+				filler: DeclaredType("Pane", conformance: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]),
+				root: "@Instantiated let house: House",
 			)
 		}
 

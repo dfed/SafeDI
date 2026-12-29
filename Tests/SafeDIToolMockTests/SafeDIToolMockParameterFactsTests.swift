@@ -1081,12 +1081,13 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 	func mockParameterFacts_findsWhatShortWaysHide_whenALoopHasMoreWaysThanItsSearchesShare() async throws {
 		let size = 28
 		let count = GenerationWorkCount(of: [.workingOutMockParameters])
+		let mostWays = 1 << 18
 		let answers = try await GenerationWork.$observer.withValue(count.observer) {
 			try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: size))
 		}
 
 		// No way is longer than the loop.
-		#expect(count.elementCount < size << 18, "\(count.elementCount) steps")
+		#expect(count.elementCount < size * mostWays, "\(count.elementCount) steps")
 		// The names a complete search gives this shape at a size it finishes: a leaf's value takes the plain label where the
 		// mock's type stands past the label's declaration.
 		let expectedParameters = Dictionary((0..<size).map { type in

@@ -38,7 +38,7 @@ extension DependencyTreeGenerator {
 	///   compute the mocks of every module beneath this one again for each module above it.
 	func computePublicMockPlans(ofOwnTypes types: [TypeDescription], declaredBy declaringModule: ModuleIdentity, into plans: inout PublicMockPlans) async {
 		for (type, result) in await ownPublicMockPlans(ofTypes: types, foreignPublicMockPlans: &plans).resultsByType {
-			plans.add(result.map { $0.map(StoredPublicMockPlan.init) }, of: type, declaredBy: declaringModule)
+			plans.add(result.map { $0.map { StoredPublicMockPlan($0).orderingPlacesAsItsModulesFile() } }, of: type, declaredBy: declaringModule)
 		}
 	}
 

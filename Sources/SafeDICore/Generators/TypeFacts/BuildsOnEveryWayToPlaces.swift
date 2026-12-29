@@ -27,9 +27,11 @@
 /// so no place hands on a value that isn't built yet, or withholds one that is.
 ///
 /// A property that leads back without a fill keeps its declared order beside the places, as in 2.4.6. The type declared at a
-/// place above it may be read a round later, so building the property earlier would take a value away. A loop that a library
-/// enters as a lazily instantiated property, and again as the constant it stands for, is the exception: 2.4.6 refuses a type at
-/// the place that reads the property there, and both callers build the property before the places without asking here.
+/// place above it may be read a round later, so building the property earlier would take a value away. A type that fills
+/// another library’s place anywhere in the tree builds the property first on every way to it, so also where one way back to
+/// it goes through no fill: its body builds in one order. A loop that a library enters as a lazily instantiated property, and
+/// again as the constant it stands for, is the exception: 2.4.6 refuses a type at the place that reads the property there,
+/// and both callers build the property before the places without asking here.
 ///
 /// No mock asks: a public mock publishes the values built before a property to tests that read them, so its properties keep
 /// the order 2.4.6 builds them in, also where the way goes through a fill (`TypeFactsGraph.declarationsByValue`).
@@ -64,6 +66,7 @@ struct BuildsOnEveryWayToPlaces {
 		// Without a fill, no property is built before the places beside it.
 		guard zip(sources, sourcesOutsideFills).contains(where: { $0.count > $1.count }) else {
 			leadsToPlaceOutsideFills = []
+			buildsFillingType = []
 			waysByProperty = nil
 			waysByType = nil
 			return
@@ -78,6 +81,8 @@ struct BuildsOnEveryWayToPlaces {
 			}
 		}
 		self.leadsToPlaceOutsideFills = leadsToPlaceOutsideFills
+		let fillingTypes = Set(sources.indices.lazy.filter { sources[$0].count > sourcesOutsideFills[$0].count }.compactMap { builds[$0]?.type })
+		buildsFillingType = builds.map { build in build.map { fillingTypes.contains($0.type) } == true }
 		let propertyIndices = Self.indices(of: builds)
 		let typeIndices = Self.indices(of: builds.map { $0?.type })
 		let waysByProperty = WaysFromPlaces(sources: sources, indices: propertyIndices.byDeclaration, count: propertyIndices.count)
@@ -105,9 +110,10 @@ struct BuildsOnEveryWayToPlaces {
 		}
 	}
 
-	/// Whether `declaration` leads to a place, only through a fill, and every way there goes through the build of `passed`.
+	/// Whether every way from `declaration` to a place goes through the build of `passed`, and `declaration` leads to a place
+	/// only through a fill, or `passed` builds a type that fills a place of another library somewhere.
 	func everyWay(from declaration: Int, passes passed: Int) -> Bool {
-		guard let waysByProperty, !leadsToPlaceOutsideFills[declaration] else { return false }
+		guard let waysByProperty, !leadsToPlaceOutsideFills[declaration] || buildsFillingType[passed] else { return false }
 		if waysByProperty.everyWay(from: declaration, passes: passed) {
 			return true
 		} else if let waysByType {
@@ -160,6 +166,8 @@ struct BuildsOnEveryWayToPlaces {
 
 	/// Whether each declaration is a place or leads to one without a fill.
 	private let leadsToPlaceOutsideFills: [Bool]
+	/// Whether each declaration builds a type that fills a place of another library, there or elsewhere in the tree.
+	private let buildsFillingType: [Bool]
 	/// The ways with the declarations of one type for one property as one build; `nil` without a fill.
 	private let waysByProperty: WaysFromPlaces?
 	/// The ways with all declarations of one type as one build, turned around and as they lead from the roots; `nil` where no

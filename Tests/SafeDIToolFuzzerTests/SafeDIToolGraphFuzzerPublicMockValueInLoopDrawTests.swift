@@ -33,7 +33,8 @@ import Testing
 /// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
 /// - `reFindingSeeds_…`: each fault that the draw is for failed on seeds of the first 40. While later rounds were handed the
 ///   mock's value past the ring that receives the builder, 17 seeds read other values, seed 0 first. While an internal
-///   mock on a ring changed the values of `Screen`'s, seed 8 did.
+///   mock on a ring changed the values of `Screen`'s, seed 8 did. While a loop entered through the property that closes it
+///   lost the value after the first round, 11 seeds did, 4, 8 and 21 first.
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
 ///   `outcomes_sayValuesWereNotJudged…`: those outcomes belong to `GraphFuzzerNilMockArgumentsOracle`, which
 ///   `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
@@ -54,6 +55,9 @@ struct SafeDIToolGraphFuzzerPublicMockValueInLoopDrawTests {
 		#expect(draws.count { $0.receivesBuilder == nil } >= Self.floor)
 		#expect(draws.count(where: \.laterRoundsHideTheValue) >= Self.floor)
 		#expect(draws.count { $0.laterRoundsHideTheValue && $0.hasInternalMock != nil } >= Self.floor)
+		#expect(draws.count { $0.entersThroughClosingProperty && $0.receivesBuilder.map { $0 > 1 } == true } >= Self.floor)
+		#expect(draws.count(where: \.labelsBuildersWithKeywords) >= Self.floor)
+		#expect(draws.count { $0.labelsBuildersWithKeywords && $0.buildsNextThroughBuilder.contains(true) } >= Self.floor)
 		for isTrue in [false, true] {
 			#expect(draws.count { $0.isReversed == isTrue } >= Self.floor, "reversed \(isTrue)")
 		}
@@ -71,10 +75,10 @@ struct SafeDIToolGraphFuzzerPublicMockValueInLoopDrawTests {
 
 	// MARK: Private
 
-	/// The first 40 seeds, and those of the next 110 with one of the two values that these 40 draw less often than the floor.
-	private static let seeds = Array(UInt64(0)..<40) + (40..<150).filter { seed in
+	/// The first 40 seeds, and those of the next 160 with one of the three values that these 40 draw less often than the floor.
+	private static let seeds = Array(UInt64(0)..<40) + (40..<200).filter { seed in
 		let draw = GraphFuzzerPublicMockValueInLoopDraw.draw(seed: seed)
-		return draw.receivesBuilder == 3 || draw.closesAt == 2
+		return draw.receivesBuilder == 3 || draw.closesAt == 2 || draw.entersThroughClosingProperty && draw.receivesBuilder == 2
 	}
 
 	private static let floor = 10

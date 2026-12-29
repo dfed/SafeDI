@@ -466,9 +466,16 @@ struct GraphFuzzerMultiModuleOutcome: Equatable, Sendable {
 		}
 	}
 
+	/// Whether `line` imports one type of a module, as `import class Alpha.Badge` does.
+	private static func importsTypeByItself(_ line: String) -> Bool {
+		let words = line.split(separator: " ")
+		guard let keyword = words.firstIndex(of: "import") else { return false }
+		return words.count == keyword + 3
+	}
+
 	/// The first aspect in which the module-info integration's outcome and the plugin's differ, or `nil` when
 	/// they agree, module by module in dependency order: a module both generated must have the same generated units,
-	/// each byte for byte, the imports of the combined file in each of the plugin's files (the plugin's dependency-tree
+	/// each byte for byte, the module imports of the combined file in each of the plugin's files (the plugin's dependency-tree
 	/// and mock files import what each kind needs, which differs only through `#if`-guarded imports, which no fuzzer
 	/// graph has, so one file lacking an import is not covered by another having it), and the same warnings; a module the plugin skipped
 	/// must generate nothing under the module-info integration; and a module the module-info integration rejects must
@@ -560,10 +567,18 @@ struct GraphFuzzerMultiModuleOutcome: Equatable, Sendable {
 		}
 		// The combined file imports what the dependency trees and the mocks need together, and the plugin's files
 		// each import what their kind needs, which differs only through `#if`-guarded imports, which no fuzzer graph
-		// has: so every one of the plugin's files must import exactly what the combined file imports.
+		// has: so every one of the plugin's files must import each module that the combined file imports. A type is imported
+		// by itself (`import class Alpha.Badge`) only by the files that name it in a parameter, so those imports agree over
+		// the module.
 		let expectedImports = module.importsByFileName.sorted { $0.key < $1.key }.first?.value ?? []
-		for (fileName, imports) in otherModule.importsByFileName.sorted(by: { $0.key < $1.key }) where imports != expectedImports {
+		let expectedModuleImports = expectedImports.filter { !importsTypeByItself($0) }
+		let expectedTypeImports = expectedImports.filter(importsTypeByItself)
+		for (fileName, imports) in otherModule.importsByFileName.sorted(by: { $0.key < $1.key }) where imports.filter({ !importsTypeByItself($0) }) != expectedModuleImports {
 			return "the imports of module \(moduleName)'s generated file \(fileName) (\(imports.joined(separator: "; ")) under .swiftPackagePlugin, against \(expectedImports.joined(separator: "; ")) under .moduleInfo)"
+		}
+		let typeImports = Set(otherModule.importsByFileName.values.joined().filter(importsTypeByItself)).sorted()
+		guard otherModule.importsByFileName.isEmpty || typeImports == expectedTypeImports else {
+			return "the types that module \(moduleName)'s generated files import by themselves (\(typeImports.joined(separator: "; ")) under .swiftPackagePlugin, against \(expectedTypeImports.joined(separator: "; ")) under .moduleInfo)"
 		}
 		guard module.warnings.sorted() == otherModule.warnings.sorted() else {
 			return "the warnings of module \(moduleName)"

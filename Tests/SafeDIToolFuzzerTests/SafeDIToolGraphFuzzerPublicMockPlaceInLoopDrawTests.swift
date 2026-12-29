@@ -83,6 +83,16 @@ struct SafeDIToolGraphFuzzerPublicMockPlaceInLoopDrawTests {
 		#expect(draws.count { $0.motorRequiresLeaf && $0.ownRead != .leaf && ($0.hasGauge || $0.ownRead == .label) } >= 3)
 	}
 
+	/// `Gauge` lost the `Label` that a test sets where `Motor` requires the `Leaf`, whatever `Kiosk` builds beside it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func draw_drawsGaugeBesideMotorThatRequiresLabelInAnotherForm_inBothPropertyOrders() {
+		let draws = Self.seeds.map(GraphFuzzerPublicMockPlaceInLoopDraw.draw(seed:)).filter(\.handsLabelBesideMotorThatRequiresLeaf)
+		for isReversed in [false, true] {
+			#expect(draws.count { $0.isReversed == isReversed } >= 3, "reversed \(isReversed)")
+		}
+	}
+
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEverySeed() async throws {

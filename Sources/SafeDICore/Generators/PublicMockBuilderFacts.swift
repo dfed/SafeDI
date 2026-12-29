@@ -116,8 +116,30 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNames(of: tree)
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:of:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
-		var holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: &placesWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(tree, of: world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) })
-		SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
+		func readHoles() throws -> [SeamSignature.Hole] {
+			var holes = try Self.ownHolesFromFacts(
+				of: instantiable,
+				assembledPlaces: assembledPlaces,
+				factsView: factsView,
+				siteWalk: &placesWalk,
+				parameters: rootLevel.parameters,
+				builderFunctionNames: builderFunctionNames.includingHoleSites,
+				passesPlacesUp: Self.holdsCallPassingUpPlaces(tree, of: world),
+				holesReadBefore: [],
+				fulfillersHaveLevels: false,
+				proof: publicMockContext.proof,
+				instantiables: typeDescriptionToFulfillingInstantiableMap,
+				refusal: { _ in .mockPublicMockHolesDeclined(.siteNotInFacts) },
+			)
+			SeamCycleReentryMemo.leaveOutLabelsRefusedInSomeRound(ofPlaces: &holes)
+			return holes
+		}
+		let rootDeclaration = world.declaration(of: factsView.rootVariant)
+		let holdsLoopThroughFill = placesWalk.reentryMemo.holdLoopThroughFill(from: rootDeclaration, in: world)
+		if holdsLoopThroughFill {
+			placesWalk.sitesRead = .keepsFirstReading
+		}
+		var holes = try readHoles()
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			Self.shapedBuilders(
@@ -130,13 +152,27 @@ extension DependencyTreeGenerator {
 				treeFunctionNames: builderFunctionNames.excludingHoleSites,
 				proof: publicMockContext.proof,
 				instantiables: typeDescriptionToFulfillingInstantiableMap,
+				declaredTypeNames: declaredTypeNames,
 				ownScopeEnums: [:],
 				scopeTypeNames: .publicMock,
 				bindsReceivesAgain: true,
 				namesApartAtRoot: rootLevel.namesApart,
 			)
 		}
-		let builders = shapedBuilders(namedApartFrom: [])
+		var builders = shapedBuilders(namedApartFrom: [])
+		// A loop through what fills another public mock's place builds a place's owner again and hands on the caller's builder,
+		// which gets nothing of what the way round binds. As for a library, the levels that say so are known only from the
+		// builders, so the places are read once more, and only where there is such a loop. A place built only if available is
+		// left `nil` in every later round, as in SafeDI 2.4.6, so what a round binds is lost at a required one alone.
+		if holdsLoopThroughFill, holes.contains(where: { !$0.builtType.isOptional }) {
+			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable, in: world)
+			var holesTold = try readHoles()
+			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
+			holes = zip(holes, holesTold).map { hole, told in
+				hole.builtType.isOptional ? hole : told
+			}
+			builders = shapedBuilders(namedApartFrom: [])
+		}
 		// The builders follow every other parameter, and each tier's are named apart from the parameters it takes, as the
 		// tree's build names them (`buildMockRootTree`).
 		let otherParameters = planParameters(builders).filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
@@ -146,8 +182,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Whether a call of another module's public mock in `tree` passes a place up, whose builder the public mock takes
-	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`).
+	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`): also a call that fills another public mock's place, which is
+	/// a fill by its construction.
 	private static func holdsCallPassingUpPlaces(_ tree: TypeFactsTree, of world: TypeFactsGraph) -> Bool {
-		tree.declarations.contains { world.construction(of: $0) == .publicMockCall && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
+		tree.declarations.contains { world.scope(of: $0).publicMockCall != nil && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
 	}
 }

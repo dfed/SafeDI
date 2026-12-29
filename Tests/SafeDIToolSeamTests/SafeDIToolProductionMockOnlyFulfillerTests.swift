@@ -369,6 +369,8 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_App_Screen = Screen
+
 		extension Screen {
 		    public enum __safeDI_Screen_EF476A3C9902B19C {}
 		}
@@ -449,6 +451,8 @@ struct SafeDIToolProductionMockOnlyFulfillerTests: ~Copyable {
 		        self.init(analytics: analytics)
 		    }
 		}
+
+		public typealias __safeDI_App_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_591C2818482B2629 {}

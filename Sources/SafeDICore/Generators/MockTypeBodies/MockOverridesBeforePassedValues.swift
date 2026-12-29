@@ -49,6 +49,20 @@ struct MockOverridesBeforePassedValues: Sendable {
 				}
 			}
 		}
+		// A mock that hands on what a test sets, and `nil` where none does, asks the configuration too.
+		for root in module.roots {
+			for call in module.bodies[root].calls {
+				for (row, form) in call.forms.enumerated() where form.contains(.isOnlyWhereSet) {
+					guard case let .item(item) = call.answers[row], case let .built(built, _, _) = module.bodies[root].items[Int(item)].kind, module.bodies[Int(built)].mockConstruction.hasConfiguration else { continue }
+					let instantiable = module.bodies[Int(built)].scope.instantiable.concreteInstantiable
+					if module.bodies[root].isPublicMockRoot {
+						configuredTypes.insert(instantiable)
+					} else {
+						configuredTypesOfInternalMocks.insert(instantiable)
+					}
+				}
+			}
+		}
 	}
 
 	/// Whether the override of what `call` of the body `body` builds comes before a value the mock is passed.
@@ -58,6 +72,9 @@ struct MockOverridesBeforePassedValues: Sendable {
 
 	/// The types whose configuration tells whether a test set it.
 	private(set) var configuredTypes = Set<TypeDescription>()
+	/// The types whose configurations the module’s internal mocks ask whether a test set them
+	/// (`TypeBodies.instancesThatTestsSet()`).
+	private(set) var configuredTypesOfInternalMocks = Set<TypeDescription>()
 	private var callsByRoot = [Int: Set<Int>]()
 }
 
@@ -65,8 +82,11 @@ extension MockTypeCodeForm {
 	/// Whether no test set the override of what `call` builds, where the override comes before what the mock is passed; `nil`
 	/// where the passed value comes first.
 	func isOverrideUnset(at call: TypeCodeCall) -> String? {
-		guard types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller) else { return nil }
-		return switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
+		types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller) ? conditionOfUnsetOverride(at: call) : nil
+	}
+
+	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String? {
+		switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
 		case .configuration:
 			"\(overrideOperand(at: call)).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
 		case .closure, .closureInPlaceOfCall:

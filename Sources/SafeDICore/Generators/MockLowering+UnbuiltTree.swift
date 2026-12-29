@@ -223,8 +223,15 @@ extension ScopeGenerator {
 		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
 		let overridesSource = publicMockRoot == nil ? "\(ReservedName.mockOverridesParameterName)." : ""
-		let unreadNames = layout.bindings.namesOfValuesUnread
-		bindingLines += signature.overridesBound(among: root.inputs.overridesRead(among: overridesBoundBeforeNodes), leavingOut: unreadNames).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
+		// A public mock binds only parameters again, which it takes whether something reads them or not.
+		let unreadNames = publicMockRoot == nil ? layout.bindings.namesOfValuesUnread : []
+		let overridesRead = root.inputs.overridesRead(among: overridesBoundBeforeNodes)
+		// Each comes before the binding under the override’s own name, which hides a public mock’s parameter.
+		bindingLines += overridesRead.compactMap { override in
+			guard override.forwardedParameterName != nil, let name = override.nameBesideForwardedValue, !layout.bindings.namesOfValuesUnread.contains(name) else { return nil }
+			return "\(bodyIndent)let \(name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)"
+		}
+		bindingLines += signature.overridesBound(among: overridesRead, leavingOut: unreadNames).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in

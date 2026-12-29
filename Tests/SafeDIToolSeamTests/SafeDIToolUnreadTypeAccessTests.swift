@@ -645,6 +645,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Screen = Screen
+
 			extension Screen {
 			    public enum __safeDI_Screen_F1D802A503A635E2 {}
 			}
@@ -701,6 +703,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        self.init(renderer: renderer, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_40E57C412AD7B892 {}
@@ -6003,6 +6007,8 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        self.init(badgeBuilder: badgeBuilder, sendableBadgeBuilder: sendableBadgeBuilder, erasedBadgeBuilder: erasedBadgeBuilder, sendableErasedBadgeBuilder: sendableErasedBadgeBuilder, service: service, cache: cache)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Screen = Screen
 
 			extension Screen {
 			    public enum __safeDI_Screen_2F181DDDC8B0ED96 {}

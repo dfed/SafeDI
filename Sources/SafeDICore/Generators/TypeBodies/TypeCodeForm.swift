@@ -42,9 +42,9 @@ protocol TypeCodeForm {
 	/// What the library call of the body of the index `body` hands the called library for `builder`, given `level`, the
 	/// carrier the call's own fills make.
 	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody body: Int) -> String
-	/// What the closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of
-	/// its one fill.
-	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
+	/// What a closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of its
+	/// one fill; `nil` where no closure takes its place.
+	func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, ofBody body: Int, calling fill: () -> (value: String, forwardsValue: Bool)?) -> String?
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
 	/// Each set is asked in turn, never copied for a root.
@@ -55,6 +55,24 @@ protocol TypeCodeForm {
 	/// Whether the function of an `actor` that a loop of types builds again may read a level that isn’t `Sendable` before the
 	/// closure of a wrapper that needs it.
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
+	/// Whether the root’s function takes places’ builders and constructs the root’s type itself, as a public mock’s does, and
+	/// doesn’t call `self.init`. Swift 6.2 checks what an `actor`’s initializer is handed only where another function calls it.
+	var constructsTypeOfRoot: Bool { get }
+	/// What says that no test set the override of what `call` builds; `nil` where the form has no such override.
+	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String?
+	/// What the body of the index `body` hands on of the value of the number `value`, which its loop keeps
+	/// (`TypeBodies.valuesKeptByLoops(_:)`).
+	func valueHandedOn(_ value: Int32, fromBody body: Int) -> ValueHandedOnInLoop
+}
+
+/// What a function in a loop hands readers outside the loop of a value that the loop keeps.
+enum ValueHandedOnInLoop: Equatable {
+	/// The value that the loop was entered with.
+	case asEntered
+	/// Nothing: a type hides the value on every way to the function.
+	case nothing
+	/// The value, or nothing where `condition` holds.
+	case unless(condition: String)
 }
 
 extension TypeCodeForm {
@@ -68,6 +86,18 @@ extension TypeCodeForm {
 
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
 		true
+	}
+
+	var constructsTypeOfRoot: Bool {
+		false
+	}
+
+	func conditionOfUnsetOverride(at _: TypeCodeCall) -> String? {
+		nil
+	}
+
+	func valueHandedOn(_: Int32, fromBody _: Int) -> ValueHandedOnInLoop {
+		.asEntered
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
@@ -86,8 +116,8 @@ extension TypeCodeForm {
 		level
 	}
 
-	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue _: Bool) -> String {
-		"{ \(fill) }"
+	func handedToClosureInPlaceOfCall(for _: TypeBody.BuilderArgument, ofBody _: Int, calling _: () -> (value: String, forwardsValue: Bool)?) -> String? {
+		nil
 	}
 }
 

@@ -491,16 +491,16 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+		        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme)
 		            }
-		            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+		            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 		        }
 		        func __safeDI_first() -> First {
 		            let theme = Theme()
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme } })
 		            }
 		            return First(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -511,14 +511,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
 		        let second: Second = __safeDI_second()
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -546,15 +546,15 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+		        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme)
 		            }
-		            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+		            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 		        }
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -565,7 +565,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -573,7 +573,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_first() -> First {
 		            let theme = Theme()
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme } })
 		            }
 		            return First(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -603,23 +603,23 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_theme() -> Theme {
 		            Theme()
 		        }
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+		        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme)
 		            }
-		            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+		            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 		        }
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
 		        let second: Second = __safeDI_second()
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -652,16 +652,16 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_theme() -> Theme {
 		            Theme()
 		        }
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+		        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme)
 		            }
-		            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+		            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 		        }
 		        func __safeDI_first() -> First {
 		            let theme = SendableLazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return First(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -672,14 +672,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme_)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
 		        let second: Second = __safeDI_second()
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -698,16 +698,16 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_theme() -> Theme {
 		            Theme()
 		        }
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
+		        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme)
 		            }
-		            return Leaf(theme: theme.instance, leafBuilder: leafBuilder)
+		            return Leaf(theme: theme().instance, leafBuilder: leafBuilder)
 		        }
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -718,14 +718,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_first() -> First {
 		            let theme = SendableLazilyInstantiated<Theme>(__safeDI_theme_)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return First(theme: theme, leafBuilder: leafBuilder)
 		        }
 		        let first: First = __safeDI_first()
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -754,17 +754,17 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>, theme_above: LazilyInstantiated<Theme>?) -> Leaf {
+		        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>, theme_above: LazilyInstantiated<Theme>?) -> Leaf {
 		            let sub = Sub(theme: theme_above)
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme, theme_above: theme_above)
 		            }
-		            return Leaf(theme: theme.instance, sub: sub, leafBuilder: leafBuilder)
+		            return Leaf(theme: theme().instance, sub: sub, leafBuilder: leafBuilder)
 		        }
 		        func __safeDI_first() -> First {
 		            let theme = Theme()
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme }, theme_above: nil)
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme } }, theme_above: nil)
 		            }
 		            return First(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -775,14 +775,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance }, theme_above: theme)
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } }, theme_above: theme)
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
 		        let second: Second = __safeDI_second()
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil }, theme_above: nil)
+		                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } }, theme_above: nil)
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -798,8 +798,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>?, theme_above: LazilyInstantiated<Theme?>) -> Leaf {
-		            let sub = Sub(theme: theme_above.instance)
+		        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>?, theme_above: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
+		            let sub = Sub(theme: theme_above().instance)
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(theme: theme, theme_above: theme_above)
 		            }
@@ -808,7 +808,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_first() -> First {
 		            let theme = Theme()
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: nil, theme_above: LazilyInstantiated<Theme?> { theme })
+		                __safeDI_leafBuilder(theme: nil, theme_above: { LazilyInstantiated<Theme?> { theme } })
 		            }
 		            return First(theme: theme, leafBuilder: leafBuilder)
 		        }
@@ -819,14 +819,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: theme, theme_above: LazilyInstantiated<Theme?> { theme.instance })
+		                __safeDI_leafBuilder(theme: theme, theme_above: { LazilyInstantiated<Theme?> { theme.instance } })
 		            }
 		            return Second(theme: theme, leafBuilder: leafBuilder)
 		        }
 		        let second: Second = __safeDI_second()
 		        func __safeDI_third() -> Third {
 		            let leafBuilder = Instantiator<Leaf> {
-		                __safeDI_leafBuilder(theme: nil, theme_above: LazilyInstantiated<Theme?> { nil })
+		                __safeDI_leafBuilder(theme: nil, theme_above: { LazilyInstantiated<Theme?> { nil } })
 		            }
 		            return Third(leafBuilder: leafBuilder)
 		        }
@@ -878,8 +878,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
-				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
+				        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
+				            let renamedTheme: Theme? = theme().instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -888,7 +888,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_first() -> First {
 				            let theme = Theme()
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme } })
 				            }
 				            return First(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -899,14 +899,14 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_second() -> Second {
 				            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 				            }
 				            return Second(theme: theme, leafBuilder: leafBuilder)
 				        }
 				        let second: Second = __safeDI_second()
 				        func __safeDI_third() -> Third {
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 				            }
 				            return Third(leafBuilder: leafBuilder)
 				        }
@@ -923,8 +923,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?>) -> Leaf {
-				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
+				        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme?>) -> Leaf {
+				            let renamedTheme: Theme? = theme().instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -932,7 +932,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        }
 				        func __safeDI_third() -> Third {
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { nil })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { nil } })
 				            }
 				            return Third(leafBuilder: leafBuilder)
 				        }
@@ -943,7 +943,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_second() -> Second {
 				            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme.instance })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme.instance } })
 				            }
 				            return Second(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -951,7 +951,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_first() -> First {
 				            let theme = Theme()
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme?> { theme })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme?> { theme } })
 				            }
 				            return First(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -988,8 +988,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        @Sendable nonisolated func __safeDI_theme() -> Theme {
 				            Theme()
 				        }
-				        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>) -> Leaf {
-				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
+				        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme>) -> Leaf {
+				            let renamedTheme: Theme? = theme().instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -998,7 +998,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_first() -> First {
 				            let theme = SendableLazilyInstantiated<Theme>(__safeDI_theme)
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme> { theme.instance })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme> { theme.instance } })
 				            }
 				            return First(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -1009,7 +1009,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_second() -> Second {
 				            let theme = LazilyInstantiated<Theme>(__safeDI_theme_)
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: theme)
+				                __safeDI_leafBuilder(theme: { theme })
 				            }
 				            return Second(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -1029,8 +1029,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_theme() -> Theme {
 				            Theme()
 				        }
-				        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>) -> Leaf {
-				            let renamedTheme: Theme? = theme.instance // Declared as Leaf.renamedTheme
+				        func __safeDI_leafBuilder(theme: @escaping () -> LazilyInstantiated<Theme>) -> Leaf {
+				            let renamedTheme: Theme? = theme().instance // Declared as Leaf.renamedTheme
 				            let leafBuilder = Instantiator<Leaf> {
 				                __safeDI_leafBuilder(theme: theme)
 				            }
@@ -1039,7 +1039,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_second() -> Second {
 				            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: theme)
+				                __safeDI_leafBuilder(theme: { theme })
 				            }
 				            return Second(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -1050,7 +1050,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 				        func __safeDI_first() -> First {
 				            let theme = SendableLazilyInstantiated<Theme>(__safeDI_theme_)
 				            let leafBuilder = Instantiator<Leaf> {
-				                __safeDI_leafBuilder(theme: LazilyInstantiated<Theme> { theme.instance })
+				                __safeDI_leafBuilder(theme: { LazilyInstantiated<Theme> { theme.instance } })
 				            }
 				            return First(theme: theme, leafBuilder: leafBuilder)
 				        }
@@ -1089,8 +1089,8 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_midBuilder(theme: LazilyInstantiated<Theme>) -> Mid {
-		            let renamed: Theme = theme.instance // Declared as Mid.renamed
+		        func __safeDI_midBuilder(theme: @escaping () -> LazilyInstantiated<Theme>) -> Mid {
+		            let renamed: Theme = theme().instance // Declared as Mid.renamed
 		            let leaf: Leaf = __safeDI_leaf(renamed: renamed)
 		            return Mid(renamed: renamed, leaf: leaf)
 		        }
@@ -1101,7 +1101,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_first() -> First {
 		            let theme = Theme()
 		            let midBuilder = Instantiator<Mid> {
-		                __safeDI_midBuilder(theme: LazilyInstantiated<Theme> { theme })
+		                __safeDI_midBuilder(theme: { LazilyInstantiated<Theme> { theme } })
 		            }
 		            return First(theme: theme, midBuilder: midBuilder)
 		        }
@@ -1112,7 +1112,7 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		        func __safeDI_second() -> Second {
 		            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
 		            let midBuilder = Instantiator<Mid> {
-		                __safeDI_midBuilder(theme: theme)
+		                __safeDI_midBuilder(theme: { theme })
 		            }
 		            return Second(theme: theme, midBuilder: midBuilder)
 		        }

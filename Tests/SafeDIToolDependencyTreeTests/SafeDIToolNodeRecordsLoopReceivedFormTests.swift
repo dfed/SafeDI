@@ -1092,7 +1092,7 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_screenBuilder() -> Feature.__safeDI_ScreenCarrier<any Screen> {
+				        func __safeDI_screenBuilder() -> __safeDI_FeatureModule_Feature.__safeDI_ScreenCarrier<any Screen> {
 				            .init(screen: { __safeDI_screen() })
 				        }
 				        func __safeDI_screen() -> LiveScreen {
@@ -1130,7 +1130,7 @@ struct SafeDIToolNodeRecordsLoopReceivedFormTests: ~Copyable {
 
 				extension Root {
 				    public convenience init() {
-				        func __safeDI_screenBuilder() -> Feature.__safeDI_ScreenCarrier<any Screen> {
+				        func __safeDI_screenBuilder() -> __safeDI_FeatureModule_Feature.__safeDI_ScreenCarrier<any Screen> {
 				            .init(screen: { __safeDI_screen() })
 				        }
 				        func __safeDI_screen() -> LiveScreen {

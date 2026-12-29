@@ -93,11 +93,19 @@ struct TypeFactsVariantCycleParameters {
 	}
 
 	/// The labels that the function of the last declaration of `route`, a route down the seam's tree from its root, takes as
-	/// parameters at the place the route builds it, in the order it takes them (`parametersAtEachPlace(along:in:)`).
+	/// parameters at the place the route builds it, in the order it takes them (`parametersAtEachPlace(along:in:)`). A later
+	/// round of a loop goes on from the place of the round before here too.
 	func parameterLabels(atEndOf route: [DeclarationID], in world: TypeFactsGraph) -> [String] {
-		guard let declaration = route.last else { return [] }
-		let membersAbove = placeMembers(of: declaration, in: Array(route.dropLast()), in: world)
-		return parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: membersAbove)).map(\.parameter.property.label)
+		guard let declaration = route.last, cycleGroups[Int(declaration)] >= 0 else { return [] }
+		var membersAbove = [DeclarationID]()
+		for member in route where cycleGroups[Int(member)] == cycleGroups[Int(declaration)] {
+			if let earlier = membersAbove.firstIndex(of: member) {
+				membersAbove.removeSubrange(earlier...)
+			}
+			membersAbove.append(member)
+		}
+		let place = TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: placeMembers(of: declaration, in: Array(membersAbove.dropLast()), in: world))
+		return parameters(atPlace: place).map(\.parameter.property.label)
 	}
 
 	/// The members of `declaration`'s group on `path`, outermost first, that the place of its function keeps
