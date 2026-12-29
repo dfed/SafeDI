@@ -26,7 +26,8 @@ import Testing
 /// Two rooms of an app each hold a `Wall`, a class whose builder makes an `actor` that reads the ledger later. One room holds the
 /// ledger in a `LazilyInstantiated`, so the functions beneath take that wrapper, and the other has it in another form, for which the
 /// generated code makes the wrapper. A `LazilyInstantiated` has no lock, so no two actors may read one that generated code made,
-/// however many types lie between the room and its actors.
+/// however many types lie between the room and its actors. Nor may two objects of a class that its author marks
+/// `@unchecked Sendable`: that says that each object is safe, and no author knows of the wrapper.
 struct SafeDIToolLazyWrapperForEachActorBehindClassTests: ~Copyable {
 	// MARK: Initialization
 
@@ -97,25 +98,36 @@ struct SafeDIToolLazyWrapperForEachActorBehindClassTests: ~Copyable {
 		/// SafeDI refuses a first room whose wrapper may hold none where no library type stands beneath the rooms.
 		static let allCases = [HeldBySecondRoom.instance, .sendableWrapper].flatMap { held in
 			[App(heldBySecondRoom: held), App(heldBySecondRoom: held, isMock: true), App(heldBySecondRoom: held, between: .classes(2))]
-		} + HeldBySecondRoom.allCases.map { App(heldBySecondRoom: $0, between: .fillOfLibraryPlace) }
+		} + HeldBySecondRoom.allCases.map { App(heldBySecondRoom: $0, between: .fillOfLibraryPlace) } + [
+			App(between: .classes(1), isMock: true, everyTypeHasMock: true),
+			App(heldBySecondRoom: .sendableWrapper, between: .classes(2), isMock: true, everyTypeHasMock: true),
+			App(isSheetActor: false),
+			App(isMock: true, isSheetActor: false),
+			App(between: .fillOfLibraryPlace, isSheetActor: false),
+		]
 
 		var heldBySecondRoom = HeldBySecondRoom.instance
 		var between = Between.classes(1)
 		/// Whether the rooms are built by the root’s mock.
 		var isMock = false
+		/// Whether every type of the app has a mock of its own, so that the mocks share the functions that build the types
+		/// (`MockTypeHomes`).
+		var everyTypeHasMock = false
+		/// Whether the sheet is an `actor`, and else a class that its author marks `@unchecked Sendable`.
+		var isSheetActor = true
 		/// Whether the first room has the ledger in the second one’s form, so that no wrapper has to be made for the second.
 		var roomsHoldLedgerAlike = false
 
 		var testDescription: String {
-			"\(heldBySecondRoom), \(between), \(isMock ? "mock" : "production")"
+			"\(heldBySecondRoom), \(between), \(isMock ? everyTypeHasMock ? "mocks of every type" : "mock" : "production")\(isSheetActor ? "" : ", sendable class")"
 		}
 
 		var libraryApp: LibraryOwnTreeApp {
-			func type(_ name: String, _ declarations: [String], attribute: String = "@Instantiable", kind: String = "public final class", conformances: String = "", function: String? = nil) -> String {
+			func type(_ name: String, _ declarations: [String], attribute: String? = nil, kind: String = "public final class", conformances: String = "", function: String? = nil) -> String {
 				let properties = declarations.map { $0.components(separatedBy: "let ")[1] }
 				let labels = properties.map { $0.prefix { $0 != ":" } }
 				return """
-				\(attribute)
+				\(attribute ?? (everyTypeHasMock ? "@Instantiable(generateMock: true)" : "@Instantiable"))
 				\(kind) \(name): Instantiable\(conformances) {
 					public init(\(properties.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }
 				\((declarations + (function.map { [$0] } ?? [])).map { "\t\($0)" }.joined(separator: "\n"))
@@ -139,7 +151,7 @@ struct SafeDIToolLazyWrapperForEachActorBehindClassTests: ~Copyable {
 			}
 			let read = "public func read(meetingIn meeting: Meeting) { meeting.join(); badge.read() }"
 			let pin = type("Pin", ["@Instantiated public let child: LazilyInstantiated<Child>"], attribute: "@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])", conformances: ", Badge", function: "public func read() { _ = child.instance }")
-			let sheet = { type("Sheet", ["@Instantiated(fulfilledByType: \"Pin\") public let badge: any Badge"], attribute: $0, kind: "public actor", function: read) }
+			let sheet = { type("Sheet", ["@Instantiated(fulfilledByType: \"Pin\") public let badge: any Badge"], attribute: $0, kind: isSheetActor ? "public actor" : "public final class", conformances: isSheetActor ? "" : ", @unchecked Sendable", function: read) }
 			let builder = "@Instantiated public let builder: Instantiator<Sheet>"
 			let ofRoom: (held: String, pathToBuilder: String, library: [String], app: [String]) = switch between {
 			case let .classes(count):
@@ -147,7 +159,7 @@ struct SafeDIToolLazyWrapperForEachActorBehindClassTests: ~Copyable {
 					"Wall1",
 					"room.wall" + (1..<count).map { ".wall\($0 + 1)" }.joined() + ".builder",
 					[],
-					[sheet("@Instantiable")] + (1...count).map { type("Wall\($0)", [$0 == count ? builder : "@Instantiated public let wall\($0 + 1): Wall\($0 + 1)"]) },
+					[sheet(nil)] + (1...count).map { type("Wall\($0)", [$0 == count ? builder : "@Instantiated public let wall\($0 + 1): Wall\($0 + 1)"]) },
 				)
 			case .fillOfLibraryPlace:
 				(

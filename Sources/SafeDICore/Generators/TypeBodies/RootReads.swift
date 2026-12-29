@@ -108,7 +108,7 @@ struct RootReads {
 		/// Whether the function only hands the value on to functions that make it themselves, or to none.
 		var isUnneeded = false
 		/// Whether the function takes a closure that returns the value’s lazy wrapper, and not the wrapper
-		/// (`findWrappersMadeForEachActor()`).
+		/// (`findWrappersMadeForEachReader()`).
 		var isWrapperReturnedByClosure = false
 
 		/// Whether the function makes the value itself.
@@ -222,6 +222,15 @@ struct RootReads {
 		self.init(roots: module.roots, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: step) { _ in nil }
 	}
 
+	/// The reads of every root of `module` together, for the forms that the functions its mocks share take their rows in: where
+	/// some mock’s call makes a lazy wrapper, the function takes a closure that returns it.
+	init(everyMockOf module: TypeBodies) {
+		self.init(everyRootOf: module, countedAs: .settlingReadsOfMock)
+		let stepsBefore = rowSteps
+		findWrappersMadeForEachReader()
+		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfMock)
+	}
+
 	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
 	/// none reads anything of a root. `nil` where the module declares none.
 	init?(functionsDeclaredOnceIn module: TypeBodies) {
@@ -280,7 +289,7 @@ struct RootReads {
 			findRowsKeptOutsideActors()
 			findRowsWhoseWrapperIsKept()
 			findRootValues()
-			findWrappersMadeForEachActor()
+			findWrappersMadeForEachReader()
 			findValuesMadeByParameters()
 			findMakersGivingValuesToActors()
 		}
@@ -362,7 +371,7 @@ struct RootReads {
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		findRootValues()
-		findWrappersMadeForEachActor()
+		findWrappersMadeForEachReader()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
@@ -846,91 +855,50 @@ struct RootReads {
 			|| !call.isInPlace && rowsWhoseWrapperIsKept.contains(index(ofRow: Int32(row), in: self.function(ofBody: call.body)))
 	}
 
-	/// Finds the rows on the way to an `actor` that take a closure which returns a `LazilyInstantiated`, and not the wrapper:
-	/// where a call of such a function has only an instance to hand, or another wrapper, the wrapper is made anew. What the
-	/// function builds may hold a builder that makes many an `actor`, and a library may read the level of an `actor` once and give
-	/// it to each `actor` that it builds, so a wrapper made in the call’s argument would be one for all of them, and a
-	/// `LazilyInstantiated` has no lock. The closure is called where each object is built.
+	/// Finds the rows that take a closure which returns a `LazilyInstantiated`, and not the wrapper: where a call of the function
+	/// has only an instance to hand, or another wrapper, the wrapper is made anew. A `LazilyInstantiated` has no lock, and what the
+	/// function builds may be many objects that are used on several threads: actors, or classes whose author says that each is safe.
+	/// None of them knows of a wrapper that generated code made, so no two may read the same one. The closure is called where
+	/// the value is read, and each reader has a wrapper of its own around the value that is there.
 	///
 	/// Every function between the one whose call makes the wrapper and the one that reads it hands the closure on, however many
 	/// types lie between. A wrapper that a user’s code declares, or a library hands, is one for all of them in any case, and a
 	/// `SendableLazilyInstantiated` has a lock.
 	///
-	/// It visits each row and each call of the root’s functions once, and each row that such a wrapper reaches with the calls that
-	/// hand it on.
-	private mutating func findWrappersMadeForEachActor() {
+	/// A function that the module’s mocks share says itself which of its rows take one (`SharedFunction.rows`), and what the root
+	/// hands such a row is handed on in the same way.
+	///
+	/// It visits each row once with the calls of its function, and each row that such a wrapper reaches with the calls that hand
+	/// it on.
+	private mutating func findWrappersMadeForEachReader() {
 		guard rows.contains(where: \.isPlainWrapperTaken) else { return }
 		rowSteps += rows.count
-		let functionsOfActors = functionsMakingWhatActorsKeep()
-		guard !functionsOfActors.isEmpty else { return }
-		var callers = [Int: [(function: Int, call: TypeBody.Call)]]()
-		for (caller, function) in functions.enumerated() {
-			for call in bodies[function.body].calls where !call.isInPlace {
-				rowSteps += 1
-				callers[self.function(ofBody: call.body), default: []].append((caller, call))
-			}
-		}
-		// The rows whose wrapper reaches an `actor`, by the row that each is handed on to.
-		var toVisit = [(function: Int, row: Int32)]()
-		for function in functionsOfActors {
-			rowSteps += bodies[functions[function].body].rows.count
-			toVisit += bodies[functions[function].body].rows.indices.map { (function, Int32($0)) }.filter { rows[index(ofRow: $0.1, in: function)].isPlainWrapperTaken }
-		}
 		var rowsHandedOnTo = [Int: [Int]]()
-		var rowsVisited = Set<Int>()
-		var rowsHandedNewWrapper = [Int]()
-		while let (function, row) = toVisit.popLast() {
-			let taken = index(ofRow: row, in: function)
-			guard rowsVisited.insert(taken).inserted else { continue }
-			let callersOfFunction = callers[function] ?? []
-			rowSteps += 1 + callersOfFunction.count
-			var isHandedNewWrapper = false
-			for (caller, call) in callersOfFunction {
-				let answer = answer(toRow: Int(row), handedBy: call, of: caller)
-				if !rows[taken].takesWrapperAsItIs(of: form(of: answer, given: call.forms[Int(row)], in: caller)) {
-					isHandedNewWrapper = true
-				} else if case let .row(above) = answer, rows[index(ofRow: above, in: caller)].isPlainWrapperTaken {
-					rowsHandedOnTo[index(ofRow: above, in: caller), default: []].append(taken)
-					toVisit.append((caller, above))
+		var rowsHandedNewWrapper = rows.indices.filter { rows[$0].isWrapperReturnedByClosure }
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				let called = self.function(ofBody: call.body)
+				rowSteps += 1 + call.answers.count
+				for row in call.answers.indices where rows[functions[called].firstRow + row].isPlainWrapperTaken {
+					let taken = functions[called].firstRow + row
+					let answer = answer(toRow: row, handedBy: call, of: caller)
+					if !rows[taken].takesWrapperAsItIs(of: form(of: answer, given: call.forms[row], in: caller)) {
+						rowsHandedNewWrapper.append(taken)
+					} else if case let .row(above) = answer, rows[index(ofRow: above, in: caller)].isPlainWrapperTaken {
+						rowsHandedOnTo[index(ofRow: above, in: caller), default: []].append(taken)
+					}
 				}
 			}
-			if isHandedNewWrapper {
-				rowsHandedNewWrapper.append(taken)
-			}
 		}
+		var rowsReturnedByClosure = Set<Int>()
 		while let taken = rowsHandedNewWrapper.popLast() {
-			guard !rows[taken].isWrapperReturnedByClosure else { continue }
+			guard rowsReturnedByClosure.insert(taken).inserted else { continue }
 			rows[taken].isWrapperReturnedByClosure = true
 			returnsWrappersByClosure = true
 			let handedOnTo = rowsHandedOnTo[taken] ?? []
 			rowSteps += 1 + handedOnTo.count
 			rowsHandedNewWrapper += handedOnTo
 		}
-	}
-
-	/// The functions that build an `actor` or make a level that a library gives one
-	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`, `SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`), and all
-	/// that those call. It visits each call of the root’s functions once, and once more from such a function.
-	private mutating func functionsMakingWhatActorsKeep() -> [Int] {
-		var toVisit = [Int]()
-		for (index, function) in functions.enumerated() {
-			let body = bodies[function.body]
-			rowSteps += 1 + body.calls.count
-			if body.constructsActor {
-				toVisit.append(index)
-			}
-			toVisit += body.calls.filter { !$0.isInPlace && (body.givesLevelToActor(at: Int($0.spot)) || body.putsLevelInPlaceTakenByActor(at: Int($0.spot))) }.map { self.function(ofBody: $0.body) }
-		}
-		var found = [Int]()
-		var functionsVisited = Set<Int>()
-		while let function = toVisit.popLast() {
-			let body = bodies[functions[function].body]
-			guard functionsVisited.insert(function).inserted else { continue }
-			found.append(function)
-			rowSteps += 1 + body.calls.count
-			toVisit += body.calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }
-		}
-		return found
 	}
 
 	/// Whether the value of `row` is a builder that isn’t `Sendable`.

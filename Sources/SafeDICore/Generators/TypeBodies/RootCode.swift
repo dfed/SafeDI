@@ -327,7 +327,7 @@ struct RootCode {
 	/// which Swift 6.2 refuses for what a closure captures ("sending 'up' risks causing data races"). The member says `sending`
 	/// too, so Swift has checked what the level holds where the caller fills its places, and the actors of one builder share only
 	/// the level itself, whose parts nothing changes: a `LazilyInstantiated` that the caller makes for it is made anew for each
-	/// object (`RootReads.findWrappersMadeForEachActor()`), which Swift wouldn't ask for. Of a member that doesn't say so, as a
+	/// reader (`RootReads.findWrappersMadeForEachReader()`), which Swift wouldn't ask for. Of a member that doesn't say so, as a
 	/// carrier's `let`, nothing is checked, so Swift decides here.
 	private static func isGivenAsNew(_ use: TypeBody.LevelUse) -> Bool {
 		guard use.isSentToActor, let (scopeEnum, position) = use.member else { return false }
