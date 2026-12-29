@@ -193,6 +193,14 @@ struct SeamSiteWays {
 			}
 		}
 
+		/// Takes the blocks that differ from those of `others` from `known` where it has equal ones, and adds the rest to it. The
+		/// visits of a scope beneath many others write the same blocks, each on its own route.
+		mutating func shareBlocks(unlike others: Self, among known: inout Set<[Form?]>) {
+			for block in blocks.indices where block >= others.blocks.count || !blocks[block].sharesStorage(with: others.blocks[block]) {
+				blocks[block] = known.insert(blocks[block]).memberAfterInsert
+			}
+		}
+
 		/// Calls `body` with each label that has another form here than in `first`, or with each label here where
 		/// `tellsEveryLabel`, and with `nil` for each label that only `first` holds, in the order of the labels.
 		func forEachDifference(from first: Self, tellsEveryLabel: Bool, _ body: (Int32, Form?) -> Void) {
@@ -482,6 +490,8 @@ struct SeamSiteWays {
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private var loopsComingBack = [DeclarationID: LoopsComingBack?]()
 		private var origins = Numbered<Origin>()
+		/// The blocks that the visits' forms share, each content once.
+		private var blocksOfForms = Set<[Form?]>()
 		/// The number of the origin of each declaration that hides none, by the number it has there (`Origin.declaration`).
 		private var originByDeclaration: [Int32]
 		private(set) var labels = Numbered<String>()
@@ -1104,6 +1114,7 @@ struct SeamSiteWays {
 					}
 				}
 			}
+			forms.shareBlocks(unlike: visits[visit].forms, among: &blocksOfForms)
 			return forms
 		}
 
@@ -1208,4 +1219,11 @@ private struct CyclesOnRoutes {
 	private var nodes = [Node]()
 	/// How many binary digits, from the lowest, tell the identities apart.
 	private let digits: Int
+}
+
+extension Array {
+	/// Whether the array and `other` hold one buffer, so that neither has to be read to tell that they are equal.
+	fileprivate func sharesStorage(with other: Self) -> Bool {
+		withUnsafeBufferPointer { own in other.withUnsafeBufferPointer { own.baseAddress == $0.baseAddress && own.count == $0.count } }
+	}
 }
