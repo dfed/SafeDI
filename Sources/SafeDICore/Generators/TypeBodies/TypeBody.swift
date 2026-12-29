@@ -597,6 +597,10 @@ struct TypeBody: Sendable {
 				steps += 1
 				// A chain holds each level once, as the bodies of the levels' functions do.
 				guard Set(chain).count == chain.count, levelsHolding.insert(chain).inserted else { continue }
+				if chain.count > 2 {
+					// The level that the chain's first one holds is one of the library's too.
+					chainsToVisit.append(Array(chain.dropFirst()))
+				}
 				chainsToVisit += (enumsByKey[chain[0]]?.cases ?? []).lazy.map(\.levelsHeld).filter { !$0.isEmpty }.map { $0 + chain.dropFirst() }
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
