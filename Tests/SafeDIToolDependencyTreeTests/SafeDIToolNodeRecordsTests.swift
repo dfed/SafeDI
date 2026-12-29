@@ -1500,6 +1500,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Screen = Screen
+
 		extension Screen {
 		    public enum __safeDI_Screen_AD974FF4533A0485 {}
 		}
@@ -1512,9 +1514,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Home {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
-		        public let screen: Screen.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let screen: __safeDI_Feature_Screen.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(screen: Screen.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(screen: __safeDI_Feature_Screen.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.screen = screen
 		        }
 		    }
@@ -1522,7 +1524,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_screen(up: Screen.__safeDI_ApiCarrier<any Api>) -> Screen {
+		        @inline(never) func __safeDI_screen(up: __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api>) -> Screen {
 		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen(__safeDI_apiBuilder: up)
 		        }
@@ -1530,6 +1532,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        self.init(screen: screen)
 		    }
 		}
+
+		public typealias __safeDI_Middle_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_B4FCE6FD0A3D1EC5 {}
@@ -2262,7 +2266,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -2907,10 +2911,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
 		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_detailBuilder() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_outer() -> Outer {
@@ -2968,10 +2972,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
 		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_detailBuilder() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_outer() -> Outer {
@@ -3040,10 +3044,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
 		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        func __safeDI_detailBuilder() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_outer() -> Outer {
@@ -3113,7 +3117,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
 		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_outer() -> Outer {
@@ -3186,7 +3190,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_35D4258E0AFCC0F4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
 		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_logger in __safeDI_api(logger: values_logger, logger_above: values_logger) })
 		        }
 		        func __safeDI_api(logger: Logger, logger_above: Logger?) -> LiveApi {
@@ -3228,10 +3232,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
@@ -3280,10 +3284,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
 		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: __safeDI_detailBuilder())
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        @Sendable nonisolated func __safeDI_outerBuilder() -> Outer {
@@ -3310,7 +3314,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3344,7 +3348,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> ScreenA.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_ScreenA.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3359,7 +3363,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return ScreenA(__safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let screenA: ScreenA = __safeDI_screenA()
-		        func __safeDI_apiBuilder_() -> ScreenB.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_ScreenB.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_screenB() -> ScreenB {
@@ -3394,7 +3398,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3430,7 +3434,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3481,7 +3485,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3491,7 +3495,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        func __safeDI_jobBuilder() -> Job {
 		            Job()
 		        }
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { values_api in nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3540,7 +3544,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3550,7 +3554,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        func __safeDI_jobBuilder() -> Job {
 		            Job()
 		        }
-		        func __safeDI_trackerOptionalBuilder() -> Screen.__safeDI_TrackerOptionalCarrier<(any Tracker)?> {
+		        func __safeDI_trackerOptionalBuilder<__safeDI_Built>() -> __safeDI_Feature_Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built?> {
 		            .init(tracker: { values_api in nil })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3580,7 +3584,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3612,7 +3616,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3623,7 +3627,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_394BE542AE6E8D29.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
 		            return Panel(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
-		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_Feature_Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { __safeDI_tracker() })
 		        }
 		        func __safeDI_tracker() -> LiveTracker {
@@ -3654,7 +3658,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3665,7 +3669,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_394BE542AE6E8D29.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
 		            return Panel(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
-		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_Feature_Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { LiveTracker() })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3693,7 +3697,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3704,10 +3708,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_37AEE1E7F79FA07D.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
-		        func __safeDI_apiBuilder_() -> Panel.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Panel.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_Feature_Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_screenBuilder in LiveTracker() })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3737,7 +3741,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let token = Token()
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3748,16 +3752,16 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_8F843FD8B2C8B3C0.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_loggerBuilder: __safeDI_loggerBuilder(), __safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
-		        func __safeDI_apiBuilder_() -> Panel.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Panel.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_Feature_Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_screenBuilder in LiveTracker() })
 		        }
-		        func __safeDI_loggerBuilder() -> Panel.__safeDI_LoggerCarrier<any Logger> {
+		        func __safeDI_loggerBuilder() -> __safeDI_Feature_Panel.__safeDI_LoggerCarrier<any Logger> {
 		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder() -> Screen.__safeDI_LoggerCarrier<any Logger> {
+		        func __safeDI_screenBuilder() -> __safeDI_Feature_Screen.__safeDI_LoggerCarrier<any Logger> {
 		            .init(logger: { values_api in LiveLogger(token: token) })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3786,7 +3790,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let token = Token()
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
@@ -3797,16 +3801,16 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Panel.__safeDI_Panel_8F843FD8B2C8B3C0.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
 		            return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_(), __safeDI_loggerBuilder: __safeDI_loggerBuilder(), __safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
-		        func __safeDI_apiBuilder_() -> Panel.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Panel.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: __safeDI_apiBuilder())
 		        }
-		        func __safeDI_trackerBuilder() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_Feature_Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_screenBuilder in LiveTracker() })
 		        }
-		        func __safeDI_loggerBuilder() -> Panel.__safeDI_LoggerCarrier<any Logger> {
+		        func __safeDI_loggerBuilder() -> __safeDI_Feature_Panel.__safeDI_LoggerCarrier<any Logger> {
 		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder() -> Screen.__safeDI_LoggerCarrier<any Logger> {
+		        func __safeDI_screenBuilder() -> __safeDI_Feature_Screen.__safeDI_LoggerCarrier<any Logger> {
 		            .init(logger: { values_api in LiveLogger(token: token) })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3865,14 +3869,14 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Screen.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Screen.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> LiveApi {
 		            _ = LiveApi.__safeDI_LiveApi_F8892B3F3A47ACF2.self // If this line does not compile, add the SafeDI plugin to the target that declares LiveApi.
 		            return LiveApi(__safeDI_trackerBuilder: __safeDI_trackerBuilder())
 		        }
-		        func __safeDI_trackerBuilder() -> LiveApi.__safeDI_TrackerCarrier<any Tracker> {
+		        func __safeDI_trackerBuilder() -> __safeDI_Impl_LiveApi.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { values_job in LiveTracker() })
 		        }
 		        func __safeDI_screen() -> Screen {
@@ -3903,22 +3907,22 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(screenBuilder: __safeDI_screenBuilder())
 		        }
-		        func __safeDI_screenBuilder() -> Home.__safeDI_ApiCarrier_Screen<any Api> {
+		        func __safeDI_screenBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Screen<any Api> {
 		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) }, detailBuilder: { values_id, values_model, values_api in __safeDI_detailBuilder(id: values_id, model: values_model) })
 		        }
-		        func __safeDI_detailBuilder(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { Impl(id: id, model: model) })
 		        }
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Seam_Home.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(workBuilder: { __safeDI_workBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_workBuilder() -> Home.__safeDI_ApiCarrier_Work<any Api> {
+		        @Sendable nonisolated func __safeDI_workBuilder() -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Work<any Api> {
 		            .init(detailBuilder: { values_id, values_model in __safeDI_detailBuilder_(id: values_id, model: values_model) })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detailBuilder_(id: Int, model: Model) -> __safeDI_Seam_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { Impl(id: id, model: model) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -3930,7 +3934,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            _ = Home_Detail_Scope.__safeDI_Home_Detail_Scope_A27E9650D62B9DBD.self // If this line does not compile, compile the code SafeDI generates for module Seam into Seam: under Bazel, add Seam’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Home_Detail_Scope(__safeDI_id: id, __safeDI_model: model, __safeDI_apiBuilder: __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_apiBuilder_() -> Home_Detail_Scope.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Seam_Home_0Detail_0Scope.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_id, values_model in Impl(id: values_id, model: values_model) })
 		        }
 		        func __safeDI_holderBuilder(id: Int) -> Holder {

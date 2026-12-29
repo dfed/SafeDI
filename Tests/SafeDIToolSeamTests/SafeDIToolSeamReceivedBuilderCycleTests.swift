@@ -337,7 +337,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder(screenBBuilder: Instantiator<ScreenB>) -> ScreenA.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder(screenBBuilder: Instantiator<ScreenB>) -> __safeDI_Feature_ScreenA.__safeDI_WidgetCarrier<any Widget> {
 			            .init(widget: { DefaultWidget(screenBBuilder: screenBBuilder) })
 			        }
 			        func __safeDI_screenBBuilder(screenABuilder: Instantiator<ScreenA>) -> ScreenB {
@@ -892,6 +892,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_A812EE8BDE488F76 {}
 			}
@@ -905,10 +907,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Flow.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier<any Widget> {
 			            .init(aBuilder: __safeDI_aBuilder())
 			        }
-			        func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<any Widget> {
 			            .init(widget: { values_bBuilder in DefaultWidget(bBuilder: values_bBuilder) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -989,6 +991,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_F90885A67E70FC66 {}
 			}
@@ -1002,10 +1006,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> Flow.__safeDI_WidgetSendableCarrier<any Widget> {
+			        @Sendable nonisolated func __safeDI_widgetSendableBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetSendableCarrier<any Widget> {
 			            .init(aBuilder: { __safeDI_aBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        @Sendable nonisolated func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<any Widget> {
 			            .init(widget: { values_bBuilder in DefaultWidget(bBuilder: values_bBuilder) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -1121,6 +1125,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_924FCAF3F7011E9C {}
 			}
@@ -1134,16 +1140,16 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Flow.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier<any Widget> {
 			            .init(xBuilder: __safeDI_xBuilder())
 			        }
-			        func __safeDI_xBuilder() -> Flow.__safeDI_WidgetCarrier_X<any Widget> {
+			        func __safeDI_xBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_X<any Widget> {
 			            .init(p: __safeDI_p())
 			        }
-			        func __safeDI_p() -> Flow.__safeDI_WidgetCarrier_P<any Widget> {
+			        func __safeDI_p() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_P<any Widget> {
 			            .init(aBuilder: __safeDI_aBuilder())
 			        }
-			        func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<any Widget> {
 			            .init(widget: { values_bBuilder, values_xBuilder in DefaultWidget(bBuilder: values_bBuilder) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -1245,6 +1251,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_B9495D8C150DFE63 {}
 			}
@@ -1258,13 +1266,13 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_widgetBuilder() -> Flow.__safeDI_WidgetCarrier<any Widget> {
+			        func __safeDI_widgetBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier<any Widget> {
 			            .init(aBuilder: __safeDI_aBuilder(), bBuilder: __safeDI_bBuilder())
 			        }
-			        func __safeDI_aBuilder() -> Flow.__safeDI_WidgetCarrier_A<any Widget> {
+			        func __safeDI_aBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_A<any Widget> {
 			            .init(widget: { values_bBuilder, values_mark in DefaultWidget(mark: values_mark) })
 			        }
-			        func __safeDI_bBuilder() -> Flow.__safeDI_WidgetCarrier_B<any Widget> {
+			        func __safeDI_bBuilder() -> __safeDI_Feature_Flow.__safeDI_WidgetCarrier_B<any Widget> {
 			            .init(widget: { values_aBuilder, values_mark in DefaultWidget(mark: values_mark) })
 			        }
 			        func __safeDI_flow() -> Flow {
@@ -1350,6 +1358,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Flow = Flow
 
 			extension Flow {
 			    public enum __safeDI_Flow_718D345E8C7D7CDC {}
@@ -1463,6 +1473,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Flow = Flow
+
 			extension Flow {
 			    public enum __safeDI_Flow_2A5D7C0AC32A2FE8 {}
 			}
@@ -1550,6 +1562,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        self.init(flow: flow, a: a)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_4A13B76BB56BF2A2 {}
@@ -2493,6 +2507,8 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		        self.init(aBuilder: aBuilder, bBuilder: bBuilder, other: other)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Flow = Flow
 
 		extension Flow {
 		    public enum __safeDI_Flow_57C7CE5621AD17A2 {}

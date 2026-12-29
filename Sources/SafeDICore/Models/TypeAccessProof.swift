@@ -1335,6 +1335,11 @@ extension TypeAccessProof {
 			declarations.meaning(of: type, mentionedFrom: mentioningModule)
 		}
 
+		/// How many declarations of `type`, in any module, `meaning(of:mentionedFrom:)` reads.
+		func numberOfDeclarations(of type: TypeDescription) -> Int {
+			declarations.numberOfDeclarations(of: type)
+		}
+
 		private let declarations: PlainTypeDeclarations
 	}
 }
@@ -1405,6 +1410,11 @@ extension TypeAccessProof {
 				undeterminedModuleNames: undeterminedModuleNames,
 				mayMeanDeclarationOfUnknownModule: declarations.contains { $0.moduleName == nil },
 			)
+		}
+
+		/// How many declarations of `type` there are, in any module.
+		func numberOfDeclarations(of type: TypeDescription) -> Int {
+			declarationsByType[type.plainDeclarationKey]?.count ?? 0
 		}
 
 		/// The plain declarations a mention of `type` in a declaration of the module of `mentioning` names by its name, in

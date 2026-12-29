@@ -706,6 +706,8 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_InnerMod_Inner = Inner
+
 		extension Inner {
 		    public enum __safeDI_Inner_FCE996E4E101DCD3 {}
 		}
@@ -800,9 +802,9 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (LazilyInstantiated<Db>, K, Inner) -> __safeDI_Built
-		        public let inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let inner: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (LazilyInstantiated<Db>, K, Inner) -> __safeDI_Built, inner: Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (LazilyInstantiated<Db>, K, Inner) -> __safeDI_Built, inner: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.inner = inner
 		        }
@@ -814,7 +816,7 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		    public init(__safeDI_db: @autoclosure @escaping () -> Db, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let db = LazilyInstantiated<Db>(__safeDI_db)
 		        let k = K(db: db.instance)
-		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+		        @inline(never) func __safeDI_inner(up: __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 		            _ = Inner.__safeDI_Inner_FCE996E4E101DCD3.self // If this line does not compile, compile the code SafeDI generates for module InnerMod into InnerMod: under Bazel, add InnerMod’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Inner(__safeDI_db: db.instance, __safeDI_apiBuilder: up)
 		        }
@@ -823,6 +825,8 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		        self.init(k: k, api: api, inner: inner)
 		    }
 		}
+
+		public typealias __safeDI_Feat_F = F
 
 		extension F {
 		    public enum __safeDI_F_B6D9BD662693F0E4 {}
@@ -944,10 +948,10 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let db = Db()
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db, values_k, values_inner in Live(db: db) }, inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db in Live(db: values_db) })
 		        }
 		        func __safeDI_f() -> F {
@@ -1034,10 +1038,10 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 		extension Root {
 		    public init() {
 		        let db = Db()
-		        func __safeDI_apiBuilder() -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db, values_k, values_inner in Live(db: db) }, inner: __safeDI_inner())
 		        }
-		        func __safeDI_inner() -> Inner.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_inner() -> __safeDI_InnerMod_Inner.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_db in Live(db: values_db) })
 		        }
 		        func __safeDI_f() -> F {

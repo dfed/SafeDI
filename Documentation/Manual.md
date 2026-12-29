@@ -755,13 +755,15 @@ public struct DefaultFraudDetector: FraudDetector, Instantiable {
 
 SafeDI instantiates the property wherever an `@Instantiable` declaration it reads fulfills the property’s type, or the type its `fulfilledByType:` names. Where none does, the property is `nil`, with no warning: the second application needs no do-nothing implementation. A declaration that is [`mockOnly`](#the-mockonly-parameter) fulfills the type only for mocks, so it does not make the property available.
 
+A type fulfills a protocol because it lists it, never because of its own name. To fill the place above from another module, declare a type with a name of its own and list the protocol as the property spells it, `@Instantiable(fulfillingAdditionalTypes: [(any FraudDetector).self])`. Where the property belongs to a [seam’s](#generating-a-dependency-tree-per-module) tree, a class of the application that is itself named `FraudDetector` leaves it `nil`. Elsewhere, Swift doesn’t compile the generated code beside such a class: rename the class.
+
 The property’s type must be optional, spelled with one `?`, and the macro checks it, with a fix-it. Whether or not SafeDI instantiates the property, it is the [nearest declaration](#received) of its label for the types beneath it, which receive it as the optional it is declared as: with `@Received`, or with `@Received(onlyIfAvailable: true)`. A type beneath it never receives the dependency as a non-optional type, since the same code must build in an application that does not declare the type.
 
 The module of a [seam](#generating-a-dependency-tree-per-module) cannot see what the applications that call it declare. When no declaration the seam’s module reads fulfills such a property in the seam’s tree, the seam’s generated initializer takes a builder that returns the optional type, as it does for [a protocol only the application implements](#generating-a-dependency-tree-per-module): an application that declares a fulfilling type builds it there, and one that declares none passes `nil`, with no error. For a type spelled as an array (`[Element]`), a dictionary (`[Key: Value]`), a tuple, a closure, a metatype or `Void`, which no `@Instantiable` type fulfills, the initializer takes no builder, and the property is `nil` in every application. A type spelled by its name, such as `Array<Element>` or a type alias, gets a builder as any other does.
 
 ## Renaming and retyping dependencies
 
-Use `@Received(fulfilledByDependencyNamed:ofType:)` to give a dependency a second name and type. `fulfilledByDependencyNamed` names an `@Instantiated` or `@Forwarded` property of this type. If this type has none of that name, SafeDI looks for it above, as for any [`@Received`](#received) property. Types further down the tree can then `@Received` the same instance under either name and type.
+Use `@Received(fulfilledByDependencyNamed:ofType:)` to give a dependency a second name and type. `fulfilledByDependencyNamed` names an `@Instantiated` or `@Forwarded` property of this type. If this type has none of that name, SafeDI looks for it above, as for any [`@Received`](#received) property. Types further down the tree can then `@Received` the same instance under either name and type. An instantiator received under a second name builds the same thing, but may be another object.
 
 Here, a parent instantiates a read-write `UserManager`, and renames it to make it available as a `UserVendor`. A child receives the same instance as the read-only `UserVendor`:
 
@@ -991,10 +993,10 @@ A tree that calls the seam fills the builder when its module can see an implemen
 
 ```swift
 // Generated in module App, which declares `DefaultUserService`, an implementation of `UserService`.
-func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<any UserService> {
     .init(profile: { values_analytics in __safeDI_profile(analytics: values_analytics) })
 }
-func __safeDI_profile(analytics: Analytics) -> Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
+func __safeDI_profile(analytics: Analytics) -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier_Profile<any UserService> {
     .init(userService: { DefaultUserService(analytics: analytics) })
 }
 func __safeDI_service() -> Service {
@@ -1002,6 +1004,8 @@ func __safeDI_service() -> Service {
     return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 }
 ```
+
+`__safeDI_Feature_Service` is an alias of `Service` that SafeDI declares in `Feature`, so that `App` may have a type named `Service` of its own.
 
 The filling module builds the implementation from the values the seam binds on the way to the place and its own tree. Those types and initializers must be visible there, as a root’s are. A value the implementation receives must be bound on that way or come from the filling module.
 

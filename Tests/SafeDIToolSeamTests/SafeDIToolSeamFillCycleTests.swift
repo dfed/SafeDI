@@ -647,7 +647,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> Live {
@@ -662,7 +662,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		            _ = Other.__safeDI_Other_D0DF39ED60BA8025.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Other(__safeDI_apiBuilder: __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_apiBuilder_() -> Other.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Other.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_home() -> Home {
@@ -727,7 +727,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_api() -> Live {
@@ -739,14 +739,14 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		            _ = Other.__safeDI_Other_D0DF39ED60BA8025.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Other(__safeDI_apiBuilder: __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_apiBuilder_() -> Other.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Other.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_thirdBuilder() -> Third {
 		            _ = Third.__safeDI_Third_F166B17DEFB41F94.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Third(__safeDI_apiBuilder: __safeDI_apiBuilder_3())
 		        }
-		        func __safeDI_apiBuilder_3() -> Third.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_3() -> __safeDI_Feature_Third.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { __safeDI_api() })
 		        }
 		        func __safeDI_home() -> Home {
@@ -855,10 +855,10 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
 		        }
-		        func __safeDI_widgetBuilder() -> Seam.__safeDI_WidgetCarrier<any Widget> {
+		        func __safeDI_widgetBuilder() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier<any Widget> {
 		            .init(relay: { values_value, values_seamBuilder in __safeDI_relay() })
 		        }
-		        func __safeDI_relay() -> Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		        func __safeDI_relay() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
 		            .init(widget: { values_value in __safeDI_widget(value: values_value) })
 		        }
 		        func __safeDI_widget(value: Value?) -> DefaultWidget {
@@ -901,10 +901,10 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
 		        }
-		        func __safeDI_widgetBuilder() -> Seam.__safeDI_WidgetCarrier<any Widget> {
+		        func __safeDI_widgetBuilder() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier<any Widget> {
 		            .init(relay: { values_value, values_seamBuilder in __safeDI_relay() })
 		        }
-		        func __safeDI_relay() -> Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		        func __safeDI_relay() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
 		            .init(widget: { values_value in __safeDI_widget(value: values_value) })
 		        }
 		        func __safeDI_widget(value: Value?) -> DefaultWidget {
@@ -952,10 +952,10 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		            _ = Seam.__safeDI_Seam_79745D7138ACEF07.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Seam(__safeDI_value: value, __safeDI_seamBuilder: seamBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
 		        }
-		        func __safeDI_widgetBuilder() -> Seam.__safeDI_WidgetCarrier<any Widget> {
+		        func __safeDI_widgetBuilder() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier<any Widget> {
 		            .init(relay: { values_value, values_seamBuilder in __safeDI_relay() })
 		        }
-		        func __safeDI_relay() -> Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
+		        func __safeDI_relay() -> __safeDI_Feature_Seam.__safeDI_WidgetCarrier_Relay<any Widget> {
 		            .init(widget: { values_value in __safeDI_widget(value: values_value) })
 		        }
 		        func __safeDI_widget(value: Value?) -> DefaultWidget {
@@ -966,7 +966,7 @@ struct SafeDIToolSeamFillCycleTests: ~Copyable {
 		            _ = Inner.__safeDI_Inner_972C5D0DA685DBB1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Inner(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(value: value))
 		        }
-		        func __safeDI_gadgetBuilder(value: Value?) -> Inner.__safeDI_GadgetCarrier<any Gadget> {
+		        func __safeDI_gadgetBuilder(value: Value?) -> __safeDI_Feature_Inner.__safeDI_GadgetCarrier<any Gadget> {
 		            .init(gadget: { __safeDI_gadget(value: value) })
 		        }
 		        func __safeDI_gadget(value: Value?) -> DefaultGadget {

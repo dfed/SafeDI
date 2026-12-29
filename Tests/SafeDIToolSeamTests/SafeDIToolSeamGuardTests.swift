@@ -92,6 +92,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_4D9476E4D069B289 {}
 		}
@@ -103,10 +105,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger, values_navigator in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -181,6 +183,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_70AF4E4105299892 {}
 		}
@@ -192,13 +196,13 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(stepBuilder: { values_logger in __safeDI_stepBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_stepBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Step<any Api> {
+		        func __safeDI_stepBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Step<any Api> {
 		            .init(detailBuilder: __safeDI_detailBuilder(logger: logger))
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -261,6 +265,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_1A867B1C5760DA8E {}
 		}
@@ -272,10 +278,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) }, backupApi: { values_api in LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -336,6 +342,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_9EB7819EA43F2884 {}
 		}
@@ -347,10 +355,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Home.__safeDI_ApiSendableCarrier<any Api> {
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Home.__safeDI_ApiSendableCarrier<any Api> {
 		            .init(detailBuilder: { __safeDI_detailBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_detailBuilder() -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        @Sendable nonisolated func __safeDI_detailBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi() })
 		        }
 		        func __safeDI_home() -> Home {
@@ -412,6 +420,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_39BFF81F0BCF05D7 {}
 		}
@@ -423,10 +433,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger, values_tracker in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -472,10 +482,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(apiBuilder: @escaping () -> any Api) {
-		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(detailBuilder: { _ in __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Home.__safeDI_ApiCarrier_Detail<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Home_SafeDICarrierScope_Api_Detail_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<__safeDI_Built> {
 		            .init(api: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_apiBuilder: __safeDI_noScope_Home_SafeDICarrierScope_Api(apiBuilder))
@@ -497,6 +507,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_6C25FE4006929184 {}
 		}
@@ -508,10 +520,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -573,6 +585,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_6C25FE4006929184 {}
 		}
@@ -584,10 +598,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -647,6 +661,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_6C25FE4006929184 {}
 		}
@@ -658,10 +674,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { LiveApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -721,6 +737,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Home = Home
+
 		extension Home {
 		    public enum __safeDI_Home_6C25FE4006929184 {}
 		}
@@ -732,10 +750,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 		            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger) })
 		        }
-		        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+		        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 		            .init(api: { OtherApi(logger: logger) })
 		        }
 		        func __safeDI_home() -> Home {
@@ -794,6 +812,8 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 	    }
 	}
 
+	public typealias __safeDI_Feature_Home = Home
+
 	extension Home {
 	    public enum __safeDI_Home_6C25FE4006929184 {}
 	}
@@ -807,10 +827,10 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 
 	extension Root {
 	    public convenience init() {
-	        func __safeDI_apiBuilder() -> Home.__safeDI_ApiCarrier<any Api> {
+	        func __safeDI_apiBuilder() -> __safeDI_Feature_Home.__safeDI_ApiCarrier<any Api> {
 	            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger) })
 	        }
-	        func __safeDI_detailBuilder(logger: Logger) -> Home.__safeDI_ApiCarrier_Detail<any Api> {
+	        func __safeDI_detailBuilder(logger: Logger) -> __safeDI_Feature_Home.__safeDI_ApiCarrier_Detail<any Api> {
 	            .init(api: { LiveApi(logger: logger) })
 	        }
 	        func __safeDI_home() -> Home {

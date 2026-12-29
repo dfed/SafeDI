@@ -657,7 +657,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 			if let instantiableType, let instantiableDeclarationType {
 				// Selecting the initializer validates each candidate against the dependencies, so it is selected once.
 				let canonicalConstructionInitializer = canonicalConstructionInitializer
-				return [Instantiable(
+				var instantiable = Instantiable(
 					instantiableType: instantiableType,
 					isRoot: isRoot,
 					generatesDependencyTree: generatesDependencyTree,
@@ -684,7 +684,11 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 					attributesNameMainActor: attributesNameMainActor,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
-				)]
+				)
+				if generatesDependencyTree {
+					instantiable.typeAliasAttributes = typeAliasAttributes
+				}
+				return [instantiable]
 			} else {
 				return []
 			}
@@ -749,6 +753,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private let parentType: TypeDescription?
 	private let enclosingTypeAccess: [AccessDeclaration]
 	private let enclosingExtensionAccess: AccessDeclaration?
+	/// See `Instantiable.typeAliasAttributes`.
+	private var typeAliasAttributes: String?
 	private let conditionalCompilation: ConditionalCompilationHandling
 	private let sourceLocationConverter: SourceLocationConverter?
 	/// The `#if` clauses the evaluator selected for scanning.
@@ -959,6 +965,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
 		attributesNameMainActor = node.attributes.namesMainActor
+		typeAliasAttributes = Self.typeAliasAttributes(of: node)
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {
@@ -1154,5 +1161,35 @@ extension SourceLocationConverter {
 			endLine: end.line,
 			endColumn: end.column,
 		)
+	}
+}
+
+extension InstantiableVisitor {
+	/// The attributes of an alias of the type `declaration` declares, or `nil` where there can be none
+	/// (`Instantiable.typeAliasAttributes`), read from the declaration and each one around it.
+	///
+	/// Asks for each kind of declaration that can hold a type's. A cast to a protocol, such as `WithAttributesSyntax`, would make
+	/// the runtime search every conformance of the executable, once for each kind of node.
+	private static func typeAliasAttributes(of declaration: some SyntaxProtocol) -> String? {
+		var attributes = [String]()
+		for node in sequence(first: Syntax(declaration), next: \.parent) {
+			let limits: (genericParameterClause: GenericParameterClauseSyntax?, attributes: AttributeListSyntax)
+			if let declaration = node.as(ClassDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if let declaration = node.as(StructDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if let declaration = node.as(EnumDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if let declaration = node.as(ActorDeclSyntax.self) {
+				limits = (declaration.genericParameterClause, declaration.attributes)
+			} else if node.is(ExtensionDeclSyntax.self) {
+				return nil
+			} else {
+				continue
+			}
+			guard limits.genericParameterClause == nil, let spellings = limits.attributes.spellingOfAttributesLimitingUse else { return nil }
+			attributes += spellings.filter { !attributes.contains($0) }
+		}
+		return attributes.joined(separator: " ")
 	}
 }

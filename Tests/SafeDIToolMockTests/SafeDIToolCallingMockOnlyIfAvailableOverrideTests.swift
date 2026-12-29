@@ -2618,6 +2618,8 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_App_Screen = Screen
+
 		extension Screen {
 		    public enum __safeDI_Screen_0F92A72B1C9CD27E {}
 		}

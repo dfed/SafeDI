@@ -3974,6 +3974,8 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			    }
 			}
 
+			package typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 			extension FeedScreen {
 			    public enum __safeDI_FeedScreen_85043BBDC9C9C9BD {}
 			}
@@ -3991,7 +3993,7 @@ struct SafeDIToolSeamAccessProofTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        let shared = SharedThing()
-			        func __safeDI_feedServiceBuilder() -> FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
+			        func __safeDI_feedServiceBuilder() -> __safeDI_FeedModule_FeedScreen.__safeDI_FeedServiceCarrier<FeedService> {
 			            .init(service: { values in AppFeedService(shared: values.shared) })
 			        }
 			        func __safeDI_feed() -> FeedScreen {

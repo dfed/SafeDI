@@ -114,7 +114,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		            _ = Deck.__safeDI_Deck_41E8E4B0021D2114.self // If this line does not compile, compile the code SafeDI generates for module Plans into Plans: under Bazel, add Plans’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Deck(__safeDI_crewSendableBuilder: __safeDI_crewSendableBuilder(up: up))
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_crewSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Deck.__safeDI_CrewSendableCarrier<any Crew> {
+		        @inline(never) @Sendable nonisolated func __safeDI_crewSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> __safeDI_Plans_Deck.__safeDI_CrewSendableCarrier<any Crew> {
 		            .init(crew: { __safeDI_crew(up: up) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_crew(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Sailor {
@@ -138,7 +138,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		            return Cabin(deckBuilder: deckBuilder, flag: flag)
 		        }
 		        let cabin: Cabin = __safeDI_cabin(up: __safeDI_flagOptionalBuilder.cabin(SafeDIScope_FlagOptional.cabin_Values()), up_above: { {
-		                @Sendable nonisolated func __safeDI_noScope_Ship_SafeDIScope_FlagOptional_Cabin_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Ship.SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built> {
+		                @Sendable nonisolated func __safeDI_noScope_Ship_SafeDIScope_FlagOptional_Cabin_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Ships_Ship.SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built> {
 		                    .init(flag: { _ in __safeDI_builder() })
 		                }
 		                // `Cabin`’s tree gets `nil` for each `Flag` that the caller of `Ship` builds, as no builder for it can be handed on to here.
@@ -147,6 +147,8 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		        self.init(cabin: cabin)
 		    }
 		}
+
+		public typealias __safeDI_Ships_Ship = Ship
 
 		extension Ship {
 		    public enum __safeDI_Ship_9E379C027C777338 {}

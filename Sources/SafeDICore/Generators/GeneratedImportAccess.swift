@@ -108,6 +108,13 @@ public struct GeneratedImportAccess: Sendable {
 			{
 				declaringModulesByTypeName[typeName, default: []].insert(declaringModule)
 			}
+			// A seam's levels are named through the alias its module declares.
+			if instantiable.typeAliasAttributes != nil,
+			   let moduleName = instantiable.moduleName,
+			   let declaringModule = declaringModule(moduleName: moduleName, sourceFilePath: instantiable.sourceFilePath)
+			{
+				declaringModulesByTypeName[ReservedName.seamTypeAliasName(ofSeamType: instantiable.concreteInstantiable, inModuleNamed: moduleName), default: []].insert(declaringModule)
+			}
 			// A dependency's file that names a type imports the module that declares it.
 			if let sourceFilePath = instantiable.sourceFilePath,
 			   let moduleNames = writtenLevels.dependencyFileModuleNames(ofFileAt: sourceFilePath, declaredIn: instantiable.moduleName)

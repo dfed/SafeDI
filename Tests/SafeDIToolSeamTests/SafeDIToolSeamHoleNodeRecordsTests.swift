@@ -96,6 +96,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Office = Office
+
 		extension Office {
 		    public enum __safeDI_Office_AFB1E5989EE44507 {}
 		}
@@ -141,6 +143,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Office = Office
+
 		extension Office {
 		    public enum __safeDI_Office_F1F8206144BBCF37 {}
 		}
@@ -184,6 +188,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		        self.init(panelBuilder: panelBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_5E2615FF7227915E {}
@@ -246,6 +252,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Office = Office
+
 		extension Office {
 		    public enum __safeDI_Office_3C6CF7140BBFDF98 {}
 		}
@@ -288,6 +296,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		        self.init(lazyPanel: lazyPanel)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_5AAB40B9C8F56EB1 {}
@@ -348,6 +358,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Office = Office
+
 		extension Office {
 		    public enum __safeDI_Office_9DAEE3A982CBDF59 {}
 		}
@@ -407,6 +419,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		        self.init(panel: panel, renamer: renamer)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_B101590DE8EACC6A {}

@@ -740,6 +740,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_FA5369582812EEA1 {}
 			}
@@ -751,13 +753,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() })
 			        }
-			        func __safeDI_tBuilder() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<any Api> {
 			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -865,6 +867,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_5ADBAC71ED742FF9 {}
 			}
@@ -877,13 +881,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			extension Root {
 			    public init() {
 			        let mark = Mark()
-			        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_tBuilder() })
 			        }
-			        func __safeDI_tBuilder() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<any Api> {
 			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -993,6 +997,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_8FFA03E540887149 {}
 			}
@@ -1004,13 +1010,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_apiBuilder() -> Hub.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier<any Api> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() }, cBuilder: { values_mark, values_tBuilder in __safeDI_cBuilder() }, t: { values_mark, values_tBuilder, values_cBuilder in __safeDI_tBuilder() })
 			        }
-			        func __safeDI_tBuilder() -> Hub.__safeDI_ApiCarrier_T<any Api> {
+			        func __safeDI_tBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_T<any Api> {
 			            .init(cBuilder: { values_mark, values_reader in __safeDI_cBuilder() }, api: { values_mark, values_reader, values_cBuilder in LiveApi(mark: values_mark) })
 			        }
-			        func __safeDI_cBuilder() -> Hub.__safeDI_ApiCarrier_C<any Api> {
+			        func __safeDI_cBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_C<any Api> {
 			            .init(tBuilder: { values_mark in __safeDI_tBuilder() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -1235,6 +1241,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_2987642971A9E8B1 {}
 			}
@@ -1246,13 +1254,13 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier<any Api> {
 			            .init(a_Sendable: __safeDI_a_Sendable())
 			        }
-			        @Sendable nonisolated func __safeDI_a_Sendable() -> Hub.__safeDI_ApiSendableCarrier_A<any Api> {
+			        @Sendable nonisolated func __safeDI_a_Sendable() -> __safeDI_Feature_Hub.__safeDI_ApiSendableCarrier_A<any Api> {
 			            .init(bBuilder: { __safeDI_bBuilder() })
 			        }
-			        @Sendable nonisolated func __safeDI_bBuilder() -> Hub.__safeDI_ApiCarrier_B<any Api> {
+			        @Sendable nonisolated func __safeDI_bBuilder() -> __safeDI_Feature_Hub.__safeDI_ApiCarrier_B<any Api> {
 			            .init(api: { values_a in LiveApi() })
 			        }
 			        func __safeDI_hub() -> Hub {
@@ -1373,6 +1381,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_A76FE6E9885C1973 {}
 			}
@@ -1471,6 +1481,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		        self.init(n1Builder: n1Builder, n3: n3)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Hub = Hub
 
 		extension Hub {
 		    public enum __safeDI_Hub_7261485EE4774CBF {}
@@ -2071,6 +2083,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Hub = Hub
+
 			extension Hub {
 			    public enum __safeDI_Hub_A81E82AF600D9E71 {}
 			}
@@ -2135,6 +2149,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			        self.init(l: l, aBuilder: aBuilder)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Hub = Hub
 
 			extension Hub {
 			    public enum __safeDI_Hub_B1DF1D25EC5280B1 {}

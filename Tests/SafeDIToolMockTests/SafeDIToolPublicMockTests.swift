@@ -16486,6 +16486,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16614,6 +16616,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16758,6 +16762,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16886,6 +16892,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}

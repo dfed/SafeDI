@@ -113,6 +113,8 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Hub = Hub
+
 		extension Hub {
 		    public enum __safeDI_Hub_3D75CCE171D19C35 {}
 		}
@@ -198,6 +200,8 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		        self.init(tBuilder: tBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Hub = Hub
 
 		extension Hub {
 		    public enum __safeDI_Hub_88A95028E46E54DE {}

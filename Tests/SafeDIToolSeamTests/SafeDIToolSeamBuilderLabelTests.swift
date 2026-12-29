@@ -74,7 +74,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(livePanel_PanelBuilder: @escaping ErasedInstantiator<String, any Panel>.Builder) {
-		        @Sendable nonisolated func __safeDI_noScope_Toolbar_SafeDICarrierScope_LivePanel_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) -> Toolbar.__safeDI_LivePanel_PanelCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Toolbar_SafeDICarrierScope_LivePanel_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<String, __safeDI_Built>.Builder) -> __safeDI_Feature_Toolbar.__safeDI_LivePanel_PanelCarrier<__safeDI_Built> {
 		            .init(panelBuilder: { _ in __safeDI_builder })
 		        }
 		        self.init(__safeDI_livePanel_PanelBuilder: __safeDI_noScope_Toolbar_SafeDICarrierScope_LivePanel_Panel(livePanel_PanelBuilder))
@@ -89,6 +89,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Toolbar = Toolbar
+
 		extension Toolbar {
 		    public enum __safeDI_Toolbar_7E934FE75F52C44F {}
 		}
@@ -100,7 +102,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_livePanel_PanelBuilder() -> Toolbar.__safeDI_LivePanel_PanelCarrier<any Panel> {
+		        func __safeDI_livePanel_PanelBuilder() -> __safeDI_Feature_Toolbar.__safeDI_LivePanel_PanelCarrier<any Panel> {
 		            .init(panelBuilder: { values_theme in { __safeDI_panelBuilder(title: $0, theme: values_theme) } })
 		        }
 		        func __safeDI_panelBuilder(title: String, theme: Theme) -> LivePanel {
@@ -148,7 +150,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(livePanel_PanelSendableBuilder: @escaping SendableErasedInstantiator<String, any Panel>.Builder) {
-		        @Sendable nonisolated func __safeDI_noScope_Toolbar_SafeDISendableCarrierScope_LivePanel_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping SendableErasedInstantiator<String, __safeDI_Built>.Builder) -> Toolbar.__safeDI_LivePanel_PanelSendableCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Toolbar_SafeDISendableCarrierScope_LivePanel_Panel<__safeDI_Built>(_ __safeDI_builder: @escaping SendableErasedInstantiator<String, __safeDI_Built>.Builder) -> __safeDI_Feature_Toolbar.__safeDI_LivePanel_PanelSendableCarrier<__safeDI_Built> {
 		            .init(panelBuilder: { __safeDI_builder })
 		        }
 		        self.init(__safeDI_livePanel_PanelSendableBuilder: __safeDI_noScope_Toolbar_SafeDISendableCarrierScope_LivePanel_Panel(livePanel_PanelSendableBuilder))
@@ -163,6 +165,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Toolbar = Toolbar
+
 		extension Toolbar {
 		    public enum __safeDI_Toolbar_F39B6A30B2E5FD88 {}
 		}
@@ -174,7 +178,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_livePanel_PanelSendableBuilder() -> Toolbar.__safeDI_LivePanel_PanelSendableCarrier<any Panel> {
+		        @Sendable nonisolated func __safeDI_livePanel_PanelSendableBuilder() -> __safeDI_Feature_Toolbar.__safeDI_LivePanel_PanelSendableCarrier<any Panel> {
 		            .init(panelBuilder: { { __safeDI_panelBuilder(title: $0) } })
 		        }
 		        @Sendable nonisolated func __safeDI_panelBuilder(title: String) -> LivePanel {
@@ -213,7 +217,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(impl_ApiBuilder: @escaping ErasedInstantiator<Int, any Api>.Builder) {
-		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> F.__safeDI_Impl_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Feature_F.__safeDI_Impl_ApiCarrier<__safeDI_Built> {
 		            .init(a: { __safeDI_builder })
 		        }
 		        self.init(__safeDI_impl_ApiBuilder: __safeDI_noScope_F_SafeDICarrierScope_Impl_Api(impl_ApiBuilder))
@@ -226,6 +230,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(a: a)
 		    }
 		}
+
+		public typealias __safeDI_Feature_F = F
 
 		extension F {
 		    public enum __safeDI_F_4D7BB582FA0FAAC3 {}
@@ -301,13 +307,13 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(impl_ApiBuilder: @escaping ErasedInstantiator<Int, any Api>.Builder, impl_OtherBuilder: @escaping ErasedInstantiator<Int, any Other>.Builder) {
-		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> F.__safeDI_Impl_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Feature_F.__safeDI_Impl_ApiCarrier<__safeDI_Built> {
 		            .init(a: { __safeDI_builder })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> F.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Feature_F.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
 		            .init(child: { _ in __safeDI_noScope_F_SafeDICarrierScope_Impl_Other_Child_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Other_Child_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> F.__safeDI_Impl_OtherCarrier_Child<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Other_Child_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Feature_F.__safeDI_Impl_OtherCarrier_Child<__safeDI_Built> {
 		            .init(o: { __safeDI_builder })
 		        }
 		        self.init(__safeDI_impl_ApiBuilder: __safeDI_noScope_F_SafeDICarrierScope_Impl_Api(impl_ApiBuilder), __safeDI_impl_OtherBuilder: __safeDI_noScope_F_SafeDICarrierScope_Impl_Other(impl_OtherBuilder))
@@ -325,6 +331,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(a: a, child: child)
 		    }
 		}
+
+		public typealias __safeDI_Feature_F = F
 
 		extension F {
 		    public enum __safeDI_F_CC78157CEA6F00A8 {}
@@ -463,7 +471,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(impl_OtherBuilder: @escaping ErasedInstantiator<Int, any Other>.Builder) {
-		        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Lib_Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
 		            .init(a2: { __safeDI_builder })
 		        }
 		        self.init(__safeDI_impl_OtherBuilder: __safeDI_noScope_Inner_SafeDICarrierScope_Impl_Other(impl_OtherBuilder))
@@ -476,6 +484,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(a2: a2)
 		    }
 		}
+
+		public typealias __safeDI_Lib_Inner = Inner
 
 		extension Inner {
 		    public enum __safeDI_Inner_137C551F8A2B7513 {}
@@ -537,9 +547,9 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_Impl_OtherCarrier<__safeDI_Built> {
-		        public let inner: Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built>
+		        public let inner: __safeDI_Lib_Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built>
 
-		        public init(inner: Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built>) {
+		        public init(inner: __safeDI_Lib_Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built>) {
 		            self.inner = inner
 		        }
 		    }
@@ -547,13 +557,13 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(impl_ApiBuilder: @escaping ErasedInstantiator<Int, any Api>.Builder, impl_OtherBuilder: @escaping ErasedInstantiator<Int, any Other>.Builder) {
-		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> F.__safeDI_Impl_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Api<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Feature_F.__safeDI_Impl_ApiCarrier<__safeDI_Built> {
 		            .init(a: { _ in __safeDI_builder })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> F.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_F_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Feature_F.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
 		            .init(inner: __safeDI_noScope_Inner_SafeDICarrierScope_Impl_Other(__safeDI_builder))
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Inner_SafeDICarrierScope_Impl_Other<__safeDI_Built>(_ __safeDI_builder: @escaping ErasedInstantiator<Int, __safeDI_Built>.Builder) -> __safeDI_Lib_Inner.__safeDI_Impl_OtherCarrier<__safeDI_Built> {
 		            .init(a2: { __safeDI_builder })
 		        }
 		        self.init(__safeDI_impl_ApiBuilder: __safeDI_noScope_F_SafeDICarrierScope_Impl_Api(impl_ApiBuilder), __safeDI_impl_OtherBuilder: __safeDI_noScope_F_SafeDICarrierScope_Impl_Other(impl_OtherBuilder))
@@ -562,7 +572,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public init(__safeDI_impl_ApiBuilder: __safeDI_Impl_ApiCarrier<any Api>, __safeDI_impl_OtherBuilder: __safeDI_Impl_OtherCarrier<any Other>) {
-		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_Impl_OtherCarrier<any Other>) -> Inner {
+		        @inline(never) func __safeDI_inner(up: __safeDI_Lib_Inner.__safeDI_Impl_OtherCarrier<any Other>) -> Inner {
 		            _ = Inner.__safeDI_Inner_137C551F8A2B7513.self // If this line does not compile, compile the code SafeDI generates for module Lib into Lib: under Bazel, add Lib’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Inner(__safeDI_impl_OtherBuilder: up)
 		        }
@@ -571,6 +581,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(a: a, inner: inner)
 		    }
 		}
+
+		public typealias __safeDI_Feature_F = F
 
 		extension F {
 		    public enum __safeDI_F_CCB84A5ED067E4CA {}
@@ -734,7 +746,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(apiBuilder: Int, apiBuilder_: @escaping () -> any Api) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(api: { _ in __safeDI_builder() })
 		        }
 		        self.init(__safeDI_apiBuilder: apiBuilder, __safeDI_apiBuilder_: __safeDI_noScope_Host_SafeDICarrierScope_Api(apiBuilder_))
@@ -747,6 +759,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(apiBuilder: apiBuilder, api: api)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_BF70F492F1E5D486 {}
@@ -763,7 +777,7 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		            _ = Host.__safeDI_Host_BF70F492F1E5D486.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Host(__safeDI_apiBuilder: apiBuilder, __safeDI_apiBuilder_: __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_apiBuilder_() -> Host.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_Host.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_apiBuilder in Live() })
 		        }
 		        func __safeDI_holderBuilder(apiBuilder: Int) -> Holder {
@@ -816,13 +830,13 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(apiBuilder: Int, apiBuilder_: @escaping () -> any Api, apiSendableBuilder: @escaping @Sendable () -> any Api) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(api: { _ in __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Host.__safeDI_ApiSendableCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiSendableCarrier<__safeDI_Built> {
 		            .init(workerBuilder: { __safeDI_noScope_Host_SafeDICarrierScope_Api_Worker_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ApiCarrier_Worker<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiCarrier_Worker<__safeDI_Built> {
 		            .init(api: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_apiBuilder: apiBuilder, __safeDI_apiBuilder_: __safeDI_noScope_Host_SafeDICarrierScope_Api(apiBuilder_), __safeDI_apiSendableBuilder: __safeDI_noScope_Host_SafeDISendableCarrierScope_Api(apiSendableBuilder))
@@ -842,6 +856,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(apiBuilder: apiBuilder, api: api, workerBuilder: workerBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_3E4880D03222C100 {}
@@ -886,13 +902,13 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(apiSendableBuilder: Int, apiBuilder: @escaping () -> any Api, apiSendableBuilder_: @escaping @Sendable () -> any Api) {
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ApiCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(api: { _ in __safeDI_builder() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> Host.__safeDI_ApiSendableCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDISendableCarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiSendableCarrier<__safeDI_Built> {
 		            .init(workerBuilder: { __safeDI_noScope_Host_SafeDICarrierScope_Api_Worker_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ApiCarrier_Worker<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Host_SafeDICarrierScope_Api_Worker_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ApiCarrier_Worker<__safeDI_Built> {
 		            .init(api: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_apiSendableBuilder: apiSendableBuilder, __safeDI_apiBuilder: __safeDI_noScope_Host_SafeDICarrierScope_Api(apiBuilder), __safeDI_apiSendableBuilder_: __safeDI_noScope_Host_SafeDISendableCarrierScope_Api(apiSendableBuilder_))
@@ -912,6 +928,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		        self.init(apiSendableBuilder: apiSendableBuilder, api: api, workerBuilder: workerBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Host = Host
 
 		extension Host {
 		    public enum __safeDI_Host_7A37A111A00D0246 {}
@@ -962,6 +980,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_062D71729FD4D920 {}
 		}
@@ -973,10 +993,10 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 
 		extension Root {
 		    public init() {
-		        func __safeDI_impl_Api_ImplBuilder() -> Host.__safeDI_Impl_Api_ImplCarrier<any Api> {
+		        func __safeDI_impl_Api_ImplBuilder() -> __safeDI_Feature_Host.__safeDI_Impl_Api_ImplCarrier<any Api> {
 		            .init(api: { Impl() })
 		        }
-		        func __safeDI_impl_Api_Impl_ApiBuilder() -> Host.__safeDI_Impl_Api_Impl_ApiCarrier<any Impl_Api> {
+		        func __safeDI_impl_Api_Impl_ApiBuilder() -> __safeDI_Feature_Host.__safeDI_Impl_Api_Impl_ApiCarrier<any Impl_Api> {
 		            .init(implApi: { values_api in LiveImplApi() })
 		        }
 		        func __safeDI_host() -> Host {
@@ -1072,6 +1092,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_1C551801B1DCB5E7 {}
 		}
@@ -1157,6 +1179,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum __safeDI_Host_DE18E654F9339849 {}
 		}
@@ -1232,6 +1256,8 @@ struct SafeDIToolSeamBuilderLabelTests: ~Copyable {
 			        self.init(serviceSendable: serviceSendable, service: service, serviceSendableService: serviceSendableService)
 			    }
 			}
+
+			public typealias __safeDI_Feature_Host = Host
 
 			extension Host {
 			    public enum __safeDI_Host_EB76ABB2A073308B {}

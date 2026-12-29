@@ -2691,6 +2691,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Detail = Detail
+
 				extension Detail {
 				    public enum __safeDI_Detail_5BF800DF64AF87BC {}
 				}
@@ -2757,6 +2759,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_4B1BB82FBB5FCB74 {}
@@ -2825,6 +2829,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Detail = Detail
+
 				extension Detail {
 				    public enum __safeDI_Detail_1E431DCF4CE7D9F8 {}
 				}
@@ -2892,6 +2898,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Detail = Detail
+
 				extension Detail {
 				    public enum __safeDI_Detail_DCB57C82D400ADD0 {}
 				}
@@ -2958,6 +2966,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 				        self.init(session: session, api: api)
 				    }
 				}
+
+				public typealias __safeDI_Feature_Detail = Detail
 
 				extension Detail {
 				    public enum __safeDI_Detail_6DF06B279E8F6E82 {}

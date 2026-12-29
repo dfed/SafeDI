@@ -270,9 +270,9 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.drive_engineBuilder = drive_engineBuilder
 		                }
 		            }
@@ -306,10 +306,10 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let car_driveBuilder: (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let car_driveBuilder: (car_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
 		            public let rack: (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>
 
-		            public init(car_driveBuilder: @escaping (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>, rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>) {
+		            public init(car_driveBuilder: @escaping (car_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>, rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>) {
 		                self.car_driveBuilder = car_driveBuilder
 		                self.rack = rack
 		            }
@@ -319,14 +319,14 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_sparkOptionalBuilder: SafeDIScope_SparkOptional.__safeDI_Builder<(any Spark)?>) {
-		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		        @inline(never) func __safeDI_driveBuilder(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<any Drive> {
 		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_engineBuilder_Values())) })
 		        }
-		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
+		        @inline(never) func __safeDI_drive(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
 		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Motor", declaringModule: "Motors"))
 		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		        @inline(never) func __safeDI_engineBuilder(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<any Engine> {
 		            .init(engine: { __safeDI_engine(up: up.engine()) })
 		        }
 		        @inline(never) func __safeDI_engine(up: SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>) -> Piston {
@@ -337,7 +337,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		            let spark: (any Spark)? = up.spark(SafeDIScope_SparkOptional.Rack_Scope.spark_Values())
 		            return Rack(spark: spark)
 		        }
-		        @inline(never) func __safeDI_car(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
+		        @inline(never) func __safeDI_car(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
 		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Car", declaringModule: "Cars"))
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
 		        }
@@ -346,6 +346,8 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		        self.init(car: car, rack: rack)
 		    }
 		}
+
+		public typealias __safeDI_Garages_Garage = Garage
 
 		extension Garage {
 		    public enum __safeDI_Garage_286835034AF71393 {}
@@ -391,9 +393,9 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let drive_engineBuilder: (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(drive_engineBuilder: @escaping (drive_engineBuilder_Values) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.drive_engineBuilder = drive_engineBuilder
 		                }
 		            }
@@ -415,9 +417,9 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
 		            public let rack: (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>
-		            public let car_driveBuilder: (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let car_driveBuilder: (car_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>, car_driveBuilder: @escaping (car_driveBuilder_Values) -> Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(rack: @escaping (rack_Values) -> SafeDIScope_SparkOptional.Rack_Scope.__safeDI_Builder<__safeDI_Built>, car_driveBuilder: @escaping (car_driveBuilder_Values) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.rack = rack
 		                self.car_driveBuilder = car_driveBuilder
 		            }
@@ -432,21 +434,21 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		            return Rack(spark: spark)
 		        }
 		        let rack: Rack = __safeDI_rack(up: __safeDI_sparkOptionalBuilder.rack(SafeDIScope_SparkOptional.rack_Values()))
-		        @inline(never) func __safeDI_driveBuilder(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car.__safeDI_DriveCarrier<any Drive> {
+		        @inline(never) func __safeDI_driveBuilder(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> __safeDI_Cars_Car.__safeDI_DriveCarrier<any Drive> {
 		            .init(drive: { __safeDI_drive(up: up.drive().drive_engineBuilder(SafeDIScope_SparkOptional.Motor_Scope.drive_engineBuilder_Values())) })
 		        }
-		        @inline(never) func __safeDI_drive(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
+		        @inline(never) func __safeDI_drive(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor {
 		            _ = Motor.__safeDI_Motor_0817A2442E3AC5C0.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Motor", declaringModule: "Motors"))
 		            return Motor(__safeDI_engineBuilder: __safeDI_engineBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_engineBuilder(up: Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> Motor.__safeDI_EngineCarrier<any Engine> {
+		        @inline(never) func __safeDI_engineBuilder(up: __safeDI_Motors_Motor.__safeDI_EngineCarrier<SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>>) -> __safeDI_Motors_Motor.__safeDI_EngineCarrier<any Engine> {
 		            .init(engine: { __safeDI_engine(up: up.engine()) })
 		        }
 		        @inline(never) func __safeDI_engine(up: SafeDIScope_SparkOptional.Piston_Scope.__safeDI_Builder<(any Spark)?>) -> Piston {
 		            let rack: Rack = __safeDI_rack(up: up.rack(SafeDIScope_SparkOptional.Piston_Scope.rack_Values()))
 		            return Piston(rack: rack)
 		        }
-		        @inline(never) func __safeDI_car(up: Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
+		        @inline(never) func __safeDI_car(up: __safeDI_Cars_Car.__safeDI_DriveCarrier<SafeDIScope_SparkOptional.Motor_Scope.__safeDI_Builder<(any Spark)?>>) -> Car {
 		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Car", declaringModule: "Cars"))
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
 		        }
@@ -454,6 +456,8 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		        self.init(car: car, rack: rack)
 		    }
 		}
+
+		public typealias __safeDI_Garages_Garage = Garage
 
 		extension Garage {
 		    public enum __safeDI_Garage_B5F2ACD0B1DF704B {}
