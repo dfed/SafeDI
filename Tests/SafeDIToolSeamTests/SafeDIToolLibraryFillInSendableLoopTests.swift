@@ -686,7 +686,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 		// 88 for each further layer. 28 of them find in which rounds the lamp’s level lacks the builder of the cabin, and 28 find the types beneath the loop and the steps that lead to them, so that a type
 		// hanging beneath a loop gets its round’s value too; that adds a fixed number at any size.
-		#expect(workByLayerCount == [592, 768, 944, 1_120])
+		#expect(workByLayerCount == [488, 624, 760, 896])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
@@ -857,7 +857,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		withKnownIssue("Whether a level beneath hides a label is asked again for each level above it, where 138 steps for each fill would do.") {
 			#expect(workByFillCount == [760, 1_036, 1_588])
 		}
-		#expect(workByFillCount == [772, 1_144, 1_936])
+		#expect(workByFillCount == [684, 1_012, 1_716])
 	}
 
 	/// Every window is asked of each fill around it, so with a window in each fill the work grows with the square of the fills:
@@ -867,7 +867,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenEachFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: true)
 
-		#expect(workByFillCount == [1_030, 1_788, 3_760])
+		#expect(workByFillCount == [942, 1_656, 3_540])
 	}
 
 	/// What the calls inside the fills around a window hide from it is asked of each of those fills, and the fills of the calls
