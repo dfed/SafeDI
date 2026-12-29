@@ -23,9 +23,10 @@
 /// drawn by seed.
 ///
 /// A test sets the window in one mock. Each cell reads it in three rounds: the `Desk` of the mock itself, and the ones that the
-/// next two `Queue`s lead to. The first one holds the test’s window. The later ones hold it too, except where a thread-safe
-/// function builds them: that function can’t capture a value a test sets, so they hold `nil`, as SafeDI 2.4.6 gives in every
-/// later round. Without a window set, every round holds `nil`.
+/// next two `Queue`s lead to. The first one holds the test’s window. The later ones hold it too, except in two
+/// kinds of cell, where they hold `nil`, as SafeDI 2.4.6 gives in every later round. In one a thread-safe function builds them:
+/// that function can’t capture a value a test sets. In the other `Harbor`’s public mock takes the window as a parameter, a
+/// builder for a place, which only the first round fills. Without a window set, every round holds `nil`.
 ///
 /// Every type’s name starts with `H<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerTemplateOracle` judges. No corpus graph changes with this draw.
@@ -162,9 +163,10 @@ enum GraphFuzzerMockValueBesideLibraryLoopDraw {
 		}
 		let deskOfHarbor = cell.isBeneathQuay ? "quay.desk" : "desk"
 		let readsOfDesk = ["window"] + (cell.hasLens ? ["lens.window"] : [])
+		let laterRoundsHoldWindow = !cell.isSendable && cell.caller != .itselfByPublicMock
 		func expected(isSet: Bool) -> String {
 			(0..<3).flatMap { round in
-				readsOfDesk.map { _ in isSet && (round == 0 || !cell.isSendable) ? "the test’s" : "nil" }
+				readsOfDesk.map { _ in isSet && (round == 0 || laterRoundsHoldWindow) ? "the test’s" : "nil" }
 			}.joined(separator: ", ")
 		}
 		return [
