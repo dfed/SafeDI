@@ -334,12 +334,13 @@ extension StoredPublicMockPlan {
 		)
 	}
 
-	/// Whether one way, of one builder, leads to each place of the plan, and hands on or withholds each label once: the record
-	/// then says of the place what the plan does, with nothing to tell apart. Most mocks are such, and reading each place back
-	/// costs as much as making the record.
+	/// Whether one way, of one builder, leads to each place of the plan, and hands on or withholds each label once, as the one
+	/// property that every level of `record` hands on under the label, with no plain builder beside a `@Sendable` one, which could
+	/// share a level that only one of them leads to a place from: the record then says of the place what the plan does, with
+	/// nothing to tell apart. Most mocks are such, and reading each place back costs as much as making the record.
 	private func saysOneThingOfEachPlace(in record: LevelsRecord) -> Bool {
-		zip(record.declarationsNotHanded, record.declarationsNotHanded.dropFirst()).allSatisfy { $0.property.label != $1.property.label }
-			&& holes.allSatisfy(\.isHandedEachLabelOnOneWayAtMost)
+		guard Set(record.builders.lazy.map(\.enumKey.isSendable)).count <= 1, let propertyByLabel = record.propertyByLabel else { return false }
+		return holes.allSatisfy { $0.isHandedEachLabelOnOneWayAtMost(asIn: propertyByLabel) }
 			&& Set(GenerationWork.taking(holes, by: .readingLevelsRecords).lazy.map(\.fillCaseKey)).count == holes.count
 	}
 
@@ -400,12 +401,31 @@ extension SeamSignature.Hole {
 		LevelsRecord.BuiltPlace(caseKey: fillCaseKey, isSendable: isSendable)
 	}
 
-	/// Whether the place has one way, which hands it a value of each label or withholds the one declaration of it, and none hidden,
-	/// replaced where a loop reenters, or bound from the argument of a mock's caller.
-	fileprivate var isHandedEachLabelOnOneWayAtMost: Bool {
+	/// Whether the place has one way, which hands it the property of `propertyByLabel` under each label or withholds the one
+	/// declaration of it, and none hidden, replaced where a loop reenters, or bound from the argument of a mock's caller.
+	fileprivate func isHandedEachLabelOnOneWayAtMost(asIn propertyByLabel: [String: Property]) -> Bool {
 		guard factsOfOtherWays.isEmpty, waysFromOtherRoot.isEmpty, cycleReentryDeclarations.isEmpty, reenteringCallDeclarations.isEmpty, reenteringPlaceFields.isEmpty, declarationsHiddenByFields.isEmpty else { return false }
-		var labels = Set(GenerationWork.taking(fields, by: .readingLevelsRecords).lazy.map(\.property.label))
-		return GenerationWork.taking(uncarriedDeclarations, by: .readingLevelsRecords).allSatisfy { !$0.isBoundFromCallersArgument && labels.insert($0.property.label).inserted }
+		var labels = Set<String>()
+		return GenerationWork.taking(fields, by: .readingLevelsRecords).allSatisfy { labels.insert($0.property.label).inserted && propertyByLabel[$0.property.label] == $0.property }
+			&& GenerationWork.taking(uncarriedDeclarations, by: .readingLevelsRecords).allSatisfy { !$0.isBoundFromCallersArgument && labels.insert($0.property.label).inserted }
+	}
+}
+
+extension LevelsRecord {
+	/// The property that the record's levels hand on under each label, or `nil` where they hand on two under one label, as a
+	/// value and its optional, or where two declarations of one label are withheld.
+	fileprivate var propertyByLabel: [String: Property]? {
+		guard zip(declarationsNotHanded, declarationsNotHanded.dropFirst()).allSatisfy({ $0.property.label != $1.property.label }) else { return nil }
+		var propertyByLabel = [String: Property]()
+		for level in levels {
+			for member in level.members {
+				guard let values = member.values else { continue }
+				for field in GenerationWork.taking(values.fields, by: .readingLevelsRecords) where propertyByLabel.updateValue(field.property, forKey: field.property.label).map({ $0 != field.property }) == true {
+					return nil
+				}
+			}
+		}
+		return propertyByLabel
 	}
 }
 
