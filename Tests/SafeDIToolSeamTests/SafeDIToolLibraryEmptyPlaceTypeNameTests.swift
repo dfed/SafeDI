@@ -52,6 +52,19 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: Namesake.allCases.filter { !$0.isInstantiable }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generateMock_leavesPlaceEmpty_whenAppsOwnTypeHasTheNameOfThePlacesProtocol(namesake: Namesake, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ name in
+				var app = Self.appWithOpenPlace(namesake: namesake, rootArguments: "isRoot: true, generateMock: true", named: name)
+				app.openedValues = "Root.mock()"
+				return app
+			},
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: [("(any Badge)?", false), ("(any Badge)?", true), ("Instantiator<Tab>", false), ("SendableInstantiator<Tab>", false), ("LazilyInstantiated<Tab>", false)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesPlaceEmpty_whenAnotherModulesTypeHasTheNameOfThePlacesProtocol(place: (held: String, isBesideInstantiable: Bool), reversed: Bool) async throws {
@@ -120,6 +133,19 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 			message: "'Badge' is ambiguous for type lookup in this context",
 			reversed: false,
 			integration: integration,
+		)
+	}
+
+	/// Each target lists only the modules it imports, as Bazel targets do, so the app learns what the modules beneath the
+	/// library’s import from the library’s module info file alone.
+	@Test(arguments: [PlacesProtocol.imported, .reExported])
+	mutating func generate_writesCodeSwiftRefuses_whenAppThatListsOnlyItsImportsListsTypeForThePlacesProtocol(origin: PlacesProtocol) async throws {
+		var app = Self.appSeeingTwoProtocols(placesProtocol: origin, modulesWithoutSafeDI: ["Kit"], listing: "Kit.Badge", otherNamed: "Badge")
+		app.dependsOnlyOnImports = true
+		try await expectSwiftRefusesApp(
+			app,
+			message: "'Badge' is ambiguous for type lookup in this context",
+			reversed: false,
 		)
 	}
 
@@ -292,6 +318,8 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		case structure
 		case enumeration
 		case `protocol`
+		/// Refines the library’s protocol.
+		case refiningProtocol
 		case alias
 		case nestedInRoot
 		case instantiable
@@ -303,7 +331,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 
 		var isInstantiable: Bool {
 			switch self {
-			case .class, .structure, .enumeration, .protocol, .alias, .nestedInRoot: false
+			case .class, .structure, .enumeration, .protocol, .refiningProtocol, .alias, .nestedInRoot: false
 			case .instantiable, .instantiableStructure, .instantiableActor, .instantiableByExtension, .conformingInstantiable: true
 			}
 		}
@@ -315,6 +343,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 			case .structure: "struct \(name) {}"
 			case .enumeration: "enum \(name) {}"
 			case .protocol: "protocol \(name) {}"
+			case .refiningProtocol: "protocol \(name): \(name == "Badge" ? "Social.Badge" : "Badge") {}"
 			case .alias: "typealias \(name) = Int"
 			case .nestedInRoot: ""
 			case .instantiable: "@Instantiable\nfinal class \(name): Instantiable {\n\tinit() {}\n}"
@@ -479,7 +508,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		""")
 	}
 
-	private static func appWithOpenPlace(namesake: Namesake, held: String = "(any Badge)?", named name: String) -> LibraryOwnTreeApp {
+	private static func appWithOpenPlace(namesake: Namesake, held: String = "(any Badge)?", rootArguments: String = "isRoot: true", named name: String) -> LibraryOwnTreeApp {
 		let condition = held.hasSuffix("?") ? "(onlyIfAvailable: true)" : ""
 		return app("open-place", """
 		// module: Social package: Shop
@@ -492,7 +521,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		// module: App package: Shop
 		import Social
 		\(namesake.declaration(named: name))
-		@Instantiable(isRoot: true)
+		@Instantiable(\(rootArguments))
 		public final class Root: Instantiable {
 			public init(page: Page) { self.page = page }
 			@Instantiated public let page: Page
