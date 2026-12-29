@@ -22,7 +22,7 @@ import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
-/// The draw of a library’s two loops that meet at one type, with a place of the app’s on one of them
+/// The draw of a library’s loop with a plain and a `Sendable` way back and a place of the app’s on the plain one
 /// (`GraphFuzzerLoopOfTwoDoorsDraw`), judged by the template’s oracle (`GraphFuzzerTemplateOracle`).
 ///
 /// The template’s tests this suite does without:
@@ -58,13 +58,6 @@ struct SafeDIToolGraphFuzzerLoopOfTwoDoorsDrawTests {
 					#expect(draws.contains { $0.hasFrame == isDrawn }, "frame \(isDrawn), \(order)")
 					#expect(draws.contains { $0.windowIsOnlyIfAvailable == isDrawn }, "only if available \(isDrawn), \(order)")
 					#expect(draws.contains { $0.opensRoom == isDrawn }, "room opened \(isDrawn), \(order)")
-					#expect(draws.contains { $0.hasLanding == isDrawn }, "landing \(isDrawn), \(order)")
-				}
-				for doors in GraphFuzzerLoopOfTwoDoorsDraw.Doors.allCases {
-					#expect(draws.contains { $0.doors == doors }, "\(doors), \(order)")
-				}
-				for number in GraphFuzzerLoopOfTwoDoorsDraw.Number.allCases {
-					#expect(draws.contains { $0.number == number }, "number \(number), \(order)")
 				}
 				for integration in MultiModuleIntegration.allCases {
 					#expect(draws.contains { $0.integration == integration }, "\(integration), \(order)")

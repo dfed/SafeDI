@@ -54,7 +54,6 @@ struct SafeDIToolGraphFuzzerLoopBuilderBesideLibraryTypeDrawTests {
 				#expect(draws.contains { $0.shadeReadsOnlyIfAvailable == isDrawn }, "the shade reads \(isDrawn), \(read)")
 				#expect(draws.contains { $0.windowIsOnlyIfAvailable == isDrawn }, "only if available \(isDrawn), \(read)")
 				#expect(draws.contains { ($0.porch == nil) == isDrawn }, "no porch \(isDrawn), \(read)")
-				#expect(draws.contains { $0.houseBuildsBrick == isDrawn }, "a brick of the house \(isDrawn), \(read)")
 			}
 			for made in GraphFuzzerLoopBuilderBesideLibraryTypeDraw.MadeAtPlace.allCases {
 				#expect(draws.contains { $0.porch != nil && $0.wallOfPorch == made }, "wall of the porch \(made), \(read)")

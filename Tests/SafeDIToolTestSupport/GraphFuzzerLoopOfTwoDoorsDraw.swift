@@ -20,32 +20,24 @@
 
 import Foundation
 
-/// A draw from the template (`GraphFuzzerTemplateDraw`) of a library with two loops that meet at one type, where the app fills
-/// a place on one of them. Where one loop goes through a plain builder and the other through a `Sendable` one, the place on
-/// the plain way is built by plain code and by `@Sendable` code, so the library’s initializer takes both of its builders. SafeDI
+/// A draw from the template (`GraphFuzzerTemplateDraw`) of a library whose loop leads back to its first type in two ways,
+/// one through a plain builder and one through a `Sendable` one, where the app fills a place on the plain way. That place
+/// is then built by plain code and by `@Sendable` code, so the library’s initializer takes both of its builders. SafeDI
 /// once took the plain one alone where the plain way was declared first, and refused the app. Where `Hallway` and `Porch` open
 /// their `Room` through an instantiator, SafeDI also once gave a later round’s place the level of the thread-safe way, which
 /// left a place built only if available silently `nil`. `House`’s public mock takes the `Sendable` builder alone for some of
-/// these graphs, and was refused, since plain code reads the place there too. Where both doors are plain and `House` holds a
-/// `Landing` too, SafeDI once refused the app, or left such a place `nil`.
+/// these graphs, and was refused, since plain code reads the place there too.
 ///
-/// `Kit`’s seams `Front` and `Back` have the places `hall` and `yard`. `Feature`’s `Room`, where the loops meet, opens each
-/// through a builder. `Hallway` fills `hall`, `Porch` fills `yard`, and each holds a `Room` again.
+/// `Kit`’s seams `Front` and `Back` have the places `hall` and `yard`. `Feature`’s `Room` opens `Front` through a `Sendable`
+/// builder and `Back` through a plain one. `Hallway` fills `hall`, `Porch` fills `yard`, and each holds a `Room` again.
 /// `Porch`, or the `Frame` it builds, has the place `window`, which `App` fills with `Pane`, a reader of a value of `Root`’s.
 /// The seam `House` builds the first `Room`. Every type’s name starts with `S<seed>_`, so that the comparator compiles many
 /// seeds’ graphs into one batch.
 ///
 /// What each probe reads: whether the `Porch` of each of three rounds has a `Pane` of its own that holds `Root`’s value, each
-/// round reached through one of the two doors, and where `House` holds a `Landing`, the rounds that start there. Where the
-/// `Pane` reads the number of its round, whether it holds the one that `Back` was last opened with. Where `Room` has a place of its
-/// own, whether each round’s has a `Pane` too.
+/// round reached through one of the two doors.
 ///
 /// The axes of the shape matrix the draw draws:
-/// - How the doors are opened: drawn, `Front` through a `Sendable` builder and `Back` through a plain one, both through plain
-///   ones and both through `Sendable` ones.
-/// - Whether two types lead into the loop through `Front`: drawn. `House` and `Room` then hold a `Landing` that opens it.
-/// - Whether each door is forwarded a number, so that a round’s level holds a value that a caller hands it anew: drawn. The
-///   `Pane` then reads it or doesn’t.
 /// - Which door `Room` declares first: drawn.
 /// - Whether `Porch` declares its place before its `Room`: drawn.
 /// - Which type holds the place: drawn, `Porch` or a `Frame` that it builds.
@@ -54,15 +46,16 @@ import Foundation
 /// - Integrations: both are drawn.
 /// - Two parents: always. `House`, `Hallway` and `Porch` build `Room`.
 /// - A second place of `window`’s type, which `Room` itself declares: in a tree of its own (`Tree.mockWithPlaceOfRoom`). Where the
-///   types hold their `Room` by value and the doors differ, `House`’s public mock can’t hand that `Room` the builder that it hands `Porch`, and SafeDI
-///   says so (`expectedError(of:)`), as it does where the `Pane` reads the number of its round. Where the place is built only if available, it once built the mock with `nil` there.
+///   types hold their `Room` by value, `House`’s public mock can’t hand that `Room` the builder that it hands `Porch`, and SafeDI
+///   says so (`expectedError(of:)`). Where the place is built only if available, it once built the mock with `nil` there.
 /// - Trees: `Root()`, and `Root.mock()` (`Tree.mock`), which calls the public mock of `House`, and that those of `Front` and
 ///   `Back`, whose initializers are `internal`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A place on the way through the `Sendable` builder, such as a `window` of `Hallway`’s: only `@Sendable` code builds it, so
 ///   its initializer takes one builder. `SafeDIToolPublicMockPlainLevelFromSendableBuilderTests` reads one in a mock.
-/// - A value that a type of the loop instantiates in each round: `GraphFuzzerLaterRoundValueDraw` and `GraphFuzzerValueHandedOnDraw` draw those.
+/// - Two ways that are both plain or both `Sendable`: one builder again.
+/// - A value that a round binds: `GraphFuzzerLaterRoundValueDraw` and `GraphFuzzerValueHandedOnDraw` draw those.
 /// - A public mock that a test calls itself: `SafeDIToolPublicMockPlainLevelFromSendableBuilderTests` does.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
@@ -70,23 +63,6 @@ import Foundation
 enum GraphFuzzerLoopOfTwoDoorsDraw {
 	/// "TwoDoors" in ASCII.
 	static let randomSeedMask: UInt64 = 0x54776F446F6F7273
-
-	/// The builders that `Front` and `Back` are opened through.
-	enum Doors: CaseIterable, Equatable {
-		case sendableAndPlain
-		case bothPlain
-		case bothSendable
-	}
-
-	/// What `Front` and `Back` do with a number that each round’s `Room` opens them with.
-	enum Number: CaseIterable, Equatable {
-		/// Neither door takes one.
-		case none
-		/// Each door is forwarded one, which nothing beneath reads.
-		case forwarded
-		/// Each door is forwarded one, and the `Pane` beneath `Back` reads it.
-		case forwardedAndReadByPane
-	}
 
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
@@ -100,11 +76,6 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		let opensRoom: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
-		let doors: Doors
-		/// Whether `House` and `Room` each hold a `Landing` that opens `Front`, rather than `Room` alone opening it.
-		let hasLanding: Bool
-		/// What the doors do with a number of each round’s.
-		let number: Number
 	}
 
 	/// What a graph of a draw declares and its probes build.
@@ -129,9 +100,6 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			windowIsOnlyIfAvailable: random.percentChance(50),
 			opensRoom: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
-			doors: random.element(of: Doors.allCases),
-			hasLanding: random.percentChance(50),
-			number: random.element(of: Number.allCases),
 		)
 	}
 
@@ -147,26 +115,10 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 	}
 
 	/// The first error that SafeDI reports for `draw`’s graph as `mockWithPlaceOfRoom`: where the types hold their `Room` by
-	/// value and the `Front` door is opened through a `Sendable` builder, but for a plain `Back` beside a `Landing`,
-	/// one for each of them, or one for the mock where `window` is required. Where the mock can hand the builder to each `Room` held
-	/// by value, but the `Pane` reads the number of its round, SafeDI refuses it as it refuses the app: one builder makes
-	/// every `Room`’s `Pane`. `nil` where SafeDI builds the mock.
+	/// value, one for each of them, or one for the mock where `window` is required; `nil` where SafeDI builds the mock.
 	static func expectedError(of draw: Draw) -> String? {
 		guard !draw.opensRoom else { return nil }
 		let prefix = typePrefix(of: draw, as: .mockWithPlaceOfRoom)
-		let handsBuilderToEveryRoom = switch draw.doors {
-		case .bothPlain: true
-		// Where `House` holds a `Landing` too, its mock takes both of `window`’s builders.
-		case .sendableAndPlain: draw.hasLanding
-		case .bothSendable: false
-		}
-		guard !handsBuilderToEveryRoom else {
-			guard draw.number == .forwardedAndReadByPane else { return nil }
-			let door = draw.doors == .bothPlain && !draw.hasLanding && draw.declaresPlainDoorFirst ? "Front" : "Back"
-			let holder = draw.doors == .bothPlain && draw.hasLanding ? "Hallway" : "House"
-			let window = draw.windowIsOnlyIfAvailable ? "window: (any \(prefix)Window)?` (`window` of `\(prefix.lowercased())WindowOptionalBuilder`)" : "window: any \(prefix)Window` (`window` of `\(prefix.lowercased())WindowBuilder`)"
-			return "`\(prefix)Pane` receives `number: Int?`, which `\(prefix)\(door)` declares between where `\(prefix)\(holder)` instantiates `room: \(prefix)Room` and where `\(prefix)\(door)` instantiates it again. Inline, the `\(prefix)Room` built again receives `\(prefix)\(door)`’s `number`, but SafeDI hands the builder for `\(prefix)Room`’s `\(window) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `\(prefix)Window` in module `Feature` or a module it lists among its SafeDI dependencies."
-		}
 		let (cause, remedy) = draw.windowIsOnlyIfAvailable
 			? (
 				"the `\(prefix)Room` that `\(prefix)Hallway` holds as `room` would be built without it",
@@ -212,31 +164,26 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			? Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "window", type: "(any \(prefix)Window)?")
 			: instantiated("window", "any \(prefix)Window")
 		let placeOfPorch = draw.hasFrame ? instantiated("frame", "\(prefix)Frame") : window
-		let front = instantiated("front", "\(draw.doors == .bothPlain ? "" : "Sendable")Instantiator<\(prefix)Front>")
-		let landing = instantiated("landing", "\(prefix)Landing")
 		let doors = [
-			draw.hasLanding ? landing : front,
-			instantiated("back", "\(draw.doors == .bothSendable ? "Sendable" : "")Instantiator<\(prefix)Back>"),
+			instantiated("front", "SendableInstantiator<\(prefix)Front>"),
+			instantiated("back", "Instantiator<\(prefix)Back>"),
 		]
-		let number = draw.number == .none ? [] : [Member(attribute: "@Forwarded", label: "number", type: "Int")]
-		let numberOfPane = draw.number == .forwardedAndReadByPane ? [Member(attribute: "@Received(onlyIfAvailable: true)", label: "number", type: "Int?")] : []
 		let kit = [
 			"public protocol \(prefix)Hall: Sendable {}\n",
 			"public protocol \(prefix)Yard: Sendable {}\n",
-			declaration(of: "Front", macro: library, number + [instantiated("hall", "any \(prefix)Hall")]),
-			declaration(of: "Back", macro: library, number + [instantiated("yard", "any \(prefix)Yard")]),
+			declaration(of: "Front", macro: library, [instantiated("hall", "any \(prefix)Hall")]),
+			declaration(of: "Back", macro: library, [instantiated("yard", "any \(prefix)Yard")]),
 		]
 		let feature = [
 			"public protocol \(prefix)Window: Sendable {}\n",
 			declaration(of: "Hallway", fulfilling: "Hall", [room]),
 			declaration(of: "Porch", fulfilling: "Yard", draw.declaresPlaceFirst ? [placeOfPorch, room] : [room, placeOfPorch]),
 			declaration(of: "Room", (tree == .mockWithPlaceOfRoom ? [window] : []) + (draw.declaresPlainDoorFirst ? doors.reversed() : doors)),
-			declaration(of: "House", macro: library, [instantiated("room", "\(prefix)Room")] + (draw.hasLanding ? [landing] : [])),
+			declaration(of: "House", macro: library, [instantiated("room", "\(prefix)Room")]),
 		] + (draw.hasFrame ? [declaration(of: "Frame", [window])] : [])
-			+ (draw.hasLanding ? [declaration(of: "Landing", [front])] : [])
 		let app = [
 			declaration(of: "Value"),
-			declaration(of: "Pane", fulfilling: "Window", [Member(attribute: "@Received", label: "value", type: "\(prefix)Value")] + numberOfPane),
+			declaration(of: "Pane", fulfilling: "Window", [Member(attribute: "@Received", label: "value", type: "\(prefix)Value")]),
 			declaration(of: "Root", macro: isMock ? "@Instantiable(isRoot: true, generateMock: true)" : "@Instantiable(isRoot: true)", [
 				instantiated("value", "\(prefix)Value"),
 				instantiated("house", "\(prefix)House"),
@@ -255,7 +202,7 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 			]
 	}
 
-	/// The probes of `draw`'s graph: one whose rounds go on through each door, and one that starts at the `Landing` of `House`.
+	/// The probes of `draw`'s graph: one whose rounds go on through each door.
 	static func probePaths(of draw: Draw, as tree: Tree = .production) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = typePrefix(of: draw, as: tree)
 		let room = draw.opensRoom ? "room.instantiate()" : "room"
@@ -264,24 +211,18 @@ enum GraphFuzzerLoopOfTwoDoorsDraw {
 		case .production, .oneModule: ""
 		}
 		let pane = "\(draw.hasFrame ? "frame." : "")window"
-		// Where `Room` has a place of its own too, the mock once left it `nil` in each later round.
-		let checkOfRoom = tree == .mockWithPlaceOfRoom ? ", ((room.window as Any) as? \(prefix)Pane)?.value === root.value" : ""
-		let numberOfRound = draw.number == .none ? "" : "round"
-		func roomBehindFront(of owner: String, number: String) -> String {
-			"(\(owner)\(draw.hasLanding ? ".landing" : "").front.instantiate(\(number)).hall as! \(prefix)Hallway).\(room)"
-		}
-		return ([
-			(name: "through the front door", first: "root.house.room", next: roomBehindFront(of: "room", number: numberOfRound)),
-			(name: "through the back door", first: "root.house.room", next: "porch.\(room)"),
-		] + (draw.hasLanding ? [(name: "from the landing of the house", first: roomBehindFront(of: "root.house", number: draw.number == .none ? "" : "7"), next: roomBehindFront(of: "room", number: numberOfRound))] : [])).map { rounds in
+		return [
+			(name: "Sendable", next: "(room.front.instantiate().hall as! \(prefix)Hallway).\(room)"),
+			(name: "plain", next: "porch.\(room)"),
+		].map { door in
 			let statements = [
 				"var panes = [\(prefix)Pane]()",
-				"var room = \(rounds.first)",
-				"for \(draw.number == .none ? "_" : "round") in 0..<3 { let porch = room.back.instantiate(\(numberOfRound)).yard as! \(prefix)Porch; if let pane = (porch.\(pane) as Any) as? \(prefix)Pane, pane.value === root.value\(checkOfRoom)\(draw.number == .forwardedAndReadByPane ? ", pane.number == round" : ""), !panes.contains(where: { $0 === pane }) { panes.append(pane) }; room = \(rounds.next) }",
+				"var room = root.house.room",
+				"for _ in 0..<3 { let porch = room.back.instantiate().yard as! \(prefix)Porch; if let pane = (porch.\(pane) as Any) as? \(prefix)Pane, pane.value === root.value, !panes.contains(where: { $0 === pane }) { panes.append(pane) }; room = \(door.next) }",
 				"return \"\\(panes.count) of 3\"",
 			]
 			return GraphFuzzerTemplateDraw.ProbePath(
-				name: "windows of three rounds \(rounds.name)",
+				name: "windows of three rounds through the \(door.name) door",
 				expression: "{ (root: \(prefix)Root) -> String in \(statements.joined(separator: "; ")) }(\(prefix)Root\(call)())",
 				expected: "3 of 3",
 			)

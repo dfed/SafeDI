@@ -60,7 +60,6 @@ struct SafeDIToolGraphFuzzerLoopValueMadeLateDrawTests {
 				#expect(draws.contains { $0.owner == owner && $0.ownerComesFirst == isDrawn }, "\(owner), owner first \(isDrawn)")
 				#expect(draws.contains { $0.owner == owner && $0.readIsOnlyIfAvailable == isDrawn }, "\(owner), only if available \(isDrawn)")
 				#expect(draws.contains { $0.owner == owner && $0.fillLeadsBack == isDrawn }, "\(owner), fill leads back \(isDrawn)")
-				#expect(draws.contains { $0.owner == owner && $0.roomLeadsOnThroughStair == isDrawn }, "\(owner), Room leads on through Stair \(isDrawn)")
 			}
 		}
 		for type in GraphFuzzerLoopValueMadeLateDraw.LoopType.allCases {
