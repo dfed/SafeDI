@@ -231,7 +231,7 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 		        func __safeDI_glassBuilder() -> Shelf.__safeDI_GlassCarrier<any Glass> {
 		            .init(glass: { values_nextBuilder in __safeDI_glass() })
 		        }
-		        func __safeDI_glass() -> Cup {
+		        @Sendable nonisolated func __safeDI_glass() -> Cup {
 		            let coaster: Coaster = __safeDI_coaster()
 		            return Cup(coaster: coaster)
 		        }
@@ -243,11 +243,7 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 		            .init(nextBuilder: { __safeDI_nextBuilder() }, nextBuilder_Sendable: { __safeDI_glassSendableBuilder() })
 		        }
 		        @Sendable nonisolated func __safeDI_nextBuilder() -> Shelf.__safeDI_GlassCarrier<any Glass> {
-		            .init(glass: { values_nextBuilder in __safeDI_glass_() })
-		        }
-		        @Sendable nonisolated func __safeDI_glass_() -> Cup {
-		            let coaster: Coaster = __safeDI_coaster()
-		            return Cup(coaster: coaster)
+		            .init(glass: { values_nextBuilder in __safeDI_glass() })
 		        }
 		        func __safeDI_shelf() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_D4DAF5AB9168A064.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
