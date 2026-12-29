@@ -31,8 +31,8 @@ import Testing
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 /// - `isAccepted_accepts…`, `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`, `outcomes_judgeAtLeastTheFloor…`,
-///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: SafeDI accepts every seed of the floor, none has a known issue, and
-///   `outcomes_pass_inTheFloorsSeeds` judges them all.
+///   `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: `outcomes_passOrAreRefusedAsDrawn_inTheFloorsSeeds` judges every seed of
+///   the floor and expects each to pass or to be refused as `isRefused` says, and the draw has no known issue.
 struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -63,6 +63,13 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 			for start in GraphFuzzerValueTakenIntoFillDraw.Start.allCases {
 				#expect(draws.contains { $0.start == start }, "starts at \(start), cellar first \(opensCellarFirst)")
 			}
+			for atticBuilder in GraphFuzzerValueTakenIntoFillDraw.Builder.allCases {
+				for cellarBuilder in GraphFuzzerValueTakenIntoFillDraw.Builder.allCases {
+					let draws = draws.filter { $0.atticBuilder == atticBuilder && $0.cellarBuilder == cellarBuilder }
+					#expect(draws.contains { !$0.isRefused }, "\(atticBuilder) attic, \(cellarBuilder) cellar, cellar first \(opensCellarFirst)")
+					#expect(draws.contains(where: \.isRefused) == (atticBuilder == .plain || cellarBuilder == .plain), "refused, \(atticBuilder) attic, \(cellarBuilder) cellar, cellar first \(opensCellarFirst)")
+				}
+			}
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.integration == integration }, "\(integration), cellar first \(opensCellarFirst)")
 			}
@@ -78,10 +85,11 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator. SafeDI once refused many of them for the lock
-	/// that is declared outside the cellar’s function. In seed 11 it once left out the lock around later shades, silently.
+	/// that is declared outside the cellar’s function. Where the attic’s builder alone is `Sendable`, it once built apps that it has
+	/// to refuse and left out the attic’s lock, silently: seeds 51, 87 and 120.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_pass_inTheFloorsSeeds() async throws {
+	func outcomes_passOrAreRefusedAsDrawn_inTheFloorsSeeds() async throws {
 		try await Self.expectEachFloorSeedPasses(inOneModule: false)
 	}
 
@@ -96,7 +104,7 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_readOtherValues_whenEveryProbeExpectsAnotherValue() async throws {
-		let seeds = UInt64(0)..<5
+		let seeds = (UInt64(0)..<Self.floorSeedCount).filter { !GraphFuzzerValueTakenIntoFillDraw.draw(seed: $0).isRefused }.prefix(5)
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { seed in
 			let draw = GraphFuzzerValueTakenIntoFillDraw.draw(seed: seed)
 			return GraphFuzzerTemplateOracle.Graph(
@@ -117,14 +125,18 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 48
+	private static let floorSeedCount: UInt64 = 128
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func expectEachFloorSeedPasses(inOneModule isOneModule: Bool) async throws {
 		let seeds = UInt64(0)..<floorSeedCount
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: seeds.map { GraphFuzzerValueTakenIntoFillDraw.graph(of: GraphFuzzerValueTakenIntoFillDraw.draw(seed: $0), isOneModule: isOneModule) })
 		for (seed, outcome) in zip(seeds, outcomes) {
-			#expect(outcome == .passed, "Seed \(seed) fails: \(outcome)")
+			let isRefused = !isOneModule && GraphFuzzerValueTakenIntoFillDraw.draw(seed: seed).isRefused
+			if isRefused, case .rejected = outcome {
+				continue
+			}
+			#expect(!isRefused && outcome == .passed, "Seed \(seed), which SafeDI has to \(isRefused ? "refuse" : "build"), fails: \(outcome)")
 		}
 	}
 }

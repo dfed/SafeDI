@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// Labels, each numbered by the order it is first asked for, so that a set of them is a bit for each (`NumberedLabels`). The
-/// numbers say nothing about the labels, so no list is ever made in their order.
+/// numbers say nothing about the labels, so nothing that SafeDI writes follows their order.
 struct LabelNumbers {
 	mutating func number(of label: String) -> Int {
 		if let known = numberByLabel[label] {
@@ -27,10 +27,13 @@ struct LabelNumbers {
 		} else {
 			let number = numberByLabel.count
 			numberByLabel[label] = number
+			labels.append(label)
 			return number
 		}
 	}
 
+	/// The labels by their numbers.
+	private(set) var labels = [String]()
 	private var numberByLabel = [String: Int]()
 }
 
@@ -55,6 +58,14 @@ struct NumberedLabels {
 		}
 		for (index, word) in other.words.enumerated() {
 			words[index] |= word
+		}
+	}
+
+	/// The numbers of the set that `other` lacks.
+	func numbers(notIn other: Self) -> [Int] {
+		words.indices.flatMap { index in
+			let word = words[index] & ~(index < other.words.count ? other.words[index] : 0)
+			return (0..<64).filter { word & (1 << UInt64($0)) != 0 }.map { index * 64 + $0 }
 		}
 	}
 
