@@ -73,23 +73,33 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Ring(moduleCount: ring.moduleCount, lampModule: 1, forwardingModules: ring.forwardingModules), reversed: reversed)
 	}
 
-	@Test(arguments: [2, 3], [false, true])
+	/// One module hands `Window` the `Lamp` from the second round on. The place’s builder, which `Top` passes up, takes none, and
+	/// SafeDI 2.4.6 refuses the app alike.
+	@Test(arguments: [(2, true, "Erased"), (2, false, "Erased"), (2, true, "Lazily"), (2, false, "Lazily"), (2, false, "SendableErased"), (3, true, "Erased"), (3, false, "Erased")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLastModuleOfRingMakesIt(moduleCount: Int, reversed: Bool) async {
-		// One module hands `Window` the `Lamp` from the second round on. The place’s builder, which `Top` passes up, takes none.
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLastModuleOfRingMakesIt(ring: (moduleCount: Int, isRequired: Bool, firstBuilder: String), reversed: Bool) async {
+		let count = ring.moduleCount
+		let modules = Ring(moduleCount: count, lampModule: count, isRequired: ring.isRequired, firstBuilder: ring.firstBuilder).app.modules(reversed: reversed)
+		let type = ring.isRequired ? "any V" : "(any V)?"
+		let builder = ring.isRequired ? "vBuilder" : "vOptionalBuilder"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(6 + moduleCount):2: error: `Window` receives `lamp: Lamp?`, which `C\(moduleCount)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: (any V)?` (`value` of `vOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
-			\(fixtures["M\(moduleCount)"]!["M\(moduleCount).swift"]):\(reversed ? 5 : 6):2: note: `C\(moduleCount)` declares `lamp: Lamp` here.
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Window` receives `lamp: Lamp?`, which `C\(count)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(type)` (`value` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["M\(count)"]!.compilerPath(of: "M\(count).swift")):\(Self.line(of: "public let lamp: Lamp", in: "M\(count)", of: modules)):2: note: `C\(count)` declares `lamp: Lamp` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Ring(moduleCount: moduleCount, lampModule: moduleCount).app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
+		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
+		return content.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains(declaration) }! + 1
+	}
 
 	/// Compiles `ring` in its modules and in one, and expects the same objects in every round.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -114,6 +124,8 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		var isFilled = true
 		/// Whether `House` is a library type of the module beneath the ring, and not a type of `Top`’s.
 		var isEntryBeneath = false
+		/// What `C1` opens the next one through: an `ErasedInstantiator`, a `SendableErasedInstantiator` or a `LazilyInstantiated`.
+		var firstBuilder = "Erased"
 		/// Which of them are forwarded an `Int`, by which the test tells the rounds apart.
 		var forwardingModules = [Int]()
 
@@ -137,12 +149,12 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 				return """
 				// module: M\(number) package: shop
 				import Base
-				\(type.type("C\(number)", isLibraryType: true, conformance: "P\(number)", fulfilling: "P\(number)", [opening(next)]
+				\(type.type("C\(number)", isLibraryType: true, conformance: "P\(number)", fulfilling: "P\(number)", [opening(next, through: number == 1 ? firstBuilder : "Erased")]
 						+ (number == lampModule ? ["@Instantiated let lamp: Lamp"] : [])
 						+ (number == 1 ? [isRequired ? "@Instantiated let value: any V" : "@Instantiated(onlyIfAvailable: true) let value: (any V)?"] : [])
 						+ (forwardingModules.contains(number) ? ["@Forwarded let id\(number): Int"] : [])))
 				extension C\(number) {
-					public func opened(with value: Int) -> any P\(next) { p\(next)Builder.instantiate(\(forwardingModules.contains(next) ? "value" : "()")) }
+					public func opened(with value: Int) -> any P\(next) { p\(next)Builder\(number == 1 && firstBuilder == "Lazily" ? ".instance" : ".instantiate(\(forwardingModules.contains(next) ? "value" : "()"))") }
 				}
 				"""
 			}
@@ -160,16 +172,20 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			\(type.type("Street", isLibraryType: true, ["@Instantiated let house: House"]))
 			// module: App package: shop
 			import Base
-			import Top
 			\((1...moduleCount).map { "import M\($0)" }.joined(separator: "\n"))
+			import Top
 			\(isFilled ? type.type("Window", conformance: "V", fulfilling: "V", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]) : "")
 			\(type.type("Root", isRoot: true, ["@Instantiated let street: Street"]))
 			"""
 		}
 
 		/// The builder by which a type opens the ring’s type `number`, which the module that declares the builder can’t name.
-		private func opening(_ number: Int) -> String {
-			"@Instantiated(fulfilledByType: \"C\(number)\") let p\(number)Builder: ErasedInstantiator<\(forwardingModules.contains(number) ? "Int" : "()"), any P\(number)>"
+		private func opening(_ number: Int, through builder: String = "Erased") -> String {
+			if builder == "Lazily" {
+				"@Instantiated let p\(number)Builder: LazilyInstantiated<any P\(number)>"
+			} else {
+				"@Instantiated(fulfilledByType: \"C\(number)\") let p\(number)Builder: \(builder)Instantiator<\(forwardingModules.contains(number) ? "Int" : "()"), any P\(number)>"
+			}
 		}
 	}
 }

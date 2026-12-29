@@ -509,7 +509,7 @@ extension DependencyTreeGenerator {
 		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		// Asked only once a place is about to stay `nil`, since it reads library types that no tree of the module reaches.
 		var leavesNoPlaceNil = false
-		if world.scopes.values.contains(where: { $0.seamCall?.reasonsLeftNil.isEmpty == false }), try await self.leavesNoPlaceNil(in: world, foreignSeamRoots: foreignSeamRoots) {
+		if world.scopes.values.contains(where: { $0.seamCall?.reasonsLeftNil.isEmpty == false }), try await self.leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots) {
 			leavesNoPlaceNil = true
 			world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavesNoPlaceNil: true, leavingNil: [:], typeFacts: &typeFacts)
 		}
@@ -525,7 +525,7 @@ extension DependencyTreeGenerator {
 				PlacesLeftNilByType()
 			}
 			if !placesLeftNil.isEmpty, !leavesNoPlaceNil {
-				leavesNoPlaceNil = try await self.leavesNoPlaceNil(in: world, foreignSeamRoots: foreignSeamRoots)
+				leavesNoPlaceNil = try await self.leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
 			}
 			if !placesLeftNil.isEmpty, !leavesNoPlaceNil {
 				// Judged again with those places left out, a run reports only what stays an error. No further place can come to
@@ -593,7 +593,8 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Whether a module that sees the library types of `seamRoots`, its own among them, leaves no place `nil` where filling it is
-	/// an error: the module of one of them has a required place beneath a fulfiller’s own level (`PlacesLeftNil`).
+	/// an error: the module of one of them has a required place beneath a fulfiller’s own level or a loop that SafeDI 2.4.6 refused
+	/// (`PlacesLeftNil`).
 	private static func leavesNoPlaceNil(calling seamRoots: some Sequence<ScopeGenerator.SeamRoot?>) -> Bool {
 		seamRoots.contains { $0?.signature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel == true }
 	}
@@ -606,9 +607,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Whether no place of `world` stays `nil` where filling it is an error: SafeDI 2.4.6 built no app with this module, for one of
-	/// its own fills (`ValuesNeverHandedBefore`) or for a library type that it sees.
-	private func leavesNoPlaceNil(in world: SeamWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
-		if ValuesNeverHandedBefore.areRequired(byFillsIn: world.scopes.compactMap { type, scope in type == scope.instantiable.concreteInstantiable ? scope : nil }) {
+	/// its own fills (`ValuesNeverHandedBefore`), a loop of library types (`LoopsRefusedBefore`) or a library type that it sees.
+	private func leavesNoPlaceNil(in world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
+		if ValuesNeverHandedBefore.areRequired(byFillsIn: world.scopes.compactMap { type, scope in type == scope.instantiable.concreteInstantiable ? scope : nil }) || holdsLoopRefusedBefore(world, calling: seamRoots) {
 			true
 		} else {
 			try await seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: foreignSeamRoots)
@@ -703,6 +704,15 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return placesLeftNil
+	}
+
+	/// Whether the trees of the module's roots and library types hold a loop that SafeDI 2.4.6 refused (`LoopsRefusedBefore`).
+	private func holdsLoopRefusedBefore(_ world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Bool {
+		LoopsRefusedBefore.areHeld(
+			byTreesOf: world.rootTypes.compactMap { typeDescriptionToFulfillingInstantiableMap[$0] },
+			in: typeDescriptionToFulfillingInstantiableMap,
+			calling: seamRoots,
+		)
 	}
 
 	/// The labels that the types of `libraryType`'s tree receive, in the order in which a walk of the tree first meets them: each
@@ -1209,7 +1219,9 @@ extension DependencyTreeGenerator {
 		for (seamType, seamRoot) in zip(seamTypesInOrder, markedSeamRoots) {
 			seamRoots[seamType] = seamRoot
 		}
-		let hasRequiredPlaceBeneathFulfillersLevel = leavesNoPlaceNil || markedSeamRoots.contains { $0?.signature.hasRequiredPlaceBeneathFulfillersLevel == true }
+		let hasRequiredPlaceBeneathFulfillersLevel = leavesNoPlaceNil
+			|| markedSeamRoots.contains { $0?.signature.hasRequiredPlaceBeneathFulfillersLevel == true }
+			|| LoopsRefusedBefore.areHeld(byTreesOf: seamInstantiables, in: instantiables, calling: fixedSignatures.mapValues(\.self).merging(seamRoots) { _, own in own })
 		if hasRequiredPlaceBeneathFulfillersLevel, !leavesNoPlaceNil, (markedSeamRoots + calledFixedSignatures).contains(where: { $0?.signature.hasPlaceThatCanStayNil == true }) {
 			// Only a settled signature tells that a library type passes up a required place beneath a fulfiller’s own level. The
 			// others may have been settled with places left `nil`, so all are settled once more without: twice at most, and only in
