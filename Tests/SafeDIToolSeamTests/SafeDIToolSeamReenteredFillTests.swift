@@ -1923,6 +1923,21 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillThePlaceItsCallerDeclares_whenTypeDeclaresPlaceBesideTheCallThatBuildsTheSeamAgain(reversed: Bool) async throws {
+		// `DefaultFirst` declares `gear` beside its call of `SubB`, whose own place `second` is filled by a type that reads `gear`.
+		let declarations = ["@Instantiated let gear: any Gear", "@Instantiated let subB: SubB"]
+		let fixture = Fixture(
+			middleTypes: ["public protocol Gear {}"],
+			defaultFirstDeclarations: reversed ? declarations.reversed() : declarations,
+			defaultSecondDeclarations: ["@Received(onlyIfAvailable: true) let gear: (any Gear)?"],
+			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGear", fulfilling: "Gear", declarations: [])],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectValuesEqualVisibleBuild(output, fixture)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenTypeAboveSeamCallDeclaresLabelTooAndReaderRequiresIt() async throws {
