@@ -146,25 +146,22 @@ struct ModuleCallerBindings {
 		return binder
 	}
 
-	/// Whether what `declaration` builds, beside the child on the route, or else what its type declares binds `property`,
-	/// `nil` where neither declares its label.
-	private mutating func binds(_ property: Property, by declaration: DeclarationID, building builtDeclaration: DeclarationID?, in world: some FillJudgeWorld, work: inout Int) -> Bool? {
+	/// Whether what `declaration` builds, beside the child on the route, `builtDeclaration`, or else what its type declares
+	/// binds `property`, `nil` where neither declares its label.
+	private mutating func binds(_ property: Property, by declaration: DeclarationID, building builtDeclaration: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool? {
 		work += 1
 		let binder = binder(declaration, in: world, work: &work)
 		if let child = binder.childByLabel[property.label] {
 			return child.declaration != builtDeclaration && CycleParameter.forms(providedBy: child.property).contains(property)
 		}
-		return builtDeclaration.flatMap { _ in
-			binder.dependencyByLabel[property.label].map { CycleParameter.forms(providedBy: $0).contains(property) }
-		}
+		return binder.dependencyByLabel[property.label].map { CycleParameter.forms(providedBy: $0).contains(property) }
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call` declares its fills, binds `property` on every
-	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route.
+	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route. The call itself
+	/// builds nothing but its fills: it stands for its type with the type’s parameters as its only dependencies
+	/// (`seamLeafInstantiable`, `publicMockLeafInstantiable`), which its caller hands it.
 	mutating func bind(_ property: Property, whereCallDeclaresFills call: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool {
-		if let bound = binds(property, by: call, building: nil, in: world, work: &work) {
-			return bound
-		}
 		var met: Set = [call]
 		var childOnRoute = [DeclarationID: DeclarationID]()
 		/// A route that passes the declaration doesn't bind the property, nor does one that goes on from it down to the call.

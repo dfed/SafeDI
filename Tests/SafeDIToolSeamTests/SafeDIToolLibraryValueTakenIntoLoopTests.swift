@@ -83,41 +83,39 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	}
 
 	/// The thread-safe builder of `News` can’t reach the badge that `Page` makes on the way round, so what it opens would hand
-	/// `BadgeLabel` none, though `Chat` beside it hands that badge on.
-	@Test
-	mutating func generate_throwsUnfulfillable_whenSendableBuilderOnTheLoopHandsOnWhatCameBeforeIt() async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Page`’s `badge`, but SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Pages"]!["Pages.swift"]):6:2: note: `Page` declares `badge: Badge` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appHandingOnWhatCameBefore(rowMakesBadge: false, badgeType: "Badge?").modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	/// `BadgeLabel` none. Where each `Row` makes a badge, that is so in one property order alone, and SafeDI refuses both.
+	@Test(arguments: [(rowMakesBadge: false, badgeType: "Badge?"), (rowMakesBadge: true, badgeType: "Badge"), (rowMakesBadge: true, badgeType: "Badge?")], [false, true])
+	mutating func generate_throwsUnfulfillable_whenSendableBuilderOnTheLoopHandsOnWhatCameBeforeIt(app: (rowMakesBadge: Bool, badgeType: String), reversed: Bool) async {
+		await assertThrowsLibrarysError(in: Self.appHandingOnWhatCameBefore(rowMakesBadge: app.rowMakesBadge, badgeType: app.badgeType, newsReceivesChat: false), reversed: reversed)
 	}
 
 	/// The thread-safe builder of `News` stands before the one that `News` opens its `Row` with, and `Page` opens `Tabs` with a
 	/// plain one, so the level that `Tabs` is handed there never reaches the `Row` of `News`.
-	@Test
-	mutating func generate_throwsUnfulfillable_whenSendableBuildersFollowEachOtherOnTheLoop() async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Page`’s `badge`, but SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Pages"]!["Pages.swift"]):6:2: note: `Page` declares `badge: Badge` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appWithSendableBuildersInARow.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenSendableBuildersFollowEachOtherOnTheLoop(reversed: Bool) async {
+		await assertThrowsLibrarysError(in: Self.appWithSendableBuildersInARow(newsReceivesChat: false), reversed: reversed)
+	}
+
+	/// `News` receives the `Chat`, so no property order of `Tabs` loses the way to the label, and `Pages` builds. The badge that
+	/// `Page` makes on the way round still doesn’t reach the label behind the thread-safe builder of `News`.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenNewsWithSendableBuilderReceivesTheChat(reversed: Bool) async {
+		await assertThrowsAppsError(in: Self.appHandingOnWhatCameBefore(rowMakesBadge: false, badgeType: "Badge?", newsReceivesChat: true), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenNewsBehindOneOfTwoSendableBuildersReceivesTheChat(reversed: Bool) async {
+		await assertThrowsAppsError(in: Self.appWithSendableBuildersInARow(newsReceivesChat: true), reversed: reversed)
 	}
 
 	/// The same loop, with a badge that each `Row` makes: it is nearer than the one of `Page`, and every way to the place hands it.
-	@Test(arguments: ["Badge", "Badge?"])
+	@Test(arguments: ["Badge", "Badge?"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsLabelTheBadgeOfItsRow_whenSendableBuilderOnTheLoopHandsOnWhatCameBeforeIt(badgeType: String) async throws {
-		let app = Self.appHandingOnWhatCameBefore(rowMakesBadge: true, badgeType: badgeType)
+	mutating func generate_handsLabelTheBadgeOfItsRow_whenSendableBuilderOnTheLoopHandsOnWhatCameBeforeIt(badgeType: String, reversed: Bool) async throws {
+		let app = Self.appHandingOnWhatCameBefore(rowMakesBadge: true, badgeType: badgeType, newsReceivesChat: true)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
 	/// `News` stands behind a thread-safe builder and opens its `Row` with a plain one, so the function for `Row` captures what
@@ -140,7 +138,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `Chat`, and that builder’s fill instantiates `Tabs` again (`tabsBuilder`). Inline, `BadgeLabel` would read `Chat`’s `badge` inside that `Tabs`, but the call passes the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `BadgeLabel` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: rowOfNews, builder: "SendableInstantiator").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: rowOfNews, chatBuilder: "SendableInstantiator", newsBuilder: "SendableInstantiator", tabsBuilder: "SendableInstantiator").modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -148,10 +146,41 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	@Test(arguments: ["@Instantiated public let row: Row", "@Instantiated public let rowBuilder: Instantiator<Row>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsLabelTheBadgeOfTheChatBefore_whenPlainBuildersMakeTheLoopThatOneWayMakesTheBadgeOn(rowOfNews: String, reversed: Bool) async throws {
-		let app = Self.appMakingTheBadgeOnOneWay(rowOfNews: rowOfNews, builder: "Instantiator")
+		let app = Self.appMakingTheBadgeOnOneWay(rowOfNews: rowOfNews, chatBuilder: "Instantiator", newsBuilder: "Instantiator")
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
+	/// `Tabs` opens `Chat` with a thread-safe builder and `News` with a plain one. One function builds the label for both, and it is
+	/// `@Sendable` for `Chat` alone, so on the way through `News` it can take none of the badges that `Chat` made before. SafeDI
+	/// once built the app where `News` comes first, and handed that label none.
+	@Test
+	mutating func generate_throwsValueOutsideSendableFunction_whenPlainBuilderStandsBeforeTheSendableOneOfTheWayThatMakesTheBadge() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Chat` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Tabs"]!["Tabs.swift"]):15:2: note: `Chat` declares `badge: Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The other order of those builders, and both orders where `News` has the thread-safe one: the library’s own run refuses them.
+	@Test(arguments: [
+		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: false),
+		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: false),
+		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: true),
+	])
+	mutating func generate_throwsPlaceNoSendableFunctionReads_whenPlainAndSendableBuildersOpenTheWaysToOnePlace(form: (chatBuilder: String, newsBuilder: String, isNewsFirst: Bool)) async {
+		await assertThrowsMultiModuleError(inModule: "Pages", diagnostics: { fixtures in
+			"""
+			\(fixtures["Pages"]!["Pages.swift"]):6:2: error: SafeDI cannot hand every `LiveService` in `Pages`’s dependency tree what the caller of `Pages` builds for `label: any Label`: the tree builds `LiveService` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies, so `Pages`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.appMakingTheBadgeOnOneWay(rowOfNews: "@Instantiated public let row: Row", chatBuilder: form.chatBuilder, newsBuilder: form.newsBuilder, isNewsFirst: form.isNewsFirst).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	// MARK: Private
@@ -183,8 +212,32 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// `Tabs` builds a `Row` for `Chat`, and `News` opens one with a thread-safe builder.
-	private static func appHandingOnWhatCameBefore(rowMakesBadge: Bool, badgeType: String) -> LibraryOwnTreeApp {
+	/// The library refuses itself: a level that its `@Sendable` function makes anew lacks the way to the label.
+	private mutating func assertThrowsLibrarysError(in app: LibraryOwnTreeApp, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "Pages", diagnostics: { fixtures in
+			"""
+			\(fixtures["Pages"]!["Pages.swift"]):\(reversed ? 12 : 13):2: error: SafeDI cannot hand every `LiveService` in `Pages`’s dependency tree what the caller of `Pages` builds for `label: any Label`: the tree builds `LiveService` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies, so `Pages`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The library builds, and the app is refused: the label would get an older badge, or none.
+	private mutating func assertThrowsAppsError(in app: LibraryOwnTreeApp, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Page`’s `badge`, but SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Pages"]!["Pages.swift"]):\(reversed ? 7 : 6):2: note: `Page` declares `badge: Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Tabs` builds a `Row` for `Chat`, and `News` opens one with a thread-safe builder. Where `News` receives the `Chat`, that is
+	/// built first in every property order. With `News` first SafeDI refuses `Pages`, and so it does wherever the order is free.
+	private static func appHandingOnWhatCameBefore(rowMakesBadge: Bool, badgeType: String, newsReceivesChat: Bool) -> LibraryOwnTreeApp {
 		let badge = "@Instantiated public let badge: Badge"
 		let service = "@Instantiated public let service: any Service"
 		return LibraryOwnTreeApp(name: "hands-on-what-came-before", text: """
@@ -193,7 +246,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		\(type("Badge", "", []))
 		\(type("Row", "", rowMakesBadge ? [badge, service] : [service]))
 		\(type("Chat", "", ["@Instantiated public let row: Row"]))
-		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>"]))
+		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>"] + (newsReceivesChat ? ["@Received public let chat: Chat"] : [])))
 		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let chat: Chat", "@Instantiated public let news: News"]))
 		// module: Pages package: Port
 		import Tabs
@@ -209,21 +262,22 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// `Tabs` opens `Chat`, which makes a badge, and `News`, which doesn’t, with a `builder` each, and `LiveService` opens `Tabs`
-	/// again with one.
-	private static func appMakingTheBadgeOnOneWay(rowOfNews: String, builder: String) -> LibraryOwnTreeApp {
-		LibraryOwnTreeApp(name: "makes-the-badge-on-one-way", text: """
+	/// `Tabs` opens `Chat`, which makes a badge, with a `chatBuilder` and `News`, which doesn’t, with a `newsBuilder`, and
+	/// `LiveService` opens `Tabs` again with a `tabsBuilder`.
+	private static func appMakingTheBadgeOnOneWay(rowOfNews: String, chatBuilder: String, newsBuilder: String, tabsBuilder: String = "Instantiator", isNewsFirst: Bool = false) -> LibraryOwnTreeApp {
+		let builders = ["@Instantiated public let chatBuilder: \(chatBuilder)<Chat>", "@Instantiated public let newsBuilder: \(newsBuilder)<News>"]
+		return LibraryOwnTreeApp(name: "makes-the-badge-on-one-way", text: """
 		// module: Tabs package: Port
 		public protocol Service: AnyObject, Sendable {}
 		\(type("Badge", "", []))
 		\(type("Row", "", ["@Instantiated public let service: any Service"]))
 		\(type("Chat", "", ["@Instantiated public let badge: Badge", "@Instantiated public let row: Row"]))
 		\(type("News", "", [rowOfNews]))
-		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let chatBuilder: \(builder)<Chat>", "@Instantiated public let newsBuilder: \(builder)<News>"]))
+		\(type("Tabs", "generateDependencyTree: true", isNewsFirst ? builders.reversed() : builders))
 		// module: Pages package: Port
 		import Tabs
 		public protocol Label: AnyObject, Sendable {}
-		\(type("LiveService", "fulfillingAdditionalTypes: [Service.self]", conformance: "Service", ["@Instantiated public let label: any Label", "@Instantiated public let tabsBuilder: \(builder)<Tabs>"]))
+		\(type("LiveService", "fulfillingAdditionalTypes: [Service.self]", conformance: "Service", ["@Instantiated public let label: any Label", "@Instantiated public let tabsBuilder: \(tabsBuilder)<Tabs>"]))
 		\(type("Pages", "generateDependencyTree: true", ["@Instantiated public let tabs: Tabs"]))
 		// module: App package: Port
 		import Pages
@@ -284,15 +338,16 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// `Tabs` builds a `Row` for `Chat`, and opens `News`, which opens one, with a thread-safe builder each.
-	private static var appWithSendableBuildersInARow: LibraryOwnTreeApp {
+	/// `Tabs` builds a `Row` for `Chat`, and opens `News`, which opens one, with a thread-safe builder each. `newsReceivesChat`
+	/// does what it does in `appHandingOnWhatCameBefore`.
+	private static func appWithSendableBuildersInARow(newsReceivesChat: Bool) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(name: "sendable-builders-in-a-row", text: """
 		// module: Tabs package: Port
 		public protocol Service: AnyObject, Sendable {}
 		\(type("Badge", "", []))
 		\(type("Row", "", ["@Instantiated public let service: any Service"]))
 		\(type("Chat", "", ["@Instantiated public let row: Row"]))
-		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>"]))
+		\(type("News", "", ["@Instantiated public let rowBuilder: SendableInstantiator<Row>"] + (newsReceivesChat ? ["@Received public let chat: Chat"] : [])))
 		\(type("Tabs", "generateDependencyTree: true", ["@Instantiated public let chat: Chat", "@Instantiated public let newsBuilder: SendableInstantiator<News>"]))
 		// module: Pages package: Port
 		import Tabs

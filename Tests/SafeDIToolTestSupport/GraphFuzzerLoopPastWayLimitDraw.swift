@@ -33,6 +33,8 @@ import Foundation
 /// The probe hands both values over under the names that the cell expects, so another name doesn’t compile, and reads both, near
 /// and far, on two rounds of the loop.
 ///
+/// In the cells from 12 on, a `Lantern` beside the `LampHolder` makes a `Lamp` too, the mock is a public one, or both.
+///
 /// Every type’s name starts with `L<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
@@ -45,6 +47,9 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 		let number: Int
 		let size: Size
 		let buildersAreSendable: Bool
+		/// Whether two types make a `Lamp`, so the mock hands one value to both or, in `Sendable` functions, each its own.
+		let severalTypesMakeLamp: Bool
+		let mockIsPublic: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 
@@ -74,14 +79,23 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 	/// The ways that SafeDI may follow where it generates a cell of `Size.longPastLimit`.
 	static let mostWays = 1 << 10
 
-	static let cells: [Cell] = Size.allCases.flatMap { size in
-		[false, true].flatMap { buildersAreSendable in
-			[false, true].map { isReversed in
-				(size: size, buildersAreSendable: buildersAreSendable, isReversed: isReversed)
+	static let cells: [Cell] = [(false, false), (true, false), (false, true), (true, true)].flatMap { severalTypesMakeLamp, mockIsPublic in
+		Size.allCases.flatMap { size in
+			[false, true].flatMap { buildersAreSendable in
+				[false, true].map { isReversed in
+					(size: size, buildersAreSendable: buildersAreSendable, severalTypesMakeLamp: severalTypesMakeLamp, mockIsPublic: mockIsPublic, isReversed: isReversed)
+				}
 			}
 		}
 	}.enumerated().map { number, choices in
-		Cell(number: number, size: choices.size, buildersAreSendable: choices.buildersAreSendable, isReversed: choices.isReversed)
+		Cell(
+			number: number,
+			size: choices.size,
+			buildersAreSendable: choices.buildersAreSendable,
+			severalTypesMakeLamp: choices.severalTypesMakeLamp,
+			mockIsPublic: choices.mockIsPublic,
+			isReversed: choices.isReversed,
+		)
 	}
 
 	static func modules(of cell: Cell) -> [ModuleFixture] {
@@ -115,7 +129,7 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 		let steps = (0..<cell.stepCount).map { index in
 			type(
 				"Step\(index)",
-				attribute: index == 0 ? "@Instantiable(generateMock: true)" : "@Instantiable",
+				attribute: index == 0 ? "@Instantiable(generateMock: \(cell.mockIsPublic ? ".public" : "true"))" : "@Instantiable",
 				[index + 1 < cell.stepCount ? value("next", "Step\(index + 1)") : builder("nearBuilder", of: "Near")]
 					+ [index + 2 < cell.stepCount ? builder("shortcutBuilder", of: "Step\(index + 2)") : value("far", "Far")],
 			)
@@ -124,9 +138,9 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 			type("Near", [value("far", "Far"), value("shade", "ShadeHolder")]),
 			type("Far", [value("shade", "ShadeHolder"), value("last", "Last")]),
 			type("ShadeHolder", [("@Received", "lamp", "\(prefix)Shade"), builder("nearBuilder", of: "Near")]),
-			type("Last", [value("lampHolder", "LampHolder"), builder("againBuilder", of: "Step0")]),
+			type("Last", [value("lampHolder", "LampHolder")] + (cell.severalTypesMakeLamp ? [value("lantern", "Lantern")] : []) + [builder("againBuilder", of: "Step0")]),
 			type("LampHolder", [value("lamp", "Lamp")]),
-		]
+		] + (cell.severalTypesMakeLamp ? [type("Lantern", [value("lamp", "Lamp")])] : [])
 		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + types.joined(separator: "\n")])]
 	}
 
@@ -134,12 +148,20 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
 		let toLastStep = String(repeating: ".next", count: cell.stepCount - 1)
+		// A public mock takes a builder of the value that a type of its tree instantiates, whose name the limit doesn’t change.
+		let valuesHandedOver = if cell.mockIsPublic {
+			"lamp: shade, \(prefix.lowercased())LampBuilder: { lamp }" + (cell.buildersAreSendable ? ", \(prefix.lowercased())LampSendableBuilder: { lamp }" : "")
+		} else if cell.size == .longPastLimit {
+			"lamp: shade, lamp_\(prefix)Lamp: lamp"
+		} else {
+			"lamp_\(prefix)Shade: shade, lamp: lamp"
+		}
 		let statements = [
 			"let shade = \(prefix)Shade()",
 			"let lamp = \(prefix)Lamp()",
-			"func isRight(_ far: \(prefix)Far) -> Bool { far.shade.lamp === shade && far.last.lampHolder.lamp === lamp }",
+			"func isRight(_ far: \(prefix)Far) -> Bool { far.shade.lamp === shade && far.last.lampHolder.lamp === lamp\(cell.severalTypesMakeLamp ? " && far.last.lantern.lamp === lamp" : "") }",
 			"func read(_ step: \(prefix)Step\(cell.stepCount - 1)) -> String { let near = step.nearBuilder.instantiate(); return \"\\(isRight(step.far)) \\(isRight(near.far)) \\(near.shade.lamp === shade)\" }",
-			"let first = \(prefix)Step0.mock(\(cell.size == .longPastLimit ? "lamp: shade, lamp_\(prefix)Lamp: lamp" : "lamp_\(prefix)Shade: shade, lamp: lamp"))\(toLastStep)",
+			"let first = \(prefix)Step0.mock(\(valuesHandedOver))\(toLastStep)",
 			"let second = first.far.last.againBuilder.instantiate()\(toLastStep)",
 			"return read(first) + \" \" + read(second)",
 		]

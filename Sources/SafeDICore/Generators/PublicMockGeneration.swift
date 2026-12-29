@@ -1081,7 +1081,7 @@ extension ScopeGenerator {
 		var namesInBody = NamesBoundInMockTree(otherParameters.map(\.label))
 		namesInBody.formUnion(requiredBuilders.map(\.internalName))
 		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? NamesBoundInMockTree())
-		var internalNames = GeneratedNameAllocator(reserving: namesInBody.joined(forQuestions: filledFamilies.count))
+		var internalNames = GeneratedNameAllocator(reserving: namesInBody)
 		var claimedLabels = [(label: String, access: AccessLevel)]()
 		var parameters = [PublicMockParameter]()
 		for filled in filledFamilies {

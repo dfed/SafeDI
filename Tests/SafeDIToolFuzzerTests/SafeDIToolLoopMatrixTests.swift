@@ -335,7 +335,7 @@ struct SafeDIToolLoopMatrixTests {
 		"""], seed: 7) == [
 			DifferentialValueProbe(
 				name: "S7_Root.__safeDI_mock(s7_EngineBuilder: each place)",
-				expression: "{ @Sendable func builder1(_ place: String) -> S7_Root.SafeDIMockScope_S7_Engine.S7_A_Scope.__safeDI_Builder<S7_Engine> { .init(engine: { S7_Engine(place: place + \" > engine\", handed: [$0]) }) }; @Sendable func builder0(_ place: String) -> S7_Root.SafeDIMockScope_S7_Engine.__safeDI_Builder<S7_Engine> { .init(aBuilder: { _ in builder1(place + \" > aBuilder\") }) }; return S7_Root.__safeDI_mock(s7_EngineBuilder: builder0(\"s7_EngineBuilder\")) }()",
+				expression: "{ @Sendable func builder1(_ place: String) -> S7_Root.SafeDIMockScope_S7_Engine.S7_A_Scope.__safeDI_Builder<S7_Engine> { .init(engine: { differentialValue(S7_Engine(place: place + \" > engine\", handed: [$0]), handed: [$0], areShown: true) }) }; @Sendable func builder0(_ place: String) -> S7_Root.SafeDIMockScope_S7_Engine.__safeDI_Builder<S7_Engine> { .init(aBuilder: { _ in builder1(place + \" > aBuilder\") }) }; return S7_Root.__safeDI_mock(s7_EngineBuilder: builder0(\"s7_EngineBuilder\")) }()",
 			),
 		])
 	}
@@ -382,7 +382,7 @@ struct SafeDIToolLoopMatrixTests {
 		"""], seed: 7) == [
 			DifferentialValueProbe(
 				name: "S7_Root(__safeDI_leaf: each place)",
-				expression: "{ @Sendable func builder1(_ place: String) -> S7_Root.__safeDI_InnerCarrier<S7_Leaf> { .init(leaf: { differentialValueSample(S7_Leaf(), named: place + \" > leaf\") }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(inner: builder1(place + \" > inner\"), leafBuilder: { { _ in differentialValueSample(S7_Leaf(), named: place + \" > leafBuilder\") } }) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
+				expression: "{ @Sendable func builder1(_ place: String) -> S7_Root.__safeDI_InnerCarrier<S7_Leaf> { .init(leaf: { differentialValue(differentialValueSample(S7_Leaf(), named: place + \" > leaf\"), handed: []) }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(inner: builder1(place + \" > inner\"), leafBuilder: { { differentialValue(differentialValueSample(S7_Leaf(), named: place + \" > leafBuilder\"), handed: [$0]) } }) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
 			),
 		])
 	}
@@ -416,7 +416,7 @@ struct SafeDIToolLoopMatrixTests {
 		"""], seed: 7) == [
 			DifferentialValueProbe(
 				name: "S7_Root(__safeDI_leaf: each place)",
-				expression: "{ @Sendable func builder2(_ place: String) -> S7_Root.Scope.__safeDI_Builder<S7_Leaf> { .init(leaf: { differentialValueSample(S7_Leaf(), named: place + \" > leaf\") }) }; @Sendable func builder1(_ place: String) -> S7_A.__safeDI_PartCarrier<S7_Root.Scope.__safeDI_Builder<S7_Leaf>> { .init(part: { builder2(place + \" > part\") }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(mid: builder1(place + \" > mid\")) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
+				expression: "{ @Sendable func builder2(_ place: String) -> S7_Root.Scope.__safeDI_Builder<S7_Leaf> { .init(leaf: { differentialValue(differentialValueSample(S7_Leaf(), named: place + \" > leaf\"), handed: []) }) }; @Sendable func builder1(_ place: String) -> S7_A.__safeDI_PartCarrier<S7_Root.Scope.__safeDI_Builder<S7_Leaf>> { .init(part: { builder2(place + \" > part\") }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(mid: builder1(place + \" > mid\")) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
 			),
 		])
 	}

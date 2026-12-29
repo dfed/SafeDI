@@ -111,7 +111,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_113, 2_217, 4_425])
+		#expect(steps == [2_187, 4_347, 8_667])
 	}
 
 	/// `Room` opens the last library of a chain, each of which fills two places of the one before it. A way that leads into the
@@ -143,7 +143,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
 		}
-		#expect(steps == [[996, 870], [1_476, 870], [1_956, 870], [2_436, 870]])
+		#expect(steps == [[2_028, 870], [2_970, 870], [3_912, 870], [4_854, 870]])
 	}
 
 	/// `Room` opens two chains of types, and at each rung both open one type with a window. The two ways to that window are
@@ -164,7 +164,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (libraries == 0 ? [657, 1_221, 2_445, 5_109] : [1_515, 2_079, 3_303, 5_967]))
+		#expect(steps == (libraries == 0 ? [1_578, 2_946, 5_874, 12_162] : [3_318, 4_686, 7_614, 13_902]))
 	}
 
 	// MARK: Private

@@ -70,6 +70,37 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		""")
 	}
 
+	/// The comment says both what the value is handed to and why its name holds its type.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_saysWhichTypesTakeTheValueAndWhyItsTypeNamesIt_whenSeveralTypesMakeItPastTheWaysSafeDIFollows(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let signature = try await signatureOfMock(ofLadderWithin: Self.waysOfLadder - 1, form: .severalTypesMakeLamp, order: order, arguments: "lamp: Shade(name: \"shade\"), lamp_Lamp: Lamp(name: \"lamp\")")
+
+		#expect(signature == """
+		    /// - Parameter lamp_Lamp: Passed to every type that creates this dependency:
+		    ///   \(order == .declared ? "`LampHolder.lamp` and `Lantern.lamp`" : "`Lantern.lamp` and `LampHolder.lamp`"). The app creates one for each.
+		    ///   To give each its own, declare a `mockOnly` fake.
+		    ///   Named with its type, as a loop here has more ways round than SafeDI follows to tell whether `lamp` alone would do.
+		    static func mock(
+		        lamp: Shade,
+		        lamp_Lamp: Lamp,
+		""")
+	}
+
+	/// Each type that makes a `Lamp` calls the closure for one of its own, so the comment says nothing of a shared value.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_saysWhyItsTypeNamesTheClosure_whenSendableFunctionsMakeTheValuePastTheWaysSafeDIFollows(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let signature = try await signatureOfMock(ofLadderWithin: Self.waysOfLadder - 1, form: .severalTypesMakeLampInSendableFunctions, order: order, arguments: "lamp: Shade(name: \"shade\"), lamp_Lamp: Lamp(name: \"lamp\")")
+
+		#expect(signature == """
+		    /// - Parameter lamp_Lamp: Named with its type, as a loop here has more ways round than SafeDI follows to tell whether `lamp` alone would do.
+		    static func mock(
+		        lamp: Shade,
+		        lamp_Lamp: @autoclosure @escaping @Sendable () -> Lamp,
+		""")
+	}
+
 	/// A call of `mock()` written from the report compiles on both sides of the limit: the report names each value as `mock()`
 	/// does (`signatureOfMock(ofLadderWithin:order:arguments:)` compiles and runs such a call with these names).
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [false, true])
@@ -240,6 +271,15 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(Double(counts[2] - counts[1]) < 2.2 * Double(counts[1] - counts[0]), "\(counts)")
 	}
 
+	/// Who makes the ladder’s `Lamp`.
+	enum LadderForm {
+		case oneTypeMakesLamp
+		/// `Lantern`, which `Last` holds beside the `LampHolder`, makes one too.
+		case severalTypesMakeLamp
+		/// As above, in a ladder whose builders are `Sendable`.
+		case severalTypesMakeLampInSendableFunctions
+	}
+
 	/// The wrappers of the two properties of one label that make an `Album`, and of the builder that the loop goes through.
 	enum LoopEntry: CaseIterable {
 		case lazily
@@ -311,9 +351,9 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 	/// The lines of the generated `mock()` of `Step0` from its comment to its second parameter, once a program that calls it
 	/// has found each type’s own value on both rounds of the loop.
-	private mutating func signatureOfMock(ofLadderWithin limit: Int, order: MockLibraryTypesApplication.PropertyOrder, arguments: String) async throws -> String {
+	private mutating func signatureOfMock(ofLadderWithin limit: Int, form: LadderForm = .oneTypeMakesLamp, order: MockLibraryTypesApplication.PropertyOrder, arguments: String) async throws -> String {
 		let modules = MockLibraryTypesApplication(
-			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(mockedStepCount: 1))],
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(mockedStepCount: 1, form: form))],
 			program: { _ in "" },
 		).moduleFixtures(order: order)
 		let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(limit) {
@@ -349,7 +389,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 	/// Steps that each lead to the next two, so that the ways to the last grow with every step. From there `Near` and `Far`
 	/// both lead to the type that reads one lamp, but only a way through both goes on from it to the type that makes the other.
-	private static func ladder(mockedStepCount: Int, contestedLabelCount: Int = 1) -> String {
+	private static func ladder(mockedStepCount: Int, contestedLabelCount: Int = 1, form: LadderForm = .oneTypeMakesLamp) -> String {
 		let labels = ["lamp"] + (1..<contestedLabelCount).map { "lamp\($0)" }
 		let values = ["Shade", "Lamp"].map { name in
 			"""
@@ -367,13 +407,23 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 				isMocked: index < mockedStepCount,
 			)
 		}
-		return (values + steps + [
+		let severalTypesMakeLamp = switch form {
+		case .oneTypeMakesLamp: false
+		case .severalTypesMakeLamp, .severalTypesMakeLampInSendableFunctions: true
+		}
+		let types = (values + steps + [
 			type("Near", ["@Instantiated let far: Far", "@Instantiated let shade: ShadeHolder"]),
 			type("Far", ["@Instantiated let shade: ShadeHolder", "@Instantiated let last: Last"]),
 			type("ShadeHolder", labels.map { "@Received let \($0): Shade" } + ["@Instantiated let nearBuilder: Instantiator<Near>"]),
-			type("Last", ["@Instantiated let lampHolder: LampHolder", "@Instantiated let againBuilder: Instantiator<Step0>"]),
+			type("Last", ["@Instantiated let lampHolder: LampHolder"] + (severalTypesMakeLamp ? ["@Instantiated let lantern: Lantern"] : []) + ["@Instantiated let againBuilder: Instantiator<Step0>"]),
 			type("LampHolder", labels.map { "@Instantiated let \($0): Lamp" }),
-		]).joined(separator: "\n\n")
+		] + (severalTypesMakeLamp ? [type("Lantern", labels.map { "@Instantiated let \($0): Lamp" })] : [])).joined(separator: "\n\n")
+		return switch form {
+		case .oneTypeMakesLamp, .severalTypesMakeLamp:
+			types
+		case .severalTypesMakeLampInSendableFunctions:
+			types.replacing(": Instantiator<", with: ": SendableInstantiator<").replacing(": Instantiable {", with: ": Instantiable, @unchecked Sendable {").replacing("public final class Shade {", with: "public final class Shade: Sendable {")
+		}
 	}
 
 	private static func type(_ name: String, _ declarations: [String], isMocked: Bool = false) -> String {

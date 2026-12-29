@@ -1969,8 +1969,8 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			            _ = A.__safeDI_A_0CBC6A899F21E707.self
 			            return A(__safeDI_serviceBuilder: up, __safeDI_serviceSendableBuilder: up_above)
 			        }
-			        let __safeDI_serviceSendableBuilder_aBuilder_Sendable = __safeDI_serviceSendableBuilder.aBuilder_Sendable
 			        let __safeDI_serviceSendableBuilder_aBuilder = __safeDI_serviceSendableBuilder.aBuilder
+			        let __safeDI_serviceSendableBuilder_aBuilder_Sendable = __safeDI_serviceSendableBuilder.aBuilder_Sendable
 			        let aBuilder = SendableInstantiator<A> {
 			            __safeDI_aBuilder(up: __safeDI_serviceSendableBuilder_aBuilder(), up_above: __safeDI_serviceSendableBuilder_aBuilder_Sendable())
 			        }

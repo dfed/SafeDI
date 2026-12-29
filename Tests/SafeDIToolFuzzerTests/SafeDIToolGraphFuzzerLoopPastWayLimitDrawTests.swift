@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// `GraphFuzzerLoopPastWayLimitDraw`’s judge. The draw lists its cells, so no floor stands here: every cell is judged.

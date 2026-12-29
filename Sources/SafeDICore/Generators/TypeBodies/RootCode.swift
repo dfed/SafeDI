@@ -112,6 +112,9 @@ struct RootCode {
 				functionsByPlace[place.function, default: [:]][place.item, default: []].append(function)
 			}
 		}
+		for (holder, functions) in reads.valuesReadWhereBound?.functionsByPlace ?? [:] {
+			functionsByPlace[holder, default: [:]].merge(functions, uniquingKeysWith: +)
+		}
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
@@ -293,7 +296,8 @@ struct RootCode {
 	/// unless it can be read first at no cost (`holdsMoreThanItReads(_:in:)`). The member is a closure the library's caller wrote, so it runs once
 	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
-	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
+	/// parameter of the function ("sending 'boardBuilder' risks causing data races"). So does the public mock of a type that is
+	/// itself an `actor`: the mock makes its root in place of the type's initializer (`constructsTypeOfRoot`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -307,6 +311,7 @@ struct RootCode {
 			return []
 		}
 		guard !body.levelUses.isEmpty else { return [] }
+		let constructsActor = body.constructsActor || body.isRoot && form.constructsTypeOfRoot && body.scope.instantiable.declarationType == .actorType
 		let firstItemsReading = firstItemsReadingInstances(in: function)
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		// How many uses make each level that the function binds once, and the name it binds it under.
@@ -325,10 +330,10 @@ struct RootCode {
 				return name
 			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
+			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || constructsActor && HolderOfValue.isReadBeforeActor(use, inClosureOf: wrapperType) || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
-			guard !body.constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
+			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
@@ -672,6 +677,16 @@ struct RootCode {
 		let seamType: TypeDescription
 	}
 
+	/// What the functions being written read as `nil`: the names under which they capture a value that nothing hands them where
+	/// they are declared (`ValuesReadWhereBound.namesOfNothing`).
+	private var namesOfNothing = Set<String>()
+
+	/// The names under which the functions declared in `holder` read nothing, where those of `namesOfNothing` do in it.
+	private func namesOfNothing(in holder: Int) -> Set<String> {
+		guard let found = reads.valuesReadWhereBound else { return [] }
+		return (reads.readsWhereBound(holder) ? namesOfNothing.subtracting(found.namesBound[holder] ?? []) : []).union(found.namesOfNothing[holder] ?? [])
+	}
+
 	/// The functions declared in another function, by that function and the item they stand before.
 	private var functionsByPlace = [Int: [Int: [Int]]]()
 
@@ -768,6 +783,10 @@ struct RootCode {
 				if let value = reads.rows[function.firstRow + row].capturedValue {
 					names[function.firstRow + row] = namesOfRootValues[value]
 					taken.insert(namesOfRootValues[value])
+				} else if reads.rows[function.firstRow + row].isReadWhereBound {
+					let name = module.spellings[Int(body.rows[row].spelling)].label
+					names[function.firstRow + row] = name
+					taken.insert(name)
 				}
 			}
 			for row in body.rowsInParameterOrder {
@@ -849,7 +868,7 @@ struct RootCode {
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] where !functionsDeclaredByAnother.contains(function) {
-				lines += try linesWritten[function] ?? functionLines(function)
+				lines += try linesWritten[function] ?? functionLines(function, in: 0)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -866,7 +885,7 @@ struct RootCode {
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByItem[spot] where !functionsDeclaredByAnother.contains(function) {
-				lines += try linesWritten[function] ?? functionLines(function)
+				lines += try linesWritten[function] ?? functionLines(function, in: 0)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -893,7 +912,7 @@ struct RootCode {
 		let taker = asksAboutErasers ? "@Sendable () -> Taker?" : "Taker.Type"
 		var lines = [
 			"\(prefix)func \(giverName)<Taker: Sendable, Value>(_ value: Value, to _: \(taker)) -> Value { value }",
-			"\(prefix)func \(giverName)<Taker, Value>(_ value: sending Value, to _: \(taker)) -> Value { value }",
+			"\(prefix)func \(giverName)<Taker, Value>(_ value: \(HolderOfValue.generatedCode.spelling("Value")), to _: \(taker)) -> Value { value }",
 		]
 		if asksAboutErasers {
 			lines.append("\(prefix)func \(giverName)<Others, Child, Eraser: Sendable>(to _: @Sendable () -> Others?, and _: Child.Type, in _: Eraser.Type) -> @Sendable () -> (Others, Eraser)? { { nil } }")
@@ -945,7 +964,7 @@ struct RootCode {
 		let prefix = "\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)"
 		return (sharesObjectsWithActors ? [
 			"\(prefix)<Read, Object: Sendable>(reading _: () -> Read, _ make: () -> Object) -> Object { make() }",
-			"\(prefix)<Read, Object>(reading _: () -> sending Read, _ make: () -> Object) -> Object { make() }",
+			"\(prefix)<Read, Object>(reading _: () -> \(HolderOfValue.generatedCode.spelling("Read")), _ make: () -> Object) -> Object { make() }",
 		] : []) + (readsInstancesThroughClosures ? [
 			"\(prefix)<Instance>(readingInstanceOf wrapper: () -> \(Dependency.lazilyInstantiatedType)<Instance>) -> Instance { wrapper().\(Dependency.lazilyInstantiatedInstancePropertyName) }",
 		] : []) + (givesLevelsToActors ? [lineGivingLevelsToActors] : [])
@@ -953,7 +972,7 @@ struct RootCode {
 
 	/// The function that gives the level of an actor as new.
 	private var lineGivingLevelsToActors: String {
-		"\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)<Level>(_ make: () -> Level) -> sending Level { make() }"
+		"\(ScopeGenerator.localFunctionPrefix(isSendable: true))func \(sharerName)<Level>(_ make: () -> Level) -> \(HolderOfValue.generatedCode.spelling("Level")) { make() }"
 	}
 
 	/// The functions declared before each of the root's items: in the order a walk first reaches the loop of calls each is
@@ -975,13 +994,14 @@ struct RootCode {
 			(loop: firstOfLoop[module.bodies[function.body].loopOfCalls] ?? index, own: index)
 		}
 		var functionsByRootItem = [[Int]](repeating: [], count: reads.functions.first.map { module.bodies[$0.body].items.count } ?? 0)
-		for function in reads.functions.indices.dropFirst().filter({ isLocal($0) && reads.places[$0] == nil }).sorted(by: { positions[$0] < positions[$1] }) {
+		for function in reads.functions.indices.dropFirst().filter({ isLocal($0) && reads.places[$0] == nil && !reads.readsWhereBound($0) }).sorted(by: { positions[$0] < positions[$1] }) {
 			functionsByRootItem[reads.functions[function].firstRootItem].append(function)
 		}
 		for item in functionsByRootItem.indices {
 			if let last = functionsByRootItem[item].firstIndex(where: { callCount[$0] == 1 && isCalledByItemItIsDeclaredBefore[$0] }) {
 				functionsByRootItem[item].append(functionsByRootItem[item].remove(at: last))
 			}
+			functionsByRootItem[item] += functionsByPlace[0]?[item] ?? []
 		}
 		return functionsByRootItem
 	}
@@ -1111,51 +1131,90 @@ struct RootCode {
 	/// type, so its code compiled where another module that the file imports has a type of that name too, as `Notification` in
 	/// Foundation. Every other function that takes a value named its type there too, and imports nothing.
 	///
-	/// Each is a type that an `@Instantiable` declaration of another module declares, or the outermost type that encloses it,
-	/// which a third module declares where an extension of its type holds the declaration.
-	/// Nothing is imported where SafeDITool doesn’t know the word that declares the type, as where an `@Instantiable`
-	/// extension of it does, or where only the third module’s file holds it, which a run given module info files doesn’t read, or
-	/// where the file’s module can’t name the type, which then means another one.
-	///
 	/// It looks once at each row of the functions the root writes, as their first lines do, which spell it.
-	func typesToImport(declaredTypeNames: DeclaredTypeNames) -> Set<FulfillerImports.Fulfiller> {
-		guard let root = reads.functions.first.map({ module.bodies[$0.body].scope.instantiable }), let writingModuleName = root.moduleName else { return [] }
-		let writingModule = ModuleIdentity(moduleName: writingModuleName, packageName: root.packageName)
-		var types = Set<FulfillerImports.Fulfiller>()
-		var valuesSeen = Set<Int32>()
-		var modulesBeneath = DeclaredTypeNames.ModulesBeneath()
+	func typesToImport(reading types: inout TypesOfValues) -> Set<FulfillerImports.Fulfiller> {
+		var typesToImport = Set<FulfillerImports.Fulfiller>()
 		for function in reads.functions where function.sharedName == nil {
 			let body = module.bodies[function.body]
 			switch body.kind {
 			case .type: continue
 			case .libraryCall, .level, .placeBuilder: break
 			}
-			for (row, held) in body.rows.enumerated() where !valuesSeen.contains(Int32(held.value)) && reads.rows[function.firstRow + row].isParameter {
-				valuesSeen.insert(Int32(held.value))
-				let value = module.values[Int(held.value)]
-				guard value.level == nil,
-				      let instantiable = module.instantiables[value.property.typeDescription.unwrapped],
-				      instantiable.concreteInstantiable == value.property.typeDescription.unwrapped,
-				      let moduleName = instantiable.moduleName, moduleName != writingModuleName,
-				      AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(AccessLevel.required(toConstructFrom: writingModule, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName), isOwnFile: false)),
-				      let typeName = instantiable.concreteInstantiable.outermostTypeName,
-				      let declaration = declaration(ofOutermostTypeOf: instantiable, named: typeName, namedInModuleNamed: moduleName, declaredTypeNames: declaredTypeNames, reading: &modulesBeneath)
-				else { continue }
-				types.insert(FulfillerImports.Fulfiller(importingByItself: typeName, ofModuleNamed: declaration.moduleName, kind: declaration.importKind))
+			for (row, held) in body.rows.enumerated() where reads.rows[function.firstRow + row].isParameter {
+				if case let .importedByItself(type) = types.naming(ofValue: held.value) {
+					typesToImport.insert(type)
+				}
 			}
 		}
-		return types
+		return typesToImport
 	}
 
-	/// The module that declares the outermost type enclosing the type of `instantiable`, or that type where nothing encloses
-	/// it, and the word that an import of it by itself is written with.
-	private func declaration(ofOutermostTypeOf instantiable: Instantiable, named typeName: String, namedInModuleNamed moduleName: String, declaredTypeNames: DeclaredTypeNames, reading modulesBeneath: inout DeclaredTypeNames.ModulesBeneath) -> (moduleName: String, importKind: String)? {
-		if instantiable.concreteInstantiable.popNested == nil {
-			instantiable.declarationType.importKind.map { (moduleName, $0) }
-		} else if let enclosing = module.instantiables[.simple(name: typeName, generics: [])], enclosing.moduleName == moduleName, enclosing.concreteInstantiable == .simple(name: typeName, generics: []) {
-			enclosing.declarationType.importKind.map { (moduleName, $0) }
-		} else {
-			declaredTypeNames.importableDeclaration(ofTypeNamed: typeName, namedInModuleNamed: moduleName, reading: &modulesBeneath)
+	/// How the file of a root names the types of the values its functions take, each value asked about once.
+	struct TypesOfValues {
+		init(namedInFileOf root: Instantiable, declaredTypeNames: DeclaredTypeNames, module: TypeBodies) {
+			writingModule = root.moduleName.map { ModuleIdentity(moduleName: $0, packageName: root.packageName) }
+			self.declaredTypeNames = declaredTypeNames
+			self.module = module
+		}
+
+		/// How a file names a value’s type.
+		enum Naming {
+			/// The file imports the type by itself, or the outermost type that encloses it, which a third module declares where an
+			/// extension of its type holds the declaration.
+			case importedByItself(FulfillerImports.Fulfiller)
+			/// The type is nested in one that SafeDITool doesn’t know the declaration of, as where only a third module’s file holds
+			/// it, which a run given module info files doesn’t read. No import by itself can be written, so another module’s type of
+			/// the outer name makes the name ambiguous: a function captures the value where it can (`ValuesReadWhereBound`).
+			case nestedInUnknownType
+			/// The type is the module’s own, or no `@Instantiable` declaration makes it, or SafeDITool doesn’t know the word that
+			/// declares it, as where an `@Instantiable` extension of it does, or the file’s module can’t name it, whose name then
+			/// means another type.
+			case unchanged
+		}
+
+		private let writingModule: ModuleIdentity?
+		private let declaredTypeNames: DeclaredTypeNames
+		private let module: TypeBodies
+		private var modulesBeneath = DeclaredTypeNames.ModulesBeneath()
+		private var namingsByValue = [Int32: Naming]()
+
+		/// How the file names the type of the value of index `value` among the module’s.
+		mutating func naming(ofValue value: Int32) -> Naming {
+			if let naming = namingsByValue[value] {
+				return naming
+			} else {
+				let naming = findNaming(of: module.values[Int(value)])
+				namingsByValue[value] = naming
+				return naming
+			}
+		}
+
+		private mutating func findNaming(of value: TypeBody.ReadValue) -> Naming {
+			guard value.level == nil,
+			      let writingModule,
+			      let instantiable = module.instantiables[value.property.typeDescription.unwrapped],
+			      instantiable.concreteInstantiable == value.property.typeDescription.unwrapped,
+			      let moduleName = instantiable.moduleName, moduleName != writingModule.moduleName,
+			      AccessLevel.effective(ofTypeDeclaredBy: instantiable).satisfies(AccessLevel.required(toConstructFrom: writingModule, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: instantiable.packageName), isOwnFile: false)),
+			      let typeName = instantiable.concreteInstantiable.outermostTypeName
+			else { return .unchanged }
+			return if let declaration = declaration(ofOutermostTypeOf: instantiable, named: typeName, namedInModuleNamed: moduleName) {
+				.importedByItself(FulfillerImports.Fulfiller(importingByItself: typeName, ofModuleNamed: declaration.moduleName, kind: declaration.importKind))
+			} else {
+				instantiable.concreteInstantiable.popNested == nil ? .unchanged : .nestedInUnknownType
+			}
+		}
+
+		/// The module that declares the outermost type enclosing the type of `instantiable`, or that type where nothing encloses
+		/// it, and the word that an import of it by itself is written with.
+		private mutating func declaration(ofOutermostTypeOf instantiable: Instantiable, named typeName: String, namedInModuleNamed moduleName: String) -> (moduleName: String, importKind: String)? {
+			if instantiable.concreteInstantiable.popNested == nil {
+				instantiable.declarationType.importKind.map { (moduleName, $0) }
+			} else if let enclosing = module.instantiables[.simple(name: typeName, generics: [])], enclosing.moduleName == moduleName, enclosing.concreteInstantiable == .simple(name: typeName, generics: []) {
+				enclosing.declarationType.importKind.map { (moduleName, $0) }
+			} else {
+				declaredTypeNames.importableDeclaration(ofTypeNamed: typeName, namedInModuleNamed: moduleName, reading: &modulesBeneath)
+			}
 		}
 	}
 
@@ -1172,6 +1231,8 @@ struct RootCode {
 		case item(function: Int, spot: Int)
 		/// The construction the function returns, and its end.
 		case end(function: Int)
+		/// What the functions written next read as `nil`, by the name of what they capture, since nothing hands it to them there.
+		case nothing(named: Set<String>)
 	}
 
 	/// The function of the body `reads.functions[index]`, unindented: what builds a type, what calls a library, or what forms a
@@ -1180,7 +1241,9 @@ struct RootCode {
 	///
 	/// Functions can stand inside one another as deep as the loops of builders of a graph do, so the walk keeps a stack of its
 	/// own, and writes each line once, at its depth.
-	private func functionLines(_ index: Int) throws -> [String] {
+	private func functionLines(_ index: Int, in holder: Int? = nil) throws -> [String] {
+		var code = self
+		code.namesOfNothing = holder.flatMap { reads.valuesReadWhereBound?.namesOfNothing[$0] } ?? []
 		var lines = [String]()
 		var depth = 0
 		func write(_ written: [String]) {
@@ -1208,27 +1271,34 @@ struct RootCode {
 				let body = module.bodies[reads.functions[index].body]
 				switch body.kind {
 				case .type:
-					write([firstLineOfTypeFunction(index)])
+					write([code.firstLineOfTypeFunction(index)])
 					depth += 1
-					write(linesMakingMembers(in: index) + linesReadingRowsFirst(in: index))
+					write(code.linesMakingMembers(in: index) + linesReadingRowsFirst(in: index))
 					toWrite.append(.end(function: index))
 					for (spot, item) in body.items.enumerated().reversed() where item.loop < 0 || Int(item.loop) == spot {
 						toWrite.append(.item(function: index, spot: spot))
-						toWrite += (functionsByPlace[index]?[spot] ?? []).reversed().map { .function($0) }
+						let functions = functionsByPlace[index]?[spot] ?? []
+						if !functions.isEmpty {
+							toWrite.append(.nothing(named: code.namesOfNothing))
+							toWrite += functions.reversed().map { .function($0) }
+							toWrite.append(.nothing(named: code.namesOfNothing(in: index)))
+						}
 					}
 				case let .level(key):
-					try write(levelFunctionLines(index, of: key))
+					try write(code.levelFunctionLines(index, of: key))
 					finish(index)
 				case .libraryCall, .placeBuilder:
 					// What a level's function takes for what its places hold (`placeBuilder`) is a closure each caller writes, so no
 					// function is asked for.
-					try write(libraryCallFunctionLines(index))
+					try write(code.libraryCallFunctionLines(index))
 					finish(index)
 				}
 			case let .item(function, spot):
-				try write(itemLines(at: spot, in: function))
+				try write(code.itemLines(at: spot, in: function))
+			case let .nothing(names):
+				code.namesOfNothing = names
 			case let .end(function):
-				write(lastStatementsOfTypeFunction(function))
+				write(code.lastStatementsOfTypeFunction(function))
 				depth -= 1
 				write(["}"])
 				finish(function)
@@ -1290,17 +1360,13 @@ struct RootCode {
 		let parameters = (body.forwarded + rows + form.parameters(ofBody: function.body)).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
 		let instantiable = body.scope.instantiable
 		var arguments = body.arguments.map { argument in
-			switch argument {
-			case let .read(label, read):
-				TypeConstruction.Argument(label: label, value: source(ofRead: body.reads[Int(read)], in: index).value)
-			case let .levelWithoutScope(label, read):
-				Self.levelWithoutScope(labeled: label, calling: source(ofRead: body.reads[Int(read)], in: index).value)
-			case let .bound(label, value):
-				TypeConstruction.Argument(label: label, value: value)
+			Self.constructionArgument(argument) { read in
+				source(ofRead: body.reads[Int(read)], in: index)
 			}
 		}
-		let hasClosureInPlace = body.mockConstruction.override == .closureInPlaceOfCall
-		let argumentsByLabel = hasClosureInPlace ? Dictionary(arguments.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
+		let argumentsBesideBuilders = arguments
+		// Read only where a closure takes the call's place.
+		lazy var argumentsByLabel = Dictionary(argumentsBesideBuilders.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		for builder in body.builderArguments {
 			// A library this one calls and leaves places of open is handed the level its own caller hands this one.
 			let held = if case let .place(use) = body.items[Int(builder.spot)].kind {
@@ -1309,7 +1375,9 @@ struct RootCode {
 				try memberValue(at: Int(builder.spot), in: index)
 			}
 			let level = form.handed(held, for: builder, ofBody: function.body)
-			let valueInItsPlace = hasClosureInPlace ? handedToClosureInPlaceOfCall(for: builder, passing: argumentsByLabel, in: index) : nil
+			let valueInItsPlace = form.handedToClosureInPlaceOfCall(for: builder, ofBody: function.body) {
+				fillOfOnePlace(of: builder, passing: argumentsByLabel, in: index)
+			}
 			arguments.insert(TypeConstruction.Argument(label: builder.label, value: level, valueInItsPlace: valueInItsPlace), at: builder.position)
 		}
 		let target: ConstructionTarget = if let call = body.scope.publicMockCall {
@@ -1322,15 +1390,22 @@ struct RootCode {
 		return Self.function(named: functionNames[index], taking: parameters, isSendable: isSendable(function: index), returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
 	}
 
-	/// The argument that hands a public mock `builder`, a closure `mock()` takes for the mock's places. A closure in place of
-	/// the call is handed it as it is.
-	private static func levelWithoutScope(labeled label: String, calling builder: String) -> TypeConstruction.Argument {
-		TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(builder))", valueInItsPlace: builder)
+	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
+	/// public mock's places is wrapped where the mock is called, and handed as it is to a closure in place of the call.
+	private static func constructionArgument(_ argument: TypeBody.ConstructionArgument, reading source: (_ read: Int32) -> Source) -> TypeConstruction.Argument {
+		switch argument {
+		case let .read(label, read):
+			TypeConstruction.Argument(label: label, value: source(read).value)
+		case let .levelWithoutScope(label, read):
+			TypeConstruction.Argument(label: label, value: ".init(\(ReservedName.noScopeArgumentLabel): \(source(read).value))", valueInItsPlace: source(read).value)
+		case let .bound(label, value):
+			TypeConstruction.Argument(label: label, value: value)
+		}
 	}
 
-	/// What the closure that takes the place of the library call `function` makes is handed for `builder`: a closure that
-	/// builds what the builder's one place holds, from the `arguments` the call passes the library.
-	private func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, passing arguments: [String: TypeConstruction.Argument], in function: Int) -> String? {
+	/// The call that builds what the one place of `builder` holds, a builder of the library call `function` makes, from the
+	/// `arguments` the call passes the library: what a closure that takes the call's place is handed calls it.
+	private func fillOfOnePlace(of builder: TypeBody.BuilderArgument, passing arguments: [String: TypeConstruction.Argument], in function: Int) -> (value: String, forwardsValue: Bool)? {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .built(level, levelCall, _) = body.items[Int(builder.spot)].kind,
 		      let item = module.bodies[Int(level)].items.first, case let .built(built, call, isErased) = item.kind
@@ -1371,7 +1446,7 @@ struct RootCode {
 			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
 			value = Expression.call(function: functionNames[called], arguments: (CallArgument.spreadForwardedArguments(of: filling.forwarded) + handed + form.arguments(of: place).map(\.spelled)).joined(separator: ", ")).erased(to: erasedType, where: isErased).spelled
 		}
-		return form.handedToClosureInPlaceOfCall(value, for: builder, ofBody: reads.functions[function].body, forwardsValue: isForwarded)
+		return (value, isForwarded)
 	}
 
 	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
@@ -1898,14 +1973,7 @@ struct RootCode {
 			.initializer(instantiable.concreteInstantiable)
 		}
 		let arguments = body.arguments.map { argument in
-			switch argument {
-			case let .read(label, read):
-				TypeConstruction.Argument(label: label, value: source(read).value)
-			case let .levelWithoutScope(label, read):
-				Self.levelWithoutScope(labeled: label, calling: source(read).value)
-			case let .bound(label, value):
-				TypeConstruction.Argument(label: label, value: value)
-			}
+			Self.constructionArgument(argument, reading: source)
 		}
 		return TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
 	}
@@ -2013,15 +2081,15 @@ struct RootCode {
 			// leads from the actor back through another library type, the level’s member doesn’t say it, so the closure doesn’t
 			// either: with `sending` here alone, Swift 6.2.3 refuses every such level (“task or actor isolated value cannot be
 			// sent”).
-			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isReadUncheckedForActor ? type : .attributed(type, specifiers: ["sending"], attributes: [])))
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: HolderOfValue(isGivenAway: !taken.isReadUncheckedForActor).spelling(type)))
 		} else if taken.takesMaker {
 			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
 			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports
 			// the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
-			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isGivenToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type))
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: HolderOfValue(isGivenAway: taken.isGivenToActor).spelling(type)))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
-			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)
+			Property(label: rowNames[index], typeDescription: HolderOfValue(isGivenAway: taken.isSentToActor).spelling(type))
 		}
 	}
 
@@ -2076,12 +2144,13 @@ struct RootCode {
 
 	/// What the row of the index `row` is read as in its own function `function`. The closure of a wrapper reads what the function
 	/// has read for its wrappers (`namesOfRowsReadFirst(in:apartFrom:)`).
+	/// `nil` is read where nothing hands over what the function captures (`namesOfNothing`).
 	/// - Parameter spot: The item the read is made for, where it is made for one.
 	private func source(ofOwnRow row: Int, forItemAt spot: Int32?, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		if let name = namesOfRowsReadFirst[row], let spot, !module.bodies[reads.functions[function].body].items[Int(spot)].property.propertyType.isConstant {
 			Source(expression: name, form: reads.form(of: answer, given: form, in: function))
 		} else {
-			source(ofRow: row, named: rowNames[row], answering: answer, given: form, in: function)
+			source(ofRow: row, named: reads.rows[row].isReadWhereBound && namesOfNothing.contains(rowNames[row]) ? "nil" : rowNames[row], answering: answer, given: form, in: function)
 		}
 	}
 

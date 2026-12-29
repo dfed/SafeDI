@@ -835,7 +835,7 @@ extension GraphFuzzerBuilderSurface {
 	/// over the struct of the enum of the type the fill builds. A seam that another module calls is spelled there by the alias
 	/// its module declares (`public typealias __safeDI_Core_Inner = Inner`), which is read as the type it stands for.
 	static func builderStructMembers(inGeneratedFiles generatedFiles: [String: String]) -> [String: [String]] {
-		let typesByAlias = GraphFuzzerOracle.typesByAlias(declaredIn: generatedFiles.filter { isGenerated($0.key) }.values)
+		let typesByAlias = GraphFuzzerTypeAliases.typesByAlias(declaredIn: generatedFiles.filter { isGenerated($0.key) }.values)
 		var membersByStruct = [String: [String]]()
 		for (fileName, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where isGenerated(fileName) {
 			// The extension open at the outermost level, each open scope enum, and the builder struct open inside the
@@ -872,7 +872,7 @@ extension GraphFuzzerBuilderSurface {
 					// wrapper's `Builder`.
 					let memberType = String(trimmed[colon.upperBound...])
 					let returnType = memberType.range(of: ") -> ").map { String(memberType[$0.upperBound...]) } ?? memberType
-					membersByStruct[extendedType + "." + openEnums[0].name, default: []].append(GraphFuzzerOracle.spellingTypesOfAliases(in: returnType, typesByAlias: typesByAlias))
+					membersByStruct[extendedType + "." + openEnums[0].name, default: []].append(GraphFuzzerTypeAliases.spellingTypesOfAliases(in: returnType, typesByAlias: typesByAlias))
 				} else if let enumRange = trimmed.range(of: #"enum \w+ \{$"#, options: .regularExpression) {
 					let name = String(trimmed[enumRange].dropFirst("enum ".count).dropLast(" {".count))
 					if !openEnums.isEmpty || name.range(of: #"^SafeDI(Sendable)?Scope_"#, options: .regularExpression) != nil {
@@ -885,7 +885,7 @@ extension GraphFuzzerBuilderSurface {
 				          trimmed.hasPrefix("public let "),
 				          let arrow = trimmed.range(of: ") -> ")
 				{
-					membersByStruct[([extendedType] + openEnums.map(\.name)).joined(separator: "."), default: []].append(GraphFuzzerOracle.spellingTypesOfAliases(in: String(trimmed[arrow.upperBound...]), typesByAlias: typesByAlias))
+					membersByStruct[([extendedType] + openEnums.map(\.name)).joined(separator: "."), default: []].append(GraphFuzzerTypeAliases.spellingTypesOfAliases(in: String(trimmed[arrow.upperBound...]), typesByAlias: typesByAlias))
 				}
 			}
 		}

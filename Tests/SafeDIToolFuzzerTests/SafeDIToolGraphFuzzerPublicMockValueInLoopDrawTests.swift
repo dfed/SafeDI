@@ -56,6 +56,8 @@ struct SafeDIToolGraphFuzzerPublicMockValueInLoopDrawTests {
 		#expect(draws.count(where: \.laterRoundsHideTheValue) >= Self.floor)
 		#expect(draws.count { $0.laterRoundsHideTheValue && $0.hasInternalMock != nil } >= Self.floor)
 		#expect(draws.count { $0.entersThroughClosingProperty && $0.receivesBuilder.map { $0 > 1 } == true } >= Self.floor)
+		#expect(draws.count(where: \.labelsBuildersWithKeywords) >= Self.floor)
+		#expect(draws.count { $0.labelsBuildersWithKeywords && $0.buildsNextThroughBuilder.contains(true) } >= Self.floor)
 		for isTrue in [false, true] {
 			#expect(draws.count { $0.isReversed == isTrue } >= Self.floor, "reversed \(isTrue)")
 		}

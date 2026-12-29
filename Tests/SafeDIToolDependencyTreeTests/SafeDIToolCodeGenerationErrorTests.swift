@@ -4992,7 +4992,7 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 		filesToDelete += [swiftFileCSV, swiftFile, manifestFile]
 
 		await assertThrowsError(
-			"Found @Instantiable(isRoot: true) in '\(swiftFile.relativePath)', but this file is not listed in the manifest’s dependencyTreeGeneration. SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #SafeDIConfiguration in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it. A hand-written manifest must list the file, or the type must not be a root.",
+			"Found @Instantiable(isRoot: true) in '\(swiftFile.relativePath)', but this file is not listed in the manifest’s dependencyTreeGeneration. SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #SafeDIConfiguration in any clause of its `#if` blocks, so the file most likely changed after that decision. SwiftPM decides again when Package.swift or the list of files changes: run `touch Package.swift` in the package you build, then build again. A hand-written manifest must list the file, or the type must not be a root.",
 		) {
 			let tool = try Generate.parse([
 				swiftFileCSV.relativePath,
@@ -8381,7 +8381,7 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 
 	private var filesToDelete = [URL]()
 
-	private static let manifestPlanningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #SafeDIConfiguration in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it."
+	private static let manifestPlanningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #SafeDIConfiguration in any clause of its `#if` blocks, so the file most likely changed after that decision. SwiftPM decides again when Package.swift or the list of files changes: run `touch Package.swift` in the package you build, then build again."
 
 	/// A new Swift file holding `content`, which the test deletes.
 	private mutating func writeTemporarySwiftFile(_ content: String) throws -> URL {
