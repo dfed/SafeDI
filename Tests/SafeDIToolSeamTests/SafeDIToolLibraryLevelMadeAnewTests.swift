@@ -28,14 +28,6 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(loop.app, reversed: reversed)
 	}
 
-	/// `Bolt` builds a `Room` inside the `@Sendable` function of `Gate`. The only way to that `Room`’s plain level leads through
-	/// `Pole`, which fills the place of `Porch`. With every type’s properties in reverse, SafeDI still refuses the app.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenTheWayToThePlaceLeadsThroughAnotherLibrary() async throws {
-		try await compareWithOneModule(Loop.throughAnotherLibrary.app, reversed: false)
-	}
-
 	/// `House` holds the `Room` that the loop opens lazily, so one type stands under two declarations. A `Sendable` level of
 	/// the loop leads on to each of them, so `House` reads no plain `Room` of its own from its `Sendable` builder and asks no
 	/// app for one, which has no lamp to hand it.
@@ -186,11 +178,23 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(Loop.takingWindowOfPole(isWindowFilled: false).app, reversed: reversed)
 	}
 
+	/// `Bolt` builds a `Room` inside the `@Sendable` function of `Gate`. The only way to that `Room`’s plain level leads through
+	/// `Pole`, which fills the place of `Porch`. As written, every round would have its window, and with every type’s
+	/// properties in reverse the later ones wouldn’t, so SafeDI refuses both.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenTheWayToTheLaterRoundLeadsThroughAnotherLibrary(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`), `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`), `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`), and `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.throughAnotherLibrary.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `Door`, a library type of another module, leaves the window open, and `Passage` holds a `Door`. The level that `Porch`’s
-	/// `@Sendable` function makes for the next `Passage` leads to no such window. With every type’s properties in reverse, the
-	/// app builds and each `Door` has its window.
-	@Test
-	mutating func generate_throwsLeftNilOnCycleReentry_whenAnotherLibraryTypeOnTheLoopLeavesThePlaceOpen() async {
+	/// `@Sendable` function makes for the next `Passage` leads to no such window. With every type’s properties in reverse, a `Hall`
+	/// opens its `Passage` before it has a lamp, so each `Door` would have its window, but the order decides nothing.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenAnotherLibraryTypeOnTheLoopLeavesThePlaceOpen(reversed: Bool) async {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		let app = LibraryOwnTreeApp(
 			name: "place-of-another-library-type",
@@ -221,7 +225,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `Door`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) everywhere: a cycle builds `Passage` again inside a `@Sendable` function, which cannot read it, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Porches` or a module it lists among its SafeDI dependencies."
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -264,7 +268,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [])
+		#expect(steps == [3_515, 5_567, 10_247])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the

@@ -357,13 +357,12 @@ struct SeamLevelsOfSteps {
 	}
 
 	/// Whether a function that builds `type` for `step` with a level made anew finds one: a `Sendable` level of the type taking the
-	/// step holds it or one of `levelsMakingIt`, the seam's root can make it with no value at hand, or `type` has no level that isn't
+	/// step holds it, the seam's root can make it with no value at hand, or `type` has no level that isn't
 	/// `Sendable`, for which `levelsMakingIt` is `nil`.
 	func canMakeLevelAnew(of type: TypeDescription, among levelsMakingIt: Set<SeamSignature.ScopeEnum.Key>?, leadingTo holeType: SeamSignature.HoleType, at step: Step) -> Bool {
 		levelsMakingIt == nil
 			|| levelsMakingIt?.contains(SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: true, describedType: nil)) == true
 			|| levelsHandedInSendableFunctions(to: type, leadingTo: holeType, by: step).held.contains { !$0.isSendable }
-			|| hasSendableLevel(for: step, amongThoseMakingPlainLevel: levelsMakingIt, leadingTo: holeType)
 	}
 
 	/// Whether a `Sendable` level of the type taking `step` holds, for what the step builds, the level of `type` that isn’t

@@ -49,10 +49,12 @@ struct SafeDIToolLibraryLoopEnteredPastTypeTests: ~Copyable {
 	mutating func generate_throwsValueBetweenRoundsOfCycle_whenHouseCanOpenYardBeforeWayToFoyerIsAtHand(house: House, reversed: Bool) async {
 		let modules = Self.app(house).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let mat: Mat?", in: "App", of: modules)):2: error: `RealWindow` receives `mat: Mat?`, which `Foyer` declares between where `\(house.typeOpeningYard)` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Homes"]!.compilerPath(of: "Homes.swift")):\(Self.line(of: "public let mat: Mat", in: "Homes", of: modules)):2: note: `Foyer` declares `mat: Mat` here.
-			"""
+			house.typesOpeningYard.map { typeOpeningYard in
+				"""
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let mat: Mat?", in: "App", of: modules)):2: error: `RealWindow` receives `mat: Mat?`, which `Foyer` declares between where `\(typeOpeningYard)` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Homes"]!.compilerPath(of: "Homes.swift")):\(Self.line(of: "public let mat: Mat", in: "Homes", of: modules)):2: note: `Foyer` declares `mat: Mat` here.
+				"""
+			}.joined(separator: "\n")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -75,21 +77,26 @@ struct SafeDIToolLibraryLoopEnteredPastTypeTests: ~Copyable {
 		)
 	}
 
-	/// The types that a loop comes back to without a way of their own are followed through its steps, however many yards it has.
+	/// The steps that the loop’s other checks take grow with the ways round it, which an app without a yard beside the loop shows.
+	/// Looking for what the ways made for the yard leave out adds to them in line with the loop’s length.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForWaysMadeWithoutValuesInLineWithLoop_whenLoopLeadsThroughManyYards() async throws {
-		var steps = [Int]()
+	mutating func generate_looksForWaysMadeWithoutValuesInLineWithLoop_whenLoopLeadsThroughManyTypes() async throws {
+		var steps = [[Int]]()
 		for gateCount in [8, 16, 32] {
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: Self.app(.openingYard, gateCount: gateCount, isMatRead: false).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			var stepsOfHouses = [Int]()
+			for house in [House.openingFoyerOnly, .openingYard] {
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.app(house, gateCount: gateCount, isMatRead: false).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+				stepsOfHouses.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 			}
-			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
+			steps.append(stepsOfHouses)
 		}
-		#expect(steps == [])
+		#expect(steps == [[3_374, 4_718], [6_750, 8_846], [16_574, 20_174]])
 	}
 
 	// MARK: Apps
@@ -117,11 +124,12 @@ struct SafeDIToolLibraryLoopEnteredPastTypeTests: ~Copyable {
 			rawValue
 		}
 
-		/// The type at which the error’s way to the window opens the first yard.
-		fileprivate var typeOpeningYard: String {
+		/// The types at which the errors’ ways to the window open the first yard.
+		fileprivate var typesOpeningYard: [String] {
 			switch self {
-			case .openingYard, .makingLamp: "House"
-			case .openingYardOfCorridor, .openingCorridorWithFoyerBuilder, .openingFoyerOnly, .openingCorridorReceivingFoyerBuilder, .makingTwoFoyerBuilders: "Foyer"
+			case .openingYard, .makingLamp: ["Foyer", "House"]
+			case .openingYardOfCorridor, .openingCorridorWithFoyerBuilder: ["Corridor", "Foyer"]
+			case .openingFoyerOnly, .openingCorridorReceivingFoyerBuilder, .makingTwoFoyerBuilders: []
 			}
 		}
 

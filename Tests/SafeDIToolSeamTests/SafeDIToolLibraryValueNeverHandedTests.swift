@@ -104,7 +104,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 			}
 			steps.append(stepsOfShades)
 		}
-		#expect(steps == [[436, 628, 1012], [472, 664, 1048], [544, 736, 1120]])
+		#expect(steps == [[436, 628, 1_012], [472, 664, 1_048], [544, 736, 1_120]])
 	}
 
 	// MARK: Apps
