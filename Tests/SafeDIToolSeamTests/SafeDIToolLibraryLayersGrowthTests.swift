@@ -506,6 +506,41 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((steps[2] - steps[1]).isAtMostAsMuch(as: 4 * (steps[1] - steps[0])), "\(steps)")
 	}
 
+	/// `Pole`, the fill of another library’s place, opens many cellars, and each opens `Room` again, where the place stands. A place
+	/// has to hear of each cellar that a loop comes back to, but the way from one cellar to another only passes that on: one
+	/// way to `Room` for each cellar is enough, not one for each pair. The ways through the cellars differ in the cellar alone, so each
+	/// is told apart from the others by that and compared with a few of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_followsWaysInProportionToTheCellars_whenEachOpensTheRoomAgainThatOpensAllOfThem() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for cellars in [8, 16, 32] {
+			let porches = ModuleFixture(
+				name: "Porches",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Post: Sendable {}",
+					seamFixtureType(named: "Porch", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"]),
+				],
+			)
+			let cellarBuilders = (0..<cellars).map { "@Instantiated let cellar\($0): Instantiator<Cellar\($0)>" }
+			let houses = ModuleFixture(
+				name: "Houses",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Window: AnyObject, Sendable {}", seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [])] + (0..<cellars).map { seamFixtureType(named: "Cellar\($0)", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]) } + [
+					"import Porches\n\n" + seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let porch: Instantiator<Porch>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]),
+					"import Porches\n\n" + LibraryAppType("Pole", .fulfilling("Post"), ["@Instantiated let room: Instantiator<Room>"] + cellarBuilders).source(reversed: false, isInOneModule: false, isSendable: true),
+					seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+				],
+				dependencies: ["Porches"],
+			)
+			try await work.append(countedWork(of: [porches, houses]))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
+		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8_430, 25_838, 88_302])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
