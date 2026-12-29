@@ -302,7 +302,7 @@ struct SeamLoopsThroughFills {
 			}
 			let handed = HandedAround(
 				bound: bound.contains { $0.property.label != property.label } ? bound : [],
-				handedBack: (boundBeforeEarlierLevels(of: SeamLevelsOfSteps.Place(holeType: stepsBack.place.holeType, handing: handing), levels: levels)[stepsBack.type, default: []] + boundLeftOutOfMadeLevels(of: place, levels: levels)[type, default: []]).filter { $0.property.label != property.label },
+				handedBack: (boundBeforeEarlierLevels(of: SeamLevelsOfSteps.Place(holeType: stepsBack.place.holeType, handing: handing), levels: levels)[stepsBack.type, default: []] + boundLeftOutOfMadeLevels(of: SeamLevelsOfSteps.Place(holeType: stepsBack.place.holeType, handing: handing), levels: levels)[stepsBack.type, default: []]).filter { $0.property.label != property.label },
 				comingBackFor: property.label,
 				numbers: &numbers,
 			)

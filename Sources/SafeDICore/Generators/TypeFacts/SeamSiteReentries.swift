@@ -453,7 +453,7 @@ struct SeamCycleReentryMemo {
 		/// Whether each level of the place’s owner takes the value from the function that makes it, which has its own round’s,
 		/// though the place itself takes none on this way.
 		func isHandedToOwner(_ declaration: SeamSignature.Hole.CycleReentryDeclaration, at hole: SeamSignature.Hole) -> Bool {
-			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType, in: world)
 			levels = levelsOfSteps
 			return levelsOfSteps.isHandedToEveryLevel(declaration.property.label, boundBy: declaration.declaringType, of: hole.ownerType, withPlaceOf: hole.holeType)
 		}
@@ -543,7 +543,7 @@ struct SeamCycleReentryMemo {
 	/// label at all. A way round a loop inside such a function gets a level of its own, which holds none of the label: what
 	/// fills the place and reads it would get `nil` there without a word. It doesn’t where each level above the place takes the
 	/// label where it is made.
-	static func tellLabelsOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, among sites: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum]) {
+	static func tellLabelsOfWaysWithoutPlace(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, among sites: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum], in world: TypeFactsGraph) {
 		var levels: SeamLevelsOfSteps?
 		var positionsByPlace = [PlaceOfType: [Int]]()
 		for (position, hole) in holes.enumerated() where hole.innerSeamType == nil {
@@ -558,7 +558,7 @@ struct SeamCycleReentryMemo {
 				guard case .boundOutsideSendableFunction = declaration.reason else { continue }
 				// The set changes where it's stored, so that a new label costs no copy of the others.
 				if labelsHeldByPlace[place, default: Set(positions.flatMap { holes[$0].fieldsOfEveryWay.map(\.property.label) + holes[$0].uncarriedDeclarationsOfEveryWay.map(\.property.label) })].insert(declaration.property.label).inserted {
-					let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+					let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType, in: world)
 					levels = levelsOfSteps
 					for position in positions where !levelsOfSteps.isHandedToEveryLevel(declaration.property.label, boundBy: declaration.declaringType, of: site.ownerType, withPlaceOf: holes[position].holeType) {
 						holes[position].uncarriedDeclarations.append(declaration)
