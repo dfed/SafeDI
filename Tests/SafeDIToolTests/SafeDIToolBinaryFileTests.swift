@@ -66,6 +66,31 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		#expect(strings.map { Array($0.utf8) } == [Array(Self.precomposedCafe.utf8), Array(Self.decomposedCafe.utf8)])
 	}
 
+	@Test(arguments: [false, true])
+	func binaryReader_readsBackEachString_whenSomeBeginWithThePrefixOfGeneratedNames(decodesStringsUpFront: Bool) throws {
+		let strings = ["__safeDI_Plans_Block", "__safeDI_", "__safeDI", "a__safeDI_b", "", "__safeDI___safeDI_", "__safeDI_\(Self.decomposedCafe)", "\u{FF}"]
+		var writer = BinaryWriter()
+		writer.write(strings)
+
+		let readStrings = try writer.encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes, decodesStringsUpFront: decodesStringsUpFront)
+			let strings: [String] = try reader.read()
+			try reader.finish()
+			return strings
+		}
+
+		#expect(readStrings.map { Array($0.utf8) } == strings.map { Array($0.utf8) })
+	}
+
+	@Test
+	func binaryWriter_writesOneByte_forThePrefixOfGeneratedNames() {
+		var writer = BinaryWriter()
+		writer.write("__safeDI_ab")
+
+		// One string of three bytes, the first in place of the prefix, then its index.
+		#expect(writer.encoded == [1, 3, 0xFF, UInt8(ascii: "a"), UInt8(ascii: "b"), 0])
+	}
+
 	@Test
 	func binaryReader_readsLocationWithoutTrapping_whenOrderFieldIsSmallestInteger() throws {
 		var writer = BinaryWriter()
@@ -1083,7 +1108,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dumpScanCache_explains_whenFormatVersionDiffers() async throws {
 		try await assertDumpThrows(
-			"The scan cache is in format version 3, but this SafeDITool reads format version 8.",
+			"The scan cache is in format version 3, but this SafeDITool reads format version 9.",
 			whenCacheIs: { cache in
 				var cache = cache
 				cache[cache.startIndex + 4] = 3
@@ -1681,13 +1706,14 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [UInt8(3), 4, 5, 6, 7])
+	@Test(arguments: [UInt8(3), 4, 5, 6, 7, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenDependentModuleInfoFileIsInAnEarlierFormatVersion(formatVersion: UInt8) async throws {
 		// A project upgrades SafeDI in every module at once, so a file an earlier SafeDITool wrote is reported, with the
 		// remedy that regenerates it, and never read as this version's layout: format version 3 wrote whole the lists this
 		// version reads as differences from one another, version 4 listed a library's place once for each way to it, version 5
-		// held a graph of the places beside them, and versions 6 and 7 held only a library's levels.
+		// held a graph of the places beside them, versions 6 and 7 held only a library's levels, and version 8
+		// wrote the prefix of generated names whole.
 		let upstream = try await executeSafeDIToolTest(
 			swiftFileContent: [Self.upstreamServiceSource],
 			filesToDelete: &filesToDelete,
@@ -1699,7 +1725,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		try moduleInfo.write(to: URL(fileURLWithPath: upstream.writtenModuleInfoOutputPath))
 
 		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
-		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 8. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 9. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [Self.downstreamRootSource],
 				dependentModuleInfoPaths: [upstream.writtenModuleInfoOutputPath],

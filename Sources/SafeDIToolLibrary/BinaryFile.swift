@@ -103,8 +103,9 @@ enum BinaryFile {
 	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
 	/// hold, where version 4 listed it once for each way. Version 8 holds of a public mock's builders their levels alone,
 	/// each with its members once (`LevelsRecord`), and a module that calls the mock works its places out from them. A
-	/// library's file no longer holds the graph of its places, which nothing read.
-	static let formatVersion: UInt16 = 8
+	/// library's file no longer holds the graph of its places, which nothing read. Version 9 writes one byte in place of the
+	/// `__safeDI_` that a string begins with.
+	static let formatVersion: UInt16 = 9
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {
