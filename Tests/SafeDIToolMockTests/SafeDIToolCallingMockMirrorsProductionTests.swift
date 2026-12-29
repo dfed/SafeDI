@@ -1421,6 +1421,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1592,6 +1593,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1807,6 +1809,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1874,6 +1877,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI

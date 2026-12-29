@@ -67,6 +67,7 @@ struct TypeBodies: Sendable {
 		self.levelsLeftEmpty = levelsLeftEmpty
 		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty && levelsFormedInLoops.isEmpty
 		self.instantiables = instantiables
+		self.declaredTypeNames = declaredTypeNames
 		makeMentionedDeclarations = mentionedDeclarations
 		(labelsRead, labelsReadAsLazyWrappers) = Self.labelsRead(in: declarations)
 		notesValuesLost = !declarations.forMockGeneration
@@ -327,6 +328,7 @@ struct TypeBodies: Sendable {
 
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
+	private let declaredTypeNames: DeclaredTypeNames
 	private let makeMentionedDeclarations: @Sendable () -> TypeAccessProof.MentionedDeclarations
 	/// The body of each root of the declarations, in their order.
 	private(set) var roots = [Int]()
@@ -1479,17 +1481,33 @@ struct TypeBodies: Sendable {
 		return levels
 	}
 
-	/// The types that a declaration claims under the name of a module (`fulfillingAdditionalTypes: [(any Core.Window).self]`),
-	/// without that name. Such a claim fills no place that a library writes as `Window`, since a claim and a place meet only
-	/// where they are written alike. A level of such a place spells what it builds, so that Swift stops an app that has a
-	/// `Window` itself in place of leaving the place empty without a word. The name can also be that of a type around the
-	/// claimed one, whose places stay spelled for nothing. Read once for the module's bodies, and only where they call a library
-	/// type.
-	private func typesClaimedUnderModuleNames() -> Set<TypeDescription> {
-		guard !placesByCall.isEmpty else { return [] }
-		return Set(instantiables.lazy.compactMap { type, instantiable in
-			type == instantiable.concreteInstantiable ? nil : type.droppingOutermostType
-		})
+	/// The names of the modules under which a declaration claims a type (`fulfillingAdditionalTypes: [(any Core.Window).self]`),
+	/// by that type without the module’s name. The name can also be that of a type around the claimed one. Read once for the
+	/// module's bodies, and only where they call a library type.
+	private func moduleNamesByTypeClaimedUnderThem() -> [TypeDescription: Set<String>] {
+		guard !placesByCall.isEmpty else { return [:] }
+		return instantiables.reduce(into: [:]) { moduleNames, entry in
+			if entry.key != entry.value.concreteInstantiable, let type = entry.key.droppingOutermostType, let moduleName = entry.key.outermostTypeName {
+				moduleNames[type, default: []].insert(moduleName.spelledWithoutBackticks)
+			}
+		}
+	}
+
+	/// Whether a declaration may mean the type of one of `places`, which a library writes as `type`, by a claim under the name
+	/// of a module, one of `moduleNames`. Such a claim fills no place, since a claim and a place meet only where they are
+	/// written alike. A level of such a place spells what it builds, so that Swift stops an app that has a type of that name
+	/// itself, or sees another module’s, in place of leaving the place empty without a word.
+	///
+	/// A claim under another module’s name means another type where the module of the type that holds the place declares the
+	/// place’s type itself. SafeDITool doesn’t know where the type comes from if that module only imports it.
+	private func isClaimed(_ type: TypeDescription, ofOneOf places: [SeamSignature.Hole], underModuleNames moduleNames: Set<String>) -> Bool {
+		places.isEmpty || places.contains { place in
+			guard let typeName = type.outermostTypeName,
+			      let moduleName = place.declaringModuleNames.first ?? instantiables[place.ownerType]?.moduleName,
+			      declaredTypeNames.isDeclared(typeName, inModuleNamed: moduleName)
+			else { return true }
+			return moduleNames.contains(moduleName)
+		}
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was
@@ -1498,7 +1516,7 @@ struct TypeBodies: Sendable {
 	/// handed at each case of a level, and for each value in reach of each of the case's places.
 	private mutating func readLevelsThroughWidestCalls(in declarations: TypeFactsModuleDeclarations) {
 		let levelsGivingValues = levelsGivingValues()
-		let typesClaimedUnderModuleNames = typesClaimedUnderModuleNames()
+		let moduleNamesByTypeClaimedUnderThem = moduleNamesByTypeClaimedUnderThem()
 		var firstPositionByCall = [Int: Int32]()
 		var positions = Int32(0)
 		for reach in placesByCall.values.map(\.reach).sorted(by: { $0.isWider(than: $1) }) {
@@ -1519,10 +1537,14 @@ struct TypeBodies: Sendable {
 			// result follow these calls' spellings, not that of the call the body was bound from, which the roots' names decide.
 			bodies[index].kind = .level(placesByCall[calls.narrowest.declaration]?.enumsByKey[key]?.key ?? key)
 			let levelsHeldAtPlaces = bodies[index].levelsHeldAtPlaces
-			let innermostHoleType = (levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0]?.key } ?? scopeEnum.key).holeType
+			let innermostLevel = levelsHeldAtPlaces.last.flatMap { places.enumsByKey[$0] } ?? scopeEnum
+			let innermostHoleType = innermostLevel.key.holeType
+			let mayBeClaimed = moduleNamesByTypeClaimedUnderThem[innermostHoleType.instantiatedType].map { moduleNames in
+				isClaimed(innermostHoleType.instantiatedType, ofOneOf: innermostLevel.cases.flatMap(places.filledPlaces(of:)), underModuleNames: moduleNames)
+			} ?? false
 			let spelledBuiltType = places.builtTypeByHoleType[innermostHoleType] ?? innermostHoleType.builtType
 			let genericBuiltType = TypeDescription.simple(name: ReservedName.levelBuiltTypeName, generics: [])
-			bodies[index].isGenericOverBuiltType = bodies[index].placeBuilder >= 0 || (!levelsGivingValues.contains(index) && !typesClaimedUnderModuleNames.contains(innermostHoleType.instantiatedType))
+			bodies[index].isGenericOverBuiltType = bodies[index].placeBuilder >= 0 || (!levelsGivingValues.contains(index) && !mayBeClaimed)
 			let builtType: TypeDescription = if bodies[index].placeBuilder >= 0 {
 				genericBuiltType
 			} else if bodies[index].isGenericOverBuiltType {

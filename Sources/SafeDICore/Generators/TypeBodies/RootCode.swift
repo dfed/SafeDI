@@ -1027,9 +1027,9 @@ struct RootCode {
 	/// type, so its code compiled where another module that the file imports has a type of that name too, as `Notification` in
 	/// Foundation. Every other function that takes a value named its type there too, and imports nothing.
 	///
-	/// Each is a type that an `@Instantiable` declaration of another module declares, or the outermost type that encloses it,
-	/// unless the root’s module has a type of that name, which Swift prefers to every import. Nothing is imported where
-	/// SafeDITool doesn’t know the word that declares the type, as where an `@Instantiable` extension of it does.
+	/// Each is a type that an `@Instantiable` declaration of another module declares, or the outermost type that encloses it.
+	/// Nothing is imported where SafeDITool doesn’t know the word that declares the type, as where an `@Instantiable`
+	/// extension of it does.
 	///
 	/// It looks once at each row of the functions the root writes, as their first lines do, which spell it.
 	func typesToImport(declaredTypeNames: DeclaredTypeNames) -> Set<FulfillerImports.Fulfiller> {
@@ -1049,7 +1049,7 @@ struct RootCode {
 				      let instantiable = module.instantiables[value.property.typeDescription.unwrapped],
 				      instantiable.concreteInstantiable == value.property.typeDescription.unwrapped,
 				      let moduleName = instantiable.moduleName, moduleName != writingModuleName,
-				      let typeName = instantiable.concreteInstantiable.outermostTypeName, !declaredTypeNames.isDeclared(typeName, inModuleNamed: writingModuleName),
+				      let typeName = instantiable.concreteInstantiable.outermostTypeName,
 				      let importKind = importKind(ofOutermostTypeOf: instantiable, named: typeName, declaredInModuleNamed: moduleName, declaredTypeNames: declaredTypeNames)
 				else { continue }
 				types.insert(FulfillerImports.Fulfiller(importingByItself: typeName, ofModuleNamed: moduleName, kind: importKind))

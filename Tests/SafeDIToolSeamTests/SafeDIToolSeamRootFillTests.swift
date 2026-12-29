@@ -57,6 +57,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Service
 		#endif
 
 		extension Root {
@@ -100,6 +101,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Service
 		#endif
 
 		extension Root {
@@ -145,6 +147,7 @@ struct SafeDIToolSeamRootFillTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Service
 		#endif
 
 		extension Root {

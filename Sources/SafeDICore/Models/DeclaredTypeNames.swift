@@ -43,7 +43,7 @@ struct DeclaredTypeNames: Sendable {
 
 	/// Whether the module named `moduleName` declares a type named `name`.
 	func isDeclared(_ name: String, inModuleNamed moduleName: String) -> Bool {
-		moduleNamesByTypeName[name]?.contains(moduleName) == true
+		moduleNamesByTypeName[name, default: []].contains(moduleName)
 	}
 
 	/// The word that an import by itself of the type named `name`, which isn’t `@Instantiable` and which the module named

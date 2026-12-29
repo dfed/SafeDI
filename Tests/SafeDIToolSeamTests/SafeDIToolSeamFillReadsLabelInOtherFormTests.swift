@@ -363,6 +363,7 @@ struct SafeDIToolSeamFillReadsLabelInOtherFormTests: ~Copyable {
 			Self.fileName(integration: integration): generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Leaf
 			#endif
 
 			extension Root {

@@ -68,8 +68,55 @@ struct SafeDIToolLibraryTypeImportTests: ~Copyable {
 
 		\(level)import class Alerts.Notification
 		\(level)import struct Alerts.Unit
-		""" + otherImports + "ROOT")
-		#expect(app?["Quiet+SafeDI.swift"] == header + otherImports + "QUIET")
+		""" + otherImports + """
+
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_door(unit: Unit, notification: Notification) -> Door {
+		            _ = Door.__safeDI_Door_910A8E84553A941D.self // If this line does not compile, add the SafeDI plugin to the target that declares Door.
+		            return Door(__safeDI_hallOptionalBuilder: __safeDI_hallOptionalBuilder(unit: unit, notification: notification))
+		        }
+		        func __safeDI_hallOptionalBuilder(unit: Unit, notification: Notification) -> __safeDI_Doors_Door.__safeDI_HallOptionalCarrier<(any Hall)?> {
+		            .init(hall: { Passage(unit: unit, notification: notification) })
+		        }
+		        func __safeDI_room() -> Room {
+		            let unit = Unit()
+		            let notification = Notification()
+		            let door: Door = __safeDI_door(unit: unit, notification: notification)
+		            return Room(unit: unit, notification: notification, door: door)
+		        }
+		        let room: Room = __safeDI_room()
+		        func __safeDI_shed() -> Shed {
+		            let unit = Unit()
+		            let notification = Notification()
+		            let door: Door = __safeDI_door(unit: unit, notification: notification)
+		            return Shed(unit: unit, notification: notification, door: door)
+		        }
+		        let shed: Shed = __safeDI_shed()
+		        self.init(room: room, shed: shed)
+		    }
+		}
+		""")
+		#expect(app?["Quiet+SafeDI.swift"] == header + otherImports + """
+
+
+		extension Quiet {
+		    public convenience init() {
+		        let unit = Unit()
+		        let notification = Notification()
+		        func __safeDI_hallOptionalBuilder() -> __safeDI_Doors_Door.__safeDI_HallOptionalCarrier<(any Hall)?> {
+		            .init(hall: { Passage(unit: unit, notification: notification) })
+		        }
+		        func __safeDI_door() -> Door {
+		            _ = Door.__safeDI_Door_910A8E84553A941D.self // If this line does not compile, add the SafeDI plugin to the target that declares Door.
+		            return Door(__safeDI_hallOptionalBuilder: __safeDI_hallOptionalBuilder())
+		        }
+		        let door: Door = __safeDI_door()
+		        self.init(unit: unit, notification: notification, door: door)
+		    }
+		}
+		""")
 	}
 
 	/// Swift refuses an import that names the wrong kind of type, or one of a type that a file can’t import from there, so SafeDI
@@ -79,14 +126,13 @@ struct SafeDIToolLibraryTypeImportTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(name: "Paint", packageName: "Shop", swiftFileContent: ["public final class Tint {\n\tpublic init() {}\n}"]),
-				ModuleFixture(name: "Social", packageName: "Shop", swiftFileContent: ["import Paint\n" + importOfLamp.declaration]),
+				ModuleFixture(name: "Social", packageName: "Shop", swiftFileContent: ["import Paint\n" + importOfLamp.declaration], dependencies: ["Paint"]),
 				ModuleFixture(name: "Doors", packageName: "Shop", swiftFileContent: [Self.door]),
 				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
 					"""
 					import Doors
 					import Paint
 					\(importOfLamp.importInApp)
-					\(importOfLamp.declarationInApp)
 					\(importOfLamp.reader(importOfLamp.type))
 					@Instantiable(isRoot: true)
 					final class Root: Instantiable {
@@ -237,19 +283,17 @@ struct SafeDIToolLibraryTypeImportTests: ~Copyable {
 			ImportOfLamp("an exported import", importInApp: "@_exported import Social", imports: ["@_exported import Social", "import class Social.Lamp"]),
 			ImportOfLamp("an import with an attribute", importInApp: "@_implementationOnly import Social", imports: ["@_implementationOnly import Social", "@_implementationOnly import class Social.Lamp"]),
 			ImportOfLamp("an import of the type alone", importInApp: "import class Social.Lamp", imports: ["import class Social.Lamp"]),
-			ImportOfLamp("a name that is a keyword", declaration: lamp(named: "`Protocol`"), type: "`Protocol`", imports: ["import Social", "import class Social.`Protocol`"]),
-			ImportOfLamp("a type of the module’s own with the name", declarationInApp: "@Instantiable\nfinal class Post: Instantiable {\n\tinit() {}\n}\nstruct Lamp {\n\t@Instantiable\n\tfinal class Bulb: Instantiable {\n\t\tinit() {}\n\t}\n}", imports: ["import Social"]),
+			ImportOfLamp("a name that is a keyword", declaration: lamp(named: "`default`"), type: "`default`", imports: ["import Social", "import class Social.`default`"]),
 			ImportOfLamp("a type that an extension makes instantiable", declaration: "@Instantiable\nextension Tint: Instantiable {\n\tpublic static func instantiate() -> Tint { Tint() }\n}", type: "Tint", imports: ["import Social"]),
 			ImportOfLamp("a type inside one that each platform declares otherwise", declaration: "#if os(Linux)\npublic enum Lamps {}\n#else\npublic struct Lamps {}\n#endif\nextension Lamps {\n\(lamp(named: "Lamp"))\n}", type: "Lamps.Lamp", imports: ["import Social"]),
 			ImportOfLamp("a function that calls no library", reader: { "@Instantiable\nfinal class Room: Instantiable {\n\tinit(lamp: \($0), wallBuilder: Instantiator<Wall>) { self.lamp = lamp; self.wallBuilder = wallBuilder }\n\t@Instantiated let lamp: \($0)\n\t@Instantiated let wallBuilder: Instantiator<Wall>\n}\n@Instantiable\nfinal class Wall: Instantiable {\n\tinit(lamp: \($0)) { self.lamp = lamp }\n\t@Received let lamp: \($0)\n}" }, imports: ["import Social"]),
 		]
 
-		init(_ testDescription: String, declaration: String = lamp(named: "Lamp"), type: String = "Lamp", importInApp: String = "import Social", declarationInApp: String = "", reader: @escaping @Sendable (String) -> String = Self.roomThatOpensDoor(handing:), imports: [String]) {
+		init(_ testDescription: String, declaration: String = lamp(named: "Lamp"), type: String = "Lamp", importInApp: String = "import Social", reader: @escaping @Sendable (String) -> String = Self.roomThatOpensDoor(handing:), imports: [String]) {
 			self.testDescription = testDescription
 			self.declaration = declaration
 			self.type = type
 			self.importInApp = importInApp
-			self.declarationInApp = declarationInApp
 			self.reader = reader
 			self.imports = imports
 		}
@@ -258,7 +302,6 @@ struct SafeDIToolLibraryTypeImportTests: ~Copyable {
 		let declaration: String
 		let type: String
 		let importInApp: String
-		let declarationInApp: String
 		let reader: @Sendable (String) -> String
 		let imports: [String]
 

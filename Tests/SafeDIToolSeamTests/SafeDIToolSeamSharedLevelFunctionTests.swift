@@ -149,9 +149,11 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		#if canImport(Lib0)
 		import Lib0
+		import class Lib0.Y
 		#endif
 		#if canImport(Lib1)
 		import Lib1
+		import class Lib1.X
 		#endif
 		#if canImport(Lib2)
 		import Lib2
@@ -339,6 +341,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			"Hall+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Lib0)
 			import Lib0
+			import class Lib0.Mark0
 			#endif
 			#if canImport(Lib1)
 			import Lib1
@@ -383,6 +386,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			"Porch+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Lib0)
 			import Lib0
+			import class Lib0.Mark0
 			#endif
 			#if canImport(Lib1)
 			import Lib1
@@ -446,6 +450,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			"Porch+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Lib0)
 			import Lib0
+			import class Lib0.Mark0
 			#endif
 			#if canImport(Lib1)
 			import Lib1
@@ -516,6 +521,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			"Porch+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Lib0)
 			import Lib0
+			import class Lib0.Mark0
 			#endif
 			#if canImport(Lib1)
 			import Lib1
@@ -610,6 +616,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Lib0)
 			import Lib0
+			import class Lib0.Mark0
 			#endif
 			#if canImport(Lib1)
 			import Lib1

@@ -1407,6 +1407,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.ExportService
 			#endif
 
 			extension Root {
@@ -1461,6 +1462,7 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.ExportService
 			#endif
 
 			extension Root {
