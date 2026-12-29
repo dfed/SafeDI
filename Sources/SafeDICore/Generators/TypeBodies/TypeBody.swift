@@ -930,9 +930,9 @@ struct TypeBody: Sendable {
 
 		/// Whether another module alone can read the member of `enumCase`, whatever values the member takes, if any. The member
 		/// of a level that is no carrier's takes a struct even with no value to hand, and only the module that declares the
-		/// struct can make it: its initializer is `internal`.
+		/// struct can make it, unless its initializer is `public` (`isReadByOtherModules(inSendableEnum:)`).
 		private func isReadOnlyByItsModule(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
-			librariesOfOtherModules.contains(scopeEnum.key.seamType) && enumCase.memberValuesTypeName != nil && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
+			librariesOfOtherModules.contains(scopeEnum.key.seamType) && enumCase.memberValuesTypeName != nil && !enumCase.isReadByOtherModules(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
 		}
 
 		/// What the members at `positions` of `scopeEnum` return without taking values.

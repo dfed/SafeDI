@@ -199,9 +199,9 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let back_yardBuilder: (back_yardBuilder_Values) -> Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let back_yardBuilder: (back_yardBuilder_Values) -> __safeDI_Kit_Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(back_yardBuilder: @escaping (back_yardBuilder_Values) -> Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(back_yardBuilder: @escaping (back_yardBuilder_Values) -> __safeDI_Kit_Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.back_yardBuilder = back_yardBuilder
 		                }
 		            }
@@ -257,19 +257,19 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        nonisolated public struct room1_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
 		                public let back_yardBuilder_Sendable: @Sendable (back_yardBuilder_Sendable_Values) -> SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>
-		                public let front_hallBuilder: @Sendable (front_hallBuilder_Values) -> Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let front_hallBuilder: @Sendable (front_hallBuilder_Values) -> __safeDI_Kit_Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>>
 		                public let front_hallBuilder_Sendable: @Sendable (front_hallBuilder_Sendable_Values) -> SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>
 
-		                public init(back_yardBuilder_Sendable: @escaping @Sendable (back_yardBuilder_Sendable_Values) -> SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>, front_hallBuilder: @escaping @Sendable (front_hallBuilder_Values) -> Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>>, front_hallBuilder_Sendable: @escaping @Sendable (front_hallBuilder_Sendable_Values) -> SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                public init(back_yardBuilder_Sendable: @escaping @Sendable (back_yardBuilder_Sendable_Values) -> SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<__safeDI_Built>, front_hallBuilder: @escaping @Sendable (front_hallBuilder_Values) -> __safeDI_Kit_Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>>, front_hallBuilder_Sendable: @escaping @Sendable (front_hallBuilder_Sendable_Values) -> SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<__safeDI_Built>) {
 		                    self.back_yardBuilder_Sendable = back_yardBuilder_Sendable
 		                    self.front_hallBuilder = front_hallBuilder
 		                    self.front_hallBuilder_Sendable = front_hallBuilder_Sendable
@@ -330,11 +330,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		            }
 		            return Room(back: back, front: front)
 		        }
-		        @inline(never) func __safeDI_back(up: Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Back {
+		        @inline(never) func __safeDI_back(up: __safeDI_Kit_Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Back {
 		            _ = Back.__safeDI_Back_BA37BE928DEEF990.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Back(__safeDI_yardBuilder: __safeDI_yardBuilder(up: up, up_above: up_above))
 		        }
-		        @inline(never) func __safeDI_yardBuilder(up: Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Back.__safeDI_YardCarrier<any Yard> {
+		        @inline(never) func __safeDI_yardBuilder(up: __safeDI_Kit_Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> __safeDI_Kit_Back.__safeDI_YardCarrier<any Yard> {
 		            .init(yard: { __safeDI_yard(up: up.yard(), up_above: up_above) })
 		        }
 		        @inline(never) func __safeDI_yard(up: SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Porch {
@@ -345,11 +345,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		            let window: any Window = up.window(SafeDIScope_Window.Porch_Scope.window_Values(room: room))
 		            return Porch(window: window, room: room)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_front(up: Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<any Window>) -> Front {
+		        @inline(never) @Sendable nonisolated func __safeDI_front(up: __safeDI_Kit_Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<any Window>) -> Front {
 		            _ = Front.__safeDI_Front_056564681579CF1C.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Front(__safeDI_hallBuilder: __safeDI_hallBuilder(up: up, up_above: up_above))
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_hallBuilder(up: Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<any Window>) -> Front.__safeDI_HallCarrier<any Hall> {
+		        @inline(never) @Sendable nonisolated func __safeDI_hallBuilder(up: __safeDI_Kit_Front.__safeDI_HallCarrier<SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<any Window>) -> __safeDI_Kit_Front.__safeDI_HallCarrier<any Hall> {
 		            .init(hall: { __safeDI_hall(up: up.hall(), up_above: up_above) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_hall(up: SafeDIScope_Window.Hallway_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Hallway_Scope.__safeDI_Builder<any Window>) -> Hallway {
@@ -370,11 +370,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		            }
 		            return Room(back: back, front: front)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_back_(up: Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Back {
+		        @inline(never) @Sendable nonisolated func __safeDI_back_(up: __safeDI_Kit_Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Back {
 		            _ = Back.__safeDI_Back_BA37BE928DEEF990.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Back(__safeDI_yardBuilder: __safeDI_yardBuilder_(up: up, up_above: up_above))
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_yardBuilder_(up: Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Back.__safeDI_YardCarrier<any Yard> {
+		        @inline(never) @Sendable nonisolated func __safeDI_yardBuilder_(up: __safeDI_Kit_Back.__safeDI_YardCarrier<SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> __safeDI_Kit_Back.__safeDI_YardCarrier<any Yard> {
 		            .init(yard: { __safeDI_yard_(up: up.yard(), up_above: up_above) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_yard_(up: SafeDIScope_Window.Porch_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Porch_Scope.__safeDI_Builder<any Window>) -> Porch {
@@ -390,6 +390,8 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        self.init(room: room, room1: room1)
 		    }
 		}
+
+		public typealias __safeDI_Feature_House = House
 
 		extension House {
 		    public enum __safeDI_House_F0CD83C47F294D6A {}
@@ -462,13 +464,13 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        nonisolated public struct room1_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct back_yardBuilder_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

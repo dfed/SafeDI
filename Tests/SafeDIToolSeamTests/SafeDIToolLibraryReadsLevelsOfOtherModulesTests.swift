@@ -77,6 +77,14 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		try await compareWithOneModule(Self.appOfYard, reversed: reversed, probe: Self.windowsOfYard, splitProbe: Self.windowsOfYard)
 	}
 
+	/// `Middle` sees neither `Loft` nor what fills the window, so its library type hands both on. `Joined` then makes the levels of
+	/// the loop’s later rounds inside `@Sendable` functions, from members whose empty structs `Middle` declares.
+	@Test(arguments: [(isWindowRequired: false, hasShade: false), (isWindowRequired: true, hasShade: false), (isWindowRequired: false, hasShade: true)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsPlace_whenSendableFunctionReadsMemberThatAnotherModuleDeclares(app: (isWindowRequired: Bool, hasShade: Bool), reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appOfStudy(isWindowRequired: app.isWindowRequired, hasShade: app.hasShade), reversed: reversed, probe: Self.placesOfStudy(hasShade: app.hasShade), splitProbe: Self.placesOfStudy(hasShade: app.hasShade))
+	}
+
 	/// `Room` reaches its attic by a way of its own and by one through `Block`’s fill. Two ways to a level are equally long, and the one
 	/// found last comes first in the order of the properties, or wells of three depths have ways of three lengths open at once.
 	@Test(arguments: [(atticSteps: 2, wells: []), (atticSteps: 4, wells: [0, 2, 4])], [false, true])
@@ -188,6 +196,96 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 		return [hasWindow(house.denBuilder.instantiate()), hasWindow(block.yard.denBuilder.instantiate()), hasWindow(house.yard.denBuilder.instantiate()), hasWindow((house.yard.blockBuilder.instantiate().houseBuilder.instantiate() as! House).denBuilder.instantiate()), hasWindow(block.yard.blockBuilder.instantiate().yard.denBuilder.instantiate())]
 	}()
 	"""
+
+	/// Whether each `Study` of `appOfStudy` has its window, and each `Den` its shade, in three rounds of the loop.
+	private static func placesOfStudy(hasShade: Bool) -> String {
+		"""
+		{
+			var hasPlaces = [Bool]()
+			var arch = Root().entry.entry.outside.instantiate()
+			for _ in 0..<3 {
+				let study = arch as! Study
+				hasPlaces.append((study.window as (any Window)?) != nil)
+				let den = study.ahead.instantiate() as! Den
+				\(hasShade ? "hasPlaces.append(den.shade != nil)\n\t\t" : "")arch = (den.down.instantiate() as! Loft).outside.instantiate()
+			}
+			return hasPlaces
+		}()
+		"""
+	}
+
+	/// `Study`, `Den` and `Loft` open one another, each in a module of its own that sees none of the others.
+	private static func appOfStudy(isWindowRequired: Bool, hasShade: Bool) -> LibraryOwnTreeApp {
+		var app = app(named: "level-of-study\(isWindowRequired ? "-required" : "")\(hasShade ? "-shade" : "")", text: """
+		// module: Base package: Town
+		public protocol Arch: Sendable {}
+		public protocol Latch: Sendable {}
+		public protocol Door: Sendable {}
+		public protocol Window: Sendable {}
+		public protocol Shade: Sendable {}
+		// module: Studies package: Town
+		import Base
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Arch).self])
+		public final class Study: Instantiable, Arch, @unchecked Sendable {
+			public init(ahead: SendableErasedInstantiator<(), any Latch>, window: \(isWindowRequired ? "any Window" : "(any Window)?")) { self.ahead = ahead; self.window = window }
+			@Instantiated(fulfilledByType: "Den") public let ahead: SendableErasedInstantiator<(), any Latch>
+			@Instantiated\(isWindowRequired ? " public let window: any Window" : "(onlyIfAvailable: true) public let window: (any Window)?")
+		}
+		// module: Dens package: Town
+		import Base
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Latch).self])
+		public final class Den: Instantiable, Latch, @unchecked Sendable {
+			public init(down: ErasedInstantiator<(), any Door>\(hasShade ? ", shade: (any Shade)?" : "")) { self.down = down\(hasShade ? "; self.shade = shade" : "") }
+			@Instantiated(fulfilledByType: "Loft") public let down: ErasedInstantiator<(), any Door>
+			\(hasShade ? "@Instantiated(onlyIfAvailable: true) public let shade: (any Shade)?" : "")
+		}
+		// module: Lofts package: Town
+		import Base
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Door).self])
+		public final class Loft: Instantiable, Door, @unchecked Sendable {
+			public init(outside: ErasedInstantiator<(), any Arch>) { self.outside = outside }
+			@Instantiated(fulfilledByType: "Study") public let outside: ErasedInstantiator<(), any Arch>
+		}
+		// module: Middle package: Town
+		import Base
+		import Studies
+		import Dens
+		@Instantiable(generateDependencyTree: true)
+		public final class Lobby: Instantiable, @unchecked Sendable {
+			public init(outside: ErasedInstantiator<(), any Arch>) { self.outside = outside }
+			@Instantiated(fulfilledByType: "Study") public let outside: ErasedInstantiator<(), any Arch>
+		}
+		// module: Joined package: Town
+		import Base
+		import Studies
+		import Dens
+		import Lofts
+		import Middle
+		@Instantiable(generateDependencyTree: true)
+		public final class Hut: Instantiable, @unchecked Sendable {
+			public init(entry: Lobby) { self.entry = entry }
+			@Instantiated public let entry: Lobby
+		}
+		// module: App package: Town
+		import Base
+		import Studies
+		import Dens
+		import Lofts
+		import Middle
+		import Joined
+		@Instantiable(fulfillingAdditionalTypes: [(any Window).self, (any Shade).self])
+		public final class Pane: Instantiable, Window, Shade, @unchecked Sendable {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+			public init(entry: Hut) { self.entry = entry }
+			@Instantiated public let entry: Hut
+		}
+		""")
+		app.dependsOnlyOnImports = true
+		return app
+	}
 
 	/// `House` builds a `Block`, whose place `House` fills. `Street` reads the later rounds’ `Den` through `Gate`’s level. With
 	/// `hasGateBadge`, `Gate` makes a `Badge` that nothing beneath it reads. `Room` builds the last of `libraries`, a chain of library
