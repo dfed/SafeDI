@@ -365,9 +365,20 @@ extension SeamSiteWalk {
 						var hidden = hiddenOnPathsByPaths[sources.paths] ?? hiddenOnPaths(sources.paths.map { paths[$0] })
 						hiddenOnPathsByPaths[sources.paths] = hidden
 						for hole in sources.holes {
-							GenerationWork.record(hole.uncarriedDeclarations.count, by: .gatheringHiddenValuesOfFills)
+							GenerationWork.record(hole.uncarriedDeclarations.count + hole.fields.count, by: .gatheringHiddenValuesOfFills)
 							for declaration in hole.uncarriedDeclarations {
 								hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
+							}
+							// A field bound from a parameter of the seam is the caller's own.
+							for field in hole.fields where !field.isSeamParameter {
+								hidden.fieldsOfReenteringCalls[field.property.label, default: []].append(SeamSignature.Hole.UncarriedDeclaration(
+									property: field.property,
+									declaringType: field.declaringType,
+									declarationLocation: field.declarationLocation,
+									parameterTakingType: field.parameterTakingType,
+									builtAfter: nil,
+									reason: .other,
+								))
 							}
 						}
 						hiddenFromFills.append(hidden)
