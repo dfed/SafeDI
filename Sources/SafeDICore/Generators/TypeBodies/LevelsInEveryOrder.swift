@@ -252,11 +252,12 @@ struct TypesReadingFromAbove: Sendable {
 	}
 
 	/// Those of `labels` whose properties can be built before the property `label` of `type`: neither what they build nor what
-	/// another property between the two builds reads it. None where the module doesn’t see the type’s declaration.
+	/// another property between the two builds reads it. All but `label` where the module doesn’t see the type’s declaration,
+	/// since any of them could be.
 	///
 	/// The work is the properties that wait for `label`, each with those that read it, until none of `labels` is left.
 	mutating func labels(among labels: Set<String>, notBuiltAfter label: String, in type: TypeDescription) -> Set<String> {
-		guard let properties = properties(of: type) else { return [] }
+		let properties = properties(of: type)
 		var labelsLeft = labels
 		labelsLeft.remove(label)
 		var seenLabels: Set = [label]
@@ -275,11 +276,11 @@ struct TypesReadingFromAbove: Sendable {
 	}
 
 	/// The properties that `type` instantiates, each with the type that it builds, looked up once per type.
-	private mutating func properties(of type: TypeDescription) -> [InstantiatedProperty]? {
+	private mutating func properties(of type: TypeDescription) -> [InstantiatedProperty] {
 		if let properties = propertiesByType[type] {
 			return properties
 		} else {
-			let properties = instantiables[type]?.dependencies.compactMap { dependency in
+			let properties = (instantiables[type]?.dependencies ?? []).compactMap { dependency in
 				dependency.source.isInstantiated
 					? instantiables[dependency.asInstantiatedType].map { InstantiatedProperty(label: dependency.property.label, builtType: $0.concreteInstantiable) }
 					: nil
