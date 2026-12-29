@@ -4934,7 +4934,9 @@ struct TypeBodies: Sendable {
 			steps += 1 + body.items.count
 			let holdsRequiredPlace = body.items.contains { item in
 				if case .place = item.kind {
-					!item.property.typeDescription.isOptional
+					// A library type that is built here has its place filled through a builder, which builds an optional where the place
+					// may stay open.
+					!item.property.typeDescription.isOptional && !item.property.typeDescription.asInstantiatedType.isOptional
 				} else {
 					false
 				}
