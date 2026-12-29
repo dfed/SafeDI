@@ -501,6 +501,22 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 	}
 
+	/// `House` keeps its lamp to itself above `Corner`’s place. `Room`, which fills the house, opens the corner by a `Sendable`
+	/// builder, which leaves the house’s level out, beside the corner itself, which takes it in: without the first way the
+	/// picture would silently get the root’s lamp there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOneOfTwoWaysToThePlaceLeavesTheLibrarysLevelOut(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Corner`, but `Town` passes the builder for `Corner`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Corner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["Core"]!["Core.swift"]):\(reversed ? 19 : 18):5: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfCornerOpenedInBothForms).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// Twice the houses, each with a room that is forwarded a lamp, are twice the levels to read.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -1921,6 +1937,111 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 		"""
 	}
+
+	private static let textOfCornerOpenedInBothForms = """
+	// module: Core package: shop
+
+	public protocol Resting: AnyObject, Sendable {}
+	public protocol Viewing: AnyObject, Sendable {}
+	public protocol Hanging: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Lamp: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class House: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, den: any Resting) {
+	        self.lamp = lamp
+	        self.den = den
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let den: any Resting
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Hall: Instantiable, @unchecked Sendable {
+	    public init(wall: any Hanging) {
+	        self.wall = wall
+	    }
+
+	    @Instantiated public let wall: any Hanging
+	}
+
+	// module: Rooms package: shop
+	import Core
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Corner: Instantiable, @unchecked Sendable {
+	    public init(view: any Viewing) {
+	        self.view = view
+	    }
+
+	    @Instantiated public let view: any Viewing
+	}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
+	public final class Room: Instantiable, Resting, @unchecked Sendable {
+	    public init(cornerBuilder: SendableInstantiator<Corner>, corner: Corner) {
+	        self.cornerBuilder = cornerBuilder
+	        self.corner = corner
+	    }
+
+	    @Instantiated public let cornerBuilder: SendableInstantiator<Corner>
+	    @Instantiated public let corner: Corner
+	}
+
+	// module: Towns package: shop
+	import Core
+	import Rooms
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Town: Instantiable, @unchecked Sendable {
+	    public init(house: House, hallBuilder: Instantiator<Hall>) {
+	        self.house = house
+	        self.hallBuilder = hallBuilder
+	    }
+
+	    @Instantiated public let house: House
+	    @Instantiated public let hallBuilder: Instantiator<Hall>
+	}
+
+	// module: App package: shop
+	import Core
+	import Rooms
+	import Towns
+
+	@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+	public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+	    public init(lamp: Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Received public let lamp: Lamp
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Viewing.self])
+	public final class View: Instantiable, Viewing, @unchecked Sendable {
+	    public init(hall: Hall) {
+	        self.hall = hall
+	    }
+
+	    @Instantiated public let hall: Hall
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(lamp: Lamp, town: Town) {
+	        self.lamp = lamp
+	        self.town = town
+	    }
+
+	    @Instantiated public let lamp: Lamp
+	    @Instantiated public let town: Town
+	}
+	"""
 
 	private static func textOfRegion(isRoomOpenedByYard: Bool) -> String {
 		let yard = """
