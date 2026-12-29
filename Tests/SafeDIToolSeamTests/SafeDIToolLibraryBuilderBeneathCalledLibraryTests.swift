@@ -427,6 +427,18 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 				paneReadsBuilder: false,
 				beforeBuilder: ["@Instantiated let yard: Yard"],
 			),
+			App(
+				testDescription: "a library type that receives the builder has a place whose type builds the Sendable builder’s library and the type at its place",
+				places: ["wall", "roof", "gate"],
+				hallPlaces: ["wall", "roof"],
+				libraries: [
+					(name: "Porch", conformance: nil, declarations: [wallBuilder]),
+					(name: "Yard", conformance: nil, declarations: [requires, "@Instantiated let gate: any Gate"]),
+				],
+				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Path", "Gate", ["@Instantiated let porch: Porch", "@Instantiated let brick: Brick"])],
+				paneReadsBuilder: false,
+				beforeBuilder: ["@Instantiated let yard: Yard"],
+			),
 		]
 
 		var text: String {
