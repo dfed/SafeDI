@@ -77,11 +77,28 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		)
 	}
 
+	/// SafeDI 2.4.6 built each of these apps, found among drawn ones, with a `nil` that one module fills.
+	@Test(arguments: AppBuiltBefore.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNil_whenAppOfManyFeaturesWasBuiltBefore(appBuiltBefore: AppBuiltBefore, reversed: Bool) async throws {
+		let app = Self.app(named: appBuiltBefore.rawValue, of: appBuiltBefore.modules)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: "false",
+			splitProbe: "(\(appBuiltBefore.typeWithWindow)).window is Pane",
+			filesToDelete: &files,
+		)
+	}
+
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[0]]),
-		(.roomLeadingBackToItself, [[0]]),
+		(Loop.hallBehindYard, [[165, 225, 345], [201, 261, 381], [273, 333, 453]]),
+		(.roomLeadingBackToItself, [[150, 162, 186], [234, 246, 270], [402, 414, 438]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypesAndLabels_whenLoopLeadsThroughManyTypes(loop: Loop, expectedSteps: [[Int]]) async throws {
@@ -176,6 +193,103 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
+	typealias Module = (name: String, imports: [String], declarations: [String])
+
+	/// Apps whose features fill one another’s places, in several modules between a base and the module that joins them.
+	enum AppBuiltBefore: String, CaseIterable, CustomTestStringConvertible {
+		/// Four features open one another in a ring, three of them with a number, and see none of the others.
+		case ringHandingNumbers
+		/// The same ring, where two features see the one before.
+		case ringHandingNumbersPartlySeen
+		/// A feature receives the lamp behind a `Sendable` instantiator, and another one opens the ring again with a number.
+		case ringBehindSendableInstantiator
+		/// The first feature is held lazily and stands only in the places of the others, each of which sees those before it.
+		case ringStandingInPlaces
+		/// The same, where the third feature sees none of the others.
+		case ringStandingInPlacesPartlySeen
+
+		/// The type that holds the place left `nil`.
+		var typeWithWindow: String {
+			switch self {
+			case .ringHandingNumbers, .ringHandingNumbersPartlySeen:
+				"(((Root().porch.right as! Study).inside.instantiate(1) as! Loft).ahead.instantiate(1) as! Den).outside.instantiate(1) as! Workshop"
+			case .ringBehindSendableInstantiator:
+				"(Root().porch.gate.outside as! Study).inside.instantiate() as! Den"
+			case .ringStandingInPlaces, .ringStandingInPlacesPartlySeen:
+				"((Root().porch.left.instance as! Loft).outside.instantiate() as! Kitchen).inside.instantiate() as! Attic"
+			}
+		}
+
+		var modules: [Module] {
+			let base = ["Base"]
+			let window = "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"
+			let lamp = "@Instantiated public let lamp: Lamp"
+			func feature(_ name: String, _ protocolName: String, _ declarations: [String]) -> String {
+				type(name, "generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(protocolName)).self]", conformingTo: protocolName, holding: declarations)
+			}
+			func opening(_ name: String, _ label: String, _ instantiator: String) -> String {
+				"@Instantiated(fulfilledByType: \"\(name)\") public let \(label): \(instantiator)"
+			}
+			let features: [Module]
+			let porch: String
+			let paneReadsLampIfAvailable: Bool
+			var declarationsOfBase = [String]()
+			switch self {
+			case .ringHandingNumbers, .ringHandingNumbersPartlySeen:
+				let isPartlySeen = self == .ringHandingNumbersPartlySeen
+				let number = "@Forwarded public let number: Int"
+				features = [
+					("Feature1", base, [feature("Study", "Stair", [opening("Loft", "inside", "ErasedInstantiator<Int, any Gate>")])]),
+					("Feature2", base, [feature("Loft", "Gate", [number, opening("Den", "ahead", "ErasedInstantiator<Int, any Way>")])]),
+					("Feature3", base + (isPartlySeen ? ["Feature2"] : []), [feature("Den", "Way", [lamp, number, opening("Workshop", "outside", "ErasedInstantiator<Int, any Arch>")])]),
+					("Feature4", base + (isPartlySeen ? ["Feature3"] : []), [feature("Workshop", "Arch", [window, number, opening("Study", "right", "ErasedInstantiator<(), any Stair>")])]),
+				]
+				porch = "@Instantiated public let right: any Stair"
+				paneReadsLampIfAvailable = false
+			case .ringBehindSendableInstantiator:
+				declarationsOfBase = [type("Lodge", "generateDependencyTree: true", holding: ["@Instantiated public let outside: any Way"])]
+				features = [
+					("Feature1", base, [feature("Study", "Way", ["@Instantiated(onlyIfAvailable: true) public let shade: (any Shade)?", lamp, opening("Den", "inside", "ErasedInstantiator<(), any Stair>")])]),
+					("Feature2", base, [feature("Den", "Stair", [window, opening("Workshop", "ahead", "SendableErasedInstantiator<(), any Arch>"), opening("Attic", "down", "ErasedInstantiator<Int, any Gate>")])]),
+					("Feature3", base, [
+						type("Hall", holding: [opening("Attic", "down", "SendableErasedInstantiator<Int, any Gate>")]),
+						feature("Workshop", "Arch", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?", "@Instantiated public let hall: Hall"]),
+					]),
+					("Feature4", base, [feature("Attic", "Gate", ["@Forwarded public let number: Int", opening("Study", "outside", "ErasedInstantiator<(), any Way>")])]),
+				]
+				porch = "@Instantiated public let gate: Lodge"
+				paneReadsLampIfAvailable = false
+			case .ringStandingInPlaces, .ringStandingInPlacesPartlySeen:
+				features = [
+					("Feature1", base, [feature("Loft", "Way", [lamp, opening("Kitchen", "outside", "ErasedInstantiator<(), any Arch>")])]),
+					("Feature2", base + ["Feature1"], [feature("Kitchen", "Arch", [opening("Attic", "inside", "ErasedInstantiator<(), any Gate>"), opening("Loft", "left", "ErasedInstantiator<(), any Way>")])]),
+					("Feature3", base + (self == .ringStandingInPlaces ? ["Feature1", "Feature2"] : []), [feature("Attic", "Gate", [window, opening("Loft", "left", "ErasedInstantiator<(), any Way>")])]),
+				]
+				porch = "@Instantiated public let left: LazilyInstantiated<any Way>"
+				paneReadsLampIfAvailable = true
+			}
+			let seenByJoined = base + features.map(\.name)
+			return [
+				("Base", [], [
+					["Window", "Shade", "Way", "Gate", "Arch", "Stair"].map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
+					type("Lamp", holding: []),
+				] + declarationsOfBase),
+			] + features + [
+				("Joined", seenByJoined, [type("Porch", "generateDependencyTree: true", holding: [porch])]),
+				("App", seenByJoined + ["Joined"], [
+					type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformingTo: "Window", holding: [
+						paneReadsLampIfAvailable ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp",
+					]),
+					type("Root", "isRoot: true", holding: [lamp, "@Instantiated public let porch: Porch"]),
+				]),
+			]
+		}
+
+		var testDescription: String {
+			rawValue
+		}
+	}
+
 	private static func app(_ loop: Loop, yardCount: Int = 1, lanternCount: Int = 0) -> LibraryOwnTreeApp {
 		let lampIfAvailable = "@Received(onlyIfAvailable: true) public let lamp: Lamp?"
 		let hall = type("Hall", "generateDependencyTree: true, fulfillingAdditionalTypes: [(any Salon).self]", conformingTo: "Salon", holding: [
@@ -186,7 +300,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		]))
 		let yards = loop.typeOpenedByLastYard == nil ? [] : ["Yards"]
 		let yardsSeenByRoom = loop.isRoomSeenByHall ? yards : []
-		var modules: [(name: String, imports: [String], declarations: [String])] = [
+		var modules: [Module] = [
 			("Plans", [], [
 				(["Window", "Den", "Salon"] + (1...yardCount).map { "Court\($0)" }).map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
 				type("Lamp", holding: []),
@@ -216,10 +330,14 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			modules.insert(("Yards", ["Plans"], yardTypes), at: 1)
 		}
+		return app(named: loop.rawValue, of: modules)
+	}
+
+	private static func app(named name: String, of modules: [Module]) -> LibraryOwnTreeApp {
 		let text = modules.flatMap { module in
 			["// module: \(module.name) package: Town"] + module.imports.map { "import \($0)" } + module.declarations
 		}.joined(separator: "\n")
-		var app = LibraryOwnTreeApp(name: "loop-refused-before-\(loop.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var app = LibraryOwnTreeApp(name: "loop-refused-before-\(name)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		app.dependsOnlyOnImports = true
 		return app
 	}
