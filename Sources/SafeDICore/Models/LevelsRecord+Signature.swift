@@ -279,17 +279,21 @@ extension StoredPublicMockPlan {
 	/// The plan with its places in the order in which a module reads them from the file of the module that declares the mock. A
 	/// module that is given that module's source computes the plan itself, whose places then stand in the order of the mock's
 	/// tree, and the names in the code that calls the mock follow the order of the places. The file holds each place with the
-	/// shortest way there, which can be another than the plan's own, whose further ways to the place come last. All else stays
+	/// shortest way there, which can be another than the plan's own: each place is ordered by the file's
+	/// (`Hole.wayOrderingPlaces`), and the plan's further ways to it follow. All else stays
 	/// as computed, since the file says less of where a value is declared than an error names.
 	func orderingPlacesAsItsModulesFile() -> Self {
-		let positions = positions(ofPlacesInFile: levelsRecord.placesHandedToCallers().holes)
+		let placesInFile = levelsRecord.placesHandedToCallers().holes
+		let listedByPlace = Dictionary(placesInFile.map { ($0.builtPlace, $0) }, uniquingKeysWith: { first, _ in first })
 		return Self(
 			mockedType: mockedType,
 			parameters: parameters,
 			noTierParameters: noTierParameters,
 			tiers: tiers,
 			guardTypeName: guardTypeName,
-			holes: positions.map { holes[$0] },
+			holes: positions(ofPlacesInFile: placesInFile).map { position in
+				listedByPlace[holes[position].builtPlace].map { holes[position].inModulesFile(listedAs: $0) } ?? holes[position]
+			},
 			builders: builders,
 			scopeEnums: scopeEnums,
 			receivers: receivers,
@@ -297,12 +301,14 @@ extension StoredPublicMockPlan {
 		)
 	}
 
-	/// The positions of the plan's places in the order of `placesInFile`, those read from its record, then of any others.
+	/// The positions of the plan's places in the order of `placesInFile`, those read from its record, each followed by the further
+	/// ways to it, then of any others.
 	private func positions(ofPlacesInFile placesInFile: [SeamSignature.Hole]) -> [Int] {
 		let positionByWay = Dictionary(holes.enumerated().map { ($0.element.fillKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
 		let positionByPlace = Dictionary(holes.enumerated().map { ($0.element.fillCaseKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
 		let positionsInFile = placesInFile.compactMap { positionByWay[$0.fillKey] ?? positionByPlace[$0.fillCaseKey] }
-		return (positionsInFile + holes.indices).uniqued()
+		let positionsByPlace = Dictionary(grouping: holes.indices) { holes[$0].builtPlace }
+		return (positionsInFile.flatMap { [$0] + positionsByPlace[holes[$0].builtPlace, default: []] } + holes.indices).uniqued()
 	}
 
 	/// The plan with the record its module's file holds of it, or `nil` where a module that read the record would take a place for
