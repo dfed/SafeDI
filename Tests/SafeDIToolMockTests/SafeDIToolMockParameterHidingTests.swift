@@ -212,7 +212,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts == [398_481, 398_737, 399_033])
+		#expect(counts == [398_551, 398_877, 399_313])
 	}
 
 	/// Twice as many types that are each made lazily and at once cost twice as much to take for one.

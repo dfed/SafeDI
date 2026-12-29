@@ -50,14 +50,20 @@ struct MockParameterHiding {
 		func component(of state: Int32) -> Int32 {
 			graph.componentByNode[Int(positionByState[Int(state)])]
 		}
+		var columnsByLabel = [Label: [Int32]]()
+		for (column, label) in labelByColumn.enumerated() {
+			columnsByLabel[label, default: []].append(Int32(column))
+		}
 		var own = [[Int32]](repeating: [], count: graph.nodes.count)
 		var loops = [Int32: [Int32]]()
 		for state in graph.nodes.sorted() {
 			if graph.isOnCycle(Int(positionByState[Int(state)])) {
 				loops[component(of: state), default: []].append(state)
 			} else if !declaredLabels[Int(state)].isEmpty {
-				let beneath = Set(states.targets[Int(state)].flatMap(reached.columns(of:)))
-				own[Int(state)] = beneath.filter { declaredLabels[Int(state)].contains(labelByColumn[Int($0)]) }.sorted()
+				// A type asks only for the values of the labels it declares, never for all that its tree leaves to `mock()`.
+				let asked = declaredLabels[Int(state)].flatMap { columnsByLabel[$0] ?? [] }.sorted()
+				GenerationWork.record(asked.count, by: .workingOutMockParameters)
+				own[Int(state)] = asked.filter { column in states.targets[Int(state)].contains { reached.contains(column, of: $0) } }
 			}
 		}
 
@@ -66,7 +72,7 @@ struct MockParameterHiding {
 		var entryByState = [Int32: Int32]()
 		var unsettled = [Int: [Int32]]()
 		for (_, members) in loops.sorted(by: { $0.key < $1.key }) {
-			let judgement = Loop(members: members, targets: states.targets, instantiated: instantiated, reached: reached, labelByColumn: labelByColumn, declaredLabels: declaredLabels)
+			let judgement = Loop(members: members, targets: states.targets, instantiated: instantiated, reached: reached, labelByColumn: labelByColumn, columnsByLabel: columnsByLabel, declaredLabels: declaredLabels)
 			guard !judgement.contested.isEmpty else { continue }
 			for member in members {
 				entryByState[member] = Int32(targets.count)
@@ -115,7 +121,7 @@ struct MockParameterHiding {
 
 	/// One loop of the states, and the values whose label some type of it declares that it leads to.
 	private struct Loop {
-		init(members: [Int32], targets: [[Int32]], instantiated: [[Int32]], reached: MockParameterStates.Rows, labelByColumn: [Label], declaredLabels: [Set<Label>]) {
+		init(members: [Int32], targets: [[Int32]], instantiated: [[Int32]], reached: MockParameterStates.Rows, labelByColumn: [Label], columnsByLabel: [Label: [Int32]], declaredLabels: [Set<Label>]) {
 			self.members = members
 			var indexByState = [Int32: Int32]()
 			for (index, member) in members.enumerated() {
@@ -132,6 +138,7 @@ struct MockParameterHiding {
 					declarersByLabel[label, default: []].append(Int32(index))
 				}
 			}
+			let asked = labels.flatMap { columnsByLabel[$0] ?? [] }
 			// Where the loop instantiates each value, and where a tree leaves the loop for a type that does.
 			var contested = [Int32: Contested]()
 			for (index, member) in members.enumerated() {
@@ -139,7 +146,11 @@ struct MockParameterHiding {
 					contested[column, default: Contested(declarers: declarersByLabel[labelByColumn[Int(column)]] ?? [])].creators.insert(Int32(index))
 				}
 				for target in targets[Int(member)] where indexByState[target] == nil {
-					for column in reached.columns(of: target) where labels.contains(labelByColumn[Int(column)]) {
+					let columns = reached.columnCount(of: target) <= asked.count
+						? reached.columns(of: target).filter { labels.contains(labelByColumn[Int($0)]) }
+						: asked.filter { reached.contains($0, of: target) }
+					GenerationWork.record(min(reached.columnCount(of: target), asked.count), by: .workingOutMockParameters)
+					for column in columns {
 						contested[column, default: Contested(declarers: declarersByLabel[labelByColumn[Int(column)]] ?? [])].exits.insert(Int32(index))
 					}
 				}
@@ -219,12 +230,23 @@ struct MockParameterHiding {
 		}
 
 		/// By type, whether some way from it answers `question`, and whether the walks leave that open.
+		///
+		/// Beneath the declarer nearest to an end, all types have a way but those between the two, so it is asked first. What
+		/// is left open is asked of every other declarer only where some way can answer it at all. So a loop with one way round
+		/// takes a few walks for each value, however many of its types declare the label.
 		func settled(_ question: Question) -> (hasWay: [Bool], isOpen: [Bool]) {
 			var hasWay = [Bool](repeating: false, count: targets.count)
-			var openCount = targets.count
+			var isSettled = hasWay
 			// The types a way from which some declarer may still have.
-			var mayHaveWay = [Bool](repeating: false, count: targets.count)
-			for declarer in question.declarers.map(Int.init) where openCount > 0 {
+			var mayHaveWay = hasWay
+			for (position, declarer) in declarersNearestFirst(of: question).enumerated() {
+				if position == 1 {
+					let canHaveWay = canReachDeclarerAheadOfEnd(of: question)
+					for type in targets.indices where !canHaveWay[type] {
+						isSettled[type] = true
+					}
+				}
+				guard isSettled.contains(false) else { break }
 				var isEnd = [Bool](repeating: false, count: targets.count)
 				for end in question.ends where end != declarer {
 					isEnd[Int(end)] = true
@@ -235,16 +257,56 @@ struct MockParameterHiding {
 				for type in wayOn {
 					isTaken[type] = true
 				}
-				for type in walk(from: declarer, along: sources, avoiding: isTaken) where !hasWay[type] {
+				for type in walk(from: [declarer], along: sources, avoiding: isTaken) {
 					hasWay[type] = true
-					openCount -= 1
+					isSettled[type] = true
 				}
-				guard openCount > 0 else { break }
+				guard isSettled.contains(false) else { break }
 				for type in typesWithNoSharedPass(through: declarer, toAnyOf: isEnd) {
 					mayHaveWay[type] = true
 				}
 			}
-			return (hasWay, zip(hasWay, mayHaveWay).map { hasWay, mayHaveWay in !hasWay && mayHaveWay })
+			return (hasWay, zip(isSettled, mayHaveWay).map { isSettled, mayHaveWay in !isSettled && mayHaveWay })
+		}
+
+		/// The declarers of `question`, those with the fewest types on their way to an end first.
+		private func declarersNearestFirst(of question: Question) -> [Int] {
+			var isDeclarer = positions(question.declarers)
+			var nearestFirst = [Int]()
+			for type in walk(from: question.ends.map(Int.init), along: sources, avoiding: [Bool](repeating: false, count: targets.count)) where isDeclarer[type] {
+				isDeclarer[type] = false
+				nearestFirst.append(type)
+			}
+			return nearestFirst
+		}
+
+		/// By type, whether some way from it comes to a declarer of `question` that is no end before it passes an end: from any
+		/// other type, a way through a declarer to that end passes the end twice.
+		///
+		/// The way to the nearest declarers answers for every type but those whose way passes all the ends. Those cost a walk
+		/// for each end, so where the question has more ends than declarers they count as able, and the declarers are asked.
+		private func canReachDeclarerAheadOfEnd(of question: Question) -> [Bool] {
+			let isEnd = positions(question.ends)
+			var canReach = [Bool](repeating: false, count: targets.count)
+			// By type a walk back from the declarers has entered, the ends on its way to one of them.
+			var endsOnWay = [Int?](repeating: nil, count: targets.count)
+			for type in walk(from: question.declarers.map(Int.init), along: sources, avoiding: canReach) {
+				let endsPassed = (targets[type].compactMap { endsOnWay[Int($0)] }.min() ?? 0) + (isEnd[type] ? 1 : 0)
+				endsOnWay[type] = endsPassed
+				canReach[type] = endsPassed < question.ends.count
+			}
+			guard canReach.contains(false) else { return canReach }
+			guard question.ends.count <= question.declarers.count else {
+				return [Bool](repeating: true, count: targets.count)
+			}
+			for end in question.ends where canReach.contains(false) {
+				var isAvoided = [Bool](repeating: false, count: targets.count)
+				isAvoided[Int(end)] = true
+				for type in walk(from: question.declarers.filter { $0 != end }.map(Int.init), along: sources, avoiding: isAvoided) {
+					canReach[type] = true
+				}
+			}
+			return canReach
 		}
 
 		/// By entry, the columns of the questions of `questionsByEntry` that some way from it answers, and those left open.
@@ -478,6 +540,15 @@ struct MockParameterHiding {
 			private var newestWays: [Way]
 		}
 
+		/// For each type of the loop, whether it is one of `types`.
+		private func positions(_ types: [Int32]) -> [Bool] {
+			var isOne = [Bool](repeating: false, count: targets.count)
+			for type in types {
+				isOne[Int(type)] = true
+			}
+			return isOne
+		}
+
 		/// The types after `start` on a shortest way from it to one of `ends`: none where there is none.
 		private func nearestWay(from start: Int, toAnyOf isEnd: [Bool]) -> [Int] {
 			var previous = [Int](repeating: -1, count: targets.count)
@@ -505,11 +576,14 @@ struct MockParameterHiding {
 			return way
 		}
 
-		/// The types a walk from `start` along `edges` enters, itself included, that enters none of `isAvoided`.
-		private func walk(from start: Int, along edges: [[Int32]], avoiding isAvoided: [Bool]) -> [Int] {
+		/// The types a walk from all of `starts` along `edges` enters, themselves included, the nearest first, that enters none
+		/// of `isAvoided`.
+		private func walk(from starts: [Int], along edges: [[Int32]], avoiding isAvoided: [Bool]) -> [Int] {
 			var isEntered = isAvoided
-			isEntered[start] = true
-			var entered = [start]
+			for start in starts {
+				isEntered[start] = true
+			}
+			var entered = starts
 			var position = 0
 			while position < entered.count {
 				for next in edges[entered[position]].map(Int.init) where !isEntered[next] {
