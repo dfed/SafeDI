@@ -75,8 +75,14 @@ struct SeamSiteWalkStep: Equatable, Sendable {
 	/// Whether the step opens a `@Sendable` function of its own (`ReachedStep.buildsInSendableFunction`): a `@Sendable`
 	/// wrapper's or builder function, a builder function a cycle makes `@Sendable`, or a fill whose function is `@Sendable`.
 	let opensSendableFunction: Bool
-	/// Whether a `@Sendable` function, a fill's included, encloses the step's child: this step or one above opens one.
-	let isInSendableFunction: Bool
+	/// How many `@Sendable` functions, a fill's included, enclose the step's child: this step's own and those that the steps above
+	/// open.
+	let sendableFunctionCount: Int32
+
+	/// Whether a `@Sendable` function encloses the step's child.
+	var isInSendableFunction: Bool {
+		sendableFunctionCount > 0
+	}
 
 	/// How many levels the step adds to those of its route (`SeamAssembledPlaces.levels(of:)`): a fill adds the call's and its
 	/// own entry level, and what it builds adds none.
@@ -125,7 +131,7 @@ extension SeamSiteWalkStep {
 				property: property,
 				sitePathLength: (parent?.sitePathLength ?? 0) + sitePathSegmentLength,
 				opensSendableFunction: opensSendableFunction,
-				isInSendableFunction: (parent?.isInSendableFunction ?? false) || opensSendableFunction,
+				sendableFunctionCount: (parent?.sendableFunctionCount ?? 0) + (opensSendableFunction ? 1 : 0),
 			)
 		}
 	}
@@ -1234,9 +1240,9 @@ struct SeamSiteWalk {
 					}
 				}
 				guard let reentered = walk.reenteredPlace, let reenteredHole = reentered.hole, let (entry, fillEntered) = Self.lastFill(on: walk.route, buildingTheSameAs: reusedFill, firstFillBuildingTheSame: firstFillBuildingTheSame) else { break }
-				GenerationWork.record(walk.route.count - entry, by: .findingValuesOfLaterRounds)
 				// What the entry's own fill builds stands inside the function the fill opens.
-				guard reenteredHole.isSendable || walk.route.dropFirst(entry + 2).contains(where: \.opensSendableFunction), stepCountWithoutLevel == 0 else { break }
+				let sendableFunctionCount = walk.route.last?.sendableFunctionCount ?? 0
+				guard reenteredHole.isSendable || sendableFunctionCount > walk.route.prefix(entry + 2).last?.sendableFunctionCount ?? 0, stepCountWithoutLevel == 0 else { break }
 				// The scope of a call that builds nothing of the seam's own beneath it has no level: the function its step opens is
 				// then the place's.
 				let levelOfCall = places.inLineLevelByDraft[reentered.level]
@@ -1373,7 +1379,7 @@ struct SeamSiteWalk {
 					} else {
 						let labelsBoundOutside = aboveLoop.labelsBoundOutside
 						let labelsLost = reentryMemo.labelsLostByLevelsMadeAnew(among: labelsBoundOutside, before: loop.type, leadingTo: place)
-						answersLost = GenerationWork.taking(aboveLoop.uncarried, by: .findingValuesOfLaterRounds).filter { answer in
+						answersLost = labelsLost.isDisjoint(with: labelsBoundOutside) ? [] : GenerationWork.taking(aboveLoop.uncarried, by: .findingValuesOfLaterRounds).filter { answer in
 							let label = places.places.label(of: answer)
 							return labelsBoundOutside.contains(label) && labelsLost.contains(label)
 						}
