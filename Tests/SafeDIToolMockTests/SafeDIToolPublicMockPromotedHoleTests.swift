@@ -2427,7 +2427,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				#if DEBUG
 				extension Other {
 				    nonisolated public enum SafeDIMockScope_Api {
-				        nonisolated public struct api_Values {}
+				        nonisolated public struct api_Values { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -2703,7 +2703,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				#if DEBUG
 				extension Other {
 				    nonisolated public enum SafeDIMockScope_Api {
-				        nonisolated public struct api_Values {}
+				        nonisolated public struct api_Values { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -3014,7 +3014,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				#if DEBUG
 				extension Other {
 				    nonisolated public enum SafeDIMockScope_Api {
-				        nonisolated public struct api_Values {}
+				        nonisolated public struct api_Values { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -4660,7 +4660,7 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				#if DEBUG
 				extension Other {
 				    nonisolated public enum SafeDIMockScope_Api {
-				        nonisolated public struct api_Values {}
+				        nonisolated public struct api_Values { public init() {} }
 
 				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {

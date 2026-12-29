@@ -836,10 +836,11 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A loop that a lazy value closes hands what the mock takes for an open place to its first way round alone.
+	/// A loop that a lazy value closes hands what the mock takes for an open place to every way round, as the finished app
+	/// does with the type that fills the place. 2.4.6 left it empty from the second round on.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMock_buildsOpenPlaceOnFirstWayRoundLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func publicMock_buildsOpenPlaceInEveryRoundOfLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .lazyLoopThroughCalledMockHoldsOpenPlace,
 			order: order,
@@ -856,7 +857,43 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			      gem: Wax 4 text=wax
 			      shelfBuilder(): Shelf 5
 			        labelBuilder(): Tag 6
-			          lid(): Lid 7 gem=nil
+			          lid(): Lid 7
+			            gem: Wax 8 text=wax
+			"""#,
+		)
+	}
+
+	/// A test can replace the call of another module's public mock in a loop, as on 2.4.6, though what fills the call's place
+	/// reads what the mock takes for an open place: the builder the test is handed gives it that too.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsTestsClosureBuilderOfFill_whenFillReadsOpenPlaceInLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .testReplacesCallInLoopThatHoldsOpenPlace,
+			order: order,
+			printed: #"""
+			Home.mock, shelf: Home 1
+			  tag: Tag 2
+			    lid(): Lid 3
+			      gem: Wax 4 text=wax
+			      shelfBuilder(): Shelf 5 name=test
+			        labelBuilder(): Tag 6
+			          lid(): Lid 7
+			            gem: Wax 8 text=wax
+			"""#,
+		)
+	}
+
+	/// The same where the called mock forwards a value to what fills its place.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsTestsClosureBuilderOfFill_whenFillIsForwardedValueInLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .testReplacesCallThatForwardsValueInLoop,
+			order: order,
+			printed: #"""
+			Home.mock, shelf: Wax a, Wax b, Wax c
+			replaced: 1
 			"""#,
 		)
 	}

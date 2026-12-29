@@ -58,7 +58,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -97,7 +97,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -255,7 +255,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_Hole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -294,7 +294,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_Hole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -452,7 +452,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -491,7 +491,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -638,7 +638,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -677,7 +677,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -835,7 +835,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -874,7 +874,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1076,7 +1076,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1115,7 +1115,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1287,7 +1287,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDISendableMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values: Sendable {}
+		        nonisolated public struct holeBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -1326,7 +1326,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDISendableMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values: Sendable {}
+		        nonisolated public struct holeBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -1486,7 +1486,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDISendableMockScope_Hole {
-		        nonisolated public struct holeBuilder_Values: Sendable {}
+		        nonisolated public struct holeBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -1525,7 +1525,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDISendableMockScope_Hole {
-		        nonisolated public struct holeBuilder_Values: Sendable {}
+		        nonisolated public struct holeBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -1684,7 +1684,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension Panel {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1723,7 +1723,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		#if DEBUG
 		extension PanelTwin {
 		    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-		        nonisolated public struct holeBuilder_Values {}
+		        nonisolated public struct holeBuilder_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1882,7 +1882,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 			#if DEBUG
 			extension Panel {
 			    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-			        nonisolated public struct holeBuilder_Values {}
+			        nonisolated public struct holeBuilder_Values { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -1926,7 +1926,7 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 			#if DEBUG
 			extension PanelTwin {
 			    nonisolated public enum SafeDIMockScope_HoleFill_AnyHole {
-			        nonisolated public struct holeBuilder_Values {}
+			        nonisolated public struct holeBuilder_Values { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {

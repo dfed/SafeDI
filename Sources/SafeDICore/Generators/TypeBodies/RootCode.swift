@@ -1351,7 +1351,10 @@ struct RootCode {
 				let use = levelBody.levelUses[Int(use)]
 				return use.rowReadThroughMembersWithoutValues.map { row in
 					let handed = self.source(of: callOfLevel.answers[Int(row)], given: callOfLevel.forms[Int(row)], in: function).expression + (use.callsClosure ? "()" : "")
-					return Source(expression: Self.source(readingAlong: use.way + (use.member.map { [$0] } ?? []), from: handed, writtenIn: body.library), form: callOfFill.forms[Int(row)])
+					let read = Self.source(readingAlong: use.way + (use.member.map { [$0] } ?? []), from: handed, writtenIn: body.library)
+					// A place held in an instantiator has a builder there, which takes what the fill is forwarded.
+					let isBuilder = use.member.map { $0.scopeEnum.cases[$0.position].isHeldInInstantiator } ?? false
+					return Source(expression: isBuilder ? "\(read)(\(filling.forwarded.isEmpty ? "()" : "$0"))" : read, form: callOfFill.forms[Int(row)])
 				} ?? Source()
 			case .item, .made, .forwarded, .handed, .nothing, .notBoundYet:
 				return Source()

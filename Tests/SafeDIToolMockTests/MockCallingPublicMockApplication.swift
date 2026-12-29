@@ -1430,8 +1430,7 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// The same loop, closed by the lazy value a `Tag` holds: the types inside the fill of the shelf’s place are built without
-	/// what the mock takes for the place, which is built only if available.
+	/// The same loop, closed by the lazy value a `Tag` holds.
 	static let lazyLoopThroughCalledMockHoldsOpenPlace = Self(
 		modules: [
 			Module(name: "Kit", dependencies: [], types: #"""
@@ -1481,6 +1480,125 @@ extension MockLibraryTypesApplication {
 		program: { _ in #"""
 		describe("Home.mock", Home.mock(), rounds: 4)
 		describe("Home.mock, gem", Home.mock(shinyOptionalBuilder: { Wax(text: "wax") }), rounds: 4)
+		"""# },
+	)
+
+	/// The same loop, where a test builds the first shelf itself.
+	static let testReplacesCallInLoopThatHoldsOpenPlace = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(labelBuilder: ErasedInstantiator<(), any Labeled>, name: String = "own") {
+			        self.labelBuilder = labelBuilder
+			        self.name = name
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<(), any Labeled>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(lid: LazilyInstantiated<Lid>) {
+			        self.lid = lid
+			    }
+			    @Instantiated let lid: LazilyInstantiated<Lid>
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    public init(gem: (any Shiny)?, shelfBuilder: Instantiator<Shelf>) {
+			        self.gem = gem
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let gem: (any Shiny)?
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable {
+			    public init(tag: Tag) {
+			        self.tag = tag
+			    }
+			    @Instantiated let tag: Tag
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock, shelf", Home.mock(shinyOptionalBuilder: { Wax(text: "wax") }, safeDIOverrides: .init(tag: .init(lid: .init(shelfBuilder: { label in
+		    Shelf(labelBuilder: ErasedInstantiator { label() }, name: "test")
+		})))), rounds: 4)
+		"""# },
+	)
+
+	/// The same loop, where the shelf forwards a name to what fills its place.
+	static let testReplacesCallThatForwardsValueInLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+			public protocol Shiny {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(labelBuilder: ErasedInstantiator<String, any Labeled>) {
+			        self.labelBuilder = labelBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Tag") let labelBuilder: ErasedInstantiator<String, any Labeled>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Wax: Shiny { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(name: String, lid: LazilyInstantiated<Lid>) {
+			        self.name = name
+			        self.lid = lid
+			    }
+			    @Forwarded let name: String
+			    @Instantiated let lid: LazilyInstantiated<Lid>
+			}
+
+			@Instantiable
+			public final class Lid: Instantiable {
+			    public init(gem: (any Shiny)?, shelfBuilder: Instantiator<Shelf>) {
+			        self.gem = gem
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let gem: (any Shiny)?
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable {
+			    public init(tagBuilder: Instantiator<Tag>) {
+			        self.tagBuilder = tagBuilder
+			    }
+			    @Instantiated let tagBuilder: Instantiator<Tag>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		var replaced = 0
+		let home = Home.mock(shinyOptionalBuilder: { Wax(text: "wax") }, safeDIOverrides: .init(tagBuilder: .init(lid: .init(shelfBuilder: { label in
+		    replaced += 1
+		    return Shelf(labelBuilder: ErasedInstantiator { label($0) })
+		}))))
+		let first = home.tagBuilder.instantiate("a")
+		let second = first.lid.instance.shelfBuilder.instantiate().labelBuilder.instantiate("b") as! Tag
+		let third = second.lid.instance.shelfBuilder.instantiate().labelBuilder.instantiate("c") as! Tag
+		print("Home.mock, shelf: " + [first, second, third].map { "\($0.lid.instance.gem.map { "\(type(of: $0))" } ?? "nil") \($0.name)" }.joined(separator: ", "))
+		print("replaced: \(replaced)")
 		"""# },
 	)
 

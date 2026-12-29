@@ -83,7 +83,7 @@ struct SafeDIToolPublicMockBuilderLabelTests: ~Copyable {
 		#if DEBUG
 		extension F {
 		    nonisolated public enum SafeDIMockScope_Impl_Api {
-		        nonisolated public struct a_Values {}
+		        nonisolated public struct a_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {

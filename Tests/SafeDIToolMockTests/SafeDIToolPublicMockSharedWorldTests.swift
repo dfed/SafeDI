@@ -218,7 +218,7 @@ struct SafeDIToolPublicMockSharedWorldTests: ~Copyable {
 		#if DEBUG
 		extension Router {
 		    nonisolated public enum SafeDISendableMockScope_Title_Titling {
-		        nonisolated public struct titleBuilder_Values: Sendable {}
+		        nonisolated public struct titleBuilder_Values: Sendable { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

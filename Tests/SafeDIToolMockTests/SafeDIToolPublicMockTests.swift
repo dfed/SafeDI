@@ -7949,7 +7949,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			#if DEBUG
 			extension Service {
 			    nonisolated public enum SafeDISendableMockScope_Gadget {
-			        nonisolated public struct held_Values: Sendable {}
+			        nonisolated public struct held_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -8028,7 +8028,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			#if DEBUG
 			extension Service {
 			    nonisolated public enum SafeDIMockScope_UserService {
-			        nonisolated public struct userServiceBuilder_Values {}
+			        nonisolated public struct userServiceBuilder_Values { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
@@ -8327,7 +8327,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDIMockScope_UserService {
-			        nonisolated public struct userService_Values {}
+			        nonisolated public struct userService_Values { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {

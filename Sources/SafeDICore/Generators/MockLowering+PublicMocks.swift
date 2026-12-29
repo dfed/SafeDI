@@ -125,6 +125,7 @@ extension ScopeGenerator {
 				unreadTypeComment: publicMockContext.unreadTypeComment,
 				namesForwardedTypes: true,
 				declaresLevelsWithoutScope: true,
+				makesValuesInCallingModules: !hasOverrides,
 			) {
 				lines.append(declaration)
 				lines.append("")

@@ -566,9 +566,9 @@ actor ScopeGenerator: Sendable {
 		return wrapperClosure(of: unwrappedTypeDescription, calling: captures.isEmpty ? closureBody : "[\(captures.joined(separator: ", "))] in \(closureBody)", onOneLine: onOneLine)
 	}
 
-	private static func structDeclaration(named name: String, fields: [SeamSignature.Hole.Field], indent: String, typesDeclaredEscaping: Set<TypeDescription>, isNonisolated: Bool = false) -> String {
+	private static func structDeclaration(named name: String, fields: [SeamSignature.Hole.Field], indent: String, typesDeclaredEscaping: Set<TypeDescription>, isNonisolated: Bool = false, membersOfEmptyStruct: String = "") -> String {
 		let declarationPrefix = isNonisolated ? "\(indent)nonisolated public struct" : "\(indent)public struct"
-		guard !fields.isEmpty else { return "\(declarationPrefix) \(name) {}" }
+		guard !fields.isEmpty else { return "\(declarationPrefix) \(name) {\(membersOfEmptyStruct)}" }
 		let memberIndent = "\(indent)\(standardIndent)"
 		let fieldDeclarations = fields.map { field in
 			if field.isDeferredParameter {
@@ -621,6 +621,7 @@ actor ScopeGenerator: Sendable {
 		unreadTypeComment: UnreadTypeComment?,
 		namesForwardedTypes: Bool,
 		declaresLevelsWithoutScope: Bool,
+		makesValuesInCallingModules: Bool = false,
 	) -> [String] {
 		guard let ownType = builders.first?.enumKey.seamType else { return [] }
 		let holesBySite = Dictionary(holes.map { ($0.site, $0) }, uniquingKeysWith: { first, _ in first })
@@ -668,7 +669,7 @@ actor ScopeGenerator: Sendable {
 				}
 			}
 			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsOfHoleType)
-			let declaration = scopeEnumDeclaration(of: scopeEnum, nestedEnums: nestedEnums, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues)
+			let declaration = scopeEnumDeclaration(of: scopeEnum, nestedEnums: nestedEnums, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues, makesValuesInCallingModules: makesValuesInCallingModules)
 			levelFormsByHoleType[key.holeType] = levelForms
 			guard let unreadTypeComment, let marker = unreadTypeComment.markerLine(namedBy: namedTypes.filter { namesUnreadType($0, in: unreadTypeComment) }, indent: standardIndent) else { return declaration }
 			return "\(marker)\n\(declaration)"
@@ -686,7 +687,10 @@ actor ScopeGenerator: Sendable {
 	///     functions of its own (`LevelsWithoutScope`).
 	///   - calledRootsTakingValue: The called mocks' root enums whose struct takes a builder that takes a value from its
 	///     no-scope initializer (`LevelsWithoutScope.calledRootsTakingValue(amongEnumsOf:filledBy:)`).
-	static func scopeEnumDeclaration(of scopeEnum: SeamSignature.ScopeEnum, nestedEnums: [SeamSignature.ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription>, levelForms: inout LevelBuilderForms, declaresLevelsWithoutScope: Bool, calledRootsTakingValue: Set<SeamSignature.ScopeEnum.Key> = [], carrierValues: SeamCarrierValues = SeamCarrierValues(), indent: String = standardIndent) -> String {
+	///   - makesValuesInCallingModules: Whether a struct of a case without values can be made in another module, as that of a
+	///     public mock without overrides can: a test’s closure in place of a call to it is handed a builder that reads the
+	///     level's member itself (`RootCode.handedToClosureInPlaceOfCall(for:passing:in:)`).
+	static func scopeEnumDeclaration(of scopeEnum: SeamSignature.ScopeEnum, nestedEnums: [SeamSignature.ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription>, levelForms: inout LevelBuilderForms, declaresLevelsWithoutScope: Bool, calledRootsTakingValue: Set<SeamSignature.ScopeEnum.Key> = [], carrierValues: SeamCarrierValues = SeamCarrierValues(), makesValuesInCallingModules: Bool = false, indent: String = standardIndent) -> String {
 		if ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil {
 			// A seam's levels are carriers, declared side by side in the seam's extension: no namespace and no payload struct.
 			var carriers = [String]()
@@ -696,24 +700,25 @@ actor ScopeGenerator: Sendable {
 			return carriers.joined(separator: "\n\n")
 		}
 		let caseIndent = indent + standardIndent
+		let membersOfEmptyStruct = makesValuesInCallingModules ? " public init() {} " : ""
 		var payloadStructs = [String]()
 		for enumCase in scopeEnum.cases {
 			if let fields = enumCase.values?.fields, scopeEnum.key.isSendable, let memberValuesTypeName = enumCase.memberValuesTypeName, SeamCarrierValues.takesForwardedValuesInStruct(fields), let run = fields.first.flatMap({ carrierValues.run(ofValuesForwardedTo: $0.declaringType) }) {
 				// One struct holds what a library type is forwarded for the cases of every hole type.
 				payloadStructs.append("\(caseIndent)public typealias \(memberValuesTypeName) = \(run.structType(qualifiedBy: scopeEnum.key.seamType).asSource)")
 			} else if let values = enumCase.values {
-				payloadStructs.append(structDeclaration(named: values.typeName, fields: values.fields, indent: caseIndent, typesDeclaredEscaping: typesDeclaredEscaping, isNonisolated: true))
+				payloadStructs.append(structDeclaration(named: values.typeName, fields: values.fields, indent: caseIndent, typesDeclaredEscaping: typesDeclaredEscaping, isNonisolated: true, membersOfEmptyStruct: membersOfEmptyStruct))
 			} else if let memberValuesTypeName = enumCase.memberValuesTypeName {
 				// A case that carries no values – every case of a `@Sendable` enum, and a call's case, which holds the called enum
 				// alone – has a member that takes an empty `Sendable` struct.
-				payloadStructs.append("\(caseIndent)nonisolated public struct \(memberValuesTypeName): Sendable {}")
+				payloadStructs.append("\(caseIndent)nonisolated public struct \(memberValuesTypeName): Sendable {\(membersOfEmptyStruct)}")
 			}
 		}
 		var body = payloadStructs.joined(separator: "\n\n")
 		// Only the root declares the enums nested in it; a nested enum's cases spell them from the root.
 		if scopeEnum.rootTypeName == nil {
 			for nestedEnum in nestedEnums {
-				body += (body.isEmpty ? "" : "\n\n") + scopeEnumDeclaration(of: nestedEnum, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues, indent: caseIndent)
+				body += (body.isEmpty ? "" : "\n\n") + scopeEnumDeclaration(of: nestedEnum, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues, makesValuesInCallingModules: makesValuesInCallingModules, indent: caseIndent)
 			}
 		}
 		// A root of the plain family with no case of its own, a namespace for the enums its `@Sendable` root's cases hold,

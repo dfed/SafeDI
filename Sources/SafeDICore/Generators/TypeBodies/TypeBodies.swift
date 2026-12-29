@@ -769,7 +769,7 @@ struct TypeBodies: Sendable {
 			let handsEveryValue = body.calls.allSatisfy { made in
 				let level = bodies[Int(made.body)]
 				steps += level.calls.reduce(1) { $0 + $1.answers.count }
-				let handsPublishedPlace = if case let .level(key) = level.kind {
+				let isSendable = if case let .level(key) = level.kind {
 					key.isSendable
 				} else {
 					false
@@ -789,8 +789,10 @@ struct TypeBodies: Sendable {
 						return true
 					case let .level(use):
 						// A place that the mock publishes itself: a `@Sendable` fill reads the mock's own builder for it, as in
-						// 2.4.6, which hands a plain fill that builder at the call.
-						return handsPublishedPlace && level.levelUses[Int(use)].rowReadThroughMembersWithoutValues != nil
+						// 2.4.6, which hands a plain fill that builder at the call. In a loop, 2.4.6 has the closure beside an
+						// optional place too, which it leaves empty in the fill.
+						guard let row = level.levelUses[Int(use)].rowReadThroughMembersWithoutValues else { return false }
+						return isSendable || leadsBackToCall && values[Int(level.rows[Int(row)].value)].level?.keys.last?.holeType.builtType.isOptional == true
 					case .item, .made, .forwarded, .handed, .notBoundYet:
 						return false
 					}

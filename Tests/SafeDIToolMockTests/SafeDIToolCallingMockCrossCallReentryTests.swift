@@ -2235,7 +2235,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		#if DEBUG
 		extension Page {
 		    nonisolated public enum SafeDIMockScope_Service {
-		        nonisolated public struct service_Values {}
+		        nonisolated public struct service_Values { public init() {} }
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
