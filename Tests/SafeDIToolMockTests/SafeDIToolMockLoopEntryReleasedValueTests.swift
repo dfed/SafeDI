@@ -87,6 +87,152 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Panel` builds the `Pane` that a test may set, and the loop goes on from it: every `Card` from there on gets nothing, also
+	/// where the way comes back to the `cardBuilder` that `Card` opened before. An app gives none of them the `Pane` either.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNil_whenLoopComesBackThroughValueItReads(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Feed", arguments: "generateMock: true", properties: [
+					("@Instantiated", "panel", "Panel"),
+				]),
+				FixtureType("Panel", arguments: "generateMock: true", properties: [
+					("@Instantiated", "pane", "Pane"),
+				]),
+				FixtureType("Pane", arguments: "generateMock: true", properties: [
+					("@Instantiated", "cardBuilder", "Instantiator<Card>"),
+				]),
+				FixtureType("Card", arguments: "generateMock: true", properties: [
+					("@Instantiated", "feedBuilder", "Instantiator<Feed>"),
+					("@Instantiated", "cardBuilder", "Instantiator<Card>"),
+					("@Received(onlyIfAvailable: true)", "pane", "Pane?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			let set = Pane.mock()
+			@MainActor func name(_ card: Card) -> String { card.pane == nil ? "nil" : card.pane === set ? "set" : "another" }
+			let card = Card.mock(safeDIOverrides: .init(pane: set))
+			let inner = card.cardBuilder.instantiate()
+			let beyond = inner.feedBuilder.instantiate().panel.pane.cardBuilder.instantiate()
+			print(name(card), name(inner), name(inner.cardBuilder.instantiate()))
+			print(name(card.feedBuilder.instantiate().panel.pane.cardBuilder.instantiate()), name(beyond), name(beyond.cardBuilder.instantiate()))
+			"""#,
+			printed: """
+			set set set
+			nil nil nil
+			""",
+		)
+	}
+
+	/// The same with a `Pane` that `Panel` makes lazily.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNil_whenLoopComesBackThroughValueMadeLazily(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Panel", arguments: "generateMock: true", properties: [
+					("@Instantiated", "pane", "LazilyInstantiated<Pane>"),
+				]),
+				FixtureType("Pane", arguments: "generateMock: true", properties: [
+					("@Instantiated", "panelBuilder", "Instantiator<Panel>"),
+					("@Instantiated", "paneBuilder", "Instantiator<Pane>"),
+					("@Received(onlyIfAvailable: true)", "pane", "Pane?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			let set = Pane.mock()
+			@MainActor func name(_ pane: Pane) -> String { pane.pane == nil ? "nil" : pane.pane === set ? "set" : "another" }
+			let pane = Pane.mock(safeDIOverrides: .init(pane: set))
+			let inner = pane.paneBuilder.instantiate()
+			let beyond = inner.panelBuilder.instantiate().pane.instance
+			print(name(pane), name(inner), name(inner.paneBuilder.instantiate()), name(beyond), name(beyond.paneBuilder.instantiate()))
+			"""#,
+			printed: """
+			set set set nil nil
+			""",
+		)
+	}
+
+	/// Each `Panel` makes the `Pane` that the `Pane` beneath it reads, so no function hands on the one of the mocked `Panel`, which
+	/// the `@Sendable` function of its builder couldn’t capture.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNil_whenEveryWayIntoLoopMakesValueItReads(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Panel", arguments: "generateMock: true", properties: [
+					("@Instantiated", "panelBuilder", "SendableInstantiator<Panel>"),
+					("@Instantiated", "pane", "LazilyInstantiated<Pane>"),
+				]),
+				FixtureType("Pane", arguments: "generateMock: true", properties: [
+					("@Instantiated", "panelBuilder", "Instantiator<Panel>"),
+					("@Received(onlyIfAvailable: true)", "pane", "Pane?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func name(_ pane: Pane) -> String { pane.pane == nil ? "nil" : "a pane" }
+			let panel = Panel.mock()
+			let second = panel.panelBuilder.instantiate()
+			print(name(panel.pane.instance), name(second.pane.instance), name(panel.pane.instance.panelBuilder.instantiate().pane.instance), name(second.panelBuilder.instantiate().pane.instance))
+			"""#,
+			printed: """
+			nil nil nil nil
+			""",
+		)
+	}
+
+	/// `Side` makes a `Tone` of its own, which needs the `panel` made before it. So it hides the mocked type’s `tone` from what
+	/// `panel` leads to, also where the way comes back to the `harborBuilder` opened before, and hands on nothing in its place. The
+	/// app gives those readers nothing either.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNil_whenTypeOfLoopBindsItsOwnValueLater(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Home", arguments: "generateMock: true", properties: [
+					("@Forwarded", "tone", "Tone"),
+					("@Instantiated", "harborBuilder", "Instantiator<Harbor>"),
+				]),
+				FixtureType("Harbor", properties: [
+					("@Instantiated", "live", "Live"),
+					("@Instantiated", "sideBuilder", "Instantiator<Side>"),
+				]),
+				FixtureType("Side", properties: [
+					("@Instantiated", "panel", "Panel"),
+					("@Instantiated", "tone", "Tone"),
+				]),
+				FixtureType("Panel", properties: [
+					("@Instantiated", "harborBuilder", "Instantiator<Harbor>"),
+				]),
+				FixtureType("Tone", properties: [
+					("@Received", "panel", "Panel"),
+				]),
+				FixtureType("Live", properties: [
+					("@Received(onlyIfAvailable: true)", "tone", "Tone?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			let tone = Tone(panel: Panel(harborBuilder: Instantiator { fatalError() }))
+			@MainActor func name(_ harbor: Harbor) -> String { harbor.live.tone == nil ? "nil" : harbor.live.tone === tone ? "home’s" : "another" }
+			let harbor = Home.mock(tone: tone).harborBuilder.instantiate()
+			let second = harbor.sideBuilder.instantiate().panel.harborBuilder.instantiate()
+			print(name(harbor), name(second), name(second.sideBuilder.instantiate().panel.harborBuilder.instantiate()))
+			"""#,
+			printed: """
+			home’s nil nil
+			""",
+		)
+	}
+
 	/// `Hall` needs a `Shade` under the label, so the `Nook` of each later `Screen` gets nothing.
 	@Test(arguments: ["5", "6"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -720,6 +866,41 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 			"""#,
 			printed: """
 			set nil nil
+			""",
+		)
+	}
+
+	/// The hidden value is itself a builder that isn’t `Sendable`, and the mocked type is part of the loop: no `@Sendable`
+	/// function captures the entry, so SafeDI reports no capture either.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsLoopThroughMockedType_whenSendableLoopHidesBuilderThatIsNotSendable(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Page", arguments: "generateMock: .public", properties: [
+					("@Instantiated", "hallBuilder", "SendableInstantiator<Hall>"),
+					("@Instantiated", "nook", "Nook"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "pageBuilder", "SendableInstantiator<Page>"),
+					("@Received", "cup", "SendableInstantiator<Cup>"),
+				]),
+				FixtureType("Nook", properties: [
+					("@Received(onlyIfAvailable: true)", "cup", "Instantiator<Cup>?"),
+				]),
+				FixtureType("Cup", properties: []),
+			],
+			areSendable: true,
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func name(_ nook: Nook) -> String { nook.cup == nil ? "nil" : "set" }
+			let page = Page.mock()
+			let second = page.hallBuilder.instantiate().pageBuilder.instantiate()
+			print(name(page.nook), name(second.nook), name(second.hallBuilder.instantiate().pageBuilder.instantiate().nook))
+			"""#,
+			printed: """
+			nil nil nil
 			""",
 		)
 	}

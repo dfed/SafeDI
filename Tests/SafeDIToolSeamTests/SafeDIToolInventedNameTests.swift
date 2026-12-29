@@ -52,8 +52,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	}
 
 	/// The app of `fromAbove` has no mock: a mock refuses a lazy receive of a label that a type above it declares unwrapped.
-	/// The checks of `keptByLoop` are made on a mock already.
-	@Test(arguments: InventedLabel.all.filter { $0.kind != .fromAbove && $0.kind != .keptByLoop }, [false, true])
+	/// The checks of `keptByLoop` and `besidePlace` are made on a mock already.
+	@Test(arguments: InventedLabel.all.filter { ![.besidePlace, .fromAbove, .keptByLoop].contains($0.kind) }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachTypeOfAMockItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
 		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock, named: label.testDescription)
@@ -126,7 +126,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				case .function, .giver, .maker, .run, .sharer, .takers:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
-				case .fromAbove, .handed, .keptByLoop, .level:
+				case .besidePlace, .fromAbove, .handed, .keptByLoop, .level:
 					spellings
 				case .values:
 					spellings + spellings.flatMap { values in ["", "Instance", "1"].map { "\(values)\($0)_\(inventedFor)".spelledAsJoinedIdentifier } }
@@ -158,6 +158,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .maker: ["firstBuilder", "`first builder`"]
 		case .fromAbove: ["theme", "`my theme`", "`default`"]
 		case .keptByLoop: ["theme", "`my theme`", "`default`"]
+		case .besidePlace: ["theme", "`my theme`", "`default`"]
 		case .handed: ["session", "`my session`", "`default`"]
 		case .values: ["token", "`my token`", "`default`"]
 		case .level: ["up_tileBuilder"]
@@ -516,6 +517,21 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let screen = Screen.mock()", "let second = screen.hallBuilder.instantiate().screenBuilder.instantiate()"],
 				checks: ["screen", "second"].flatMap { ["\($0).reader.\(label) === \($0).\(label)", "\($0).reader.\(named) == nil"] },
+			)
+		case .besidePlace:
+			// A test sets the `Lamp` that `Reader` renames, which `Shelf` gets too, in front of what `Vault` instantiates only
+			// if available. `Shelf` takes `label` from `Screen`, past `Vault`.
+			App(
+				modules: [("App", [
+					"public final class Lamp { public init() {} }",
+					type("Reader", "@Received(fulfilledByDependencyNamed: \"\(named.spelledWithoutBackticks)\", ofType: Lamp.self, onlyIfAvailable: true) public let spare: Lamp?"),
+					type("Shelf", "@Received(onlyIfAvailable: true) public let \(named): Lamp?", "@Received(onlyIfAvailable: true) public let \(label): Lamp?"),
+					type("Vault", "@Instantiated(onlyIfAvailable: true) public let \(named): Lamp?", "@Instantiated public let shelf: Shelf"),
+					type("Screen", "@Forwarded public let \(named): Lamp?", "@Forwarded public let \(label): Lamp", "@Instantiated public let reader: Reader", "@Instantiated public let vault: Vault")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+				])],
+				setUp: ["let (forwarded, other, set) = (Lamp(), Lamp(), Lamp())", "let screen = Screen.mock(\(["\(named.spelledAsArgumentLabel): forwarded", "\(label.spelledAsArgumentLabel): other"].sorted().joined(separator: ", ")), \("\(named)_Lamp".spelledAsJoinedIdentifier): set)"],
+				checks: ["screen.reader.spare === set", "screen.vault.\(named) == nil", "screen.vault.shelf.\(named) === set", "screen.vault.shelf.\(label) === other"],
 			)
 		case .handed:
 			// The function that fills `Inner`'s places takes `session` from `Outer`, and the closure it hands the places
