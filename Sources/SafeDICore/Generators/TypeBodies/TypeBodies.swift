@@ -4365,7 +4365,7 @@ struct TypeBodies: Sendable {
 				// plain parameter, so that Swift checks here what the actor gets from it. In a loop through another library type
 				// the closures that read the level say so instead (`isReadUncheckedForActor`). A member of a level that comes from a
 				// `Sendable` one holds nothing that isn’t `Sendable`, and what it is handed is looked at below.
-				guard bodies[index].levelUses[Int(use)].member.map({ $0.scopeEnum.cases[$0.position].isLevelSentToActor || $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor }) != false
+				guard bodies[index].levelUses[Int(use)].member.map({ HolderOfValue(ofLevelReturnedBy: $0.scopeEnum.cases[$0.position], isStored: false) == .generatedCode || $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor }) != false
 					|| row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) == false
 				else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields

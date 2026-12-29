@@ -55,6 +55,9 @@ protocol TypeCodeForm {
 	/// Whether the function of an `actor` that a loop of types builds again may read a level that isn’t `Sendable` before the
 	/// closure of a wrapper that needs it.
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
+	/// Whether the root’s function takes places’ builders and constructs the root’s type itself, as a public mock’s does, and
+	/// doesn’t call `self.init`. Swift 6.2 checks what an `actor`’s initializer is handed only where another function calls it.
+	var constructsTypeOfRoot: Bool { get }
 }
 
 extension TypeCodeForm {
@@ -68,6 +71,10 @@ extension TypeCodeForm {
 
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
 		true
+	}
+
+	var constructsTypeOfRoot: Bool {
+		false
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
