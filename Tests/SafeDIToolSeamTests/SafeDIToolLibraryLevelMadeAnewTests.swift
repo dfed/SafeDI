@@ -202,7 +202,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenOneOfTwoLoopsAboveShelfLosesTheLamp(losingLoop: Int, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole\(losingLoop)` declares between where `House` instantiates `room\(losingLoop): Instantiator<Room\(losingLoop)>` and where `Pole\(losingLoop)` instantiates it again. Inline, the `Room\(losingLoop)` built again receives `Pole\(losingLoop)`’s `lamp`, but SafeDI hands the builder for `Shelf`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole\(losingLoop)` declares between where `House` instantiates `room\(losingLoop): Instantiator<Room\(losingLoop)>` and where `Pole\(losingLoop)` instantiates it again. Inline, the `Room\(losingLoop)` built again receives `Pole\(losingLoop)`’s `lamp`, but SafeDI hands the builder for `Shelf`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\([[22, 23], [34, 35]][losingLoop][reversed ? 1 : 0]):2: note: `Pole\(losingLoop)` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -222,7 +222,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenTypeOfLosingLoopOpensPorchOfAnotherLoop(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole1` declares between where `House` instantiates `attic1: Instantiator<Attic1>` and where `Pole1` instantiates it again. Inline, the `Attic1` built again receives `Pole1`’s `lamp`, but SafeDI hands the builder for `Pole0`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole1` declares between where `House` instantiates `attic1: Instantiator<Attic1>` and where `Pole1` instantiates it again. Inline, the `Attic1` built again receives `Pole1`’s `lamp`, but SafeDI hands the builder for `Pole0`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 29 : 28):2: note: `Pole1` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -250,7 +250,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	@Test(arguments: [false, true])
 	mutating func generate_throwsLeftNilOnCycleReentry_whenTheWayToTheLaterRoundCanTakeWindowOfAnotherType(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Attic` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
+			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Attic` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Loop.takingWindowOfPole().app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -269,7 +269,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	@Test(arguments: [false, true])
 	mutating func generate_throwsLeftNilOnCycleReentry_whenTheWayToTheLaterRoundLeadsThroughAnotherLibrary(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`), `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`), `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`), and `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
+			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`), `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`), `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`), and `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Loop.throughAnotherLibrary.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -1361,7 +1361,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 
 		/// `Pole`’s lamp in `losingLamp`, read beneath the loop.
 		private static func lossBeneathTheLoop(of owner: String) -> String {
-			"`Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Pole` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `\(owner)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
+			"`Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Pole` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `\(owner)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies."
 		}
 
 		static let losingLamp = [
@@ -1375,7 +1375,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let passage: Instantiator<Passage>", "@Instantiated let lamp: Lamp"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Pole` declares between where `House` instantiates `passage: Instantiator<Passage>` and where `Pole` instantiates it again. Inline, the `Passage` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				loss: "`Pole` declares between where `House` instantiates `passage: Instantiator<Passage>` and where `Pole` instantiates it again. Inline, the `Passage` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.",
 				makerOfLamp: "Pole",
 				lampLines: (asWritten: 17, reversed: 18),
 			),
@@ -1391,7 +1391,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let lamp: Lamp", "@Instantiated let passage: Instantiator<Passage>", "@Instantiated let room: Instantiator<Room>"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`House` declares outside the `@Sendable` function that builds `hall: Instantiator<Hall>`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Instantiate `lamp` outside `House` and declare `@Received let lamp: Lamp` on `House`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				loss: "`House` declares outside the `@Sendable` function that builds `hall: Instantiator<Hall>`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) only what that function binds. Instantiate `lamp` outside `House` and declare `@Received let lamp: Lamp` on `House`, so the builder’s caller reads its own, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.",
 				makerOfLamp: "House",
 				lampLines: (asWritten: 40, reversed: 42),
 			),
@@ -1406,7 +1406,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let hall: Instantiator<Hall>"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Pole` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Passage` instantiates it again. Inline, the `Hall` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				loss: "`Pole` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Passage` instantiates it again. Inline, the `Hall` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.",
 				makerOfLamp: "Pole",
 				lampLines: (asWritten: 24, reversed: 24),
 			),
@@ -1422,7 +1422,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let room: Instantiator<Room>"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Hall` declares between where `Gate` instantiates `latch: any Latch` and where `Pole` instantiates it again. Inline, the `Bolt` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				loss: "`Hall` declares between where `Gate` instantiates `latch: any Latch` and where `Pole` instantiates it again. Inline, the `Bolt` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.",
 				makerOfLamp: "Hall",
 				lampLines: (asWritten: 23, reversed: 25),
 			),
@@ -1512,7 +1512,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 					("House", ["@Instantiated let hall: Instantiator<Hall>"]),
 				],
 				pane: ["@Received(onlyIfAvailable: true) let lamp: Lamp?"],
-				loss: "`Passage` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Passage` instantiates it again. Inline, the `Hall` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.",
+				loss: "`Passage` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Passage` instantiates it again. Inline, the `Hall` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.",
 				makerOfLamp: "Passage",
 				lampLines: (asWritten: 11, reversed: 13),
 			),

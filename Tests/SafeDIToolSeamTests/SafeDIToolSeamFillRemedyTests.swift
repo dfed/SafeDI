@@ -108,7 +108,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// build `aBuilder`: one type of `App` that instantiates both, in place of both, puts `B` in the tree that builds it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["B.swift"]):9:5: error: `B` receives `aBuilder: ErasedInstantiator<(), any AScreen>`, which `SignedIn`’s tree builds only after it calls the builder for `SignedIn`’s `bBuilder: ErasedInstantiator<(), any BScreen>` (`bBuilder` of `b_BScreenBuilder`), so SafeDI does not hand it to that builder. Declare `aBuilder` and `bBuilder` on one type of module `App` instead, and have `SignedIn` instantiate a protocol that type fulfills in their place, so that type’s tree builds both, or declare an @Instantiable type that fulfills `B` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["B.swift"]):9:5: error: `B` receives `aBuilder: ErasedInstantiator<(), any AScreen>`, which `SignedIn`’s tree builds only after it calls the builder for `SignedIn`’s `bBuilder: ErasedInstantiator<(), any BScreen>` (`bBuilder` of `b_BScreenBuilder`), so SafeDI does not hand it to that builder. Declare `aBuilder` and `bBuilder` on one type of module `App` instead, and have `SignedIn` instantiate a protocol that type fulfills in their place, so that type’s tree builds both, or move `B` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["SignedIn.swift"]):10:5: note: `SignedIn` declares `aBuilder: ErasedInstantiator<(), any AScreen>` here.
 			"""
 		}) {
@@ -262,7 +262,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `settingsBuilder`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Instantiate `settingsBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies; or declare `settingsBuilder` before `detailBuilder` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Instantiate `settingsBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it; move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies; or declare `settingsBuilder` before `detailBuilder` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settingsBuilder: ErasedInstantiator<(), any Settings>` here.
 			"""
 		}) {
@@ -324,7 +324,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `detailBuilder`, so `Screen` can declare it after `settingsBuilder`, which `DefaultDetail` is then handed.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):10:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `detailBuilder` after `settingsBuilder` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):10:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `detailBuilder` after `settingsBuilder` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settingsBuilder: ErasedInstantiator<(), any Settings>` here.
 			"""
 		}) {
@@ -358,7 +358,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `LiveSettings`, which fills `settings`, receives nothing, so `Screen` can build it before `detail`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settings: any Settings` here.
 			"""
 		}) {
@@ -389,7 +389,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		let places = [Self.detail, "@Instantiated public let secondDetail: any Detail"]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`) and `Screen`’s `secondDetail: any Detail` (`secondDetail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `settings` before `\(declaresSecondFirst ? "secondDetail" : "detail")` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`) and `Screen`’s `secondDetail: any Detail` (`secondDetail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `settings` before `\(declaresSecondFirst ? "secondDetail" : "detail")` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):11:5: note: `Screen` declares `settings: any Settings` here.
 			"""
 		}) {
@@ -410,7 +410,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		let screen = [Self.detail] + (declaresNoteFirst ? [Self.note, Self.settings] : [Self.settings, Self.note])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `note` and then `settings` before `detail` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `note` and then `settings` before `detail` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):\(6 + screen.count + (screen.firstIndex { $0.contains(" settings: ") } ?? 0)):5: note: `Screen` declares `settings: any Settings` here.
 			"""
 		}) {
@@ -441,7 +441,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		let screen = [Self.note, Self.detail, Self.settings]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):\(6 + screen.count + (screen.firstIndex { $0.contains(" settings: ") } ?? 0)):5: note: `Screen` declares `settings: any Settings` here.
 			"""
 		}) {
@@ -460,7 +460,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		let screen = [Self.detail, Self.note, "@Instantiated public let secondDetail: any Detail", Self.settings]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`) and `Screen`’s `secondDetail: any Detail` (`secondDetail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `note` and then `settings` before `detail` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`) and `Screen`’s `secondDetail: any Detail` (`secondDetail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `note` and then `settings` before `detail` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):\(6 + screen.count + (screen.firstIndex { $0.contains(" settings: ") } ?? 0)):5: note: `Screen` declares `settings: any Settings` here.
 			"""
 		}) {
@@ -479,7 +479,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		let screen = [Self.detail, Self.note, Self.settings]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Screen.swift"]):\(6 + screen.count + (screen.firstIndex { $0.contains(" settings: ") } ?? 0)):5: note: `Screen` declares `settings: any Settings` here.
 			"""
 		}) {
@@ -498,7 +498,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		let screen = [Self.detail, Self.optionalSettings]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: (any Settings)?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: (any Settings)?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):\(6 + screen.count + (screen.firstIndex { $0.contains(" settings: ") } ?? 0)):5: note: `Screen` declares `settings: (any Settings)?` here.
 			"""
 		}) {
@@ -516,7 +516,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `Middle`’s caller may fill `settings` with a type that receives `detail`, which `Middle` doesn’t see.
 		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
 			"""
-			\(fixtures["Middle"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: (any Settings)?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: (any Settings)?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settings: (any Settings)?` here.
 			"""
 		}) {
@@ -543,7 +543,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `Note` receives `detail`, so `Screen` builds it after `detail` wherever it declares it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `note: Note?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Detail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `note: Note?`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Screen.swift"]):\(declaresValueFirst ? 8 : 9):5: note: `Screen` declares `note: Note` here.
 			"""
 		}) {
@@ -663,7 +663,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 	mutating func generate_throwsErrorOfferingReceiveOnlyIfAvailableOnTheTypeBuiltAgain_whenFillReceivesValueTheCycleDeclaresOnlyIfAvailable() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):11:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):11:5: error: `LiveApi` receives `count: Int?`, which `B` declares between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again. Inline, the `A` built again receives `B`’s `count`, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["B.swift"]):8:5: note: `B` declares `count: Int` here.
 			"""
 		}) {
@@ -676,7 +676,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 	mutating func generate_throwsErrorOfferingReceiveOnTheTypeBuiltAgain_whenFillReceivesValueANestedCyclePasses() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again, because a cycle inside `B`’s tree passes it (`C` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `count: Int?`, which `B`’s builder function takes as a parameter between where `Hub` instantiates `aBuilder: Instantiator<A>` and where `B` instantiates it again, because a cycle inside `B`’s tree passes it (`C` declares `count: Int`). Inline, the `A` built again receives the `count` that parameter is passed, but SafeDI hands the builder for `A`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let count: Int?` on `A`, so each `A` receives the `count` of its own level and hands it on, or move `LiveApi` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["C.swift"]):8:5: note: `C` declares `count: Int` here.
 			"""
 		}) {
@@ -710,7 +710,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// A lazy wrapper is passed no forwarded value, so `K`, which would forward `n`, is built by an instantiator.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `n: Int`, which `Mid` forwards outside the `@Sendable` function that builds `k: SendableLazilyInstantiated<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let n: Int` on `K` too, and `k` as `SendableInstantiator<K>`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `n: Int`, which `Mid` forwards outside the `@Sendable` function that builds `k: SendableLazilyInstantiated<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let n: Int` on `K` too, and `k` as `SendableInstantiator<K>`, so that function binds it, or move `Live` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):8:5: note: `Mid` declares `n: Int` here.
 			"""
 		}) {
@@ -746,7 +746,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `@Sendable` function that builds `featurePanel`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["HoleImpl.swift"]):10:5: error: `HoleImpl` receives `token: Token?`, which `FeatureSeam` declares outside the `@Sendable` function that builds `featurePanel: SendableLazilyInstantiated<FeaturePanel>`, and SafeDI hands the builder for `FeaturePanel`’s `holeApi: any HoleApi` (`holeApi` of `holeApiSendableBuilder`) only what that function binds. Instantiate `token` outside `FeatureSeam` and declare `@Received let token: Token` on `FeatureSeam`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `HoleApi` in module `Lib` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["HoleImpl.swift"]):10:5: error: `HoleImpl` receives `token: Token?`, which `FeatureSeam` declares outside the `@Sendable` function that builds `featurePanel: SendableLazilyInstantiated<FeaturePanel>`, and SafeDI hands the builder for `FeaturePanel`’s `holeApi: any HoleApi` (`holeApi` of `holeApiSendableBuilder`) only what that function binds. Instantiate `token` outside `FeatureSeam` and declare `@Received let token: Token` on `FeatureSeam`, so the builder’s caller reads its own, or move `HoleImpl` to module `Lib` or a module that `Lib` lists among its SafeDI dependencies.
 			\(fixtures["Lib"]!["FeatureSeam.swift"]):11:5: note: `FeatureSeam` declares `token: Token` here.
 			"""
 		}) {
@@ -833,7 +833,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// `U` receives the `n` `Mid` forwards, so no type above `Feature` can build it: `K` takes it forwarded instead.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `u: U`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let u: U` on `K`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `u: U`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let u: U` on `K`, so that function binds it, or move `Live` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):10:5: note: `Mid` declares `u: U` here.
 			"""
 		}) {
@@ -932,7 +932,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// forwarded value: `K` takes `u` forwarded, built by an instantiator.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `u: U`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableLazilyInstantiated<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let u: U` on `K`, and `k` as `SendableInstantiator<K>`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `u: U`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableLazilyInstantiated<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let u: U` on `K`, and `k` as `SendableInstantiator<K>`, so that function binds it, or move `Live` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):10:5: note: `Mid` declares `u: U` here.
 			"""
 		}) {
@@ -955,7 +955,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// build it: `K` takes it forwarded instead.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `usage: any Usage`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let usage: any Usage` on `K`, so that function binds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `usage: any Usage`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare `@Forwarded let usage: any Usage` on `K`, so that function binds it, or move `Live` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):10:5: note: `Mid` declares `usage: any Usage` here.
 			"""
 		}) {
@@ -979,7 +979,7 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		// built by value: forwarding `n` into it would need an instantiator of it, which `X` cannot build by value.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `n: Int`, which `Mid` forwards outside the `@Sendable` function that builds `k: K`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `n: Int`, which `Mid` forwards outside the `@Sendable` function that builds `k: K`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Move `Live` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):8:5: note: `Mid` declares `n: Int` here.
 			"""
 		}) {

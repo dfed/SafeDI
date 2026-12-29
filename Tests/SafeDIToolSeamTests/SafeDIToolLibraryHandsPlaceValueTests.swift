@@ -53,7 +53,7 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 			(reversed ? functionsByBuilder.reversed() : functionsByBuilder).map { builder, function in
 				let places = (app.hasSkylight ? ["skylight", "window"] : ["window"]).map { "`Room`’s `\($0): (any Window)?` (`\($0)` of `\(builder)`)" }.joined(separator: " and ")
 				return """
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `House` declares outside the `@Sendable` function that builds `\(function)`, and SafeDI hands the builder for \(places) only what that function binds. Instantiate `lamp` outside `House` and declare `@Received let lamp: Lamp` on `House`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Middle` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `House` declares outside the `@Sendable` function that builds `\(function)`, and SafeDI hands the builder for \(places) only what that function binds. Instantiate `lamp` outside `House` and declare `@Received let lamp: Lamp` on `House`, so the builder’s caller reads its own, or move `Pane` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 				\(fixtures["Middle"]!["Middle.swift"]):\(lineOfLamp):2: note: `House` declares `lamp: Lamp` here.
 				"""
 			}.joined(separator: "\n")
@@ -68,9 +68,9 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let app = fixtures["App"]!["App.swift"]
 			return """
-			\(app):6:2: error: `RealMark` receives `title: Title`, which `Board` declares outside the `@Sendable` function that builds `back: Hall`, and SafeDI hands the builder for `Hall`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(app):6:2: error: `RealMark` receives `title: Title`, which `Board` declares outside the `@Sendable` function that builds `back: Hall`, and SafeDI hands the builder for `Hall`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Move `RealMark` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
 			\(fixtures["Boards"]!["Boards.swift"]):\(reversed ? 11 : 10):2: note: `Board` declares `title: Title` here.
-			\(app):6:2: error: `RealMark` receives `title: Title`, which `Home` declares outside the `@Sendable` function that builds `hall: Hall`, and SafeDI hands the builder for `Hall`’s `mark: any Mark` (`mark` of `markBuilder`) only what that function binds. Instantiate `title` outside `Home` and declare `@Received let title: Title` on `Home`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(app):6:2: error: `RealMark` receives `title: Title`, which `Home` declares outside the `@Sendable` function that builds `hall: Hall`, and SafeDI hands the builder for `Hall`’s `mark: any Mark` (`mark` of `markBuilder`) only what that function binds. Instantiate `title` outside `Home` and declare `@Received let title: Title` on `Home`, so the builder’s caller reads its own, or move `RealMark` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
 			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 32 : 33):2: note: `Home` declares `title: Title` here.
 			"""
 		}) {
@@ -84,7 +84,7 @@ struct SafeDIToolLibraryHandsPlaceValueTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenWindowInFillBesideLoopReadsTheLampOfItsRound(isBehindTwoFills: Bool, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Porch` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `\(isBehindTwoFills ? "Key" : "Bolt")`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Porch` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `\(isBehindTwoFills ? "Key" : "Bolt")`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 18 : 17):2: note: `Pole` declares `lamp: Lamp` here.
 			"""
 		}) {

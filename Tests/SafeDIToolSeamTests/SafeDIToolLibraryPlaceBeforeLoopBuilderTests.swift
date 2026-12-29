@@ -46,7 +46,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 	mutating func generate_namesTheOrderThatHandsOverTheBuilder_whenContentStandsBeforeTheBuilderOfALoop() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `LiveContent` in module `Editors` or a module it lists among its SafeDI dependencies, or declare `contentBuilder` after `listBuilder` in `Editor`.
+			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Move `LiveContent` to module `Editors` or a module that `Editors` lists among its SafeDI dependencies, or declare `contentBuilder` after `listBuilder` in `Editor`.
 			\(fixtures["Editors"]!["Editors.swift"]):7:2: note: `Editor` declares `listBuilder: ErasedInstantiator<(), any Screen>` here.
 			"""
 		}) {
@@ -59,7 +59,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 	mutating func generate_namesBothPlacesToMove_whenTwoContentsStandBeforeTheBuilderOfALoop() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builders for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder_`) and `Editor`’s `footerBuilder: ErasedInstantiator<(), any Content>` (`footerBuilder` of `liveContent_ContentBuilder__`), so SafeDI does not hand it to those builders. Declare an @Instantiable type that fulfills `LiveContent` in module `Editors` or a module it lists among its SafeDI dependencies, or declare `contentBuilder` and `footerBuilder` after `listBuilder` in `Editor`.
+			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builders for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder_`) and `Editor`’s `footerBuilder: ErasedInstantiator<(), any Content>` (`footerBuilder` of `liveContent_ContentBuilder__`), so SafeDI does not hand it to those builders. Move `LiveContent` to module `Editors` or a module that `Editors` lists among its SafeDI dependencies, or declare `contentBuilder` and `footerBuilder` after `listBuilder` in `Editor`.
 			\(fixtures["Editors"]!["Editors.swift"]):8:2: note: `Editor` declares `listBuilder: ErasedInstantiator<(), any Screen>` here.
 			"""
 		}) {
@@ -72,9 +72,9 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 	mutating func generate_namesTheLastBuilderInEachError_whenContentStandsBeforeTwoBuildersItReceives() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `detailBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `LiveContent` in module `Editors` or a module it lists among its SafeDI dependencies, or declare `contentBuilder` after `listBuilder` in `Editor`.
+			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `detailBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Move `LiveContent` to module `Editors` or a module that `Editors` lists among its SafeDI dependencies, or declare `contentBuilder` after `listBuilder` in `Editor`.
 			\(fixtures["Editors"]!["Editors.swift"]):7:2: note: `Editor` declares `detailBuilder: ErasedInstantiator<(), any Screen>` here.
-			\(fixtures["App"]!["App.swift"]):10:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `LiveContent` in module `Editors` or a module it lists among its SafeDI dependencies, or declare `contentBuilder` after `listBuilder` in `Editor`.
+			\(fixtures["App"]!["App.swift"]):10:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Move `LiveContent` to module `Editors` or a module that `Editors` lists among its SafeDI dependencies, or declare `contentBuilder` after `listBuilder` in `Editor`.
 			\(fixtures["Editors"]!["Editors.swift"]):8:2: note: `Editor` declares `listBuilder: ErasedInstantiator<(), any Screen>` here.
 			"""
 		}) {

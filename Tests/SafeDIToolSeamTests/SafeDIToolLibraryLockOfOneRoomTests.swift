@@ -49,7 +49,7 @@ struct SafeDIToolLibraryLockOfOneRoomTests: ~Copyable {
 		let modules = Self.app.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let atticsLockIsLost = """
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lock: Lock?", in: "App", of: modules)):2: error: `Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lock: Lock?", in: "App", of: modules)):2: error: `Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!.compilerPath(of: "Kit.swift")):\(Self.line(of: "@Instantiated public let lock: Lock", in: "Kit", of: modules)):2: note: `Attic` declares `lock: Lock` here.
 			"""
 			let loftsLockIsLost = """

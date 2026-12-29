@@ -907,7 +907,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			"""
 			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>`, which `Guide` receives here.
-			\(fixtures["Library"]!["Library.swift"]):5:1: error: `Vault` receives `guideBuilder: Instantiator<Guide>?`, which `Vault`’s dependency tree builds after `mixerBuilder`, since `Guide` requires `shelfBuilder`, which carries another builder, so SafeDI does not hand it to the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`). Declare `guideBuilder` before `mixerBuilder` in `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Library"]!["Library.swift"]):5:1: error: `Vault` receives `guideBuilder: Instantiator<Guide>?`, which `Vault`’s dependency tree builds after `mixerBuilder`, since `Guide` requires `shelfBuilder`, which carries another builder, so SafeDI does not hand it to the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`). Declare `guideBuilder` before `mixerBuilder` in `Vault`, or move `Keeper` and the types it instantiates to module `Library` or a module that `Library` lists among its SafeDI dependencies.
 			\(fixtures["Library"]!["Library.swift"]):12:5: note: `Vault` declares `guideBuilder: Instantiator<Guide>` here.
 			"""
 		}) {
@@ -2200,7 +2200,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		// The twin reports that, so the calling mock reports the same.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Outer.swift"]):10:5: note: `Outer` declares `tag: Tag` here.
 			"""
 		}
@@ -2238,7 +2238,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "LiveGadget.swift")).path):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "LiveGadget.swift")).path):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(NormalizedFilePath(fixtures["Middle"]!.compilerPath(of: "Outer.swift")).path):10:5: note: `Outer` declares `tag: Tag` here.
 			"""
 		}) {
@@ -2324,7 +2324,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		// the calling mock reports the same.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Outer.swift"]):10:5: note: `Outer` declares `tag: Tag` here.
 			"""
 		}
@@ -2352,7 +2352,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		// `service`, whose fulfiller `DefaultService` no forwarded value reaches: `Inner`, in `Feature`, declares `service`.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Outer.swift"]):12:5: note: `Outer` declares `tag: Tag` here.
 			"""
 		}
@@ -2379,7 +2379,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		// change the type of `Inner`'s `service`, which `Feature` declares.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Holder` forwards outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `tag: Tag`, which `Holder` forwards outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Holder.swift"]):10:5: note: `Holder` declares `tag: Tag` here.
 			"""
 		}
@@ -2406,7 +2406,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		// `serviceBuilder`, whose `@Sendable` function takes no `session` from `Inner`. `Root`'s `session` is never the answer.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `session: Session`, which `Inner` declares outside the `@Sendable` function that builds `serviceBuilder: SendableInstantiator<any Service>`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `session: Session`, which `Inner` declares outside the `@Sendable` function that builds `serviceBuilder: SendableInstantiator<any Service>`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Inner.swift"]):11:5: note: `Inner` declares `session: Session` here.
 			"""
 		}
