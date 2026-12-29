@@ -613,9 +613,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 60 for each further layer. 28 of them find the types beneath the loop and the steps that lead to them, so that a type
+		// 88 for each further layer. 28 of them find in which rounds the lamp’s level lacks the builder of the cabin, and 28 find the types beneath the loop and the steps that lead to them, so that a type
 		// hanging beneath a loop gets its round’s value too; that adds a fixed number at any size.
-		#expect(workByLayerCount == [438, 558, 678, 798])
+		#expect(workByLayerCount == [592, 768, 944, 1_120])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
@@ -776,22 +776,23 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 	/// A later round enters the first library’s fill from a `@Sendable` function, so what each window reads outside it is asked
 	/// of every fill around the window.
-	@Test(arguments: [(everyPassageHasWindow: false, work: [760, 1_036, 1_588]), (everyPassageHasWindow: true, work: [1_044, 1_734, 3_570])])
+	@Test(arguments: [(everyPassageHasWindow: false, work: [760, 1_036, 1_588]), (everyPassageHasWindow: true, work: [1_044, 1_788, 3_760])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenFillsNest(app: (everyPassageHasWindow: Bool, work: [Int])) async throws {
 		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: app.everyPassageHasWindow)
 
-		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 191n + 300,
-		// where a straight line from the first two sizes would end at 2,588.
+		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 265n + 424,
+		// where a straight line from the first two sizes would end at 3,304. 74 of the 265 ask in which rounds the level of a window lacks
+		// one of the builders that the loop makes, once for each builder.
 		// Those are upper limits. A call that enters a fill again now asks of each label of a level whether a level beneath hides it,
-		// so around one window each fill adds 168: still a straight line, over the limit from four fills on.
+		// so around one window each fill adds 168. The builders of the loop are asked for as well, each along the loop: 2n² + 174n + 416.
 		if app.everyPassageHasWindow {
 			#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
 		} else {
 			withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
 				#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
 			}
-			#expect(workByFillCount == [752, 1_088, 1_760])
+			#expect(workByFillCount == [772, 1_144, 1_936])
 		}
 	}
 

@@ -267,6 +267,11 @@ extension SeamSignature.Hole {
 			ofFields.subtracting(onEveryWay)
 		}
 
+		/// Those that some way to the place tells of and another doesn’t.
+		var onSomeWaysOnly: Set<String> {
+			onSomeWay.subtracting(onEveryWay)
+		}
+
 		fileprivate mutating func join(_ other: Self) {
 			onEveryWay.formIntersection(other.onEveryWay)
 			onSomeWay.formUnion(other.onSomeWay)

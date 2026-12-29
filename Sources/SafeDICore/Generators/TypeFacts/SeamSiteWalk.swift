@@ -593,7 +593,7 @@ struct SeamSiteWalk {
 		/// (`SeamAssembledPlaces.cycleParametersAtPosition(of:to:)`).
 		let cycleParameterLabelsAtPosition: [[String]]?
 		/// What its hole holds, read off the graph along its route; `nil` where the route was not assembled.
-		let contents: HoleContents?
+		var contents: HoleContents?
 		/// Its owner's visit on the walk, by a number of its own: sites with one owner visit stand inside the same fills.
 		let ownerVisit: Int
 		/// The fills of calls on its route, outermost first.
@@ -724,8 +724,10 @@ struct SeamSiteWalk {
 		/// filled hole carries.
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		/// What the cycles of the seam's tree hand the site's owner when they build it again
-		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`).
+		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:labelsLostByLevelsMadeAnew:memo:)`).
 		var cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
+		/// The labels of those of `cycleReentryDeclarations` that only a level made anew loses.
+		var labelsLostByLevelsMadeAnew = Set<String>()
 	}
 
 	/// The seam's own sites, in the order the walk reaches them, placed in `places`, each with its hole's contents: one
@@ -972,25 +974,35 @@ struct SeamSiteWalk {
 			let scope: Int
 			let fill: Int32
 		}
-		var fillsNoted = Set<FillInScope>()
+		/// The labels that each such fill, and those further out in the same `@Sendable` function, were asked for: what isn’t bound
+		/// outside the function for the outer one isn’t for the inner one.
+		var labelsAskedByFill = [FillInScope: Set<String>]()
 		/// The labels that only some of the ways to the place of each such fill hand it.
 		var labelsSomeWayLacksByFill = [Int32: Set<String>]()
-		/// Notes, for each fill on the route that builds its type in a `@Sendable` function, what the function's outside binds of
-		/// the labels that only some of the ways to the filled place hand the fill: on the others the place beneath is without it.
+		/// Notes, for each fill on the route that builds its type inside a `@Sendable` function, its own or one that encloses the
+		/// call, what the function's outside binds of the labels that only some of the ways to the filled place hand the fill: on the
+		/// others the place beneath is without it.
 		func noteLabelsOnlySomeWaysToFillsHold() {
 			var levelCount = 0
+			var fillFurtherOut: FillInScope?
 			for (position, step) in walk.route.enumerated() {
 				defer { levelCount += step.levelCount }
+				if step.opensSendableFunction {
+					fillFurtherOut = nil
+				}
 				guard case let .fill(fill, _) = step.kind,
-				      step.opensSendableFunction,
-				      fillsNoted.insert(FillInScope(scope: scopesOnRoute[levelCount], fill: fill)).inserted,
-				      let filledHole = walk.filledHole(ofEdge: step.level)
+				      step.opensSendableFunction || step.isInSendableFunction
 				else { continue }
+				let fillInScope = FillInScope(scope: scopesOnRoute[levelCount], fill: fill)
+				let labelsAskedFurtherOut = fillFurtherOut.flatMap { labelsAskedByFill[$0] } ?? []
+				fillFurtherOut = fillInScope
+				guard labelsAskedByFill[fillInScope] == nil, let filledHole = walk.filledHole(ofEdge: step.level) else { continue }
 				let labelsSomeWayLacks = filledHole.labelsTold.ofFieldsSomeWayLacks
-				if !labelsSomeWayLacks.isEmpty {
+				labelsAskedByFill[fillInScope] = labelsAskedFurtherOut.union(labelsSomeWayLacks)
+				if step.opensSendableFunction, !labelsSomeWayLacks.isEmpty {
 					labelsSomeWayLacksByFill[fill] = labelsSomeWayLacks
 				}
-				guard !labelsSomeWayLacks.isEmpty,
+				guard !labelsSomeWayLacks.isSubset(of: labelsAskedFurtherOut),
 				      let levels = places.levels(of: Array(walk.route.prefix(position))),
 				      let levelOfCall = places.inLineLevelByDraft[step.level]
 				else { continue }
@@ -998,24 +1010,28 @@ struct SeamSiteWalk {
 				GenerationWork.record(route.levels.count, by: .findingValuesOfLaterRounds)
 				let answers = SeamSignature.Places.RouteAnswers(
 					route: route,
-					siteOpensSendableFunction: true,
+					siteOpensSendableFunction: step.opensSendableFunction,
 					places: places.places,
 					cycleParameterLabelsAtPosition: places.cycleParametersAtPosition(of: walk, to: step.level).map { Array($0.map(\.labels).prefix(route.levels.count)) },
 					fillEntriesOpenedByClosingCalls: fillEntriesOpened,
 				)
-				noteOutsideReenteredFills(answers, of: fill, holding: labelsSomeWayLacks.contains, openedFor: filledHole.property)
+				noteOutsideReenteredFills(answers, of: fill, holding: labelsSomeWayLacks.contains, openedFor: step.opensSendableFunction ? filledHole.property : nil)
 			}
 		}
 		/// Notes what `answers` bind outside the `@Sendable` function that a place of `property` opens, of the labels `holding` picks,
-		/// as bound outside the function of `fill`.
-		func noteOutsideReenteredFills(_ answers: SeamSignature.Places.RouteAnswers, of fill: Int32, holding: (String) -> Bool, openedFor property: Property) {
+		/// as bound outside the function of `fill`, or for no property the one that encloses the call.
+		func noteOutsideReenteredFills(_ answers: SeamSignature.Places.RouteAnswers, of fill: Int32, holding: (String) -> Bool, openedFor property: Property?) {
 			lazy var positionByLevel = answers.route.lastPositionByLevel
 			for answer in answers.uncarried {
 				let label = places.places.label(of: answer)
 				guard answers.labelsBoundOutsideSendableFunction.contains(label), holding(label), outsideReenteredFills[fill]?[label] == nil else { continue }
 				// No value forwarded into the function reaches what the fill above builds.
-				let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer) { _ in
-					SeamSignature.Places.SendableFunctionOpened(property: property, function: .other)
+				let (uncarried, graphDeclaration, level) = if let property {
+					query.uncarriedDeclarationAndGraphDeclaration(of: answer) { _ in
+						SeamSignature.Places.SendableFunctionOpened(property: property, function: .other)
+					}
+				} else {
+					query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
 				}
 				outsideReenteredFills[fill, default: [:]][label] = uncarried
 				if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
@@ -1149,7 +1165,9 @@ struct SeamSiteWalk {
 				}
 				var contents = siteRead?.contents
 				if let siteRead {
-					contents?.cycleReentryDeclarations = places.cycleReentries(of: walk, to: hole, answers: siteRead.answers, memo: &reentryMemo)
+					var labelsLostByLevelsMadeAnew = Set<String>()
+					contents?.cycleReentryDeclarations = places.cycleReentries(of: walk, to: hole, answers: siteRead.answers, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
+					contents?.labelsLostByLevelsMadeAnew = labelsLostByLevelsMadeAnew
 					if !siteRead.buildableTrees.isEmpty {
 						buildableTreesBySite[sites.count] = siteRead.buildableTrees
 					}
@@ -1327,6 +1345,7 @@ struct SeamSiteWalk {
 					declarationsHiddenByFields: contents.declarationsHiddenByFields,
 					calledCopyDeclarations: calledCopies,
 					cycleReentryDeclarations: contents.cycleReentryDeclarations,
+					labelsLostByLevelsMadeAnew: contents.labelsLostByLevelsMadeAnew,
 				),
 				ownerVisit: placed.ownerVisit,
 				fillsAround: fillContexts,
@@ -1335,7 +1354,7 @@ struct SeamSiteWalk {
 				labelsToldAnew: placed.labelsToldAnew,
 			)
 		}
-		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty || !labelsSomeWayLacksByFill.isEmpty else { return placedSites }
+		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty || !labelsSomeWayLacksByFill.isEmpty || sites.contains(where: { $0.contents?.labelsLostByLevelsMadeAnew.isEmpty == false }) else { return placedSites }
 		let waysByFirstSite = Dictionary(grouping: placedSites.indices) { placedSites[$0].firstSite ?? $0 }
 		var labelsRefusedByFirstSite = [Int: Set<String>]()
 		/// The labels that some way to the place refuses already: a read of one needs no second error.
@@ -1352,15 +1371,33 @@ struct SeamSiteWalk {
 		}
 		// A round that enters a fill again in a `@Sendable` function is another way to the places beneath the fill.
 		var declarationsOutsideByOwnerVisit = [Int: [String: SeamSignature.Hole.UncarriedDeclaration]]()
-		return placedSites + placedSites.enumerated().compactMap { index, placed in
+		let sitesInLaterRounds = placedSites.enumerated().compactMap { index, placed in
 			let firstSite = placed.firstSite ?? index
 			let declarationsOutside = declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? placed.declarationsOutside(outsideReenteredFills: outsideReenteredFills)
 			declarationsOutsideByOwnerVisit[placed.ownerVisit] = declarationsOutside
 			return placed.inLaterRound(declarationsOutside: declarationsOutside, declarationsOutsideLevelsMadeAnew: outsideLevelsMadeAnew[index] ?? [:], labelsRefused: { labelsRefused(onWaysTo: firstSite) }, firstSite: firstSite)
-		} + (labelsSomeWayLacksByFill.isEmpty ? [] : placedSites.enumerated().compactMap { index, placed in
+		}
+		let sitesWithoutValues: [PlacedSite] = labelsSomeWayLacksByFill.isEmpty ? [] : placedSites.enumerated().compactMap { index, placed in
 			let firstSite = placed.firstSite ?? index
 			return placed.onWaysWithoutValues(labelsSomeWayLacksByFill: labelsSomeWayLacksByFill, labelsBoundOutside: Set((declarationsOutsideByOwnerVisit[placed.ownerVisit] ?? [:]).keys), labelsRefused: { labelsRefused(onWaysTo: firstSite) }, firstSite: firstSite)
-		})
+		}
+		// What a level made anew loses needs no word where some way to the place leaves the value out: that error names where it’s
+		// bound.
+		var labelsOutsideByFirstSite = [Int: Set<String>]()
+		for placed in sitesInLaterRounds {
+			if let firstSite = placed.firstSite, let labels = placed.labelsToldAnew {
+				labelsOutsideByFirstSite[firstSite, default: []].formUnion(labels)
+			}
+		}
+		return placedSites.enumerated().map { index, placed in
+			guard let labelsLost = placed.contents?.labelsLostByLevelsMadeAnew, !labelsLost.isEmpty else { return placed }
+			let firstSite = placed.firstSite ?? index
+			let labelsNotOutside = labelsLost.subtracting(labelsOutsideByFirstSite[firstSite] ?? [])
+			let labelsLeft = labelsNotOutside.isEmpty ? [] : labelsNotOutside.subtracting(labelsRefused(onWaysTo: firstSite))
+			var placed = placed
+			placed.contents?.cycleReentryDeclarations.removeAll { labelsLost.contains($0.property.label) && !labelsLeft.contains($0.property.label) }
+			return placed
+		} + sitesInLaterRounds + sitesWithoutValues
 	}
 
 	// MARK: Private

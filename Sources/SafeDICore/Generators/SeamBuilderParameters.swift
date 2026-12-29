@@ -557,6 +557,14 @@ extension DependencyTreeGenerator {
 		// Each field set copies all of the hole’s, and nearly every place has none of these, as a new hole has none.
 		if !reenteringCallDeclarations.isEmpty {
 			hole.reenteringCallDeclarations = reenteringCallDeclarations
+			if !contents.labelsLostByLevelsMadeAnew.isEmpty {
+				// The error for a call whose `Sendable` builder loses the value names the type to declare in the library, so the loop
+				// that the call closes needs none. For a plain builder it advises to hand the value on, which this loop loses again.
+				let labels = contents.labelsLostByLevelsMadeAnew.intersection(reenteringCallDeclarations.lazy
+					.filter { $0.reenteredPlace.isBuiltBySendableBuilder || $0.reenteredPlace.property.propertyType.isSendable }
+					.map(\.property.label))
+				hole.cycleReentryDeclarations.removeAll { labels.contains($0.property.label) }
+			}
 		}
 		if !reenteringPlaceFields.isEmpty {
 			hole.reenteringPlaceFields = reenteringPlaceFields
@@ -2754,21 +2762,28 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 
 		/// `findings` without those that advise a reader to receive the value only if available where another place is refused to
-		/// the same reader however it receives the value: the advice would leave the other error standing.
+		/// the same reader however it receives the value: the advice would leave the other error standing. Where a place’s fill opens a
+		/// library type again, one place of the reader can be refused for that and another for the loop it makes: the first error
+		/// names the calls that make the loop, so the second one tells nothing new.
 		static func leavingOutUselessAdvice(_ findings: [FillFinding]) -> [FillFinding] {
 			struct Receive: Hashable {
 				let label: String
 				let type: TypeDescription
 			}
 			var receivesRefusedInAnyForm = Set<Receive>()
+			var typesDeclaringCarriedValues = [Receive: Set<TypeDescription>]()
 			for finding in findings {
 				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
 					receivesRefusedInAnyForm.insert(Receive(label: reader.property.label, type: reader.type))
+				} else if case let .fieldOfReenteringPlace(reader, _, carried, _, _, _) = finding.kind {
+					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type), default: []].formUnion(carried.map(\.field.declaringType))
 				}
 			}
 			return findings.filter { finding in
 				if case let .fieldHeldOnSomeWaysOnly(reader, _, _) = finding.kind {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
+				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
+					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
 				} else {
 					true
 				}
