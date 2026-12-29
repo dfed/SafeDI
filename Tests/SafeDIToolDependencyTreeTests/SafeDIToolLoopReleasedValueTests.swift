@@ -512,6 +512,51 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The loop’s `screenBuilder` is made by a function of its own, and the root holds a second builder whose label spells that function’s name.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesBothBuilders_whenRootsOtherBuilderHasTheNameOfTheFunctionThatMakesTheLoopsBuilder() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Session"),
+				releasedValueType(named: "Other"),
+				releasedValueType(named: "Screen", declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				releasedValueType(named: "Detail", declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				releasedValueType(named: "Step", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				releasedValueType(named: "Root", attribute: "isRoot: true", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let make_screenBuilder: Instantiator<Other>"]),
+			],
+			laps: 1,
+			showing: #"""
+			walk.show("Root()", Root())
+			"""#,
+			printed: #"""
+			Root() = Root#1
+			Root#1: session=Session#1 screenBuilder=builder make_screenBuilder=builder
+			Root#1.screenBuilder() = Screen#1
+			Screen#1: session=Session#1 stepBuilder=builder detail=Detail#1
+			Screen#1.stepBuilder() = Step#1
+			Step#1: session=Session#2 screenBuilder=builder
+			Step#1.screenBuilder() = Screen#2
+			Screen#2: session=Session#2 stepBuilder=builder detail=Detail#2
+			Detail#2: screenBuilder=builder
+			Detail#2.screenBuilder() = Screen#3
+			Screen#3: session=Session#2 stepBuilder=builder detail=Detail#3
+			Detail#3: screenBuilder=builder
+			Detail#1: screenBuilder=builder
+			Detail#1.screenBuilder() = Screen#4
+			Screen#4: session=Session#1 stepBuilder=builder detail=Detail#4
+			Screen#4.stepBuilder() = Step#2
+			Step#2: session=Session#3 screenBuilder=builder
+			Step#2.screenBuilder() = Screen#5
+			Screen#5: session=Session#3 stepBuilder=builder detail=Detail#5
+			Detail#5: screenBuilder=builder
+			Detail#4: screenBuilder=builder
+			Root#1.make_screenBuilder() = Other#1
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
