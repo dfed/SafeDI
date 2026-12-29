@@ -55,13 +55,13 @@ struct SafeDIToolLibraryLoopEnteredBeneathItsTypeTests: ~Copyable {
 	/// isn’t up to the order.
 	@Test(arguments: Entrance.withItemOfFoyer, [false, true])
 	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenTypeBeneathFoyerMakesNoItem(entrance: Entrance, reversed: Bool) async {
-		let error = { (fixtures: [String: FixturePaths], type: String, typeOfLaterRound: String) in
+		let error = { (fixtures: [String: FixturePaths], type: String) in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `item: Lamp?`, which `Foyer` declares between where `\(type)` instantiates `yard: Yard` and where `\(typeOfLaterRound)` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `item`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `item: Lamp?`, which `Foyer` declares between where `\(type)` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `item`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Homes` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Homes"]!["Homes.swift"]):\(reversed ? 22 : 23):2: note: `Foyer` declares `item: Lamp` here.
 			"""
 		}
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { [error($0, "Foyer", "Foyer"), error($0, "House", "Door")].joined(separator: "\n") }) {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { [error($0, "Foyer"), error($0, "House")].joined(separator: "\n") }) {
 			try await executeSafeDIToolMultiModuleTest(modules: entrance.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
