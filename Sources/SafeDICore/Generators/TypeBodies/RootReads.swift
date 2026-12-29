@@ -232,11 +232,15 @@ struct RootReads {
 	}
 
 	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
-	/// none reads anything of a root. `nil` where the module declares none.
+	/// none reads anything of a root. `nil` where the module declares none. Where one makes a lazy wrapper in what it hands the
+	/// closure it takes for what its places hold, that closure takes one that returns it, as each root’s reads find too.
 	init?(functionsDeclaredOnceIn module: TypeBodies) {
 		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
 		guard !functions.isEmpty else { return nil }
 		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: .settlingReadsOfRoot) { _ in nil }
+		let stepsBefore = rowSteps
+		findWrappersMadeForEachReader()
+		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
