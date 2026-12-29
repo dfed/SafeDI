@@ -166,9 +166,54 @@ struct SafeDIToolMockEmptyConfigurationTests: ~Copyable {
 		)
 	}
 
+	/// Swift declares each of these types and its `==`, so comparing one with its default runs no code of the project’s.
+	@Test(arguments: ["5", "6"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_prefersBuilderOfCallingMockToDefaultWrittenOut_whenParameterIsOfAnyNumberTypeOfSwift(swiftLanguageMode: String) async throws {
+		try await expectPrint(
+			ofStepWith: "watts: Int? = 5, tiny: Int8? = 5, short: Int16? = 5, medium: Int32? = 5, long: Int64? = 5, count: UInt? = 5, byte: UInt8? = 5, port: Swift.UInt16? = 5, color: UInt32? = 5, size: UInt64? = 5, ratio: Float? = 5, weight: Double? = 5, part: Float? = 0.5",
+			instantiatesStepFirst: false,
+			swiftLanguageMode: swiftLanguageMode,
+			running: """
+			tell("nothing", .init())
+			tell("empty", .init(stepBuilder: .init()))
+			tell("defaults", .init(stepBuilder: .init(tiny: 5, short: 5, medium: 5, long: 5, count: 5, byte: 5, port: 5, color: 5, size: 5, ratio: 5, weight: 5, part: 0.5)))
+			tell("tiny", .init(stepBuilder: .init(tiny: 6)))
+			tell("short", .init(stepBuilder: .init(short: 6)))
+			tell("medium", .init(stepBuilder: .init(medium: 6)))
+			tell("long", .init(stepBuilder: .init(long: 6)))
+			tell("count", .init(stepBuilder: .init(count: 6)))
+			tell("byte", .init(stepBuilder: .init(byte: 6)))
+			tell("port", .init(stepBuilder: .init(port: 6)))
+			tell("color", .init(stepBuilder: .init(color: 6)))
+			tell("size", .init(stepBuilder: .init(size: 6)))
+			tell("ratio", .init(stepBuilder: .init(ratio: 6)))
+			tell("weight", .init(stepBuilder: .init(weight: 6)))
+			tell("part", .init(stepBuilder: .init(part: 0.25)))
+			""",
+			printed: """
+			nothing: 100
+			empty: 100
+			defaults: 100
+			tiny: 5
+			short: 5
+			medium: 5
+			long: 5
+			count: 5
+			byte: 5
+			port: 5
+			color: 5
+			size: 5
+			ratio: 5
+			weight: 5
+			part: 5
+			""",
+		)
+	}
+
 	/// The mock runs no code of the project’s to find out whether a test set a value, neither a default once more nor an
 	/// `==`. So where a type has a default that only such code can compare, a configuration that a test writes counts as set.
-	@Test(arguments: ["5", "6"], ["Label? = \"calm\"", "Counted? = Counted()", "(() -> Void)? = {}", "Int64? = 5", "Namespace.String? = \"calm\"", "String? = \"calm\\(1)\""])
+	@Test(arguments: ["5", "6"], ["Label? = \"calm\"", "Counted? = Counted()", "(() -> Void)? = {}", "Namespace.Int64? = 5", "Namespace.String? = \"calm\"", "String? = \"calm\\(1)\""])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_prefersEmptyConfigurationToBuilderOfCallingMock_whenOnlyCodeOfProjectCanCompareDefault(swiftLanguageMode: String, parameter: String) async throws {
 		try await expectPrint(
@@ -375,6 +420,11 @@ struct SafeDIToolMockEmptyConfigurationTests: ~Copyable {
 			}
 
 			public enum Namespace {
+			    public struct Int64: Equatable, ExpressibleByIntegerLiteral, Sendable {
+			        public init(integerLiteral _: Int) {}
+			        public static func == (_: Self, _: Self) -> Bool { fatalError("No mock compares it") }
+			    }
+
 			    public struct String: Equatable, ExpressibleByStringLiteral, Sendable {
 			        public init(stringLiteral _: Swift.String) {}
 			        public static func == (_: Self, _: Self) -> Bool { fatalError("No mock compares it") }

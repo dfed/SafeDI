@@ -22,20 +22,23 @@ import SwiftParser
 import SwiftSyntax
 
 /// A default that is a plain literal, which generated code compares a value with: evaluating it again runs no code of the
-/// project's where the value's type is the one Swift gives such a literal by itself.
+/// project's where the value's type is the one Swift gives such a literal by itself, or another of Swift’s number types.
 ///
 /// Generated code asks Swift whether the type is, with a function for that type beside one for every other type
-/// (`isDefaultDeclarations(comparing:indent:)`): a type that a project declares may take the same literal, or be named `String`.
+/// (`isDefaultDeclarations(comparing:indent:)`): a type that a project declares may take the same literal, or be named `String`
+/// or `Int64`.
 struct PlainLiteral: Hashable, Sendable {
 	/// `nil` where `expression` is no such literal, as a string with an interpolation isn't.
-	init?(_ expression: String) {
+	///
+	/// - Parameter typeDescription: The type that the declaration spells for the value.
+	init?(_ expression: String, for typeDescription: TypeDescription) {
 		var parser = Parser(expression)
 		let syntax = ExprSyntax.parse(from: &parser)
 		let unsigned = syntax.as(PrefixOperatorExprSyntax.self).flatMap { $0.operator.tokenKind == .prefixOperator("-") ? $0.expression : nil } ?? syntax
 		if unsigned.is(IntegerLiteralExprSyntax.self) {
-			kind = .integer
+			kind = Kind(ofIntegerFor: typeDescription)
 		} else if unsigned.is(FloatLiteralExprSyntax.self) {
-			kind = .float
+			kind = Self.nameOfNumberType(typeDescription) == "Float" ? .singlePrecisionFloat : .float
 		} else if syntax.is(BooleanLiteralExprSyntax.self) {
 			kind = .boolean
 		} else if let string = syntax.as(StringLiteralExprSyntax.self), string.openingQuote.tokenKind == .stringQuote, string.segments.allSatisfy({ $0.is(StringSegmentSyntax.self) }) {
@@ -55,9 +58,8 @@ struct PlainLiteral: Hashable, Sendable {
 		"Self.\(ReservedName.mockConfigurationIsDefaultFunctionName)(\(name), \(source))"
 	}
 
-	/// The functions that compare a value with a literal of one of `kinds`, two for each kind: Swift takes the one for the
-	/// type it gives such a literal by itself where the value is of that type, and the other for any other type, whose `==`
-	/// may be the project’s. Both take an optional, so that Swift chooses between them alike for a value that isn’t one.
+	/// The functions that compare a value with a literal of one of `kinds`, one for each kind and one more: Swift takes a
+	/// kind’s own where the value is of its type, and the other for any other type, whose `==` may be the project’s. Both take an optional, so that Swift chooses between them alike for a value that isn’t one.
 	static func isDefaultDeclarations(comparing kinds: Set<Kind>, indent: String) -> [String] {
 		guard !kinds.isEmpty else { return [] }
 		let name = ReservedName.mockConfigurationIsDefaultFunctionName
@@ -68,20 +70,70 @@ struct PlainLiteral: Hashable, Sendable {
 			+ ["\(indent)private static func \(name)<Value>(_: Value?, _: Value) -> Bool { false }"]
 	}
 
+	/// The type that a literal has where the value it is compared with is of that type.
 	enum Kind: CaseIterable {
 		case string
 		case integer
 		case float
 		case boolean
+		case int8
+		case int16
+		case int32
+		case int64
+		case uint
+		case uint8
+		case uint16
+		case uint32
+		case uint64
+		case singlePrecisionFloat
 
-		/// Swift’s name for the type that a literal has where nothing asks for another.
+		/// The kind of an integer literal for a value of the type `typeDescription`.
+		fileprivate init(ofIntegerFor typeDescription: TypeDescription) {
+			self = switch PlainLiteral.nameOfNumberType(typeDescription) {
+			case "Int8": .int8
+			case "Int16": .int16
+			case "Int32": .int32
+			case "Int64": .int64
+			case "UInt": .uint
+			case "UInt8": .uint8
+			case "UInt16": .uint16
+			case "UInt32": .uint32
+			case "UInt64": .uint64
+			case "Float": .singlePrecisionFloat
+			case "Double": .float
+			default: .integer
+			}
+		}
+
+		/// Swift’s name for the type, which for a literal that takes its type from nothing else is the one it has then.
 		var typeSource: String {
 			switch self {
 			case .string: "Swift.StringLiteralType"
 			case .integer: "Swift.IntegerLiteralType"
 			case .float: "Swift.FloatLiteralType"
 			case .boolean: "Swift.BooleanLiteralType"
+			case .int8: "Swift.Int8"
+			case .int16: "Swift.Int16"
+			case .int32: "Swift.Int32"
+			case .int64: "Swift.Int64"
+			case .uint: "Swift.UInt"
+			case .uint8: "Swift.UInt8"
+			case .uint16: "Swift.UInt16"
+			case .uint32: "Swift.UInt32"
+			case .uint64: "Swift.UInt64"
+			case .singlePrecisionFloat: "Swift.Float"
 			}
+		}
+	}
+
+	/// The name that `typeDescription` spells, with or without `Swift` before it and optional or not; `nil` for any other type.
+	private static func nameOfNumberType(_ typeDescription: TypeDescription) -> String? {
+		if case let .simple(name, generics) = typeDescription.unwrapped, generics.isEmpty {
+			name
+		} else if case let .nested(name, .simple(name: "Swift", _), generics) = typeDescription.unwrapped, generics.isEmpty {
+			name
+		} else {
+			nil
 		}
 	}
 }
