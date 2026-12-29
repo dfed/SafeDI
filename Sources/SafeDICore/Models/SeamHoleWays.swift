@@ -206,7 +206,7 @@ extension SeamSignature.Hole {
 			} else {
 				var indexByLabel = [String: Int]()
 				var fieldsByLabel = [(label: String, fields: [ReenteringPlaceField])]()
-				for field in GenerationWork.taking(fields, by: .comparingFormsOfSeamWays) {
+				for field in fields {
 					let label = field.carried.field.property.label
 					if let index = indexByLabel[label] {
 						fieldsByLabel[index].fields.append(field)
