@@ -372,7 +372,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	/// Each type of a loop, which goes through a fill of another library’s place, declares a place beside a builder of the next
 	/// type and one of a library type that enters the loop again.
 	/// Finding which builds every way to a place goes through, for the order each builds these in, takes the same work for each
-	/// further type of the loop.
+	/// further type of the loop. So does the walk that asks which of these places can read a label from above.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
