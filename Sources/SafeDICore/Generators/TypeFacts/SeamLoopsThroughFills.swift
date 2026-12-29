@@ -180,7 +180,7 @@ struct SeamLoopsThroughFills {
 			}
 			let handed = HandedAround(
 				bound: bound.contains { $0.property.label != property.label } ? bound : [],
-				handedBack: boundBeforeEarlierLevels(of: place, levels: levels)[type, default: []].filter { $0.property.label != property.label },
+				handedBack: (boundBeforeEarlierLevels(of: place, levels: levels)[type, default: []] + boundLeftOutOfMadeLevels(of: place, levels: levels)[type, default: []]).filter { $0.property.label != property.label },
 				comingBackFor: property.label,
 				numbers: &numbers,
 			)
@@ -553,35 +553,58 @@ struct SeamLoopsThroughFills {
 	/// Whether every round of `type` finds the levels made anew that lead to it, its own and those of the types that lead on to it
 	/// through their plain level. A type without a plain level of its own takes the one of the type it leads on to.
 	///
-	/// Each step of the loops is taken once at most for a level.
-	mutating func canMakeLevelsAnew(before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Bool {
-		struct Level: Hashable {
-			/// The type that takes the level.
-			let taker: TypeDescription
-			/// The type whose level it is.
-			let type: TypeDescription
-		}
-
+	/// Each step of the loops is taken once at most for a level, for all the types that find theirs together.
+	mutating func canMakeLevelsAnew(before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, known: inout LevelsFound) -> Bool {
 		let loopsByType = findLoopsByType()
-		var toVisit = [Level(taker: type, type: type)]
+		var toVisit = [LevelTaken(taker: type, type: type)].filter { !known.levelsFound.contains($0) }
 		var visited = Set(toVisit)
+		var canMakeLevels = true
 		var steps = 0
-		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
-		while let level = toVisit.popLast() {
-			for step in loopsByType[level.taker]?.reenteringSteps ?? [] {
-				steps += 1
-				if loopsByType[level.taker]?.stepsInSendableFunctions.contains(step) != true {
-					guard !levels.hasSendableLevel(for: step, leadingTo: holeType) else { continue }
-					let before = Level(taker: step.type, type: levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
-					if visited.insert(before).inserted {
-						toVisit.append(before)
+		// The steps of a type have no order, so the levels equally far back are all read before one that can’t be made ends the
+		// search: the work is the same in every run.
+		while canMakeLevels, !toVisit.isEmpty {
+			var levelsBefore = [LevelTaken]()
+			for level in toVisit {
+				func levelsMakingIt() -> Set<SeamSignature.ScopeEnum.Key> {
+					let levelsMakingIt = known.levelsMakingPlainLevels[level.type] ?? levelsMadeAnew(among: levels).levelsMakingPlainLevel(of: level.type, leadingTo: holeType)
+					known.levelsMakingPlainLevels[level.type] = levelsMakingIt
+					return levelsMakingIt
+				}
+				for step in loopsByType[level.taker]?.reenteringSteps ?? [] {
+					steps += 1
+					if loopsByType[level.taker]?.stepsInSendableFunctions.contains(step) != true {
+						guard !levels.hasSendableLevel(for: step, to: level.type, leadingTo: holeType, levelsMakingIt: levelsMakingIt) else { continue }
+						let before = LevelTaken(taker: step.type, type: levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
+						if !known.levelsFound.contains(before), visited.insert(before).inserted {
+							levelsBefore.append(before)
+						}
+					} else if !levels.canMakeLevelAnew(of: level.type, leadingTo: holeType, at: step, levelsMakingIt: levelsMakingIt) {
+						canMakeLevels = false
 					}
-				} else if !levels.canMakeLevelAnew(of: level.type, leadingTo: holeType, at: step) {
-					return false
 				}
 			}
+			toVisit = levelsBefore
 		}
-		return true
+		GenerationWork.record(steps, by: .findingValuesMadeAnew)
+		if canMakeLevels {
+			known.levelsFound.formUnion(visited)
+		}
+		return canMakeLevels
+	}
+
+	/// What `canMakeLevelsAnew(before:leadingTo:levels:known:)` found out about the types asked for so far, for one kind of place.
+	struct LevelsFound {
+		/// The levels that every round finds, with those that lead on to them.
+		fileprivate var levelsFound = Set<LevelTaken>()
+		/// The answers of `SeamLevelsMadeAnew.levelsMakingPlainLevel(of:leadingTo:)`.
+		fileprivate var levelsMakingPlainLevels = [TypeDescription: Set<SeamSignature.ScopeEnum.Key>]()
+	}
+
+	fileprivate struct LevelTaken: Hashable {
+		/// The type that takes the level.
+		let taker: TypeDescription
+		/// The type whose level it is.
+		let type: TypeDescription
 	}
 
 	/// Labels that loops leading to a place bind, and that a level handed round one of the loops holds of an earlier round.
@@ -959,6 +982,8 @@ struct SeamLoopsThroughFills {
 	private var labelsHandedByPlace = [Int: Set<String>]()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
+	private var knownLevelsMadeAnew: SeamLevelsMadeAnew?
+	private var boundLeftOutOfMadeLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	/// The loop that each part is on, by the parts' numbers: parts on one lead to each other.
 	private var loopByPart: [Int]?
@@ -1259,6 +1284,80 @@ struct SeamLoopsThroughFills {
 			boundBeforeEarlierLevelsByPlace[place] = handedBack
 			return handedBack
 		}
+	}
+
+	/// What each type misses in a round of a loop because the type that builds it was handed a level made without the values that
+	/// it binds. A step that comes back to a type without a level for it hands on the one of the round before. Where the loop is
+	/// entered past that type, no round before had one, so a type on the way in makes it (`TypeBody.MadeLevel`): of the
+	/// levels that it reads with no value at hand, whose members drop the values they take.
+	private mutating func boundLeftOutOfMadeLevels(of place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps) -> [TypeDescription: [Bound]] {
+		if let known = boundLeftOutOfMadeLevelsByPlace[place] {
+			return known
+		} else {
+			var bound = [TypeDescription: [Bound]]()
+			if place.handing == .plainLevel {
+				let loopsByType = findLoopsByType()
+				var steps = 0
+				var toVisit = [TypeDescription]()
+				var typesVisited = Set<TypeDescription>()
+				for (part, typePart) in parts.enumerated() where !typePart.isPlace {
+					guard let type = typeByPart[part], loopsByType[type] != nil, levels.hasPlainLevel(type, leadingTo: place.holeType) else { continue }
+					let stepsWithLevel = levels.steps(to: type, leadingTo: place)
+					steps += partsAbove[part].count
+					let sources = partsAbove[part].filter { comesBackWithoutLevel(from: $0, to: part, stepsWithLevel: stepsWithLevel) && !isBuiltOnlyBeneathType(ofPart: part, $0) }
+					guard !sources.isEmpty, let typesReadingLevel = levelsMadeAnew(among: levels).typesReadingPlainLevel(of: type, leadingTo: place.holeType) else { continue }
+					// Each of the sources is built on some way past the type itself already.
+					if typesReadingLevel.count == 1 || isAnyBuilt(of: sources, past: typesReadingLevel, steps: &steps), typesVisited.insert(type).inserted {
+						toVisit.append(type)
+					}
+				}
+				while let type = toVisit.popLast() {
+					let levelsMadeAnew = levelsMadeAnew(among: levels)
+					for source in partsByType[type, default: []] {
+						for target in parts[source].beneath {
+							guard let typeBuilt = typeByPart[target] ?? parts[target].beneath.first.flatMap({ typeByPart[$0] }) else { continue }
+							steps += 1
+							let labels = levelsByStep[Step(source: source, target: target), default: []].reduce(into: Set<String>()) { $0.formUnion(levelsMadeAnew.labelsTakenInSomeOrder(at: $1, leadingTo: place.holeType)) }
+							guard !labels.isEmpty else { continue }
+							bound[typeBuilt, default: []] += self.bound(byPart: source).filter { labels.contains($0.property.label) }
+							if loopsByType[typeBuilt] != nil, typesVisited.insert(typeBuilt).inserted {
+								toVisit.append(typeBuilt)
+							}
+						}
+					}
+				}
+				GenerationWork.record(steps, by: .findingValuesMadeAnew)
+			}
+			boundLeftOutOfMadeLevelsByPlace[place] = bound
+			return bound
+		}
+	}
+
+	/// From which of the tree's levels another can be made with no value at hand.
+	private mutating func levelsMadeAnew(among levels: SeamLevelsOfSteps) -> SeamLevelsMadeAnew {
+		if let knownLevelsMadeAnew {
+			return knownLevelsMadeAnew
+		} else {
+			let levelsMadeAnew = SeamLevelsMadeAnew(among: levels)
+			knownLevelsMadeAnew = levelsMadeAnew
+			return levelsMadeAnew
+		}
+	}
+
+	/// Whether some way from the root to one of `sources` passes no part that builds one of `types`.
+	private func isAnyBuilt(of sources: [Int], past types: Set<TypeDescription>, steps: inout Int) -> Bool {
+		var toVisit = sources.filter { part in typeByPart[part].map(types.contains) != true }
+		var visited = Set(toVisit)
+		while let part = toVisit.popLast() {
+			guard !partsAbove[part].isEmpty else { return true }
+			for source in partsAbove[part] {
+				steps += 1
+				if typeByPart[source].map(types.contains) != true, visited.insert(source).inserted {
+					toVisit.append(source)
+				}
+			}
+		}
+		return false
 	}
 
 	/// Whether every way from the root to `source` passes a part that builds the type that `part` does. The ways are read
