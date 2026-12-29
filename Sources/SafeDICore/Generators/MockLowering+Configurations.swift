@@ -84,7 +84,7 @@ extension MockLowering {
 					extensions: [(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))],
 					publicDeclarations: [],
 					mockConditionalCompilation: mockConditionalCompilation,
-				).trimmingCharacters(in: .whitespacesAndNewlines)
+				)
 			}
 		}
 		// Each construction carries the mocked type of the root whose walk recorded it.
@@ -105,7 +105,7 @@ extension MockLowering {
 		}
 		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty && moduleDeclarations.isEmpty
 			? nil
-			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation)
+			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation) + "\n"
 		return (rootedConfigurationCodes: rootedConfigurationCodes, configurationCode: configurationCode, fulfillers: fulfillers)
 	}
 
@@ -140,9 +140,9 @@ extension MockLowering {
 	) -> String {
 		let body = (extensions.map { "extension \($0.typeName) {\n\($0.structCode)\n}" } + publicDeclarations).joined(separator: "\n\n")
 		return if let mockConditionalCompilation {
-			"#if \(mockConditionalCompilation)\n\(body)\n#endif\n"
+			"#if \(mockConditionalCompilation)\n\(body)\n#endif"
 		} else {
-			"\(body)\n"
+			body
 		}
 	}
 }

@@ -138,7 +138,39 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		#expect(steps == [556, 3_188, 20_836])
 	}
 
+	/// Each screen of a library's tour opens the next and a menu that opens the first again, so the way to the call in the Nth screen
+	/// leads through the N screens before it. A place is told once of what each screen declares, whichever calls lead through it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatAScreenDeclaresOnceForEachPlace_whenEveryScreenOfATourLeadsBackToTheFirst() async throws {
+		var steps = [[Int]]()
+		for screenCount in [4, 8, 16] {
+			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls, .presentingPassedUpPlaces], in: Self.tour(ofScreens: screenCount)))
+		}
+		#expect(steps == [])
+	}
+
 	// MARK: Apps
+
+	/// The last screen opens a frame of another library, whose place the first screen fills.
+	private static func tour(ofScreens screenCount: Int) -> LibraryOwnTreeApp {
+		let screens = (0..<screenCount).map { index -> String in
+			let isFirst = index == 0
+			let way = index < screenCount - 1 ? "@Instantiated let next: SendableInstantiator<Screen\(index + 1)>" : "@Instantiated let frame: SendableInstantiator<Frame>"
+			let declarations = ["@Instantiated let banner: any Banner", way, "@Instantiated let menu: SendableInstantiator<Menu>"]
+			return type.type("Screen\(index)", conformance: isFirst ? "Content" : nil, fulfilling: isFirst ? "Content" : nil, declarations)
+		}
+		return LibraryOwnTreeApp(name: "tour-of-screens", text: """
+		// module: Frames package: shop
+		public protocol Content: Sendable {}
+		\(type.type("Frame", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Screen0\") let content: SendableErasedInstantiator<(), any Content>"]))
+		// module: Tours package: shop
+		import Frames
+		public protocol Banner: Sendable {}
+		\(["Tour", "Menu"].map { type.type($0, isLibraryType: true, ["@Instantiated let screen0: SendableInstantiator<Screen0>"]) }.joined(separator: "\n"))
+		\(screens.joined(separator: "\n"))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	private static func screensThatShareAToolbar(_ screenCount: Int) -> LibraryOwnTreeApp {
 		LibraryOwnTreeApp(name: "screens-that-share-a-toolbar", text: """
