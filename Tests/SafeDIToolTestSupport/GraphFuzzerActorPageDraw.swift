@@ -34,11 +34,10 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Declaration order: every type’s properties as written, and in reverse (`isReversed`).
-/// - How `Page` holds `Cache`: by value, in a builder and lazily (`Hold`).
+/// - How `Page` holds `Cache`: by value, in a builder, in a `Sendable` builder and lazily (`Hold`).
 ///
-/// Cells not drawn, each with its reason:
+/// Cells not drawn, with the reason:
 /// - Neither `Page` nor `Cache` is an actor: nothing leaves the root’s isolation.
-/// - `Cache` in a `Sendable` builder: `GraphFuzzerLibraryActorDraw` draws it.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerActorPageDraw {
 	/// Which of the library’s types are actors.
@@ -66,6 +65,8 @@ enum GraphFuzzerActorPageDraw {
 	enum Hold: CaseIterable, Equatable {
 		case value
 		case instantiator
+		/// The generated function that makes `Cache` is `@Sendable`, so all that it reads of `Page`’s level is `Sendable` too.
+		case sendableInstantiator
 		case lazilyInstantiated
 	}
 
@@ -108,14 +109,17 @@ enum GraphFuzzerActorPageDraw {
 		}
 
 		/// Where Swift 6 refuses the cell’s generated code, as it does the code release 2.4.6 writes for it: recorded from both
-		/// orders of all 864 apps.
+		/// orders of all 1,152 apps.
 		var refusal: Refusal? {
-			if actors.isCacheActor, client == .byType, lamp != .builtByCache || isPageMockPublic {
+			if actors.isCacheActor, client == .byType, hold != .sendableInstantiator, lamp != .builtByCache || isPageMockPublic {
 				// `Client` isn’t `Sendable` and holds what a caller’s builder made.
+				.inLibrary
+			} else if actors.isCacheActor, client == .byType, lamp == .builtByCache, isPageMockPublic {
 				.inLibrary
 			} else if actors.isCacheActor, client == .none, isPageMockPublic, lamp == .builtByCache, !isPlaceSendable {
 				.inLibrary
-			} else if actors.isPageActor, sharesLedger {
+			} else if actors.isPageActor || hold == .sendableInstantiator, sharesLedger {
+				// The app’s function that fills the place of a `Sendable` builder is `@Sendable`, so it can’t capture the ledger.
 				.inApp
 			} else {
 				nil
@@ -243,6 +247,7 @@ enum GraphFuzzerActorPageDraw {
 		let cacheType = switch cell.hold {
 		case .value: "\(prefix)Cache"
 		case .instantiator: "Instantiator<\(prefix)Cache>"
+		case .sendableInstantiator: "SendableInstantiator<\(prefix)Cache>"
 		case .lazilyInstantiated: "LazilyInstantiated<\(prefix)Cache>"
 		}
 		let pageAttribute = if !isPageGeneratedApart {
