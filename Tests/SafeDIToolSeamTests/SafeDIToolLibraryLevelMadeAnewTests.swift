@@ -282,7 +282,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[776, 1_224, 2_120], [1_056, 1_664, 2_880], [1_616, 2_544, 4_400]])
+		#expect(steps == [[626, 930, 1_538], [842, 1_242, 2_042], [1_274, 1_866, 3_050]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -394,7 +394,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[762, 1_210, 2_106], [1_514, 2_466, 4_370], [4_318, 6_710, 11_494]])
+		#expect(steps == [[686, 1_038, 1_742], [1_302, 2_142, 3_822], [3_586, 5_834, 10_330]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
