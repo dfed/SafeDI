@@ -1040,10 +1040,8 @@ struct RootCode {
 	///
 	/// A plain function that a root’s or a mock’s `@MainActor` declaration holds is on the main actor, and so is what it returns
 	/// and each closure it makes. Swift 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending 'pole'
-	/// risks causing data races” for a level, and “sending 'coaster' risks causing data
-	/// races” for a value. The text compiles in a `@Sendable nonisolated` function wherever the copy does, so nothing is
-	/// asked
-	/// about what is `Sendable` or how the root is isolated.
+	/// risks causing data races”. The text compiles in a `@Sendable nonisolated` function wherever the copy does, so nothing is
+	/// asked about what is `Sendable` or how the root is isolated.
 	///
 	/// The work is the text of both copies, which grows with what the root writes.
 	mutating func declareFunctionsForActorsOnce() throws {
