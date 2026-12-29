@@ -205,7 +205,7 @@ public struct GenerationWork: Sendable {
 		case presentingPassedUpPlaces
 		/// Gathering what the calls inside fills hide from a fill of a library call around them: for a call that passes places
 		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all
-		/// fills told of the same paths, and what each hole such a call passes a fill for leaves uncarried
+		/// fills told of the same paths, and what each hole such a call passes a fill for holds and leaves uncarried
 		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
 		/// hidden from it, each label that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
 		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
