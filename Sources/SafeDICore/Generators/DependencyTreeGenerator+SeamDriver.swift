@@ -509,7 +509,7 @@ extension DependencyTreeGenerator {
 		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		// Asked only once a place is about to stay `nil`, since it reads library types that no tree of the module reaches.
 		var leavesNoPlaceNil = false
-		if world.scopes.values.contains(where: { $0.seamCall?.reasonsLeftNil.isEmpty == false }), try await seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: foreignSeamRoots) {
+		if world.scopes.values.contains(where: { $0.seamCall?.reasonsLeftNil.isEmpty == false }), try await self.leavesNoPlaceNil(in: world, foreignSeamRoots: foreignSeamRoots) {
 			leavesNoPlaceNil = true
 			world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavesNoPlaceNil: true, leavingNil: [:], typeFacts: &typeFacts)
 		}
@@ -525,7 +525,7 @@ extension DependencyTreeGenerator {
 				PlacesLeftNilByType()
 			}
 			if !placesLeftNil.isEmpty, !leavesNoPlaceNil {
-				leavesNoPlaceNil = try await seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: foreignSeamRoots)
+				leavesNoPlaceNil = try await self.leavesNoPlaceNil(in: world, foreignSeamRoots: foreignSeamRoots)
 			}
 			if !placesLeftNil.isEmpty, !leavesNoPlaceNil {
 				// Judged again with those places left out, a run reports only what stays an error. No further place can come to
@@ -603,6 +603,16 @@ extension DependencyTreeGenerator {
 	/// not a tree calls it, and none relies on a place left `nil` here.
 	private func seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
 		try await Self.leavesNoPlaceNil(calling: computeForeignSeamRoots(besides: foreignSeamRoots).values)
+	}
+
+	/// Whether no place of `world` stays `nil` where filling it is an error: SafeDI 2.4.6 built no app with this module, for one of
+	/// its own fills (`ValuesNeverHandedBefore`) or for a library type that it sees.
+	private func leavesNoPlaceNil(in world: SeamWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
+		if ValuesNeverHandedBefore.areRequired(byFillsIn: world.scopes.compactMap { type, scope in type == scope.instantiable.concreteInstantiable ? scope : nil }) {
+			true
+		} else {
+			try await seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: foreignSeamRoots)
+		}
 	}
 
 	/// The roots and library types of a module, with what the judge of their fills and their bodies are made from.
@@ -1911,8 +1921,8 @@ extension DependencyTreeGenerator {
 			shapeBuilders(of: &reading)
 			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
 			// from the builders. The places are read once more, and only where such a loop has a step without a level of its own.
-			if holdsLoopThroughFill {
-				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
+			if holdsLoopThroughFill, let world = reading.world {
+				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable, in: world.world)
 				if reading.siteWalk?.reentryMemo.canTellOfLoops() == true {
 					try readHoles(of: &reading)
 					shapeBuilders(of: &reading)

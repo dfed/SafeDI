@@ -1815,6 +1815,55 @@ public struct SeamSignature: Sendable {
 		)
 	}
 
+	/// For each place that SafeDI 2.4.6 asked for, the labels of the values that it never handed what fills the place: those that a
+	/// called library type is forwarded, where the place stands inside a `@Sendable` function of that type. The case of a
+	/// `Sendable` level that leads into the call takes them now, unless a level beneath hands its own (`ValuesNeverHandedBefore`).
+	static func labelsNeverHandedBefore(toPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> [Hole.Site: Set<String>] {
+		struct LabelOfLevel: Hashable {
+			let label: String
+			let key: ScopeEnum.Key
+		}
+		func labels(_ enumCase: ScopeEnum.Case, declaredBy type: TypeDescription) -> [String] {
+			(enumCase.values?.fields ?? []).filter { $0.declaringType == type }.map(\.property.label)
+		}
+		var visitedCases = 0
+		var toVisit = [LabelOfLevel]()
+		for scopeEnum in enumsByKey.values where scopeEnum.key.isSendable {
+			visitedCases += scopeEnum.cases.count
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .inner(key, _, _), let .fill(_, _, key, _, _):
+					toVisit += labels(enumCase, declaredBy: key.seamType).map { LabelOfLevel(label: $0, key: key) }
+				case .place, .nested:
+					break
+				}
+			}
+		}
+		var labelsBySite = [Hole.Site: Set<String>]()
+		var visited = Set(toVisit)
+		while let next = toVisit.popLast() {
+			let cases = enumsByKey[next.key]?.cases ?? []
+			visitedCases += cases.count
+			for enumCase in cases where enumCase.values?.fields.contains(where: { $0.property.label == next.label }) != true {
+				switch enumCase.kind {
+				case let .place(sites):
+					for site in sites {
+						labelsBySite[site, default: []].insert(next.label)
+					}
+				case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _):
+					let beneath = LabelOfLevel(label: next.label, key: key)
+					if visited.insert(beneath).inserted {
+						toVisit.append(beneath)
+					}
+				}
+			}
+		}
+		GenerationWork.record(visitedCases, by: .findingPlacesAskedForBefore)
+		guard !labelsBySite.isEmpty else { return [:] }
+		let sitesAskedFor = sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: enumsByKey).askedFor
+		return labelsBySite.filter { sitesAskedFor.contains($0.key) }
+	}
+
 	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level
 	/// (`SitesBefore.askedFor`), and through the fill of another library type’s place only where the enum of
 	/// that place, which the case names, leads to one too: a case whose enum no caller is handed says so itself
