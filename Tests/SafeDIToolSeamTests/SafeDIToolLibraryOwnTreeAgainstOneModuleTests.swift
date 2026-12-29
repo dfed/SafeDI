@@ -395,7 +395,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// more of them alive if `judgesRetention`. An app whose loops of builders branch passes `limits` that end its probe.
 	/// `modulesBeneath` is what `executeSafeDIToolMultiModuleTest` takes, for modules that list only what they import.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compareWithOneModule(name: String, modules: [ModuleFixture], integration: MultiModuleIntegration = .moduleInfo, oneModule: [ModuleFixture], integration: MultiModuleIntegration = .moduleInfo, probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), judgesRetention: Bool = true, modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
+	static func compareWithOneModule(name: String, modules: [ModuleFixture], integration: MultiModuleIntegration = .moduleInfo, oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, limits: DifferentialValueLimits = DifferentialValueLimits(), judgesRetention: Bool = true, modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil, filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, modulesBeneath: modulesBeneath, filesToDelete: &filesToDelete)
 		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
 		guard compileVerificationIsEnabled else { return }

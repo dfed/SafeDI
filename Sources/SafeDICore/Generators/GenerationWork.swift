@@ -527,6 +527,8 @@ public struct GenerationWork: Sendable {
 		/// And in a library’s module each read, each value a level carries and each call that hands a row
 		/// on, looked at for a builder that only levels read across a `@Sendable` function
 		/// (`TypeBodies.handNothingToPlacesFilledInSendableFunctions()`).
+		/// And where a mock makes a lazy wrapper that may be `nil` for the types beneath, what its root hands and what every
+		/// call hands on, to find which types get the wrapper’s instance (`TypeBodies.instancesThatTestsSet()`).
 		case answeringReadsFromAbove
 		/// Finding the places that a library builds while it makes the `actor` that keeps them: each level beneath the `actor` with
 		/// its cases, and each property between two such levels once for each site of the first places beneath it

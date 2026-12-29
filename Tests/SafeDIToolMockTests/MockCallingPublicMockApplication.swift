@@ -5630,4 +5630,67 @@ extension MockLibraryTypesApplication {
 		describe("Home.mock", Home.mock(hingedBuilder: { TestDoor() }), rounds: 1)
 		"""# },
 	)
+
+	/// `Harbor` stands in the place of `Queue`’s public mock, so the fill builds the caller’s types again. `Desk` declares a
+	/// `window` that nothing in the module builds, and `Peek` beneath it reads that one.
+	static func fillBuildsTypeAgainThatDeclaresValueNothingProvides(builder: String) -> Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: #"""
+				public protocol Beacon: Sendable {}
+				public protocol Window: Sendable {}
+
+				@Instantiable(generateMock: .public)
+				public final class Queue: Instantiable, Sendable {
+				    init(beacon: any Beacon, name: String = "queue") {
+				        self.beacon = beacon
+				        self.name = name
+				    }
+				    public static func named(_ name: String, beacon: any Beacon) -> Queue {
+				        Queue(beacon: beacon, name: name)
+				    }
+				    @Instantiated public let beacon: any Beacon
+				    let name: String
+				}
+				"""#),
+				Module(name: "App", dependencies: ["Kit"], types: #"""
+				import Kit
+
+				@Instantiable(fulfillingAdditionalTypes: [Beacon.self], generateMock: true)
+				public final class Harbor: Instantiable, Beacon {
+				    public init(desk: Desk) {
+				        self.desk = desk
+				    }
+				    @Instantiated let desk: Desk
+				}
+
+				@Instantiable
+				public final class Desk: Instantiable, @unchecked Sendable {
+				    public init(queueBuilder: \#(builder)<Queue>, window: (any Window)?, peek: Peek) {
+				        self.queueBuilder = queueBuilder
+				        self.window = window
+				        self.peek = peek
+				    }
+				    @Instantiated let queueBuilder: \#(builder)<Queue>
+				    @Instantiated(onlyIfAvailable: true) let window: (any Window)?
+				    @Instantiated let peek: Peek
+				}
+
+				@Instantiable
+				public final class Peek: Instantiable, Sendable {
+				    public init(window: (any Window)?) {
+				        self.window = window
+				    }
+				    @Received(onlyIfAvailable: true) let window: (any Window)?
+				}
+				"""#),
+			],
+			program: { _ in
+				#"""
+				describe("Harbor.mock", Harbor.mock())
+				describe("Harbor.mock, queue T", Harbor.mock(safeDIOverrides: .init(desk: .init(queueBuilder: { beacon in Queue.named("T", beacon: beacon()) }))))
+				"""#
+			},
+		)
+	}
 }

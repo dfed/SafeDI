@@ -93,7 +93,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		let app = Self.appWithRootDemoBesideTown()
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), integration: integration, probe: "((\(Self.room(of: "Root().town.street")).window as? Pane)?.seal as? AppSeal) != nil", filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), integration: integration, oneModule: app.oneModule(reversed: reversed), probe: "((\(Self.room(of: "Root().town.street")).window as? Pane)?.seal as? AppSeal) != nil", filesToDelete: &files)
 	}
 
 	/// The library type `Shop` sees the `Street` that only the `Mall`, a root of its module, calls. So it asks its caller for what the

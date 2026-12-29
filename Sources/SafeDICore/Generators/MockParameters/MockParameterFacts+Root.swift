@@ -55,10 +55,10 @@ extension MockParameterFacts {
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		var nodesOfCallsFillingBuilders = [Int]()
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
-		func addBuildersPassedUp(byCallAt node: Int, isInside: Bool) {
+		func addBuildersPassedUp(byCallAt node: Int, isInside: Bool, isInsideFill: Bool) {
 			let scope = graph.nodes[node].scope
 			if let call = scope.publicMockCall {
-				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: scope.instantiable.dependencies, capturesSendably: isInside, to: &passedUpBuilderFamilies)
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: scope.instantiable.dependencies, capturesSendably: isInside, isInsideFill: isInsideFill, to: &passedUpBuilderFamilies)
 			}
 		}
 		for item in reach.items(from: states) {
@@ -84,10 +84,10 @@ extension MockParameterFacts {
 					fillPlaces += contents.places
 					nodesOfCallsFillingBuilders.append(node)
 					for call in contents.callsPassingUpBuilders {
-						addBuildersPassedUp(byCallAt: call.node, isInside: call.isInsideSendableFunction)
+						addBuildersPassedUp(byCallAt: call.node, isInside: call.isInsideSendableFunction, isInsideFill: true)
 					}
 				}
-				addBuildersPassedUp(byCallAt: node, isInside: isInside)
+				addBuildersPassedUp(byCallAt: node, isInside: isInside, isInsideFill: false)
 			}
 		}
 		var creatingTypes = [Property: [TypeDescription]]()

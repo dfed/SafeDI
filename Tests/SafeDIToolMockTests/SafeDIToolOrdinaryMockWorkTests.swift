@@ -606,7 +606,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 			steps.append(stepsByLinkCount)
 		}
-		#expect(steps == [[235, 875], [1_272, 4_582]])
+		#expect(steps == [[235, 875], [1_282, 4_602]])
 	}
 
 	/// `Page` builds values only if available that nothing builds, in a loop of `Stop`s with one way round through a `Sendable`

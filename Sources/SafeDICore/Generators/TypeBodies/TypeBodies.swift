@@ -285,6 +285,10 @@ struct TypeBodies: Sendable {
 			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
+			for (root, call, row, item) in instancesThatTestsSet() {
+				bodies[root].calls[call].answers[row] = .item(item)
+				bodies[root].calls[call].forms[row] = [.exists, .mayBeNil, .isNotSendableWrapper, .isOnlyWhereSet]
+			}
 			let withoutValue = answersWithoutValue()
 			let rowsNotHandedOn = withoutValue.answers.compactMap { answer -> RowOfBody? in
 				guard case let .row(above) = bodies[answer.body].calls[answer.call].answers[answer.row] else { return nil }
@@ -300,6 +304,7 @@ struct TypeBodies: Sendable {
 			}
 			leaveOutUnusedRows(rowsNotHandedOn)
 			markRowsHiddenFromReaders()
+			leaveOutOverridesOfDeclaredValues()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -712,10 +717,10 @@ struct TypeBodies: Sendable {
 						let field = level.members[Int(member)].fields[Int(field)]
 						return parameters[field.label] == field.typeDescription
 					case let .row(row):
-						// A builder for a place that the mock publishes is the same in every round, and so is what is read past a type
-						// that instantiates the value itself, only if available, and that nothing in the module builds.
+						// A builder for a place that the mock publishes is the same in every round. A value that only an override can
+						// give is none that the call's caller has.
 						let value = values[Int(level.rows[Int(row)].value)]
-						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || value.level != nil || value.passesUnprovided
+						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || value.level != nil || value.isGivenOnlyByOverride || value.passesUnprovided
 					case .nothing:
 						return true
 					case let .level(use):
@@ -2598,10 +2603,10 @@ struct TypeBodies: Sendable {
 			noteSecondRows(splitRowsPassedOnInLoops(loops))
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
-			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
+			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops, rowsPassedToEntries, rowsPassedToOwnEntries) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
 			var rowsHandedOtherwise = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded, isHiddenInPublicMocks, isHiddenInOtherMocks, loopEnteredFromOutside, loopEnteredThroughOwnProperty) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsPassedToEntries: rowsPassedToEntries, rowsPassedToOwnEntries: rowsPassedToOwnEntries, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
 					rowsHandedOtherwise.append(RowOfBody(body: index, row: Int(above)))
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
@@ -2614,6 +2619,7 @@ struct TypeBodies: Sendable {
 					value.isHiddenFromReaderInPublicMocks = isHiddenInPublicMocks
 					value.isHiddenFromReaderInOtherMocks = isHiddenInOtherMocks
 					value.loopEnteredFromOutside = loopEnteredFromOutside
+					value.loopEnteredThroughOwnProperty = loopEnteredThroughOwnProperty
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
@@ -2942,6 +2948,36 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Answers with `nil`, in each mock's root, what a type instantiates only if available and nothing in the module builds,
+	/// where another type receives the override of that value: the type declares a value of its own, which an app leaves
+	/// `nil`, and hides from what it builds what the mock hands on under the label. Only an override that some type beneath the
+	/// mock reads under a rename (`overridesReadUnderRename()`) reaches those, as the mock binds it under a name of its own.
+	/// The override stands in for the type’s own value only where no other type receives it, where the mocked type
+	/// instantiates the value only if available too, or where the mock also makes the value for a type that requires it, so
+	/// that the override again has a name of its own. A type that needs the label in another form, itself or beneath it,
+	/// doesn’t count as one that receives it. All of this is as in 2.4.6.
+	///
+	/// The work grows with the roots' items and reads, what their calls hand and their types’ dependencies.
+	private mutating func leaveOutOverridesOfDeclaredValues() {
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
+			let body = bodies[root]
+			GenerationWork.record(body.items.count, by: .answeringReadsFromAbove)
+			let made = Set(body.items.lazy.filter { $0.origin == .madeForTypesBeneath }.map(\.property.instanceOrValue))
+			let received = overridesReceived(fromRoot: body).subtracting(made)
+			guard !received.isEmpty else { continue }
+			for (call, called) in body.calls.enumerated() {
+				for (row, answer) in called.answers.enumerated() where body.origin(of: answer) == .overrideOfOnlyIfAvailable {
+					let held = bodies[Int(called.body)].rows[row]
+					let value = values[Int(held.value)]
+					let property = value.property.instanceOrValue
+					guard isUnprovided(held), received.contains(property), !value.passesUnprovided || !body.overridesReadUnderRename.contains(property) else { continue }
+					bodies[root].calls[call].answers[row] = .nothing
+					bodies[root].calls[call].forms[row] = []
+				}
+			}
+		}
+	}
+
 	/// The values that a type receives only if available and an override of the mock whose root is `root` gives, but for the
 	/// reads of `isUnprovided(_:)`, the rows hidden from their readers (`TypeBody.Row.isHiddenFromReaders`) and what the mocked
 	/// type instantiates itself. The work grows with the root's reads, what its own calls hand and the mocked type's
@@ -3020,7 +3056,8 @@ struct TypeBodies: Sendable {
 	/// (`TypeBody.ReadValue.passesUnprovided`), with the row of what such a type itself gets, or else the row of the value
 	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
 	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
-	/// capture it.
+	/// capture it. So does a body that some mock’s root hands `nil` for the one and an override for the other
+	/// (`leaveOutOverridesOfDeclaredValues()`), and each body that hands the two on.
 	///
 	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
@@ -3040,6 +3077,33 @@ struct TypeBodies: Sendable {
 			}
 		}
 		guard !ownRows.isEmpty else { return }
+		var rowsKeptApart = [RowOfBody]()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
+			for call in bodies[root].calls {
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() where answer != .nothing {
+					let called = RowOfBody(body: Int(call.body), row: row)
+					if let own = ownRows[called], call.answers[own] == .nothing {
+						rowsKeptApart.append(called)
+					}
+				}
+			}
+		}
+		if !rowsKeptApart.isEmpty {
+			var rowsHandedOn = [RowOfBody: [RowOfBody]]()
+			for index in bodies.indices {
+				for call in bodies[index].calls {
+					steps += call.answers.count
+					for case let (row, .row(above)) in call.answers.enumerated() where ownRows[RowOfBody(body: Int(call.body), row: row)] != nil {
+						rowsHandedOn[RowOfBody(body: index, row: Int(above)), default: []].append(RowOfBody(body: Int(call.body), row: row))
+					}
+				}
+			}
+			while let row = rowsKeptApart.popLast() {
+				guard ownRows.removeValue(forKey: row) != nil else { continue }
+				rowsKeptApart += rowsHandedOn[row, default: []]
+			}
+		}
 		func joined(_ answer: TypeBody.Answer, in index: Int) -> TypeBody.Answer {
 			if case let .row(row) = answer, let own = ownRows[RowOfBody(body: index, row: Int(row))] {
 				.row(Int32(own))
@@ -3105,8 +3169,8 @@ struct TypeBodies: Sendable {
 		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden, placesReadSecondRow: true)
 	}
 
-	/// Notes at each mocked type which of `loops` its type stands in where another type builds it. The work grows with the
-	/// bodies.
+	/// Notes at each mocked type which of `loops` its type stands in where another type builds it, and at each public mock's
+	/// which it enters through a property of the loop. The work grows with the bodies and their calls.
 	private mutating func noteLoopsOfMockedTypes(_ loops: [Int]) {
 		GenerationWork.record(2 * bodies.count, by: .answeringReadsFromAbove)
 		var loopsByType = [TypeDescription: Set<Int>]()
@@ -3115,6 +3179,21 @@ struct TypeBodies: Sendable {
 		}
 		for index in bodies.indices where bodies[index].isRoot {
 			bodies[index].loopsOfMockedType = loopsByType[bodies[index].scope.instantiable.concreteInstantiable, default: []]
+		}
+		guard bodies.contains(where: \.isPublicMock) else { return }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.calls.count }, by: .answeringReadsFromAbove)
+		var propertiesOfLoops = Set<LoopEntry>()
+		for index in bodies.indices {
+			for call in bodies[index].calls where loops[Int(call.body)] == loops[index] {
+				propertiesOfLoops.insert(entry(by: call, of: bodies[index]))
+			}
+		}
+		for index in bodies.indices where bodies[index].isPublicMock {
+			var loopsEntered = Set<Int>()
+			for call in bodies[index].calls where propertiesOfLoops.contains(entry(by: call, of: bodies[index])) {
+				loopsEntered.insert(loops[Int(call.body)])
+			}
+			bodies[index].loopsEnteredThroughOwnProperty = loopsEntered.subtracting(bodies[index].loopsOfMockedType)
 		}
 	}
 
@@ -3319,8 +3398,22 @@ struct TypeBodies: Sendable {
 				return (.forwarded(position), form)
 			}
 		}
+		if value.passesUnprovided, !body.isRoot, bindings.contains(where: { gives($0, value, in: body) }) {
+			// What a type is forwarded or builds is nearer than an override of the mock’s, and no such value.
+			return (.nothing, [])
+		}
 		// A mock root offers every override there is.
 		return ((value.isGivenOnlyByOverride || value.passesUnprovided) && body.isRoot ? .nothing : nil, [])
+	}
+
+	/// Whether `binding` of `body` gives `value`, and is no declaration that nothing in the module builds.
+	private func gives(_ binding: Binding, _ value: TypeBody.ReadValue, in body: TypeBody) -> Bool {
+		switch binding {
+		case let .item(item):
+			!Self.isUnprovided(body.items[Int(item)]) && Self.form(of: value, givenBy: body.items[Int(item)].boundProperty) != nil
+		case let .forwarded(position):
+			Self.form(of: value, givenByForwarded: position, in: body) != nil
+		}
 	}
 
 	/// Whether `item` is what a type instantiates only if available and nothing in the module builds. The type reads it from

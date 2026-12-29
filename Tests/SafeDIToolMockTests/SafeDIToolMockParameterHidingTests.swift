@@ -79,14 +79,88 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			program: { _ in "" },
 		)
 
-		let output = try await executeSafeDIToolQuery(
-			typeName: "Step0",
-			modules: application.moduleFixtures(order: order).map { QueryTestModule($0.name, $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath) },
-			filesToDelete: &filesToDelete,
-		)
+		let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
+			try await executeSafeDIToolQuery(
+				typeName: "Step0",
+				modules: application.moduleFixtures(order: order).map { QueryTestModule($0.name, $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath) },
+				filesToDelete: &filesToDelete,
+			)
+		}
 
 		let parameters = output.result.mock?.unfulfilledDependencies.map { "\($0.label): \($0.type)" }
 		#expect(parameters == (leap ? ["lamp: Shade", "lamp_Lamp: Lamp"] : ["lamp_Shade: Shade", "lamp: Lamp"]))
+	}
+
+	/// `Album` makes a `lamp`, and `Browser`, which receives it, leads back to another `Album`. A tree that enters the loop by
+	/// an `Album` made lazily ends where it meets one made at once, and the other way round, so no `Browser` stands above
+	/// a type that makes a `lamp`.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, LoopEntry.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_namesValueByItsLabel_whenOnlyOneOfTwoPropertiesOfSameLabelMakesTheirTypeLazily(order: MockLibraryTypesApplication.PropertyOrder, entry: LoopEntry) async throws {
+		let modules = Self.loopApplication(entry: entry, entersAtBrowser: false).moduleFixtures(order: order)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			let lamp = Lamp()
+			let shelf = Screen.mock(lamp: lamp).shelfBuilder.instantiate()
+			let browser = shelf.album\(entry.readOfFirstAlbum).browserBuilder.instantiate()
+			let again = browser.shop.album\(entry.readOfNextAlbum)
+			print(shelf.album\(entry.readOfFirstAlbum).lamp === lamp, browser.lamp === lamp, again.lamp === lamp)
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		if let printed {
+			#expect(printed == "true true true\n")
+		}
+
+		#expect(Self.nameOfFirstParameter(in: output) == "lamp")
+	}
+
+	/// Entered by a `Browser`, the same loop does lead to an `Album` beneath it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, LoopEntry.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_namesValueByItsType_whenAnotherWayEntersLoopByTypeThatReceivesIt(order: MockLibraryTypesApplication.PropertyOrder, entry: LoopEntry) async throws {
+		let modules = Self.loopApplication(entry: entry, entersAtBrowser: true).moduleFixtures(order: order)
+
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(Self.nameOfFirstParameter(in: output) == "lamp_Lamp")
+	}
+
+	/// The public mock of `House` builds the loop as well, with the caller’s builder in place of the `lamp`: what one mock
+	/// builds says nothing about the names of the other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_namesValueByItsLabel_whenPublicMockBuildsSameLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let modules = MockLibraryTypesApplication(
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: [
+				"""
+				public final class Lamp: Sendable {
+				    public init() {}
+				}
+				""",
+				Self.type("Album", ["@Instantiated let lamp: Lamp", "@Instantiated let browserBuilder: Instantiator<Browser>"]),
+				Self.type("Browser", ["@Instantiated let shopBuilder: Instantiator<Shop>"]),
+				Self.type("Shop", ["@Instantiated let albumBuilder: Instantiator<Album>"]),
+				Self.type("Screen", ["@Instantiated let coverBuilder: Instantiator<Album>"], isMocked: true),
+				Self.type("House", ["@Instantiated let screen: Screen"], isMocked: true).replacing("generateMock: true", with: "generateMock: .public"),
+			].joined(separator: "\n\n"))],
+			program: { _ in "" },
+		).moduleFixtures(order: order)
+
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(Self.nameOfFirstParameter(in: output) == "lamp")
+	}
+
+	/// Sixteen mocks that each enter one loop and whose names 2.4.6 wrote have 1,200,000 ways together, so a build has to
+	/// follow more of them than the ladders of these tests need.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func waysOfAllSearches_isEightTimesThatOfTheseTests_whenNothingBindsIt() {
+		#expect(MockParameterHidingLimit.waysOfAllSearches == 8 * Self.wayCount)
 	}
 
 	/// The loop is searched once for the module, whichever mocks enter it.
@@ -101,12 +175,14 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			let source = ([Self.ladder(leap: true, mockedStepCount: 0)] + screens).joined(separator: "\n\n")
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterFactsAnswers(ofMocksIn: source)
+				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
+					try await MockParameterFactsAnswers(ofMocksIn: source)
+				}
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > 1 << 18, "\(counts)")
+		#expect(counts[0] > Self.wayCount, "\(counts)")
 		#expect(counts[1] - counts[0] < 1 << 10, "\(counts)")
 		#expect(counts[2] - counts[1] < 1 << 13, "\(counts)")
 	}
@@ -119,12 +195,14 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		for mockedStepCount in [1, Self.stepCount] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: mockedStepCount))
+				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
+					try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: mockedStepCount))
+				}
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > 1 << 18, "\(counts)")
+		#expect(counts[0] > Self.wayCount, "\(counts)")
 		#expect(counts[1] < 2 * counts[0], "\(counts)")
 	}
 
@@ -145,10 +223,99 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(counts == [7_426_967, 7_433_615, 7_446_695])
 	}
 
+	/// Twice as many types that are each made lazily and at once cost twice as much to take for one.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func mockParameterFacts_growsWithTheTypes_whenEachIsMadeLazilyAndAtOnce() async throws {
+		var counts = [Int]()
+		for count in [20, 40, 80] {
+			let types = (0..<count).flatMap { index in
+				[
+					Self.type("Page\(index)", ["@Instantiated let lamp: Lamp"]),
+					Self.type("Shelf\(index)", ["@Instantiated let page\(index): LazilyInstantiated<Page\(index)>"]),
+					Self.type("Shop\(index)", ["@Instantiated let page\(index): Page\(index)"]),
+				]
+			}
+			let screen = Self.type("Screen", (0..<count).flatMap { ["@Instantiated let shelf\($0): Shelf\($0)", "@Instantiated let shop\($0): Shop\($0)"] }, isMocked: true)
+			let work = GenerationWorkCount(of: [.workingOutMockParameters])
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await MockParameterFactsAnswers(ofMocksIn: (types + ["public final class Lamp { public init() {} }", screen]).joined(separator: "\n\n"))
+			}
+			counts.append(work.elementCount)
+		}
+
+		#expect(counts[0] > 0, "\(counts)")
+		#expect(Double(counts[2] - counts[1]) < 2.2 * Double(counts[1] - counts[0]), "\(counts)")
+	}
+
+	/// The wrappers of the two properties of one label that make an `Album`, and of the builder that the loop goes through.
+	enum LoopEntry: CaseIterable {
+		case lazily
+		case atOnce
+		case lazilyIntoLoopWithSendableBuilder
+
+		var firstAlbum: String {
+			switch self {
+			case .lazily, .lazilyIntoLoopWithSendableBuilder: "LazilyInstantiated<Album>"
+			case .atOnce: "Album"
+			}
+		}
+
+		var nextAlbum: String {
+			switch self {
+			case .atOnce: "LazilyInstantiated<Album>"
+			case .lazily, .lazilyIntoLoopWithSendableBuilder: "Album"
+			}
+		}
+
+		var browserBuilder: String {
+			switch self {
+			case .lazilyIntoLoopWithSendableBuilder: "SendableInstantiator<Browser>"
+			case .lazily, .atOnce: "Instantiator<Browser>"
+			}
+		}
+
+		var readOfFirstAlbum: String {
+			firstAlbum == "Album" ? "" : ".instance"
+		}
+
+		var readOfNextAlbum: String {
+			nextAlbum == "Album" ? "" : ".instance"
+		}
+	}
+
 	// MARK: Private
+
+	private static func loopApplication(entry: LoopEntry, entersAtBrowser: Bool) -> MockLibraryTypesApplication {
+		MockLibraryTypesApplication(
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: [
+				"""
+				public final class Lamp: Sendable {
+				    public init() {}
+				}
+				""",
+				type("Album", ["@Instantiated let lamp: Lamp", "@Instantiated let browserBuilder: \(entry.browserBuilder)"]),
+				type("Browser", ["@Received let lamp: Lamp", "@Instantiated let shop: Shop"]),
+				type("Shop", ["@Instantiated let album: \(entry.nextAlbum)"]),
+				type("Shelf", ["@Instantiated let album: \(entry.firstAlbum)"]),
+				type("Lobby", ["@Instantiated let lamp: Lamp", "@Instantiated let browserBuilder: \(entry.browserBuilder)"]),
+				type("Screen", ["@Instantiated let shelfBuilder: Instantiator<Shelf>"] + (entersAtBrowser ? ["@Instantiated let lobby: Lobby"] : []), isMocked: true),
+			].joined(separator: "\n\n"))],
+			program: { _ in "" },
+		)
+	}
+
+	private static func nameOfFirstParameter(in output: MultiModuleTestOutput) -> Substring {
+		let lines = (output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n", omittingEmptySubsequences: false)
+		return lines.firstIndex(of: "    static func mock(").map { lines[$0 + 1].drop { $0 == " " }.prefix { $0 != ":" } } ?? ""
+	}
 
 	/// The steps of a ladder on which the searches follow almost as many ways as they may.
 	private static let stepCount = 16
+
+	/// The most ways that the searches of a ladder may follow in these tests. A build follows eight times as many, which
+	/// takes a tool built for tests minutes.
+	private static let wayCount = 1 << 18
 
 	private var filesToDelete: [URL]
 
@@ -159,21 +326,24 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(leap: leap, mockedStepCount: 1))],
 			program: { _ in "" },
 		).moduleFixtures(order: order)
-		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let printed = try await DifferentialValueOracle.output(
-			of: DifferentialValuePath(output: output, modules: modules),
-			running: """
-			func show(_ round: String, _ step: Step\(Self.stepCount - 1)) {
-			    let near = step.nearBuilder.instantiate()
-			    print(round, step.far.shade.lamp.name, step.far.last.lampHolder.lamp.name, near.shade.lamp.name, near.far.last.lampHolder.lamp.name)
-			}
-			let step = Step0.mock(\(arguments))
-			show("first", step\(String(repeating: ".next", count: Self.stepCount - 1)))
-			let again = step\(String(repeating: ".next", count: Self.stepCount - 1)).far.last.againBuilder.instantiate()
-			show("second", again\(String(repeating: ".next", count: Self.stepCount - 1)))
-			""",
-			filesToDelete: &filesToDelete,
-		)
+		let (output, printed) = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let printed = try await DifferentialValueOracle.output(
+				of: DifferentialValuePath(output: output, modules: modules),
+				running: """
+				func show(_ round: String, _ step: Step\(Self.stepCount - 1)) {
+				    let near = step.nearBuilder.instantiate()
+				    print(round, step.far.shade.lamp.name, step.far.last.lampHolder.lamp.name, near.shade.lamp.name, near.far.last.lampHolder.lamp.name)
+				}
+				let step = Step0.mock(\(arguments))
+				show("first", step\(String(repeating: ".next", count: Self.stepCount - 1)))
+				let again = step\(String(repeating: ".next", count: Self.stepCount - 1)).far.last.againBuilder.instantiate()
+				show("second", again\(String(repeating: ".next", count: Self.stepCount - 1)))
+				""",
+				filesToDelete: &filesToDelete,
+			)
+			return (output, printed)
+		}
 		// Nothing is printed where compile verification is off.
 		if let printed {
 			#expect(printed == """

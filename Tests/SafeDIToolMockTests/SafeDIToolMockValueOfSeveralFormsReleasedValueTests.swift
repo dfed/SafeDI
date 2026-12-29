@@ -1047,14 +1047,13 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Screen` is forwarded a lamp or none, and `Vault` declares one that nothing provides. The forwarded lamp isn’t `Vault`’s, so
-	/// `Vault` and `Shelf`, which reads the lamp beneath it, get none. The override that `Reader` receives stands for `Vault`’s lamp
-	/// too, and reaches both. Where a `@Sendable` function builds `Vault`, `Vault` gets `nil`, and so does `Shelf`, which should get
-	/// the override: published SafeDI 2.4.6 hands it to `Shelf` in both forms, and `nil` to `Vault`. It hands `Reader` no forwarded
-	/// lamp, though an app does.
+	/// `Screen` is forwarded a lamp or none, and `Vault` declares one that nothing provides. The forwarded lamp isn’t `Vault`’s,
+	/// so `Vault` and `Shelf`, which reads the lamp beneath it, get none. The override that `Reader` receives reaches `Shelf` too,
+	/// also where a `@Sendable` function builds `Vault`, and `Vault` gets `nil`, as from published SafeDI 2.4.6. That hands `Reader`
+	/// no forwarded lamp, though an app does.
 	@Test(arguments: [false, true], ["Vault", "SendableInstantiator<Vault>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToTypeThatCannotBuildIt_whenMockedTypeIsForwardedValueOfItsLabel(reversesProperties: Bool, formOfVault: String) async throws {
+	mutating func mock_handsOverridePastTypeThatCannotBuildIt_whenMockedTypeIsForwardedValueOfItsLabel(reversesProperties: Bool, formOfVault: String) async throws {
 		let isBuiltByScreen = formOfVault == "Vault"
 		let valueOfVault = isBuiltByScreen ? "override" : "nil"
 		try await expectReleasedPrint(
@@ -2063,9 +2062,9 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	}
 
 	/// Nothing in the module builds `Lamp`, and `Vault` is built in a `@Sendable` function. Where `Wish` reads the lamp under a
-	/// rename, the override that a test sets reaches `Vault`’s `Peek` and `Finder` too, as from published SafeDI 2.4.6. `Vault` should
-	/// get it as well, and gets `nil`, as from 2.4.6. Where `Wish` reads it under its own label, none of the three gets it, so a mock
-	/// whose `Lamp` isn’t `Sendable` compiles.
+	/// rename, the override that a test sets reaches `Vault`’s `Peek` and `Finder` too. Where `Wish` reads it under its own label,
+	/// the two get `nil`, so a mock whose `Lamp` isn’t `Sendable` compiles. `Vault` gets `nil` in both. All of this is as from
+	/// published SafeDI 2.4.6.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsOverrideToReadersInSendableFunction_onlyWhenTypeOutsideReadsItUnderRename(reversesProperties: Bool, isRenamed: Bool) async throws {
@@ -2107,7 +2106,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			""",
 			printed: """
 			nil nil nil nil
-			\(isRenamed ? "set set set set" : "set nil nil nil")
+			\(isRenamed ? "set nil set set" : "set nil nil nil")
 			""",
 			placesLeftNil: isRenamed ? [5] : [],
 		)
@@ -2423,12 +2422,10 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	}
 
 	/// `Screen` is forwarded a `Lamp`, and `Reader` renames one, so the mock names the override apart as `mark_Lamp`. It reaches
-	/// `Reader`, `Vault` and `Peek`. Where a `@Sendable` function builds `Vault`, `Vault` gets `nil`, and so does `Peek`, which should
-	/// get the override: published SafeDI 2.4.6 hands it to `Reader` and `Peek` in all three forms, and `nil` to `Vault`.
+	/// `Reader` and, past `Vault`, `Peek`, and not `Vault` itself, as from published SafeDI 2.4.6.
 	@Test(arguments: [false, true], ["Vault", "Instantiator<Vault>", "SendableInstantiator<Vault>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideNamedApartToTypeThatCannotBuildIt_whenAnotherTypeReceivesIt(reversesProperties: Bool, formOfVault: String) async throws {
-		let valueOfVault = formOfVault.hasPrefix("Sendable") ? "nil" : "set"
+	mutating func mock_handsOverrideNamedApartPastTypeThatCannotBuildIt_whenAnotherTypeReceivesIt(reversesProperties: Bool, formOfVault: String) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [

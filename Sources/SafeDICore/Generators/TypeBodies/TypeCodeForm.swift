@@ -55,6 +55,8 @@ protocol TypeCodeForm {
 	/// Whether the function of an `actor` that a loop of types builds again may read a level that isn’t `Sendable` before the
 	/// closure of a wrapper that needs it.
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
+	/// What says that no test set the override of what `call` builds; `nil` where the form has no such override.
+	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String?
 }
 
 extension TypeCodeForm {
@@ -68,6 +70,10 @@ extension TypeCodeForm {
 
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
 		true
+	}
+
+	func conditionOfUnsetOverride(at _: TypeCodeCall) -> String? {
+		nil
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {

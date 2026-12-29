@@ -36,8 +36,8 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 		/// The record's identity, the declaring record's for a leaf: the declaration keeps the record alive.
 		let record: ObjectIdentifier
 		/// The raw `PropertyID` of the property built, or -1 for a world's root and a leaf.
-		let property: Int32
-		let erasedToConcreteExistential: Bool
+		var property: Int32
+		var erasedToConcreteExistential: Bool
 		/// Whether the declaration is a fill a call passes for a hole, which reads the fields of the case it fills, rather
 		/// than a child the record's type instantiates.
 		let isFill: Bool

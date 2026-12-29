@@ -113,21 +113,22 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
-	/// `Side` receives the entry that `Vault` declares too, so the function that builds `Shelf` captures it. `Lamp` isn’t
-	/// `Sendable`, and Swift 5 lets the function hold it.
-	@Test(arguments: [false, true])
+	/// `Side` receives the entry, and `Vault` beside it declares the lamp itself, which hides the entry from `Vault` and from the
+	/// `Shelf` that its `Sendable` builder makes, as from SafeDI 2.4.6. So the function that builds `Shelf` captures nothing, and
+	/// Swift 6 accepts the mock too, though `Lamp` isn’t `Sendable`.
+	@Test(arguments: [false, true], ["5", "6"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToSendableFunction_whenValueIsNotSendableAndModuleIsInSwift5(reversed: Bool) async throws {
+	mutating func mock_leavesOverrideOutOfSendableFunction_whenTypeThatBuildsItDeclaresValue(reversed: Bool, swiftLanguageMode: String) async throws {
 		let fixtureFiles = Self.fixtureFilesOfReaderInSendableBuilder(reversed: reversed)
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [],
 			swiftFileContentByFilePath: fixtureFiles,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5"),
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 		)
 		let printed = try await DifferentialValueOracle.output(
-			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles), swiftLanguageMode: "5"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles), swiftLanguageMode: swiftLanguageMode),
 			running: """
 			let lamp = Lamp()
 			let room = Room.mock(safeDIOverrides: .init(lamp: lamp))
@@ -137,23 +138,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		)
 		// Nothing is printed where compile verification is off.
 		guard let printed else { return }
-		#expect(printed == "[true, true, true]\n")
-	}
-
-	/// The same types in Swift 6, which lets no `@Sendable` function capture a value that isn’t `Sendable`. SafeDI can’t tell
-	/// whether a type is `Sendable`, so Swift reports it, as with the code of SafeDI 2.4.6.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_writesCodeSwiftRefuses_whenValueInSendableFunctionIsNotSendableAndModuleIsInSwift6(reversed: Bool) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: [ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: Self.fixtureFilesOfReaderInSendableBuilder(reversed: reversed))],
-			integration: .moduleInfo,
-			compileVerification: .returningOutcomeOnly,
-			filesToDelete: &filesToDelete,
-		)
-		guard compileVerificationIsEnabled else { return }
-		let failure = try #require(output.compilation?.failure)
-		#expect(failure.standardError.contains("capture of 'lamp' with non-Sendable type 'Lamp?' in a '@Sendable' local function"), "Unexpected compiler output \(failure.standardError)")
+		#expect(printed == "[true, false, false]\n")
 	}
 
 	@Test(arguments: shapesWithoutAnOverride)

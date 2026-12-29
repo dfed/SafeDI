@@ -504,7 +504,7 @@ struct RootReads {
 	/// function captures takes its instance.
 	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
 		guard !leavesOut(row, handedBy: call, of: caller) else { return [] }
-		let form = form(of: call.answers[row], given: call.forms[row], in: caller)
+		let form = form(of: call.answers[row], given: call.forms[row], in: caller).subtracting(.isOnlyWhereSet)
 		guard !rows[called].takesInstance else { return form.subtracting([.isLazy, .isDeclaredLazy, .isNotSendableWrapper]) }
 		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
 		return form.subtracting(.isLazy)
@@ -754,7 +754,7 @@ struct RootReads {
 			}
 			switch reads.answer(toRow: row, handedBy: call, of: caller) {
 			case let .item(index):
-				value = caller == 0 ? index : Row.severalValues
+				value = caller == 0 && !call.forms[row].contains(.isOnlyWhereSet) ? index : Row.severalValues
 			case let .forwarded(position):
 				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
