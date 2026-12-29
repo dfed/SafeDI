@@ -1879,7 +1879,7 @@ Below, a module is beneath another when the other depends on it, directly or thr
 | Declares a root | Under Bazel, nothing more: the rule hands it the `.safedi` files of every module beneath it, and the generated code imports the modules it uses, so your files need not. Under Tuist, every module beneath it. |
 | Declares a seam | Under Bazel, nothing more. Under Tuist, each module beneath it whose types the seam’s tree should build: a type from a module it does not list is a [hole](#generating-a-dependency-tree-per-module), which the seam’s initializer takes as a builder. |
 | Declares neither, but lists a module that declares a root | Also the modules whose types that root’s tree builds, since a run checks the roots of the modules it reads. |
-| Calls another module’s seam or public mock | Nothing more: each `.safedi` carries what a module needs to call them. |
+| Calls another module’s seam or public mock | Nothing more for the call: each `.safedi` carries what a module needs to make it. Under Tuist, a module that also declares a root still lists every module beneath it, including those only the seam it calls uses. If it leaves out one that declares a seam with an `onlyIfAvailable: true` hole, that hole can stay `nil` without an error, though the module declares a type for it. |
 
 A custom build lists modules as under Tuist, or passes `--transitive-module-info-file-path` a file naming the `.safedi` of every module beneath, as the Bazel rule does.
 
