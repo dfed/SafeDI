@@ -20831,8 +20831,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            let loopBuilder = Instantiator<Loop> {
 		                __safeDI_loopBuilder(up: up_loopBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.loopBuilder))
 		            }
-		            let up_holderBuilder_Sendable = up.holderBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Sendable_Values())
 		            let up_holderBuilder = up.holderBuilder(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Values())
+		            let up_holderBuilder_Sendable = up.holderBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Sendable_Values())
 		            let holderBuilder = Instantiator<Holder> {
 		                __safeDI_holderBuilder_(up: up_holderBuilder, up_above: up_holderBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holderBuilder))
 		            }

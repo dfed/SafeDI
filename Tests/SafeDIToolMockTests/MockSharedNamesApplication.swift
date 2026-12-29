@@ -710,4 +710,58 @@ extension MockLibraryTypesApplication {
 		print("built:", type(of: screen.twin.holeBuilder.instantiate()))
 		"""# },
 	)
+
+	/// `Shelf`’s mock belongs to `Library` and takes no overrides. `Cover`, which fills its place, holds the `roomBuilder` of its
+	/// round and opens another `Shelf`, so no closure of `Room.mock` can stand in for the call either: a test sets nothing for
+	/// `shelfBuilder`, and what it passes is all that comes before the mock’s own.
+	static let loopThroughCalledMockThatNothingOverrides = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public protocol Page {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(pageBuilder: ErasedInstantiator<(), any Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated(fulfilledByType: "PageProvider") public let pageBuilder: ErasedInstantiator<(), any Page>
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Library"], types: #"""
+			import Library
+
+			@Instantiable(fulfillingAdditionalTypes: [Page.self])
+			public final class Cover: Instantiable, Page {
+			    public init(roomBuilder: Instantiator<Room>, innerBuilder: Instantiator<Shelf>) {
+			        self.roomBuilder = roomBuilder
+			        self.innerBuilder = innerBuilder
+			    }
+			    @Instantiated public let innerBuilder: Instantiator<Shelf>
+			    @Received public let roomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Room: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received public let shelfBuilder: Instantiator<Shelf>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func cover(of shelf: Shelf) -> Cover { shelf.pageBuilder.instantiate() as! Cover }
+		let made = cover(of: Room.mock().shelfBuilder.instantiate())
+		let next = cover(of: made.innerBuilder.instantiate())
+		print("made:", next !== made, cover(of: next.roomBuilder.instantiate().shelfBuilder.instantiate()) !== next)
+		let shelf = Room.mock().shelfBuilder.instantiate()
+		let room = Room.mock(shelfBuilder: Instantiator { shelf })
+		let other = Room.mock(shelfBuilder: Instantiator { shelf }, safeDIOverrides: .init(roomBuilder: { _ in room }))
+		print("passed:", room.shelfBuilder.instantiate() === shelf, other.shelfBuilder.instantiate() === shelf)
+		let set = cover(of: Room.mock(safeDIOverrides: .init(roomBuilder: { _ in room })).shelfBuilder.instantiate())
+		print("set:", set.roomBuilder.instantiate() === room, cover(of: set.innerBuilder.instantiate()).roomBuilder.instantiate() === room)
+		let handed = cover(of: Room.mock(roomBuilder: Instantiator { room }).shelfBuilder.instantiate())
+		print("handed:", handed.roomBuilder.instantiate() === room)
+		"""# },
+	)
 }
