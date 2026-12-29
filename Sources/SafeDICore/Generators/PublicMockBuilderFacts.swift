@@ -124,7 +124,7 @@ extension DependencyTreeGenerator {
 				siteWalk: &placesWalk,
 				parameters: rootLevel.parameters,
 				builderFunctionNames: builderFunctionNames.includingHoleSites,
-				callsSeam: Self.holdsCallPassingUpPlaces(tree, of: world),
+				passesPlacesUp: Self.holdsCallPassingUpPlaces(tree, of: world),
 				holesReadBefore: [],
 				fulfillersHaveLevels: false,
 				proof: publicMockContext.proof,

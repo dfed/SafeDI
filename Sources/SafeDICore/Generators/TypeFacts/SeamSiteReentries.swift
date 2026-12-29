@@ -200,10 +200,10 @@ struct SeamCycleReentryMemo {
 
 	/// For each frame of a route with `frameCount` frames, the labels whose nearest declaration for the site stands at the frame or
 	/// beneath it, and the site’s own.
-	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, answers: SeamSignature.Places.RouteAnswers, siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
-		GenerationWork.record(answers.positionBoundAt.count + frameCount, by: .findingValuesMadeAnew)
+	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, positionsBoundAt: [String: Int], siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
+		GenerationWork.record(positionsBoundAt.count + frameCount, by: .findingValuesMadeAnew)
 		var labels = [NumberedLabels](repeating: NumberedLabels(), count: frameCount)
-		for (label, position) in answers.positionBoundAt where labelsSomeWayLacksByFrame[position]?.contains(label) != true {
+		for (label, position) in positionsBoundAt where labelsSomeWayLacksByFrame[position]?.contains(label) != true {
 			labels[min(position, frameCount - 1)].insert(labelNumbers.number(of: label))
 		}
 		if let siteLabel {
@@ -727,6 +727,14 @@ extension SeamAssembledPlaces {
 		var labelsOfReentries = Set<String>()
 		/// The numbers of `labelsOfReentries`.
 		var numberedLabelsTold = NumberedLabels()
+		var knownPositionsBoundAt: [String: Int]?
+		/// Where the route binds each label (`SeamSignature.Places.RouteAnswers.positionsBoundAt(in:)`), read for the first loop
+		/// that asks.
+		func positionsBoundAt() -> [String: Int] {
+			let positions = knownPositionsBoundAt ?? answers.positionsBoundAt(in: places)
+			knownPositionsBoundAt = positions
+			return positions
+		}
 		/// The labels that the called library type hands a fill of the route on only some of the ways to its place, by the frame of
 		/// what the fill builds.
 		lazy var labelsSomeWayLacksByFrame = walk.route.enumerated().reduce(into: [Int: Set<String>]()) { labelsByFrame, element in
@@ -745,7 +753,7 @@ extension SeamAssembledPlaces {
 		/// Whether every round of a loop that comes back to the route's `frame` binds `label` beneath it, on every way to the site:
 		/// a library type on the route that hands its place the label on some of its ways leaves an earlier one on the others.
 		func isBoundOnEveryWay(_ label: String, beneath frame: Int) -> Bool {
-			guard var position = answers.positionBoundAt[label] else { return false }
+			guard var position = positionsBoundAt()[label] else { return false }
 			while position >= frame {
 				guard labelsSomeWayLacksByFrame[position]?.contains(label) == true else { return true }
 				GenerationWork.record(position - frame, by: .findingValuesMadeAnew)
@@ -761,7 +769,7 @@ extension SeamAssembledPlaces {
 		func isTold(_ label: String, atFrame frame: Int, isThroughFill: Bool) -> Bool {
 			// Most labels of an inner loop were told by an outer one.
 			guard !labelsOfReentries.contains(label), label != siteLabel else { return false }
-			return if (answers.positionBoundAt[label] ?? -1) < frame {
+			return if (positionsBoundAt()[label] ?? -1) < frame {
 				true
 			} else {
 				isThroughFill && !isBoundOnEveryWay(label, beneath: frame)
@@ -819,7 +827,7 @@ extension SeamAssembledPlaces {
 			var labelsBoundBeneathFrames = [NumberedLabels]()
 			func mayTell(of loop: SeamLoopsThroughFills.Loop) -> Bool {
 				if labelsBoundBeneathFrames.isEmpty {
-					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, answers: answers, siteLabel: siteLabel, butLabelsAtFrames: labelsSomeWayLacksByFrame)
+					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, positionsBoundAt: positionsBoundAt(), siteLabel: siteLabel, butLabelsAtFrames: labelsSomeWayLacksByFrame)
 				}
 				var settled = labelsBoundBeneathFrames[loop.frame]
 				settled.formUnion(numberedLabelsTold)

@@ -198,12 +198,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesNoHiddenDeclaration_whenPlaceStandsBeneathEveryTypeThatOpensTheLibraryAgain() async throws {
 		var work = [Int]()
+		var workBesideChain = [Int]()
 		for types in [5, 10, 20] {
 			try await work.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: false))[.makingDeclarationsHiddenFromFills, default: 0])
+			try await workBesideChain.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0])
 		}
 		#expect(work == [0, 0, 0])
-		let workBesideChain = try await countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: 5, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0]
-		#expect(workBesideChain > 0)
+		#expect(workBesideChain == [176, 656, 2_516])
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
@@ -217,6 +218,23 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
 		#expect(work == [850, 2_978, 11_074])
+	}
+
+	/// `Room` builds N library types, and what fills the place beneath each builds `Room` again, so each call enters the fill of
+	/// every other: about 2N³ ways lead to the calls. Most differ in the fills on them alone, of which a call tells no more than
+	/// the ones it enters again, so what is compared and read for each way doesn't grow with N.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesAsMuchForEachWay_howeverManyLibraryTypesFillsLeadBackToTheirCaller() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for gates in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.libraryTypesWhoseFillLeadsBackToTheirCaller(gates)))
+		}
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [290, 1_602, 10_370])
+		// 16 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_692, 26_412, 170_076])
+		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_376, 19_588, 126_956])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
@@ -1044,6 +1062,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		return [
 			module("Doors", [placeProtocol("Hall"), seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hall: any Hall"])]),
 			module("Houses", [placeProtocol("Window"), fill("Passage", of: "Hall", builtRooms)] + rooms + [seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: builtRooms)], importing: ["Doors"]),
+		]
+	}
+
+	private static func libraryTypesWhoseFillLeadsBackToTheirCaller(_ count: Int) -> [ModuleFixture] {
+		let gates = (0..<count).map { seamFixtureType(named: "Gate\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shed: Shed"]) }
+		return [
+			module("Porches", [placeProtocol("Post"), seamFixtureType(named: "Shed", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let post: any Post"])] + gates),
+			module("Houses", [
+				placeProtocol("Window"),
+				finalClass("Room", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<count).map { "@Instantiated let gate\($0): SendableInstantiator<Gate\($0)>" }),
+				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+			], importing: ["Porches"]),
 		]
 	}
 
