@@ -122,6 +122,7 @@ public actor DependencyTreeGenerator {
 			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
 			dependencyModuleNames: dependencyModuleNames,
+			importStatementsOfModule: emittingModule?.importStatementsOfModule,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
@@ -188,18 +189,22 @@ public actor DependencyTreeGenerator {
 		///     other, which lets a proof drop a declaration of a module the mentioning module does not read
 		///     (`TypeAccessProof.ModuleReach`). `nil` when SafeDI is not told, as `query needs` is not: no candidate's
 		///     module then reads another, and every mention reads every module.
+		///   - importStatementsOfModule: The imports of the named module’s files that hold what SafeDI reads, or `nil` where
+		///     `modulesReadByRunOfModule` names every module that a module can import.
 		public init(
 			identity: ModuleIdentity,
 			isOwnFile: @escaping @Sendable (String) -> Bool,
 			isReadableFile: @escaping @Sendable (String) -> Bool,
 			additionalMocksToGenerateLocation: Dependency.DeclarationLocation?,
 			modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?,
+			importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
 		) {
 			self.identity = identity
 			self.isOwnFile = isOwnFile
 			self.isReadableFile = isReadableFile
 			self.additionalMocksToGenerateLocation = additionalMocksToGenerateLocation
 			self.modulesReadByRunOfModule = modulesReadByRunOfModule
+			self.importStatementsOfModule = importStatementsOfModule
 		}
 
 		let identity: ModuleIdentity
@@ -207,6 +212,7 @@ public actor DependencyTreeGenerator {
 		let isReadableFile: @Sendable (String) -> Bool
 		let additionalMocksToGenerateLocation: Dependency.DeclarationLocation?
 		let modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
 	}
 
 	public struct GeneratedRoot: Sendable {
@@ -958,6 +964,14 @@ public actor DependencyTreeGenerator {
 		if findsCaptures, reads.mayCaptureNonSendableWrapper() {
 			reads.leaveOutParametersThatEveryCallHandsNil()
 		}
+		var typesOfValues = RootCode.TypesOfValues(namedInFileOf: scope.instantiable, declaredTypeNames: declaredTypeNames, module: bodies)
+		reads.readWhereBound { value in
+			if case .nestedInUnknownType = typesOfValues.naming(ofValue: value) {
+				true
+			} else {
+				false
+			}
+		}
 		reads.findFunctionsForActors(in: bodies)
 		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
@@ -991,7 +1005,7 @@ public actor DependencyTreeGenerator {
 				instantiable: scope.instantiable,
 				sourceFilePath: job.sourceFilePath,
 				built: .nodeRecords(NodeRecordsLayout(code: code)),
-				fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(declaredTypeNames: declaredTypeNames)) { $0.formUnion($1.fulfillers) },
+				fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(reading: &typesOfValues)) { $0.formUnion($1.fulfillers) },
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
 				unpassableCycleLabels: [],

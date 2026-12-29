@@ -475,6 +475,9 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// module before it.
 	var dependsOnlyOnImports = false
 
+	/// The modules that a Bazel or Tuist project builds without SafeDI (`ModuleFixture.runsSafeDI`).
+	var moduleNamesNotRunningSafeDI = Set<String>()
+
 	/// The expression both sides evaluate.
 	var probe: String {
 		openedValues ?? "\(root)()"
@@ -501,6 +504,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
 				dependencies: sections.prefix(index).map(\.name).filter { !dependsOnlyOnImports || section.source.contains("import \($0)\n") },
+				runsSafeDI: !moduleNamesNotRunningSafeDI.contains(section.name),
 				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode ?? self.swiftLanguageMode),
 			)
 		}

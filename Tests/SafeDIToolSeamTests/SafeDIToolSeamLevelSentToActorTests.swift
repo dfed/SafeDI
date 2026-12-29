@@ -783,7 +783,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
-		#expect(steps == [121, 241, 481])
+		#expect(steps == [129, 257, 513])
 	}
 
 	/// Where the builder of an actor is a member of a loop of builders, the level is read once, before the functions that make the

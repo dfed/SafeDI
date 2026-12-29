@@ -1578,8 +1578,9 @@ struct TypeBodies: Sendable {
 	/// word.
 	///
 	/// A claim under another module’s name means another type where the module of the type that holds the place declares the
-	/// place’s type itself, or doesn’t depend on the module the claim names. The name can also be that of a type around the
-	/// claimed one, which means no place either. Read once for the module's bodies, and only where they call a library type.
+	/// place’s type itself, or neither depends on the module the claim names nor imports it. The name can also be that of a type
+	/// around the claimed one, which means no place either. Read once for the module's bodies, and only where they call a
+	/// library type.
 	private func holeTypesClaimedUnderModuleNames() -> Set<SeamSignature.HoleType> {
 		guard !placesByCall.isEmpty else { return [] }
 		let namesByClaimedType: [TypeDescription: Set<String>] = instantiables.reduce(into: [:]) { names, entry in
@@ -1596,13 +1597,13 @@ struct TypeBodies: Sendable {
 			guard let names = namesByClaimedType[type] else { continue }
 			let moduleName = hole.declaringModuleNames.first ?? instantiables[hole.ownerType]?.moduleName
 			guard moduleNamesByHoleType[hole.holeType, default: []].insert(moduleName).inserted else { continue }
-			if let moduleName, let typeName = type.outermostTypeName, let moduleNamesPossiblyMeant = declaredTypeNames.moduleNamesPossiblyDeclaring(typeName, writtenInModuleNamed: moduleName, reading: &modulesBeneath), names.isDisjoint(with: moduleNamesPossiblyMeant) {
+			if let moduleName, let typeName = type.outermostTypeName, !declaredTypeNames.moduleMayMean(typeName, declaredInOneOfModulesNamed: names, writtenInModuleNamed: moduleName, reading: &modulesBeneath) {
 				continue
 			} else {
 				claimedHoleTypes.insert(hole.holeType)
 			}
 		}
-		GenerationWork.record(modulesBeneath.moduleCount, by: .comparingLibraryLevels)
+		GenerationWork.record(modulesBeneath.stepCount, by: .comparingLibraryLevels)
 		return claimedHoleTypes
 	}
 

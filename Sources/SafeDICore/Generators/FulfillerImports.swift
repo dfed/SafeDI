@@ -101,7 +101,7 @@ public enum FulfillerImports {
 		}
 
 		/// The type named `typeName`, which a file of generated code imports by itself, beside an import of the whole module
-		/// named `moduleName`, as a function in the file takes a value of it (`RootCode.typesToImport(declaredTypeNames:)`).
+		/// named `moduleName`, as a function in the file takes a value of it (`RootCode.typesToImport(reading:)`).
 		/// Swift then takes the name for that type where another module that the file imports has a type of the name too, which
 		/// SafeDI can’t see in a module it doesn’t read, as `Notification` in Foundation or `Settings` in SwiftUI.
 		init(importingByItself typeName: String, ofModuleNamed moduleName: String, kind: String) {

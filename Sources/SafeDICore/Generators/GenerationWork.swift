@@ -524,7 +524,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists. And finding the levels that
 		/// hand no value (`TypeBodies.levelsGivingValues()`): each call of each level, once. And finding which modules may
 		/// declare what an empty place's library names (`TypeBodies.holeTypesClaimedUnderModuleNames()`): each module that the
-		/// library's depends on, once for each such library's module.
+		/// library's depends on, and each import that is read of these, once for each such library's module.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
@@ -684,8 +684,9 @@ public struct GenerationWork: Sendable {
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function that builds an `actor` or what an `actor`’s initializer takes, or that such a function calls, once for each
 		/// such call and twice for each of its rows, to have it take what its `@Sendable` copy takes
-		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). It grows with what the
-		/// root writes.
+		/// (`RootReads.findFunctionsForActors(in:)`). And each name tried for a row (`RootCode.rowNames`). And each row of the
+		/// functions that lead to a place, to find the values they capture where a type binds them, with each call of those that
+		/// capture one (`ValuesReadWhereBound`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
