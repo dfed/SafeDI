@@ -252,7 +252,10 @@ extension TypeBodies {
 	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value.
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
-	/// Swift refuses both for one that isn’t. A public mock’s readers get `nil` too.
+	/// Swift refuses both for one that isn’t. A public mock’s readers get `nil` too, and so do all readers where an `actor` holds
+	/// the wrapper, itself or in what it receives, since they would share the instance with it, and where the mock makes two
+	/// wrappers of the instance under the label, a `LazilyInstantiated` and a `SendableLazilyInstantiated`, since a test may set
+	/// either.
 	///
 	/// The work grows with what the roots of such mocks hand, and once per module with what the calls beneath hand on. A module
 	/// without such a mock has its roots’ items looked at once.
@@ -273,6 +276,12 @@ extension TypeBodies {
 		guard !instances.isEmpty else { return [] }
 		var steps = instances.count
 		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+		let itemsHeldByActors = itemsHeldByActors(steps: &steps)
+		let instancesByName = Dictionary(grouping: instances) { InstanceOfRoot(root: $0.root, property: $0.property) }
+		instances.removeAll { root, item, property in
+			instancesByName[InstanceOfRoot(root: root, property: property), default: []].count > 1
+				|| itemsHeldByActors.contains(ItemOfBody(body: root, item: item)) && !bodies[root].items[Int(item)].property.propertyType.isSendable
+		}
 		let rowsTaken = rowsTakenBySendableFunctionsAndActors(steps: &steps)
 		var handed = [(root: Int, call: Int, row: Int, item: Int32)]()
 		for (root, item, instance) in instances {
@@ -327,6 +336,51 @@ extension TypeBodies {
 			}
 		}
 		return rowsTaken
+	}
+
+	/// What the root `root` makes lazily under a label, as the instance that its wrapper returns.
+	private struct InstanceOfRoot: Hashable {
+		let root: Int
+		let property: Property
+	}
+
+	/// An item of a body, by the indices of both.
+	private struct ItemOfBody: Hashable {
+		let body: Int
+		let item: Int32
+	}
+
+	/// The items that an `actor` receives, and those handed to an object that it receives, in every body. Each row is visited
+	/// once, from the calls of its body, and each item once, with what the calls that make it hand on.
+	private func itemsHeldByActors(steps: inout Int) -> Set<ItemOfBody> {
+		let actors = bodies.indices.filter { bodies[$0].scope.instantiable.declarationType == .actorType }
+		guard !actors.isEmpty else { return [] }
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		for (index, body) in bodies.enumerated() {
+			steps += body.calls.count
+			for (position, call) in body.calls.enumerated() {
+				callers[Int(call.body)].append((index, position))
+			}
+		}
+		var items = Set<ItemOfBody>()
+		var rows = Set<RowOfBody>()
+		var pending = actors.flatMap { index in bodies[index].rows.indices.map { RowOfBody(body: index, row: $0) } }
+		while let row = pending.popLast() {
+			guard rows.insert(row).inserted else { continue }
+			steps += callers[row.body].count
+			for (caller, call) in callers[row.body] {
+				var answers = [bodies[caller].calls[call].answers[row.row]]
+				while let answer = answers.popLast() {
+					steps += 1
+					if case let .row(above) = answer {
+						pending.append(RowOfBody(body: caller, row: Int(above)))
+					} else if case let .item(item) = answer, items.insert(ItemOfBody(body: caller, item: item)).inserted, case let .built(_, first, _) = bodies[caller].items[Int(item)].kind {
+						answers += bodies[caller].calls[Int(first)...].prefix { $0.spot == item }.flatMap(\.answers)
+					}
+				}
+			}
+		}
+		return items
 	}
 
 	/// The answers that a type gets `nil` in place of, for what it, or a type beneath it, reads only if available, where the app

@@ -170,6 +170,112 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		#expect(printed == "true false false false\n")
 	}
 
+	/// `Room` and `Safe` require the lamp in two lazy forms, so the mock makes two wrappers with an entry each, and neither is the
+	/// one value of `Nook`’s label.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesReaderNil_whenTypesRequireLampInTwoLazyForms(reversed: Bool) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Safe", ["@Received lamp: SendableLazilyInstantiated<Lamp>?"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated safe: Safe", "@Instantiated nook: Nook"]),
+			],
+			otherDeclarations: """
+			@Instantiable
+			public final class Lamp: Instantiable, Sendable {
+				public init() {}
+			}
+			""",
+			reversed: reversed,
+			running: """
+			let mine = Lamp()
+			let sendableMine = Lamp()
+			let overrides: [Porch.SafeDIOverrides] = [
+				.init(),
+				.init(lamp_LazilyInstantiated__Lamp_Optional: { mine }),
+				.init(lamp_SendableLazilyInstantiated__Lamp_Optional: { sendableMine }),
+			]
+			for porch in overrides.map({ Porch.mock(safeDIOverrides: $0) }) {
+				print(porch.nook.lamp != nil, porch.room.lamp?.instance === mine, porch.safe.lamp?.instance === sendableMine)
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		false false false
+		false true false
+		false false true
+
+		""")
+	}
+
+	/// The `actor` `Guardhouse` holds the lazy lamp, itself or in the `Chest` that it receives, and makes the lamp when it first
+	/// reads it. `Nook`, outside the `actor`, shares no lamp with it. Swift 6 compiles no such mock where `Lamp` isn’t `Sendable`.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesReaderNil_whenActorHoldsLazyLamp(isLampInChest: Bool, reversed: Bool) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Chest", ["@Received lamp: LazilyInstantiated<Lamp>?"]),
+				("Porch", ["@Instantiated guardhouse: Guardhouse", "@Instantiated nook: Nook"] + (isLampInChest ? ["@Instantiated chest: Chest"] : [])),
+			],
+			otherDeclarations: """
+			@Instantiable
+			public actor Guardhouse: Instantiable {
+				public init(\(isLampInChest ? "chest: Chest" : "lamp: LazilyInstantiated<Lamp>?")) {
+					hasLamp = \(isLampInChest ? "chest." : "")lamp != nil
+					\(isLampInChest ? "self.chest = chest" : "self.lamp = lamp")
+				}
+				\(isLampInChest ? "@Received let chest: Chest" : "@Received let lamp: LazilyInstantiated<Lamp>?")
+				public nonisolated let hasLamp: Bool
+			}
+			""",
+			reversed: reversed,
+			swiftLanguageMode: "5",
+			running: """
+			let porch = Porch.mock(safeDIOverrides: .init(lamp: { Lamp() }))
+			print(porch.guardhouse.hasLamp, porch.nook.lamp != nil)
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == "true false\n")
+	}
+
+	/// The instance of a `SendableLazilyInstantiated` is `Sendable`, so an `actor` and a type outside it may share it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderSetLamp_whenActorHoldsSendableLazyLamp(reversed: Bool) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Porch", ["@Instantiated guardhouse: Guardhouse", "@Instantiated nook: Nook"]),
+			],
+			otherDeclarations: """
+			@Instantiable
+			public final class Lamp: Instantiable, Sendable {
+				public init() {}
+			}
+			@Instantiable
+			public actor Guardhouse: Instantiable {
+				public init(lamp: SendableLazilyInstantiated<Lamp>?) { self.lamp = lamp }
+				@Received public nonisolated let lamp: SendableLazilyInstantiated<Lamp>?
+			}
+			""",
+			reversed: reversed,
+			running: """
+			let mine = Lamp()
+			for porch in [Porch.mock(), Porch.mock(safeDIOverrides: .init(lamp: { mine }))] {
+				print(porch.nook.lamp != nil, porch.nook.lamp === mine, porch.guardhouse.lamp?.instance === mine)
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		false false false
+		true true true
+
+		""")
+	}
+
 	/// More mocks make a lamp, and each builds more types that build the next, down to the reader.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
