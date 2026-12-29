@@ -947,23 +947,23 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> T0 {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_v2(v2: LazilyInstantiated<T2?>, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
-		            let y2: T2? = v2.instance // Declared as T2.y2
+		        func __safeDI_v2(v2: @escaping () -> LazilyInstantiated<T2?>, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
+		            let y2: T2? = v2().instance // Declared as T2.y2
 		            let v4Builder = Instantiator<T4> {
 		                __safeDI_v4Builder(v2: v2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.v4Builder, nearestOfType: true))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(y2, v4Builder) } else { T2(y2: y2, v4Builder: v4Builder) }
 		        }
-		        func __safeDI_v4Builder(v2: LazilyInstantiated<T2?>, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		        func __safeDI_v4Builder(v2: @escaping () -> LazilyInstantiated<T2?>, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
 		            let v2Builder = Instantiator<T2> {
 		                __safeDI_v2(v2: v2, __safeDI_entered: __safeDI_entered.entering(1, T2.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(v2Builder) } else { T4(v2Builder: v2Builder) }
 		        }
 		        let v2 = LazilyInstantiated<T2> {
-		            __safeDI_v2(v2: LazilyInstantiated<T2?> { nil }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.v2))
+		            __safeDI_v2(v2: { LazilyInstantiated<T2?> { nil } }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.v2))
 		        }
-		        let v4: T4 = __safeDI_v4Builder(v2: LazilyInstantiated<T2?> { v2.instance }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.v4))
+		        let v4: T4 = __safeDI_v4Builder(v2: { LazilyInstantiated<T2?> { v2.instance } }, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.v4))
 		        return T0(v2: v2, v4: v4)
 		    }
 		}
@@ -1062,18 +1062,18 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> G {
-		        func __safeDI_a(x: LazilyInstantiated<X2?>, safeDIBuilder: ((X2?) -> A)?) -> A {
-		            let y: X2? = x.instance // Declared as A.y
+		        func __safeDI_a(x: @escaping () -> LazilyInstantiated<X2?>, safeDIBuilder: ((X2?) -> A)?) -> A {
+		            let y: X2? = x().instance // Declared as A.y
 		            return if let safeDIBuilder { safeDIBuilder(y) } else { A(y: y) }
 		        }
-		        let a: A = __safeDI_a(x: LazilyInstantiated<X2?> { nil }, safeDIBuilder: safeDIOverrides.a)
+		        let a: A = __safeDI_a(x: { LazilyInstantiated<X2?> { nil } }, safeDIBuilder: safeDIOverrides.a)
 		        func __safeDI_x(safeDIBuilder: ((A) -> X2)?) -> X2 {
 		            if let safeDIBuilder { safeDIBuilder(a) } else { X2(a: a) }
 		        }
 		        let x = LazilyInstantiated<X2> {
 		            __safeDI_x(safeDIBuilder: safeDIOverrides.x)
 		        }
-		        let a2: A = __safeDI_a(x: LazilyInstantiated<X2?> { x.instance }, safeDIBuilder: safeDIOverrides.a2)
+		        let a2: A = __safeDI_a(x: { LazilyInstantiated<X2?> { x.instance } }, safeDIBuilder: safeDIOverrides.a2)
 		        return G(a: a, x: x, a2: a2)
 		    }
 		}
@@ -1157,19 +1157,19 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> M {
-		        func __safeDI_a(x: LazilyInstantiated<X2?>, safeDIBuilder: ((X2?) -> A)?) -> A {
-		            let y: X2? = x.instance // Declared as A.y
+		        func __safeDI_a(x: @escaping () -> LazilyInstantiated<X2?>, safeDIBuilder: ((X2?) -> A)?) -> A {
+		            let y: X2? = x().instance // Declared as A.y
 		            return if let safeDIBuilder { safeDIBuilder(y) } else { A(y: y) }
 		        }
 		        func __safeDI_x(a: A, safeDIBuilder: ((A) -> X2)?) -> X2 {
 		            if let safeDIBuilder { safeDIBuilder(a) } else { X2(a: a) }
 		        }
 		        func __safeDI_g(safeDIOverrides: G.SafeDIMockConfiguration) -> G {
-		            let a: A = __safeDI_a(x: LazilyInstantiated<X2?> { nil }, safeDIBuilder: safeDIOverrides.a)
+		            let a: A = __safeDI_a(x: { LazilyInstantiated<X2?> { nil } }, safeDIBuilder: safeDIOverrides.a)
 		            let x = LazilyInstantiated<X2> {
 		                __safeDI_x(a: a, safeDIBuilder: safeDIOverrides.x)
 		            }
-		            let a2: A = __safeDI_a(x: LazilyInstantiated<X2?> { x.instance }, safeDIBuilder: safeDIOverrides.a2)
+		            let a2: A = __safeDI_a(x: { LazilyInstantiated<X2?> { x.instance } }, safeDIBuilder: safeDIOverrides.a2)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(a, x, a2) } else { G(a: a, x: x, a2: a2) }
 		        }
 		        let g: G = __safeDI_g(safeDIOverrides: safeDIOverrides.g)

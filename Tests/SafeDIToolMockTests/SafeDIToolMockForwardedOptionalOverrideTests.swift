@@ -197,6 +197,155 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
+	/// `Vault` declares a lamp that nothing builds, and the entry stands for that lamp too: it reaches `Vault` and the `Shelf`
+	/// beneath it as well as the readers of the forwarded lamp. 2.4.6 hands `Vault` `nil`.
+	@Test(arguments: [false, true], ["Vault", "Instantiator<Vault>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypeThatDeclaresValueNothingBuilds_whenAnotherTypeRenamesForwardedValue(reversesProperties: Bool, vaultType: String) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", vaultType == "Vault" ? "vault" : "vaultBuilder", vaultType),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#, "readingLamp", "Lamp?"),
+				]),
+			] + Self.vaultAndShelf,
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let vault = room.\(vaultType == "Vault" ? "vault" : "vaultBuilder.instantiate()")
+			    print([room.lamp, room.desk.readingLamp, vault.lamp, vault.shelf.lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "nil", "nil"]
+			["forwarded", "override", "override", "override"]
+			""",
+		)
+	}
+
+	/// As above, where the mocked type is forwarded a lazy lamp: the entry holds the lamp itself, and replaces the forwarded one
+	/// for the mocked type too, as in 2.4.6.
+	@Test(arguments: [false, true], ["Vault", "Instantiator<Vault>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypeThatDeclaresValueNothingBuilds_whenAnotherTypeRenamesForwardedLazyValue(reversesProperties: Bool, vaultType: String) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "LazilyInstantiated<Lamp>?"),
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", vaultType == "Vault" ? "vault" : "vaultBuilder", vaultType),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: LazilyInstantiated<Lamp>.self, onlyIfAvailable: true)"#, "readingLamp", "LazilyInstantiated<Lamp>?"),
+				]),
+			] + Self.vaultAndShelf,
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: LazilyInstantiated { Lamp("forwarded") }), Room.mock(lamp: LazilyInstantiated { Lamp("forwarded") }, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let vault = room.\(vaultType == "Vault" ? "vault" : "vaultBuilder.instantiate()")
+			    print([room.lamp?.instance, room.desk.readingLamp?.instance, vault.lamp, vault.shelf.lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "nil", "nil"]
+			["override", "override", "override", "override"]
+			""",
+		)
+	}
+
+	/// The mock binds the entry by itself for `Vault`, under a name apart from everything else that it binds.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsOverrideApart_whenMockedTypeForwardsValueOfItsName(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Forwarded", "lamp_Lamp_override", "Int"),
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", "vault", "Vault"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#, "readingLamp", "Lamp?"),
+					("@Received", "lamp_Lamp_override", "Int"),
+				]),
+			] + Self.vaultAndShelf,
+			reversesProperties: reversesProperties,
+			running: """
+			let room = Room.mock(lamp: Lamp("forwarded"), lamp_Lamp_override: 7, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))
+			print(room.desk.lamp_Lamp_override, [room.lamp, room.desk.readingLamp, room.vault.lamp, room.vault.shelf.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: """
+			7 ["forwarded", "override", "override", "override"]
+			""",
+		)
+	}
+
+	/// `Battery` isn’t `Sendable`, so the mock compiles only if the `Sendable` builder’s function captures none, for `Vault` or for
+	/// what it builds. `Desk` reads it under another name and lazily, which doesn’t make the function capture it either.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesOverrideOutOfSendableFunction_whenTypeOutsideItRenamesLazyValue(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", "vaultBuilder", "SendableInstantiator<Vault>"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "battery", ofType: LazilyInstantiated<Battery>.self, onlyIfAvailable: true)"#, "spare", "LazilyInstantiated<Battery>?"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "battery", "Battery?"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "battery", "Battery?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let room = Room.mock(safeDIOverrides: .init(battery: Battery("override")))
+			let vault = room.vaultBuilder.instantiate()
+			print([room.desk.spare?.instance, vault.battery, vault.shelf.battery].map { $0?.name ?? "nil" })
+			""",
+			printed: """
+			["override", "nil", "nil"]
+			""",
+		)
+	}
+
+	/// `Hall` is forwarded a lamp of its own, so the entry doesn’t reach the `Shelf` beneath it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoOverridePastTypeThatForwardsLabel_whenAnotherTypeDeclaresValueNothingBuilds(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+					("@Instantiated", "vault", "Vault"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+			] + Self.vaultAndShelf,
+			reversesProperties: reversesProperties,
+			running: """
+			let room = Room.mock(safeDIOverrides: .init(lamp: Lamp("override")))
+			print([room.lamp, room.vault.lamp, room.vault.shelf.lamp, room.hallBuilder.instantiate(Lamp("hall")).shelf.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: """
+			["override", "override", "override", "hall"]
+			""",
+		)
+	}
+
 	/// A builder that several threads may call captures the lamp that `mock()` binds.
 	@Test(arguments: [false, true], ["Instantiator<Desk>", "SendableInstantiator<Desk>"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -491,6 +640,17 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	/// `Vault` declares a lamp that no type of the module builds, and `Shelf` beneath it receives that lamp.
+	private static let vaultAndShelf = [
+		FixtureType("Vault", properties: [
+			("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+			("@Instantiated", "shelf", "Shelf"),
+		]),
+		FixtureType("Shelf", properties: [
+			("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+		]),
+	]
+
 	/// One type of a fixture: its `@Instantiable` arguments and its properties, each its macro, label and type.
 	private struct FixtureType {
 		init(_ name: String, arguments: String = "", properties: [(macro: String, label: String, type: String)]) {
@@ -526,6 +686,10 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		import SafeDI
 		public protocol Glowing: Sendable {
 		    var name: String { get }
+		}
+		public final class Battery {
+		    public init(_ name: String) { self.name = name }
+		    public let name: String
 		}
 		public final class Lamp: Glowing, @unchecked Sendable {
 		    public init(_ name: String) { self.name = name }

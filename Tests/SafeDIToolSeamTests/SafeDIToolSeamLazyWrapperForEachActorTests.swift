@@ -53,7 +53,7 @@ struct SafeDIToolSeamLazyWrapperForEachActorTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
-	/// The library reads the level of its `actor` inside the builder in the Swift 6 language mode.
+	/// The library reads the level of its `actor` once, before the builder, so its actors share the level but no wrapper.
 	@Test(arguments: App.HeldBySecondRoom.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachActorWrapperOfItsOwn_whenOnlyTheLibrariesAreCompiledInSwift6Mode(held: App.HeldBySecondRoom, reversed: Bool) async throws {

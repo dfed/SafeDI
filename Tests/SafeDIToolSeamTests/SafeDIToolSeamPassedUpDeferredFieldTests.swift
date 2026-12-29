@@ -2811,8 +2811,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
-		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(LazilyInstantiated<ChainToken> { chainToken.instance }) }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(chainToken) }))
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<ChainToken>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder({ LazilyInstantiated<ChainToken> { chainToken.instance } }) }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder({ chainToken }) }))
 		}
 
 		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
@@ -2832,11 +2832,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
 		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		        func __safeDI_outer_holeServiceBuilder(chainToken: @escaping () -> LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
 		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        func __safeDI_workerBuilder(chainToken: @escaping () -> LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken().instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_ECB2D4A22D2BDE61.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3062,13 +3062,13 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    public convenience init() {
 		        let chainToken = ChainToken()
 		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken> { chainToken }) })
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken_handed in __safeDI_outer_holeServiceBuilder(chainToken: chainToken_handed) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: { LazilyInstantiated<ChainToken> { chainToken } }) })
 		        }
 		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: { chainToken }) })
 		        }
-		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        func __safeDI_workerBuilder(chainToken: @escaping () -> LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken().instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_8DAE0459B0327243.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3559,8 +3559,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		import SafeDI
 		#endif
 
-		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<ChainToken?>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
-		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(LazilyInstantiated<ChainToken?> { chainToken.instance }) }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder(LazilyInstantiated<ChainToken?> { chainToken.instance }) }))
+		nonisolated func __safeDI_level_Outer_BC39435A807FFC77<__safeDI_Built>(__safeDI_placeBuilder: @escaping (@escaping () -> LazilyInstantiated<ChainToken?>) -> __safeDI_Built) -> Outer.__safeDI_HoleServiceCarrier<__safeDI_Built> {
+		    .init(seamB: __safeDI_level_SeamB_63CE2BA673106712(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder({ LazilyInstantiated<ChainToken?> { chainToken.instance } }) }), seam: __safeDI_level_Seam_4B6B93A0E203EE00(__safeDI_placeBuilder: { chainToken in __safeDI_placeBuilder({ LazilyInstantiated<ChainToken?> { chainToken.instance } }) }))
 		}
 
 		nonisolated func __safeDI_level_SeamB_63CE2BA673106712<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<ChainToken?>) -> __safeDI_Built) -> SeamB.__safeDI_HoleServiceCarrier<__safeDI_Built> {
@@ -3580,11 +3580,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
 		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) })
 		        }
-		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		        func __safeDI_outer_holeServiceBuilder(chainToken: @escaping () -> LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
 		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
 		        }
-		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        func __safeDI_workerBuilder(chainToken: @escaping () -> LazilyInstantiated<ChainToken?>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken().instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_0EE0C2184CD65896.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3799,13 +3799,13 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		extension TopRoot {
 		    public convenience init() {
 		        func __safeDI_thingServiceBuilder() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
-		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken> { [values_chainToken = values.chainToken] in values_chainToken }) })
+		            .init(outer_holeServiceBuilder: { values in __safeDI_level_Outer_BC39435A807FFC77(__safeDI_placeBuilder: { chainToken in __safeDI_outer_holeServiceBuilder(chainToken: chainToken) }) }, midWorkerBuilder: { values in __safeDI_workerBuilder(chainToken: { [values_chainToken = values.chainToken] in LazilyInstantiated<ChainToken> { values_chainToken } }) })
 		        }
 		        func __safeDI_outer_holeServiceBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
-		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: chainToken) })
+		            .init(workerBuilder: { _ in __safeDI_workerBuilder(chainToken: { chainToken }) })
 		        }
-		        func __safeDI_workerBuilder(chainToken: LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
-		            .init(thing: { _ in ThingImpl(chainToken: chainToken.instance) })
+		        func __safeDI_workerBuilder(chainToken: @escaping () -> LazilyInstantiated<ChainToken>) -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		            .init(thing: { _ in ThingImpl(chainToken: chainToken().instance) })
 		        }
 		        func __safeDI_mid() -> Mid {
 		            _ = Mid.__safeDI_Mid_11316C9666DC9F8A.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

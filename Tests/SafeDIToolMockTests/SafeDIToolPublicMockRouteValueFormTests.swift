@@ -350,13 +350,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    ) -> OfficeScreen {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		        func __safeDI_serviceBuilder() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(token: LazilyInstantiated<Token> { token }) })
+		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) })
 		        }
 		        func __safeDI_desk() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
-		            .init(model: { values in __safeDI_model(token: values.token) })
+		            .init(model: { values in __safeDI_model(token: { [values_token = values.token] in values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		            .init(service: { _ in DefaultService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(token: token().instance) })
 		        }
 		        func __safeDI_office(safeDIOverrides: Office.SafeDIOverrides) -> Office {
 		            _ = Office.__safeDI_Office_mock_533562D85E48F99D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -719,13 +719,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    ) -> OfficeScreen {
 		        let passUp = if let safeDIBuilder = safeDIOverrides.passUp { safeDIBuilder() } else { Token() }
 		        func __safeDI_serviceBuilder() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(passUp: LazilyInstantiated<Token> { passUp }) })
+		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(passUp: { LazilyInstantiated<Token> { passUp } }) })
 		        }
 		        func __safeDI_desk() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
-		            .init(model: { values in __safeDI_model(passUp: values.passUp) })
+		            .init(model: { values in __safeDI_model(passUp: { [values_passUp = values.passUp] in values_passUp }) })
 		        }
-		        func __safeDI_model(passUp: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		            .init(service: { _ in DefaultService(passUp: passUp.instance) })
+		        func __safeDI_model(passUp: @escaping () -> LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(passUp: passUp().instance) })
 		        }
 		        func __safeDI_office(safeDIOverrides: Office.SafeDIOverrides) -> Office {
 		            _ = Office.__safeDI_Office_mock_0BCE696681EAA0EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -865,13 +865,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    ) -> OfficeScreen {
 		        let up = if let safeDIBuilder = safeDIOverrides.up { safeDIBuilder() } else { Token() }
 		        func __safeDI_serviceBuilder() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(up: LazilyInstantiated<Token> { up }) })
+		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(up: { LazilyInstantiated<Token> { up } }) })
 		        }
 		        func __safeDI_desk() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
-		            .init(model: { values in __safeDI_model(up: values.up) })
+		            .init(model: { values in __safeDI_model(up: { [values_up = values.up] in values_up }) })
 		        }
-		        func __safeDI_model(up: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		            .init(service: { _ in DefaultService(up: up.instance) })
+		        func __safeDI_model(up: @escaping () -> LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(up: up().instance) })
 		        }
 		        func __safeDI_office(safeDIOverrides: Office.SafeDIOverrides) -> Office {
 		            _ = Office.__safeDI_Office_mock_30B1C276807B6ACB.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

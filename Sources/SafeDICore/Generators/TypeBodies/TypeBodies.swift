@@ -288,7 +288,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 			leaveOutUnusedRows(rowsNotHandedOn)
-			leaveOutOverridesOfUnprovidedValues()
+			markRowsHiddenFromReaders()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -1633,7 +1633,7 @@ struct TypeBodies: Sendable {
 	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An
 	/// enum lists its cases as the type it describes declares their properties, and those of one property, one for each
 	/// builder of the call that is filled, by the first place that the builder leads to beneath that call
-	/// (`LevelsOfEveryHoleType.rootEnumKeysInPlaceOrder(of:calledBy:instantiables:)`). A level that several ways lead to can
+	/// (`LevelsOfEveryHoleType.positionsOfRootEnumKeys(of:calledBy:instantiables:)`). A level that several ways lead to can
 	/// have another first place here than there, and what follows the order a level calls its functions in (which place
 	/// names a function that several reach, and which of two functions takes the plain name) follows this call’s places. So
 	/// each run of such cases is ordered by the path to the first place each leads to, as the builders are
@@ -2847,33 +2847,15 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Answers with `nil`, in each mock's root, what a type instantiates only if available and nothing in the module builds,
-	/// and what is read past such a type, where a type that doesn’t stand beneath one receives the override of that value. In an
-	/// app such a type declares the label itself, so nothing further out reaches it. The override stands in for the type’s own
-	/// value only where no other type receives it, or where the mocked type instantiates the value only if available too, both as
-	/// in 2.4.6. A type that needs the label in another form, itself or beneath it, doesn’t count as one that receives it.
-	///
-	/// The work grows with the bodies’ rows and reads, what their calls hand and the roots’ types’ dependencies.
-	private mutating func leaveOutOverridesOfUnprovidedValues() {
+	/// Marks the rows that no type reads, since each type around the reader needs the label in another form
+	/// (`TypeBody.Row.isHiddenFromReaders`), where some mock offers an override of what is received only if available. The work
+	/// grows with the bodies’ rows and reads and what their calls hand.
+	private mutating func markRowsHiddenFromReaders() {
 		guard roots.contains(where: { bodies[$0].offersOverridesOfOnlyIfAvailable }) else { return }
 		let rowsRead = rowsLeadingToReader()
 		for index in bodies.indices {
 			for row in bodies[index].rows.indices {
 				bodies[index].rows[row].isHiddenFromReaders = !rowsRead.contains(RowOfBody(body: index, row: row))
-			}
-		}
-		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
-			let body = bodies[root]
-			let received = overridesReceived(fromRoot: body)
-			guard !received.isEmpty else { continue }
-			for (call, called) in body.calls.enumerated() {
-				for (row, answer) in called.answers.enumerated() where body.origin(of: answer) == .overrideOfOnlyIfAvailable {
-					let held = bodies[Int(called.body)].rows[row]
-					let value = values[Int(held.value)]
-					guard isUnprovided(held), received.contains(value.property.instanceOrValue) else { continue }
-					bodies[root].calls[call].answers[row] = .nothing
-					bodies[root].calls[call].forms[row] = []
-				}
 			}
 		}
 	}
@@ -4520,7 +4502,7 @@ struct TypeBodies: Sendable {
 					for (row, answer) in call.answers.enumerated() {
 						// A closure whose result isn’t `sending` may return a level read before: Swift doesn’t check it either way, and
 						// a wrapper that reads the level itself keeps what the member is handed as long as the wrapper lives. A level
-						// whose own member gives it away is still read for each actor, so that no two actors hold the same one.
+						// whose own member gives it away is given as new all the same (`RootCode.isGivenAsNew(_:)`).
 						let taken = bodies[Int(call.body)].rows[row]
 						guard case let .level(use) = answer, taken.isSentToActor || taken.isReadByClosureForActor else { continue }
 						let member = bodies[index].levelUses[Int(use)].member

@@ -438,7 +438,7 @@ public struct SeamSignature: Sendable {
 		/// receive reads that declaration.
 		public struct UncarriedDeclaration: Codable, Hashable, Sendable {
 			/// A value holding each stored property as given, which a module info file reads back.
-			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool) {
+			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool, isHandedOn: Bool) {
 				self.property = property
 				self.declaringType = declaringType
 				self.declarationLocation = declarationLocation
@@ -450,6 +450,7 @@ public struct SeamSignature: Sendable {
 				self.labelsHeldAboveSeam = labelsHeldAboveSeam
 				self.placesInTree = placesInTree
 				self.holdsPlaceFilledElsewhere = holdsPlaceFilledElsewhere
+				self.isHandedOn = isHandedOn
 			}
 
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false) {
@@ -494,9 +495,10 @@ public struct SeamSignature: Sendable {
 				/// properties as an instantiator: a lazy wrapper is handed none.
 				case sendableLazyWrapper(builtType: TypeDescription)
 				/// A function no forwarded value can reach: a `@Sendable` fill, whose fulfiller takes what the hole's type, which
-				/// another module declares, forwards; the `Sendable` wrapper the place is held in; or the builder function of a
+				/// another module declares, forwards; the `Sendable` wrapper the place is held in; the builder function of a
 				/// value built by value, which a cycle makes `@Sendable`, where a forwarded property would need an instantiator the
-				/// cycle cannot build by value.
+				/// cycle cannot build by value; or the builder function of a type that another property of the module builds
+				/// without an instantiator, which would pass it no forwarded value.
 				case other
 			}
 
@@ -605,6 +607,10 @@ public struct SeamSignature: Sendable {
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
 			public internal(set) var holdsPlaceFilledElsewhere = false
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
+			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
+			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
+			public internal(set) var isHandedOn = false
 			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
 			/// the type that holds the place, not the one that declares the label.
 			var isReadFromRecord = false
@@ -2029,6 +2035,11 @@ public struct SeamSignature: Sendable {
 		struct LevelDeclaration: Hashable {
 			let libraryType: TypeDescription
 			let describedType: TypeDescription?
+
+			/// The name of the type whose level it is, which two libraries can each give a type.
+			var typeName: TypeDescription {
+				describedType ?? libraryType
+			}
 		}
 
 		public struct Key: Codable, Hashable, Sendable {
@@ -2702,6 +2713,8 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarriedLabels: Set<String>
+			/// Those of `uncarriedLabels` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			public let labelsHandedOn: Set<String>
 			public let cycleReentryLabels: Set<String>
 			public let reenteringCallLabels: Set<String>
 			public let reenteringPlaceFieldLabels: Set<String>
@@ -2713,6 +2726,7 @@ public struct SeamSignature: Sendable {
 		public struct FactsOfOtherWay: Hashable, Sendable {
 			public let label: String
 			public let isUncarried: Bool
+			public let isHandedOn: Bool
 			public let isReenteredByCycle: Bool
 			public let isReenteredByCall: Bool
 			public let isReenteringPlaceField: Bool
@@ -2757,6 +2771,7 @@ public struct SeamSignature: Sendable {
 				SettledContent.Hole(
 					callShape: CallShape.Hole(hole),
 					uncarriedLabels: Set(hole.uncarriedDeclarations.map(\.property.label)),
+					labelsHandedOn: Set(hole.uncarriedDeclarations.lazy.filter(\.isHandedOn).map(\.property.label)),
 					cycleReentryLabels: Set(hole.cycleReentryDeclarations.map(\.property.label)),
 					reenteringCallLabels: Set(hole.reenteringCallDeclarations.map(\.property.label)),
 					reenteringPlaceFieldLabels: Set(hole.reenteringPlaceFields.map(\.carried.field.property.label)),
@@ -2764,6 +2779,7 @@ public struct SeamSignature: Sendable {
 						SettledContent.FactsOfOtherWay(
 							label: facts.label,
 							isUncarried: !facts.uncarriedDeclarations.isEmpty,
+							isHandedOn: facts.uncarriedDeclarations.contains(where: \.isHandedOn),
 							isReenteredByCycle: !facts.cycleReentryDeclarations.isEmpty,
 							isReenteredByCall: !facts.reenteringCallDeclarations.isEmpty,
 							isReenteringPlaceField: !facts.reenteringPlaceFields.isEmpty,

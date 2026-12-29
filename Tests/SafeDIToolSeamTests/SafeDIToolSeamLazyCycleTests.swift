@@ -313,19 +313,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_x __safeDI_x_: @autoclosure @escaping () -> X?) {
 			        let x = LazilyInstantiated<X?>(__safeDI_x_)
-			        @inline(never) func __safeDI_aBuilder(x: LazilyInstantiated<X?>) -> A {
+			        @inline(never) func __safeDI_aBuilder(x: @escaping () -> LazilyInstantiated<X?>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            return A(x: x.instance, midBuilder: midBuilder)
+			            return A(x: x().instance, midBuilder: midBuilder)
 			        }
 			        @inline(never) func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: LazilyInstantiated<X?> { x })
+			                __safeDI_aBuilder(x: { LazilyInstantiated<X?> { x } })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x)
+			            __safeDI_aBuilder(x: { x })
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -478,9 +478,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping () -> Tag) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag_)
-			        @inline(never) func __safeDI_a(tag: LazilyInstantiated<Tag>) -> A {
+			        @inline(never) func __safeDI_a(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(tag: tag.instance, bBuilder: bBuilder)
+			            return A(tag: tag().instance, bBuilder: bBuilder)
 			        }
 			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
@@ -488,13 +488,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return B(tag: tag, c: c)
 			        }
 			        @inline(never) func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
-			            let a: A = __safeDI_a(tag: LazilyInstantiated<Tag> { tag.instance })
+			            let a: A = __safeDI_a(tag: { LazilyInstantiated<Tag> { tag.instance } })
 			            return C(a: a)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
 			            Tag()
 			        }
-			        let a: A = __safeDI_a(tag: tag)
+			        let a: A = __safeDI_a(tag: { tag })
 			        self.init(a: a)
 			    }
 			}
@@ -513,9 +513,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            Tag()
 			        }
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        func __safeDI_a(tag: LazilyInstantiated<Tag>) -> A {
+			        func __safeDI_a(tag: @escaping () -> LazilyInstantiated<Tag>) -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(tag: tag.instance, bBuilder: bBuilder)
+			            return A(tag: tag().instance, bBuilder: bBuilder)
 			        }
 			        func __safeDI_bBuilder() -> B {
 			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
@@ -523,14 +523,14 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return B(tag: tag, c: c)
 			        }
 			        func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
-			            let a: A = __safeDI_a(tag: LazilyInstantiated<Tag> { tag.instance })
+			            let a: A = __safeDI_a(tag: { LazilyInstantiated<Tag> { tag.instance } })
 			            return C(a: a)
 			        }
 			        @Sendable nonisolated func __safeDI_tag_() -> Tag {
 			            Tag()
 			        }
 			        func __safeDI_seam() -> Seam {
-			            let a: A = __safeDI_a(tag: tag)
+			            let a: A = __safeDI_a(tag: { tag })
 			            return Seam(a: a)
 			        }
 			        let seam: Seam = __safeDI_seam()
@@ -3812,43 +3812,43 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder()) } })
 		        }
 		        func __safeDI_routerBuilder() -> Router {
-		            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
+		            let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { nil } })
 		            let hubBuilder = Instantiator<Hub> {
-		                __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
+		                __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { nil } })
 		            }
 		            return Router(hub: hub, hubBuilder: hubBuilder)
 		        }
-		        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>) -> Hub {
+		        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Hub {
 		            let readerBuilder = Instantiator<Reader> {
 		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 		        }
-		        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+		        func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Reader {
 		            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
 		            let innerBuilder = SendableInstantiator<Inner> {
-		                __safeDI_innerBuilder(leaf: leaf)
+		                __safeDI_innerBuilder(leaf: leaf as @Sendable () -> LazilyInstantiated<Leaf?>)
 		            }
 		            return Reader(openerBuilder: openerBuilder, innerBuilder: innerBuilder)
 		        }
 		        func __safeDI_openerBuilder() -> Opener {
 		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
+		            let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } })
 		            return Opener(hub: hub, leaf: leaf)
 		        }
 		        func __safeDI_providerBuilder() -> Provider {
 		            let leaf = Leaf()
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } })
 		            }
 		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 		        }
 		        func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        @Sendable nonisolated func __safeDI_innerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Inner {
-		            Inner(leaf: leaf.instance)
+		        @Sendable nonisolated func __safeDI_innerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Inner {
+		            Inner(leaf: leaf().instance)
 		        }
 		        func __safeDI_service() -> Service {
 		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -3861,7 +3861,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 		if let compilation = output.compilation {
 			#expect(messagesOfGeneratedCodeWarnings(in: compilation) == [
-				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+				"using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure",
 			])
 		}
 	}
@@ -3963,15 +3963,15 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    public convenience init() {
 		        func __safeDI_hub() -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { nil })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { nil } })
 		            }
 		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder_)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Reader {
 		            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
 		            let serviceBuilder = SendableInstantiator<Service> {
-		                __safeDI_serviceBuilder(leaf: leaf)
+		                __safeDI_serviceBuilder(leaf: leaf as @Sendable () -> LazilyInstantiated<Leaf?>)
 		            }
 		            return Reader(openerBuilder: openerBuilder, serviceBuilder: serviceBuilder)
 		        }
@@ -3982,7 +3982,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_hub_(leaf: LazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } })
 		            }
 		            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
@@ -3990,27 +3990,27 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_providerBuilder() -> Provider {
 		            let leaf = Leaf()
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } })
 		            }
 		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 		        }
 		        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        @Sendable nonisolated func __safeDI_serviceBuilder(leaf: LazilyInstantiated<Leaf?>) -> Service {
+		        @Sendable nonisolated func __safeDI_serviceBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Service {
 		            _ = Service.__safeDI_Service_174A522880642CA5.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Service(__safeDI_router_AnyRoutingBuilder: __safeDI_router_AnyRoutingBuilder(leaf: leaf))
 		        }
-		        @Sendable nonisolated func __safeDI_router_AnyRoutingBuilder(leaf: LazilyInstantiated<Leaf?>) -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
+		        @Sendable nonisolated func __safeDI_router_AnyRoutingBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Service.__safeDI_Router_AnyRoutingCarrier<AnyRouting> {
 		            .init(routerBuilder: { { _ in AnyRouting(__safeDI_routerBuilder(leaf: leaf)) } })
 		        }
-		        @Sendable nonisolated func __safeDI_routerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Router {
-		            Router(leaf: leaf.instance)
+		        @Sendable nonisolated func __safeDI_routerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Router {
+		            Router(leaf: leaf().instance)
 		        }
 		        func __safeDI_providerBuilder_() -> Provider {
 		            let leaf = Leaf()
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf })
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } })
 		            }
 		            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 		        }
@@ -4022,8 +4022,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 		if let compilation = output.compilation {
 			#expect(messagesOfGeneratedCodeWarnings(in: compilation) == [
-				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+				"using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure",
 				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 				"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 			])
 		}
@@ -4169,20 +4170,20 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        func __safeDI_hub(__safeDI_entered: __safeDI_SendableEntered<Hub.SafeDIMockConfiguration>) -> Hub {
 		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
 		            }
 		            let providerBuilder = Instantiator<Provider> {
 		                __safeDI_providerBuilder_(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.providerBuilder))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, providerBuilder) } else { Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder) }
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_SendableEntered<Reader.SafeDIMockConfiguration>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>, __safeDI_entered: __safeDI_SendableEntered<Reader.SafeDIMockConfiguration>) -> Reader {
 		            let openerBuilder = Instantiator<Opener> {
 		                __safeDI_openerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.openerBuilder))
 		            }
 		            let __safeDI_screenBuilder__overrides = __safeDI_entered.configuration.screenBuilder
 		            let screenBuilder = SendableInstantiator<Screen> {
-		                __safeDI_screenBuilder(leaf: leaf, safeDIBuilder: __safeDI_screenBuilder__overrides)
+		                __safeDI_screenBuilder(leaf: leaf as @Sendable () -> LazilyInstantiated<Leaf?>, safeDIBuilder: __safeDI_screenBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(openerBuilder, screenBuilder) } else { Reader(openerBuilder: openerBuilder, screenBuilder: screenBuilder) }
 		        }
@@ -4196,7 +4197,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_hub_(leaf: LazilyInstantiated<Leaf>, __safeDI_entered: __safeDI_SendableEntered<Hub.SafeDIMockConfiguration>) -> Hub {
 		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf.instance }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
 		            }
 		            let providerBuilder = Instantiator<Provider> {
 		                __safeDI_providerBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.providerBuilder))
@@ -4207,28 +4208,28 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
 		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
 		        }
 		        @Sendable nonisolated func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        @Sendable nonisolated func __safeDI_screenBuilder(leaf: LazilyInstantiated<Leaf?>, safeDIBuilder: ((@escaping () -> AnyHole) -> Screen)?) -> Screen {
+		        @Sendable nonisolated func __safeDI_screenBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>, safeDIBuilder: ((@escaping () -> AnyHole) -> Screen)?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_797A35747F8878B3.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return if let safeDIBuilder { safeDIBuilder({ if let fill_AnyHoleSendableBuilder { fill_AnyHoleSendableBuilder() } else { AnyHole(__safeDI_holeBuilder(leaf: leaf)) } }) } else { Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder(leaf: leaf)) }
 		        }
-		        @Sendable nonisolated func __safeDI_fill_AnyHoleBuilder(leaf: LazilyInstantiated<Leaf?>) -> Screen.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
+		        @Sendable nonisolated func __safeDI_fill_AnyHoleBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Screen.SafeDIMockScope_Fill_AnyHole.__safeDI_Builder<AnyHole> {
 		            .init(holeBuilder: { _ in { _ in AnyHole(__safeDI_holeBuilder(leaf: leaf)) } })
 		        }
-		        @Sendable nonisolated func __safeDI_holeBuilder(leaf: LazilyInstantiated<Leaf?>) -> Fill {
-		            Fill(leaf: leaf.instance)
+		        @Sendable nonisolated func __safeDI_holeBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Fill {
+		            Fill(leaf: leaf().instance)
 		        }
 		        func __safeDI_providerBuilder_(__safeDI_entered: __safeDI_SendableEntered<Provider.SafeDIMockConfiguration>) -> Provider {
 		            let leaf = if let safeDIBuilder = __safeDI_entered.configuration.leaf { safeDIBuilder() } else { Leaf() }
 		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
+		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } }, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_readerBuilder__overrides))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(readerBuilder, leaf) } else { Provider(readerBuilder: readerBuilder, leaf: leaf) }
 		        }
@@ -4451,8 +4452,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		"""], "Unexpected output \(appOutput.generatedFiles["App.swift"] ?? "")")
 		guard compileVerificationIsEnabled else { return }
 		#expect(try messagesOfGeneratedCodeWarnings(in: #require(output.compilation)) == [
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			"using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure",
 			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
+			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
 		])
 	}

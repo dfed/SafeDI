@@ -43,9 +43,7 @@ extension MockLowering {
 			lines.append(GeneratedCode.lines(statements).spelled())
 		}
 		var bindings = bindings
-		if publicMock == nil {
-			bindings.namesOfValuesUnread = module.bodies[module.roots[position]].namesOfValuesUnread
-		}
+		bindings.namesOfValuesUnread = reads.namesUnreadByRoot
 		MockRootTreeChecksObservation.observesMockFromTypeBodies?(instantiable.concreteInstantiable.asSource)
 		if let observer = NodeRecordsObservation.observer {
 			var report = NodeRecordsReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: reads.functions.count, treeForcers: [])

@@ -244,6 +244,22 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `Street` fills each place of `House` with a type that leads to a place of its own library, of one of several types. Twice
+	/// the places it fills may be twice the work, but not for each type of the places it leaves open: each doubled by itself, their
+	/// product would look like either.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksAsMuchForMoreFilledPlaces_whateverTheTypesOfThePlacesTheirFillsLeaveOpen() async throws {
+		var work = [Int]()
+		for (openTypes, filledPlaces) in [(4, 16), (4, 32), (8, 16), (8, 32), (16, 32), (16, 64)] {
+			let modules = Self.libraryFillingPlacesOfAnother(filledPlaces, withTypesThatLeadToPlacesOf: openTypes)
+			let calledLibraryWork = try await countedWork(of: Array(modules.prefix(1)))
+			try await work.append(countedWork(of: modules).merging(calledLibraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
+		}
+		#expect(work == [346, 682, 366, 702, 742, 1_414])
+		#expect((work[3] - work[2]).isAtMost(1, times: work[1] - work[0]))
+	}
+
 	/// A function that forms a level of a library another library calls reads nothing of a root, so roots share it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -374,7 +390,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
 	/// names all places, so merging its findings reads each place once per look for errors, not again for every place after it. The
-	/// driver looks three times where an error stays: for errors, for the fills whose places it may leave `nil`, and for the text.
+	/// driver looks twice where an error stays.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -390,7 +406,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [90, 180, 360])
+		#expect(placesRead == [60, 120, 240])
 	}
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
@@ -509,7 +525,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .findingReadsOfValuesPlacesLeaveOut, .joiningFieldsOfACase, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .listingFieldsOfEveryWay, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
@@ -961,6 +977,15 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			module("Lib", library),
 			module("Middle", [panel], importing: ["Lib"]),
 			module("App", (0..<placesPerType).map { fill("Fill\($0)", of: "Place\($0)", []) } + [root("Root", ["@Instantiated let panel: Panel"])], importing: ["Lib", "Middle"]),
+		]
+	}
+
+	private static func libraryFillingPlacesOfAnother(_ filledPlaces: Int, withTypesThatLeadToPlacesOf openTypes: Int) -> [ModuleFixture] {
+		let house = seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<filledPlaces).map { "@Instantiated let wall\($0): any Wall\($0)" })
+		let bricks = (0..<filledPlaces).map { fill("Brick\($0)", of: "Wall\($0)", ["@Instantiated let paint\($0 % openTypes): any Paint\($0 % openTypes)"]) }
+		return [
+			module("Houses", (0..<filledPlaces).map { placeProtocol("Wall\($0)") } + [house]),
+			module("Streets", (0..<openTypes).map { placeProtocol("Paint\($0)") } + bricks + [seamFixtureType(named: "Street", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let house: House"])], importing: ["Houses"]),
 		]
 	}
 

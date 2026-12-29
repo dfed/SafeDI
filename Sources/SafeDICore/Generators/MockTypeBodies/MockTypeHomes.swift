@@ -51,7 +51,7 @@ struct MockTypeHomes: Sendable {
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
 		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
-		let reads = RootReads(everyRootOf: module, countedAs: .settlingReadsOfMock)
+		let reads = RootReads(everyMockOf: module)
 		for (index, function) in reads.functions.enumerated() {
 			rowsByBody[function.body] = module.bodies[function.body].rows.indices.map { reads.rows[reads.index(ofRow: Int32($0), in: index)] }
 		}

@@ -28,7 +28,7 @@ import Foundation
 ///   and `Reader`, which `Hall` and `Card` build under one label or two, receives `lamp: Lamp?` only if available. In half the
 ///   graphs `Card` receives it too. `Screen` (`generateMock: true`) builds `Hall` and `Desk`, each in one of five wrappers. In
 ///   half the graphs `Lobby`, which builds `Hall` in a thread-safe builder, has a mock as well. Both also build `Plate`, which
-///   instantiates `lamp` only if available and gets the set value where no type receives it.
+///   instantiates `lamp` only if available and gets the set value too, since the mock can’t build it.
 /// - One label for two properties on a loop: `Street`’s `Door` builds `Porch`, which instantiates `bulb` only if available and
 ///   whose thread-safe builder makes `Shelf`, which builds `Porch` again. Both name the property `porch`, but the two differ
 ///   in the type that they name (`Porch`, `any Opening` or `any Closing`) or in the kind of their wrapper, the erased builders
@@ -44,7 +44,7 @@ import Foundation
 /// The probes set one value in the overrides of `Screen`, `Street`, `Stage` and `Depot` and read the name of the value that
 /// each reader holds, two rounds of a loop deep. The draw’s own properties say which readers hold the set value
 /// (`hallReaderGetsValue` and its neighbors). SafeDI 2.4.6 reads the same but in three places where it gives `nil` for the
-/// set value in some of the graphs: `Plate`, the `Reader` of a `Card` where `Hall`, in a thread-safe wrapper, builds its
+/// set value in some of the graphs: `Plate`, where a `Reader` gets the value, the `Reader` of a `Card` where `Hall`, in a thread-safe wrapper, builds its
 /// `Reader` under another label, and what `Stage`’s builder leads to. An app that builds a value of the label above the
 /// builder can’t hold the first or the third shape: SafeDI refuses it, since the builder hides the value.
 ///
@@ -333,7 +333,7 @@ enum GraphFuzzerValueOfBuilderLabelDraw {
 		let links = (0..<draw.linkCount).map { ".link\($0)" }.joined()
 		return [
 			probe("screen", [mock("Screen", labelOfLamp, "Lamp"), "let hall = mock.hall\(draw.hallEdge.step)", "let card = mock.desk\(draw.deskEdge.step).lamp.instantiate()", "let next = card.desk.lamp.instantiate()"], [
-				("mock.plate.lamp", name(ifSet: !draw.hallReaderGetsValue && !draw.cardReadersGetValue)),
+				("mock.plate.lamp", "set"),
 				("hall.\(draw.hallReaderLabel).lamp", name(ifSet: draw.hallReaderGetsValue)),
 				("card.reader.lamp", name(ifSet: draw.cardReadersGetValue)),
 				("next.reader.lamp", name(ifSet: draw.cardReadersGetValue)),

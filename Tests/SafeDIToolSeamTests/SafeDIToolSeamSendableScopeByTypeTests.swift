@@ -1060,8 +1060,8 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
-			            let reader = TagReader(tag: tag.instance)
+			        @inline(never) func __safeDI_aBuilder(tag: @escaping () -> LazilyInstantiated<Tag>, up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag().instance)
 			            let bBuilder = Instantiator<B> {
 			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
@@ -1072,7 +1072,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiSendableCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
+			                __safeDI_aBuilder(tag: { LazilyInstantiated<Tag> { tag } }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
@@ -1081,7 +1081,7 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			            return C(tag: tag, api: api)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiSendableBuilder.aBuilder_Sendable)
+			            __safeDI_aBuilder(tag: { tag }, up: __safeDI_apiSendableBuilder.aBuilder_Sendable)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }

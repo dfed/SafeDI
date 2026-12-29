@@ -557,6 +557,70 @@ In a generated mock, one dependency in each cycle of `@Instantiated` properties 
 
 An actor can receive an instantiator of such a cycle, or build a type that does. In the Swift 6 language mode this may not compile where the actor fills a [hole](#generating-a-dependency-tree-per-module) of a type with `generateDependencyTree: true`: the compiler reports that sending the instantiator “risks causing data races”. Let a type that the actor builds receive the instantiator instead, and declare that type `Sendable`.
 
+The same error appears where such an actor, `Downloads`, instantiates an `Instantiator<PlayerPage>` itself, `PlayerPage` is a `@MainActor` type of the cycle, and `artwork` is a hole of `PlayerPage`. If the initializer of `PlayerPage` needs nothing of the main actor, let the actor build the page off the main actor, with a [`Sendable` wrapper](#sendable-wrappers) and initializers that are `nonisolated`:
+
+```swift
+@Instantiable
+public actor Downloads: Instantiable {
+    public init(artwork: any Artwork, nextPage: SendableInstantiator<PlayerPage>) {
+        self.artwork = artwork
+        self.nextPage = nextPage
+    }
+
+    public func openNext() { _ = nextPage.instantiate() }
+
+    @Instantiated private let artwork: any Artwork
+    @Instantiated private let nextPage: SendableInstantiator<PlayerPage>
+}
+
+@MainActor
+@Instantiable(generateDependencyTree: true, generatedInitializerAttributes: "nonisolated")
+public final class PlayerPage: Instantiable {
+    public nonisolated init(downloads: Downloads) { self.downloads = downloads }
+
+    @Instantiated public let downloads: Downloads
+}
+```
+
+If the page holds the actor in an instantiator, declare that as its `Sendable` twin too.
+
+If the initializer needs the main actor, let a `@MainActor` type that the actor builds open the page:
+
+```swift
+@Instantiable
+public actor Downloads: Instantiable {
+    public init(artwork: any Artwork, pageOpener: PageOpener) {
+        self.artwork = artwork
+        self.pageOpener = pageOpener
+    }
+
+    public func openNext() async { await pageOpener.open() }
+
+    @Instantiated private let artwork: any Artwork
+    @Instantiated private let pageOpener: PageOpener
+}
+
+@MainActor
+@Instantiable
+public final class PageOpener: Instantiable {
+    public init(nextPage: Instantiator<PlayerPage>) { self.nextPage = nextPage }
+
+    func open() { _ = nextPage.instantiate() }
+
+    @Instantiated private let nextPage: Instantiator<PlayerPage>
+}
+
+@MainActor
+@Instantiable(generateDependencyTree: true)
+public final class PlayerPage: Instantiable {
+    public init(downloads: Downloads) { self.downloads = downloads }
+
+    @Instantiated public let downloads: Downloads
+}
+```
+
+Then declare every type that `PlayerPage` receives from outside the actor `Sendable`: the compiler may not report one that is not.
+
 ### ErasedInstantiator
 
 For deferred instantiation of a type-erased dependency, use an [`ErasedInstantiator`](../Sources/SafeDI/DelayedInstantiation/ErasedInstantiator.swift), which combines the deferred construction of [`Instantiator`](#instantiator) with the `fulfilledByType` and `erasedToConcreteExistential` parameters covered in [Making protocols `@Instantiable`](#making-protocols-instantiable).
@@ -924,6 +988,8 @@ A seam with no `@Instantiated` or renamed dependency, and nothing to pass throug
 
 To call the seam from code you write, such as code that does not use SafeDI yet, set `generatePlainDependencyTreeInitializers: true` in the seam’s module’s [`#SafeDIConfiguration`](#safediconfiguration). SafeDI then also generates an initializer with readable labels, here `Screen(user:database:logger:)`, which takes every parameter as a plain value. So a hand-written call creates every argument before the call, even one the tree never reads. The seam keeps nothing of the caller but the builders for its holes, described below, which it can call after the initializer returns. To keep a value lazy, receive it inside the seam as `LazilyInstantiated<X>`; the initializer then takes the wrapper.
 
+A seam has an `init()` without arguments only while nothing in its tree needs a value from the caller. That includes what fills the holes of other seams in its tree, such as a view that receives `lamp: Lamp`. Such a seam’s readable initializer takes the value: `Town(lamp: lamp)`.
+
 A tree that reaches the seam passes `nil` for an optional parameter its own tree does not provide, as for `logger` here, by the usual [availability rule](#conditionally-receiving-dependencies). Each type in the seam’s tree gets the value it would get if the caller built the tree inline, except as [Where a seam differs from building its tree inline](#where-a-seam-differs-from-building-its-tree-inline) lists. Here is the call SafeDI generates:
 
 ```swift
@@ -1218,7 +1284,7 @@ To give every type its own instance, as the app does, declare a [`mockOnly`](#th
 
 **Dependencies received only if available.** A `@Received(onlyIfAvailable: true)` dependency gets an optional entry only when every type in the tree that receives it, renames included, receives it only if available. It has no entry of its own when the mock builds it anyway: when the mocked type instantiates it, or another type in the tree requires it. When nothing fulfills it and another type requires it, it is a required flat parameter. A mocked type that forwards `token: Token?` still gets an entry for a type beneath it that receives `token` as a `Token` under another name: the types beneath read the entry where a test sets it, and the forwarded value otherwise. Where production passes a receiver `nil`, such as one built inside the instance it receives, the mock passes `nil` too, and offers no entry that only that receiver would read. Production passes `nil`, and so does the mock, to a receiver of `token: Token?` above or below a type that requires `token: Instantiator<Token>` from the same declaration, or on that type through a rename, since that declaration can only be the instantiator. The entry defaults to `nil` also where production passes an instantiator declared above the mocked type, since the mock does not build what is above that type. Where the mock builds the instantiator, a type that receives it gets it, as in production.
 
-**Dependencies instantiated only if available.** An [`@Instantiated(onlyIfAvailable: true)`](#conditionally-instantiating-dependencies) dependency whose type nothing fulfills, not even a [`mockOnly`](#the-mockonly-parameter) declaration, gets an optional entry too, which defaults to `nil`, the value production gives it: one entry for its label and type, wherever in the tree it is declared. Pass a value to test the code that runs when an application declares the type. Only the types that declare the dependency, and the types beneath them that receive it, get the value. The dependency has no entry, and stays `nil`, where the mock already takes another value of its label and type. A type built by a `SendableInstantiator`, a `SendableErasedInstantiator` or a `SendableLazilyInstantiated` gets the value only where the mock also binds the dependency outside of one, and not in every such mock: otherwise it gets `nil`. Where a type of the mock receives the label only if available and no type above it declares the dependency, the value goes to that type, and the types that declare the dependency can get `nil`, although an application that declares the type gives it to them. A [public mock](#public-mocks) takes a builder for such a dependency instead of an entry, as it does for any type its module cannot build: `mock(analyticsOptionalBuilder:)` for an `analytics: (any Analytics)?`, a function that returns the optional value and defaults to one that returns `nil`. A mock in another module whose tree calls that public mock builds, at each place, a type its own module sees that fulfills the dependency, as production does there, and takes an optional builder, `analyticsOptionalBuilder: (() -> (any Analytics)?)? = nil`, which replaces that type where a test passes it. Where its module sees no such type either, it takes the builder, defaulting to one that returns `nil`, and passes it to the public mock.
+**Dependencies instantiated only if available.** An [`@Instantiated(onlyIfAvailable: true)`](#conditionally-instantiating-dependencies) dependency whose type nothing fulfills, not even a [`mockOnly`](#the-mockonly-parameter) declaration, gets an optional entry too, which defaults to `nil`, the value production gives it: one entry for its label and type, wherever in the tree it is declared. Pass a value to test the code that runs when an application declares the type. Only the types that declare the dependency, and the types beneath them that receive it, get the value, unless the entry stands for another value of that label and type too: one that a type receives only if available from above the mocked type, or one that the mocked type forwards and a type beneath it receives under another name. A value you pass then goes to the readers of both. The dependency has no entry, and stays `nil`, where the mock already takes another value of its label and type. A type built by a `SendableInstantiator`, a `SendableErasedInstantiator` or a `SendableLazilyInstantiated` gets the value only where the mock also binds the dependency outside of one, and not in every such mock: otherwise it gets `nil`. A [public mock](#public-mocks) takes a builder for such a dependency instead of an entry, as it does for any type its module cannot build: `mock(analyticsOptionalBuilder:)` for an `analytics: (any Analytics)?`, a function that returns the optional value and defaults to one that returns `nil`. A mock in another module whose tree calls that public mock builds, at each place, a type its own module sees that fulfills the dependency, as production does there, and takes an optional builder, `analyticsOptionalBuilder: (() -> (any Analytics)?)? = nil`, which replaces that type where a test passes it. Where its module sees no such type either, it takes the builder, defaulting to one that returns `nil`, and passes it to the public mock.
 
 **Renames.** A mock resolves each `@Received` dependency from its declared type, not from the renames in any particular parent. Take `ProfileView` from [Sharing one instance across properties of disparate types](#sharing-one-instance-across-properties-of-disparate-types): `ProfileView.mock()` builds `crashReporter` itself only when `Telemetry` lists `CrashReporter` in `fulfillingAdditionalTypes`, and otherwise takes it as a required parameter. An entry for a composition such as `(EventTracker & CrashReporter).self` does not cover its members. So a mock that receives both `EventTracker` and `CrashReporter` builds a separate `Telemetry` for each; pass one instance through `safeDIOverrides` if a test needs them to coincide.
 
@@ -2072,7 +2138,7 @@ Each of these errors says what to change.
 
 A hand-written call of a seam’s initializer creates every argument at the call. A generated call passes each value so that it is created where it would be inline, with three exceptions. First, say a hole’s implementation reads a value a generated call defers, and the implementation’s own tree builds the seam again beneath another declaration of that value’s label. The implementation then reads the value when the implementation is built, where inline its receiver reads it when that receiver is built. Second, where the implementation reads such a value inside a `@Sendable` function, or hands it to a seam that takes it `@Sendable`, the value is created when the seam builds the property the implementation fills, or the property on its way there, since a `@Sendable` function cannot capture the deferred value. For a property held in an instantiator, that is when the seam builds the instantiator, before anything calls it. Third, where the seam’s own type receives a value, such as `theme: Theme`, that the calling code holds in a `LazilyInstantiated` or `SendableLazilyInstantiated`, the call reads the wrapper’s `instance`. So the value is created before the properties the seam builds, where inline it is created where it is first read.
 
-A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads. There are two exceptions. Where two seams that are both forwarded a value fill holes inside each other, and the hole beneath them is held in a `Sendable` instantiator, the inner builder also keeps the outer one’s forwarded value. And in a module in the Swift 6 language mode, a builder of an `actor` whose tree has a hole keeps the values its seam is forwarded, because Swift 6 lets SafeDI read them only when the builder is called. So don’t let such a forwarded object keep the builder, or a closure that calls it: neither would ever be freed. Capture the builder’s owner weakly instead, as in `router.openSheet = { [weak self] in self?.sheetBuilder.instantiate() }`.
+A builder keeps alive no more than the same tree keeps when it is built inline in one module. A builder you write takes only what its place forwards, so it keeps alive only what its own closure captures. A builder SafeDI generates is handed each value where the seam binds it, and keeps only the values its implementation reads. There is one exception: where two seams that are both forwarded a value fill holes inside each other, and the hole beneath them is held in a `Sendable` instantiator, the inner builder also keeps the outer one’s forwarded value.
 
 A seam builds a property whose tree holds a place of a hole after the properties beside it whose trees hold none, unless one of their trees receives it, while inline builds them in the order [Conditionally receiving dependencies](#conditionally-receiving-dependencies) describes. A place that another seam in its tree leaves open doesn’t count: a property that leads only to such places keeps its declared order. A seam’s public mock creates its values in the seam’s order. Say a seam declares `@Instantiated let launch: any LaunchStep` and then `@Instantiated let db: Db`: the seam builds `db` first, so the app’s `LaunchStep` is created after `db`, where inline it is created first. To build `launch` first, have `Db` receive it, even only if available.
 
