@@ -251,6 +251,20 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work == [152, 4_082, 33_340])
 	}
 
+	/// N screens each hold four services of the hub that opens them and a library's bar whose place the hub fills again. A route
+	/// for each pair of screens leads to a screen, on each of which the labels of all the hub's services have a form. Nearly all of
+	/// these routes keep the lists that earlier ones made.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsFormsOfEachLabelOnce_whenManyScreensLeadBackToTheHubThatOpensThem() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [8, 16, 32] {
+			try await work.append(countedWork(of: Self.hubOfScreensThatLeadBack(screens)))
+		}
+		#expect(work.map { $0[.keepingFormsOfSeamWays, default: 0] } == [])
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -1105,6 +1119,22 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
 			], importing: ["Porches"]),
+		]
+	}
+
+	private static func hubOfScreensThatLeadBack(_ count: Int) -> [ModuleFixture] {
+		let screens = (0..<count).map { screen in
+			finalClass("Screen\(screen)", (0..<4).map { "@Received let service\(4 * screen + $0): Service" } + ["@Instantiated let bar: Bar"])
+		}
+		let hub = finalClass("Hub", (0..<4 * count).map { "@Instantiated let service\($0): Service" } + (0..<count).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+		return [
+			module("Bars", [placeProtocol("Opening"), finalClass("Service"), seamFixtureType(named: "Bar", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Router\") let openerBuilder: ErasedInstantiator<(), any Opening>"])]),
+			module("Hubs", [
+				placeProtocol("Banner"),
+				fill("Router", of: "Opening", ["@Instantiated let hubBuilder: Instantiator<Hub>", "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]),
+				hub,
+				seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
+			] + screens, importing: ["Bars"]),
 		]
 	}
 

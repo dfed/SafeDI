@@ -155,7 +155,7 @@ struct SeamSiteWays {
 	/// the labels that reach it, so the visits beneath a visit share its blocks but for those that hold what lies between. Were
 	/// each visit to hold a list of its own, screens that all lead back to the hub that opens them would keep a list of all the
 	/// labels for each pair of screens.
-	private struct FormsByLabel {
+	private struct FormsByLabel: Hashable {
 		/// How many labels have a form.
 		private(set) var count = 0
 
