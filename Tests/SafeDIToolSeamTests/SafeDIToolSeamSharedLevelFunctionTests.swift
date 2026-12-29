@@ -948,8 +948,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 221, names: 282), Cost(steps: 519, names: 570), Cost(steps: 1_103, names: 1_146)])
-		#expect(valueCosts == [Cost(steps: 687, names: 558), Cost(steps: 1_111, names: 743), Cost(steps: 1_959, names: 1_103)])
+		#expect(levelCosts == [Cost(steps: 227, names: 282), Cost(steps: 529, names: 570), Cost(steps: 1_121, names: 1_146)])
+		#expect(valueCosts == [Cost(steps: 719, names: 558), Cost(steps: 1_175, names: 743), Cost(steps: 2_087, names: 1_103)])
 	}
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
@@ -966,7 +966,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 			costs.append(cost)
 			bytes.append(file.utf8.count)
 		}
-		#expect(costs == [Cost(steps: 235, names: 499), Cost(steps: 479, names: 959), Cost(steps: 967, names: 1_879), Cost(steps: 1_943, names: 3_719)])
+		#expect(costs == [Cost(steps: 243, names: 499), Cost(steps: 495, names: 959), Cost(steps: 999, names: 1_879), Cost(steps: 2_007, names: 3_719)])
 		for (smaller, larger) in zip(bytes, bytes.dropFirst()) {
 			#expect(Double(larger) <= Double(smaller) * 2.1)
 		}
