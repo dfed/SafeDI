@@ -244,8 +244,8 @@ extension Scope {
 /// stands beside the loop, such as a porch at another place of the room. SafeDI hands each round its own values now, so the
 /// module is built. No app relies on a place that stays `nil` beside such a loop (`PlacesLeftNil`).
 ///
-/// Only what SafeDI 2.4.6 is sure to have refused counts: a label that the last step back to a type hands on, where a loop is
-/// entered at that type, or a loop within that one is.
+/// Only what SafeDI 2.4.6 is sure to have refused counts: a label that a step on the way back to a type hands on, where a
+/// loop is entered at that type, or a loop within that one is.
 ///
 /// Nor did SafeDI 2.4.6 build a module that fills a library type’s place with another library type that passes a place of its own
 /// up, where both take a plain builder for the place and SafeDI 2.4.6 made the first type’s level without the second’s: in a
@@ -386,8 +386,8 @@ enum LoopsRefusedBefore {
 			return isWithoutPlace
 		}
 
-		/// Whether what fills a place of a library type that a loop is entered at reads a label that the loop’s last step back to that
-		/// type hands on and the place doesn’t. SafeDI 2.4.6 made the builder of the place once, before the way round, and reported
+		/// Whether what fills a place of a library type that a loop is entered at reads a label that a step on the loop’s way back to
+		/// that type hands on and the place doesn’t. SafeDI 2.4.6 made the builder of the place once, before the way round, and reported
 		/// the label as one declared on the path to the call that opens the library type again. It never did for a step in a
 		/// `@Sendable` function.
 		///
@@ -422,8 +422,73 @@ enum LoopsRefusedBefore {
 					labelsByType[fill.target, default: []].formUnion(fill.labelsHandedOn)
 				}
 			}
+			// Those of the steps before it, for each type of a loop with few such types.
+			let typesByLoop = Dictionary(grouping: typesMetFirst.sorted()) { loops[$0] }.filter { $0.value.count <= 4 }
+			for index in 0..<4 {
+				let typeByLoop = typesByLoop.compactMapValues { $0.count > index ? $0[index] : nil }
+				guard !typeByLoop.isEmpty else { continue }
+				for (type, labels) in labelsHandedOn(onWaysBackTo: typeByLoop, loops: loops, leavingOut: typesLeftOut) {
+					labelsByType[type, default: []].formUnion(labels)
+				}
+			}
 			// A way round ends where it meets a type that stands above it.
 			return placesLackLabelRead(of: labelsByType, endingAt: typesLeftOut)
+		}
+
+		/// The labels that a step hands on somewhere on a way round to the type given for its loop, not the type’s own step. One in
+		/// a `@Sendable` function doesn’t count.
+		///
+		/// A way passes a type once, so a loop within the loop is no part of it where it’s left at the type it was entered at. A step
+		/// of a loop within the loop with more than eight types isn’t asked about, so that the work stays in line with the steps.
+		private mutating func labelsHandedOn(onWaysBackTo typeByLoop: [Int: Int], loops: [Int], leavingOut typesLeftOut: Set<Int>) -> [Int: Set<String>] {
+			let loopsWithin = self.loops(without: typesLeftOut.union(typeByLoop.values))
+			// The steps of each loop within, by the type they lead from, with the types where a way enters and leaves it.
+			var stepsByLoopWithin = [Int: [Int: Set<Int>]]()
+			var typesEntered = Set<Int>()
+			var typesLeft = Set<Int>()
+			for type in types.indices where typeByLoop[loops[type]] != nil {
+				let targets = builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] == loops[type] }
+				visitedStepCount += targets.count
+				let targetsWithin = targets.filter { loopsWithin[$0] == loopsWithin[type] }
+				stepsByLoopWithin[loopsWithin[type], default: [:]][type] = targetsWithin
+				typesEntered.formUnion(targets.subtracting(targetsWithin))
+				if targetsWithin.count < targets.count {
+					typesLeft.insert(type)
+				}
+			}
+			var labelsByType = [Int: Set<String>]()
+			for (type, fills) in fillsByType.enumerated() {
+				guard let lastType = typeByLoop[loops[type]], type != lastType else { continue }
+				visitedStepCount += fills.count
+				for fill in fills where !fill.isInSendableFunction && loops[fill.target] == loops[type] {
+					guard !fill.labelsHandedOn.isSubset(of: labelsByType[lastType] ?? []) else { continue }
+					if loopsWithin[fill.target] != loopsWithin[type] || isStepOnWay(from: type, to: fill.target, amongSteps: stepsByLoopWithin[loopsWithin[type]] ?? [:], enteredAt: typesEntered, leftAt: typesLeft) {
+						labelsByType[lastType, default: []].formUnion(fill.labelsHandedOn)
+					}
+				}
+			}
+			return labelsByType
+		}
+
+		/// Whether a way through a loop takes the step from `type` to `target` without passing a type twice: no type of the loop
+		/// stands both on every way to `type` and on every way on from `target`.
+		private mutating func isStepOnWay(from type: Int, to target: Int, amongSteps targetsByType: [Int: Set<Int>], enteredAt typesEntered: Set<Int>, leftAt typesLeft: Set<Int>) -> Bool {
+			guard targetsByType.count <= 8 else { return false }
+			func typesLedTo(from firstTypes: Set<Int>, without typeLeftOut: Int) -> Set<Int> {
+				var typesLedTo = firstTypes.subtracting([typeLeftOut])
+				var typesToVisit = Array(typesLedTo)
+				while let type = typesToVisit.popLast() {
+					for target in targetsByType[type] ?? [] where target != typeLeftOut && typesLedTo.insert(target).inserted {
+						typesToVisit.append(target)
+					}
+				}
+				return typesLedTo
+			}
+			visitedStepCount += targetsByType.count
+			return !targetsByType.keys.contains { typeLeftOut in
+				!typesLedTo(from: typesEntered.intersection(targetsByType.keys), without: typeLeftOut).contains(type)
+					&& typesLedTo(from: [target], without: typeLeftOut).isDisjoint(with: typesLeft)
+			}
 		}
 
 		/// The loop of each type, where nothing leads to or from the types given.
