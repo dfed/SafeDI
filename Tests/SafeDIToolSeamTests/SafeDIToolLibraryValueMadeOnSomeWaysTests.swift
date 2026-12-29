@@ -45,7 +45,7 @@ struct SafeDIToolLibraryValueMadeOnSomeWaysTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredInLoop_whenOneOfTwoPlainWaysMakesTheLock(lockType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares between where `Shop` instantiates `hallBuilder: Instantiator<Hall>` and where `House` instantiates it again. Inline, the `Hall` built again receives `Attic`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares between where `Shop` instantiates `hallBuilder: Instantiator<Hall>` and where `Lamp` instantiates it again. Inline, the `Hall` built again receives `Attic`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!["Kit.swift"]):\(reversed ? 15 : 16):2: note: `Attic` declares `lock: Lock` here.
 			"""
 		}) {

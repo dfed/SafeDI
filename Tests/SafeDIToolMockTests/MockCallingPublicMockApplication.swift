@@ -2686,6 +2686,79 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// What fills the place of another module’s `Shelf` calls the public mock of `Player` without a `volume`, whose type
+	/// `Feature` can’t name, beside a type that receives the
+	/// `volume` of `Feature`’s own type of that name under another label.
+	static let fillHoldsCallThatOmitsValueBesideRename = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			struct Volume {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Player: Instantiable {
+			    init(volume: Volume?, name: String = "player") {
+			        self.volume = volume
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let volume: Volume?
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Volume {
+			    public init(level: Double) {
+			        self.level = level
+			    }
+			    let level: Double
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(player: Player, knob: Knob) {
+			        self.player = player
+			        self.knob = knob
+			    }
+			    @Instantiated let player: Player
+			    @Instantiated let knob: Knob
+			}
+
+			@Instantiable
+			public final class Knob: Instantiable {
+			    public init(loudness: Volume?, name: String = "knob") {
+			        self.loudness = loudness
+			        self.name = name
+			    }
+			    @Received(fulfilledByDependencyNamed: "volume", ofType: Volume.self, onlyIfAvailable: true) let loudness: Volume?
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(), rounds: 1)
+		describe("Home.mock, volume", Home.mock(safeDIOverrides: .init(volume: Volume(level: 2.5))), rounds: 1)
+		"""# },
+	)
+
 	/// The public mock of `Monitor` publishes the place of `Cache`, and its `Router` is in a loop through the call of
 	/// `Engine`’s public mock, whose place `Router` fills. Random app 131525 has this shape.
 	static let publicMockPublishesPlaceOfTypeThatFillsPlaceOfCallInLoop = Self(

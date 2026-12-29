@@ -812,11 +812,6 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// The index of `value`, where some read or row has it.
-	func indexIfKnown(of value: TypeBody.ReadValue) -> Int32? {
-		indexByValue[value]
-	}
-
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
 	private mutating func read(_ property: Property, onlyIfAvailable: Bool, isUnprovided: Bool = false, isInSendableFunction: Bool = false, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty

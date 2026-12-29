@@ -131,9 +131,9 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let roomBuilder_attic_AnyAtticBuilder: (roomBuilder_attic_AnyAtticBuilder_Values) -> Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<Attic.__safeDI_WindowOptionalCarrier<__safeDI_Built>>
+		                public let roomBuilder_attic_AnyAtticBuilder: (roomBuilder_attic_AnyAtticBuilder_Values) -> __safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<__safeDI_Built>>
 
-		                public init(roomBuilder_attic_AnyAtticBuilder: @escaping (roomBuilder_attic_AnyAtticBuilder_Values) -> Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<Attic.__safeDI_WindowOptionalCarrier<__safeDI_Built>>) {
+		                public init(roomBuilder_attic_AnyAtticBuilder: @escaping (roomBuilder_attic_AnyAtticBuilder_Values) -> __safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<__safeDI_Built>>) {
 		                    self.roomBuilder_attic_AnyAtticBuilder = roomBuilder_attic_AnyAtticBuilder
 		                }
 		            }
@@ -141,9 +141,9 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let hallBuilder_room_AnyRoomBuilder: (hallBuilder_room_AnyRoomBuilder_Values) -> Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let hallBuilder_room_AnyRoomBuilder: (hallBuilder_room_AnyRoomBuilder_Values) -> __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(hallBuilder_room_AnyRoomBuilder: @escaping (hallBuilder_room_AnyRoomBuilder_Values) -> Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(hallBuilder_room_AnyRoomBuilder: @escaping (hallBuilder_room_AnyRoomBuilder_Values) -> __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.hallBuilder_room_AnyRoomBuilder = hallBuilder_room_AnyRoomBuilder
 		            }
 		        }
@@ -153,27 +153,27 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_windowOptionalBuilder: SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?>) {
-		        @inline(never) func __safeDI_room_AnyRoomBuilder(up: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Hall.__safeDI_Room_AnyRoomCarrier<any AnyRoom> {
+		        @inline(never) func __safeDI_room_AnyRoomBuilder(up: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<any AnyRoom> {
 		            .init(roomBuilder: { { [up_builder = up.roomBuilder()] _ in __safeDI_roomBuilder(up: up_builder(()).roomBuilder_attic_AnyAtticBuilder(SafeDIScope_WindowOptional.Room_Scope.roomBuilder_attic_AnyAtticBuilder_Values()), up_above: up) } })
 		        }
-		        @inline(never) func __safeDI_roomBuilder(up: Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<Attic.__safeDI_WindowOptionalCarrier<(any Window)?>>, up_above: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Room {
+		        @inline(never) func __safeDI_roomBuilder(up: __safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<(any Window)?>>, up_above: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Room {
 		            _ = Room.__safeDI_Room_5205B2EA5443DCD4.self // If this line does not compile, compile the code SafeDI generates for module Rooms into Rooms: under Bazel, add Rooms’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Room(__safeDI_attic_AnyAtticBuilder: __safeDI_attic_AnyAtticBuilder(up: up, up_above: up_above))
 		        }
-		        @inline(never) func __safeDI_attic_AnyAtticBuilder(up: Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<Attic.__safeDI_WindowOptionalCarrier<(any Window)?>>, up_above: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<any AnyAttic> {
+		        @inline(never) func __safeDI_attic_AnyAtticBuilder(up: __safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<(any Window)?>>, up_above: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> __safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<any AnyAttic> {
 		            .init(hallBuilder_room_AnyRoomBuilder: { values in __safeDI_hallBuilder_room_AnyRoomBuilder(up: up.hallBuilder_room_AnyRoomBuilder(values), up_above: up_above) }, atticBuilder: { values in { [up_builder = up.atticBuilder(values)] _ in __safeDI_atticBuilder(up: up_builder(()), up_above: up_above) } })
 		        }
-		        @inline(never) func __safeDI_hallBuilder_room_AnyRoomBuilder(up: Hall.__safeDI_Room_AnyRoomCarrier<Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<Attic.__safeDI_WindowOptionalCarrier<(any Window)?>>>, up_above: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Hall.__safeDI_Room_AnyRoomCarrier<Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<any AnyAttic>> {
+		        @inline(never) func __safeDI_hallBuilder_room_AnyRoomBuilder(up: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<__safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<(any Window)?>>>, up_above: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<__safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<any AnyAttic>> {
 		            .init(roomBuilder: { { [up_builder = up.roomBuilder()] _ in __safeDI_attic_AnyAtticBuilder(up: up_builder(()), up_above: up_above) } })
 		        }
-		        @inline(never) func __safeDI_atticBuilder(up: Attic.__safeDI_WindowOptionalCarrier<(any Window)?>, up_above: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Attic {
+		        @inline(never) func __safeDI_atticBuilder(up: __safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<(any Window)?>, up_above: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Attic {
 		            _ = Attic.__safeDI_Attic_6B563C67D0C77EE0.self // If this line does not compile, compile the code SafeDI generates for module Attics into Attics: under Bazel, add Attics’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Attic(__safeDI_room_AnyRoomBuilder: __safeDI_room_AnyRoomBuilder_(up: up_above), __safeDI_windowOptionalBuilder: up)
 		        }
-		        @inline(never) func __safeDI_room_AnyRoomBuilder_(up: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Attic.__safeDI_Room_AnyRoomCarrier<any AnyRoom> {
+		        @inline(never) func __safeDI_room_AnyRoomBuilder_(up: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> __safeDI_Attics_Attic.__safeDI_Room_AnyRoomCarrier<any AnyRoom> {
 		            .init(hallBuilder: __safeDI_room_AnyRoomBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_hallBuilder(up: Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Hall {
+		        @inline(never) func __safeDI_hallBuilder(up: __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<(any Window)?>>) -> Hall {
 		            _ = Hall.__safeDI_Hall_D590331C8CCEC406.self // If this line does not compile, compile the code SafeDI generates for module Halls into Halls: under Bazel, add Halls’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Hall(__safeDI_room_AnyRoomBuilder: __safeDI_room_AnyRoomBuilder(up: up))
 		        }
@@ -186,24 +186,26 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		    /// For code you write that gives no `windowOptionalBuilder`: every place that it builds is `nil`.
 		    /// To give it, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`, and call the initializer that takes it.
 		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDIScope_WindowOptional.__safeDI_Builder<__safeDI_Built> {
 		            .init(hallBuilder_room_AnyRoomBuilder: { _ in __safeDI_noScope_Hall_SafeDICarrierScope_Room_AnyRoom({ __safeDI_noScope_House_SafeDIScope_WindowOptional_Room_Scope(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Hall_SafeDICarrierScope_Room_AnyRoom<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Hall.__safeDI_Room_AnyRoomCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Hall_SafeDICarrierScope_Room_AnyRoom<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Halls_Hall.__safeDI_Room_AnyRoomCarrier<__safeDI_Built> {
 		            .init(roomBuilder: { { _ in __safeDI_builder() } })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Room_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_WindowOptional_Room_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Houses_House.SafeDIScope_WindowOptional.Room_Scope.__safeDI_Builder<__safeDI_Built> {
 		            .init(roomBuilder_attic_AnyAtticBuilder: { _ in __safeDI_noScope_Room_SafeDIScope_Attic_AnyAttic({ __safeDI_noScope_Attic_SafeDICarrierScope_WindowOptional(__safeDI_builder) }) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Room_SafeDIScope_Attic_AnyAttic<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Room_SafeDIScope_Attic_AnyAttic<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Rooms_Room.SafeDIScope_Attic_AnyAttic.__safeDI_Builder<__safeDI_Built> {
 		            .init(hallBuilder_room_AnyRoomBuilder: { _ in __safeDI_noScope_Hall_SafeDICarrierScope_Room_AnyRoom({ __safeDI_noScope_Room_SafeDIScope_Attic_AnyAttic(__safeDI_builder) }) }, atticBuilder: { _ in { _ in __safeDI_builder() } })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Attic_SafeDICarrierScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Attic.__safeDI_WindowOptionalCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Attic_SafeDICarrierScope_WindowOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Attics_Attic.__safeDI_WindowOptionalCarrier<__safeDI_Built> {
 		            .init(window: { _ in __safeDI_builder() })
 		        }
 		        self.init(__safeDI_windowOptionalBuilder: __safeDI_noScope_House_SafeDIScope_WindowOptional({ nil }))
 		    }
 		}
+
+		public typealias __safeDI_Houses_House = House
 
 		extension House {
 		    public enum __safeDI_House_46E8750F20963AD5 {}
@@ -212,21 +214,50 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 	}
 
 	/// Were a level made for every way through the types, their number would multiply with each further type. A `Sendable` level
-	/// holds no plain one here.
+	/// holds no plain one here. The ways from level to level that `House`’s module reads, the tail of each among them, stay few too.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesFewLevels_whenEveryLibraryTypeOpensEveryOther(isSendable: Bool) async throws {
-		var levels = [Int]()
-		for count in 3...5 {
+		let work = try await levelWork(of: (3...5).map { .allOpeningAll(count: $0, isSendable: isSendable) })
+		#expect(work.levelsMade == (isSendable ? [0, 0, 0] : [6, 12, 20]))
+		#expect(work.waysRead == (isSendable ? [41, 90, 167] : [60, 156, 325]))
+	}
+
+	/// Each type opens the next one, the last opens the first, and each has a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLevelsInProportionToTypes_whenLibraryTypesOpenOneAnotherInRing() async throws {
+		let work = try await levelWork(of: [4, 8, 16].map { .openingTheNext(count: $0) })
+		#expect(work.levelsMade == [0, 0, 0])
+		#expect(work.waysRead == [4, 8, 16])
+	}
+
+	/// Each of the types around `Hall` has a place for each of them, which `House`’s module fills, so one level is made for each
+	/// two of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesLevelForEachTwoTypes_whenOneLibraryTypeOpensAllThatOpenIt() async throws {
+		let work = try await levelWork(of: [2, 4, 8].map { .openingOneThatOpensAll(count: $0) })
+		#expect(work.levelsMade == [2, 12, 56])
+		#expect(work.waysRead == [17, 94, 428])
+	}
+
+	/// The levels made that hold others, and the ways from level to level read, for each of `shapes`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func levelWork(of shapes: [SharedTypes]) async throws -> (levelsMade: [Int], waysRead: [Int]) {
+		var levelsMade = [Int]()
+		var waysRead = [Int]()
+		for shape in shapes {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
 			try await GenerationWork.$observer.withValue(work.observer) {
-				_ = try await executeSafeDIToolMultiModuleTest(modules: SharedTypes.allOpeningAll(count: count, isSendable: isSendable).app(isWindowFilled: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				_ = try await executeSafeDIToolMultiModuleTest(modules: shape.app(isWindowFilled: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			levels.append(work.recorded.reduce(0) { $0 + ($1.step == .makingLevelsHoldingOthers ? $1.elementCount : 0) })
+			levelsMade.append(work.recorded.reduce(0) { $0 + ($1.step == .makingLevelsHoldingOthers ? $1.elementCount : 0) })
+			waysRead.append(work.recorded.reduce(0) { $0 + ($1.step == .answeringReadsFromAbove ? $1.elementCount : 0) })
 		}
-		#expect(levels == (isSendable ? [0, 0, 0] : [6, 12, 20]))
+		return (levelsMade, waysRead)
 	}
 
 	// MARK: Library types that share loops
@@ -243,6 +274,10 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		case throughSendableBuilder
 		/// Each of `count` types opens every other.
 		case allOpeningAll(count: Int, isSendable: Bool)
+		/// Each of `count` types opens the next one, and the last opens the first.
+		case openingTheNext(count: Int)
+		/// `Hall` opens each of `count` types, and each of them opens `Hall`.
+		case openingOneThatOpensAll(count: Int)
 
 		static let all: [Self] = [.throughTwoTypes, .throughThreeTypes, .throughFourTypes, .throughSendableBuilder, .allOpeningAll(count: 3, isSendable: false), .allOpeningAll(count: 3, isSendable: true)]
 
@@ -301,6 +336,11 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 				return names.map { name in
 					SharedType(name: name, opens: names.filter { $0 != name }, isOpenedBySendableBuilders: isSendable)
 				}
+			case let .openingOneThatOpensAll(count):
+				let names = (0..<count).map { "Floor\($0)" }
+				return [SharedType(name: "Hall", opens: names)] + names.map { SharedType(name: $0, opens: ["Hall"], imports: ["Hall"]) }
+			case let .openingTheNext(count):
+				return (0..<count).map { SharedType(name: "Floor\($0)", opens: ["Floor\(($0 + 1) % count)"]) }
 			}
 		}
 

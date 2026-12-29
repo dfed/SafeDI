@@ -1816,7 +1816,7 @@ struct SeamLoopsThroughFills {
 			let allBound = bound(byPart: binding)
 			steps += allBound.count
 			for var bound in allBound where labels.insert(bound.property.label).inserted {
-				bound.reenteringType = parts[lastPart].type
+				bound.reenteringType = typeByPart[lastPart] ?? parts[lastPart].type
 				boundOnWaysRound.append(bound)
 			}
 		}
@@ -1872,7 +1872,7 @@ struct SeamLoopsThroughFills {
 					let labelsBound = labelsBoundOnEveryWay(byPart: target)
 					var isNew = false
 					for var bound in handedOn where !labelsBound.contains(bound.property.label) && labelsLost[target, default: []].insert(bound.property.label).inserted {
-						bound.reenteringType = parts[source].type
+						bound.reenteringType = typeByPart[source] ?? parts[source].type
 						lost[target, default: []].append(bound)
 						isNew = true
 						if let type, labelsHandedBack[type, default: []].insert(bound.property.label).inserted {
