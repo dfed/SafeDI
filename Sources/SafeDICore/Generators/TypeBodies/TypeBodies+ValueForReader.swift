@@ -341,7 +341,8 @@ extension TypeBodies {
 	/// override, as in 2.4.6. A type that instantiates the value itself, where nothing in the module provides it, reads no
 	/// declaration above, so it needs no form from there and gets none taken away.
 	///
-	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places.
+	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places, nor does what
+	/// fills them hide one from the mock or from the types it builds.
 	///
 	/// A type that a `Sendable` builder of the label itself makes gets nothing that the mock makes, takes or offers as an
 	/// override under that label for other types, for itself or a type beneath it, where any of them needs the label in
@@ -741,8 +742,9 @@ extension TypeBodies {
 		/// The row's place among the rows of its body.
 		let row: Int
 		/// Whether what the body needs hides the row: whether the body’s type reads the value itself, not only for what
-		/// fills its open places, and it or a type beneath it needs the label in another form. What a type beside a reader needs hides nothing from the reader, unless a loop
-		/// leads from the reader to that type.
+		/// fills its open places, and it or a type beneath it needs the label in another form. What a type beside a reader needs
+		/// hides nothing from the reader, unless a loop leads from the reader to that type. Where the body is a call of another
+		/// module's public mock, what fills the mock's places stands beside what the call hands it, and hides nothing.
 		let isHidden: Bool
 		/// Whether the body’s type or any type beneath it needs the label in another form, whichever type reads the value.
 		let isHiddenByAnyType: Bool
@@ -774,8 +776,13 @@ extension TypeBodies {
 		let optionalRows = body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }
 		// Only a value of the label can hide one, and a type at the end of a long chain has a row for each type above it.
 		let labels = Set(optionalRows.lazy.map { values[Int(body.rows[$0].value)].property.label })
+		let readersWhoseNeedHides: TypeBody.Readers = if case .libraryCall = body.kind, body.scope.publicMockCall != nil {
+			.receivingOutsideFills
+		} else {
+			.receiving
+		}
 		let needed = [String: [TypeBody.ReadValue]](
-			grouping: body.rows.lazy.filter { $0.isRequired && $0.readers.contains(.receiving) && labels.contains(values[Int($0.value)].property.label) }.map { values[Int($0.value)] },
+			grouping: body.rows.lazy.filter { $0.isRequired && $0.readers.contains(readersWhoseNeedHides) && labels.contains(values[Int($0.value)].property.label) }.map { values[Int($0.value)] },
 			by: \.property.label,
 		)
 		let readsForPlaces = readsForPlaces(of: body)

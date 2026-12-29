@@ -5015,8 +5015,8 @@ extension MockLibraryTypesApplication {
 	/// The public mock of `Kiosk` leaves its `engine` open and builds `Kiosk` again through a builder. Beneath it `Gauge` reads
 	/// `leaf` as a `Label` only if available, as `Motor`, which fills the place, does, and `Shelf` requires the label as a `Leaf`.
 	/// `Kiosk` reads `leaf` itself as `Gauge` does where `kioskReadsLeaf` is true.
-	/// Where `motorRequiresLeaf` is true, `Motor` requires the label as `Shelf` does, and the program sets nothing.
-	static func publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: String, kioskReadsLeaf: Bool, motorRequiresLeaf: Bool = false) -> Self {
+	/// Where `motorRequiresLeaf` is true, `Motor` requires the label as `Shelf` does. `Kiosk` builds `Shelf` where `hasShelf` is true.
+	static func publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: String, kioskReadsLeaf: Bool, motorRequiresLeaf: Bool = false, hasShelf: Bool = true) -> Self {
 		Self(
 			modules: [
 				Module(name: "Feature", dependencies: [], types: """
@@ -5040,16 +5040,16 @@ extension MockLibraryTypesApplication {
 
 				@Instantiable(generateMock: .public)
 				public final class Kiosk: Instantiable, @unchecked Sendable {
-				    init(engine: any Engine, \(kioskReadsLeaf ? "leaf: (any Label)?, " : "")shelf: Shelf, gauge: Gauge, kioskBuilder: \(builder)<Kiosk>) {
+				    init(engine: any Engine, \(kioskReadsLeaf ? "leaf: (any Label)?, " : "")\(hasShelf ? "shelf: Shelf, " : "")gauge: Gauge, kioskBuilder: \(builder)<Kiosk>) {
 				        self.engine = engine
 				        self.leaf = \(kioskReadsLeaf ? "leaf" : "nil")
-				        self.shelf = shelf
+				        \(hasShelf ? "self.shelf = shelf" : "")
 				        self.gauge = gauge
 				        self.kioskBuilder = kioskBuilder
 				    }
 				    @Instantiated public let engine: any Engine
 				    \(kioskReadsLeaf ? "@Received(onlyIfAvailable: true) " : "")public let leaf: (any Label)?
-				    @Instantiated public let shelf: Shelf
+				    \(hasShelf ? "@Instantiated public let shelf: Shelf" : "")
 				    @Instantiated public let gauge: Gauge
 				    @Instantiated public let kioskBuilder: \(builder)<Kiosk>
 				}
@@ -5088,7 +5088,7 @@ extension MockLibraryTypesApplication {
 				}
 				printLeaves(of: Home.mock(), named: "Home.mock")
 
-				"""# + (motorRequiresLeaf ? "" : #"printLeaves(of: Home.mock(safeDIOverrides: .init(leaf: SetLabel())), named: "Home.mock, leaf set")"#)
+				"""# + "printLeaves(of: Home.mock(safeDIOverrides: .init(\(motorRequiresLeaf ? "leaf_Label" : "leaf"): SetLabel())), named: \"Home.mock, leaf set\")"
 			},
 		)
 	}

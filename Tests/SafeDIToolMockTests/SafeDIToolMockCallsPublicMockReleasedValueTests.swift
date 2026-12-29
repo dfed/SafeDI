@@ -2688,11 +2688,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		try await expectReleasedPrint(
 			of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: false, motorRequiresLeaf: true),
 			order: order,
-			printed: """
-			Home.mock, round 1: engine Oak, gauge nil, kiosk nil
-			Home.mock, round 2: engine Oak, gauge nil, kiosk nil
-			Home.mock, round 3: engine Oak, gauge nil, kiosk nil
-			""",
+			printed: Self.printOfPublicMockWithFillThatRequiresLeaf(kiosk: "nil"),
 		)
 	}
 
@@ -2737,6 +2733,25 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			                      peek: Peek 15 window=nil
 			""",
 		)
+	}
+
+	/// What `Motor` requires hides nothing from `Gauge`, which `Kiosk` builds beside the place, nor from `Kiosk` itself: both hold
+	/// the `Label` that a test sets, in every round. Only a `Shelf` that `Kiosk` builds hides it from `Kiosk`.
+	@Test(arguments: [(false, false), (true, false), (true, true)], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypesOfPublicMock_whenFillRequiresItsLabelInAnotherForm(kiosk: (readsLeaf: Bool, hasShelf: Bool), order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		for builder in ["Instantiator", "SendableInstantiator"] {
+			try await expectReleasedPrint(
+				of: .publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: builder, kioskReadsLeaf: kiosk.readsLeaf, motorRequiresLeaf: true, hasShelf: kiosk.hasShelf),
+				order: order,
+				printed: Self.printOfPublicMockWithFillThatRequiresLeaf(kiosk: kiosk.readsLeaf && !kiosk.hasShelf ? "SetLabel" : "nil"),
+			)
+		}
+	}
+
+	private static func printOfPublicMockWithFillThatRequiresLeaf(kiosk: String) -> String {
+		(1...3).map { "Home.mock, round \($0): engine Oak, gauge nil, kiosk nil\n" }.joined()
+			+ (1...3).map { "Home.mock, leaf set, round \($0): engine Oak, gauge SetLabel, kiosk \(kiosk)" }.joined(separator: "\n")
 	}
 
 	private static let printOfPublicMockWithPlaceInLoop = #"""
