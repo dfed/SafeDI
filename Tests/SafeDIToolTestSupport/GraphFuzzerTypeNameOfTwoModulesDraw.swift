@@ -86,10 +86,9 @@ enum GraphFuzzerTypeNameOfTwoModulesDraw {
 					// `Room` makes what opens `Corner` before its own `lamp` where it declares it first.
 					wrappersAreSendable || !declaresLampFirst
 				case .forwarded:
-					// The two types of one name can’t both hand on a value.
-					modulesShareTheName || wrappersAreSendable && hasAttic
+					wrappersAreSendable && hasAttic
 				case .none:
-					modulesShareTheName || wrappersAreSendable
+					wrappersAreSendable
 				}
 			}
 		}
