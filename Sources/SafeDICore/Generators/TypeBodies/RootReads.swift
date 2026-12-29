@@ -288,6 +288,8 @@ struct RootReads {
 	}
 
 	private var rowSteps = 0
+	/// Whether some function takes a closure that returns a value’s lazy wrapper (`Row.isWrapperReturnedByClosure`).
+	private(set) var returnsWrappersByClosure = false
 	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
 	private var rowsTakingMakers = [(function: Int, row: Int32)]()
 	/// The types of the children that take a value beside an `actor` and that the actor takes, by the value. Where all of them
@@ -356,6 +358,7 @@ struct RootReads {
 			rows[row].capturedValue = nil
 			rows[row].isWrapperReturnedByClosure = false
 		}
+		returnsWrappersByClosure = false
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		findRootValues()
@@ -843,30 +846,33 @@ struct RootReads {
 			|| !call.isInPlace && rowsWhoseWrapperIsKept.contains(index(ofRow: Int32(row), in: self.function(ofBody: call.body)))
 	}
 
-	/// Finds the rows of the functions of levels that take a closure which returns a `LazilyInstantiated`, and not the wrapper:
-	/// where a call of such a function has only an instance to hand, or another wrapper, the wrapper is made anew. A library may
-	/// read the level of an `actor` once and give it to each `actor` that it builds, so a wrapper made in the call’s argument
-	/// would be one for all of them, and a `LazilyInstantiated` has no lock. The closure is called where each object is built.
+	/// Finds the rows on the way to an `actor` that take a closure which returns a `LazilyInstantiated`, and not the wrapper:
+	/// where a call of such a function has only an instance to hand, or another wrapper, the wrapper is made anew. What the
+	/// function builds may hold a builder that makes many an `actor`, and a library may read the level of an `actor` once and give
+	/// it to each `actor` that it builds, so a wrapper made in the call’s argument would be one for all of them, and a
+	/// `LazilyInstantiated` has no lock. The closure is called where each object is built.
 	///
-	/// Every function between the one whose call makes the wrapper and the level of the `actor` hands the closure on. A wrapper
-	/// that a user’s code declares, or a library hands, is one for all of them in any case, and a `SendableLazilyInstantiated`
-	/// has a lock.
+	/// Every function between the one whose call makes the wrapper and the one that reads it hands the closure on, however many
+	/// types lie between. A wrapper that a user’s code declares, or a library hands, is one for all of them in any case, and a
+	/// `SendableLazilyInstantiated` has a lock.
 	///
-	/// It visits each call of a level once, and each row that such a wrapper reaches with the calls that hand it on.
+	/// It visits each row and each call of the root’s functions once, and each row that such a wrapper reaches with the calls that
+	/// hand it on.
 	private mutating func findWrappersMadeForEachActor() {
-		guard functions.contains(where: { bodies[$0.body].formsLevel }), rows.contains(where: \.isPlainWrapperTaken) else { return }
-		let levelsOfActors = levelsGivenToActors()
-		guard !levelsOfActors.isEmpty else { return }
+		guard rows.contains(where: \.isPlainWrapperTaken) else { return }
+		rowSteps += rows.count
+		let functionsOfActors = functionsMakingWhatActorsKeep()
+		guard !functionsOfActors.isEmpty else { return }
 		var callers = [Int: [(function: Int, call: TypeBody.Call)]]()
-		for (caller, function) in functions.enumerated() where bodies[function.body].formsLevel {
+		for (caller, function) in functions.enumerated() {
 			for call in bodies[function.body].calls where !call.isInPlace {
 				rowSteps += 1
 				callers[self.function(ofBody: call.body), default: []].append((caller, call))
 			}
 		}
-		// The rows whose wrapper reaches the level of an `actor`, by the row that each is handed on to.
+		// The rows whose wrapper reaches an `actor`, by the row that each is handed on to.
 		var toVisit = [(function: Int, row: Int32)]()
-		for function in levelsOfActors {
+		for function in functionsOfActors {
 			rowSteps += bodies[functions[function].body].rows.count
 			toVisit += bodies[functions[function].body].rows.indices.map { (function, Int32($0)) }.filter { rows[index(ofRow: $0.1, in: function)].isPlainWrapperTaken }
 		}
@@ -888,40 +894,38 @@ struct RootReads {
 					toVisit.append((caller, above))
 				}
 			}
-			// What a level’s function hands its closure is read where the closure builds an object.
-			if isHandedNewWrapper, case .level = bodies[functions[function].body].kind {
+			if isHandedNewWrapper {
 				rowsHandedNewWrapper.append(taken)
 			}
 		}
-		let rowsOfLevels = rowsHandedNewWrapper.isEmpty ? [] : functions.reduce(into: Set<Int>()) { found, function in
-			if case .level = bodies[function.body].kind {
-				found.formUnion(function.firstRow..<(function.firstRow + bodies[function.body].rows.count))
-			}
-		}
 		while let taken = rowsHandedNewWrapper.popLast() {
-			guard rowsOfLevels.contains(taken), !rows[taken].isWrapperReturnedByClosure else { continue }
+			guard !rows[taken].isWrapperReturnedByClosure else { continue }
 			rows[taken].isWrapperReturnedByClosure = true
+			returnsWrappersByClosure = true
 			let handedOnTo = rowsHandedOnTo[taken] ?? []
 			rowSteps += 1 + handedOnTo.count
 			rowsHandedNewWrapper += handedOnTo
 		}
 	}
 
-	/// The functions of the levels that a library gives an `actor`
-	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`, `SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`), and of
-	/// all that those lead to. It visits each call of a level once, and once more from such a level.
-	private mutating func levelsGivenToActors() -> [Int] {
+	/// The functions that build an `actor` or make a level that a library gives one
+	/// (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`, `SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`), and all
+	/// that those call. It visits each call of the root’s functions once, and once more from such a function.
+	private mutating func functionsMakingWhatActorsKeep() -> [Int] {
 		var toVisit = [Int]()
-		for function in functions where bodies[function.body].formsLevel {
+		for (index, function) in functions.enumerated() {
 			let body = bodies[function.body]
 			rowSteps += 1 + body.calls.count
+			if body.constructsActor {
+				toVisit.append(index)
+			}
 			toVisit += body.calls.filter { !$0.isInPlace && (body.givesLevelToActor(at: Int($0.spot)) || body.putsLevelInPlaceTakenByActor(at: Int($0.spot))) }.map { self.function(ofBody: $0.body) }
 		}
 		var found = [Int]()
 		var functionsVisited = Set<Int>()
 		while let function = toVisit.popLast() {
 			let body = bodies[functions[function].body]
-			guard body.formsLevel, functionsVisited.insert(function).inserted else { continue }
+			guard functionsVisited.insert(function).inserted else { continue }
 			found.append(function)
 			rowSteps += 1 + body.calls.count
 			toVisit += body.calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }

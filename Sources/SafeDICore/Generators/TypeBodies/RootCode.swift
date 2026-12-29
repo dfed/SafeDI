@@ -80,9 +80,11 @@ struct RootCode {
 			let body = module.bodies[function.body]
 			return !body.isDeclaredOncePerModule && body.items.indices.contains { Self.givesLevelToActor(at: $0, of: body, in: module) }
 		}
-		readsInstancesThroughClosures = reads.functions.indices.contains { function in
+		readsInstancesThroughClosures = reads.returnsWrappersByClosure && reads.functions.indices.contains { function in
 			let body = module.bodies[reads.functions[function].body]
-			return body.isBeneathActor && body.items.indices.contains { Self.readsInstanceThroughClosure(at: $0, of: function, in: module, reads) }
+			guard body.isBeneathActor else { return false }
+			GenerationWork.record(body.items.count, by: .settlingReadsOfRoot)
+			return body.items.indices.contains { Self.readsInstanceThroughClosure(at: $0, of: function, in: module, reads) }
 		}
 		sharerName = allocator.claim(InventedName(.sharer))
 		let takersNames: [Property: [String]] = reads.typesHandingValuesToActors.filter { $1.count > 1 || $1.contains { $0.eraser != nil } }.keys.sorted().reduce(into: [:]) { names, value in
