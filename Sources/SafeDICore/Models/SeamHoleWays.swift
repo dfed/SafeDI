@@ -999,8 +999,7 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 	/// place asks this of every value above the place, so what most often differs is compared first, and no copy is made.
 	fileprivate func isAlikeButForSiblingBuiltBefore(_ other: Self) -> Bool {
 		guard identity != other.identity else { return true }
-		guard declarationLocation == other.declarationLocation, isBoundFromCallersArgument == other.isBoundFromCallersArgument, isBuildableAboveSeam == other.isBuildableAboveSeam, holdsPlaceFilledElsewhere == other.holdsPlaceFilledElsewhere, isHandedOn == other.isHandedOn else { return false }
-		guard property == other.property, declaringType == other.declaringType, parameterTakingType == other.parameterTakingType else { return false }
+		guard declarationLocation == other.declarationLocation, isBoundFromCallersArgument == other.isBoundFromCallersArgument, isBuildableAboveSeam == other.isBuildableAboveSeam, holdsPlaceFilledElsewhere == other.holdsPlaceFilledElsewhere, isHandedOn == other.isHandedOn, property == other.property, declaringType == other.declaringType, parameterTakingType == other.parameterTakingType else { return false }
 		return reason == other.reason && labelsHeldAboveSeam == other.labelsHeldAboveSeam && placesInTree == other.placesInTree
 	}
 }
