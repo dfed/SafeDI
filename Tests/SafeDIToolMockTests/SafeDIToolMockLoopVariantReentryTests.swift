@@ -4990,6 +4990,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.findingSeamWays: [169, 625, 2_401],
 					.findingValuesOfLaterRounds: [300, 1_176, 4_656],
 					.foldingPromotionRecordFacts: [1_017, 3_165, 10_917],
+					.joiningWhatSeamSitesReach: [1_884, 7_212, 28_236],
 					.listingPlacesInTrees: [588, 2_328, 9_264],
 					.makingDeclarationsPlacesLack: [336, 1_248, 4_800],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],
