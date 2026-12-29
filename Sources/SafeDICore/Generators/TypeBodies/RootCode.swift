@@ -1367,7 +1367,8 @@ struct RootCode {
 				let use = levelBody.levelUses[Int(use)]
 				return use.rowReadThroughMembersWithoutValues.map { row in
 					let handed = self.source(of: callOfLevel.answers[Int(row)], given: callOfLevel.forms[Int(row)], in: function).expression + (use.callsClosure ? "()" : "")
-					return Source(expression: Self.source(readingAlong: use.way + (use.member.map { [$0] } ?? []), from: handed, writtenIn: body.library), form: callOfFill.forms[Int(row)])
+					let level = Self.source(readingAlong: use.way, from: handed, writtenIn: body.library)
+					return Source(expression: use.member.map { Self.source(reading: $0, of: level, writtenIn: body.library) } ?? level, form: callOfFill.forms[Int(row)])
 				} ?? Source()
 			case .item, .made, .forwarded, .handed, .nothing, .notBoundYet:
 				return Source()
@@ -2230,7 +2231,7 @@ struct RootCode {
 			"\(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: zip(fields, values).map { "\($0.property.label.spelledAsArgumentLabel): \($1)" }, writtenIn: typeOfLibrary)))"
 		}
 		if valuesOfFunction == 0 {
-			return handed.isEmpty ? source(readingAlong: [step], from: level, writtenIn: typeOfLibrary) : call(holding: handed.map(\.value))
+			return handed.isEmpty ? source(reading: step, of: level, writtenIn: typeOfLibrary) : call(holding: handed.map(\.value))
 		} else if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil || takesStruct && handed.isEmpty {
 			// The member of a carrier is the function; that of a builder struct takes the values in a struct, which is what the
 			// function takes too where the library is forwarded many. Nothing is `handed` to a carrier's member: only a level that
@@ -2262,13 +2263,11 @@ struct RootCode {
 		module.bodies[reads.functions[function].body].forwarded.indices.map { source(of: .forwarded(Int32($0)), given: [.exists], in: function).expression }
 	}
 
-	/// The reads of the members of `way`, which take no values, one after another from the level `level`. A member that a closure
-	/// holds is called.
+	/// The level that the members of `way`, which take no values, lead to one after another from the level `level`. A place that
+	/// a library holds in an instantiator returns the builder of the level, which is called.
 	private static func source(readingAlong way: some Sequence<TypeBody.LevelStep>, from level: String, writtenIn typeOfLibrary: TypeDescription?) -> String {
 		way.reduce(level) { level, step in
-			let enumCase = step.scopeEnum.cases[step.position]
-			let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
-			return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum, writtenIn: typeOfLibrary)))")
+			source(reading: step, of: level, writtenIn: typeOfLibrary) + (step.scopeEnum.cases[step.position].isHeldInInstantiator ? "(())" : "")
 		}
 	}
 
@@ -2276,6 +2275,13 @@ struct RootCode {
 	/// names.
 	private func levelsWithoutScope(ofLevel key: SeamSignature.ScopeEnum.Key, in body: TypeBody) -> ScopeGenerator.LevelsWithoutScope {
 		levelsWithoutScope[LevelsWithoutScopeSource(library: body.library, seamType: key.seamType)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
+	}
+
+	/// What the member `step` of `level`, which takes no values, returns. A member that a closure holds is called.
+	private static func source(reading step: TypeBody.LevelStep, of level: String, writtenIn typeOfLibrary: TypeDescription?) -> String {
+		let enumCase = step.scopeEnum.cases[step.position]
+		let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+		return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum, writtenIn: typeOfLibrary)))")
 	}
 
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
@@ -2323,7 +2329,8 @@ struct RootCode {
 					let capturesLevel = opensLevelFromValues && !isInsideClosure && !isLet
 					let readsLevel = capturesLevel || isInsideClosure
 					let value = switch member {
-					case let .read(way): Self.source(readingAlong: way, from: readsLevel ? "level" : handed, writtenIn: body.library)
+					case let .read(way):
+						way.last.map { Self.source(reading: $0, of: Self.source(readingAlong: way.dropLast(), from: readsLevel ? "level" : handed, writtenIn: body.library), writtenIn: body.library) } ?? (readsLevel ? "level" : handed)
 					case let .made(held): readsLevel ? sources[held].insideClosure : sources[held].inFunction
 					}
 					return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }")
