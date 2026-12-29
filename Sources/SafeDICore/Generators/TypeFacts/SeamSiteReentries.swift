@@ -99,19 +99,23 @@ struct SeamCycleReentryMemo {
 	mutating func labelsLostByLevelsMadeAnew(among labels: some Sequence<String>, before type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Set<String> {
 		guard let levelsOfSteps, levelsOfSteps.hasPlainLevel(type, leadingTo: holeType) else { return [] }
 		let key = loopsAndPlace(of: type, leadingTo: holeType)
+		var labelsLost = labelsLost(by: type, among: key)
 		// Taken out and put back, so that a new label is added to the tables themselves and not to copies.
 		var known = labelsAsked.removeValue(forKey: key) ?? LabelsAsked()
+		known.lostByType[type] = nil
 		for label in labels where known.numbers.insert(labelNumbers.number(of: label)) {
 			var knownTypes = typesLosingLabels
 			typesLosingLabels = [:]
 			let types = typesLosing(label, among: key, levels: levelsOfSteps, knownFrom: &knownTypes)
 			if !types.isEmpty {
 				known.lost.append((label, types))
+				labelsLost.read(label, numbered: labelNumbers.number(of: label), lostBy: types, before: type)
 			}
 			typesLosingLabels = knownTypes
 		}
+		known.lostByType[type] = labelsLost
 		labelsAsked[key] = known
-		return labelsLost(by: type, among: key).labels
+		return labelsLost.labels
 	}
 
 	/// Those of the labels asked for by the types of `key` that `type`, one of them, loses.
@@ -119,11 +123,9 @@ struct SeamCycleReentryMemo {
 		guard let known = labelsAsked[key] else { return LabelsLost() }
 		var labelsLost = known.lostByType[type] ?? LabelsLost()
 		guard labelsLost.readCount < known.lost.count else { return labelsLost }
-		for (label, types) in GenerationWork.taking(known.lost[labelsLost.readCount...], by: .findingValuesMadeAnew) where types.contains(type) {
-			labelsLost.labels.insert(label)
-			labelsLost.numbers.insert(labelNumbers.number(of: label))
+		for (label, types) in GenerationWork.taking(known.lost[labelsLost.readCount...], by: .findingValuesMadeAnew) {
+			labelsLost.read(label, numbered: labelNumbers.number(of: label), lostBy: types, before: type)
 		}
-		labelsLost.readCount = known.lost.count
 		labelsAsked[key]?.lostByType[type] = labelsLost
 		return labelsLost
 	}
@@ -158,6 +160,15 @@ struct SeamCycleReentryMemo {
 		var numbers = NumberedLabels()
 		/// How many of `LabelsAsked.lost` the type has read.
 		var readCount = 0
+
+		/// Reads the next of `LabelsAsked.lost` for `type`.
+		mutating func read(_ label: String, numbered number: Int, lostBy types: Set<TypeDescription>, before type: TypeDescription) {
+			readCount += 1
+			if types.contains(type) {
+				labels.insert(label)
+				numbers.insert(number)
+			}
+		}
 	}
 
 	/// The types of `key` some later round of which gets a level without the value of `label`. The types of one group of loops are asked
