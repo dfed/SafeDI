@@ -125,6 +125,7 @@ extension DependencyTreeGenerator {
 				parameters: rootLevel.parameters,
 				builderFunctionNames: builderFunctionNames.includingHoleSites,
 				callsSeam: Self.holdsCallPassingUpPlaces(tree, of: world),
+				holesReadBefore: [],
 				fulfillersHaveLevels: false,
 				proof: publicMockContext.proof,
 				instantiables: typeDescriptionToFulfillingInstantiableMap,

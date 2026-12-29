@@ -121,8 +121,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.listingTypesBeneathLibraryTypes, default: 0] } == [93, 249, 753])
 		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [256, 1_024, 4_096])
+		// Each library type’s levels are looked through once: N(N + 1) / 2 cases, as many as their signatures list together.
+		#expect(work.map { $0[.lookingForFulfillersLevels, default: 0] } == [36, 136, 528])
 		// What the chain writes grows with its square too: each library type declares a level for every one beneath it.
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [8, 16, 32]) == [.declaringLevelsOfHoleTypes, .listingTypesBeneathLibraryTypes, .findingPlacesOfCalledLevels, .keepingHiddenValuesOfPlaces])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [8, 16, 32]) == [.declaringLevelsOfHoleTypes, .listingTypesBeneathLibraryTypes, .findingPlacesOfCalledLevels, .keepingHiddenValuesOfPlaces, .lookingForFulfillersLevels])
 	}
 
 	/// The value the app supplies stands at the bottom of a chain of types beneath one library type, so the library's work
@@ -466,8 +468,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: [Self.screensBesideReaderOfReceivedValue(count: size)]))
 		}
-		#expect(work.allSatisfy { $0[.settlingReadsOfRoot, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
+		#expect(work.map { $0[.findingLabelsReadOfForwarded, default: 0] } == [10, 18, 34])
 	}
 
 	@Test

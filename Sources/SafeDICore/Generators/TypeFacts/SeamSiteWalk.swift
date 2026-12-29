@@ -704,6 +704,7 @@ struct SeamSiteWalk {
 	struct FillAroundSite {
 		let fill: Int32
 		let call: DeclarationID
+		/// Shared by the sites inside the same calls.
 		let enclosingKeys: KeySets.ID
 		let hole: SeamSignature.Hole?
 		let declaredLabels: Set<String>
@@ -1143,6 +1144,10 @@ struct SeamSiteWalk {
 					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
 					lazy var positionByLevel: [Int: Int] = route.lastPositionByLevel
 					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
+					if labelsTold == nil {
+						// Each place of a type lists the others, so room that no list needs would add up as the lists do.
+						uncarriedDeclarations.reserveCapacity(answers.uncarried.count)
+					}
 					for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
 						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
 						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
@@ -1233,7 +1238,7 @@ struct SeamSiteWalk {
 					namingPathByFirstPath[sitePath] = pathOnRoute
 				}
 				visitBySite.append(walk.visit)
-				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, ownerVisit: owner, firstSite: firstSite, namesPlace: namesPlace, labelsToldAnew: labelsTold)
+				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: nil, ownerVisit: owner, firstSite: firstSite, namesPlace: namesPlace, labelsToldAnew: labelsTold)
 				let fillContextsOfOwner = fillContextsByScope[owner] ?? fillContexts(along: walk.route)
 				fillContextsByScope[owner] = fillContextsOfOwner
 				sites.append((placed, contents, fillContextsOfOwner))
@@ -1301,13 +1306,13 @@ struct SeamSiteWalk {
 			}
 			return copies
 		}
-		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each label, in the
+		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each property, in the
 		// order the tree's walk of calls reaches them.
 		var presentedBySitePath = [[Property]: [SeamSignature.Hole.UncarriedDeclaration]]()
 		for call in presentingCalls.sorted(by: { $0.order.lexicographicallyPrecedes($1.order) }) {
 			let insideFills = copiesInsideFills(call.fillContexts, placeFields: call.hole.fields)
 			var added = presentedBySitePath[call.hole.site.path, default: []]
-			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property.label == declaration.property.label }) {
+			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property == declaration.property }) {
 				added.append(declaration)
 			}
 			presentedBySitePath[call.hole.site.path] = added
@@ -1319,19 +1324,21 @@ struct SeamSiteWalk {
 		for (site, label, child) in buildableTreesOutsideLevelsMadeAnew {
 			outsideLevelsMadeAnew[site]?[label]?.placesInTree = placesInTree(of: child)
 		}
-		let placedSites = sites.enumerated().map { index, entry in
-			let (placed, contents, fillContexts) = entry
+		let placedSites = sites.indices.map { index in
+			let placed = sites[index].placed
+			let fillContexts = sites[index].fillContexts
 			let path = namingPathByFirstPath[placed.path] ?? placed.path
-			guard var contents else { return placed }
+			// Taken out of the list, so that its declarations are changed in place.
+			guard var contents = sites[index].contents.take() else { return placed }
 			for (declaration, child) in buildableTreesBySite[index] ?? [] {
 				contents.uncarriedDeclarations[declaration].placesInTree = placesInTree(of: child)
 			}
-			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
-			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownLabels.contains($0.property.label) }
-			let presentedLabels = ownLabels.union(calledCopies.map(\.property.label))
+			let ownProperties = Set(contents.uncarriedDeclarations.map(\.property))
+			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownProperties.contains($0.property) }
+			let presentedProperties = ownProperties.union(calledCopies.map(\.property))
 			let copiesInsideFillsOfOwner = copiesInsideFillsByScope[placed.ownerVisit] ?? copiesInsideFills(fillContexts, placeFields: [])
 			copiesInsideFillsByScope[placed.ownerVisit] = copiesInsideFillsOfOwner
-			calledCopies += copiesInsideFillsOfOwner.filter { !presentedLabels.contains($0.property.label) }
+			calledCopies += copiesInsideFillsOfOwner.filter { !presentedProperties.contains($0.property) }
 			return PlacedSite(
 				site: placed.site,
 				path: path,

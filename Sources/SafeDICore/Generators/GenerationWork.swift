@@ -60,6 +60,11 @@ public struct GenerationWork: Sendable {
 		/// types are settled together (`DependencyTreeGenerator.seamSignatures`): each place, once per library type, and each type
 		/// found, once per library type that calls that one.
 		case findingFulfillersOfPlaces
+		/// Finding which fills of calls stand around each place a library type holds (`SeamSiteWalk.ownSites`): one element for
+		/// each fill on the way to a place, whose own place is read by its position (`ConstructionScope.hole(ofFillBeforeLast:)`),
+		/// and one for each key in each set of the keys of the fills enclosing a call, made once for the places inside the same
+		/// calls. The step grows with the places and with the fills, never with the places times the fills of a call.
+		case findingFillsAroundPlaces
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
 		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value
@@ -162,6 +167,10 @@ public struct GenerationWork: Sendable {
 		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
 		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
 		case findingPlaceWays
+		/// Finding what stands on every way from the start of a graph to each of its nodes (`ImmediateDominators`), for the ways
+		/// an error names and for the edges a library's declaration graph removes: each node and each edge once a graph, and
+		/// each node that a look-up climbs through, whose paths shorten as they are read.
+		case findingDominators
 		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
 		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
 		case findingScopesOnSeveralRoutes
@@ -209,7 +218,8 @@ public struct GenerationWork: Sendable {
 		case listingFieldsOfEveryWay
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamPlaceTrees.placesByScope(of:)`): each
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
-		/// list of what it builds, and a loop's scopes share one.
+		/// list of what it builds, and a loop's scopes share one. Also each property of the types that a fill of a mock's call
+		/// builds, read once for the places the mock takes builders for (`MockParameterFills`).
 		case listingPlacesInTrees
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
@@ -583,6 +593,11 @@ public struct GenerationWork: Sendable {
 		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while
 		/// another one is made (`FillsRefusedInTurn`).
 		case settlingLoopsOfLibraryTypes
+		/// Reading the types that library types which call one another build, to settle their signatures
+		/// (`DependencyTreeGenerator.settleLoop`): each type once for each time that a library type of the loop whose tree holds it
+		/// is read, but none beneath a type whose whole tree is built from nothing (`selfContainedTypes(in:)`), and all of them
+		/// once more where the loop is confirmed.
+		case readingTypesOfLoopsOfLibraryTypes
 		/// Finding which receivers each parameter of a library type passes its value to
 		/// (`DependencyTreeGenerator.seamParameters(of:reads:parameterReads:proof:instantiables:)`): each receiver of its tree once
 		/// for each time that the library type is read, and again for each time that its label is asked for, but never for another
@@ -767,6 +782,28 @@ public struct GenerationWork: Sendable {
 		/// all these trees once, and each tree's scopes once more where a scope of them declares a label that others receive in
 		/// two forms.
 		case findingLabelsNoParameterCanPass
+
+		/// Finding which fills of a call are handed the memo of a library type's deferred parameter
+		/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`):
+		/// each value that a case of the call's dispatchers carries once for the whole call, each field of a fill, and, for each
+		/// label handed so, each case that leads to a dispatcher once for each round until nothing changes, and each case that
+		/// leads to a fill that takes the label.
+		case findingMemosHandedToFills
+
+		/// Listing the labels that a place which a call passes up carries on each way to it
+		/// (`SeamBuilderParameters.PresentedPlace`): each field and label once for the way that tells of it, but none that a way
+		/// holds as the first does.
+		case listingLabelsOfPresentedWays
+
+		/// Looking for the level of a library type that fills a place and is filled itself, in every library type that a run reads
+		/// (`SeamSignature.hasRequiredPlaceBeneathFulfillersLevel`): each case of each level that its signature lists once.
+		case lookingForFulfillersLevels
+
+		/// Finding the labels of the values a library type's initializer takes that its code reads
+		/// (`RootCode.labelsReadOfForwarded()`), where it takes one in a wrapper: each such value that the root's own body reads or
+		/// one of its functions captures, and each row the root's own body hands a function it calls. It visits no row of the
+		/// functions, of which each screen's can hold one for every screen built before it.
+		case findingLabelsReadOfForwarded
 	}
 
 	/// The step that did the work.

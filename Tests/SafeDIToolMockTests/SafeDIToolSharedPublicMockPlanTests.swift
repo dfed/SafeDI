@@ -224,6 +224,79 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		#expect(recordsRead == 10)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeOfPlansEachModuleStored_whenNearestPlacesOfMockAreNotFirstInItsTree(isLibraryHeldByBuilder: Bool) async throws {
+		// `Screen`'s tree reaches the places of `Cell` first, and those of `Panel`, in another order, are nearer to the builders.
+		// The names of the function that calls `Screen`'s mock follow one order of the twenty.
+		let parts = Array(1...20)
+		let nearestParts = parts.filter { $0.isMultiple(of: 2) }.reversed() + parts.filter { !$0.isMultiple(of: 2) }
+		func type(_ name: String, holding parts: [Int]) -> String {
+			"""
+			@Instantiable
+			public final class \(name): Instantiable, Sendable {
+			    init(\(parts.map { "part\($0): any Part\($0)" }.joined(separator: ", "))) {
+			\(parts.map { "        self.part\($0) = part\($0)" }.joined(separator: "\n"))
+			    }
+
+			\(parts.map { "    @Instantiated let part\($0): any Part\($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let shared = ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: ["""
+		import SafeDI
+
+		\(parts.map { "public protocol Part\($0): Sendable {}" }.joined(separator: "\n"))
+
+		\(type("Cell", holding: parts))
+
+		\(type("Panel", holding: Array(nearestParts)))
+
+		@Instantiable
+		public final class Row: Instantiable, Sendable {
+		    init(cell: Cell) {
+		        self.cell = cell
+		    }
+
+		    @Instantiated let cell: Cell
+		}
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Screen: Instantiable, Sendable {
+		    init(row: Row, panel: Panel) {
+		        self.row = row
+		        self.panel = panel
+		    }
+
+		    @Instantiated let row: Row
+		    @Instantiated let panel: Panel
+		}
+		"""])
+		let screen = isLibraryHeldByBuilder ? (label: "screenBuilder", type: "SendableInstantiator<Screen>") : (label: "screen", type: "Screen")
+		let library = ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: ["""
+		import SafeDI
+		import Shared
+
+		@Instantiable(generateDependencyTree: true, generateMock: .public)
+		public final class Window: Instantiable, Sendable {
+		    init(\(screen.label): \(screen.type)) {
+		        self.\(screen.label) = \(screen.label)
+		    }
+
+		    @Instantiated let \(screen.label): \(screen.type)
+		}
+		"""], dependencies: ["Shared"])
+		try await expectSameCodeFromStoredAndComputedPlans(of: [shared, library])
+	}
+
+	@Test(arguments: AppWithPublicMocksInLoop.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeOfPlansEachModuleStored_whenFillsLeadBackToLibraryWithPublicMock(app: AppWithPublicMocksInLoop, reversesProperties: Bool) async throws {
+		// The places of a library’s mock are passed up through the app’s own fills, and the names of the builders that
+		// carry them follow the order of the library’s plan.
+		try await expectSameCodeFromStoredAndComputedPlans(of: app.modules(reversesProperties: reversesProperties))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeOfPlansEachModuleStored_whenPlansOfStackedLibrariesWithInternalTypesAreHandedOn() async throws {
@@ -421,6 +494,221 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 				],
 				integration: .swiftPackagePlugin,
 				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// An app whose own types fill the places of a library with a public mock and build that library’s types again.
+	enum AppWithPublicMocksInLoop: CaseIterable {
+		case twoLibrariesOpenedInsideAndOutsideFill
+		case libraryOpenedLazilyInsideFill
+		case libraryWhoseTypesHaveOtherNames
+		case libraryOpenedInsideHolderOfFill
+		case publicMocksThatOpenEachOther
+		/// The mock of `Screen` finds the places of its `Panel` first through the `Screen` it opens again.
+		case panelFoundBehindLoopFirst
+		case libraryThatOpensItself
+		case twoLibrariesAndLoopInsideFill
+
+		/// The modules of the app, whose types declare their properties in the order written here or in the reverse one.
+		func modules(reversesProperties: Bool) -> [ModuleFixture] {
+			switch self {
+			case .twoLibrariesOpenedInsideAndOutsideFill:
+				[
+					Self.module("Shared", protocols: ["Need0", "Need1"], declaresNote: true, types: [
+						.init(name: "Leaf"),
+						.init(name: "Theme"),
+						.init(name: "Panel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>", "@Instantiated need0Lazy: LazilyInstantiated<any Need0>"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated leaf: Leaf", "@Received theme: Theme", "@Instantiated panel: Panel", "@Forwarded note: Note"]),
+					], reversesProperties: reversesProperties),
+					Self.module("LibraryA", dependencies: ["Shared"], types: [
+						.init(name: "OtherPanel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>"]),
+						.init(name: "OtherScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated otherPanel: OtherPanel", "@Forwarded note: Note"]),
+					], reversesProperties: reversesProperties),
+					Self.module("LibraryB", dependencies: ["Shared"], types: [
+						.init(name: "ThirdPanel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>"]),
+						.init(name: "ThirdScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated thirdPanel: ThirdPanel", "@Forwarded note: Note"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Shared", "LibraryA", "LibraryB"], types: [
+						.init(name: "Mark"),
+						.init(name: "Holder", properties: ["@Received(onlyIfAvailable: true) mark: Mark?", "@Instantiated secondOtherScreenBuilder: Instantiator<OtherScreen>", "@Instantiated otherScreenBuilder: SendableInstantiator<OtherScreen>"]),
+						.init(name: "Provider0", fulfills: "Need0", properties: ["@Instantiated holder: Holder"]),
+						.init(name: "Provider1", fulfills: "Need1", properties: ["@Instantiated screenBuilder: SendableInstantiator<Screen>"]),
+						.init(name: "Root", arguments: "generateMock: true", properties: ["@Instantiated thirdScreenBuilder: Instantiator<ThirdScreen>", "@Instantiated otherScreenBuilder: Instantiator<OtherScreen>", "@Instantiated screenBuilder: SendableInstantiator<Screen>", "@Instantiated theme: Theme", "@Instantiated mark: Mark"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .libraryOpenedLazilyInsideFill:
+				[
+					Self.module("Feature", protocols: ["Need0", "Need1"], types: [
+						.init(name: "Theme"),
+						.init(name: "Row", properties: ["@Instantiated cellBuilder: Instantiator<Cell>"]),
+						.init(name: "Cell", properties: ["@Instantiated need0: any Need0", "@Instantiated rowBuilder: Instantiator<Row>"]),
+						.init(name: "Panel", properties: ["@Instantiated need1: any Need1", "@Instantiated need0: any Need0"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated row: Row", "@Received(onlyIfAvailable: true) theme: Theme?", "@Instantiated panelBuilder: Instantiator<Panel>"]),
+						.init(name: "OtherPanel", properties: ["@Instantiated need1: any Need1"]),
+						.init(name: "OtherScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenLazy: LazilyInstantiated<Screen>", "@Instantiated otherPanelBuilder: Instantiator<OtherPanel>"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Feature"], types: [
+						.init(name: "Mark"),
+						.init(name: "Provider0", fulfills: "Need0", properties: ["@Received mark: Mark", "@Instantiated secondScreenLazy: LazilyInstantiated<Screen>", "@Instantiated screenLazy: SendableLazilyInstantiated<Screen>"]),
+						.init(name: "Provider1", fulfills: "Need1"),
+						.init(name: "Root", arguments: "generateMock: true", properties: ["@Instantiated screenOnceMoreBuilder: Instantiator<Screen>", "@Instantiated screenBuilder: SendableInstantiator<Screen>", "@Instantiated mark: Mark"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .libraryWhoseTypesHaveOtherNames:
+				Self.libraryOpenedLazilyInsideFill.modules(reversesProperties: reversesProperties).map(Self.renamingTypes(of:))
+			case .libraryOpenedInsideHolderOfFill:
+				[
+					Self.module("Feature", protocols: ["Need0", "Need1"], declaresNote: true, types: [
+						.init(name: "Theme"),
+						.init(name: "Panel", properties: ["@Instantiated need1Lazy: SendableLazilyInstantiated<any Need1>", "@Instantiated need0Lazy: SendableLazilyInstantiated<any Need0>"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Received(onlyIfAvailable: true) theme: Theme?", "@Instantiated panelBuilder: Instantiator<Panel>", "@Forwarded note: Note"]),
+						.init(name: "OtherPanel", properties: ["@Instantiated need1Lazy: SendableLazilyInstantiated<any Need1>"]),
+						.init(name: "OtherScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated otherPanelBuilder: Instantiator<OtherPanel>", "@Forwarded note: Note"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Feature"], types: [
+						.init(name: "Mark"),
+						.init(name: "Holder", properties: ["@Received mark: LazilyInstantiated<Mark>", "@Instantiated secondOtherScreenBuilder: SendableInstantiator<OtherScreen>", "@Instantiated otherScreenBuilder: SendableInstantiator<OtherScreen>", "@Forwarded word: Note"]),
+						.init(name: "Provider0", fulfills: "Need0", properties: ["@Instantiated holderBuilder: Instantiator<Holder>"]),
+						.init(name: "Provider1", fulfills: "Need1", properties: ["@Instantiated screenBuilder: SendableInstantiator<Screen>"]),
+						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated otherScreenBuilder: Instantiator<OtherScreen>", "@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated mark: LazilyInstantiated<Mark>"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .publicMocksThatOpenEachOther:
+				[
+					Self.module("Feature", protocols: ["Need0", "Need1"], types: [
+						.init(name: "Cell", arguments: "generateMock: .public", properties: ["@Instantiated rowBuilder: Instantiator<Row>", "@Instantiated need0: any Need0"]),
+						.init(name: "Row", arguments: "generateMock: .public", properties: ["@Instantiated cellBuilder: Instantiator<Cell>", "@Instantiated need1: any Need1"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Feature"], types: [
+						.init(name: "Holder", properties: ["@Instantiated rowOtherBuilder: Instantiator<Row>", "@Instantiated rowBuilder: SendableInstantiator<Row>"]),
+						.init(name: "Provider0", fulfills: "Need0", properties: ["@Instantiated holderBuilder: Instantiator<Holder>"]),
+						.init(name: "Provider1", fulfills: "Need1", properties: ["@Instantiated rowBuilder: SendableInstantiator<Row>"]),
+						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated rowOtherLazy: LazilyInstantiated<Row>"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .panelFoundBehindLoopFirst:
+				[
+					Self.module("Shared", protocols: ["Need0", "Need1"], types: [
+						.init(name: "Cell", properties: ["@Instantiated need0Lazy: LazilyInstantiated<any Need0>"]),
+						.init(name: "Row", properties: ["@Instantiated cellBuilder: Instantiator<Cell>"]),
+						.init(name: "Panel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>", "@Instantiated need0Lazy: LazilyInstantiated<any Need0>"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated row: Row", "@Instantiated screenAgainBuilder: Instantiator<Screen>", "@Instantiated panel: Panel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Shared"], types: [
+						.init(name: "Provider0", fulfills: "Need0"),
+						.init(name: "Provider1", fulfills: "Need1"),
+						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .libraryThatOpensItself:
+				[
+					Self.module("Shared", protocols: ["Need0", "Need1"], types: [
+						.init(name: "Theme"),
+						.init(name: "Panel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>", "@Instantiated need0Lazy: LazilyInstantiated<any Need0>"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenAgainBuilder: SendableInstantiator<Screen>", "@Received theme: Theme", "@Instantiated panel: Panel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("LibraryA", dependencies: ["Shared"], types: [
+						.init(name: "OtherPanel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>"]),
+						.init(name: "OtherScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: SendableInstantiator<Screen>", "@Instantiated otherPanel: OtherPanel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("LibraryB", dependencies: ["Shared"], types: [
+						.init(name: "ThirdPanel", properties: ["@Instantiated need1Lazy: LazilyInstantiated<any Need1>"]),
+						.init(name: "ThirdScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated thirdPanel: ThirdPanel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Shared", "LibraryA", "LibraryB"], types: [
+						.init(name: "Mark"),
+						.init(name: "Provider0", fulfills: "Need0", properties: ["@Received mark: Mark"]),
+						.init(name: "Provider1", fulfills: "Need1"),
+						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated thirdScreenBuilder: Instantiator<ThirdScreen>", "@Instantiated otherScreen: OtherScreen", "@Instantiated screenLazy: SendableLazilyInstantiated<Screen>", "@Instantiated theme: Theme", "@Instantiated mark: Mark"]),
+					], reversesProperties: reversesProperties),
+				]
+			case .twoLibrariesAndLoopInsideFill:
+				[
+					Self.module("Shared", protocols: ["Need0", "Need1"], types: [
+						.init(name: "Theme"),
+						.init(name: "Row", properties: ["@Instantiated cellBuilder: Instantiator<Cell>"]),
+						.init(name: "Cell", properties: ["@Instantiated need0: any Need0", "@Instantiated rowBuilder: Instantiator<Row>"]),
+						.init(name: "Panel", properties: ["@Instantiated need1: any Need1", "@Instantiated need0: any Need0"]),
+						.init(name: "Screen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated row: Row", "@Received theme: Theme", "@Instantiated panel: Panel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("LibraryA", dependencies: ["Shared"], types: [
+						.init(name: "OtherPanel", properties: ["@Instantiated need1: any Need1"]),
+						.init(name: "OtherScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated otherPanel: OtherPanel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("LibraryB", dependencies: ["Shared"], types: [
+						.init(name: "ThirdPanel", properties: ["@Instantiated need1: any Need1"]),
+						.init(name: "ThirdScreen", arguments: "generateDependencyTree: true, generateMock: .public", properties: ["@Instantiated screenBuilder: Instantiator<Screen>", "@Instantiated thirdPanel: ThirdPanel"]),
+					], reversesProperties: reversesProperties),
+					Self.module("App", dependencies: ["Shared", "LibraryA", "LibraryB"], types: [
+						.init(name: "Holder", properties: ["@Instantiated secondScreen: Screen", "@Instantiated screenLazy: LazilyInstantiated<Screen>"]),
+						.init(name: "Provider0", fulfills: "Need0", properties: ["@Instantiated holderBuilder: Instantiator<Holder>"]),
+						.init(name: "Provider1", fulfills: "Need1"),
+						.init(name: "Root", arguments: "generateMock: .public", properties: ["@Instantiated thirdScreenBuilder: Instantiator<ThirdScreen>", "@Instantiated otherScreen: OtherScreen", "@Instantiated screen: Screen", "@Instantiated theme: Theme"]),
+					], reversesProperties: reversesProperties),
+				]
+			}
+		}
+
+		private struct TypeOfModule {
+			let name: String
+			var arguments = ""
+			var fulfills: String?
+			var properties = [String]()
+		}
+
+		/// The module with names of types that sort in another order.
+		private static func renamingTypes(of module: ModuleFixture) -> ModuleFixture {
+			let names: KeyValuePairs = ["OtherPanel": "A1", "Need0": "A2", "Theme": "A3", "Row": "A4", "Screen": "A5", "Root": "A6", "Need1": "A7", "Provider1": "A8", "Panel": "A9", "Cell": "B1", "Provider0": "B2", "Mark": "B3", "OtherScreen": "B4"]
+			return ModuleFixture(
+				name: module.name,
+				packageName: module.packageName,
+				swiftFileContent: module.swiftFileContent.map { file in
+					names.reduce(file) { content, name in
+						content.replacingOccurrences(of: "\\b\(name.key)\\b", with: name.value, options: .regularExpression)
+					}
+				},
+				dependencies: module.dependencies,
+			)
+		}
+
+		private static func module(
+			_ name: String,
+			dependencies: [String] = [],
+			protocols: [String] = [],
+			declaresNote: Bool = false,
+			types: [TypeOfModule],
+			reversesProperties: Bool,
+		) -> ModuleFixture {
+			let imports = (["SafeDI"] + dependencies).map { "import \($0)" }
+			let note = declaresNote ? ["public final class Note: Sendable {\n    public init() {}\n}"] : []
+			let declarations = types.map { type in
+				let arguments = [type.arguments, type.fulfills.map { "fulfillingAdditionalTypes: [\($0).self]" } ?? ""].filter { !$0.isEmpty }
+				let properties = (reversesProperties ? type.properties.reversed() : type.properties).map { property in
+					let words = property.split(separator: " ", maxSplits: property.hasPrefix("@Received(") ? 2 : 1).map(String.init)
+					return (macro: words.dropLast().joined(separator: " "), declaration: words[words.count - 1])
+				}
+				// Only the module itself can call the initializer of a library’s type that has properties.
+				let access = name == "App" || type.properties.isEmpty ? "public " : ""
+				return """
+				@Instantiable\(arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))")
+				public final class \(type.name): Instantiable, \(type.fulfills.map { "\($0), " } ?? "")@unchecked Sendable {
+				    \(access)init(\(properties.map(\.declaration).joined(separator: ", "))) {
+				\(properties.map { property in
+					let label = property.declaration.prefix { $0 != ":" }
+					return "        self.\(label) = \(label)"
+				}.joined(separator: "\n"))
+				    }
+
+				\(properties.map { "    \($0.macro) public let \($0.declaration)" }.joined(separator: "\n"))
+				}
+				"""
+			}
+			return ModuleFixture(
+				name: name,
+				packageName: "Shop",
+				swiftFileContent: [(imports + protocols.map { "public protocol \($0): Sendable {}" } + note + declarations).joined(separator: "\n\n")],
+				dependencies: dependencies,
 			)
 		}
 	}

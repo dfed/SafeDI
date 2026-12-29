@@ -57,6 +57,11 @@ extension SeamSignature.Places {
 		public init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:]) {
 			self.route = route
 			var bindings = [(label: String, position: Int, declaration: Int)]()
+			var isALabelBoundAgain = false
+			let declarationCount = route.levels.reduce(0) { $0 + places.declarationsBeforeAnyNextProperty(ofLevel: $1).count }
+			bindings.reserveCapacity(declarationCount)
+			nearest.reserveCapacity(declarationCount)
+			positionBoundAt.reserveCapacity(declarationCount)
 			for (position, level) in route.levels.enumerated() {
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				var indices = Array(declarations.indices)
@@ -66,12 +71,12 @@ extension SeamSignature.Places {
 					indices = indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
 				}
 				for index in indices {
-					let declaration = declarations[index]
-					let label = declaration.field.property.label
-					if !declaration.isCycleParameter || !positionsOfLaterRounds.contains(position) {
+					// Read where it stands: a copy of a declaration costs more than all else done with it here.
+					let label = declarations[index].field.property.label
+					if !declarations[index].isCycleParameter || !positionsOfLaterRounds.contains(position) {
 						positionBoundAt[label] = position
 					}
-					nearest[label] = (position, index)
+					isALabelBoundAgain = nearest.updateValue((position, index), forKey: label) != nil || isALabelBoundAgain
 					bindings.append((label, position, index))
 				}
 			}
@@ -88,13 +93,14 @@ extension SeamSignature.Places {
 			// route of a test does.
 			let functionLevelOfLastOpening = lastOpening.map { route.levels[lastOpeningIsOfFill && $0 + 1 < route.levels.count ? $0 + 1 : $0] }
 			// The order the labels are bound in: a label bound again stands at its later place alone.
-			for (label, position, index) in bindings where nearest[label].map({ $0 == (position, index) }) == true {
+			for (label, position, index) in bindings where !isALabelBoundAgain || nearest[label].map({ $0 == (position, index) }) == true {
 				let level = route.levels[position]
 				guard places.isBoundBeforeNextProperty(level: level, declaration: index) else {
 					uncarried.append(.uncarried(level: level, declaration: index))
 					continue
 				}
-				let declaration = places.declaration(level: level, declaration: index)
+				// Of a declaration bound there, all that is read here is the same before every next property.
+				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				let isBoundOutsideFillsFunction = fillEntriesOpenedByClosingCalls[position].map { !$0.contains(label) } ?? false
 				let innermostFunction: Int? = if siteOpensSendableFunction {
 					Answer.siteFunction
@@ -104,11 +110,11 @@ extension SeamSignature.Places {
 					nil
 				}
 				guard let innermostFunction else {
-					fields.append(declaration.field)
-					if let hiding = declaration.fillFieldHiding {
+					fields.append(declarations[index].field)
+					if let hiding = declarations[index].fillFieldHiding {
 						labelsOfFillFieldsHiding.insert(label)
 						if let hidden = Self.declaration(before: index, at: position, ofLabel: label, along: route, places: places),
-						   hidden.field.property != declaration.field.property
+						   hidden.field.property != declarations[index].field.property
 						{
 							let calledSeam = if case let .boundByPassingUpSeam(_, _, place) = hidden.reason {
 								place.seamType
@@ -127,7 +133,7 @@ extension SeamSignature.Places {
 					continue
 				}
 				// A parameter of the seam is the caller's own, which a fill reads from its own scope.
-				guard !declaration.isSeamParameter else { continue }
+				guard !declarations[index].isSeamParameter else { continue }
 				uncarried.append(.boundOutsideSendableFunction(level: level, declaration: index, functionLevel: innermostFunction))
 				labelsBoundOutsideSendableFunction.insert(label)
 			}

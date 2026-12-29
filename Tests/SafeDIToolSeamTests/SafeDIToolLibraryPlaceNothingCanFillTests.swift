@@ -91,6 +91,40 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(panes.map { $0.isMultiple(of: 2) })", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
+	/// `Pane4` would read the `Lamp2` that its place isn’t handed only through the panes before it. None of them is made, since each
+	/// reads the `Lamp1` that its own place isn’t handed.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfPaneThatLedOnlyThroughOthers_whenTheirFillsAreErrorsTogether(reversed: Bool) async throws {
+		let app = Self.appWhosePanesAreRefusedTogether(panesOfEachTown: 4)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probes = (1...4).map { "((Root().town.street\($0).block.houseBuilder.instantiate() as! House\($0)).den as! Room\($0)).window != nil" }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false, false, true]", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
+	/// The same ring of three towns as below, with the places as they are today: one module fills `Pane4`’s and `Pane6`’s too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfFirstTownsSecondPaneAlone_whenFillsOfRingOfThreeTownsAreDecidedOnlyTogether(reversed: Bool) async throws {
+		let app = Self.appWhosePanesBuildTownAgain(towns: 3, panesOfEachTown: 2, panesReadNextLamp: true)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		// The first two are the first town’s. The others are reached through the last pane of the town before, where it is made.
+		let probes = (1...6).map { pane in
+			let town = pane < 3 ? "Optional(Root().town)" : pane < 5 ? "secondTown" : "thirdTown"
+			return "\(town).map { (($0.street\(pane).block.houseBuilder.instantiate() as! House\(pane)).den as! Room\(pane)).window != nil }"
+		}
+		let splitProbe = """
+		{
+			let secondTown = (((Root().town.street2.block.houseBuilder.instantiate() as! House2).den as! Room2).window as? Pane2)?.townBuilder.instantiate()
+			let thirdTown = secondTown.flatMap { ((($0.street4.block.houseBuilder.instantiate() as! House4).den as! Room4).window as? Pane4)?.townBuilder.instantiate() }
+			return [\(probes.joined(separator: ", "))]
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[Optional(false), Optional(true), Optional(false), Optional(false), nil, nil]", splitProbe: splitProbe, filesToDelete: &files)
+	}
+
 	/// Round a ring of three towns only `Pane2` is certain to be made. `Pane3` is an error only while `Pane5` or `Pane6` leads
 	/// back to it, and those in turn depend on `Pane4` and `Pane5`. Only one answer fits,
 	/// every second pane, but no single fill settles it. So SafeDI leaves the places from the third on `nil`.
@@ -108,6 +142,19 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		} matching: { issue in
 			issue.error == nil && issue.comments.isEmpty
 		}
+	}
+
+	/// While every fill is made, `Pane1`, which reads the `Lamp1` of the house around it, makes an error of `Pane4`, which leads to
+	/// it. Without `Pane1`, `Town` asks for other values than before, and only with those is `Pane4` found to be none.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenItsFillIsFoundRightOnlyOnceTownAsksForOtherValues(reversed: Bool) async throws {
+		let app = Self.appWhoseLastPaneLeadsToFirst
+		// Beneath `Pane4` the place of `Pane1` stays `nil`, so its own window alone is compared.
+		let probe = "{ (root: Root) in (((root.town.street4.block.houseBuilder.instantiate() as! House4).den as! Room4).window as? Pane4)?.lamp5 === root.lamp5 }(Root())"
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: probe, filesToDelete: &files)
 	}
 
 	/// `Pane1` is an error only while `Pane2` and `Pane3` are made, `Pane2` only while `Pane3` is, and `Pane3` only while `Pane1` is. So
@@ -222,13 +269,15 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// The library type’s own place carries a value of the `Pane`’s label, but in a form that can’t give the `Pane` what it reads,
 	/// so the fill is as much an error as where the place carries none.
-	@Test(arguments: FormOfLamp.allCases, [false, true])
+	/// Under the SwiftPM plugin, the calling module works out the signature itself.
+	@Test(arguments: FormOfLamp.allCases.flatMap { form in [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin].map { (form, $0) } }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_asksCallerForNothing_whenFillLeftNilReadsLabelInAnotherFormThanItsPlaceCarries(form: FormOfLamp, reversed: Bool) async throws {
+	mutating func generate_asksCallerForNothing_whenFillLeftNilReadsLabelInAnotherFormThanItsPlaceCarries(formAndIntegration: (FormOfLamp, MultiModuleIntegration), reversed: Bool) async throws {
+		let (form, integration) = formAndIntegration
 		let app = Self.app(lampReadAs: form)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: Self.windowIsBuilt(lampMadeBy: .house, street: "Root().hall.street"), filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), integration: integration, oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: Self.windowIsBuilt(lampMadeBy: .house, street: "Root().hall.street"), filesToDelete: &files)
 	}
 
 	/// Each of `Town`’s two panes reads what the other’s place isn’t handed, and builds a `Town` again. So each fill is an error
@@ -333,8 +382,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false]", splitProbe: "[\(probes.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
-	/// The `Shelf` of `Pane1` is a library type with an open place that no loop leads through, reads the lamp under another name,
-	/// or is built with a value forwarded to it. Each still reads the lamp that the other pane’s place isn’t handed.
+	/// The `Shelf` of `Pane1` is a library type with an open place that no loop leads through, reads the lamp only if available or
+	/// under another name, or is built with a value forwarded to it. Each still reads the lamp that the other pane’s place isn’t handed.
 	@Test(arguments: FormOfShelf.allCases.filter { $0 != .plain }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesBothPlacesNil_whenAnotherFormOfTypeReadsLampBeneathPane(formOfShelf: FormOfShelf, reversed: Bool) async throws {
@@ -748,7 +797,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// Each `Town` of a ring leaves its places `nil`, or one does and the ring leads back to it through the others. Either way each
 	/// type is read as often, whatever the ring’s length.
-	@Test(arguments: [(townsAreQuiet: false, sizes: [2, 4, 8], expectedSteps: [16, 32, 64]), (townsAreQuiet: true, sizes: [8, 16, 32], expectedSteps: [54, 102, 198])])
+	@Test(arguments: [(townsAreQuiet: false, sizes: [2, 4, 8], expectedSteps: [8, 16, 32]), (townsAreQuiet: true, sizes: [8, 16, 32], expectedSteps: [28, 52, 100])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_settlesInProportionToTheRing_whenPanesOfEachTownBuildTheNextOne(ring: (townsAreQuiet: Bool, sizes: [Int], expectedSteps: [Int])) async throws {
 		var steps = [Int]()
@@ -761,6 +810,22 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .settlingLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
 		#expect(steps == ring.expectedSteps)
+	}
+
+	/// The towns of a ring share a hub of services. More towns, more services or both at once add up, and never multiply: a town
+	/// is read without what the hub builds.
+	@Test(arguments: GrowthOfTownsWithHub.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsTypesInProportionToTownsAndServices_whenTownsOfRingShareServices(growth: GrowthOfTownsWithHub) async throws {
+		var typesRead = [Int]()
+		for size in growth.sizes {
+			let work = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesBuildTownAgain(towns: size.towns, services: size.services).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			typesRead.append(work.recorded.reduce(0) { $1.step == .readingTypesOfLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
+		}
+		#expect(typesRead == growth.typesRead)
 	}
 
 	/// Each town of a ring builds the next one and hands on the lamps that the others ask for. A ring twice as long has twice the
@@ -776,7 +841,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			receiversRead.append(work.recorded.reduce(0) { $1.step == .matchingReceiversToParameters ? $0 + $1.elementCount : $0 })
 		}
-		#expect(receiversRead == [678, 2_886, 11_910])
+		#expect(receiversRead == [423, 1_803, 7_443])
 	}
 
 	/// Each library type that the ring’s module calls leads to every town. The types beneath all of them are read once for a label
@@ -793,6 +858,32 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			scopesRead.append(work.recorded.reduce(0) { $1.step == .findingLabelsNoParameterCanPass ? $0 + $1.elementCount : $0 })
 		}
 		#expect(scopesRead == [96, 192, 384])
+	}
+
+	enum GrowthOfTownsWithHub: String, CaseIterable, CustomTestStringConvertible {
+		case towns
+		case services
+		case both
+
+		var testDescription: String {
+			rawValue
+		}
+
+		var sizes: [(towns: Int, services: Int)] {
+			switch self {
+			case .towns: [(2, 16), (4, 16), (8, 16)]
+			case .services: [(2, 16), (2, 32), (2, 64)]
+			case .both: [(2, 16), (4, 32), (8, 64)]
+			}
+		}
+
+		var typesRead: [Int] {
+			switch self {
+			case .towns: [85, 153, 289]
+			case .services: [85, 101, 133]
+			case .both: [85, 169, 337]
+			}
+		}
 	}
 
 	/// Each fill is an error only while the one before it is made. SafeDI decides them in one go, so it reads the `Town` as often
@@ -814,7 +905,48 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(settlingSteps == [7, 7, 7])
 		// These were 697, 1,783 and 4,839 while a place could also be made without that being certain. Settling the loop again for
 		// every second pane, as SafeDI did before, takes 1,359, 6,276 and 32,224.
-		#expect(findingSteps == [753, 1_899, 5_075])
+		#expect(findingSteps == [732, 1_858, 4_994])
+	}
+
+	enum GrowthOfPanesRefusedTogether: String, CaseIterable, CustomTestStringConvertible {
+		case panes
+		case towns
+		case both
+
+		var testDescription: String {
+			rawValue
+		}
+
+		var sizes: [(towns: Int, panesOfEachTown: Int)] {
+			switch self {
+			case .panes: [(2, 4), (2, 8), (2, 16)]
+			case .towns: [(2, 4), (4, 4), (8, 4)]
+			case .both: [(2, 2), (4, 4), (8, 8)]
+			}
+		}
+
+		var findingSteps: [Int] {
+			switch self {
+			case .panes: [622, 1_250, 2_506]
+			case .towns: [622, 1_234, 2_458]
+			case .both: [308, 1_234, 4_934]
+			}
+		}
+	}
+
+	/// The fills that are surely errors are left out together, and what they all lead to is looked for on other ways once, not once for
+	/// each of them. Once for each of them, 4, 8 and 16 panes in each of two towns took 812, 2,016 and 5,576 steps.
+	@Test(arguments: GrowthOfPanesRefusedTogether.allCases, [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesLeftNilInProportionToPanes_whenAllButOneAreErrorsAndLeadToTheLastPlacesLamp(growth: GrowthOfPanesRefusedTogether, reversed: Bool) async throws {
+		var steps = [Int]()
+		for (towns, panesOfEachTown) in growth.sizes {
+			// The walk that the fold is compared with takes every way through the towns, which multiply with the panes of each.
+			try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+				try await steps.append(findingPlacesLeftNil(in: Self.appWhosePanesAreRefusedTogether(towns: towns, panesOfEachTown: panesOfEachTown).modules(reversed: reversed)))
+			}
+		}
+		#expect(steps == growth.findingSteps)
 	}
 
 	/// What each type of a ring asks for goes round the ring to every other one.
@@ -829,7 +961,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .settlingLoopsOfLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [24, 48, 96])
+		#expect(steps == [15, 31, 63])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -1154,10 +1286,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "\(app.name)-\(caller.rawValue)", text: app.text.components(separatedBy: "// module: App")[0] + modules.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	/// In which form the `Lamp` that `House` builds is read on the way to the `Pane`, and by it.
+	/// How the `Shelf` beneath a pane reads the lamp that the pane’s place isn’t handed.
 	enum FormOfShelf: String, CaseIterable, CustomTestStringConvertible {
 		case plain
 		case libraryType
+		case readsLampOnlyIfAvailable
 		case readsLampUnderAnotherName
 		case takesForwardedValue
 
@@ -1166,6 +1299,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// In which form the `Lamp` that `House` builds is read on the way to the `Pane`, and by it.
 	enum FormOfLamp: String, CaseIterable, CustomTestStringConvertible {
 		/// The `Room` receives it only if available, and the `Pane` requires it.
 		case onlyIfAvailableByRoom
@@ -1215,9 +1349,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	///   - formOfShelf: How that `Shelf` is declared.
 	///   - secondPaneReadsHiddenLamp: Whether `Pane2` reads the `Lamp2` of its own `House2` too, which its place isn’t handed.
 	///   - paneIsNamedByYard: Whether a library type `Yard` builds the `Pane1` by its own name, beside a `Town`.
+	///   - services: How many services the `Hub` builds that each `Town` builds one of. No `Hub` for none.
 	///   - rootFillsLastWindow: Whether the ring is in a module of its own, and the first `Town` builds a street more, whose window
 	///     only the module of the `Root` fills.
-	private static func appWhosePanesBuildTownAgain(towns: Int = 1, panesOfEachTown: Int = 2, quietTowns: Int = 0, panesReadNextLamp: Bool = false, panesWithBarn: Set<Int> = [], formOfShelf: FormOfShelf = .plain, townIsBuiltByLibrary: Bool = false, secondPaneReadsHiddenLamp: Bool = false, paneIsNamedByYard: Bool = false, rootFillsLastWindow: Bool = false) -> LibraryOwnTreeApp {
+	private static func appWhosePanesBuildTownAgain(towns: Int = 1, panesOfEachTown: Int = 2, quietTowns: Int = 0, panesReadNextLamp: Bool = false, panesWithBarn: Set<Int> = [], formOfShelf: FormOfShelf = .plain, townIsBuiltByLibrary: Bool = false, secondPaneReadsHiddenLamp: Bool = false, paneIsNamedByYard: Bool = false, services: Int = 0, rootFillsLastWindow: Bool = false) -> LibraryOwnTreeApp {
 		let numbers = 1...(panesOfEachTown * towns)
 		let lastWindow = numbers.upperBound + 1
 		func town(_ index: Int) -> String {
@@ -1228,9 +1363,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 		let square = type("Square", isLibraryType: true, ["@Instantiated public let street1: Street1", "@Instantiated public let town: Town"])
 		let yard = type("Yard", isLibraryType: true, ["@Instantiated public let pane1: Pane1", "@Instantiated public let town: Town"])
+		let hub = services > 0 ? ["@Instantiated public let hub: Hub"] : []
+		let typesOfHub = services > 0
+			? ([type("Hub", (0..<services).map { "@Instantiated public let service\($0): Service\($0)" })] + (0..<services).map { type("Service\($0)", []) }).joined(separator: "\n")
+			: ""
 		let ringOfTowns = (0..<towns).map { index in
 			let streets = ((1...panesOfEachTown).map { panesOfEachTown * index + $0 } + (index == 0 && rootFillsLastWindow ? [lastWindow] : [])).map { "@Instantiated public let street\($0): Street\($0)" }
-			return type(town(index), isLibraryType: true, streets + (index == 0 && quietTowns > 0 ? ["@Instantiated public let nextBuilder: Instantiator<QuietTown0>"] : []))
+			return type(town(index), isLibraryType: true, hub + streets + (index == 0 && quietTowns > 0 ? ["@Instantiated public let nextBuilder: Instantiator<QuietTown0>"] : []))
 		} + (0..<quietTowns).map { index in
 			type(quietTown(index), isLibraryType: true, ["@Instantiated public let nextBuilder: Instantiator<\(quietTown(index + 1))>"])
 		}
@@ -1265,6 +1404,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			let shelf = switch formOfShelf {
 			case .plain: type("Shelf\(number)", readsOfLamps)
 			case .libraryType: type("Shelf\(number)", isLibraryType: true, readsOfLamps + ["@Instantiated(onlyIfAvailable: true) public let sign: (any Sign)?"]) + "\npublic protocol Sign: Sendable {}"
+			case .readsLampOnlyIfAvailable: type("Shelf\(number)", lamps.map { "@Received(onlyIfAvailable: true) public let lamp\($0): Lamp\($0)?" })
 			case .readsLampUnderAnotherName: type("Shelf\(number)", lamps.map { "@Received(fulfilledByDependencyNamed: \"lamp\($0)\", ofType: Lamp\($0).self) public let light\($0): Lamp\($0)" })
 			case .takesForwardedValue: type("Shelf\(number)", readsOfLamps + ["@Forwarded public let note: String"])
 			}
@@ -1275,6 +1415,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			].joined(separator: "\n")
 		}.joined(separator: "\n"))
 		\(ringOfTowns.joined(separator: "\n"))
+		\(typesOfHub)
 		\(townIsBuiltByLibrary ? square : "")
 		\(paneIsNamedByYard ? yard : "")
 		\(rootFillsLastWindow ? moduleOfRoot : "")
@@ -1285,7 +1426,8 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// The library modules `Plans`, `Houses`, `Rooms` and `Streets` with `streets` streets, each of which leads to a house that builds
 	/// a lamp of its own above a room whose window nothing in these modules fills.
-	private static func librariesBeneathTowns(streets: Int) -> String {
+	/// - Parameter lampOfHouse: The number of the lamp that the house of a street builds, by the street’s number.
+	private static func librariesBeneathTowns(streets: Int, lampOfHouse: (_ street: Int) -> Int = { $0 }) -> String {
 		func ofEach(_ declaration: (_ number: Int) -> String) -> String {
 			(1...streets).map(declaration).joined(separator: "\n")
 		}
@@ -1296,7 +1438,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		\(ofEach { type("Block\($0)", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\($0)\") public let houseBuilder: ErasedInstantiator<(), any Home\($0)>"]) })
 		// module: Houses package: Town
 		import Plans
-		\(ofEach { type("House\($0)", isLibraryType: true, conformances: ", Home\($0)", fulfilling: "Home\($0)", ["@Instantiated public let lamp\($0): Lamp\($0)", "@Instantiated public let den: any Den\($0)"]) })
+		\(ofEach { type("House\($0)", isLibraryType: true, conformances: ", Home\($0)", fulfilling: "Home\($0)", ["@Instantiated public let lamp\(lampOfHouse($0)): Lamp\(lampOfHouse($0))", "@Instantiated public let den: any Den\($0)"]) })
 		// module: Rooms package: Town
 		import Plans
 		\(ofEach { type("Room\($0)", isLibraryType: true, conformances: ", Den\($0)", fulfilling: "Den\($0)", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window\($0))?"]) })
@@ -1335,6 +1477,58 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		\(type("Root", isRoot: true, (1...4).map { "@Instantiated public let lamp\($0): Lamp\($0)" } + (1...3).map { "@Instantiated public let town\($0): Town\($0)" }))
 		"""
 		return LibraryOwnTreeApp(name: "panes-refuse-one-another", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// The `Town` leads to `Street3` and `Street4`. `Pane4` builds `Street1`, whose `Pane1` builds the `Tower`, whose `Pane2` builds the
+	/// `Town` again. The place of `Pane1` isn’t handed the `Lamp1` of the house around it.
+	private static var appWhoseLastPaneLeadsToFirst: LibraryOwnTreeApp {
+		func pane(_ number: Int, _ declarations: [String]) -> String {
+			type("Pane\(number)", conformances: ", Window\(number)", fulfilling: "Window\(number)", declarations)
+		}
+		let text = """
+		\(librariesBeneathTowns(streets: 4))
+		// module: App package: Town
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\(type("Lamp5", []))
+		\(pane(1, ["@Received public let lamp2: Lamp2", "@Received public let lamp1: Lamp1", "@Instantiated public let towerBuilder: Instantiator<Tower>"]))
+		\(pane(2, ["@Instantiated public let townBuilder: Instantiator<Town>"]))
+		\(pane(3, ["@Received public let lamp4: Lamp4"]))
+		\(pane(4, ["@Received public let lamp5: Lamp5", "@Instantiated public let streetBuilder: Instantiator<Street1>"]))
+		\(type("Town", isLibraryType: true, ["@Instantiated public let street3: Street3", "@Instantiated public let street4: Street4"]))
+		\(type("Tower", isLibraryType: true, ["@Instantiated public let street2: Street2"]))
+		\(type("Root", isRoot: true, (1...5).map { "@Instantiated public let lamp\($0): Lamp\($0)" } + ["@Instantiated public let town: Town"]))
+		"""
+		return LibraryOwnTreeApp(name: "last-pane-leads-to-first", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// A ring of towns, or one `Town`, each of whose panes leads to the next town. The last pane reads a `Lamp3` that its place is
+	/// handed, which every town asks for once that pane is made. Every other pane reads the `Lamp1` of the house around it, which its place isn’t
+	/// handed, so its fill is surely an error. It also reads the `Lamp2` of the last house, so the last pane is an error only while
+	/// one of the others is made.
+	private static func appWhosePanesAreRefusedTogether(towns: Int = 1, panesOfEachTown: Int) -> LibraryOwnTreeApp {
+		let last = towns * panesOfEachTown
+		func town(_ index: Int) -> String {
+			"Town\(index % towns == 0 ? "" : "\(index)")"
+		}
+		let text = """
+		\(librariesBeneathTowns(streets: last) { $0 == last ? 2 : 1 })
+		// module: App package: Town
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\((1...last).map { number in
+			type("Pane\(number)", conformances: ", Window\(number)", fulfilling: "Window\(number)", (number == last ? ["@Received public let lamp3: Lamp3"] : ["@Received public let lamp1: Lamp1", "@Received public let lamp2: Lamp2"]) + ["@Instantiated public let townBuilder: Instantiator<\(town((number + panesOfEachTown - 1) / panesOfEachTown))>"])
+		}.joined(separator: "\n"))
+		\((0..<towns).map { index in
+			type(town(index), isLibraryType: true, (1...panesOfEachTown).map { "@Instantiated public let street\(panesOfEachTown * index + $0): Street\(panesOfEachTown * index + $0)" })
+		}.joined(separator: "\n"))
+		\(type("Root", isRoot: true, ["@Instantiated public let lamp1: Lamp1", "@Instantiated public let lamp2: Lamp2", "@Instantiated public let lamp3: Lamp3", "@Instantiated public let town: Town"]))
+		"""
+		return LibraryOwnTreeApp(name: "panes-refused-together-\(towns)-\(panesOfEachTown)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// How a probe reaches the `Town` that builds the street of `pane`, through the last pane of each `Town` before it.

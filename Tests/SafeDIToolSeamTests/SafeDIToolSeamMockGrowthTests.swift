@@ -91,7 +91,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					.holdingFieldsOfSeamWays: [48, 224, 960],
 					.listingFieldsOfEveryWay: [48, 224, 960],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_304, 4_400, 15_968],
+					.readingLevelsRecords: [1_096, 3_600, 12_832],
 				]
 			case .placeOnSeveralPaths:
 				[
@@ -100,7 +100,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					// which only the lists it found were counted, read 812, 11,540 and 79,652.
 					.listingPlacesInTrees: [432, 2_286, 9_882],
 					// Each layer’s levels tell their caller the values of the layers above.
-					.readingLevelsRecords: [516, 1_224, 2_928],
+					.readingLevelsRecords: [480, 1_140, 2_748],
 				]
 			}
 		}
@@ -158,6 +158,39 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			app: [
 				fulfillingType("LiveApi", fulfilling: "Api"),
 				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: (0..<count).map { "@Instantiated let seam\($0): Seam" })),
+			],
+		)
+	}
+
+	/// A public mock that calls another module's public mock, whose type it can't build itself, and fills its place with a type
+	/// that leaves `count` places open.
+	private static func mockWhoseFillHoldsPlaces(count: Int) -> [ModuleFixture] {
+		SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Shelf: Instantiable {
+					init(api: any Api) {
+						self.api = api
+					}
+
+					@Instantiated let api: any Api
+				}
+				""",
+			],
+			app: (0..<count).map { "public protocol Part\($0) {}" } + [
+				fulfillingType("LiveApi", fulfilling: "Api", declaring: (0..<count).map { "@Instantiated let part\($0): any Part\($0)" }),
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+					public init(shelf: Shelf) {
+						self.shelf = shelf
+					}
+
+					@Instantiated public let shelf: Shelf
+				}
+				""",
 			],
 		)
 	}

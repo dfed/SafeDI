@@ -1186,7 +1186,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(stepsFound == [117, 129, 141])
+		#expect(stepsFound == [129, 141, 153])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
@@ -1295,7 +1295,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [2_262, 3_762, 6_762])
+		#expect(stepsFound == [2_322, 5_022, 10_422])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
@@ -2133,6 +2133,33 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesDeclarationOfHiddenValue_whenPluginReadsPlansOfCalledMockFromSource() async {
+		// Under the SwiftPM plugin the run of `App` computes the plan of `Outer`’s mock, and reads it as `Middle`’s file would
+		// hold it, which says less of where a value is declared than the error does.
+		let modules = Self.modules(
+			feature: Self.inner(screen: ["@Forwarded public let id: Int"], innerScreenBuilder: "SendableInstantiator<Screen>", conformances: ", Sendable"),
+			middle: [
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable"),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "LiveGadget.swift")).path):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(NormalizedFilePath(fixtures["Middle"]!.compilerPath(of: "Outer.swift")).path):10:5: note: `Outer` declares `tag: Tag` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// As above, with several mocks in `App` that each call every `Outer`: each mock reports the errors of its own calls, and
 	/// which mocks have an error is asked of all of them at once, which stops at the first. So the errors merged grow with
 	/// what the mocks report, and not with that times the mocks.
@@ -2168,6 +2195,39 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// 56 of each count are the one judgement of `Middle`’s own four mocks.
 		#expect(fillTreesRead == [587, 791, 1_199])
+	}
+
+	/// As above, where `LiveGadget` receives nothing, so that no mock reports an error: a run that succeeds is followed by none
+	/// that computes the plans again, whether it read them from the called modules’ files or computed them from source.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_judgesFillsOncePerWayOfReadingPlans_whenNoMockReportsAnError() async throws {
+		var fillTreesRead = [Int]()
+		for mocks in [2, 4, 8] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let outers = ["Outer0", "Outer1", "Outer2", "Outer3"]
+			let outerMocks = outers.map { outer in
+				Self.publicMockType(named: outer, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let inner: Inner"], conformances: ", Sendable")
+			}
+			let roots = (0..<mocks).map { mock in
+				Self.mockedRoot(declarations: outers.map { outer in "@Instantiated public let \(outer.lowercased()): \(outer)" }).replacingOccurrences(of: "struct Root", with: "struct Root\(mock)")
+			}
+			let modules = Self.modules(
+				feature: Self.inner(screen: ["@Forwarded public let id: Int"], innerScreenBuilder: "SendableInstantiator<Screen>", conformances: ", Sendable"),
+				middle: [
+					seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				] + outerMocks,
+				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: [], conformances: ", Sendable")] + roots,
+			)
+			try await GenerationWork.$observer.withValue(work.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(fillTreesRead == [162, 186, 234])
 	}
 
 	@Test
@@ -2248,6 +2308,36 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			app: [
 				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable"),
 				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+			diagnostics: diagnostics,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsTwinsErrorForTheWayThatLosesValue_whenFillReadsValueThatOneOfItsTwoWaysHands() async {
+		// `DefaultService` is built in `Screen`, whose own `session` a value of its level could hand on, and by `Inner`'s
+		// `serviceBuilder`, whose `@Sendable` function takes no `session` from `Inner`. `Root`'s `session` is never the answer.
+		let diagnostics = { (fixtures: [String: FixturePaths]) in
+			"""
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `session: Session`, which `Inner` declares outside the `@Sendable` function that builds `serviceBuilder: SendableInstantiator<any Service>`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Inner.swift"]):11:5: note: `Inner` declares `session: Session` here.
+			"""
+		}
+		await expectTwinsError(
+			feature: [
+				"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated public let service: any Service", "@Instantiated public let session: Session"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let screenBuilder: SendableInstantiator<Screen>", "@Instantiated public let serviceBuilder: SendableInstantiator<any Service>", "@Instantiated public let session: Session"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let session: Session"], conformances: ", Sendable"),
+				Self.mockedRoot(declarations: ["@Instantiated public let session: Session", "@Instantiated public let outer: Outer"]),
 			],
 			diagnostics: diagnostics,
 		)

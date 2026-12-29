@@ -111,13 +111,13 @@ extension SeamSignature {
 
 		/// Where a type above the seam can build the tree a declaration instantiates (`Hole.UncarriedDeclaration.isBuildableAboveSeam`).
 		public struct Buildability: Hashable, Sendable {
-			public init(labelsHeldAboveSeam: [String]) {
+			public init(labelsHeldAboveSeam: Set<String>) {
 				self.labelsHeldAboveSeam = labelsHeldAboveSeam
 			}
 
-			/// The labels the seam's caller would hold (`Hole.UncarriedDeclaration.labelsHeldAboveSeam`), sorted, so that the
-			/// record encodes the same bytes on every run.
-			public let labelsHeldAboveSeam: [String]
+			/// The labels the seam's caller would hold (`Hole.UncarriedDeclaration.labelsHeldAboveSeam`): a set, so that every
+			/// place the declaration is out of reach of shares it.
+			public let labelsHeldAboveSeam: Set<String>
 		}
 
 		/// A declaration of a level, with everything any place beneath reads of it.
@@ -197,15 +197,6 @@ extension SeamSignature {
 				return declaration
 			}
 
-			/// Whether `level`'s scope binds the declaration before its next property.
-			func isBoundBeforeNextProperty(of level: Level) -> Bool {
-				if let child, let next = level.nextPosition {
-					child.placement(before: next, of: level) == .bound
-				} else {
-					isBoundBeforeNextProperty
-				}
-			}
-
 			/// The declaration as `level`'s scope binds it before its next property, as the per-site walk decides it for a child
 			/// of the scope on a site's path (`SeamBuilderParameters`): a child is bound before the next property where it is
 			/// built before it and is no member of the next property's loop of builders; a builder at the next property, or a
@@ -262,7 +253,7 @@ extension SeamSignature {
 			/// (`Declaration.beforeNextProperty(of:)`).
 			func placement(before next: Int, of level: Level) -> Placement {
 				if position < next {
-					loop != nil && loop == level.nextLoop ? .instantiatorBuildingSite : .bound
+					isBound(before: next, inLoop: level.nextLoop) ? .bound : .instantiatorBuildingSite
 				} else if position == next {
 					isBuilder ? .instantiatorBuildingSite : .laterAsDeclared
 				} else if builtType != nil, !receivesOnlyIfAvailable.isEmpty || !carriers.isEmpty, let nextProperty = level.key.nextProperty {
@@ -278,6 +269,11 @@ extension SeamSignature {
 				} else {
 					.laterAsDeclared
 				}
+			}
+
+			/// Whether the scope binds the child before its child at `next`, which is a member of the loop `nextLoop`, if of any.
+			func isBound(before next: Int, inLoop nextLoop: Int?) -> Bool {
+				position < next && (loop == nil || loop != nextLoop)
 			}
 
 			public init(position: Int, isBuilder: Bool, loop: Int?, builtType: TypeDescription?, isPlace: Bool, receivesOnlyIfAvailable: [Property], carriers: [Property]) {
@@ -411,7 +407,13 @@ extension SeamSignature {
 
 		/// Whether the scope of `level` binds the declaration before its next property.
 		func isBoundBeforeNextProperty(level: Int, declaration: Int) -> Bool {
-			declarationLists[levels[level].declarationList][declaration].isBoundBeforeNextProperty(of: levels[level])
+			// Asked of every declaration on every route to a place, so neither the declaration nor the level is copied.
+			let declarations = declarationLists[levels[level].declarationList]
+			return if let isBound = levels[level].nextPosition.flatMap({ declarations[declaration].child?.isBound(before: $0, inLoop: levels[level].nextLoop) }) {
+				isBound
+			} else {
+				declarations[declaration].isBoundBeforeNextProperty
+			}
 		}
 
 		/// The declarations of `level`, as its scope binds them before its next property.
