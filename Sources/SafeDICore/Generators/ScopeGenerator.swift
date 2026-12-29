@@ -1354,6 +1354,7 @@ actor ScopeGenerator: Sendable {
 		let preferredBindingNames = lazilyInstantiatedPropertiesToBind.map { lazilyInstantiatedProperty in
 			"\(lazilyInstantiatedProperty.label)_\(lazilyInstantiatedProperty.propertyType.isSendable ? "sendableLazilyInstantiated" : "lazilyInstantiated")".spelledAsJoinedIdentifier
 		}
+		let namesDeclaredInBuilderFunctions = parameterNames.namesDeclaredInBuilderFunctions.joined(forQuestions: preferredBindingNames.count)
 		let lazilyInstantiatedBindingNames = Self.namesApart(
 			preferredNames: preferredBindingNames,
 			typeDescriptions: lazilyInstantiatedPropertiesToBind.map(\.asValidatedForDependencyCycles.typeDescription),
@@ -1362,8 +1363,8 @@ actor ScopeGenerator: Sendable {
 				.union(parameters.flatUncoveredParameters.map(\.label))
 				.union(onlyIfAvailableOverrides.map(\.name))
 				.union(parameterNames.treeBindingNames),
-			reservedNames: parameterNames.namesDeclaredInBuilderFunctions,
-			hiddenEntries: Set(preferredBindingNames.indices.filter { parameterNames.namesDeclaredInBuilderFunctions.contains(preferredBindingNames[$0]) }),
+			reservedNames: namesDeclaredInBuilderFunctions,
+			hiddenEntries: Set(preferredBindingNames.indices.filter { namesDeclaredInBuilderFunctions.contains(preferredBindingNames[$0]) }),
 		)
 		var lazilyInstantiatedBindingNameByProperty = [Property: String]()
 		for (lazilyInstantiatedProperty, bindingName) in zip(lazilyInstantiatedPropertiesToBind, lazilyInstantiatedBindingNames) {
@@ -2088,8 +2089,9 @@ actor ScopeGenerator: Sendable {
 		}
 		builders.sort { $0.label < $1.label }
 		// A builder whose label a name of the tree has is called by a name apart from every builder function of the tree.
-		let namesBoundInTheTreeAndFills = namesBoundInTheTree.union(namesBoundInTheFills)
-		var names = GeneratedNameAllocator(reserving: builderFunctionNames.union(namesBoundInTheTreeAndFills))
+		let namesBoundInTheTree = namesBoundInTheTree.joined(forQuestions: builders.count)
+		let namesBoundInTheTreeAndFills = namesBoundInTheTree.union(namesBoundInTheFills.joined(forQuestions: builders.count))
+		var names = GeneratedNameAllocator(reserving: builderFunctionNames.joined(forQuestions: builders.count).union(namesBoundInTheTreeAndFills))
 		for index in builders.indices where (builders[index].filledCallBuilders.isEmpty ? namesBoundInTheTree : namesBoundInTheTreeAndFills).contains(builders[index].label) {
 			builders[index].internalName = names.claim(functionName(toBuildPropertyNamed: builders[index].label))
 		}
@@ -2401,7 +2403,7 @@ actor ScopeGenerator: Sendable {
 		GenerationWork.record(suffixesPerEntry.joined().count + entriesKeepingTheirNames.map(\.suffixTypes.count).reduce(0, +), by: step)
 		let sharedEntryCounts = GenerationWork.Shared(entryCounts)
 		let sharedSuffixesKeepingTheirNames = GenerationWork.Shared(suffixesKeepingTheirNames)
-		var takenNames = reservedNames
+		var takenNames = reservedNames.joined(forQuestions: entries.count)
 		return entries.indices.map { index in
 			let suffixes = suffixesPerEntry[index]
 			let suffix = suffixes.indices.first { position in
