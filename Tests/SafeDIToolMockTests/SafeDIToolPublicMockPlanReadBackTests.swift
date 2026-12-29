@@ -487,6 +487,53 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_generatesOnce_whenItReadsThePlansOfMocksThatOpenNineDoors() async throws {
+		// `Page` binds more values than a level hands on one by one, and `Middle`, whose `Hall` calls its mock, fills the place
+		// of every door but one.
+		let doors = 0..<9
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+			public protocol Lock: AnyObject, Sendable {}
+
+			\(Self.type("Token", properties: []))
+
+			\(doors.map { door in
+				Self.type("Door\(door)", properties: ["@Received public let token: Token", door == 7 ? "@Instantiated public let gate: any Gate" : "@Instantiated public let lock: any Lock"])
+			}.joined(separator: "\n\n"))
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let token: Token"] + doors.map { "@Instantiated public let door\($0): Door\($0)" }))
+			"""]),
+			ModuleFixture(name: "Middle", packageName: "shop", swiftFileContentByFilePath: ["Middle.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Bolt", attribute: "(fulfillingAdditionalTypes: [(any Lock).self])", conformances: "Lock, ", properties: ["@Received public let token: Token"]))
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import Middle
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: ["@Received public let token: Token", "@Received public let door0: Door0", "@Received public let door6: Door6"]))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Kit", "Middle"]),
+		]
+		let count = GenerationWorkCount(of: [.generatingAgainWithoutStoredBlocks])
+		let output = try await GenerationWork.$observer.withValue(count.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(count.elementCount == 0)
+		#expect(output.modules["Middle"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [.simple(name: "Hall")])
+	}
+
 	/// The loop of `Page` and `Panel` reads `token` from above it, or `Panel` declares it, through plain and `@Sendable` builders.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
