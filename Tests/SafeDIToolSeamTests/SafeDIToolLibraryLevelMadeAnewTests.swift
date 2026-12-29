@@ -567,7 +567,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[916, 1_420, 2_428], [1_268, 1_932, 3_260], [1_972, 2_956, 4_924]])
+		#expect(steps == [[812, 1_300, 2_276], [1_148, 1_796, 3_092], [1_820, 2_788, 4_724]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -652,7 +652,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[3_906, 10_418, 32_274], [7_432, 19_688, 60_328], [15_564, 40_460, 120_972]])
+		#expect(steps == [[3_910, 10_422, 32_278], [7_440, 19_696, 60_336], [15_580, 40_476, 120_988]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -667,7 +667,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
 		}
-		#expect(steps == [5_761, 21_301, 88_529, 20_065, 75_553, 88_895, 115_527])
+		#expect(steps == [5_683, 21_145, 88_293, 19_907, 75_235, 88_449, 114_825])
 	}
 
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
@@ -696,7 +696,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[898, 1_418, 2_458], [1_466, 2_386, 4_226], [3_806, 6_102, 10_694]])
+		#expect(steps == [[800, 1_304, 2_312], [1_374, 2_310, 4_182], [3_726, 6_134, 10_950]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
