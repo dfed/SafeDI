@@ -117,6 +117,31 @@ struct SafeDIToolLibraryAppInEitherPropertyOrderTests: ~Copyable {
 		"""), reversed: reversed)
 	}
 
+	/// `Pole` fills the place of the `Frame` in both `Gate` and `Door`, and opens the `Room` that holds them. The `Pole` beneath
+	/// `outer` reads that `Room`’s `inner`, so `Room` builds `inner` first in either order, and `outer`’s builder hands it on.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPoleTheGateOfItsRoom_whenRoomHoldsTwoLibraryTypesThatLeadBackToIt(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(named: "gates-that-lead-back", """
+		// module: Porches package: shop
+		public protocol Post: Sendable {}
+		\(Loops.type("Frame", isLibraryType: true, ["@Instantiated let post: any Post"]))
+		\(Loops.type("Gate", isLibraryType: true, ["@Instantiated let frame: Frame"]))
+		\(Loops.type("Door", isLibraryType: true, ["@Instantiated let frame: Frame"]))
+		// module: Houses package: shop
+		import Porches
+		public protocol Window: Sendable {}
+		\(Loops.type("Room", ["@Instantiated let outer: Instantiator<Gate>", "@Instantiated let inner: Door"]))
+		\(Loops.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let room: Instantiator<Room>", "@Received(onlyIfAvailable: true) let inner: Door?", "@Instantiated let window: any Window"]))
+		\(Loops.type("House", isLibraryType: true, ["@Instantiated let inner: Door"]))
+		// module: App package: shop
+		import Houses
+		import Porches
+		\(Loops.type("Pane", conformance: "Window", fulfilling: "Window", []))
+		\(Loops.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		"""), reversed: reversed)
+	}
+
 	/// `Room` builds a window and two gates, and `Cabin` opens one of the gates too, under the name that `Room` gives it. What the
 	/// signature lists for the places behind that gate is what the code has made by then, in whichever order `Room` declares them.
 	@Test(arguments: [
