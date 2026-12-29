@@ -1417,15 +1417,18 @@ struct SeamSiteWalk {
 		}
 		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each property, in the
 		// order the tree's walk of calls reaches them.
-		var presentedBySitePath = [[Property]: [SeamSignature.Hole.UncarriedDeclaration]]()
+		var presentedBySitePath = [[Property]: (declarations: [SeamSignature.Hole.UncarriedDeclaration], properties: PropertiesByLabel)]()
 		for call in presentingCalls.sorted(by: { $0.order.lexicographicallyPrecedes($1.order) }) {
 			let insideFills = copiesInsideFills(call.fillContexts, placeFields: call.hole.fields)
-			var added = presentedBySitePath[call.hole.site.path, default: []]
-			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property == declaration.property }) {
-				added.append(declaration)
+			var added = presentedBySitePath.removeValue(forKey: call.hole.site.path) ?? ([], PropertiesByLabel())
+			for declarations in [call.boundOnPath, call.hole.uncarriedDeclarations, insideFills] {
+				for declaration in declarations where added.properties.insert(declaration.property) {
+					added.declarations.append(declaration)
+				}
 			}
 			presentedBySitePath[call.hole.site.path] = added
 		}
+		GenerationWork.record(presentedBySitePath.values.reduce(0) { $0 + $1.properties.comparedCount }, by: .comparingDeclarationsOfPresentingCalls)
 		var copiesInsideFillsByScope = [Int: [SeamSignature.Hole.UncarriedDeclaration]]()
 		for (fill, label, child) in buildableTreesOutsideReenteredFills {
 			outsideReenteredFills[fill]?[label]?.placesInTree = placesInTree(of: child)
@@ -1446,6 +1449,18 @@ struct SeamSiteWalk {
 			declarationInTree.placesInTree = placesByNode.lists[list]
 			declarationsInTrees[key] = declarationInTree
 			return declarationInTree
+		}
+		/// The declarations of `lists` of properties that none of `existing` has. One list may tell of a property more than once.
+		func declarations(_ lists: [[SeamSignature.Hole.UncarriedDeclaration]], besides existing: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			guard lists.contains(where: { !$0.isEmpty }) else { return [] }
+			var properties = PropertiesByLabel(existing.lazy.map(\.property))
+			return lists.flatMap { list in
+				let declarationsNotTold = list.filter { !properties.contains($0.property) }
+				for declaration in declarationsNotTold {
+					properties.insert(declaration.property)
+				}
+				return declarationsNotTold
+			}
 		}
 		let keepsFirstReading = if case .keepsFirstReading = givenWalk.sitesRead {
 			true
@@ -1470,12 +1485,9 @@ struct SeamSiteWalk {
 				sitesReadNow[index]?.contents.uncarriedDeclarations = contents.uncarriedDeclarations
 				sitesReadNow[index]?.buildableTrees = []
 			}
-			let ownProperties = Set(contents.uncarriedDeclarations.map(\.property))
-			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownProperties.contains($0.property) }
-			let presentedProperties = ownProperties.union(calledCopies.map(\.property))
 			let copiesInsideFillsOfOwner = copiesInsideFillsByScope[placed.ownerVisit] ?? copiesInsideFills(fillContexts, placeFields: [])
 			copiesInsideFillsByScope[placed.ownerVisit] = copiesInsideFillsOfOwner
-			calledCopies += copiesInsideFillsOfOwner.filter { !presentedProperties.contains($0.property) }
+			let calledCopies = declarations([presentedBySitePath[path]?.declarations ?? [], copiesInsideFillsOfOwner], besides: contents.uncarriedDeclarations)
 			return PlacedSite(
 				site: placed.site,
 				path: path,

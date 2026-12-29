@@ -110,7 +110,33 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		#expect(declarationsMade == [166, 322, 922, 466, 946, 1_546])
 	}
 
+	/// Every screen of a library holds a toolbar whose menu, which the library fills, opens every screen again. Each call that leads
+	/// back to a screen tells of what stands above its place, and of that the first of each property is kept. Compared with
+	/// everything kept so far, each declaration took more steps the more there were, so twice the screens took five times the steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesWhatCallsTellOfOnlyWithinALabel_whenEveryScreensToolbarOpensEveryScreen() async throws {
+		var steps = [[Int]]()
+		for screenCount in [4, 8, 16] {
+			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls], in: Self.screensThatShareAToolbar(screenCount)))
+		}
+		#expect(steps == [])
+	}
+
 	// MARK: Apps
+
+	private static func screensThatShareAToolbar(_ screenCount: Int) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "screens-that-share-a-toolbar", text: """
+		// module: Toolbars package: shop
+		public protocol MenuContent: Sendable {}
+		\(type.type("Toolbar", isLibraryType: true, ["@Instantiated let menu: any MenuContent"]))
+		// module: Screens package: shop
+		import Toolbars
+		public protocol Banner: Sendable {}
+		\((0..<screenCount).map { type.type("Screen\($0)", isLibraryType: true, ["@Instantiated let toolbar: Toolbar", "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]) }.joined(separator: "\n"))
+		\(type.type("Menu", conformance: "MenuContent", fulfilling: "MenuContent", (0..<screenCount).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	private static let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 

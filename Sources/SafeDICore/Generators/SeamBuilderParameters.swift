@@ -596,7 +596,10 @@ extension DependencyTreeGenerator {
 		var valuesFoundOnPaths = 0
 		var hole = additions.presenting(siteHole, work: &valuesFoundOnPaths)
 		GenerationWork.record(valuesFoundOnPaths, by: .presentingPassedUpPlaces)
-		hole = hole.addingUncarriedDeclarations(contents.calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property == declaration.property } }, isSendable: hole.isSendable)
+		if !contents.calledCopyDeclarations.isEmpty {
+			let properties = PropertiesByLabel(hole.uncarriedDeclarations.lazy.map(\.property))
+			hole = hole.addingUncarriedDeclarations(contents.calledCopyDeclarations.filter { !properties.contains($0.property) }, isSendable: hole.isSendable)
+		}
 		// Each field set copies all of the hole’s, and nearly every place has none of these, as a new hole has none.
 		if !reenteringCallDeclarations.isEmpty {
 			hole.reenteringCallDeclarations = reenteringCallDeclarations
@@ -1272,14 +1275,14 @@ extension DependencyTreeGenerator {
 		mutating func add(boundOnPathToCall pathDeclarations: [[SeamSignature.Hole.UncarriedDeclaration]], areLevelsHandedOn: [Bool], withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field]) {
 			for (levelDeclarations, isHandedOn) in zip(pathDeclarations, areLevelsHandedOn) {
 				for declaration in levelDeclarations {
-					add(declaration.property, isBoundOnPathToCall: true, isHandedOn: isHandedOn) { declaration.with(reason: reason) }
+					add(declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
 				}
 			}
 			for declaration in uncarriedDeclarations {
-				add(declaration.property, isBoundOnPathToCall: false, isHandedOn: declaration.isHandedOn) { declaration }
+				add(declaration, isBoundOnPathToCall: false, isHandedOn: declaration.isHandedOn)
 			}
 			for declaration in calledCopyDeclarations {
-				add(declaration.property, isBoundOnPathToCall: true) { declaration }
+				add(declaration, isBoundOnPathToCall: true)
 			}
 			self.isSendable = self.isSendable || isSendable
 			if let fieldsHandedOnBefore = fieldsHandedOn, !fieldsHandedOnBefore.isEmpty {
@@ -1290,7 +1293,15 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		private mutating func add(_ property: Property, isBoundOnPathToCall: Bool, isHandedOn: Bool = false, declaration: () -> SeamSignature.Hole.UncarriedDeclaration) {
+		private mutating func add(_ newDeclaration: SeamSignature.Hole.UncarriedDeclaration, withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason? = nil, isBoundOnPathToCall: Bool, isHandedOn: Bool = false) {
+			func declaration() -> SeamSignature.Hole.UncarriedDeclaration {
+				if let reason {
+					newDeclaration.with(reason: reason)
+				} else {
+					newDeclaration
+				}
+			}
+			let property = newDeclaration.property
 			let label = property.label
 			if let index = indexByLabel[label] {
 				if !isHandedOn, declarations[index].isHandedOn {
@@ -1350,7 +1361,7 @@ extension DependencyTreeGenerator {
 
 		/// The declarations added of properties none of `existing` has: those of a label that one has as another type too.
 		func declarations(besides existing: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
-			let existingProperties = Set(existing.map(\.property))
+			let existingProperties = PropertiesByLabel(existing.lazy.map(\.property))
 			return (declarations + declarationsOfOtherTypes).filter { !existingProperties.contains($0.property) }
 		}
 
