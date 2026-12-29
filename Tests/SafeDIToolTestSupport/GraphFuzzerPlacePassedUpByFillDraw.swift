@@ -33,19 +33,19 @@ import Foundation
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerPlacePassedUpByFillDraw {
-	/// How `view` is held.
-	enum PlaceKind: CaseIterable {
-		case value
-		case valueOnlyIfAvailable
-		case builder
-		case sendableBuilder
+	/// What holds `view`: `Room` itself, or a `Shelf` that `Room` builds at once or through a builder.
+	enum PlaceHolder: CaseIterable {
+		case room
+		case shelf
+		case shelfFromBuilder
+		case shelfFromSendableBuilder
 	}
 
 	struct Cell: Equatable {
 		let number: Int
-		let placeKind: PlaceKind
-		/// Whether a type that `Room` builds holds `view`, rather than `Room` itself.
-		let isPlaceBeneathRoom: Bool
+		let placeHolder: PlaceHolder
+		/// Whether `view` is required rather than built only if available.
+		let isPlaceRequired: Bool
 		/// Whether a type that `House` builds holds `den`, rather than `House` itself.
 		let isDenBeneathHouse: Bool
 		/// Whether `Town` builds its `House` through a builder.
@@ -59,13 +59,13 @@ enum GraphFuzzerPlacePassedUpByFillDraw {
 		}
 	}
 
-	static let cells: [Cell] = PlaceKind.allCases.flatMap { placeKind in
-		[false, true].flatMap { isPlaceBeneathRoom in
+	static let cells: [Cell] = PlaceHolder.allCases.flatMap { placeHolder in
+		[true, false].flatMap { isPlaceRequired in
 			[false, true].flatMap { isDenBeneathHouse in
 				[false, true].flatMap { isHouseBuiltByBuilder in
 					[false, true].flatMap { isTownsMockPublic in
 						[false, true].map { isReversed in
-							(placeKind: placeKind, isPlaceBeneathRoom: isPlaceBeneathRoom, isDenBeneathHouse: isDenBeneathHouse, isHouseBuiltByBuilder: isHouseBuiltByBuilder, isTownsMockPublic: isTownsMockPublic, isReversed: isReversed)
+							(placeHolder: placeHolder, isPlaceRequired: isPlaceRequired, isDenBeneathHouse: isDenBeneathHouse, isHouseBuiltByBuilder: isHouseBuiltByBuilder, isTownsMockPublic: isTownsMockPublic, isReversed: isReversed)
 						}
 					}
 				}
@@ -74,8 +74,8 @@ enum GraphFuzzerPlacePassedUpByFillDraw {
 	}.enumerated().map { number, choices in
 		Cell(
 			number: number,
-			placeKind: choices.placeKind,
-			isPlaceBeneathRoom: choices.isPlaceBeneathRoom,
+			placeHolder: choices.placeHolder,
+			isPlaceRequired: choices.isPlaceRequired,
 			isDenBeneathHouse: choices.isDenBeneathHouse,
 			isHouseBuiltByBuilder: choices.isHouseBuiltByBuilder,
 			isTownsMockPublic: choices.isTownsMockPublic,
@@ -98,15 +98,18 @@ enum GraphFuzzerPlacePassedUpByFillDraw {
 
 			"""
 		}
-		let place = switch cell.placeKind {
-		case .value:
-			(declaration: "@Instantiated", label: "view", type: "any \(prefix)Viewing")
-		case .valueOnlyIfAvailable:
-			(declaration: "@Instantiated(onlyIfAvailable: true)", label: "view", type: "(any \(prefix)Viewing)?")
-		case .builder:
-			(declaration: "@Instantiated", label: "viewBuilder", type: "ErasedInstantiator<(), any \(prefix)Viewing>")
-		case .sendableBuilder:
-			(declaration: "@Instantiated", label: "viewBuilder", type: "SendableErasedInstantiator<(), any \(prefix)Viewing>")
+		let place = cell.isPlaceRequired
+			? (declaration: "@Instantiated", label: "view", type: "any \(prefix)Viewing")
+			: (declaration: "@Instantiated(onlyIfAvailable: true)", label: "view", type: "(any \(prefix)Viewing)?")
+		let holder = switch cell.placeHolder {
+		case .room:
+			place
+		case .shelf:
+			(declaration: "@Instantiated", label: "shelf", type: "\(prefix)Shelf")
+		case .shelfFromBuilder:
+			(declaration: "@Instantiated", label: "shelfBuilder", type: "Instantiator<\(prefix)Shelf>")
+		case .shelfFromSendableBuilder:
+			(declaration: "@Instantiated", label: "shelfBuilder", type: "SendableInstantiator<\(prefix)Shelf>")
 		}
 		let den = (declaration: "@Instantiated", label: "den", type: "any \(prefix)Resting")
 		let publicMock = "@Instantiable(generateMock: .public)"
@@ -121,14 +124,14 @@ enum GraphFuzzerPlacePassedUpByFillDraw {
 				cell.isDenBeneathHouse ? ("@Instantiated", "nook", "\(prefix)Nook") : den,
 			]),
 		]
-		let rooms = ["import Core\nimport SafeDI\n"] + (cell.isPlaceBeneathRoom ? [type("Shelf", initializerAccess: "", [place])] : []) + [
+		let rooms = ["import Core\nimport SafeDI\n"] + (cell.placeHolder == .room ? [] : [type("Shelf", initializerAccess: "", [place])]) + [
 			type(
 				"Room",
 				attribute: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Resting).self], generateMock: .public)",
 				conformances: ", \(prefix)Resting",
 				initializerAccess: "",
 				[
-					cell.isPlaceBeneathRoom ? ("@Instantiated", "shelf", "\(prefix)Shelf") : place,
+					holder,
 					("@Instantiated", "lamp", "\(prefix)Lamp"),
 				],
 			),
@@ -152,19 +155,14 @@ enum GraphFuzzerPlacePassedUpByFillDraw {
 	/// it is empty where a test passes nothing.
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
-		let builderLabel = switch cell.placeKind {
-		case .value, .builder:
-			"viewingBuilder"
-		case .valueOnlyIfAvailable:
-			"viewingOptionalBuilder"
-		case .sendableBuilder:
-			"viewingSendableBuilder"
-		}
-		let place = switch cell.placeKind {
-		case .value, .valueOnlyIfAvailable:
+		let builderLabel = "\(prefix.prefix(1).lowercased())\(prefix.dropFirst())Viewing\(cell.isPlaceRequired ? "" : "Optional")\(cell.placeHolder == .shelfFromSendableBuilder ? "Sendable" : "")Builder"
+		let place = switch cell.placeHolder {
+		case .room:
 			"view"
-		case .builder, .sendableBuilder:
-			"viewBuilder.instantiate()"
+		case .shelf:
+			"shelf.view"
+		case .shelfFromBuilder, .shelfFromSendableBuilder:
+			"shelfBuilder.instantiate().view"
 		}
 		func probe(name: String, arguments: String, expected: String) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
 			let statements = [
@@ -172,13 +170,13 @@ enum GraphFuzzerPlacePassedUpByFillDraw {
 				"let town = \(prefix)Town.mock(\(arguments))",
 				"let house = town.\(cell.isHouseBuiltByBuilder ? "houseBuilder.instantiate()" : "house")",
 				"let room = house.\(cell.isDenBeneathHouse ? "nook." : "")den as! \(prefix)Room",
-				"let view: (any \(prefix)Viewing)? = room.\(cell.isPlaceBeneathRoom ? "shelf." : "")\(place)",
+				"let view: (any \(prefix)Viewing)? = room.\(place)",
 				"return view.map { $0 === window ? \"the test’s\" : \"another\" } ?? \"none\"",
 			]
 			return .init(name: name, expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: expected)
 		}
 		return [probe(name: "passed view", arguments: "\(builderLabel): { window }", expected: "the test’s")]
-			+ (cell.placeKind == .valueOnlyIfAvailable ? [probe(name: "view of a test that passes none", arguments: "", expected: "none")] : [])
+			+ (cell.isPlaceRequired ? [] : [probe(name: "view of a test that passes none", arguments: "", expected: "none")])
 	}
 
 	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
