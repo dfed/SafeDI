@@ -65,6 +65,24 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.appOfTwoScreensThatOpenEachOther, reversed: reversed)
 	}
 
+	/// `Hall` opens `Attic` in a `Sendable` builder and `Lobby` in a plain one, and both lead back to `Hall`. The first level that
+	/// holds `Hall`’s place is behind a builder of `Attic`’s, which `Street` handed on without calling it, so Swift refused the
+	/// code.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEveryRoundAsOneModuleDoes_whenTwoLoopsLeadBackThroughSendableAndPlainBuilder(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.appLeadingBackThroughTwoLoops, reversed: reversed)
+	}
+
+	/// `Attic` opens `Hall` in a `Sendable` builder and holds `Cellar`, which opens `Hall` in one too and `Attic` in a plain one. The
+	/// first level that holds `Attic`’s place is behind the builder of `Hall`’s, which `Street` handed on without calling it, so
+	/// Swift refused the code.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEveryRoundAsOneModuleDoes_whenTypeHeldInLoopLeadsBackThroughSendableAndPlainBuilder(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.appHoldingTypeThatLeadsBack, reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -85,6 +103,10 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 
 	private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
 	private static let hall = #"@Instantiated(fulfilledByType: "HallPage") let hallBuilder: ErasedInstantiator<(), any Hall>"#
+
+	private static let lobby = #"@Instantiated(fulfilledByType: "LobbyPage") let lobbyBuilder: ErasedInstantiator<(), any Lobby>"#
+	private static let attic = #"@Instantiated(fulfilledByType: "AtticPage") let atticBuilder: ErasedInstantiator<(), any Attic>"#
+	private static let sendableHall = #"@Instantiated(fulfilledByType: "HallPage") let hallBuilder: SendableErasedInstantiator<(), any Hall>"#
 
 	/// The app’s own module, which leaves the features’ place out. SafeDI 2.4.6 and this version alike leave the place empty from
 	/// the second round on where an app fills it.
@@ -172,6 +194,59 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 	import Base
 	import Halls
 	\(type("Street", isLibraryType: true, [hall]))
+	\(appModule)
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
+
+	private static let appHoldingTypeThatLeadsBack = LibraryOwnTreeApp(name: "side-by-side-held-type-leads-back", text: """
+	// module: Base package: shop
+	public protocol Hall: Sendable {}
+	public protocol Attic: Sendable {}
+	public protocol Cellar: Sendable {}
+	public protocol Window: Sendable {}
+	// module: Halls package: shop
+	import Base
+	\(type("HallPage", isLibraryType: true, conformance: "Hall", fulfilling: "(any Hall)", [attic]))
+	// module: Attics package: shop
+	import Base
+	import Halls
+	\(type("AtticPage", isLibraryType: true, conformance: "Attic", fulfilling: "(any Attic)", [sendableHall, "@Instantiated let cellar: any Cellar", window]))
+	// module: Cellars package: shop
+	import Base
+	import Halls
+	\(type("CellarPage", isLibraryType: true, conformance: "Cellar", fulfilling: "(any Cellar)", [attic, sendableHall]))
+	// module: Top package: shop
+	import Attics
+	import Base
+	import Cellars
+	import Halls
+	\(type("Street", isLibraryType: true, [hall]))
+	\(appModule)
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
+
+	private static let appLeadingBackThroughTwoLoops = LibraryOwnTreeApp(name: "side-by-side-two-loops", text: """
+	// module: Base package: shop
+	public protocol Lobby: Sendable {}
+	public protocol Hall: Sendable {}
+	public protocol Attic: Sendable {}
+	public protocol Window: Sendable {}
+	\(type("Porch", isLibraryType: true, ["@Instantiated let lobby: any Lobby"]))
+	// module: Lobbies package: shop
+	import Base
+	\(type("LobbyPage", isLibraryType: true, conformance: "Lobby", fulfilling: "(any Lobby)", [hall]))
+	// module: Halls package: shop
+	import Base
+	import Lobbies
+	\(type("HallPage", isLibraryType: true, conformance: "Hall", fulfilling: "(any Hall)", [window, #"@Instantiated(fulfilledByType: "AtticPage") let atticBuilder: SendableErasedInstantiator<(), any Attic>"#, lobby]))
+	// module: Attics package: shop
+	import Base
+	import Lobbies
+	\(type("AtticPage", isLibraryType: true, conformance: "Attic", fulfilling: "(any Attic)", [lobby, hall]))
+	// module: Top package: shop
+	import Attics
+	import Base
+	import Halls
+	import Lobbies
+	\(type("Street", isLibraryType: true, ["@Instantiated let porch: Porch"]))
 	\(appModule)
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
 }
