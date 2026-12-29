@@ -706,7 +706,7 @@ extension TypeBodies {
 	}
 
 	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
-	private static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
+	static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
 		needed[value.property.label, default: []].contains { form(of: value, givenBy: $0.property) == nil && form(of: $0, givenBy: value.property) == nil }
 	}
 
@@ -724,7 +724,7 @@ extension TypeBodies {
 	}
 
 	/// What the type of `body` itself needs from above, by label.
-	private func neededFromAbove(by body: TypeBody) -> [String: [TypeBody.ReadValue]] {
+	func neededFromAbove(by body: TypeBody) -> [String: [TypeBody.ReadValue]] {
 		[String: [TypeBody.ReadValue]](grouping: body.scope.instantiable.dependencies.compactMap { dependency in
 			switch dependency.source {
 			case .received(onlyIfAvailable: false):
@@ -773,7 +773,7 @@ extension TypeBodies {
 		GenerationWork.record(body.rows.count, by: .answeringReadsFromAbove)
 		guard body.rows.contains(where: { !$0.isRequired }) else { return [] }
 		GenerationWork.record(body.reads.count, by: .answeringReadsFromAbove)
-		let optionalRows = body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }
+		let optionalRows = body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) && !body.rows[$0].isEnteredWithLoop }
 		// Only a value of the label can hide one, and a type at the end of a long chain has a row for each type above it.
 		let labels = Set(optionalRows.lazy.map { values[Int(body.rows[$0].value)].property.label })
 		let readersWhoseNeedHides: TypeBody.Readers = if case .libraryCall = body.kind, body.scope.publicMockCall != nil {

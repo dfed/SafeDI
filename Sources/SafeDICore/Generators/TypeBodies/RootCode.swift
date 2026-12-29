@@ -225,7 +225,7 @@ struct RootCode {
 		let dependencies = body.scope.instantiable.dependencies
 		let properties = Set(body.items.map(\.property))
 		var areRead = body.items.map { item in
-			guard item.dependency < dependencies.count else { return false }
+			guard dependencies.indices.contains(Int(item.dependency)) else { return false }
 			let declared = dependencies[Int(item.dependency)].property
 			return properties.contains(declared) ? item.property == declared : item.property.asUnwrappedProperty == declared.asUnwrappedProperty
 		}
@@ -617,7 +617,8 @@ struct RootCode {
 			case .unavailable, .place:
 				break
 			case let .alias(_, read, _, _),
-			     let .evaluated(_, read, _):
+			     let .evaluated(_, read, _),
+			     let .keptByLoop(read, _):
 				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: index)
 			case let .built(built, call, _):
 				let call = body.calls[Int(call)]
@@ -1758,7 +1759,7 @@ struct RootCode {
 		let caller = reads.functions[function].body
 		return switch module.bodies[caller].items[spot].kind {
 		case let .built(_, call, _): form.lines(before: TypeCodeCall(caller: caller, call: call))
-		case .alias, .evaluated, .place, .unavailable: []
+		case .alias, .evaluated, .keptByLoop, .place, .unavailable: []
 		}
 	}
 
@@ -1782,6 +1783,8 @@ struct RootCode {
 					? ScopeGenerator.aliasDeclaration(of: property, fulfilledBy: source.value, ofType: module.type(fulfilling.typeDescription, asSpelledByWhatAnswers: answer, in: body), erasedToConcreteExistential: isErased, fulfillingValueMayBeOptional: source.form.contains(.mayBeNil))
 					: "let \(property.asSource) = nil"
 				return ScopeGenerator.referencingDeclaration(of: code, by: reference)
+			case .keptByLoop:
+				return "let \(property.asSource) = \(value(at: spot, in: function))"
 			case .evaluated:
 				return "let \(property.label) = \(value(at: spot, in: function))"
 			case let .built(built, call, isErased):
@@ -1830,6 +1833,10 @@ struct RootCode {
 			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
 			return source(ofRead: body.reads[Int(read)], in: function).value
+		case let .keptByLoop(read, number):
+			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
+			guard source.exists else { return "nil" }
+			return (form.conditionOfHiddenValue(number, inBody: reads.functions[function].body).map { "\($0) ? nil : " } ?? "") + source.value
 		case let .evaluated(_, read, isBuilder):
 			let closure = source(ofRead: body.reads[Int(read)], in: function).value
 			guard isBuilder, !property.propertyType.isConstant else { return "\(closure)()" }

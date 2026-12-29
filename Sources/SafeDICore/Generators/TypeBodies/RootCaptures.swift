@@ -188,7 +188,11 @@ struct RootCaptures {
 			// read it. As in 2.4.6, that is the compiler's to judge: a warning in the Swift 5 language mode, an error in Swift 6.
 			// A type that another module fills the place with and that receives the wrapper is reported in that module's mock.
 			guard !isOfMocks || !body.reads[Int(read)].isHandedToPlace else { continue }
-			report(body.reads[Int(read)], of: passed, at: index)
+			if body.reads[Int(read)].dependency >= 0 {
+				report(body.reads[Int(read)], of: passed, at: index)
+			} else {
+				followValueKeptByLoop(boundAt: body.reads[Int(read)].spot, to: passed, at: index)
+			}
 		}
 		// What a mock takes for a type that instantiates it is, to the types beneath, that type's declaration.
 		let declaredAgain = dependencyTakenFromAbove(passed.property, in: state.body)
@@ -223,6 +227,28 @@ struct RootCaptures {
 		}
 	}
 
+	/// Follows the wrapper `passed` at the state of the index `index` through the item at `spot`, which binds it for the readers
+	/// outside a loop that keeps it for its later rounds (`TypeBody.Item.Kind.keptByLoop`).
+	///
+	/// The work grows with what the body reads and its calls hand, once for each value the loop keeps and way it is captured.
+	private mutating func followValueKeptByLoop(boundAt spot: Int32, to passed: Wrapper, at index: Int) {
+		let state = states[index]
+		let body = module.bodies[state.body]
+		steps += body.reads.count
+		for read in body.reads where read.answer == .item(spot) {
+			report(read, of: passed, at: index)
+		}
+		for call in body.calls {
+			steps += call.answers.count
+			for (row, answer) in call.answers.enumerated() where answer == .item(spot) {
+				let handed = handing(passed, answering: answer, to: Int32(row), by: call, in: body, ofIndex: state.body)
+				guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, of: module.bodies[Int(call.body)]) else { continue }
+				let reached = reach(handed, in: Int(call.body), from: index)
+				states[reached].callers.append(index)
+			}
+		}
+	}
+
 	/// Whether SafeDI leaves it to the compiler to report a capture of the plain lazy wrapper that a call outside every
 	/// `@Sendable` function hands the row `row` of `body`: the body’s type is in a loop, and what reads the row reads the instance.
 	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
@@ -240,7 +266,7 @@ struct RootCaptures {
 		if dependenciesTakenFromAboveByBody[index] == nil {
 			steps += body.reads.count
 			var taken = [Property: Int32]()
-			for read in body.reads where instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
+			for read in body.reads where read.dependency >= 0 && instantiable.dependencies[Int(read.dependency)].source.isInstantiated {
 				taken[instantiable.dependencies[Int(read.dependency)].property.asUnwrappedProperty] = read.dependency
 			}
 			dependenciesTakenFromAboveByBody[index] = taken
@@ -454,7 +480,12 @@ extension TypeBody {
 		guard form.contains(.isDeclaredLazy) || value.property.propertyType.isNonSendableWrapper else { return nil }
 		switch answer {
 		case let .item(item), let .made(item):
-			return (items[Int(item)].property, items[Int(item)].dependency)
+			// What a loop keeps is declared above the body, which `followValueKeptByLoop(boundAt:to:at:)` follows.
+			return if case .keptByLoop = items[Int(item)].kind {
+				nil
+			} else {
+				(items[Int(item)].property, items[Int(item)].dependency)
+			}
 		case let .forwarded(position):
 			return (forwarded[Int(position)], forwardedDependencies[Int(position)])
 		case let .field(member, field):

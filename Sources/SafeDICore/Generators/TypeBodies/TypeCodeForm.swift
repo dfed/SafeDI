@@ -57,6 +57,9 @@ protocol TypeCodeForm {
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
 	/// What says that no test set the override of what `call` builds; `nil` where the form has no such override.
 	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String?
+	/// What says that the value of the number `value` is hidden from what the body of the index `body` builds
+	/// (`TypeBodies.valuesKeptByLoops(_:)`); `nil` where the form has no such values.
+	func conditionOfHiddenValue(_ value: Int32, inBody body: Int) -> String?
 }
 
 extension TypeCodeForm {
@@ -73,6 +76,10 @@ extension TypeCodeForm {
 	}
 
 	func conditionOfUnsetOverride(at _: TypeCodeCall) -> String? {
+		nil
+	}
+
+	func conditionOfHiddenValue(_: Int32, inBody _: Int) -> String? {
 		nil
 	}
 

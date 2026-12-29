@@ -52,7 +52,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	}
 
 	/// The app of `fromAbove` has no mock: a mock refuses a lazy receive of a label that a type above it declares unwrapped.
-	@Test(arguments: InventedLabel.all.filter { $0.kind != .fromAbove }, [false, true])
+	/// The checks of `keptByLoop` are made on a mock already.
+	@Test(arguments: InventedLabel.all.filter { $0.kind != .fromAbove && $0.kind != .keptByLoop }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachTypeOfAMockItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
 		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock, named: label.testDescription)
@@ -125,7 +126,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				case .function, .giver, .maker, .run, .sharer, .takers:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
-				case .fromAbove, .handed, .level:
+				case .fromAbove, .handed, .keptByLoop, .level:
 					spellings
 				case .values:
 					spellings + spellings.flatMap { values in ["", "Instance", "1"].map { "\(values)\($0)_\(inventedFor)".spelledAsJoinedIdentifier } }
@@ -156,6 +157,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .function: ["leafBuilder", "`leaf builder`"]
 		case .maker: ["firstBuilder", "`first builder`"]
 		case .fromAbove: ["theme", "`my theme`", "`default`"]
+		case .keptByLoop: ["theme", "`my theme`", "`default`"]
 		case .handed: ["session", "`my session`", "`default`"]
 		case .values: ["token", "`my token`", "`default`"]
 		case .level: ["up_tileBuilder"]
@@ -499,6 +501,21 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let root = Root()", "let first = root.first.leafBuilder.instantiate()", "let second = root.second.leafBuilder.instantiate()", "let third = root.third.leafBuilder.instantiate()"],
 				checks: ["first.\(named) === root.first.\(named)", "second.\(named) === root.second.\(named).instance", "second.sub.\(named)?.instance === root.second.\(named).instance", "third.\(named) == nil"] + ["first", "second", "third"].flatMap { ["\($0).sub.\(label) === \($0).\(label)", "\($0).\(label) !== \($0).\(named)"] },
+			)
+		case .keptByLoop:
+			// `Screen`’s mock hands `Reader` a test’s `theme` until `Hall` needs a value of another type under that label, which
+			// no finished app can hold, so the app has no root. `Reader` takes `label` from the `Screen` that builds it.
+			App(
+				modules: [("App", [
+					type("Theme"),
+					type("Lamp"),
+					type("Reader", "@Received(onlyIfAvailable: true) public let \(named): Theme?", "@Received public let \(label): Theme"),
+					type("Hall", "@Received public let \(named): Lamp", "@Instantiated public let screenBuilder: Instantiator<Screen>"),
+					type("Screen", "@Instantiated public let \(label): Theme", "@Instantiated public let reader: Reader", "@Instantiated public let hallBuilder: Instantiator<Hall>")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+				])],
+				setUp: ["let screen = Screen.mock()", "let second = screen.hallBuilder.instantiate().screenBuilder.instantiate()"],
+				checks: ["screen", "second"].flatMap { ["\($0).reader.\(label) === \($0).\(label)", "\($0).reader.\(named) == nil"] },
 			)
 		case .handed:
 			// The function that fills `Inner`'s places takes `session` from `Outer`, and the closure it hands the places
