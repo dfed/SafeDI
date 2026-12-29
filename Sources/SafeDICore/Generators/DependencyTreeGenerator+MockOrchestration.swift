@@ -274,7 +274,7 @@ extension DependencyTreeGenerator {
 					typeDescription: instantiable.concreteInstantiable,
 					sourceFilePath: instantiable.sourceFilePath,
 					code: "",
-					fulfillers: (lowered.fulfillersOfWorldBuiltWhole ?? TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers).union(unbuilt.fulfillersOfMockOutsideTree(of: instantiable, mockDefaults: flatParameterMockDefaults)),
+					fulfillers: lowered.fulfillersOfWorld.union(unbuilt.fulfillersOfMockOutsideTree(of: instantiable, mockDefaults: flatParameterMockDefaults)),
 				),
 				lowered: MockLowering.LoweredRoot(
 					mockedType: instantiable.concreteInstantiable,

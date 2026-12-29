@@ -3960,8 +3960,8 @@ struct TypeFactsCycleFacts: Sendable {
 /// The one walk of a world's declarations from its root, before any fact is folded: the ordered graph of every declaration
 /// the root builds (a child its record instantiates, an alias or a hole it declares, a fill a call passes), and what the
 /// world reads of each edge as the walk asks for it. A caller asks its cycle shape (`cycleShape`) before it decides to
-/// build the world, and hands it to the world and to the root's imports (`TypeFactsImports(walk:)`), so neither walks the
-/// declarations again. It holds the graph and the edges' entries until its last taker drops it.
+/// build the world, and hands it to the world, so that it walks no
+/// declaration again. It holds the graph and the edges' entries until its last taker drops it.
 struct TypeFactsWalk {
 	/// The walk from `root`, whose calls' dispatchers are read from, and made into, `recordFacts`.
 	init(root: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) {

@@ -65,7 +65,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.checkingForwardedPropertiesOfMockTree,
 			.collectingCycleReentriesFromFacts,
 			.collectingDeclarationsOfACycle,
-			.collectingTypesOfATree,
 			.comparingListsOfLibraryLevels,
 			.findingCallersOfVariants,
 			.findingDeclarationsHiddenByReenteringCalls,

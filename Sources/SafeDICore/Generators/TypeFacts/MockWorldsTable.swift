@@ -41,10 +41,8 @@
 /// - may take part in a loop of builders, or read what a member's rebinding answers
 ///   (`loopDeclarations(of:nodesByComponent:)`), whose made-again calls and levels are decided over the loop's parents; a
 ///   declaration merely beneath a member, which reads nothing a member rebinds, stays shareable;
-/// - is a hole, a fill, or a call of another module's public mock: a hole of a public mock's world is a place, bound
-///   from the builder its mock takes, a fill reads the values of the scope that makes the call, and a
-///   call's record follows the answers its callers pass it upward; and nothing of a world that holds a hole is shared,
-///   since its carriers are a fact of a type over the whole world;
+/// - is a fill, or a call of another module's public mock: a fill reads the values of the scope that makes the call, and
+///   a call's record follows the answers its callers pass it upward;
 /// - receives a label only if available that the module's worlds declare lazily anywhere: what a `nil` answer keys as
 ///   there (`TypeFactsGraph`'s rule A) is folded over every call into the declaration in its world;
 /// - receives a label only if available that a mock root may pin (some world both requires the label and receives it
@@ -52,6 +50,10 @@
 ///   (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), the world's own required receives above it and beneath its
 ///   type, so the shared graph, which has no mock root, decides no such pin. This is wider than needed, a place's path
 ///   could be carried by value, but it keeps what the shared graph holds world-independent.
+///
+/// Every mock root is an internal mock's (`MockTypeHomes`). Only a public mock's scopes hold a hole
+/// (`DependencyTreeGenerator.createMockTypeDescriptionToScopeMapping(publicMockCalls:declarationsOnOtherWays:buildsHoles:)`),
+/// so no declaration of these worlds is one.
 ///
 /// A mock root's own declaration is never shareable, and a world keeps the declarations its root builds itself in its
 /// own graph whatever the table says (`topDeclarations(ofWorld:)`): their records are made for that world alone. These
@@ -94,7 +96,7 @@ struct MockWorldsTable: Sendable {
 		for node in graph.nodes.indices {
 			nodesByComponent[Int(graph.componentByNode[node])].append(node)
 		}
-		let isExcluded = Self.exclusions(of: graph, nodesByComponent: nodesByComponent, worldRoots: worldRootDeclarations.map { Int($0) + 1 })
+		let isExcluded = Self.exclusions(of: graph, nodesByComponent: nodesByComponent)
 		// Whether each component reaches an excluded declaration. A component's number is lower than that of every other
 		// component that reaches it, so each is judged after every component it reaches.
 		var reachesExclusionByComponent = [Bool](repeating: false, count: graph.componentCount)
@@ -117,7 +119,7 @@ struct MockWorldsTable: Sendable {
 
 	/// Whether each node of the run's graph is excluded from sharing itself, before what reaches it is: the conditions
 	/// the type's documentation lists. The run's node is excluded too, which nothing reaches.
-	private static func exclusions(of graph: OrderedGraph<Node>, nodesByComponent: [[Int]], worldRoots: [Int]) -> [Bool] {
+	private static func exclusions(of graph: OrderedGraph<Node>, nodesByComponent: [[Int]]) -> [Bool] {
 		let nodes = graph.nodes
 		var isExcluded = Self.loopDeclarations(of: graph, nodesByComponent: nodesByComponent)
 		isExcluded[0] = true
@@ -133,9 +135,7 @@ struct MockWorldsTable: Sendable {
 				if declaration.isOnlyIfAvailableAlias, let fulfillingProperty = declaration.aliasFulfillingProperty {
 					onlyIfAvailableLabels[index].insert(fulfillingProperty.label)
 				}
-			case .hole:
-				isExcluded[index] = true
-			case .none:
+			case .hole, .none:
 				let scope = declaration.scope
 				if declaration.key.isFill || scope.publicMockCall != nil {
 					isExcluded[index] = true
@@ -180,11 +180,8 @@ struct MockWorldsTable: Sendable {
 			}
 		}
 
-		// Beneath a cycle, and in a world that holds a hole: every node reached from a node on a cycle or from such a
-		// world's root.
+		// Beneath a cycle: every node reached from a node on one.
 		var pending = nodes.indices.filter { $0 > 0 && graph.isOnCycle($0) }
-		let reachesHoleByComponent = Self.componentsReachingHole(in: graph, nodesByComponent: nodesByComponent)
-		pending += worldRoots.filter { reachesHoleByComponent[Int(graph.componentByNode[$0])] }
 		var isBeneath = [Bool](repeating: false, count: nodes.count)
 		while let node = pending.popLast() {
 			guard !isBeneath[node] else { continue }
@@ -193,21 +190,6 @@ struct MockWorldsTable: Sendable {
 			pending.append(contentsOf: graph.targets(from: node))
 		}
 		return isExcluded
-	}
-
-	/// Whether each component of the run’s graph holds a hole or reaches one. The work grows with the nodes and the edges
-	/// between them, however many worlds share them.
-	private static func componentsReachingHole(in graph: OrderedGraph<Node>, nodesByComponent: [[Int]]) -> [Bool] {
-		GenerationWork.record(graph.nodes.count, by: .findingHomesOfMockTypes)
-		// A component’s number is lower than that of every other component that reaches it.
-		var reachesHole = [Bool](repeating: false, count: graph.componentCount)
-		for (component, nodes) in nodesByComponent.enumerated() {
-			reachesHole[component] = nodes.contains { node in
-				graph.nodes[node].declaration?.key.leaf == .hole
-					|| graph.edges(from: node).contains { reachesHole[Int(graph.componentByNode[Int($0)])] }
-			}
-		}
-		return reachesHole
 	}
 
 	/// Whether each node of the run’s graph may take part in a loop of builders (`SiblingOrder.loops(of:graph:facts:)`) in
@@ -261,7 +243,7 @@ struct MockWorldsTable: Sendable {
 	/// The labels `declaration` receives itself: its received dependencies’ and the property an alias renames.
 	private static func labelsReceived(by declaration: TypeFactsDeclaration) -> Set<String> {
 		switch declaration.key.leaf {
-		case .none:
+		case .hole, .none:
 			var labels = Set<String>()
 			for dependency in declaration.scope.instantiable.dependencies {
 				switch dependency.source {
@@ -276,8 +258,6 @@ struct MockWorldsTable: Sendable {
 			return labels
 		case .alias:
 			return declaration.aliasFulfillingProperty.map { [$0.label] } ?? []
-		case .hole:
-			return []
 		}
 	}
 
