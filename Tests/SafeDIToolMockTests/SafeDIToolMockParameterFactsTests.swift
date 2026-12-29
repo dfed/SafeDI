@@ -1082,10 +1082,8 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		let size = 28
 		let count = GenerationWorkCount(of: [.workingOutMockParameters])
 		let mostWays = 1 << 18
-		let answers = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(mostWays) {
-			try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: size))
-			}
+		let answers = try await GenerationWork.$observer.withValue(count.observer) {
+			try await MockParameterFactsAnswers(ofMocksIn: Shape.cycleWithShortcutsThatDeclaresEveryLabel.source(size: size))
 		}
 
 		// No way is longer than the loop.
