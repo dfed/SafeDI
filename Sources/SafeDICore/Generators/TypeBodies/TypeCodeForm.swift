@@ -57,9 +57,19 @@ protocol TypeCodeForm {
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
 	/// What says that no test set the override of what `call` builds; `nil` where the form has no such override.
 	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String?
-	/// What says that the value of the number `value` is hidden from what the body of the index `body` builds
-	/// (`TypeBodies.valuesKeptByLoops(_:)`); `nil` where the form has no such values.
-	func conditionOfHiddenValue(_ value: Int32, inBody body: Int) -> String?
+	/// What the body of the index `body` hands on of the value of the number `value`, which its loop keeps
+	/// (`TypeBodies.valuesKeptByLoops(_:)`).
+	func valueHandedOn(_ value: Int32, fromBody body: Int) -> ValueHandedOnInLoop
+}
+
+/// What a function in a loop hands readers outside the loop of a value that the loop keeps.
+enum ValueHandedOnInLoop: Equatable {
+	/// The value that the loop was entered with.
+	case asEntered
+	/// Nothing: a type hides the value on every way to the function.
+	case nothing
+	/// The value, or nothing where `condition` holds.
+	case unless(condition: String)
 }
 
 extension TypeCodeForm {
@@ -79,8 +89,8 @@ extension TypeCodeForm {
 		nil
 	}
 
-	func conditionOfHiddenValue(_: Int32, inBody _: Int) -> String? {
-		nil
+	func valueHandedOn(_: Int32, fromBody _: Int) -> ValueHandedOnInLoop {
+		.asEntered
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {

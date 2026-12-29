@@ -103,6 +103,7 @@ struct RootCaptures {
 
 	private let reads: RootReads
 	private let module: TypeBodies
+	private let hiddenValues: MockValuesHiddenInLoops
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
 	private var stateByRow = [VisitedRow: Int]()
@@ -122,9 +123,12 @@ struct RootCaptures {
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
 	/// - Parameter roots: The indexes of the roots' bodies that the walk starts from.
-	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies) {
+	///   - hiddenValues: Where a mock's loops hide the values they keep from the readers outside them: a function that hides one
+	///     hands `nil` on there, and captures nothing for it.
+	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, hiddenValues: MockValuesHiddenInLoops) {
 		self.reads = reads
 		self.module = module
+		self.hiddenValues = hiddenValues
 		visitedBodies.formUnion(roots)
 		states = roots.map { State(body: $0, caller: nil) }
 		var next = 0
@@ -137,15 +141,20 @@ struct RootCaptures {
 	}
 
 	init(of reads: RootReads, in module: TypeBodies) {
-		self.init(of: reads, from: [reads.functions[0].body], in: module)
+		self.init(of: reads, from: [reads.functions[0].body], in: module, hiddenValues: MockValuesHiddenInLoops())
 	}
 
 	/// The captures of every root of `module`, each root's own. One walk from all the roots together finds first whether any
-	/// root captures a wrapper, so only a module that is refused walks each root's functions once more.
+	/// root captures a wrapper, so only a module that is refused walks each root's functions once more, and one whose loops
+	/// hide such a wrapper: where they do depends on the mock.
 	static func captures(ofEveryRootOf module: TypeBodies) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let reads = RootReads(everyRootOf: module)
-		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module).captures.isEmpty else { return [] }
-		return module.roots.flatMap { RootCaptures(of: reads, from: [$0], in: module).captures }
+		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, hiddenValues: MockValuesHiddenInLoops()).captures.isEmpty else { return [] }
+		let valuesKeptByLoops = MockValuesKeptByLoops(of: module)
+		return module.roots.flatMap { root in
+			let hiddenValues = module.numbersOfValuesKept.isEmpty ? MockValuesHiddenInLoops() : valuesKeptByLoops.hidden(inMockWriting: RootReads(root: root, in: module), of: module)
+			return RootCaptures(of: reads, from: [root], in: module, hiddenValues: hiddenValues).captures
+		}
 	}
 
 	private mutating func visit(_ index: Int) {
@@ -227,6 +236,7 @@ struct RootCaptures {
 	private mutating func followValueKeptByLoop(boundAt spot: Int32, to passed: Wrapper, at index: Int) {
 		let state = states[index]
 		let body = module.bodies[state.body]
+		guard case let .keptByLoop(_, number) = body.items[Int(spot)].kind, hiddenValues.isHidden(number, inBody: state.body) != true else { return }
 		steps += body.reads.count
 		for read in body.reads where read.answer == .item(spot) {
 			report(read, of: passed, at: index)
