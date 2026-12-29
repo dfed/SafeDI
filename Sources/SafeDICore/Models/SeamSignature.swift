@@ -606,8 +606,8 @@ public struct SeamSignature: Sendable {
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
 			public internal(set) var holdsPlaceFilledElsewhere = false
-			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
-			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on,
+			/// or the level of the type that declares it (`DependencyTreeGenerator.CallPassingUpPlaces.nearestPathDeclarations`). A library that passes the place up again tells
 			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
 			public internal(set) var isHandedOn = false
 			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
@@ -2713,7 +2713,7 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarried: Set<Property>
-			/// Those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			/// Those of `uncarried` that a library type on the way or their own level hands on (`UncarriedDeclaration.isHandedOn`).
 			public let handedOn: Set<Property>
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
