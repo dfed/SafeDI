@@ -285,6 +285,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                public mocks that instantiate `any Api`, which only module `App` fulfills, and every
                                seam of the next module both as itself and as an `Instantiator`; module `App`: the
                                mocked root, which builds the first seam.
+  LB-chain-of-libraries-filling-previous-screen
+                               a chain of libraries, the row's number its length above the first. The first one's
+                               screen has a place. Each other library declares a screen that holds an `Instantiator`
+                               of the screen before, and a type that fills the place the library before leaves open,
+                               holds that `Instantiator` too and leaves a place of its own open, which module `App`
+                               fills at the end. Each library's file stores the way to its places.
   H-seam-holes-in-cycles       module `Feature`: layers of two screens, each instantiating `any Tracker`, which only
                                module `App` fulfills, and holding `Instantiator`s of the next layer's screens and of
                                a screen of the layer before, the last layer's of a first-layer screen instead; every
@@ -1138,6 +1144,36 @@ def shape_public_mock_seam_chain(depth, fan=3):
     app = "import SafeDI\n" + "".join(f"import {name}\n" for name in names) + "\n"
     app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [("@Received", "service", "Service")], conformances="Instantiable, Api")
     app += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", [("@Instantiated", "service", "Service"), ("@Instantiated", "f", "F0_0")])
+    modules.append(("App", names, app))
+    return modules
+
+
+def shape_library_chain_filling_previous_screen(depth):
+    """Modules `L0` up to `L{depth}`, then `App`, each depending on every module before it. `L0`'s screen `Page0` builds a
+    `Sheet`, whose place `any Mark0` is open. Library `L{i}` declares `Tag{i}`, which fills `any Mark{i-1}`, leaves `any
+    Mark{i}` open and holds an `Instantiator` of `Page{i-1}`, and the screen `Page{i}`, which holds that `Instantiator` too.
+    `App` fills the last place with a type that receives a value of its root. A caller's fill takes over the first way that
+    a library lists to its place: where that is the one that leads once more round through `Tag{i}`'s screen, each
+    library holds the one before it twice, and its file doubles."""
+    modules = []
+    library = "@Instantiable(generateDependencyTree: true)"
+    for i in range(depth + 1):
+        dependencies = [f"L{k}" for k in range(i)]
+        source = "import SafeDI\n" + "".join(f"import {name}\n" for name in dependencies) + f"\npublic protocol Mark{i} {{}}\n\n"
+        place = ("@Instantiated(fulfilledByType: \"%s\")" % ("Pin" if i == depth else f"Tag{i + 1}"), "mark", f"any Mark{i}")
+        if i == 0:
+            source += declaration("@Instantiable", "Sheet", [place])
+            source += declaration(library, "Page0", [("@Instantiated", "sheet", "Sheet")])
+        else:
+            opened = ("@Instantiated", "pageBuilder", f"Instantiator<Page{i - 1}>")
+            source += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Mark{i - 1}).self])", f"Tag{i}", [place, opened], conformances=f"Instantiable, Mark{i - 1}")
+            source += declaration(library, f"Page{i}", [opened])
+        modules.append((f"L{i}", dependencies, source))
+    names = [name for name, _, _ in modules]
+    app = "import SafeDI\n" + "".join(f"import {name}\n" for name in names) + "\n"
+    app += declaration("@Instantiable", "Ledger", [])
+    app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Mark{depth}).self])", "Pin", [("@Received", "ledger", "Ledger")], conformances=f"Instantiable, Mark{depth}")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "ledger", "Ledger"), ("@Instantiated", "page", f"Page{depth}")])
     modules.append(("App", names, app))
     return modules
 
@@ -2196,6 +2232,11 @@ GROWTH_ROWS = {
     # four's time). 0.26 s and 3.17 s (12.4), 38 MB and 196 MB (5.1), 122,250 and 4,137,809 bytes of `.safedi` (33.8),
     # 282,609 and 4,967,332 bytes of code (17.6).
     "F9-public-mock-seam-chain": (lambda layers: shape_public_mock_seam_chain(layers), 3, {"time": 16.0, "memory": 6.0, "size": 36.0, "code": 19.0}),
+    # LB, 8 and 10 libraries on a four-core Linux machine: 113,175 and 184,445 bytes of `.safedi` (1.63), 93,128 and
+    # 138,781 bytes of code (1.49), 1.34 times the time and 1.01 times the peak memory; the 2.4.6 release 92,710 and
+    # 149,371 bytes of `.safedi` (1.61). A tool that lists the way that leads once more round the loop before the
+    # shortest one wrote 249,428 and 786,669 bytes (3.15).
+    "LB-chain-of-libraries-filling-previous-screen": (lambda libraries: shape_library_chain_filling_previous_screen(libraries), 8, {}),
     # H 0.15 s and 2.1 s (13.7 and 14.5 in two runs), 35 MB and 74 MB (2.13), 25,811 and 1,406,899 bytes of `.safedi`
     # (54.5), 31,432 and 126,780 bytes of code (4.03). Starts at three layers: at six, Feature alone takes 9.8 s.
     "H-seam-holes-in-cycles": (lambda layers: shape_seam_holes_in_cycles(layers), 3, {"time": 22.0, "memory": 2.6, "size": 65.0, "code": 5.0}),
