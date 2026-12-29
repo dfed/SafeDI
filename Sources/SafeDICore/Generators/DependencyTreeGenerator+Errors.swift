@@ -2178,10 +2178,18 @@ extension DependencyTreeGenerator {
 				/// The type is built again beneath another module's library type, and the library type's level leads to the place
 				/// there only through a member whose values that module alone can make.
 				case throughValuesOfOtherModule
+				/// A dependency loop builds the type again, and a place built only if available would be `nil` there without a word,
+				/// as nothing on the way round hands on what the library type's caller builds.
+				case inLaterRound
+				/// As `inLaterRound`, where a loop with a `Sendable` instantiator goes through `type`, of a module that the library
+				/// type's module isn't told of, as under Tuist, whose users list a module's SafeDI dependencies.
+				case inLaterRoundThroughUnlistedType(TypeDescription)
 
-				var clause: String {
+				func clause(seamType: TypeDescription) -> String {
 					switch self {
 					case .insideSendableFunction: "inside a `@Sendable` function, which cannot read it"
+					case .inLaterRound: "in a dependency loop, where nothing on the way round hands it on"
+					case let .inLaterRoundThroughUnlistedType(type): "in a dependency loop through `\(type.asSource)`, of a module that isn’t among the SafeDI dependencies of `\(seamType.asSource)`’s module, where nothing on the way round hands it on"
 					case .throughValuesOfOtherModule: "beneath a type of another module, and only that module’s code can read it there"
 					}
 				}
@@ -2201,8 +2209,17 @@ extension DependencyTreeGenerator {
 				SourceDiagnostic(
 					severity: .error,
 					location: location,
-					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause). To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
+					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause(seamType: seamType)). To fix this, \(remedy).",
 				)
+			}
+
+			private var remedy: String {
+				switch reason {
+				case .insideSendableFunction, .inLaterRound, .throughValuesOfOtherModule:
+					SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))
+				case .inLaterRoundThroughUnlistedType:
+					"use no `Sendable` instantiator in the loop, or list every module beneath `\(seamType.asSource)`’s module among its SafeDI dependencies, so that `\(seamType.asSource)` also builds what those modules declare for its places"
+				}
 			}
 		}
 

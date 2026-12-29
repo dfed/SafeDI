@@ -224,6 +224,9 @@ struct TypeBodies: Sendable {
 						bodies[index].calls[call].answers[position] = .level(Int32(bodies[index].levelUses.count))
 						bodies[index].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
 						bodies[index].levelUses.append(TypeBody.LevelUse(level: level, levelMadeAround: values[Int(level)].level, spot: made.spot))
+						if notesValuesLost, let library = bodies[index].library, let holeType = values[Int(level)].level?.keys.last?.holeType {
+							holeTypesEmptyInLaterRounds[library, default: []].insert(holeType)
+						}
 					} else {
 						bodies[index].calls[call].answers[position] = .nothing
 						bodies[index].calls[call].forms[position] = []
@@ -234,6 +237,9 @@ struct TypeBodies: Sendable {
 			for item in bodies[index].items {
 				if case let .place(use) = item.kind, !isHanded(.level(use), in: index), let level = values[Int(bodies[index].levelUses[Int(use)].level)].level, level.isOfPlacesBuiltOnlyIfAvailable {
 					bodies[index].levelUses[Int(use)].levelMadeAround = level
+					if notesValuesLost, let library = bodies[index].library {
+						holeTypesEmptyInLaterRounds[library, default: []].insert(level.keys[level.keys.count - 1].holeType)
+					}
 					bodies[index].levelUses[Int(use)].answer = .nothing
 				}
 			}
@@ -505,6 +511,9 @@ struct TypeBodies: Sendable {
 	private var waysToPlaces: WaysToPlaces?
 	/// Each library whose own tree a root builds.
 	private(set) var libraries = [TypeDescription: TypeBody.Library]()
+	/// The hole types of the places built only if available that a later round of a loop finds empty, whatever the library’s caller
+	/// builds for them, by the library.
+	private(set) var holeTypesEmptyInLaterRounds = [TypeDescription: Set<SeamSignature.HoleType>]()
 	private var indexByValue = [TypeBody.ReadValue: Int32]()
 	private var indexBySpelling = [Spelling: Int32]()
 
