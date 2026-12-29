@@ -193,7 +193,9 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func probes(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> [DifferentialValueProbe] {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock:
+		case .base, .baseLarge:
+			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).probes + fixture.optionalOverrideProbes(generatedFiles: generatedFiles)
+		case .seam, .publicMock:
 			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.requiredParameterMockProbes(generatedFiles: generatedFiles).probes
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)
