@@ -20,10 +20,14 @@
 
 /// The names the modules SafeDI read declare types by at file scope, each with the modules that declare it.
 struct DeclaredTypeNames: Sendable {
-	/// - Parameter moduleNamesByTypeName: The modules that declare a type of each name, `nil` for a declaration whose
-	///   module SafeDITool does not know.
-	init(moduleNamesByTypeName: [String: Set<String?>] = [:]) {
+	/// - Parameters:
+	///   - moduleNamesByTypeName: The modules that declare a type of each name, `nil` for a declaration whose module
+	///     SafeDITool does not know.
+	///   - importKindsByTypeName: The words that each module’s declarations of a type that isn’t `@Instantiable`, of each
+	///     name, are imported by themselves with (`PlainTypeDeclaration.importKind`).
+	init(moduleNamesByTypeName: [String: Set<String?>] = [:], importKindsByTypeName: [String: [String?: Set<String>]] = [:]) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
+		self.importKindsByTypeName = importKindsByTypeName
 	}
 
 	/// Whether any module declares a type named `name`.
@@ -37,5 +41,19 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName[name, default: []].contains { $0 != moduleName }
 	}
 
+	/// Whether the module named `moduleName` declares a type named `name`.
+	func isDeclared(_ name: String, inModuleNamed moduleName: String) -> Bool {
+		moduleNamesByTypeName[name]?.contains(moduleName) == true
+	}
+
+	/// The word that an import by itself of the type named `name`, which isn’t `@Instantiable` and which the module named
+	/// `moduleName` declares, is written with, or `nil` where SafeDITool doesn’t know it or its declarations, each in a clause
+	/// of an `#if` block, differ in it.
+	func importKind(ofTypeNamed name: String, declaredInModuleNamed moduleName: String) -> String? {
+		guard let importKinds = importKindsByTypeName[name]?[moduleName], importKinds.count == 1 else { return nil }
+		return importKinds.first
+	}
+
 	private let moduleNamesByTypeName: [String: Set<String?>]
+	private let importKindsByTypeName: [String: [String?: Set<String>]]
 }

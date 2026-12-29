@@ -970,12 +970,16 @@ extension DependencyTreeGenerator {
 				moduleNamesByTypeName[name, default: []].insert(instantiable.moduleName)
 			}
 		}
+		var importKindsByTypeName = [String: [String?: Set<String>]]()
 		for declaration in plainTypeDeclarations where declaration.extendedType == nil {
 			if case let .simple(name, _) = declaration.typeDescription {
 				moduleNamesByTypeName[name, default: []].insert(declaration.moduleName)
+				if let importKind = declaration.importKind {
+					importKindsByTypeName[name, default: [:]][declaration.moduleName, default: []].insert(importKind)
+				}
 			}
 		}
-		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName)
+		return DeclaredTypeNames(moduleNamesByTypeName: moduleNamesByTypeName, importKindsByTypeName: importKindsByTypeName)
 	}
 
 	/// The concrete type a mock builds `property` from when no `@Instantiable` fulfills its type, or `nil` when

@@ -977,9 +977,9 @@ public actor DependencyTreeGenerator {
 		let runs = (0..<runCount).map { run in
 			(jobs.count * run / runCount)..<(jobs.count * (run + 1) / runCount)
 		}
-		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { [jobs] run, _ in
+		return try await BoundedConcurrency.map(runs, width: min(width, runCount)) { [jobs, declaredTypeNames] run, _ in
 			try WrittenRoots(roots: jobs[run].map { job in
-				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, findsCaptures: findsCaptures)
+				try Self.rootTree(writtenFor: job, bodies: bodies, functionsDeclaredOnce: functionsDeclaredOnce, declaredTypeNames: declaredTypeNames, findsCaptures: findsCaptures)
 			})
 		}.flatMap(\.roots)
 	}
@@ -987,8 +987,9 @@ public actor DependencyTreeGenerator {
 	/// The code of the root of `job`, one of those `rootTrees(of:bodies:leavingOut:dotGraph:valuesTiersOmit:)` writes.
 	/// - Parameters:
 	///   - functionsDeclaredOnce: The functions the module's file declares once for all its roots, by name.
+	///   - declaredTypeNames: The names the modules SafeDI read declare types by.
 	///   - findsCaptures: Whether the root's `@Sendable` functions can capture a wrapper that is not `Sendable`.
-	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], findsCaptures: Bool) throws -> RootScopeInfo {
+	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], declaredTypeNames: DeclaredTypeNames, findsCaptures: Bool) throws -> RootScopeInfo {
 		let root = job.root
 		let scope = root.scope
 		var reads = RootReads(root: job.body, in: bodies)
@@ -1024,7 +1025,7 @@ public actor DependencyTreeGenerator {
 				instantiable: scope.instantiable,
 				sourceFilePath: job.sourceFilePath,
 				built: .nodeRecords(NodeRecordsLayout(code: code)),
-				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
+				fulfillers: bodiesReached.reduce(into: rootCode.typesToImport(declaredTypeNames: declaredTypeNames)) { $0.formUnion($1.fulfillers) },
 				rootScope: RootScopeInfo.kept(scope),
 				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
@@ -1221,6 +1222,7 @@ public actor DependencyTreeGenerator {
 			nil
 		}
 		let importedModuleNames = Set(importStatementsByModuleName.keys)
+		let typeImportsByModuleName = FulfillerImports.typeImports(for: fulfillers)
 		return importStatementsByModuleName
 			.flatMap { moduleName, importStatements in
 				// A module imported whole in several ways is imported the way that asks for least: without
@@ -1249,7 +1251,14 @@ public actor DependencyTreeGenerator {
 				} else {
 					.noLevel
 				}
-				return writtenImportStatements.map(spelling.source(of:))
+				let typeImports = typeImportsByModuleName[moduleName.spelledWithoutBackticks] ?? []
+				guard !typeImports.isEmpty, let wholeModuleImport = writtenImportStatements.first(where: \.type.isEmpty) else {
+					return writtenImportStatements.map { spelling.source(of: $0, and: []) }
+				}
+				return writtenImportStatements.map { importStatement in
+					// A type is imported by itself beside the whole module, whose import shows that the file can have it.
+					spelling.source(of: importStatement, and: importStatement == wholeModuleImport ? typeImports.map { $0.beside(wholeModuleImport) } : [])
+				}
 			}
 			.sorted()
 			.joined(separator: "\n")

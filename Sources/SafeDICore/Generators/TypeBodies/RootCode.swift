@@ -1022,6 +1022,54 @@ struct RootCode {
 		}.sorted { $0.name < $1.name }
 	}
 
+	/// The types that the file of the root’s code imports by themselves: those that a parameter of a function names which
+	/// calls a library or builds what a library’s places hold. SafeDI 2.4.6 captured the value in such a function and named no
+	/// type, so its code compiled where another module that the file imports has a type of that name too, as `Notification` in
+	/// Foundation. Every other function that takes a value named its type there too, and imports nothing.
+	///
+	/// Each is a type that an `@Instantiable` declaration of another module declares, or the outermost type that encloses it,
+	/// unless the root’s module has a type of that name, which Swift prefers to every import. Nothing is imported where
+	/// SafeDITool doesn’t know the word that declares the type, as where an `@Instantiable` extension of it does.
+	///
+	/// It looks once at each row of the functions the root writes, as their first lines do, which spell it.
+	func typesToImport(declaredTypeNames: DeclaredTypeNames) -> Set<FulfillerImports.Fulfiller> {
+		guard let root = reads.functions.first, let writingModuleName = module.bodies[root.body].scope.instantiable.moduleName else { return [] }
+		var types = Set<FulfillerImports.Fulfiller>()
+		var valuesSeen = Set<Int32>()
+		for function in reads.functions where function.sharedName == nil {
+			let body = module.bodies[function.body]
+			switch body.kind {
+			case .type: continue
+			case .libraryCall, .level, .placeBuilder: break
+			}
+			for (row, held) in body.rows.enumerated() where !valuesSeen.contains(Int32(held.value)) && reads.rows[function.firstRow + row].isParameter {
+				valuesSeen.insert(Int32(held.value))
+				let value = module.values[Int(held.value)]
+				guard value.level == nil,
+				      let instantiable = module.instantiables[value.property.typeDescription.unwrapped],
+				      instantiable.concreteInstantiable == value.property.typeDescription.unwrapped,
+				      let moduleName = instantiable.moduleName, moduleName != writingModuleName,
+				      let typeName = instantiable.concreteInstantiable.outermostTypeName, !declaredTypeNames.isDeclared(typeName, inModuleNamed: writingModuleName),
+				      let importKind = importKind(ofOutermostTypeOf: instantiable, named: typeName, declaredInModuleNamed: moduleName, declaredTypeNames: declaredTypeNames)
+				else { continue }
+				types.insert(FulfillerImports.Fulfiller(importingByItself: typeName, ofModuleNamed: moduleName, kind: importKind))
+			}
+		}
+		return types
+	}
+
+	/// The word that an import by itself of the outermost type enclosing the type of `instantiable`, or of that type where
+	/// nothing encloses it, is written with.
+	private func importKind(ofOutermostTypeOf instantiable: Instantiable, named typeName: String, declaredInModuleNamed moduleName: String, declaredTypeNames: DeclaredTypeNames) -> String? {
+		if instantiable.concreteInstantiable.popNested == nil {
+			instantiable.declarationType.importKind
+		} else if let enclosing = module.instantiables[.simple(name: typeName, generics: [])], enclosing.moduleName == moduleName, enclosing.concreteInstantiable == .simple(name: typeName, generics: []) {
+			enclosing.declarationType.importKind
+		} else {
+			declaredTypeNames.importKind(ofTypeNamed: typeName, declaredInModuleNamed: moduleName)
+		}
+	}
+
 	/// The names of those functions, in no order.
 	var namesOfFunctionsDeclaredOncePerModule: [String] {
 		reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { functionNames[$0] }
