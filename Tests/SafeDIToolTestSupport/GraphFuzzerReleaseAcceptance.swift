@@ -206,21 +206,27 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// Counts the entries of a release's generated files for `fixture` that no probe calls: a mock with a required parameter
-	/// of a type without a sample, or, in a listed corpus, any entry whose call nothing writes.
+	/// The names of the probes that call each entry of a release's generated files for `fixture`: none for an entry that takes
+	/// a value nothing writes. A listed corpus names an entry with its labels and each probe as it is; a drawn corpus names a
+	/// mock by its type alone, whose one name says only that a probe calls it, since a mock's required parameters may change.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func uncalledEntryCounter(of fixture: GraphFuzzerFixture) throws -> (_ generatedFiles: [String: String]) -> Int {
+	func probeNamesByEntry(of fixture: GraphFuzzerFixture) throws -> (_ generatedFiles: [String: String]) -> [String: Set<String>] {
+		let source: GraphFuzzerLoopMatrixSource
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock:
-			return { fixture.requiredParameterMockProbes(generatedFiles: $0).mocksWithoutSamples.count }
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills:
-			return { _ in 0 }
-		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
-			let source = try listedSource(forSeed: fixture.seed).source
 			return { generatedFiles in
-				source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: fixture.seed).count
+				let requiredParameterProbes = fixture.requiredParameterMockProbes(generatedFiles: generatedFiles)
+				let calledMocks = (fixture.differentialValueProbes(generatedFiles: generatedFiles) + requiredParameterProbes.probes).filter(GraphFuzzerReleaseAcceptance.isMockProbe).map { String($0.name.prefix { $0 != "(" }) }
+				return Dictionary(calledMocks.map { ($0, [$0]) } + requiredParameterProbes.mocksWithoutSamples.map { ("\($0).mock", []) }, uniquingKeysWith: { $0.union($1) })
 			}
+		case .loopMatrix:
+			source = try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed)
+		case .crossModuleFilled, .crossModuleFills:
+			source = try crossModuleSource(forSeed: fixture.seed)
+		case .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings, .crossModuleFormerTests:
+			source = try listedSource(forSeed: fixture.seed).source
 		}
+		return { source.probeNamesByEntry(generatedFiles: $0, seed: fixture.seed) }
 	}
 
 	/// The samples each instantiator with forwarded properties is called with in `fixture`, a graph of the corpus drawn
@@ -590,13 +596,16 @@ enum GraphFuzzerReleaseAcceptance {
 	///     values compared, so that a wrong value is F rather than hidden behind E. The cross-module matrix's listed sets
 	///     compare them, as the test matrix does: the warning about a builder generated and never called comes with wrong
 	///     values in many of its apps.
-	///   - mocksWithoutSamples: How many mocks of this tree's generated files no probe can call.
+	///   - probeNamesByEntry: The names of the probes that call each entry of a release's generated files. Where both releases
+	///     generate an entry with the same labels, each probe that calls the older one's calls this tree's too, or the graph
+	///     fails: what writes the probes then doesn't know a spelling of this tree's code, and the values that the probe
+	///     compared would go unseen.
 	///   - probes: The probes each release's generated files have (`GraphFuzzerFixture.differentialValueProbes`).
 	static func classify(
 		older: GraphFuzzerReleaseRun,
 		current: GraphFuzzerReleaseRun,
 		comparesValuesPastNewGeneratedWarnings: Bool = false,
-		mocksWithoutSamples: (_ generatedFiles: [String: String]) -> Int = { _ in 0 },
+		probeNamesByEntry: (_ generatedFiles: [String: String]) -> [String: Set<String>] = { _ in [:] },
 		probes: (_ generatedFiles: [String: String]) throws -> [DifferentialValueProbe],
 	) rethrows -> GraphFuzzerReleaseClassification {
 		let olderGeneratedFiles: [String: String]
@@ -667,6 +676,7 @@ enum GraphFuzzerReleaseAcceptance {
 					olderExpression == probe.expression ? probe : DifferentialValueProbe(name: probe.name, expression: probe.expression, knownRightExpression: olderExpression)
 				}
 			}
+			let currentProbeNamesByEntry = probeNamesByEntry(generatedFiles)
 			for skip in GraphFuzzerReleaseProbeSkip.allCases {
 				let count = switch skip {
 				case .onlyCurrentGenerates:
@@ -674,7 +684,7 @@ enum GraphFuzzerReleaseAcceptance {
 				case .onlyOlderReleaseGenerates:
 					olderProbeNames.subtracting(currentProbeNames).count
 				case .requiresParameterWithoutSample:
-					mocksWithoutSamples(generatedFiles)
+					currentProbeNamesByEntry.values.count(where: \.isEmpty)
 				}
 				if count > 0 {
 					verdict.skippedProbeCounts[skip] = count
@@ -682,6 +692,12 @@ enum GraphFuzzerReleaseAcceptance {
 			}
 			verdict.mockProbeCount = comparedProbes.count(where: isMockProbe)
 			verdict.rootProbeCount = comparedProbes.count - verdict.mockProbeCount
+			let lostProbeNames = probeNamesByEntry(olderGeneratedFiles).flatMap { entry, olderNames in
+				currentProbeNamesByEntry[entry].map { olderNames.subtracting($0) } ?? []
+			}
+			guard lostProbeNames.isEmpty else {
+				return .decided(valuesNotCompared(verdict, because: "Nothing writes these probes for this tree’s generated code, which offers what they call as the older release does. The probes’ writer knows no value for a type as this tree spells it:\n\(lostProbeNames.sorted().joined(separator: "\n"))"))
+			}
 			return .comparesValues(verdict, probes: comparedProbes)
 		}
 	}
@@ -844,12 +860,12 @@ enum GraphFuzzerReleaseAcceptance {
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let isListedAsTrapping = current.tool == .inProcess && trappingSeeds.contains(seed)
 					let currentRun = try await run(isListedAsTrapping ? .currentTreeInItsOwnProcess() : current, over: fixture, filesToDelete: &filesToDelete)
-					let uncalledEntryCounter = try corpus.uncalledEntryCounter(of: fixture)
+					let probeNamesByEntry = try corpus.probeNamesByEntry(of: fixture)
 					var classification = try classify(
 						older: olderRun,
 						current: currentRun,
 						comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil,
-						mocksWithoutSamples: uncalledEntryCounter,
+						probeNamesByEntry: probeNamesByEntry,
 						probes: { try corpus.probes(of: fixture, generatedFiles: $0) },
 					)
 					if isListedAsTrapping, !currentRun.isTrapped {
