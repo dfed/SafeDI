@@ -82,9 +82,9 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLevelsMadeAnewInProportionToTypes_whenLoopPassesLevelsAlong() async throws {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
-		// Four more cellars add 152, 440 and 1,592: a straight line in the cellars, and the square of the halls, since the house opens
+		// Four more cellars add 304, 880 and 3,184: a straight line in the cellars, and the square of the halls, since the house opens
 		// the loop at each of them.
-		#expect(steps == [[437, 1_231, 4_163], [589, 1_671, 5_755], [893, 2_551, 8_939]])
+		#expect(steps == [[874, 2_462, 8_326], [1_178, 3_342, 11_510], [1_786, 5_102, 17_878]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads
