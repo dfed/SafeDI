@@ -33,7 +33,6 @@ struct LevelsInEveryOrder: Sendable {
 	/// (`TypeBody.Library.WaysThroughFills`).
 	init(from key: SeamSignature.ScopeEnum.Key, of library: TypeBody.Library, typesReadingFromAbove: inout TypesReadingFromAbove) {
 		start = key
-		isPlaceLeftNil = library.leavesNilInLaterRounds(at: key.holeType)
 		var steps = 0
 		var membersOfLevel = [SeamSignature.ScopeEnum.Key: [Member]]()
 		var levelsBehindFill = Set<SeamSignature.ScopeEnum.Key>()
@@ -71,9 +70,6 @@ struct LevelsInEveryOrder: Sendable {
 			membersOfLevel[level, default: []].filter(\.labels.isEmpty).map { ($0.position, $0.levelsHeld) }
 		}
 	}
-
-	/// Whether the signature marks a place of the levels' type as `nil` in later rounds of a loop, for the app that fills it.
-	let isPlaceLeftNil: Bool
 
 	/// Whether the level leads to `level` through members that take no values in every order. `nil` where no way leads there at
 	/// all, also not through members that take some.
