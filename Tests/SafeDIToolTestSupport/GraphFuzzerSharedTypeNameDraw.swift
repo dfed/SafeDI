@@ -116,11 +116,7 @@ enum GraphFuzzerSharedTypeNameDraw {
 		/// Whether the code generated for `App` can spell a type only with its module’s name: `App`’s
 		/// file sees two types named `Session` or `Window`, and the code names one.
 		var appNeedsModuleName: Bool {
-			let appSeesTwoSessions = switch secondSession {
-			case .importedModule, .publicInLibrary: true
-			case .hiddenInLibrary, .nowhere: false
-			}
-			return switch claim {
+			switch claim {
 			case .fillsThePlace: appSeesTwoSessions
 			case .fulfillsUnrelatedProtocol: true
 			// No `Pane` receives `session`, so the code names its type only to make one with an argument.
@@ -128,10 +124,18 @@ enum GraphFuzzerSharedTypeNameDraw {
 			}
 		}
 
-		/// Whether `App`’s code names `Session` only as what a function returns, where no type receives a `session`. A file imports
-		/// by itself only a type that a function takes, so Swift refuses the app, as it does with the code of SafeDI 2.4.6.
-		var returnsTypeOfUnclearName: Bool {
-			appNeedsModuleName && claim == .ownsUnrelatedType
+		/// Whether only the result of a function that makes a `Session` needs the module’s name. SafeDI imports a type by itself
+		/// where a generated function takes it as a parameter, so this app doesn’t compile, as with SafeDI 2.4.6.
+		var needsModuleNameForResultAlone: Bool {
+			claim != .fillsThePlace && appSeesTwoSessions && sessionHasDependency
+		}
+
+		/// Whether `App` imports two types named `Session`.
+		private var appSeesTwoSessions: Bool {
+			switch secondSession {
+			case .importedModule, .publicInLibrary: true
+			case .hiddenInLibrary, .nowhere: false
+			}
 		}
 	}
 

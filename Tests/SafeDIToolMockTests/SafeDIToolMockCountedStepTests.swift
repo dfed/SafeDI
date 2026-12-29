@@ -95,6 +95,7 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 			switch self {
 			case .publicMocksOnLoopAboveOpenPlace:
 				[
+					(.bindingTypeBodies, [188, 568, 1_928]),
 					(.listingTreesOfPublicMocks, [81, 261, 921]),
 					(.numberingFormsOfPublicMocks, [81, 261, 921]),
 				]

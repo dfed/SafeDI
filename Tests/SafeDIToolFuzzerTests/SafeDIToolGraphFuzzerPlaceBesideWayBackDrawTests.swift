@@ -29,8 +29,10 @@ import Testing
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
 /// - `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: this draw has no known issue, so every outcome has to pass.
 /// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: SafeDI
-///   accepts every seed of the floor, and `outcomes_pass_inTheFloorsSeeds` judges them all in both property orders. Without the
-///   fix SafeDI refuses 39 of the 48 as drawn, seeds 0, 1 and 2 with each way back among them, and none in reverse.
+///   accepts every seed of the floor, and `outcomes_pass_inTheFloorsSeeds` judges them all in both property orders. Before
+///   its fix, when `Screen` had no place yet, SafeDI refused 39 of the first 48 as drawn, seeds 0, 1 and 2 with each way back
+///   among them, and none in reverse. Where `Screen` has the place, it refused the
+///   order in which the plain type stands after the way back.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template’s own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -60,6 +62,8 @@ struct SafeDIToolGraphFuzzerPlaceBesideWayBackDrawTests {
 			#expect(draws.contains { $0.badgeReadsOnlyIfAvailable == isDrawn }, "read only if available \(isDrawn)")
 			#expect(draws.contains { $0.pageHoldsPlainType == isDrawn }, "a type that leads to no place \(isDrawn)")
 			#expect(draws.contains { $0.pageHoldsSecondPlace == isDrawn }, "a second place \(isDrawn)")
+			#expect(draws.count { $0.wayBackReadsPlainType && $0.plainTypeIsAfterWayBack == isDrawn } >= 5, "what leads back receives that type, declared after it \(isDrawn)")
+			#expect(draws.count { $0.screenHasPlaceThatReadsPlainType && $0.plainTypeIsAfterWayBack == isDrawn } >= 5, "a place on the way back whose fill receives that type, declared after it \(isDrawn)")
 		}
 	}
 
@@ -80,5 +84,5 @@ struct SafeDIToolGraphFuzzerPlaceBesideWayBackDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor judges.
-	private static let floorSeedCount: UInt64 = 48
+	private static let floorSeedCount: UInt64 = 64
 }

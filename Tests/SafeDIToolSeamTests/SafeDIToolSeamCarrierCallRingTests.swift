@@ -171,8 +171,8 @@ struct SafeDIToolSeamCarrierCallRingTests: ~Copyable {
 		            return Second(__safeDI_apiBuilder: up, __safeDI_apiSendableBuilder: up_above)
 		        }
 		        @inline(never) func __safeDI_mid(up: __safeDI_ApiSendableCarrier_Mid<any Api>) -> Mid {
-		            let up_secondBuilder_Sendable = up.secondBuilder_Sendable
 		            let up_secondBuilder = up.secondBuilder
+		            let up_secondBuilder_Sendable = up.secondBuilder_Sendable
 		            let secondBuilder = SendableInstantiator<Second> {
 		                __safeDI_secondBuilder(up: up_secondBuilder(), up_above: up_secondBuilder_Sendable())
 		            }

@@ -1645,6 +1645,29 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracle?.drawnMockFileNamesMatchingOnlyAfterNormalization == [])
 	}
 
+	/// A seed is excused by these texts alone, so each names its function, its parameter and its run.
+	@Test
+	func parametersOnlyOneRunTakes_namesEachDifference_whenFunctionsTakeOtherParametersOrStandInOneRun() {
+		let corpusRun = """
+		    static func mock() -> Home {
+		        func __safeDI_shelf(lamp: Lamp, build: ((Lamp, Desk) -> Shelf)?) -> Shelf {
+		        @Sendable nonisolated func __safeDI_desk(overrides: Desk.Configuration) -> Desk {
+		"""
+		let valueOracleRun = """
+		    static func mock() -> Home {
+		        func __safeDI_shelf(build: ((Lamp, Desk) -> Shelf)?, entered: Entered<Shelf>) -> Shelf {
+		        func __safeDI_lamp(name: String) -> Lamp {
+		        @Sendable nonisolated func __safeDI_desk(overrides: Desk.Configuration) -> Desk {
+		"""
+
+		#expect(GraphFuzzerOracle.parametersOnlyOneRunTakes(corpusRun: corpusRun, valueOracleRun: valueOracleRun) == [
+			"__safeDI_lamp(name: String) in the value-oracle run",
+			"__safeDI_shelf(lamp: Lamp) in the corpus run",
+			"__safeDI_shelf(entered: Entered<Shelf>) in the value-oracle run",
+		])
+		#expect(GraphFuzzerOracle.parametersOnlyOneRunTakes(corpusRun: corpusRun, valueOracleRun: corpusRun) == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsRootMockTakesParameter_whenRootsMockTakesParameterBesideItsOverrides() async throws {
@@ -2209,7 +2232,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredTypesOnLazyCycleFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let screen: S1_Screen = __safeDI_screen(model: model, safeDIOverrides: __safeDI_entered.configuration.screen)",
+			replacing: "let screen: S1_Screen = __safeDI_screen(model: { model }, safeDIOverrides: __safeDI_entered.configuration.screen)",
 			with: """
 			let panel = if let safeDIBuilder = safeDIOverrides.first.screen.panel { safeDIBuilder() } else { S1_Panel() }
 			let screen = if let safeDIBuilder = __safeDI_entered.configuration.screen.safeDIBuilder { safeDIBuilder(panel, model.instance) } else { S1_Screen(panel: panel, model: model.instance) }

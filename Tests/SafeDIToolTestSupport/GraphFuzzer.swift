@@ -18638,7 +18638,8 @@ struct GraphFuzzerToolRuns {
 			let changedMocks = valueOracle.drawnMockFileNamesChanged
 			guard changedMocks.isEmpty else {
 				let changes = changedMocks.map { "\($0) as the corpus run generates it:\n\(plan.drawnMockFiles[$0] ?? "")\nAs the value-oracle run generates it:\n\(valueOracleFiles[$0] ?? "(none)")" }
-				return GraphFuzzerFailure(seed: fixture.seed, kind: .valueOracleFixtureChangesDrawnMocks, details: "\(changes.joined(separator: "\n"))\n\(fixtureDescription)")
+				let parametersOfOneRun = changedMocks.map { "\($0): \(GraphFuzzerOracle.parametersOnlyOneRunTakes(corpusRun: plan.drawnMockFiles[$0] ?? "", valueOracleRun: valueOracleFiles[$0] ?? "").joined(separator: "; ")).\n" }
+				return GraphFuzzerFailure(seed: fixture.seed, kind: .valueOracleFixtureChangesDrawnMocks, details: "\(changes.joined(separator: "\n"))\nParameters that the functions of only one run take:\n\(parametersOfOneRun.joined())\(fixtureDescription)")
 			}
 			let rootMocksTakingParameters = plan.rootTypeNames.compactMap { rootTypeName -> String? in
 				let parameters = GraphFuzzerMockOverrides.mockParameters(valueOracleFiles[rootTypeName + mockFileSuffix] ?? "")
@@ -21217,6 +21218,25 @@ enum GraphFuzzerOracle {
 		}
 
 		"""
+	}
+
+	/// The parameters that a builder function of only one of two generated files takes, functions compared by name, each written
+	/// on one line: `ext(entered: Entered) in the value-oracle run`. In the order of the functions' names.
+	static func parametersOnlyOneRunTakes(corpusRun: String, valueOracleRun: String) -> [String] {
+		func parametersByFunction(in contents: String) -> [String: Set<String>] {
+			var parametersByFunction = [String: Set<String>]()
+			for line in contents.split(separator: "\n") {
+				guard let match = line.firstMatch(of: /\bfunc (\w+)\((.*)\) -> .* \{$/) else { continue }
+				parametersByFunction[String(match.1), default: []].formUnion(topLevelParameters(String(match.2)).map { $0.trimmingCharacters(in: .whitespaces) })
+			}
+			return parametersByFunction
+		}
+		let (corpusRun, valueOracleRun) = (parametersByFunction(in: corpusRun), parametersByFunction(in: valueOracleRun))
+		return Set(corpusRun.keys).union(valueOracleRun.keys).sorted().flatMap { function in
+			let (inCorpusRun, inValueOracleRun) = (corpusRun[function, default: []], valueOracleRun[function, default: []])
+			return inCorpusRun.subtracting(inValueOracleRun).sorted().map { "\(function)(\($0)) in the corpus run" }
+				+ inValueOracleRun.subtracting(inCorpusRun).sorted().map { "\(function)(\($0)) in the value-oracle run" }
+		}
 	}
 
 	/// `parameters`, the text between an initializer's parentheses, split at the commas outside any brackets. The `>`

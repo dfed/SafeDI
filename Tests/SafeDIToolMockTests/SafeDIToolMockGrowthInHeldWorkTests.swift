@@ -136,7 +136,7 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .publicMocksOverTypesThatReceiveValues:
 				[:]
 			case .mocksOverChainThatProvidesOmittedValue:
-				[:]
+				[.settlingReadsOfMock: [41, 131, 461]]
 			case .publicMockOfTypesThatLeaveBuilders:
 				[:]
 			case .mockThatFillsManyPublicMocks:
@@ -246,10 +246,16 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 						+ numbers.map { Self.type("Page\($0)", .publicMock, [("@Instantiated", "shelf", "Shelf")]) },
 				)]
 			case .mocksOverChainThatProvidesOmittedValue:
+				// `Filter` extends a type that a third module declares and `App` is no part of the package, so the public mock of
+				// `Service` leaves `filter` out, while `App` can still name its type and build it.
 				return [
+					Self.module("Names", ["""
+					@Instantiable
+					public struct Names: Instantiable {
+					    public init() {}
+					}
+					"""]),
 					Self.module("Kit", ["""
-					public enum Names {}
-
 					@Instantiable
 					package struct Cache: Instantiable {
 					    package init(filter: Names.Filter?) { self.filter = filter }
@@ -258,8 +264,8 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 					""", """
 					extension Names {
 					    @Instantiable
-					    package struct Filter: Instantiable {
-					        package init(service: Service?) { self.service = service }
+					    public struct Filter: Instantiable {
+					        public init(service: Service?) { self.service = service }
 					        @Received(onlyIfAvailable: true) let service: Service?
 					    }
 					}
@@ -269,15 +275,15 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 					    package init(cache: Cache) { self.cache = cache }
 					    @Instantiated let cache: Cache
 					}
-					"""]),
-					Self.module("App", numbers.map { Self.type("Link\($0)", .plain, [("@Instantiated", "next", "Link\($0 + 1)")]) } + ["""
+					"""], importing: ["Names"]),
+					Self.module("App", inPackage: "Store", numbers.map { Self.type("Link\($0)", .plain, [("@Instantiated", "next", "Link\($0 + 1)")]) } + ["""
 					@Instantiable
 					public struct Link\(size): Instantiable {
-					    package init(filter: Names.Filter, service: Service) { self.filter = filter; self.service = service }
+					    public init(filter: Names.Filter, service: Service) { self.filter = filter; self.service = service }
 					    @Instantiated let filter: Names.Filter
 					    @Instantiated let service: Service
 					}
-					"""] + numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) }, importing: ["Kit"]),
+					"""] + numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) }, importing: ["Kit", "Names"]),
 				]
 			case .publicMockOfTypesThatLeaveBuilders:
 				return [Self.module(
@@ -347,9 +353,9 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			"""
 		}
 
-		private static func module(_ name: String, _ sources: [String], importing dependencies: [String] = []) -> ModuleFixture {
+		private static func module(_ name: String, inPackage packageName: String = "Shop", _ sources: [String], importing dependencies: [String] = []) -> ModuleFixture {
 			let imports = dependencies.map { "import \($0)\n\n" }.joined()
-			return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: sources.map { imports + $0 }, dependencies: dependencies)
+			return ModuleFixture(name: name, packageName: packageName, swiftFileContent: sources.map { imports + $0 }, dependencies: dependencies)
 		}
 	}
 

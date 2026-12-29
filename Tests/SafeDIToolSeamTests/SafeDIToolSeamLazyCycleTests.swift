@@ -4043,7 +4043,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// and the closures of both builders capture it: a warning in the Swift 5 language mode and an error in Swift 6 (6.2:
 		// "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure"), as the capture is
 		// where 2.4.6 makes this mock and where `Screen` stands in the module of `Root`. The value stays lazy and the compiler
-		// reports the capture.
+		// reports the capture. Run with 2.4.6, this mock draws the same warning in Swift 5 and the same error in Swift 6, and with
+		// `Root` as an app’s root and `Screen` as a library type, 2.4.6 refuses the app, since `Fill` can’t receive `leaf` there.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feed", swiftFileContentByFilePath: ["Feed.swift": """
 			import SafeDI

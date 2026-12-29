@@ -501,6 +501,73 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Nook` is built outside the `@Sendable` function of `nookBuilder` and inside it, and nothing fulfills its `lamp`, whose type
+	/// isn’t `Sendable`. The override reaches both, which Swift 5 compiles.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideOfUnavailableValueToBothBuilds_whenOneStandsInSendableFunctionAndValueIsNotSendable(propertyOrder: PropertyOrder) async throws {
+		let declarations = ["@Instantiated public let nookBuilder: SendableInstantiator<Nook>", "@Instantiated public let nook: Nook"]
+		try await expectReleasedPrint(
+			of: """
+			public protocol Lamp {}
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(\(propertyOrder == .declared ? "nookBuilder: SendableInstantiator<Nook>, nook: Nook" : "nook: Nook, nookBuilder: SendableInstantiator<Nook>")) { self.nookBuilder = nookBuilder; self.nook = nook }
+			    \((propertyOrder == .declared ? declarations : declarations.reversed()).joined(separator: "\n    "))
+			}
+			@Instantiable
+			public final class Nook: Instantiable {
+			    public init(lamp: (any Lamp)?) { self.lamp = lamp }
+			    @Instantiated(onlyIfAvailable: true) public let lamp: (any Lamp)?
+			}
+			""",
+			running: """
+			final class TestLamp: Lamp {}
+			let lamp = TestLamp()
+			let set = Home.mock(safeDIOverrides: .init(lamp: lamp))
+			print("set:", set.nook.lamp as? TestLamp === lamp, set.nookBuilder.instantiate().lamp as? TestLamp === lamp)
+			let unset = Home.mock()
+			print("unset:", unset.nook.lamp == nil, unset.nookBuilder.instantiate().lamp == nil)
+			""",
+			printed: """
+			set: true true
+			unset: true true
+			""",
+			swiftLanguageMode: "5",
+		)
+	}
+
+	/// The builders of `Home` forward an `async` closure, alone and in a tuple. Their code spells the whole type of each builder in
+	/// an expression, where Swift doesn’t read every type that it reads after a colon.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_runsForwardedClosures_whenErasedBuildersForwardAsyncClosures(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: Self.asyncClosuresFixture(propertyOrder),
+			running: #"""
+			let passed = Lamp(); passed.name = "the test’s"
+			for home in [Root().home, Home.mock(), Home.mock(safeDIOverrides: .init(lamp: { passed }))] {
+			    await home.runnerBuilder.instantiate((title: "runner", work: { print("work") })).run()
+			    await home.plainBuilder.instantiate { print("plain work") }.run()
+			}
+			"""#,
+			printed: """
+			work
+			runner lamp made
+			plain work
+			plain
+			work
+			runner lamp made
+			plain work
+			plain
+			work
+			runner lamp the test’s
+			plain work
+			plain
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -550,17 +617,64 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	/// Generates `fixture`'s code with this checkout's tool, compiles it with `program`, the body of a `main.swift`, runs
 	/// it, and expects it to print `expected`, what it printed with published 2.4.6's code.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectReleasedPrint(of fixture: String, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectReleasedPrint(of fixture: String, running program: String, printed expected: String, swiftLanguageMode: String = "6", sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let fixtureFiles = ["Types.swift": fixture]
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode))
 		let printed = try await DifferentialValueOracle.output(
-			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation)),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles, sourceLocation: sourceLocation), swiftLanguageMode: swiftLanguageMode),
 			running: program,
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is printed where compile verification is off.
 		guard let printed else { return }
 		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
+	}
+
+	/// A root and a mock of `Home`, which holds both builders.
+	private static func asyncClosuresFixture(_ propertyOrder: PropertyOrder) -> String {
+		func ordered(_ properties: String...) -> [String] {
+			propertyOrder == .declared ? properties : properties.reversed()
+		}
+		let runner = "ErasedInstantiator<(title: String, work: () async -> Void), any Screen>"
+		let plain = "ErasedInstantiator<() async -> Void, any Panel>"
+		let properties = ordered(
+			"@Instantiated public let lamp: Lamp",
+			#"@Instantiated(fulfilledByType: "Runner") public let runnerBuilder: \#(runner)"#,
+			#"@Instantiated(fulfilledByType: "Plain") public let plainBuilder: \#(plain)"#,
+		)
+		return #"""
+		public protocol Panel { func run() async }
+		public protocol Screen { var title: String { get } ; func run() async }
+		@Instantiable(generateMock: true)
+		public final class Home: Instantiable {
+		    public init(\#(ordered("lamp: Lamp", "runnerBuilder: \(runner)", "plainBuilder: \(plain)").joined(separator: ", "))) { self.lamp = lamp; self.runnerBuilder = runnerBuilder; self.plainBuilder = plainBuilder }
+		    \#(properties.joined(separator: "\n    "))
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Screen).self])
+		public final class Runner: Instantiable, Screen {
+		    public init(work: @escaping () async -> Void, title: String, lamp: Lamp) { self.work = work; self.title = title; self.lamp = lamp }
+		    @Forwarded let work: () async -> Void
+		    @Forwarded public let title: String
+		    @Received let lamp: Lamp
+		    public func run() async { await work(); print("\(title) lamp \(lamp.name)") }
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any Panel).self])
+		public final class Plain: Instantiable, Panel {
+		    public init(work: @escaping () async -> Void) { self.work = work }
+		    @Forwarded let work: () async -> Void
+		    public func run() async { await work(); print("plain") }
+		}
+		@Instantiable
+		public final class Lamp: Instantiable {
+		    public init() {}
+		    public var name = "made"
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(home: Home) { self.home = home }
+		    @Instantiated public let home: Home
+		}
+		"""#
 	}
 
 	private static let twoFormsFixture = #"""

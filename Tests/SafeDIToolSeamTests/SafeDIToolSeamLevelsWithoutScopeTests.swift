@@ -244,8 +244,8 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			            let tracker: (any Tracker)? = up_above.tracker(id, screenBBuilder, api)
 			            return ScreenA(id: id, api: api, tracker: tracker, screenBBuilder: screenBBuilder)
 			        }
-			        let __safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_trackerOptionalBuilder.screenABuilder(inner)
 			        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder(inner)
+			        let __safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_trackerOptionalBuilder.screenABuilder(inner)
 			        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder(inner)
 			        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 			            Instantiator<ScreenA> {

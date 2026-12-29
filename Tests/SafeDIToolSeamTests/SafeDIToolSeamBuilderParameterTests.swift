@@ -3822,8 +3822,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            _ = Inner.__safeDI_Inner_1CB63519C6E39EB7.self
 		            return Inner(__safeDI_userServiceBuilder: up, __safeDI_userServiceSendableBuilder: up_above)
 		        }
-		        let __safeDI_userServiceSendableBuilder_innerBuilder_Sendable = __safeDI_userServiceSendableBuilder.innerBuilder_Sendable
 		        let __safeDI_userServiceSendableBuilder_innerBuilder = __safeDI_userServiceSendableBuilder.innerBuilder
+		        let __safeDI_userServiceSendableBuilder_innerBuilder_Sendable = __safeDI_userServiceSendableBuilder.innerBuilder_Sendable
 		        let innerBuilder = SendableInstantiator<Inner> {
 		            __safeDI_innerBuilder(up: __safeDI_userServiceSendableBuilder_innerBuilder(), up_above: __safeDI_userServiceSendableBuilder_innerBuilder_Sendable())
 		        }
@@ -3950,8 +3950,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		            }
 		            return X(serviceBuilder: serviceBuilder)
 		        }
-		        let __safeDI_userServiceSendableBuilder_xBuilder_Sendable = __safeDI_userServiceSendableBuilder.xBuilder_Sendable
 		        let __safeDI_userServiceSendableBuilder_xBuilder = __safeDI_userServiceSendableBuilder.xBuilder
+		        let __safeDI_userServiceSendableBuilder_xBuilder_Sendable = __safeDI_userServiceSendableBuilder.xBuilder_Sendable
 		        let xBuilder = SendableInstantiator<X> {
 		            __safeDI_xBuilder(up: __safeDI_userServiceSendableBuilder_xBuilder(), up_above: __safeDI_userServiceSendableBuilder_xBuilder_Sendable())
 		        }
