@@ -99,7 +99,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for typeCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Self.modules(of: Self.ring(typeCount: typeCount, isTitleOutside: false)).dropLast()))
 		}
-		#expect(steps == [608, 788, 1_148])
+		#expect(steps == [606, 786, 1_146])
 	}
 
 	/// A function of the loop takes a value of every window’s builder from above, whose labels its own body has too. A search for a
