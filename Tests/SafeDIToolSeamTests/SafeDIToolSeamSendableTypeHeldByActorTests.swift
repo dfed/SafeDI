@@ -299,7 +299,7 @@ struct SafeDIToolSeamSendableTypeHeldByActorTests: ~Copyable {
 	/// its properties matters. The actor doesn’t: Swift 6.2 then refuses no tray, also in the code of SafeDI 2.4.6.
 	private static func source(of tray: TrayOfPage, numbered index: Int) -> (desks: String, pages: String) {
 		func type(_ declared: String, macro: String = "@Instantiable", keyword: String = "final class", _ members: [(label: String, type: String)]) -> String {
-			return """
+			"""
 			\(macro)
 			public \(keyword) \(declared) {
 			    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
