@@ -1039,11 +1039,11 @@ struct TypeBodies: Sendable {
 				// the root's tree binds to `nil` (`DependencyTreeGenerator.unavailableDependency(_:)`). In a library's own tree
 				// it is an open place, held by a level of the library.
 				let holeType = SeamSignature.HoleType(instantiatedType: instantiable.dependencies[Int(dependency)].asInstantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically)
-				// A mock binds a place inside a fill to `nil` where a `@Sendable` function builds the type and no way into the fill
-				// hands the place’s level: the function can’t capture the plain builder that `mock()` takes. 2.4.6 binds `nil`
-				// there too, and an error would stop tests that pass no builder (item 272 of the 2.4.8 list). Everywhere else
-				// the type gets the value (`markCallsRepeatedInSendableFunctions()` for a value passed to `mock()`).
-				let isLeftOut = declarations.forMockGeneration && body.isBuiltInFill && body.isSendable && instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable && body.library.flatMap { libraries[$0] }?.handsLevelInFill(to: instantiable.concreteInstantiable, of: holeType) == false
+				// A mock binds a place inside a fill to `nil` where no way into the fill hands the place’s level, as 2.4.6 does: what
+				// `mock()` takes makes the first round’s value, and each later round of a loop has none. Handed on, the builder would
+				// give a later round what the root’s tree holds and not what that round makes, and a `@Sendable` function couldn’t
+				// capture it. The finished app fills the place in every round.
+				let isLeftOut = declarations.forMockGeneration && body.isBuiltInFill && instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable && body.library.flatMap { libraries[$0] }?.handsLevelInFill(to: instantiable.concreteInstantiable, of: holeType) == false
 				if !isLeftOut, let use = levelUse(ofMemberFor: property.label, returning: nil, isInSendableFunction: property.propertyType.isSendable, holeType: holeType, at: spot, for: dependency, in: &body) {
 					if body.isBuiltInFill {
 						readersInFills.append(index, readingPlaceOf: holeType)
