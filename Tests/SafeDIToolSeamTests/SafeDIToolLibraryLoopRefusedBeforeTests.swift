@@ -59,6 +59,30 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
+	/// SafeDI 2.4.6 refused each of these apps, or wrote code for it that doesn’t compile.
+	@Test(arguments: AppRefusedBefore.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillFinding_whenPlaceThatCannotBeFilledStandsInAppRefusedBefore(appRefusedBefore: AppRefusedBefore, reversed: Bool) async {
+		let modules = Self.app(named: appRefusedBefore.rawValue, of: appRefusedBefore.modules).modules(reversed: reversed)
+		let (type, moduleName) = appRefusedBefore.featureWithWindow
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			switch appRefusedBefore {
+			case .readerBesideRing:
+				"""
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` builds above `Porch`’s call of `Attic`, but `Porch` passes the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Attic`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Porch` fills the builder itself.
+				\(fixtures["Feature2"]!.compilerPath(of: "Feature2.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature2", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
+				"""
+			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself:
+				"""
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `\(type)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `\(type)`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `\(type)`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
+				\(fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")):\(Self.line(of: "public let lamp: Lamp?", in: moduleName, of: modules)):2: note: `\(type)` receives `lamp: Lamp?` here.
+				"""
+			}
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// SafeDI 2.4.6 built these apps with the same `nil`, which one module fills.
 	@Test(arguments: Loop.allBuiltBefore, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -97,8 +121,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[138, 186, 282], [174, 222, 318], [246, 294, 390]]),
-		(.roomLeadingBackToItself, [[123, 123, 123], [207, 207, 207], [375, 375, 375]]),
+		(Loop.hallBehindYard, [[210, 258, 354], [246, 294, 390], [318, 366, 462]]),
+		(.roomLeadingBackToItself, [[126, 126, 126], [210, 210, 210], [378, 378, 378]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypesAndLabels_whenLoopLeadsThroughManyTypes(loop: Loop, expectedSteps: [[Int]]) async throws {
@@ -207,6 +231,9 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		case ringStandingInPlaces
 		/// The same, where the third feature sees none of the others.
 		case ringStandingInPlacesPartlySeen
+		/// A loop of two features within the loop of three. A `Sendable` instantiator leads from the inner loop back to the first
+		/// feature, which opens the inner one with the builder it was first given.
+		case innerRingLeadingBackToFirstFeature
 
 		/// The type that holds the place left `nil`.
 		var typeWithWindow: String {
@@ -217,19 +244,13 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				"(Root().porch.gate.outside as! Study).inside.instantiate() as! Den"
 			case .ringStandingInPlaces, .ringStandingInPlacesPartlySeen:
 				"((Root().porch.left.instance as! Loft).outside.instantiate() as! Kitchen).inside.instantiate() as! Attic"
+			case .innerRingLeadingBackToFirstFeature:
+				"((Root().porch.gate as! Study).ahead.instantiate() as! Den).down.instantiate() as! Attic"
 			}
 		}
 
 		var modules: [Module] {
 			let base = ["Base"]
-			let window = "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"
-			let lamp = "@Instantiated public let lamp: Lamp"
-			func feature(_ name: String, _ protocolName: String, _ declarations: [String]) -> String {
-				type(name, "generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(protocolName)).self]", conformingTo: protocolName, holding: declarations)
-			}
-			func opening(_ name: String, _ label: String, _ instantiator: String) -> String {
-				"@Instantiated(fulfilledByType: \"\(name)\") public let \(label): \(instantiator)"
-			}
 			let features: [Module]
 			let porch: String
 			let paneReadsLampIfAvailable: Bool
@@ -267,27 +288,135 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				]
 				porch = "@Instantiated public let left: LazilyInstantiated<any Way>"
 				paneReadsLampIfAvailable = true
+			case .innerRingLeadingBackToFirstFeature:
+				features = [
+					("Feature1", base, [feature("Study", "Stair", [opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
+					("Feature2", base, [feature("Den", "Way", [lampIfAvailable, opening("Study", "inside", "SendableErasedInstantiator<(), any Stair>"), opening("Attic", "down", "ErasedInstantiator<(), any Gate>")])]),
+					("Feature3", base, [feature("Attic", "Gate", [lampIfAvailable, window, opening("Den", "back", "ErasedInstantiator<(), any Way>")])]),
+				]
+				porch = "@Instantiated public let gate: any Stair"
+				paneReadsLampIfAvailable = false
 			}
-			let seenByJoined = base + features.map(\.name)
-			return [
-				("Base", [], [
-					["Window", "Shade", "Way", "Gate", "Arch", "Stair"].map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
-					type("Lamp", holding: []),
-				] + declarationsOfBase),
-			] + features + [
-				("Joined", seenByJoined, [type("Porch", "generateDependencyTree: true", holding: [porch])]),
-				("App", seenByJoined + ["Joined"], [
-					type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformingTo: "Window", holding: [
-						paneReadsLampIfAvailable ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp",
-					]),
-					type("Root", "isRoot: true", holding: [lamp, "@Instantiated public let porch: Porch"]),
-				]),
-			]
+			return appModules(joining: features, declarationsOfBase: declarationsOfBase, porch: porch, paneReadsLampIfAvailable: paneReadsLampIfAvailable)
 		}
 
 		var testDescription: String {
 			rawValue
 		}
+	}
+
+	/// Apps of three features that see none of the others, each with a loop whose way round hands on a lamp that a place on it
+	/// doesn’t. The error for the `Window` names the feature that holds it.
+	enum AppRefusedBefore: String, CaseIterable, CustomTestStringConvertible {
+		/// The feature that reads the lamp fills a place of the first one and opens nothing itself. The way round makes the lamp.
+		case readerBesideRing
+		/// The first feature opens the second, which leads round a ring with the third as well.
+		case ringWithinRing
+		/// The same rings, which the library that joins the features opens at two of them, and a fourth feature that reads the lamp.
+		case ringsOpenedAtTwoFeatures
+		/// Nothing on the way round lacks the lamp where it is read, but the feature that a library type builds itself also stands
+		/// in a place of the ring, and the one after it passes a place up. SafeDI 2.4.6 wrote code that doesn’t compile.
+		case ringWithPlacePassedUp
+		/// No ring, but the first feature opens itself again, and what fills its place passes a place up. SafeDI 2.4.6 wrote code
+		/// that doesn’t compile here too.
+		case featureOpeningItself
+
+		var featureWithWindow: (type: String, moduleName: String) {
+			switch self {
+			case .readerBesideRing: ("Attic", "Feature1")
+			case .ringWithinRing: ("Attic", "Feature3")
+			case .ringsOpenedAtTwoFeatures: ("Loft", "Feature4")
+			case .ringWithPlacePassedUp, .featureOpeningItself: ("Study", "Feature3")
+			}
+		}
+
+		var modules: [Module] {
+			let base = ["Base"]
+			return switch self {
+			case .readerBesideRing: appModules(
+					joining: [
+						("Feature1", base, [feature("Attic", "Gate", [window, opening("Den", "down", "ErasedInstantiator<(), any Way>"), opening("Study", "left", "ErasedInstantiator<(), any Stair>")])]),
+						("Feature2", base, [feature("Den", "Way", [lamp, opening("Attic", "back", "ErasedInstantiator<(), any Gate>")])]),
+						("Feature3", base, [feature("Study", "Stair", [lampIfAvailable])]),
+					],
+					porch: opening("Attic", "gate", "ErasedInstantiator<(), any Gate>"),
+					paneReadsLampIfAvailable: true,
+				)
+			case .ringWithinRing: appModules(
+					joining: [
+						("Feature1", base, [feature("Study", "Stair", [lampIfAvailable, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
+						("Feature2", base, [feature("Den", "Way", [opening("Study", "inside", "ErasedInstantiator<(), any Stair>"), opening("Attic", "down", "ErasedInstantiator<(), any Gate>")])]),
+						("Feature3", base, [feature("Attic", "Gate", [lampIfAvailable, window, opening("Den", "back", "ErasedInstantiator<(), any Way>")])]),
+					],
+					porch: opening("Study", "gate", "ErasedInstantiator<(), any Stair>"),
+					paneReadsLampIfAvailable: false,
+				)
+			case .ringsOpenedAtTwoFeatures: appModules(
+					joining: [
+						("Feature1", base, [feature("Study", "Stair", [lampIfAvailable, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
+						("Feature2", base, [feature("Den", "Way", [opening("Study", "inside", "ErasedInstantiator<(), any Stair>"), opening("Attic", "down", "ErasedInstantiator<(), any Gate>"), opening("Loft", "right", "ErasedInstantiator<(), any Arch>")])]),
+						("Feature3", base, [feature("Attic", "Gate", [lampIfAvailable, opening("Den", "back", "ErasedInstantiator<(), any Way>")])]),
+						("Feature4", base, [feature("Loft", "Arch", [lampIfAvailable, window])]),
+					],
+					porch: opening("Study", "gate", "ErasedInstantiator<(), any Stair>"), opening("Attic", "up", "ErasedInstantiator<(), any Gate>"),
+					paneReadsLampIfAvailable: false,
+				)
+			case .ringWithPlacePassedUp: appModules(
+					joining: [
+						("Feature1", base, [feature("Den", "Way", [opening("Attic", "down", "ErasedInstantiator<(), any Gate>")])]),
+						("Feature2", base, [feature("Attic", "Gate", ["@Instantiated(onlyIfAvailable: true) public let shade: (any Shade)?", opening("Study", "inside", "ErasedInstantiator<(), any Stair>")])]),
+						("Feature3", base, [feature("Study", "Stair", [lampIfAvailable, window, opening("Den", "back", "SendableErasedInstantiator<(), any Way>")])]),
+					],
+					porch: opening("Den", "gate", "ErasedInstantiator<(), any Way>"),
+					paneReadsLampIfAvailable: false,
+				)
+			case .featureOpeningItself: appModules(
+					joining: [
+						("Feature1", base, [feature("Den", "Way", [opening("Den", "again", "ErasedInstantiator<(), any Way>"), opening("Attic", "down", "ErasedInstantiator<(), any Gate>")])]),
+						("Feature2", base, [feature("Attic", "Gate", ["@Instantiated(onlyIfAvailable: true) public let shade: (any Shade)?", opening("Study", "inside", "ErasedInstantiator<(), any Stair>")])]),
+						("Feature3", base, [feature("Study", "Stair", [lampIfAvailable, window])]),
+					],
+					porch: opening("Den", "gate", "ErasedInstantiator<(), any Way>"),
+					paneReadsLampIfAvailable: false,
+				)
+			}
+		}
+
+		var testDescription: String {
+			rawValue
+		}
+	}
+
+	private static let window = "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"
+	private static let lamp = "@Instantiated public let lamp: Lamp"
+	private static let lampIfAvailable = "@Received(onlyIfAvailable: true) public let lamp: Lamp?"
+
+	private static func feature(_ name: String, _ protocolName: String, _ declarations: [String]) -> String {
+		type(name, "generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(protocolName)).self]", conformingTo: protocolName, holding: declarations)
+	}
+
+	private static func opening(_ name: String, _ label: String, _ instantiator: String) -> String {
+		"@Instantiated(fulfilledByType: \"\(name)\") public let \(label): \(instantiator)"
+	}
+
+	/// The modules of features, with a base beneath them, a library that joins them in its `Porch`, and an app that fills the
+	/// `Window` with a `Pane` that reads the lamp.
+	private static func appModules(joining features: [Module], declarationsOfBase: [String] = [], porch: String..., paneReadsLampIfAvailable: Bool) -> [Module] {
+		let seenByJoined = ["Base"] + features.map(\.name)
+		return [
+			("Base", [], [
+				["Window", "Shade", "Way", "Gate", "Arch", "Stair"].map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
+				type("Lamp", holding: []),
+			] + declarationsOfBase),
+		] + features + [
+			("Joined", seenByJoined, [type("Porch", "generateDependencyTree: true", holding: porch)]),
+			("App", seenByJoined + ["Joined"], [
+				type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformingTo: "Window", holding: [
+					paneReadsLampIfAvailable ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp",
+				]),
+				type("Root", "isRoot: true", holding: [lamp, "@Instantiated public let porch: Porch"]),
+			]),
+		]
 	}
 
 	private static func app(_ loop: Loop, yardCount: Int = 1, lanternCount: Int = 0) -> LibraryOwnTreeApp {
