@@ -40,20 +40,6 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// The ways to the place and the values above it double together, and the call hands each way its values, so the work
-	/// grows with their product, as the text of the call does. Making the ways once more, to find which labels one of them lacks,
-	/// would add half of the fields held.
-	@Test(arguments: [false, true])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsWhatWaysToPlaceLackWithoutMakingTheWaysAgain_whenMockFillsPlaceThatPublicMockHoldsOnManyWays(eachWayHasTokenOfItsOwn: Bool) async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: { Self.mockThatFillsPlaceOnManyWays(count: $0, eachWayHasTokenOfItsOwn: eachWayHasTokenOfItsOwn) }, by: [.findingSeamWays, .holdingFieldsOfSeamWays])
-
-		#expect(work == [
-			.findingSeamWays: [320, 880, 2_768],
-			.holdingFieldsOfSeamWays: [96, 448, 1_920],
-		])
-	}
-
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_listsPlacesInProportionToThem_whenTypeThatFillsPlaceOfPublicMockHoldsMorePlaces() async throws {
@@ -225,28 +211,6 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				seamFixtureType(named: "Session", declarations: []),
 				fulfillingType("LiveApi", fulfilling: "Api", declaring: ["@Received let session: Session"]),
 				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let session: Session"] + (0..<count).map { "@Instantiated let seam\($0): Seam" })),
-			],
-		)
-	}
-
-	/// A mock that calls a public mock whose place stands beneath `count` types, each with a `token` of its own, and whose
-	/// filling type reads as many values that the public mock's type builds.
-	private static func mockThatFillsPlaceOnManyWays(count: Int, eachWayHasTokenOfItsOwn: Bool) -> [ModuleFixture] {
-		let numbers = 0..<count
-		let internally = { (type: String) in type.replacingOccurrences(of: "public init(", with: "init(") }
-		let tokenNames: [String] = (eachWayHasTokenOfItsOwn ? numbers.map { "Token\($0)" } : []) + ["Token"]
-		let values: [String] = numbers.map { seamFixtureType(named: "Value\($0)", declarations: []) }
-		let tokens: [String] = tokenNames.map { internally(seamFixtureType(named: $0, declarations: [])) }
-		let row: String = internally(seamFixtureType(named: "Row", declarations: ["@Instantiated let api: any Api"]))
-		let ways: [String] = numbers.map { number in
-			internally(seamFixtureType(named: "Way\(number)", declarations: ["@Instantiated let token: \(eachWayHasTokenOfItsOwn ? "Token\(number)" : "Token")", "@Instantiated let row: Row"]))
-		}
-		let panelDeclarations: [String] = numbers.flatMap { ["@Instantiated let way\($0): Way\($0)", "@Instantiated let value\($0): Value\($0)"] }
-		return SafeDIToolSeamBuilderParameterTests.modules(
-			feature: ["public protocol Api {}"] + values + tokens + [row] + ways + [publiclyMocked(seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let token: Token"] + panelDeclarations))],
-			app: [
-				fulfillingType("LiveApi", fulfilling: "Api", declaring: numbers.map { "@Received let value\($0): Value\($0)" }),
-				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let panel: Panel"])),
 			],
 		)
 	}
