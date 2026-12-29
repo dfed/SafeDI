@@ -428,6 +428,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
 			.joiningWhatSeamSitesReach: [820, 3_272, 9_804],
+			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
@@ -618,7 +619,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .joiningWhatSeamSitesReach, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .joiningWhatSeamSitesReach, .comparingFormsOfSeamWays, .listingPlacesInTrees, .makingDeclarationsPlacesLack, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 

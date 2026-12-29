@@ -687,7 +687,7 @@ extension SeamAssembledPlaces {
 	/// (`SeamBuilderParameters.fields(of:)`): for each scope on the route below the root that a call beneath closes a
 	/// cycle on, outermost first, the declarations between its function and those calls, the first of each label, but the
 	/// site's own label and the labels whose nearest declaration at the site is inside the function, which are bound
-	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.RouteAnswers`).
+	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.BoundOnRoute`).
 	///
 	/// What fills another library type's place is such a scope too where a call beneath builds it again in the seam's own
 	/// function: that function hands every round's places the level the first one was handed. A round that comes back through
@@ -698,7 +698,7 @@ extension SeamAssembledPlaces {
 	///
 	/// Each place's declarations are read once per `memo`, in one pass over the calls of the place's loop, never once per
 	/// way around it. `labelsLostByLevelsMadeAnew` gains the labels that only a level made anew loses.
-	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.RouteAnswers, labelsLostByLevelsMadeAnew: inout Set<String>, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.BoundOnRoute, labelsLostByLevelsMadeAnew: inout Set<String>, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 		let world = drafts.world
 		func concreteType(of declaration: DeclarationID) -> TypeDescription {
 			world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable
@@ -728,7 +728,7 @@ extension SeamAssembledPlaces {
 		/// The numbers of `labelsOfReentries`.
 		var numberedLabelsTold = NumberedLabels()
 		var knownPositionsBoundAt: [String: Int]?
-		/// Where the route binds each label (`SeamSignature.Places.RouteAnswers.positionsBoundAt(in:)`), read for the first loop
+		/// Where the route binds each label (`SeamSignature.Places.BoundOnRoute.positionsBoundAt(in:)`), read for the first loop
 		/// that asks.
 		func positionsBoundAt() -> [String: Int] {
 			let positions = knownPositionsBoundAt ?? answers.positionsBoundAt(in: places)
