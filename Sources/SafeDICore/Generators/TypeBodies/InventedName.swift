@@ -41,6 +41,9 @@ struct InventedName {
 		case fromAbove
 		/// A value a loop of a mock's types was entered with, where the places entered don't hide it (`TypeBodies.valuesKeptByLoops(_:)`).
 		case keptByLoop
+		/// What types beneath a type of a public mock get for a place that nothing in the module builds: a value a test sets for
+		/// them, or else what the place holds (`TypeBody.Item.Kind.besidePlace`).
+		case besidePlace
 		/// A parameter of a closure that takes a value a library type hands it, where the label is in use around the closure.
 		case handed
 		/// The struct of values a library type hands a closure, and the values taken by themselves or captured out of it:
@@ -92,6 +95,7 @@ struct InventedName {
 		case .takers: "\(ReservedName.builderFunctionNamePrefix)takersOf_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
 		case .keptByLoop: "\(label)_unlessHidden\(number)".spelledAsJoinedIdentifier
+		case .besidePlace: "\(label)_beneath\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier
 		case .values: "values\(String(repeating: "_", count: attempt))"
 		case .level: "\(label)\(number)".spelledAsJoinedIdentifier
