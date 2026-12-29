@@ -363,20 +363,20 @@ struct SafeDIToolLoopThroughActorTests: ~Copyable {
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        @Sendable nonisolated func __safeDI_gate(tray: LazilyInstantiated<Tray?>) -> Gate {
-		            let pole = Pole(tray: tray.instance)
+		        @Sendable nonisolated func __safeDI_gate(tray: @escaping () -> LazilyInstantiated<Tray?>) -> Gate {
+		            let pole = Pole(tray: tray().instance)
 		            return Gate(pole: pole)
 		        }
 		        @Sendable nonisolated func __safeDI_roomBuilder() -> Room {
 		            let tray = LazilyInstantiated<Tray>(__safeDI_tray)
-		            let gate: Gate = __safeDI_gate(tray: LazilyInstantiated<Tray?> { tray.instance })
+		            let gate: Gate = __safeDI_gate(tray: { LazilyInstantiated<Tray?> { tray.instance } })
 		            return Room(tray: tray, gate: gate)
 		        }
 		        @Sendable nonisolated func __safeDI_tray() -> Tray {
 		            Tray()
 		        }
 		        @Sendable nonisolated func __safeDI_hallBuilder() -> Hall {
-		            let gate: Gate = __safeDI_gate(tray: LazilyInstantiated<Tray?> { nil })
+		            let gate: Gate = __safeDI_gate(tray: { LazilyInstantiated<Tray?> { nil } })
 		            let roomBuilder = SendableInstantiator<Room>(__safeDI_roomBuilder)
 		            return Hall(gate: gate, roomBuilder: roomBuilder)
 		        }
