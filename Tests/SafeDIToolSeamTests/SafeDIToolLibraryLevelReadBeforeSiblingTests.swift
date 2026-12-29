@@ -56,32 +56,22 @@ struct SafeDIToolLibraryLevelReadBeforeSiblingTests: ~Copyable {
 		)
 	}
 
-	/// Every builder is plain and the `Pole` makes the cup, so no level holds it where `House` builds the builder of `Room`. The
-	/// same app builds where `House` declares the `Pole` first.
-	@Test
-	mutating func generate_throwsUnfulfillable_whenNoLevelHoldsTheCupThatPoleMakesAfterTheBuilderOfRoom() async {
+	/// Every builder is plain and the `Pole` makes the cup, so no level holds it where `House` builds the builder of `Room`.
+	/// The app is refused in both orders of `House`’s properties: whether SafeDI accepts an app never depends on that order.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenNoLevelHoldsTheCupThatPoleMakes(reversed: Bool) async {
+		// `Pole` declares `cup` before or after `room`.
+		let lineOfCup = reversed ? 25 : 24
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):7:2: error: `Pane` receives `cup: Cup?`, which `Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Shed` instantiates it again. Inline, the `Room` built again receives `Pole`’s `cup`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):24:2: note: `Pole` declares `cup: Cup` here.
+			\(fixtures["App"]!["App.swift"]):7:2: error: `Pane` receives `cup: Cup?`, which `Pole` declares between where `House` instantiates `room: Instantiator<Room>` and where `Pole` instantiates it again. Inline, the `Room` built again receives `Pole`’s `cup`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(lineOfCup):2: note: `Pole` declares `cup: Cup` here.
+			\(fixtures["App"]!["App.swift"]):7:2: error: `Pane` receives `cup: Cup?`, which `Pole` declares between where `Pole` instantiates `room: Instantiator<Room>` and where `Pole` instantiates it again. Inline, the `Room` built again receives `Pole`’s `cup`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(lineOfCup):2: note: `Pole` declares `cup: Cup` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: LoopOpenedBeforeSibling.cupOfPole.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: LoopOpenedBeforeSibling.cupOfPole.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsPaneItsCup_whenHouseDeclaresPoleBeforeTheBuilderOfRoomAndEveryBuilderIsPlain() async throws {
-		let app = LoopOpenedBeforeSibling.cupOfPole.app
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: true),
-			oneModule: app.oneModule(reversed: true),
-			probe: app.probe,
-			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
-			filesToDelete: &filesToDelete,
-		)
 	}
 
 	// MARK: Private

@@ -1519,7 +1519,7 @@ public struct Generate: AsyncParsableCommand {
 			}
 		}
 
-		private static let planningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #\(SafeDIConfigurationVisitor.macroName) in any clause of its `#if` blocks, so the file most likely changed after that decision; building again lists it."
+		private static let planningExplanation = "SafeDI decides which files to generate before the build runs, listing every file that declares a root, a type that sets `generateDependencyTree: true` or `generateMock: true`, or a #\(SafeDIConfigurationVisitor.macroName) in any clause of its `#if` blocks, so the file most likely changed after that decision. SwiftPM decides again when Package.swift or the list of files changes: run `touch Package.swift` in the package you build, then build again."
 	}
 
 	/// A file a manifest tells `generate` to write.
