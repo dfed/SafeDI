@@ -3621,12 +3621,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// cannot spell.
 				let seamSpelling = hole.scopeSeamType.strippingGenerics.asSource
 				let seamSimpleName = seamSpelling[(seamSpelling.lastIndex(of: ".").map { seamSpelling.index(after: $0) } ?? seamSpelling.startIndex)...]
-				let advisedLabel = "\(seamSimpleName.prefix(1).lowercased() + seamSimpleName.dropFirst())Builder"
+				let advisedProperty = "\(seamSimpleName.prefix(1).lowercased() + seamSimpleName.dropFirst())Builder: \(Dependency.instantiatorType)<\(hole.scopeSeamType.asSource)>"
 				var remedies = [String]()
-				// A property that builds the library's type under the advised label already is what this remedy would have the
-				// reader write. Under another label it isn't: the new label is what makes the cycle re-enter through the initializer.
-				if closingProperty.typeDescription.asInstantiatedType != hole.scopeSeamType || closingProperty.label != advisedLabel {
-					remedies.append("instantiate `\(hole.scopeSeamType.asSource)` where \(closingTypeName) builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` (`@Instantiated let \(advisedLabel): Instantiator<\(hole.scopeSeamType.asSource)>`), so the cycle re-enters through the initializer SafeDI generates for \(seamName)")
+				// The remedy says nothing to a reader whose closing property is already the one that it spells. A property with another
+				// label, or another kind of builder, isn't: the new one is what makes the cycle re-enter through the initializer.
+				if closingProperty.asSource != advisedProperty {
+					remedies.append("instantiate `\(hole.scopeSeamType.asSource)` where \(closingTypeName) builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` (`@Instantiated let \(advisedProperty)`), so the cycle re-enters through the initializer SafeDI generates for \(seamName)")
 				}
 				remedies.append(fulfillRemedy(seamModule))
 				if closesOnOwnerOfHole {
