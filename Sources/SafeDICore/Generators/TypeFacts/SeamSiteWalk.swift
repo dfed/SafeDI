@@ -1145,7 +1145,7 @@ struct SeamSiteWalk {
 				let labelsAskedFurtherOut = fillFurtherOut.flatMap { labelsAskedByFill[$0] } ?? []
 				fillFurtherOut = fillInScope
 				guard labelsAskedByFill[fillInScope] == nil, let filledHole = walk.filledHole(ofEdge: step.level) else { continue }
-				let labelsSomeWayLacks = filledHole.labelsTold.ofFieldsSomeWayLacks
+				let labelsSomeWayLacks = reentryMemo.labelsTold(onWaysTo: filledHole).ofFieldsSomeWayLacks
 				labelsAskedByFill[fillInScope] = labelsAskedFurtherOut.union(labelsSomeWayLacks)
 				if step.opensSendableFunction, !labelsSomeWayLacks.isEmpty {
 					labelsSomeWayLacksByFill[fill] = labelsSomeWayLacks
