@@ -60,8 +60,16 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 				#expect(draws.contains { !$0.hallMakesLock && $0.hasShelf == isDrawn }, "hall without a lock, shelf \(isDrawn), cellar first \(opensCellarFirst)")
 				#expect(draws.contains { $0.requiresLock == isDrawn }, "lock required \(isDrawn), cellar first \(opensCellarFirst)")
 			}
+			for start in GraphFuzzerValueTakenIntoFillDraw.Start.allCases {
+				#expect(draws.contains { $0.start == start }, "starts at \(start), cellar first \(opensCellarFirst)")
+			}
 			for integration in MultiModuleIntegration.allCases {
 				#expect(draws.contains { $0.integration == integration }, "\(integration), cellar first \(opensCellarFirst)")
+			}
+		}
+		for start in GraphFuzzerValueTakenIntoFillDraw.Start.allCases {
+			for isDrawn in [false, true] {
+				#expect(draws.contains { $0.start == start && $0.hallOpensHouseWithBuilder == isDrawn }, "starts at \(start), builder of the hall’s house \(isDrawn)")
 			}
 		}
 		for requiresLock in [false, true] {
@@ -69,8 +77,8 @@ struct SafeDIToolGraphFuzzerValueTakenIntoFillDrawTests {
 		}
 	}
 
-	/// Judges every seed of the floor, in one batch of the comparator. SafeDI once refused them for the lock
-	/// that is declared outside the cellar’s function.
+	/// Judges every seed of the floor, in one batch of the comparator. SafeDI once refused many of them for the lock
+	/// that is declared outside the cellar’s function. In seed 11 it once left out the lock around later shades, silently.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
