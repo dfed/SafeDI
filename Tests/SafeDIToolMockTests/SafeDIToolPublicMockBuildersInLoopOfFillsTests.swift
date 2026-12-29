@@ -102,18 +102,18 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableMockScope_Lamp {
-		        nonisolated public struct kioskBuilder_stockBuilder_Values: Sendable {}
+		        nonisolated public struct kioskBuilder_stockBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct kioskBuilder_stockBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct kioskBuilder_stockBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct booth_menuBuilder_Values: Sendable {}
+		        nonisolated public struct booth_menuBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct booth_menuBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct booth_menuBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum Depot_Scope {
-		            nonisolated public struct boothBuilder_menuBuilder_Values: Sendable {}
+		            nonisolated public struct boothBuilder_menuBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct boothBuilder_menuBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct boothBuilder_menuBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -132,9 +132,9 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		        }
 
 		        nonisolated public enum Pantry_Scope {
-		            nonisolated public struct kiosk_stockBuilder_Values: Sendable {}
+		            nonisolated public struct kiosk_stockBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct kiosk_stockBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct kiosk_stockBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -336,16 +336,16 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableMockScope_Lamp {
-		        nonisolated public struct booth_menuBuilder_Values: Sendable {}
+		        nonisolated public struct booth_menuBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct booth_menuBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct booth_menuBuilder_Sendable_Values: Sendable { public init() {} }
 
-		        nonisolated public struct kioskBuilder_stockBuilder_Values: Sendable {}
+		        nonisolated public struct kioskBuilder_stockBuilder_Values: Sendable { public init() {} }
 
-		        nonisolated public struct kioskBuilder_stockBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct kioskBuilder_stockBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum Pantry_Scope {
-		            nonisolated public struct kiosk_stockBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct kiosk_stockBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -362,9 +362,9 @@ struct SafeDIToolPublicMockBuildersInLoopOfFillsTests: ~Copyable {
 		        }
 
 		        nonisolated public enum Depot_Scope {
-		            nonisolated public struct boothBuilder_menuBuilder_Values: Sendable {}
+		            nonisolated public struct boothBuilder_menuBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct boothBuilder_menuBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct boothBuilder_menuBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

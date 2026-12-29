@@ -132,7 +132,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		let lineOfLamp = (loop.makerOfLamp == .passage ? 6 : 10) + propertiesBeforeLamp
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: \(loop.paneReads == .lampIfAvailable ? "Lamp?" : "Lamp")`, which `\(maker)` declares between where `House` instantiates `\(label): \(type)` and where `\(typeBuildingItAgain)` instantiates it again. Inline, the `\(type)` built again receives `\(maker)`’s `lamp0`, but SafeDI hands the builder for \(loop.ownerOfFirstWindow)’s \(loop.spelledWindow) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: \(loop.paneReads == .lampIfAvailable ? "Lamp?" : "Lamp")`, which `\(maker)` declares between where `House` instantiates `\(label): \(type)` and where `\(typeBuildingItAgain)` instantiates it again. Inline, the `\(type)` built again receives `\(maker)`’s `lamp0`, but SafeDI hands the builder for \(loop.ownerOfFirstWindow)’s \(loop.spelledWindow) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(maker == "Passage" ? fixtures["Houses"]!["Houses.swift"] : fixtures["Doors"]!["Doors.swift"]):\(lineOfLamp):2: note: `\(maker)` declares `lamp0: Lamp` here.
 			"""
 		}) {
@@ -149,7 +149,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		let lineOfLamp = loops.lineOfLamp + (reversed ? 1 : 0)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: \(ownerOfLamp == .root ? "Lamp" : "Lamp?")`, which \(loops.expectedWayRound) Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: \(ownerOfLamp == .root ? "Lamp" : "Lamp?")`, which \(loops.expectedWayRound) Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(loops.isLampInDoor ? fixtures["Doors"]!["Doors.swift"] : fixtures["Houses"]!["Houses.swift"]):\(lineOfLamp):2: note: `\(loops.isLampInDoor ? "Door" : "Yard")` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -164,7 +164,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		let loop = Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .attic)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: Lamp`, which `Passage` declares between where `\(reversed ? "House" : "Passage")` instantiates `room: Room` and where `Passage` instantiates it again. Inline, the `Room` built again receives `Passage`’s `lamp0`, but SafeDI hands the builder for `Attic`’s \(loop.spelledWindow) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Doors` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: Lamp`, which `Passage` declares between where `\(reversed ? "House" : "Passage")` instantiates `room: Room` and where `Passage` instantiates it again. Inline, the `Room` built again receives `Passage`’s `lamp0`, but SafeDI hands the builder for `Attic`’s \(loop.spelledWindow) the same values at every level of that cycle. Move `Pane` to module `Doors` or a module that `Doors` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 7 : 6):2: note: `Passage` declares `lamp0: Lamp` here.
 			"""
 		}) {

@@ -663,6 +663,18 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// The labels that the fills of `placesInTree` receive and no type above the seam would hold
+			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`). The declaration can still move within its type, before any sibling
+			/// that has none of them. Empty in a module's file, since only the module that fills the places knows its fills.
+			var labelsOnlySeamHolds: Set<String> {
+				get {
+					storage.values.labelsOnlySeamHolds
+				}
+				set {
+					changeValues { $0.labelsOnlySeamHolds = newValue }
+				}
+			}
+
 			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
 			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
 			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
@@ -704,6 +716,7 @@ public struct SeamSignature: Sendable {
 				var labelsHeldAboveSeam = Set<String>()
 				var placesInTree = [Site]()
 				var holdsPlaceFilledElsewhere = false
+				var labelsOnlySeamHolds = Set<String>()
 				var isHandedOn = false
 				var isReadFromRecord = false
 			}
@@ -2393,6 +2406,15 @@ public struct SeamSignature: Sendable {
 				case .inner: true
 				case .place, .nested, .fill: false
 				}
+			}
+
+			/// Whether code of every module can read the member of the case, though it takes a struct: the struct is empty, and its
+			/// initializer is `public`. A module that sees this one's library makes the levels of a loop's later rounds from the
+			/// members that a fill is read through, inside `@Sendable` functions, where nothing hands it a struct that this module
+			/// made.
+			func isReadByOtherModules(inSendableEnum: Bool) -> Bool {
+				guard case .fill = kind else { return false }
+				return inSendableEnum && values == nil
 			}
 
 			/// The sites of the place the case is, or none where it holds a level.

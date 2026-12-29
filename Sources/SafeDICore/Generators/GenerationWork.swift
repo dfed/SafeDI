@@ -199,7 +199,8 @@ public struct GenerationWork: Sendable {
 		case presentingPassedUpPlaces
 		/// Gathering what the calls inside fills hide from a fill of a library call around them: for a call that passes places
 		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all
-		/// fills told of the same paths, and what each hole such a call passes a fill for holds and leaves uncarried
+		/// fills told of the same paths, and what each hole such a call passes a fill for holds and leaves uncarried,
+		/// and what each type from the call to that hole is called with
 		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
 		/// hidden from it, each label that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
 		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
@@ -591,6 +592,9 @@ public struct GenerationWork: Sendable {
 		/// And, for a library type's own tree, the ways that its code led to a
 		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
 		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
+		/// Also what the check for a place lost in some property order asks (`TypesReadingFromAbove`): for each property of a type
+		/// on a loop, those that wait for it, each with the properties that read it. That grows with the square of one type's
+		/// properties where each reads the one before.
 		case findingPlacesAskedForBefore
 		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
 		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each

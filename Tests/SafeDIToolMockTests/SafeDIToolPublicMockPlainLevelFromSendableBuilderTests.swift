@@ -168,7 +168,7 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 	mutating func generate_throwsError_whenTheWindowReadsValueOfTheRoomThatThePlainLevelLeavesOut(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Pane.swift"]):9:5: error: `Pane` receives `lamp: Lamp`, which `Room` declares outside the `@Sendable` function that builds `yard: any Yard`, and SafeDI hands the builder for `Porch`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Pane.swift"]):9:5: error: `Pane` receives `lamp: Lamp`, which `Room` declares outside the `@Sendable` function that builds `yard: any Yard`, and SafeDI hands the builder for `Porch`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Move `Pane` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Room.swift"]):\(reversed ? 13 : 11):5: note: `Room` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -257,11 +257,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        nonisolated public struct room1_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -464,13 +464,13 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		        nonisolated public struct room1_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Room_Scope {
-		            nonisolated public struct back_yardBuilder_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct back_yardBuilder_Sendable_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Values: Sendable { public init() {} }
 
-		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable {}
+		            nonisolated public struct front_hallBuilder_Sendable_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {

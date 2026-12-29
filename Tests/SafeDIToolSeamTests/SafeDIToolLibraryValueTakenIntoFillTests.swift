@@ -387,7 +387,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 
 		let message = try await diagnostics(of: modules)
 
-		#expect(message == "`Shade` receives `lock: Lock?`, which `Shop` declares outside the `@Sendable` function that builds `glowBuilder: SendableErasedInstantiator<(), any Glow>`, and SafeDI hands the builder for `Glower`’s `tint: any Tint` (`tint` of `shade_TintSendableBuilder`) only what that function binds. Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies.")
+		#expect(message == "`Shade` receives `lock: Lock?`, which `Shop` declares outside the `@Sendable` function that builds `glowBuilder: SendableErasedInstantiator<(), any Glow>`, and SafeDI hands the builder for `Glower`’s `tint: any Tint` (`tint` of `shade_TintSendableBuilder`) only what that function binds. Instantiate `lock` outside `Shop` and declare `@Received let lock: Lock` on `Shop`, so the builder’s caller reads its own, or move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies.")
 	}
 
 	/// The lamps of N separate houses read the same two locks each. The search reads what each house’s own part of the tree
@@ -423,7 +423,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 
 	// MARK: Private
 
-	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies."
+	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Move `Shade` to module `Store` or a module that `Store` lists among its SafeDI dependencies."
 	private static let refusalOfTheLampsShade = "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."
 
 	private var filesToDelete: [URL]
