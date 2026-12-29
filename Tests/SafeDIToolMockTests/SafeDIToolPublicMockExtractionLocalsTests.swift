@@ -503,11 +503,8 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		        let a1 = SendableInstantiator<A1> {
 		            __safeDI_a1(safeDIOverrides: __safeDI_a1__overrides)
 		        }
-		        func __safeDI_x_(safeDIOverrides: __safeDI_X_MockConfiguration) -> X {
-		            X.__safeDI_init(title: safeDIOverrides.title(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
-		        }
 		        func __safeDI_b1(safeDIOverrides: __safeDI_B1_MockConfiguration) -> B1 {
-		            let x: X = __safeDI_x_(safeDIOverrides: safeDIOverrides.x)
+		            let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
 		            return B1.__safeDI_init(x: x, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let b1: B1 = __safeDI_b1(safeDIOverrides: safeDIOverrides.b1)
