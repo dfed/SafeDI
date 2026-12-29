@@ -365,6 +365,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The parameter name under which that initializer takes the builder: apart from every property label, since a
 	/// member can be named `builder`.
 	static let noScopeParameterName = "\(builderFunctionNamePrefix)builder"
+	/// What the name starts with of what a place is built with, in the closure that hands the place the level it holds, where the way
+	/// to that level takes the value. The position of the place's level follows.
+	static let forwardedValuePrefix = "\(builderFunctionNamePrefix)forwarded"
 
 	/// The name a member that returns the level an actor keeps binds the closure that builds the level to
 	/// (`ScopeGenerator.LevelsWithoutScope`): apart from `noScopeParameterName`, the only name that closure reads.
