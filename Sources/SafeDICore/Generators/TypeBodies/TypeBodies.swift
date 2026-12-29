@@ -2324,16 +2324,29 @@ struct TypeBodies: Sendable {
 				guard !isReturnedByClosure else { break }
 				libraries[library]?.read(bodies[index].scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
 				let position = Int(made.spot)
+				// The called function asks for a level that isn't its own only where that level holds its own already (below), so no
+				// member of this function's level returns it.
+				let handsOnUnchanged = if case let .level(calledKey) = bodies[body].kind {
+					level.keys[0] != calledKey
+				} else {
+					false
+				}
 				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
-					made.within.isEmpty && bodies[body].placeBuilder < 0 ? bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count) : nil
+					if !made.within.isEmpty || bodies[body].placeBuilder >= 0 {
+						nil
+					} else if handsOnUnchanged {
+						[]
+					} else {
+						bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
+					}
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
 				guard var held = kept else { break }
-				if held.contains(key), !key.isSendable {
+				if held.contains(key) || handsOnUnchanged, !key.isSendable {
 					// A fill that calls its library again would ask for one level more in each round, so no level holds itself. The
 					// place's closure captures the level that the function is handed, which holds what the next round needs of it.
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)
