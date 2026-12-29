@@ -127,6 +127,12 @@ enum GraphFuzzerSharedTypeNameDraw {
 			case .ownsUnrelatedType: appSeesTwoSessions && sessionHasDependency
 			}
 		}
+
+		/// Whether `App`’s code names `Session` only as what a function returns, where no type receives a `session`. A file imports
+		/// by itself only a type that a function takes, so Swift refuses the app, as it does with the code of SafeDI 2.4.6.
+		var returnsTypeOfUnclearName: Bool {
+			appNeedsModuleName && claim == .ownsUnrelatedType
+		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
