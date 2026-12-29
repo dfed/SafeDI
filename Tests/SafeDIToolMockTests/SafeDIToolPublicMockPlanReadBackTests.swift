@@ -433,6 +433,45 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesNoPlan_whenLoopHandsOnTheOptionalFormOfAValueAboveIt() async throws {
+		// `Page` declares `tokenBuilder`, which `Panel` receives only if available and hands on to its own `shelfBuilder` as an
+		// optional: the way to `gate` binds the one, and the file’s levels say the other.
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Token", properties: ["@Received public let shelfBuilder: Instantiator<Shelf>"]))
+
+			\(Self.type("Panel", properties: [
+				"@Received(onlyIfAvailable: true) public let tokenBuilder: Instantiator<Token>?",
+				"@Instantiated public let gate: any Gate",
+				"@Instantiated public let shelfBuilder: Instantiator<Shelf>",
+			]))
+
+			\(Self.type("Shelf", properties: ["@Instantiated public let panel: Panel"]))
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: [
+				"@Instantiated public let tokenBuilder: Instantiator<Token>",
+				"@Instantiated public let shelfBuilder: Instantiator<Shelf>",
+			]))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
+	}
+
 	/// The loop of `Page` and `Panel` reads `token` from above it, or `Panel` declares it, through plain and `@Sendable` builders.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
