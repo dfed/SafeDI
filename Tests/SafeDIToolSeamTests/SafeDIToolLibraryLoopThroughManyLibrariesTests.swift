@@ -77,7 +77,7 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 	/// of them comes first follows the order in which `Room` lists the `Gate`s.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_formsTheSameLevels_inEachOrderInWhichRoomListsFourGates() async throws {
+	mutating func generate_looksAsOftenAndWritesAsMuchCode_whenRoomListsFourGatesInAnyOrder() async throws {
 		let orders = [0, 1, 2, 3].reduce(into: [[Int]()]) { orders, gate in
 			orders = orders.flatMap { order in
 				(0...order.count).map { position in Array(order[..<position]) + [gate] + Array(order[position...]) }
@@ -113,6 +113,23 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		)
 	}
 
+	/// Two of the `Gate`s are forwarded a number, so `Room` opens them with a value of its own in each round.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenGatesOnTheLoopAreForwardedNumbers(mayPlaceStayOpen: Bool, reversed: Bool) async throws {
+		let app = Self.appWithGatesForwardedNumbers(mayPlaceStayOpen: mayPlaceStayOpen)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	/// `Room` holds a `Gate` and a `Door` in an `Instantiator` and one of each in a `SendableInstantiator`, and `Pole` fills the place of
 	/// both libraries. A call was handed one library’s level where it takes the other’s, which Swift refused.
 	@Test(arguments: [false, true])
@@ -129,6 +146,38 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
 			filesToDelete: &files,
 		)
+	}
+
+	private static func appWithGatesForwardedNumbers(mayPlaceStayOpen: Bool) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let room = "@Instantiated let room: Instantiator<Room>"
+		let post = mayPlaceStayOpen ? "@Instantiated(onlyIfAvailable: true) let post: (any Post)?" : "@Instantiated let post: any Post"
+		let shed = "@Instantiated let shed: Shed"
+		let number = "@Forwarded let number: Int"
+		return LibraryOwnTreeApp(name: "loop-through-libraries-forwarded-numbers", text: """
+		// module: Porches package: shop
+		public protocol Post: Sendable {}
+		\(type.type("Shed", isLibraryType: true, [post]))
+		\(type.type("Gate0", isLibraryType: true, [number, shed]))
+		\(type.type("Gate1", isLibraryType: true, [number, shed]))
+		\(type.type("Gate2", isLibraryType: true, [shed]))
+		// module: Houses package: shop
+		import Porches
+		public protocol Window: Sendable {}
+		\(type.type("Room", [
+			"@Instantiated(onlyIfAvailable: true) let window: (any Window)?",
+			"@Instantiated let gate0: SendableInstantiator<Gate0>",
+			"@Instantiated let gate1: Instantiator<Gate1>",
+			"@Instantiated let gate2: Gate2",
+		]))
+		\(type.type("Pole", conformance: "Post", fulfilling: "Post", [room]))
+		\(type.type("House", isLibraryType: true, [room]))
+		// module: App package: shop
+		import Houses
+		import Porches
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static var appWithTwoLibrariesHeldInBothBuilders: LibraryOwnTreeApp {

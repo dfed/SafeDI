@@ -310,6 +310,239 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(app, reversed: reversed)
 	}
 
+	/// `Ladder` opens an `Attic` in a `@Sendable` function, and `House` hands that function the plain level of `Room` that it reads.
+	/// So the `Room` that the `Ladder` of a `Cellar` beneath it opens gets its window. SafeDI 2.4.6 left it out of each later round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenCellarBeneathSendableFunctionOpensTheLadderAgain(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.throughAtticAndCellar(hasHall: false), reversed: reversed)
+	}
+
+	/// A `Hall` beside the `Attic` gives `Ladder` a plain level of its own, which leads to the `Hall` and to no `Room`. The `Sendable`
+	/// level of `Cellar` leads to that one, so the `Room` which the `Ladder` of a `Cellar` opens could be handed no level with a window.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenLevelOfTypeOnTheWayLeadsToNoRoom(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
+			"\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 7 : 6):2: error: SafeDI cannot hand every `Room` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Room` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.throughAtticAndCellar(hasHall: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The smallest loop that a `@Sendable` function opens again, with all of its code. `House` hands `Pole`’s builder no level of the
+	/// round before: `Porch`’s `@Sendable` function makes a plain level anew from the `Sendable` one, and `Pole`’s lamp goes into it.
+	@Test
+	mutating func generatedCode_makesPlainLevelOfEachRoundAnew_whenRoomOpensPorchInSendableFunction() async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = LibraryOwnTreeApp(
+			name: "smallest-loop",
+			text: """
+			// module: Porches package: shop
+			public protocol Post: Sendable {}
+			\(type.type("Porch", isLibraryType: true, ["@Instantiated let post: any Post"]))
+			// module: Houses package: shop
+			import Porches
+			public protocol Window: Sendable {}
+			\(type.type("Lamp", []))
+			\(type.type("Room", ["@Instantiated let window: any Window", "@Instantiated let porchBuilder: SendableInstantiator<Porch>"]))
+			\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let lamp: Lamp", "@Instantiated let roomBuilder: Instantiator<Room>"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let room: Room"]))
+			// module: App package: shop
+			import Houses
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Houses"]?.generatedFiles["Houses.swift"] == generatedFileHeader + """
+		#if canImport(Porches)
+		import Porches
+		#endif
+
+		extension House {
+		    nonisolated public enum SafeDIScope_Window {
+		        nonisolated public struct room_Values {}
+
+		        nonisolated public enum Room_Scope {
+		            nonisolated public struct window_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let window: (window_Values) -> __safeDI_Built
+
+		                public init(window: @escaping (window_Values) -> __safeDI_Built) {
+		                    self.window = window
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Pole_Scope {
+		            nonisolated public struct roomBuilder_Values {
+		                public let lamp: Lamp
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let roomBuilder: (roomBuilder_Values) -> SafeDIScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(roomBuilder: @escaping (roomBuilder_Values) -> SafeDIScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.roomBuilder = roomBuilder
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let room: (room_Values) -> SafeDIScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(room: @escaping (room_Values) -> SafeDIScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.room = room
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableScope_Window {
+		        nonisolated public struct room_Sendable_Values: Sendable {}
+
+		        nonisolated public enum Room_Scope {
+		            nonisolated public struct porchBuilder_postBuilder_Values: Sendable {}
+
+		            nonisolated public struct porchBuilder_postBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let porchBuilder_postBuilder: @Sendable (porchBuilder_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_Window.Pole_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let porchBuilder_postBuilder_Sendable: @Sendable (porchBuilder_postBuilder_Sendable_Values) -> SafeDISendableScope_Window.Pole_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(porchBuilder_postBuilder: @escaping @Sendable (porchBuilder_postBuilder_Values) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_Window.Pole_Scope.__safeDI_Builder<__safeDI_Built>>, porchBuilder_postBuilder_Sendable: @escaping @Sendable (porchBuilder_postBuilder_Sendable_Values) -> SafeDISendableScope_Window.Pole_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.porchBuilder_postBuilder = porchBuilder_postBuilder
+		                    self.porchBuilder_postBuilder_Sendable = porchBuilder_postBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        nonisolated public enum Pole_Scope {
+		            nonisolated public struct roomBuilder_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let roomBuilder_Sendable: @Sendable (roomBuilder_Sendable_Values) -> SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>
+
+		                public init(roomBuilder_Sendable: @escaping @Sendable (roomBuilder_Sendable_Values) -> SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                    self.roomBuilder_Sendable = roomBuilder_Sendable
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let room_Sendable: @Sendable (room_Sendable_Values) -> SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(room_Sendable: @escaping @Sendable (room_Sendable_Values) -> SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.room_Sendable = room_Sendable
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_windowBuilder: SafeDIScope_Window.__safeDI_Builder<any Window>, __safeDI_windowSendableBuilder: SafeDISendableScope_Window.__safeDI_Builder<any Window>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_porchBuilder(up: __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_Window.Pole_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Pole_Scope.__safeDI_Builder<any Window>) -> Porch {
+		            _ = Porch.__safeDI_Porch_C299A61A150EFF3B.self // If this line does not compile, compile the code SafeDI generates for module Porches into Porches: under Bazel, add Porches’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Porch(__safeDI_postBuilder: __safeDI_postBuilder(up: up, up_above: up_above))
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_postBuilder(up: __safeDI_Porches_Porch.__safeDI_PostCarrier<SafeDIScope_Window.Pole_Scope.__safeDI_Builder<any Window>>, up_above: SafeDISendableScope_Window.Pole_Scope.__safeDI_Builder<any Window>) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<any Post> {
+		            .init(post: { __safeDI_post(up: up.post(), up_above: up_above) })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_post(up: SafeDIScope_Window.Pole_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Pole_Scope.__safeDI_Builder<any Window>) -> Pole {
+		            let lamp = Lamp()
+		            let up_roomBuilder = up.roomBuilder(SafeDIScope_Window.Pole_Scope.roomBuilder_Values(lamp: lamp))
+		            let roomBuilder = Instantiator<Room> {
+		                __safeDI_roomBuilder(up: up_roomBuilder, up_above: up_above.roomBuilder_Sendable(SafeDISendableScope_Window.Pole_Scope.roomBuilder_Sendable_Values()))
+		            }
+		            return Pole(lamp: lamp, roomBuilder: roomBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_roomBuilder(up: SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<any Window>) -> Room {
+		            let window: any Window = up.window(SafeDIScope_Window.Room_Scope.window_Values())
+		            let up_above_porchBuilder_postBuilder = up_above.porchBuilder_postBuilder
+		            let up_above_porchBuilder_postBuilder_Sendable = up_above.porchBuilder_postBuilder_Sendable
+		            let porchBuilder = SendableInstantiator<Porch> {
+		                __safeDI_porchBuilder(up: up_above_porchBuilder_postBuilder(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Values()), up_above: up_above_porchBuilder_postBuilder_Sendable(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Sendable_Values()))
+		            }
+		            return Room(window: window, porchBuilder: porchBuilder)
+		        }
+		        @inline(never) func __safeDI_room(up: SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window>, up_above: SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<any Window>) -> Room {
+		            let window: any Window = up.window(SafeDIScope_Window.Room_Scope.window_Values())
+		            let up_above_porchBuilder_postBuilder = up_above.porchBuilder_postBuilder
+		            let up_above_porchBuilder_postBuilder_Sendable = up_above.porchBuilder_postBuilder_Sendable
+		            let porchBuilder = SendableInstantiator<Porch> {
+		                __safeDI_porchBuilder(up: up_above_porchBuilder_postBuilder(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Values()), up_above: up_above_porchBuilder_postBuilder_Sendable(SafeDISendableScope_Window.Room_Scope.porchBuilder_postBuilder_Sendable_Values()))
+		            }
+		            return Room(window: window, porchBuilder: porchBuilder)
+		        }
+		        let room: Room = __safeDI_room(up: __safeDI_windowBuilder.room(SafeDIScope_Window.room_Values()), up_above: __safeDI_windowSendableBuilder.room_Sendable(SafeDISendableScope_Window.room_Sendable_Values()))
+		        self.init(room: room)
+		    }
+		}
+
+		public typealias __safeDI_Houses_House = House
+
+		extension House {
+		    public enum __safeDI_House_4E90E8B3C714A1C5 {}
+		}
+		""")
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Houses)
+		import Houses
+		import class Houses.Lamp
+		#endif
+		#if canImport(Porches)
+		import Porches
+		#endif
+
+		nonisolated func __safeDI_level_Porch_EA9DADFF2EA6EA49<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Porches_Porch.__safeDI_PostCarrier<__safeDI_Built> {
+		    .init(post: { __safeDI_placeBuilder() })
+		}
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_windowBuilder() -> __safeDI_Houses_House.SafeDIScope_Window.__safeDI_Builder<any Window> {
+		            .init(room: { _ in __safeDI_room() })
+		        }
+		        func __safeDI_room() -> __safeDI_Houses_House.SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window> {
+		            .init(window: { _ in Pane(lamp: nil) })
+		        }
+		        @Sendable nonisolated func __safeDI_windowSendableBuilder() -> __safeDI_Houses_House.SafeDISendableScope_Window.__safeDI_Builder<any Window> {
+		            .init(room_Sendable: { _ in __safeDI_room_Sendable() })
+		        }
+		        @Sendable nonisolated func __safeDI_room_Sendable() -> __safeDI_Houses_House.SafeDISendableScope_Window.Room_Scope.__safeDI_Builder<any Window> {
+		            .init(porchBuilder_postBuilder: { _ in __safeDI_level_Porch_EA9DADFF2EA6EA49(__safeDI_placeBuilder: { __safeDI_porchBuilder_postBuilder() }) }, porchBuilder_postBuilder_Sendable: { _ in __safeDI_porchBuilder_postBuilder_Sendable() })
+		        }
+		        @Sendable nonisolated func __safeDI_porchBuilder_postBuilder_Sendable() -> __safeDI_Houses_House.SafeDISendableScope_Window.Pole_Scope.__safeDI_Builder<any Window> {
+		            .init(roomBuilder_Sendable: { _ in __safeDI_room_Sendable() })
+		        }
+		        @Sendable nonisolated func __safeDI_porchBuilder_postBuilder() -> __safeDI_Houses_House.SafeDIScope_Window.Pole_Scope.__safeDI_Builder<any Window> {
+		            .init(roomBuilder: { values in __safeDI_roomBuilder(lamp: values.lamp) })
+		        }
+		        @Sendable nonisolated func __safeDI_roomBuilder(lamp: Lamp?) -> __safeDI_Houses_House.SafeDIScope_Window.Room_Scope.__safeDI_Builder<any Window> {
+		            .init(window: { _ in Pane(lamp: lamp) })
+		        }
+		        func __safeDI_house() -> House {
+		            _ = House.__safeDI_House_4E90E8B3C714A1C5.self // If this line does not compile, compile the code SafeDI generates for module Houses into Houses: under Bazel, add Houses’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return House(__safeDI_windowBuilder: __safeDI_windowBuilder(), __safeDI_windowSendableBuilder: __safeDI_windowSendableBuilder())
+		        }
+		        let house: House = __safeDI_house()
+		        self.init(house: house)
+		    }
+		}
+		""")
+	}
+
 	// MARK: Growth
 
 	/// The types that lose a label where a level is made anew are found once for each label, over the steps of the loop, not once
@@ -1517,6 +1750,35 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			\(type.type("Root", isRoot: true, ["@Instantiated let porch0: Porch0"]))
 			"""
 			return LibraryOwnTreeApp(name: "libraries-in-one-another", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+
+		/// A `Ladder` opens the next `Room` and, in a `@Sendable` function, an `Attic`, whose `Pole` opens a `Cellar` with a `Ladder`
+		/// of its own.
+		static func throughAtticAndCellar(hasHall: Bool) -> LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let text = """
+			// module: Porches package: shop
+			public protocol Post: Sendable {}
+			public protocol Rail: Sendable {}
+			\(type.type("Gate", isLibraryType: true, ["@Instantiated let post: any Post"]))
+			\(type.type("Stair", isLibraryType: true, ["@Instantiated let rail: any Rail"]))
+			// module: Houses package: shop
+			import Porches
+			public protocol Window: Sendable {}
+			\(type.type("Room", [window, "@Instantiated let stair: Instantiator<Stair>"]))
+			\(type.type("Attic", ["@Instantiated let gate: Instantiator<Gate>"]))
+			\(type.type("Cellar", ["@Instantiated let stair: Instantiator<Stair>"]))
+			\(hasHall ? type.type("Hall", ["@Instantiated let gate: Instantiator<Gate>"]) : "")
+			\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let attic: Instantiator<Attic>", "@Instantiated let cellar: Instantiator<Cellar>", "@Instantiated let room: LazilyInstantiated<Room>"]))
+			\(type.type("Ladder", conformance: "Rail", fulfilling: "Rail", (hasHall ? ["@Instantiated let hall: Instantiator<Hall>"] : []) + ["@Instantiated let room: Instantiator<Room>", "@Instantiated let attic: SendableInstantiator<Attic>"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>"]))
+			// module: App package: shop
+			import Houses
+			import Porches
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			"""
+			return LibraryOwnTreeApp(name: "through-attic-and-cellar", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 
 		private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"

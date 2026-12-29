@@ -74,6 +74,14 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		}
 	}
 
+	/// The `Porch` between the `Foyer` that makes the `Mat` and the `Yard` that is built again has no way of its own from `House`, so
+	/// only a level that `Foyer` hands on with its `Mat` leads there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundItsOwnValue_whenAnotherTypeStandsBetweenItsMakerAndTheTypeBuiltAgain(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.app(declaringPaneIn: .app, foyerMakesMatThatPaneReads: true, foyerBuildsYardInPorch: true, houseDeclaresFoyerFirst: true), reversed: reversed)
+	}
+
 	/// `House` makes a `Mat` too, so that the outer one of each later round’s two could be handed on without a word.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenPlacesTypeRequiresWhatEachRoundMakesAndTheLibraryMakesOneToo(reversed: Bool) async {
@@ -132,7 +140,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		case app
 	}
 
-	private static func app(declaringPaneIn pane: ModuleOfPane, foyerMakesMatThatPaneReads readsMat: Bool = false, houseMakesMatThatPaneRequires requiresMat: Bool = false, matsOfFoyer mats: Int = 0, corridors: Int = 0) -> LibraryOwnTreeApp {
+	private static func app(declaringPaneIn pane: ModuleOfPane, foyerMakesMatThatPaneReads readsMat: Bool = false, foyerBuildsYardInPorch buildsYardInPorch: Bool = false, houseDeclaresFoyerFirst declaresFoyerFirst: Bool = false, houseMakesMatThatPaneRequires requiresMat: Bool = false, matsOfFoyer mats: Int = 0, corridors: Int = 0) -> LibraryOwnTreeApp {
 		let matOfPane = requiresMat ? "public init(mat: Mat) { self.mat = mat }\n    @Received public let mat: Mat" : "public init(mat: Mat?) { self.mat = mat }\n    @Received(onlyIfAvailable: true) public let mat: Mat?"
 		let paneDeclaration = """
 		@Instantiable(fulfillingAdditionalTypes: [Window.self])
@@ -165,8 +173,15 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 			}
 			"""
 		}
-		let labelsOfFoyer = (readsMat ? [("mat", "Mat")] : []) + (0..<mats).map { ("mat\($0)", "Mat\($0)") } + [("yard", "Yard")]
-		let labelsOfHouse = (requiresMat ? [("mat", "Mat")] : []) + [("yard", "Yard"), ("foyer", "Foyer")]
+		let labelsOfFoyer = (readsMat ? [("mat", "Mat")] : []) + (0..<mats).map { ("mat\($0)", "Mat\($0)") } + [buildsYardInPorch ? ("porch", "Porch") : ("yard", "Yard")]
+		let labelsOfHouse = (requiresMat ? [("mat", "Mat")] : []) + (declaresFoyerFirst ? [("foyer", "Foyer"), ("yard", "Yard")] : [("yard", "Yard"), ("foyer", "Foyer")])
+		let porchDeclaration = """
+		@Instantiable
+		public final class Porch: Instantiable {
+		    public init(yard: Yard) { self.yard = yard }
+		    @Instantiated public let yard: Yard
+		}
+		"""
 		return LibraryOwnTreeApp(name: "foyer-built-twice", text: """
 		// module: Doors package: shop
 		import SafeDI
@@ -198,6 +213,7 @@ struct SafeDIToolLibraryPlaceNotHandedOnTheWayTests: ~Copyable {
 		    public init(passage: Instantiator<\(opened[0])>) { self.passage = passage }
 		    @Instantiated public let passage: Instantiator<\(opened[0])>
 		}
+		\(buildsYardInPorch ? porchDeclaration : "")
 		@Instantiable(generateDependencyTree: true)
 		public final class House: Instantiable {
 		    public init(\(labelsOfHouse.map { "\($0): \($1)" }.joined(separator: ", "))) { \(labelsOfHouse.map { "self.\($0.0) = \($0.0)" }.joined(separator: "; ")) }
