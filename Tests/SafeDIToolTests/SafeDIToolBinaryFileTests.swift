@@ -854,6 +854,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		SeamSignature.ScopeEnum.Values.self,
 		SeamSignature.ScopeEnum.Case.self,
 		SeamSignature.ScopeEnum.Case.Kind.self,
+		SeamSignature.ScopeEnum.ValuesRun.self,
 		SeamSignature.Builder.self,
 		TypeAccessProof.Cause.self,
 		TypeAccessProof.Prover.self,
@@ -3467,6 +3468,7 @@ extension SeamSignature.ScopeEnum.Key: BinarySample {}
 extension SeamSignature.ScopeEnum.Values: BinarySample {}
 extension SeamSignature.ScopeEnum.Case: BinarySample {}
 extension SeamSignature.ScopeEnum.Case.Kind: BinarySample {}
+extension SeamSignature.ScopeEnum.ValuesRun: BinarySample {}
 extension SeamSignature.Builder: BinarySample {}
 extension TypeAccessProof.Cause: BinarySample {}
 extension TypeAccessProof.Prover: BinarySample {}
