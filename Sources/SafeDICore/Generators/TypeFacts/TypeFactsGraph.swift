@@ -429,7 +429,10 @@ struct TypeFactsGraph: Sendable {
 			// What each edge opens and which nodes are built inside a `@Sendable` function, which the receives' folds read
 			// (what the calls of public mocks pass inside one) before the edges' facts are made.
 			let sendableFunctions = TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: fillHoles)
-			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPinsOfEveryLabel, makesFillsAtEveryCall: false, nodeProperties: nodeProperties, builtTypes: builtTypes, sendableFunctions: sendableFunctions, ids: &ids, recordFacts: &recordFactsByRecord)
+			// The bodies of a library's own tree make the fills of every call in it, and build a type's properties in the order that
+			// this asks for. The library's builders hand on values in the world's order, so that has to be the same.
+			let isLibrarysOwnTree = !forMockGeneration && nodes.first?.scope.instantiable.generatesDependencyTree == true
+			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPinsOfEveryLabel, makesFillsAtEveryCall: isLibrarysOwnTree, nodeProperties: nodeProperties, builtTypes: builtTypes, sendableFunctions: sendableFunctions, ids: &ids, recordFacts: &recordFactsByRecord)
 			// The texts of the declarations' forms of each record whose facts the world reads, which the answers read.
 			var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none && walk.frontiers[index] == nil {
