@@ -746,7 +746,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			linesWritten.append(work.recorded.filter { $0.step == .writingFunctionLines }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(functionsGivingLevels == [1, 1, 1])
-		#expect(linesWritten == [48, 96, 192])
+		#expect(linesWritten == [32, 64, 128])
 	}
 
 	/// Actors that receive each other’s builders, or an actor that receives its own. The function that makes each builder calls the
@@ -777,7 +777,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
-		#expect(steps == [137, 273, 545])
+		#expect(steps == [105, 209, 417])
 	}
 
 	/// Where the builder of an actor is a member of a loop of builders, the level is read once, before the functions that make the
