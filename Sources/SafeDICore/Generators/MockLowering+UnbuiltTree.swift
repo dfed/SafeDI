@@ -194,7 +194,7 @@ extension ScopeGenerator {
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
 		guard let laidOut = try MockLowering.typeBodyStatements(of: instantiable, from: context.typeBodies, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.inlinePlaceBuildersByFamily) else {
-			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(.nothingWritten(.mock), root: instantiable)
+			fatalError("removed place reached: a mock without a body")
 		}
 		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: laidOut.statements, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorldBuiltWhole: laidOut.fulfillers, context: context)
 	}

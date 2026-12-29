@@ -63,6 +63,9 @@ extension TypeFactsGraph {
 		let ownReadsByNode = nodes.enumerated().map { index, node in
 			var ownForms = [OnlyIfAvailableForm]()
 			var reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
+			if inlinePlaceBuilderReads != nil {
+				fatalError("removed place reached: a world with its places’ builders")
+			}
 			if let label = inlinePlaceBuilderReads?.labelByReader[Int32(index)] {
 				reads.append(Read(.inlinePlaceBuilder, label: ids.id(ofLabel: label)))
 			}
