@@ -246,8 +246,9 @@ extension TypeBodies {
 	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value.
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
-	/// Swift refuses both for one that isn’t. A wrapper that a public mock is passed gives its instance to no reader, as in an app that
-	/// forwards one: only what `safeDIOverrides` holds counts as set.
+	/// Swift refuses both for one that isn’t. Where a type beneath the root hands the same function a value too, the function
+	/// takes the instance as it takes that value. A wrapper that a public mock is passed gives its instance to no reader, as in
+	/// an app that forwards one: only what `safeDIOverrides` holds counts as set.
 	///
 	/// The work grows with what the roots of such mocks hand, and once per module with what the calls beneath hand on. A module
 	/// without such a mock has its roots’ items looked at once.
@@ -268,7 +269,7 @@ extension TypeBodies {
 		guard !instances.isEmpty else { return [] }
 		var steps = instances.count
 		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
-		let rowsTaken = rowsTakenBySendableFunctionsAndActors(steps: &steps)
+		let rowsTaken = rowsThatStayNil(steps: &steps)
 		var handed = [(root: Int, call: Int, row: Int, item: Int32)]()
 		for (root, item, instance) in instances {
 			for (index, call) in bodies[root].calls.enumerated() where item < call.spot && !call.isInSendableFunction {
@@ -286,9 +287,10 @@ extension TypeBodies {
 		return handed
 	}
 
-	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. Each row is visited once, from
-	/// the calls of its body.
-	private func rowsTakenBySendableFunctionsAndActors(steps: inout Int) -> Set<RowOfBody> {
+	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it, unless a call beneath a root
+	/// answers the row with a value that is in no `Sendable` wrapper: a function that takes such a value takes the root’s too.
+	/// Each row is visited once from the calls of its body, and once from what it is handed on to.
+	private func rowsThatStayNil(steps: inout Int) -> Set<RowOfBody> {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var rowsTaken = Set<RowOfBody>()
 		for (index, body) in bodies.enumerated() {
@@ -321,7 +323,39 @@ extension TypeBodies {
 				}
 			}
 		}
-		return rowsTaken
+		return rowsTaken.subtracting(rowsAnsweredBeneathRoots(steps: &steps))
+	}
+
+	/// The rows that a call in a body beneath a root answers with a value that is in no `Sendable` wrapper, and those that such
+	/// a row is handed on to.
+	private func rowsAnsweredBeneathRoots(steps: inout Int) -> Set<RowOfBody> {
+		var rowsAnswered = Set<RowOfBody>()
+		var handedOn = [RowOfBody: [RowOfBody]]()
+		for (index, body) in bodies.enumerated() where !body.isRoot {
+			for call in body.calls {
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					let called = RowOfBody(body: Int(call.body), row: row)
+					switch answer {
+					case let .row(above):
+						handedOn[RowOfBody(body: index, row: Int(above)), default: []].append(called)
+					case .item, .made, .forwarded, .handed, .level, .field:
+						if call.forms[row].contains(.isNotSendableWrapper) {
+							rowsAnswered.insert(called)
+						}
+					case .nothing, .notBoundYet:
+						break
+					}
+				}
+			}
+		}
+		var pending = Array(rowsAnswered)
+		while let row = pending.popLast() {
+			let next = handedOn[row] ?? []
+			steps += next.count
+			pending += next.filter { rowsAnswered.insert($0).inserted }
+		}
+		return rowsAnswered
 	}
 
 	/// The answers that a type gets `nil` in place of, for what it, or a type beneath it, reads only if available, where the app

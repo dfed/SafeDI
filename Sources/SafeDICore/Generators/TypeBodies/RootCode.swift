@@ -2103,10 +2103,11 @@ struct RootCode {
 			source.expression
 		} else {
 			// A library's plain wrapper reaches a fill that hands a `@Sendable` wrapper on where another call of the fill
-			// gives one. That closure can't capture the plain wrapper, so it captures the instance, made here.
+			// gives one. That closure can't capture the plain wrapper, so it captures the instance, made here. So does the
+			// closure for an instance that is there only where a test sets it, which reads the wrapper and the test’s overrides.
 			ScopeGenerator.wrapperClosure(
 				of: Self.wrapper(of: type, as: taken).asSource,
-				calling: source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) && taken.isSendableWrapper
+				calling: taken.isSendableWrapper && (source.form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) || source.form.contains(.isOnlyWhereSet))
 					? "[handed = \(source.value)] in handed"
 					: "\(Self.closureParameters([], capturing: source.nameInsideClosure.map { ["\($0) = \(source.expression)"] } ?? []))\(source.insideClosure.value)",
 				onOneLine: true,
@@ -2448,7 +2449,7 @@ struct RootCode {
 		let body = reads.functions[function].body
 		guard case let .built(_, call, _) = module.bodies[body].items[item].kind, let isUnset = self.form.conditionOfUnsetOverride(at: TypeCodeCall(caller: body, call: call)) else { return Source() }
 		let instance = Source(expression: name(ofItem: item, in: function), form: [.exists, .isLazy]).value
-		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form.subtracting(.isOnlyWhereSet))
+		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form)
 	}
 
 	/// What `read`, one of the body’s own reads, finds.
