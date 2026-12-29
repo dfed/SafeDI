@@ -158,6 +158,8 @@ struct SafeDIToolSeamSendableTypeHeldByActorTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Pages_Page = Page
+
 		extension Page {
 		    public enum __safeDI_Page_8E5FB2DA54F16597 {}
 		}

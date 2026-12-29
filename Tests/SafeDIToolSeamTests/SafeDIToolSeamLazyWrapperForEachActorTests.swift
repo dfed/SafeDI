@@ -114,6 +114,7 @@ struct SafeDIToolSeamLazyWrapperForEachActorTests: ~Copyable {
 		#endif
 		#if canImport(Pages)
 		import Pages
+		import class Pages.Ledger
 		#endif
 
 		extension Root {
@@ -122,24 +123,24 @@ struct SafeDIToolSeamLazyWrapperForEachActorTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_shared<Read, Object>(reading _: () -> sending Read, _ make: () -> Object) -> Object { make() }
 		        @Sendable nonisolated func __safeDI_shared<Instance>(readingInstanceOf wrapper: () -> LazilyInstantiated<Instance>) -> Instance { wrapper().instance }
 		        @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
-		        func __safeDI_pin_BadgeBuilder() -> Page.__safeDI_Pin_BadgeCarrier<any Badge> {
+		        func __safeDI_pin_BadgeBuilder() -> __safeDI_Pages_Page.__safeDI_Pin_BadgeCarrier<any Badge> {
 		            .init(buildFirstRoom: __safeDI_buildFirstRoom(), buildSecondRoom: __safeDI_buildSecondRoom())
 		        }
-		        func __safeDI_buildFirstRoom() -> FirstRoom.__safeDI_Pin_BadgeCarrier<any Badge> {
+		        func __safeDI_buildFirstRoom() -> __safeDI_Pages_FirstRoom.__safeDI_Pin_BadgeCarrier<any Badge> {
 		            .init(builder: { values_ledger in __safeDI_shared { __safeDI_builder(ledger: { values_ledger }) } })
 		        }
 		        #if swift(>=6)
-		        nonisolated func __safeDI_builder(ledger: @escaping () -> LazilyInstantiated<Ledger>) -> Sheet.__safeDI_Pin_BadgeCarrier<any Badge> {
+		        nonisolated func __safeDI_builder(ledger: @escaping () -> LazilyInstantiated<Ledger>) -> __safeDI_Pages_Sheet.__safeDI_Pin_BadgeCarrier<any Badge> {
 		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Pin` instantiate its own.
 		            .init(badge: { let object = __safeDI_shared(reading: { __safeDI_shared(readingInstanceOf: ledger) }) { Pin(ledger: ledger().instance) }; return object })
 		        }
 		        #else
-		        func __safeDI_builder(ledger: @escaping () -> LazilyInstantiated<Ledger>) -> Sheet.__safeDI_Pin_BadgeCarrier<any Badge> {
+		        func __safeDI_builder(ledger: @escaping () -> LazilyInstantiated<Ledger>) -> __safeDI_Pages_Sheet.__safeDI_Pin_BadgeCarrier<any Badge> {
 		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Pin` instantiate its own.
 		            .init(badge: { let object = __safeDI_shared(reading: { __safeDI_shared(readingInstanceOf: ledger) }) { Pin(ledger: ledger().instance) }; return object })
 		        }
 		        #endif
-		        func __safeDI_buildSecondRoom() -> SecondRoom.__safeDI_Pin_BadgeCarrier<any Badge> {
+		        func __safeDI_buildSecondRoom() -> __safeDI_Pages_SecondRoom.__safeDI_Pin_BadgeCarrier<any Badge> {
 		            .init(builder: { values_ledger in __safeDI_shared { __safeDI_builder(ledger: { LazilyInstantiated<Ledger> { values_ledger } }) } })
 		        }
 		        func __safeDI_page() -> Page {
