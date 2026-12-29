@@ -948,8 +948,8 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for values in [4, 8, 16] {
 			try await valueCosts.append(cost(levels: 3, values: values))
 		}
-		#expect(levelCosts == [Cost(steps: 227, names: 282), Cost(steps: 529, names: 570), Cost(steps: 1_121, names: 1_146)])
-		#expect(valueCosts == [Cost(steps: 719, names: 558), Cost(steps: 1_175, names: 743), Cost(steps: 2_087, names: 1_103)])
+		#expect(levelCosts == [Cost(steps: 225, names: 282), Cost(steps: 523, names: 570), Cost(steps: 1_107, names: 1_146)])
+		#expect(valueCosts == [Cost(steps: 703, names: 558), Cost(steps: 1_143, names: 743), Cost(steps: 2_023, names: 1_103)])
 	}
 
 	/// A root opens each of a stack of features, and each feature opens the ones below it, so a feature's levels are reached
