@@ -30,10 +30,10 @@ extension LevelsRecord {
 		var places = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var moduleNames = [TypeDescription: String]()
 		var takingTypes = [LoopParameter: TypeDescription]()
-		var labelsNotHanded = [String: LabelsNotHanded]()
+		var labelsNotHanded = [BuiltPlace: LabelsNotHanded]()
 		for hole in holes {
 			places[hole.site] = hole
-			labelsNotHanded[hole.fillCaseKey, default: LabelsNotHanded()].add(hole)
+			labelsNotHanded[hole.builtPlace, default: LabelsNotHanded()].add(hole)
 			for type in hole.typesToOwner where moduleNames[type.type] == nil {
 				moduleNames[type.type] = type.moduleName
 			}
@@ -86,6 +86,7 @@ extension LevelsRecord {
 					},
 				)
 			},
+			declarationsNotHanded: labelsNotHanded.values.reduce(into: Set()) { $0.formUnion($1.declarations) }.sorted { ($0.property, $0.declaringType) < ($1.property, $1.declaringType) },
 		)
 		self = record.listing(labelsNotHanded)
 	}
@@ -110,13 +111,23 @@ extension LevelsRecord {
 		return labels.subtracting(saidByEachCase)
 	}
 
-	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
-	/// no level on a way to the place says, listed at the place.
-	private func listing(_ labelsNotHanded: [String: LabelsNotHanded]) -> Self {
+	/// The record with the labels of `labelsNotHanded` that no level on a way to the place says, listed at the place.
+	private func listing(_ labelsNotHanded: [BuiltPlace: LabelsNotHanded]) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
 			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 		)
+		// Most labels have one declaration, which each place that is not handed the label is not handed.
+		let declarationsOfSharedLabels = Dictionary(grouping: declarationsNotHanded, by: \.property.label).filter { $0.value.count > 1 }
+		let labelsShared = declarationsNotHanded.map(\.property.label).uniqued().filter { declarationsOfSharedLabels[$0] != nil }
+		func declarationsNotBound(at place: BuiltPlace) -> [DeclarationNotHanded] {
+			guard !labelsShared.isEmpty, let bound = labelsNotHanded[place]?.declarations else { return [] }
+			return labelsShared.flatMap { label in
+				let declarations = declarationsOfSharedLabels[label] ?? []
+				let notBound = declarations.filter { !bound.contains($0) }
+				return notBound.count < declarations.count ? notBound : []
+			}
+		}
 		return Self(
 			builders: builders,
 			levels: levels.map { level in
@@ -131,12 +142,23 @@ extension LevelsRecord {
 					takesValuesPositionally: level.takesValuesPositionally,
 					labelsWithheld: level.labelsWithheld,
 					members: level.members.map { member in
-						guard case let .place(place?) = member.kind, case let caseKey = level.fillCaseKey(of: member), let labels = remaining[caseKey] else { return member }
-						let boundFromCallersArgument = labelsNotHanded[caseKey]?.boundFromCallersArgument.sorted() ?? []
+						guard case let .place(place?) = member.kind else { return member }
+						let caseKey = level.fillCaseKey(of: member)
+						func notHanded(isSendable: Bool) -> Place.NotHanded {
+							let place = BuiltPlace(caseKey: caseKey, isSendable: isSendable)
+							guard let labels = remaining[place] else { return .none }
+							return Place.NotHanded(
+								labelsWithheld: labels.withheld.sorted(),
+								labelsReplaced: labels.replaced.sorted(),
+								wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(),
+								boundFromCallersArgument: labelsNotHanded[place]?.boundFromCallersArgument.sorted() ?? [],
+								declarationsNotBound: declarationsNotBound(at: place),
+							)
+						}
 						return Member(
 							name: member.name,
 							property: member.property,
-							kind: .place(place.listing(labelsWithheld: labels.withheld.sorted(), labelsReplaced: labels.replaced.sorted(), wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(), boundFromCallersArgument: boundFromCallersArgument)),
+							kind: .place(place.listing(notHandedByPlainBuilder: notHanded(isSendable: false), notHandedBySendableBuilder: notHanded(isSendable: true))),
 							values: member.values,
 							memberValuesTypeName: member.memberValuesTypeName,
 							fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
@@ -145,6 +167,7 @@ extension LevelsRecord {
 					},
 				)
 			},
+			declarationsNotHanded: declarationsNotHanded,
 		)
 	}
 
@@ -158,6 +181,8 @@ extension LevelsRecord {
 		/// that builds the place on that way.
 		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		private(set) var replaced = Set<String>()
+		/// The declarations of all of those labels.
+		private(set) var declarations = Set<DeclarationNotHanded>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
 		/// Those withheld that a public mock binds from its caller's argument on some way.
 		private var boundFromArgumentOnSomeWay = Set<Property>()
@@ -179,6 +204,7 @@ extension LevelsRecord {
 				let carriedFields = Dictionary(way.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 				var labelsWithoutField = Set<String>()
 				for declaration in way.uncarriedDeclarations {
+					declarations.insert(DeclarationNotHanded(property: declaration.property, declaringType: declaration.declaringType))
 					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
 						replaced.insert(declaration.property.label)
 					} else if carriedFields[declaration.property.label]?.property != declaration.property {
@@ -204,9 +230,13 @@ extension LevelsRecord {
 					let builder = SeamSignature.ScopeEnum.rootKey(of: hole)
 					withheldWithoutField[builder] = withheldWithoutField[builder]?.union(labelsWithoutField) ?? labelsWithoutField
 				}
-				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
-				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
-				replaced.formUnion(way.reenteringPlaceFields.map(\.carried.field.property.label))
+				let replacedDeclarations = way.cycleReentryDeclarations.map { ($0.property, $0.declaringType) }
+					+ way.reenteringCallDeclarations.map { ($0.property, $0.declaringType) }
+					+ way.reenteringPlaceFields.map { ($0.carried.field.property, $0.carried.field.declaringType) }
+				for (property, declaringType) in replacedDeclarations {
+					replaced.insert(property.label)
+					declarations.insert(DeclarationNotHanded(property: property, declaringType: declaringType))
+				}
 				way.declarationsHiddenByFields.map(\.property).forEach { addHidden($0) }
 			}
 		}
@@ -252,16 +282,14 @@ extension StoredPublicMockPlan {
 	/// shortest way there, which can be another than the plan's own, whose further ways to the place come last. All else stays
 	/// as computed, since the file says less of where a value is declared than an error names.
 	func orderingPlacesAsItsModulesFile() -> Self {
-		let positionByWay = Dictionary(holes.enumerated().map { ($0.element.fillKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
-		let positionByPlace = Dictionary(holes.enumerated().map { ($0.element.fillCaseKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
-		let positionsInFile = levelsRecord.placesHandedToCallers().holes.compactMap { positionByWay[$0.fillKey] ?? positionByPlace[$0.fillCaseKey] }
+		let positions = positions(ofPlacesInFile: levelsRecord.placesHandedToCallers().holes)
 		return Self(
 			mockedType: mockedType,
 			parameters: parameters,
 			noTierParameters: noTierParameters,
 			tiers: tiers,
 			guardTypeName: guardTypeName,
-			holes: (positionsInFile + holes.indices).uniqued().map { holes[$0] },
+			holes: positions.map { holes[$0] },
 			builders: builders,
 			scopeEnums: scopeEnums,
 			receivers: receivers,
@@ -269,9 +297,88 @@ extension StoredPublicMockPlan {
 		)
 	}
 
+	/// The positions of the plan's places in the order of `placesInFile`, those read from its record, then of any others.
+	private func positions(ofPlacesInFile placesInFile: [SeamSignature.Hole]) -> [Int] {
+		let positionByWay = Dictionary(holes.enumerated().map { ($0.element.fillKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		let positionByPlace = Dictionary(holes.enumerated().map { ($0.element.fillCaseKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		let positionsInFile = placesInFile.compactMap { positionByWay[$0.fillKey] ?? positionByPlace[$0.fillCaseKey] }
+		return (positionsInFile + holes.indices).uniqued()
+	}
+
+	/// The plan with the record its module's file holds of it, or `nil` where a module that read the record would take a place for
+	/// another than this plan, which its module's run computed, says it is. The record says once what a level hands on, for every
+	/// way through the level, so it can't tell some ways apart, as those of the plain and of the `@Sendable` builder through one
+	/// level that binds a value outside the `@Sendable` function. The file then holds no plan of the mock, and a module that calls
+	/// it computes the plan, as one that is given the source does: both write the same code.
+	func holdingRecordForFile() -> Self? {
+		let record = levelsRecord
+		let placesInFile = record.placesHandedToCallers().holes
+		let ordered = positions(ofPlacesInFile: placesInFile).map { holes[$0] }
+		guard placesInFile.map(\.builtPlace).uniqued() == ordered.map(\.builtPlace).uniqued(),
+		      Self.valuesByPlace(placesInFile) == Self.valuesByPlace(ordered)
+		else { return nil }
+		return Self(
+			mockedType: mockedType,
+			parameters: parameters,
+			noTierParameters: noTierParameters,
+			tiers: tiers,
+			guardTypeName: guardTypeName,
+			holes: holes,
+			builders: builders,
+			scopeEnums: scopeEnums,
+			receivers: receivers,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			recordInFile: record,
+		)
+	}
+
+	/// What a caller reads of the values each of `places` is handed, on every way of one builder to it.
+	private static func valuesByPlace(_ places: [SeamSignature.Hole]) -> [LevelsRecord.BuiltPlace: ValuesAtPlace] {
+		places.reduce(into: [:]) { $0[$1.builtPlace, default: ValuesAtPlace()].add($1) }
+	}
+
+	/// What decides which reads a fill of a place may make and what they give it, whatever says it: neither why a value is out of
+	/// reach nor where it is declared, which only an error names.
+	private struct ValuesAtPlace: Equatable {
+		/// The fields some way hands the place.
+		private var fields = Set<Property>()
+		private var labelsSomeWayLacks = Set<String>()
+		/// What the ways bind of the labels no fill is handed on one of them.
+		private var boundByLabelNotHanded = [String: Set<Property>]()
+		private var declarationsNotHanded = Set<LevelsRecord.DeclarationNotHanded>()
+		private var boundFromCallersArgument = Set<Property>()
+		private var wrappersHidden = Set<Property>()
+		private var isLeftNil = false
+
+		mutating func add(_ place: SeamSignature.Hole) {
+			let fieldsOfEveryWay = place.fieldsOfEveryWay
+			let uncarriedDeclarations = place.uncarriedDeclarationsOfEveryWay
+			GenerationWork.record(fieldsOfEveryWay.count + uncarriedDeclarations.count, by: .readingLevelsRecords)
+			fields.formUnion(fieldsOfEveryWay.lazy.map(\.property))
+			labelsSomeWayLacks.formUnion(place.labelsSomeOtherWayLacks)
+			boundByLabelNotHanded.merge(place.labelsNoFillIsHandedOnSomeWay.propertiesByLabel) { $0.union($1) }
+			for declaration in uncarriedDeclarations {
+				declarationsNotHanded.insert(LevelsRecord.DeclarationNotHanded(property: declaration.property, declaringType: declaration.declaringType))
+				if declaration.isBoundFromCallersArgument {
+					boundFromCallersArgument.insert(declaration.property)
+				}
+			}
+			for way in place.ways {
+				wrappersHidden.formUnion(way.declarationsHiddenByFields.lazy.map(\.property).filter { $0.asLazilyInstantiatedInstanceProperty != nil })
+			}
+			isLeftNil = isLeftNil || place.declarationLeavingNil != nil
+		}
+	}
+
 	/// What a module info file holds of the plan's builders.
 	public var levelsRecord: LevelsRecord {
 		recordInFile ?? LevelsRecord(of: self)
+	}
+}
+
+extension SeamSignature.Hole {
+	fileprivate var builtPlace: LevelsRecord.BuiltPlace {
+		LevelsRecord.BuiltPlace(caseKey: fillCaseKey, isSendable: isSendable)
 	}
 }
 
@@ -303,16 +410,14 @@ extension LevelsRecord.Place {
 			libraryModule: hole.scopeSeamModule,
 			tierAccess: hole.tierAccess,
 			accessCause: hole.accessCause,
-			labelsWithheld: [],
-			labelsReplaced: [],
-			wrappersHiddenByFields: [],
-			boundFromCallersArgument: [],
+			notHandedByPlainBuilder: .none,
+			notHandedBySendableBuilder: .none,
 		)
 	}
 
 	/// The place with the labels nothing else of the record says.
-	fileprivate func listing(labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property]) -> Self {
-		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, labelsWithheld: labelsWithheld, labelsReplaced: labelsReplaced, wrappersHiddenByFields: wrappersHiddenByFields, boundFromCallersArgument: boundFromCallersArgument)
+	fileprivate func listing(notHandedByPlainBuilder: NotHanded, notHandedBySendableBuilder: NotHanded) -> Self {
+		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, notHandedByPlainBuilder: notHandedByPlainBuilder, notHandedBySendableBuilder: notHandedBySendableBuilder)
 	}
 }
 

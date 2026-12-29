@@ -590,6 +590,11 @@ extension SeamSignature.Hole {
 			Set(boundByLabel.keys)
 		}
 
+		/// By label, what the ways that hand no value of it bind.
+		var propertiesByLabel: [String: Set<Property>] {
+			boundByLabel.mapValues { Set($0) }
+		}
+
 		/// Whether a type that receives `property` only if available is refused: a declaration on a way that hands no value of the
 		/// label would give it one. Where none would, the type is handed `nil`, as in one module: the nearest declaration of a label
 		/// hides those above it whatever its type, and one above it that would give the type a value is an error of its own there
@@ -634,8 +639,7 @@ extension SeamSignature.Hole {
 	}
 
 	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
-	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). What a
-	/// module's file tells of a public mock's place by its label alone may give it one: the run works that out again.
+	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`).
 	/// - Parameter values: What the place holds of the label (`valuesByLabel(fieldsBoundByFill:)`).
 	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
 	func bindsNothing(forOnlyIfAvailableReadOf property: Property, among values: ValuesOfLabel, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
@@ -645,9 +649,7 @@ extension SeamSignature.Hole {
 			// The declaration that tells where the place is left `nil` (`declarationLeavingNil`) isn't among those rebound.
 			propertiesBound += cycleReentryDeclarations.lazy.map(\.property).filter { $0 == self.property }
 		}
-		return !uncarriedDeclarations.contains(where: \.isReadFromRecord)
-			&& !values.declarationsReboundByCycles.contains(where: \.isReadFromRecord)
-			&& !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
+		return !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
 	}
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves

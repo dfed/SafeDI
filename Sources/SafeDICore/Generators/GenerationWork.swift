@@ -846,6 +846,10 @@ public struct GenerationWork: Sendable {
 		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
 		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
+		/// Generating a module a second time, computing every library type's signature and public mock's plan, after a run that read
+		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
+		/// module that is refused needs one, to say what the files leave out.
+		case generatingAgainWithoutStoredBlocks
 	}
 
 	/// The step that did the work.
