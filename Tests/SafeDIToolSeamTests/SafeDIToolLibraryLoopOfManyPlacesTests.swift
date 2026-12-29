@@ -51,7 +51,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
 		// builds again is read once from its declarations, one for each kind of place of a type. The labels that a `Sendable` level takes
 		// are read once too, about a twentieth of the first count at each size.
-		#expect(steps == [[5_054, 3_136], [11_790, 7_158], [32_462, 19_306]])
+		#expect(steps == [[4_448, 3_070], [10_880, 7_068], [30_944, 19_168]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
@@ -64,7 +64,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
 		}
 		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
-		#expect(steps == [[3_952, 1_854], [10_544, 4_966], [32_560, 15_990]])
+		#expect(steps == [[3_910, 1_706], [10_422, 4_650], [32_278, 15_146]])
 	}
 
 	/// Every type of the loop but the last declares a place of one kind, and the last makes more and more values before it leads back.
@@ -107,7 +107,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		// The ways tell of 654, 1,278, 3,678, 2,724, 6,120 and 15,720 in both readings together. Twice the types make three times as
 		// many, as they do of what the ways tell, since each type is a way in with levels of its own; four times the kinds of place
 		// make three times as many, where the ways tell of five times as many.
-		#expect(declarationsMade == [166, 322, 922, 466, 946, 1_546])
+		#expect(declarationsMade == [134, 290, 890, 402, 818, 1_418])
 	}
 
 	// MARK: Apps
