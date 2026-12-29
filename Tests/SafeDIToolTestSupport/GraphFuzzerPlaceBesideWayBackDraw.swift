@@ -32,7 +32,7 @@ import Foundation
 ///
 /// The probes read whether `LiveBadge` holds, on the loop’s first page and on the next two, a builder where the way back is one,
 /// and `Page`’s own object where it is held by value, and whether what the way back opens holds `Page`’s own plain object where
-/// it receives that.
+/// it receives that. A further place opened on that way is read too, where `Screen` has one.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What leads back: drawn (`WayBack`), a builder of `Screen`, a `Screen`, or a type that holds the builder.
@@ -42,12 +42,17 @@ import Foundation
 /// - What else `Page` holds: drawn, a type that leads to no place, and a second place, whose fill receives nothing.
 /// - Whether the type that holds the way back’s builder receives the type that leads to no place, and whether `Page` declares
 ///   that one before the way back or after it: drawn.
+/// - Whether `Screen` has a place that `Middle` fills with a type whose own place `App` fills, with a type that receives only if
+///   available what `Page` holds beside the way back: drawn, so that the way back leads to a place, and hands it a value.
 /// - Declaration order: each type’s properties as drawn, with the place before the way back, and in reverse.
 /// - Two parents: always. `Shelf` builds the type at which it enters the loop, and a type of the loop builds it too.
 ///
 /// Cells not drawn, each with its reason:
 /// - A way back held by value behind a `SendableInstantiator`: the `@Sendable` function can’t hand on a plain class.
 /// - The SwiftPM plugin’s integration: a library’s stored file is read the same way under both, and other draws run both.
+/// - That place of `Screen` where `Shelf` enters the loop at `Frame` too: SafeDI refuses the app in one of the two property
+///   orders, since `Page` then holds two properties that lead to places.
+/// - That place behind a `SendableInstantiator`: the `@Sendable` function can’t hand on a plain class.
 /// - A mock: a public mock keeps the declared order (`BuildsOnEveryWayToPlaces`).
 /// - A lazy value on the way: `GraphFuzzerLoopThroughAnotherLibraryDraw` draws a lazy place in such a loop.
 enum GraphFuzzerPlaceBesideWayBackDraw {
@@ -81,6 +86,7 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		let pageHoldsSecondPlace: Bool
 		let wayBackReadsPlainType: Bool
 		let plainTypeIsAfterWayBack: Bool
+		let screenHasPlaceThatReadsPlainType: Bool
 
 		var wrapper: String {
 			buildersAreSendable ? "SendableInstantiator" : "Instantiator"
@@ -97,7 +103,9 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		let holdsPlainType = random.percentChance(50)
 		let pageHoldsSecondPlace = random.percentChance(40)
 		let wayBackReadsPlainType = random.percentChance(80) && wayBack == .corridor
-		let pageHoldsPlainType = holdsPlainType || wayBackReadsPlainType
+		let plainTypeIsAfterWayBack = random.percentChance(50)
+		let screenHasPlaceThatReadsPlainType = random.percentChance(80) && entrance == .screen && !buildersAreSendable
+		let pageHoldsPlainType = holdsPlainType || wayBackReadsPlainType || screenHasPlaceThatReadsPlainType
 		return Draw(
 			seed: seed,
 			wayBack: wayBack,
@@ -108,7 +116,8 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 			pageHoldsPlainType: pageHoldsPlainType,
 			pageHoldsSecondPlace: pageHoldsSecondPlace,
 			wayBackReadsPlainType: wayBackReadsPlainType,
-			plainTypeIsAfterWayBack: random.percentChance(50) && pageHoldsPlainType,
+			plainTypeIsAfterWayBack: plainTypeIsAfterWayBack && pageHoldsPlainType,
+			screenHasPlaceThatReadsPlainType: screenHasPlaceThatReadsPlainType,
 		)
 	}
 
@@ -130,14 +139,15 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		case .screen, .screenThenFrame:
 			page(of: "\(prefix)Root().shelf.screenEntrance.instantiate().frameBuilder.instantiate()")
 		}
-		let nextPage = switch draw.wayBack {
+		let nextScreen = switch draw.wayBack {
 		case .builder:
-			page(of: "page.screenBuilder.instantiate().frameBuilder.instantiate()")
+			"page.screenBuilder.instantiate()"
 		case .screen:
-			page(of: "page.screen.frameBuilder.instantiate()")
+			"page.screen"
 		case .corridor:
-			page(of: "page.corridor.screenBuilder.instantiate().frameBuilder.instantiate()")
+			"page.corridor.screenBuilder.instantiate()"
 		}
+		let nextPage = page(of: "\(nextScreen).frameBuilder.instantiate()")
 		let (label, type) = wayBack(of: draw, prefix: prefix)
 		let isHandedOn = draw.wayBack == .builder ? "wayBack != nil" : "wayBack === page.\(label)"
 		return (0..<3).flatMap { round in
@@ -148,6 +158,10 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 			)] + (draw.wayBackReadsPlainType ? [GraphFuzzerTemplateDraw.ProbePath(
 				name: "the plain type on page \(round + 1)",
 				expression: "{ () -> String in var page = \(firstPage); for _ in 0..<\(round) { page = \(nextPage) }; return page.corridor.plain === page.plain ? \"handed on\" : \"another\" }()",
+				expected: "handed on",
+			)] : []) + (draw.screenHasPlaceThatReadsPlainType ? [GraphFuzzerTemplateDraw.ProbePath(
+				name: "the plain type in the screen that page \(round + 1) opens",
+				expression: "{ () -> String in var page = \(firstPage); for _ in 0..<\(round) { page = \(nextPage) }; let plain: \(prefix)Plain? = ((\(nextScreen).alcove as! \(prefix)Nook).window as! \(prefix)LiveWindow).plain; return plain === page.plain ? \"handed on\" : \"another\" }()",
 				expected: "handed on",
 			)] : [])
 		}
@@ -189,13 +203,15 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		let library = [
 			"import SafeDI",
 			"public protocol \(prefix)Content {}",
-			type("Screen", isSeam: true, [builder("frameBuilder", of: "Frame")]),
+			"public protocol \(prefix)Alcove {}",
+			type("Screen", isSeam: true, [builder("frameBuilder", of: "Frame")] + (draw.screenHasPlaceThatReadsPlainType ? ["@Instantiated public let alcove: any \(prefix)Alcove"] : [])),
 			type("Frame", ["@Instantiated(fulfilledByType: \"\(prefix)Page\") public let contentBuilder: \(draw.buildersAreSendable ? "Sendable" : "")ErasedInstantiator<(), any \(prefix)Content>"]),
 		]
 		let middle = [
 			"import Library\nimport SafeDI",
 			"public protocol \(prefix)Badge {}",
 			"public protocol \(prefix)Emblem {}",
+			"public protocol \(prefix)Window {}",
 			type("Shelf", isSeam: true, entrances),
 			fill("Page", of: "Content", [place("badge", "Badge")]
 				+ (draw.pageHoldsPlainType && !draw.plainTypeIsAfterWayBack ? [plain] : [])
@@ -205,6 +221,7 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 		]
 			+ (draw.pageHoldsPlainType ? [type("Plain", [])] : [])
 			+ (draw.wayBack == .corridor ? [type("Corridor", [builder("screenBuilder", of: "Screen")] + (draw.wayBackReadsPlainType ? ["@Received public let plain: \(prefix)Plain"] : []))] : [])
+			+ (draw.screenHasPlaceThatReadsPlainType ? [fill("Nook", of: "Alcove", ["@Instantiated public let window: any \(prefix)Window"])] : [])
 		let app = [
 			"import Library\nimport Middle\nimport SafeDI",
 			type("Root", isRoot: true, ["@Instantiated public let shelf: \(prefix)Shelf"]),
@@ -212,6 +229,7 @@ enum GraphFuzzerPlaceBesideWayBackDraw {
 					? "@Received(onlyIfAvailable: true) public let \(wayBack.label): \(wayBack.type)?"
 					: "@Received public let \(wayBack.label): \(wayBack.type)"]),
 		] + (draw.pageHoldsSecondPlace ? [fill("LiveEmblem", of: "Emblem", [])] : [])
+			+ (draw.screenHasPlaceThatReadsPlainType ? [fill("LiveWindow", of: "Window", ["@Received(onlyIfAvailable: true) public let plain: \(prefix)Plain?"])] : [])
 		return [
 			ModuleFixture(name: "Library", packageName: "Shop", swiftFileContentByFilePath: ["Library.swift": library.joined(separator: "\n\n")]),
 			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContentByFilePath: ["Middle.swift": middle.joined(separator: "\n\n")], dependencies: ["Library"]),

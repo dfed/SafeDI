@@ -134,7 +134,7 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 		let toLastStep = String(repeating: ".next", count: cell.stepCount - 1)
 		// A public mock takes a builder of the value that a type of its tree instantiates, whose name the limit doesn’t change.
 		let valuesHandedOver = if cell.mockIsPublic {
-			"lamp: shade, lampBuilder: { lamp }" + (cell.buildersAreSendable ? ", lampSendableBuilder: { lamp }" : "")
+			"lamp: shade, \(prefix.lowercased())LampBuilder: { lamp }" + (cell.buildersAreSendable ? ", \(prefix.lowercased())LampSendableBuilder: { lamp }" : "")
 		} else if cell.isPastLimit {
 			"lamp: shade, lamp_\(prefix)Lamp: lamp"
 		} else {

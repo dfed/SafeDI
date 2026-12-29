@@ -2886,13 +2886,13 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		// `App` is built for release, where its mocks aren’t compiled, so its run reports nothing about what `DefaultService`
 		// instantiates. `Top` is built with its mocks, so it works out the mock of `Screen` again as a build that compiles
 		// it would, and reports what no declaration fulfills.
-		let firstLine = 21
+		let firstLine = 22
 		await assertThrowsMultiModuleError(
 			inModule: "Top",
 			diagnostics: { fixtures in
 				defaultServiceProperties.enumerated().map { index, property in
 					let type = property.components(separatedBy: ": ").dropFirst().joined(separator: ": ")
-					return "\(fixtures["App"]!["AppTypes.swift"]):\(firstLine + index):5: error: No @Instantiable type or extension fulfills `\(type)`, which @Instantiated property `\(property)` instantiates"
+					return "\(fixtures["App"]!["AppTypes.swift"]):\(firstLine + index):5: error: No @Instantiable type or extension fulfills `\(type)`, which @Instantiated property `\(property)` instantiates. Decorate `\(type)`, or an extension of it, with @Instantiable, or list `\(type)` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `\(type)` is in another module, run SafeDI on that module and list it among this module’s SafeDI dependencies: under Bazel, declare it with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps`; under Tuist, give its target `SafeDI.preCompileScript` and list it in the `dependencies:` of this target’s `SafeDI.preCompileScript`; in a custom build, list its `.safedi` file in the file you pass to `--dependent-module-info-file-path`."
 				}.joined(separator: "\n")
 			},
 		) {
@@ -2915,7 +2915,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 						    @Instantiated public let screen: Screen
 						}
 						""",
-					], dependencies: ["Up", "App"]),
+					], dependencies: ["Up", "App"], activeCompilationConditions: ["DEBUG"]),
 				],
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
