@@ -36,6 +36,7 @@ import Testing
 /// - Whether the lamp builds a bulb. A test then sets the lamp in its configuration, whole or by its bulb alone.
 /// - Whether a type beside `Reader` instantiates a lamp of its own and builds a `Reader` with it, which holds that one always.
 /// - Declaration order: as written and reversed.
+/// - Whether the mock is a public one, which also takes the lamp as a parameter.
 ///
 /// Cells not listed, each with its reason:
 /// - `Reader` in a `SendableInstantiator` or beneath an `actor`: it gets `nil`, since the lamp may not be `Sendable`, which
@@ -43,7 +44,8 @@ import Testing
 /// - Two parents beside each other and a loop: `SafeDIToolMockSetLazyValueTests` holds a loop that comes back to `Reader`.
 /// - A lamp whose bulb is configured too, or that has a default-valued parameter: `SafeDIToolMockSetLazyValueTests` holds one
 ///   with both.
-/// - A public mock, which also takes the lamp as a parameter: its `Reader` gets `nil`, which is a gap.
+/// - A public mock passed the lamp’s wrapper: its `Reader` gets `nil`, as in an app that forwards one, which
+///   `SafeDIToolMockSetLazyValueTests` holds.
 /// - The integrations apart, and a module boundary: the graph is one module without a library type, which both write alike.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerSetLazyMockValueDraw {
@@ -65,6 +67,7 @@ enum GraphFuzzerSetLazyMockValueDraw {
 		let hasShed: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
+		let isPublic: Bool
 
 		var typePrefix: String {
 			"L\(number)_"
@@ -72,15 +75,16 @@ enum GraphFuzzerSetLazyMockValueDraw {
 	}
 
 	static let cells: [Cell] = Form.allCases.enumerated().flatMap { index, reader in
-		(0..<32).map { choices -> Cell in
+		(0..<64).map { choices -> Cell in
 			Cell(
-				number: 32 * index + choices,
+				number: 64 * index + choices,
 				reader: reader,
 				isBeneathHall: choices & 1 != 0,
 				readerRenamesLamp: choices & 2 != 0,
 				lampBuildsBulb: choices & 4 != 0,
 				hasShed: choices & 8 != 0,
 				isReversed: choices & 16 != 0,
+				isPublic: choices & 32 != 0,
 			)
 		}
 	}
@@ -121,7 +125,7 @@ enum GraphFuzzerSetLazyMockValueDraw {
 			declaration("Lamp", cell.lampBuildsBulb ? [("@Instantiated", "bulb", "\(prefix)Bulb")] : []),
 			declaration("Holder", [("@Received", "lamp", "LazilyInstantiated<\(lamp)>?")]),
 			declaration("Reader", [readersLamp]),
-			declaration("Screen", macro: "@Instantiable(generateMock: true)", screens + shed),
+			declaration("Screen", macro: "@Instantiable(generateMock: \(cell.isPublic ? ".public" : "true"))", screens + shed),
 		]
 		if cell.lampBuildsBulb {
 			declarations.append(declaration("Bulb", []))
