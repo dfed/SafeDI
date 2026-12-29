@@ -1871,7 +1871,9 @@ struct TypeBodies: Sendable {
 			// its fields instead (`lookUp(_:at:inLevel:)`).
 			for (item, bound) in bodies[index].items.enumerated() where Self.bindsItems(bodies[index].kind) {
 				// No read asks for a value under a name invented for it, though another value may have a label spelled like it.
-				if case .besidePlace = bound.kind { continue }
+				if case .besidePlace = bound.kind {
+					continue
+				}
 				unsettled[index].bindingsByLabel[bound.property.label, default: []].append(.item(Int32(item)))
 			}
 			for (position, property) in bodies[index].forwarded.enumerated() {
@@ -2848,7 +2850,13 @@ struct TypeBodies: Sendable {
 	private mutating func readRenamesOfOptionalsBesidePlaces() {
 		var places = Set<Property>()
 		for body in bodies where body.bindsBesidePlace {
-			places.formUnion(body.items.lazy.filter { if case .besidePlace = $0.kind { true } else { false } }.map(\.property.asUnwrappedProperty))
+			places.formUnion(body.items.lazy.filter {
+				if case .besidePlace = $0.kind {
+					true
+				} else {
+					false
+				}
+			}.map(\.property.asUnwrappedProperty))
 		}
 		guard !places.isEmpty else { return }
 		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)

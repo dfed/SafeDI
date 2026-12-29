@@ -320,7 +320,7 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 	mutating func generate_answersReadersInWorkThatGrowsWithTheTypes_whenPlacesNest() async throws {
 		var steps = [Int]()
 		for count in [10, 20, 40] {
-			steps.append(try await stepsAnsweringReads(ofPlaces: count, inEachPlace: { "@Instantiated let next: \($0 + 1 < count ? "Vault\($0 + 1)" : "Shelf")" }, inPorch: ["@Instantiated let vault: Vault0"]))
+			await steps.append(try stepsAnsweringReads(ofPlaces: count, inEachPlace: { "@Instantiated let next: \($0 + 1 < count ? "Vault\($0 + 1)" : "Shelf")" }, inPorch: ["@Instantiated let vault: Vault0"]))
 		}
 		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
@@ -333,7 +333,7 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 		var steps = [Int]()
 		for count in [10, 20, 40] {
 			let rooms = (0..<count).map { ("Room\($0)", ["@Instantiated let vault: Vault\($0)"] + ($0 + 1 < count ? ["@Instantiated let next: Room\($0 + 1)"] : [])) }
-			steps.append(try await stepsAnsweringReads(ofPlaces: count, inEachPlace: { _ in "@Instantiated let shelf: Shelf" }, inPorch: ["@Instantiated let room: Room0"], beside: rooms))
+			await steps.append(try stepsAnsweringReads(ofPlaces: count, inEachPlace: { _ in "@Instantiated let shelf: Shelf" }, inPorch: ["@Instantiated let room: Room0"], beside: rooms))
 		}
 		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
