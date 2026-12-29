@@ -61,6 +61,7 @@ struct SafeDIToolGraphFuzzerLoopValueMadeLateDrawTests {
 				#expect(draws.contains { $0.owner == owner && $0.readIsOnlyIfAvailable == isDrawn }, "\(owner), only if available \(isDrawn)")
 				#expect(draws.contains { $0.owner == owner && $0.fillLeadsBack == isDrawn }, "\(owner), fill leads back \(isDrawn)")
 				#expect(draws.contains { $0.owner == owner && $0.roomLeadsOnThroughStair == isDrawn }, "\(owner), Room leads on through Stair \(isDrawn)")
+				#expect(draws.contains { $0.owner == owner && $0.room == .afterTheNextType && $0.roomLeadsOnThroughCorridor == isDrawn }, "\(owner), Room leads on through Corridor \(isDrawn)")
 			}
 		}
 		for type in GraphFuzzerLoopValueMadeLateDraw.LoopType.allCases {
@@ -95,6 +96,7 @@ struct SafeDIToolGraphFuzzerLoopValueMadeLateDrawTests {
 		}
 		#expect(outcomes.count { $0 == .passed } >= 30)
 		#expect(zip(draws, outcomes).count { draw, outcome in draw.fillLeadsBack && outcome == .passed } >= 10)
+		#expect(zip(draws, outcomes).count { draw, outcome in draw.roomLeadsOnThroughCorridor && outcome == .passed } >= 10)
 	}
 
 	/// `Pole`, at the place of another library type, leads back into the loop, whose own steps stand in `Sendable` builders. Both
