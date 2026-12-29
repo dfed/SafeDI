@@ -20,7 +20,7 @@
 
 @testable import SafeDIToolTestSupport
 
-/// The whole difference from 2.4.6 each of these exempted graphs of release acceptance is accepted for, as
+/// The whole difference from 2.4.6 each of these graphs of release acceptance is exempted for, or awaits a decision for, as
 /// `GraphFuzzerReleaseVerdict.detailsDigest`. For most graphs whose root and fills an app could hold, the finished app was
 /// compared with 2.4.6 object by object in both property orders. For the others, mostly mocks, the ways to the places’
 /// builders were compared with the places’ own ways, or with the same loop written out or built as one module. The differences
@@ -31,12 +31,10 @@
 enum GraphFuzzerAcceptedDifferences {
 	static let detailsDigestsByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64: String]] = [
 		.base: [
-			786: "7f193794e4bb8d99", 836: "5243346cec519531", 3_225: "eedc6543d11dff82", 4_156: "6f39469185502939",
-			4_215: "420b14dc8d55cea1",
+			786: "7f193794e4bb8d99", 4_156: "6f39469185502939", 4_215: "420b14dc8d55cea1",
 		],
 		.baseLarge: [
-			87: "4756420cce9036da", 1_067: "59e1700e40035530", 2_356: "90950d3207f9b943", 2_935: "865834f71045f8a8",
-			4_312: "d88c6200502513e4",
+			87: "4756420cce9036da",
 		],
 		.crossModuleAbove: [
 			282: "79307f0ad4d72da1", 395: "2c9e54ec306a67b2", 399: "d35be71b97c76c6c", 404: "932875a91b315992",
