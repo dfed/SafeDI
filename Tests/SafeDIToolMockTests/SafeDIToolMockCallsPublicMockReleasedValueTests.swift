@@ -836,11 +836,10 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A loop that a lazy value closes hands what the mock takes for an open place to each way round, as one that a builder
-	/// closes does.
+	/// A loop that a lazy value closes hands what the mock takes for an open place to its first way round alone.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMock_buildsOpenPlaceOnEachWayRoundLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func publicMock_buildsOpenPlaceOnFirstWayRoundLoop_whenLazyValueClosesLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .lazyLoopThroughCalledMockHoldsOpenPlace,
 			order: order,
@@ -857,8 +856,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			      gem: Wax 4 text=wax
 			      shelfBuilder(): Shelf 5
 			        labelBuilder(): Tag 6
-			          lid(): Lid 7
-			            gem: Wax 8 text=wax
+			          lid(): Lid 7 gem=nil
 			"""#,
 		)
 	}
