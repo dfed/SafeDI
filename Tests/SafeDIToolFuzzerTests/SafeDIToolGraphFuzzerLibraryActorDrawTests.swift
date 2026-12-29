@@ -116,6 +116,9 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			for isReversed in [false, true] {
 				#expect(draws.contains { $0.drawer == drawer && $0.isReversed[2] == isReversed }, "drawer \(drawer), reversed \(isReversed)")
 			}
+			for clerkHoldsBell in [false, true] {
+				#expect(draws.contains { $0.drawer == drawer && $0.clerkHoldsBell == clerkHoldsBell }, "drawer \(drawer), bell \(clerkHoldsBell)")
+			}
 		}
 		for buildsDiary in [false, true] {
 			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
@@ -205,6 +208,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesCodeSwiftRefuses_whenSealReadsLedgerThatRootKeeps(seed: UInt64) async throws {
 		try await expectSwiftRefuses(GraphFuzzerLibraryActorDraw.sharingLedgerWithClerks(in: GraphFuzzerLibraryActorDraw.draw(seed: seed)))
+	}
+
+	/// Where the app's `Chime` alone reads a ledger that isn’t `Sendable` and that the app’s root keeps, the clerks of two kiosks would
+	/// share it through their own place, so Swift must refuse the app whichever way a clerk holds the other library type.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfClerksThatWouldShareTheLedgerThroughTheirOwnPlace)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesCodeSwiftRefuses_whenChimeReadsLedgerThatRootKeeps(seed: UInt64) async throws {
+		try await expectSwiftRefuses(GraphFuzzerLibraryActorDraw.sharingLedgerWithBells(in: GraphFuzzerLibraryActorDraw.draw(seed: seed)))
 	}
 
 	/// Where the app's `Quill` reads an inkwell that isn't `Sendable` and that the app's root keeps, and a sheet builds the next one,
@@ -339,6 +350,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	private static let seedsOfClerksThatWouldShareTheLedger: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.filter { $0 != .held }.flatMap { drawer in
 		[false, true].compactMap { isReversed in
 			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.isReversed[2] == isReversed }?.seed
+		}
+	}
+
+	/// A seed of the floor for each way a `Clerk` with a place of its own holds the other library type, in each order of its
+	/// properties. A clerk that holds it in a `Sendable` builder is left out: Swift takes the bell for new there, as with SafeDI 2.4.6.
+	private static let seedsOfClerksThatWouldShareTheLedgerThroughTheirOwnPlace: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.filter { $0 != .bySendableBuilder }.flatMap { drawer in
+		[false, true].compactMap { isReversed in
+			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.clerkHoldsBell && $0.isReversed[2] == isReversed }?.seed
 		}
 	}
 }
