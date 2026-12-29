@@ -56,7 +56,7 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 		var stepCount: Int {
 			switch size {
 			case .short: 6
-			case .long, .longPastLimit: 16
+			case .long, .longPastLimit: 14
 			}
 		}
 	}
@@ -65,7 +65,7 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 	enum Size: CaseIterable {
 		/// Few ways, however they are counted.
 		case short
-		/// Hundreds of thousands of ways, most of which go on alike.
+		/// Tens of thousands of ways, most of which go on alike.
 		case long
 		/// The same loop, of whose ways SafeDI may follow only `mostWays`.
 		case longPastLimit

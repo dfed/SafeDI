@@ -250,8 +250,8 @@ struct MockParameterHiding {
 		/// By entry, the columns of the questions of `questionsByEntry` that some way from it answers, and those left open.
 		///
 		/// In most loops few ways go on differently, and following one of each kind settles every question. Telling them apart
-		/// takes a walk of the loop for each way, so where that comes to too many steps, the searches start again and follow
-		/// every way, up to the limit.
+		/// takes a walk of the loop for each way, so where these walks come to more steps than the limit, the searches start
+		/// again and follow every way, up to the limit.
 		func searched(_ questionsByEntry: [[Question]]) -> [(entry: Int, found: [Int32], leftOpen: [Int32])] {
 			let columns = Set(questionsByEntry.joined().map(\.column)).sorted()
 			var questionByColumn = [Int32: Int]()
@@ -279,7 +279,7 @@ struct MockParameterHiding {
 				searches.append(Search(entry: entry, openQuestions: openQuestions, types: types))
 			}
 			let limit = MockParameterHidingLimit.waysOfAllSearches
-			var result = Self.followed(searches, types, tellsApart: true, limit: 8 * limit)
+			var result = Self.followed(searches, types, tellsApart: true, limit: limit)
 			if !result.isWithinLimit {
 				result = Self.followed(searches, types, tellsApart: false, limit: limit)
 			}
@@ -563,8 +563,8 @@ struct MockParameterHiding {
 
 /// How far SafeDI looks for the names that a mock’s parameters had in SafeDI 2.4.6.
 public enum MockParameterHidingLimit {
-	/// The most ways the searches of one loop follow together, for all the mocks that enter it, and an eighth of the steps in
-	/// which they first try to settle the names by one of each kind of way.
+	/// The most ways the searches of one loop follow together, for all the mocks that enter it. They first try to settle the
+	/// names by one of each kind of way, in at most as many steps.
 	///
 	/// A mock's own tree of such a loop has a node for each way, and SafeDI 2.4.6 wrote it out: 220,000 nodes took it 45
 	/// seconds. The names beyond this many ways are no longer those of 2.4.6. A test binds fewer, to stand at the limit with

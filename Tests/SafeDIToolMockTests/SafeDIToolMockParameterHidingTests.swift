@@ -194,7 +194,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > 1 << 15, "\(counts)")
+		#expect(counts[0] > 1 << 13, "\(counts)")
 		#expect(counts[1] < 2 * counts[0], "\(counts)")
 	}
 
@@ -305,7 +305,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 	private static let stepCount = 16
 	/// The lowest limit at which the search settles the loop of `ladder(mockedStepCount:)` where `Step0` alone is mocked. More
 	/// than 200,000 ways pass no type twice, and most of them go on as another does.
-	private static let waysOfLadder = 24_805
+	private static let waysOfLadder = 198_438
 
 	private var filesToDelete: [URL]
 
