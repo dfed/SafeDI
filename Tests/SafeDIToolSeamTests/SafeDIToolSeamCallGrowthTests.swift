@@ -234,7 +234,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// 16 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_692, 26_412, 170_076])
 		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_504, 20_484, 133_356])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_166, 19_242, 128_578])
 	}
 
 	/// N shelves in a row each hold a place whose fill opens the first of them again, so N² ways lead to the place of `Room`, and

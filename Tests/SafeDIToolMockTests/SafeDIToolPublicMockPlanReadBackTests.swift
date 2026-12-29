@@ -105,7 +105,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		    ) -> Home {
 		        let __safeDI_gateBuilder = gateBuilder
 		        func __safeDI_page(safeDIOverrides: Page.SafeDIOverrides) -> Page {
-		            _ = Page.__safeDI_Page_mock_AC03338878B84F48.self // If this line does not compile, compile the code SafeDI generates for module Kit into Kit: under Bazel, add Kit’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            _ = Page.__safeDI_Page_mock_AC03338878B84F48.self\(integration.seamCallComment(type: "Page", declaringModule: "Kit"))
 		            return Page.__safeDI_mock(gateBuilder: .init(__safeDI_noScope: __safeDI_gateBuilder), safeDIOverrides: safeDIOverrides)
 		        }
 		        let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
@@ -236,7 +236,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		            .init(need1: { _ in Provider1() })
 		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
-		            _ = Screen.__safeDI_Screen_mock_6590746D7060F61F.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            _ = Screen.__safeDI_Screen_mock_6590746D7060F61F.self\(integration.seamCallComment(type: "Screen", declaringModule: "Shared"))
 		            return Screen.__safeDI_mock(need0Builder: need0Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_need0Builder(), need1Builder: need1Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_need1Builder(), safeDIOverrides: safeDIOverrides)
 		        }
 		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
@@ -398,7 +398,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		            .init(screenBuilder: { _ in __safeDI_hallScreenBuilder() })
 		        }
 		        func __safeDI_hall(safeDIOverrides: Hall.SafeDIOverrides) -> Hall {
-		            _ = Hall.__safeDI_Hall_mock_787CFB7AD1E687E0.self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            _ = Hall.__safeDI_Hall_mock_787CFB7AD1E687E0.self\(integration.seamCallComment(type: "Hall", declaringModule: "Library"))
 		            return Hall.__safeDI_mock(needSendableBuilder: needSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_needSendableBuilder(), theme: theme, safeDIOverrides: safeDIOverrides)
 		        }
 		        let hall: Hall = __safeDI_hall(safeDIOverrides: safeDIOverrides.hall)
@@ -409,7 +409,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		            .init(need: { _ in Provider() })
 		        }
 		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
-		            _ = Screen.__safeDI_Screen_mock_67AB785ACEFCE43F.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            _ = Screen.__safeDI_Screen_mock_67AB785ACEFCE43F.self\(integration.seamCallComment(type: "Screen", declaringModule: "Shared"))
 		            return Screen.__safeDI_mock(needBuilder: needBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_needBuilder(), needSendableBuilder: needSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_hallScreenBuilder_Sendable(), theme: theme, safeDIOverrides: safeDIOverrides)
 		        }
 		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
