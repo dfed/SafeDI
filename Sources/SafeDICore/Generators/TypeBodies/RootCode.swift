@@ -298,6 +298,7 @@ struct RootCode {
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
 	/// parameter of the function ("sending 'boardBuilder' risks causing data races"). So does the public mock of a type that is
 	/// itself an `actor`: the mock makes its root in place of the type's initializer (`constructsTypeOfRoot`).
+	/// What an actor takes of a `Sendable` level stays in the closure in turn (`isNewFromEachCall(_:)`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -330,7 +331,7 @@ struct RootCode {
 				return name
 			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || constructsActor && HolderOfValue.isReadBeforeActor(use, inClosureOf: wrapperType) || Self.holdsMoreThanItReads(use, in: wrapperType),
+			guard let (scopeEnum, position) = use.member, !Self.isNewFromEachCall(use), !use.fields.isEmpty || constructsActor && HolderOfValue.isReadBeforeActor(use, inClosureOf: wrapperType) || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
@@ -445,6 +446,14 @@ struct RootCode {
 	private static func isGivenAsNew(_ use: TypeBody.LevelUse) -> Bool {
 		guard use.isSentToActor, let (scopeEnum, position) = use.member else { return false }
 		return scopeEnum.cases[position].isLevelSentToActor && (ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil || !scopeEnum.cases[position].isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable))
+	}
+
+	/// Whether an actor takes what a member of a `Sendable` level returns, and Swift 6.2 takes that for new only where the closure
+	/// calls the member itself: what the member captures is `Sendable`, and so is what it is handed, but the level that it returns
+	/// needn’t be, so one that is read before the closure is the closure’s own (“sending 'sheet' risks causing data races”).
+	private static func isNewFromEachCall(_ use: TypeBody.LevelUse) -> Bool {
+		guard use.isSentToActor, let (scopeEnum, position) = use.member else { return false }
+		return scopeEnum.key.isSendable && (ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil || !scopeEnum.cases[position].isLetChildOfCarrier(inSendableEnum: true))
 	}
 
 	/// The member that the closure of `use`'s wrapper calls for the level it hands on, or hands on itself
@@ -2293,7 +2302,7 @@ struct RootCode {
 			"\(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: zip(fields, values).map { "\($0.property.label.spelledAsArgumentLabel): \($1)" }, writtenIn: typeOfLibrary)))"
 		}
 		if valuesOfFunction == 0 {
-			return handed.isEmpty ? source(readingAlong: [step], from: level, writtenIn: typeOfLibrary) : call(holding: handed.map(\.value))
+			return handed.isEmpty ? source(reading: step, of: level, writtenIn: typeOfLibrary) : call(holding: handed.map(\.value))
 		} else if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil || takesStruct && handed.isEmpty {
 			// The member of a carrier is the function; that of a builder struct takes the values in a struct, which is what the
 			// function takes too where the library is forwarded many. Nothing is `handed` to a carrier's member: only a level that
@@ -2400,7 +2409,7 @@ struct RootCode {
 					let readsLevel = capturesLevel || isInsideClosure
 					let value = switch member {
 					case let .read(way):
-						Self.source(readingAlong: way, from: readsLevel ? "level" : handed, writtenIn: body.library)
+						way.last.map { Self.source(reading: $0, of: Self.source(readingAlong: Array(way.dropLast()), from: readsLevel ? "level" : handed, writtenIn: body.library), writtenIn: body.library) } ?? (readsLevel ? "level" : handed)
 					case let .made(held, _): readsLevel ? sources[held].insideClosure : sources[held].inFunction
 					}
 					return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }")

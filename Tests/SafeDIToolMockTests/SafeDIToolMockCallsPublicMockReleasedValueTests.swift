@@ -1651,6 +1651,31 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A call inside a fill omits a value whose type the calling module can’t name, and another type receives the calling
+	/// module’s own type of that name under another label, so the mock still takes an override of it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToRename_whenCallInsideFillOmitsValueOfSameNameAndLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillHoldsCallThatOmitsValueBesideRename,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      knob: Knob 4 loudness=nil name=knob
+			      player: Player 5 name=player volume=nil
+			Home.mock, volume: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3
+			      knob: Knob 4 name=knob
+			        loudness: Volume 5
+			          level: Double 6
+			      player: Player 7 name=player volume=nil
+			"""#,
+		)
+	}
+
 	/// A public mock that publishes a place of a type in a loop, and fills the place of the public mock it calls in that loop,
 	/// builds each type as often as the loop comes to it.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

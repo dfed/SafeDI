@@ -3345,6 +3345,7 @@ extension GraphFuzzerFixture {
 	/// such value it can be handed and of each parameter it requires, each sample named by its parameter, so that an
 	/// override that reaches no receiver, or a receiver handed the required value in its place, differs. A probe's name
 	/// lists what it hands, so two releases' probes are compared where both mocks take the same.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func optionalOverrideProbes(generatedFiles: [String: String]) -> [DifferentialValueProbe] {
 		let samples = GraphFuzzerSampleValues(fixture: self, model: GraphFuzzerMockMirrorModel(fixture: self, readsExistentialAndQualifiedSpellings: true), includesGraphsSplitAcrossModules: true)
 		let mockFileSuffix = "+SafeDIMock.swift"
