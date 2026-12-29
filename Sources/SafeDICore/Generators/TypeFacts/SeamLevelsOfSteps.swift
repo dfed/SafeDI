@@ -100,6 +100,7 @@ struct SeamLevelsOfSteps {
 		var stepsOfPlainLevels = [SeamSignature.HoleType: Set<Step>]()
 		var stepsOfPlainLevelsByType = [LeveledType: [Step]]()
 		var stepsOfPlainLevelsIntoSendableFunctions = [SeamSignature.HoleType: Set<Step>]()
+		var typesWithPlainLevelHandedByRootsSendableLevel = [SeamSignature.HoleType: Set<TypeDescription>]()
 		var labelsHandedToPlainLevels = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsHandedByCalledTypes = [SeamSignature.HoleType: [Step: Set<String>]]()
 		var labelsTakenByEveryLevel = [SeamSignature.HoleType: [Step: Set<String>]]()
@@ -133,6 +134,9 @@ struct SeamLevelsOfSteps {
 						levelsWithPlace[LeveledType(holeType: key.holeType, type: type), default: []].append(key)
 					}
 					continue
+				}
+				if key.isSendable, key.describedType == nil, !held.key.isSendable, let heldType = held.key.describedType {
+					typesWithPlainLevelHandedByRootsSendableLevel[key.holeType, default: []].insert(heldType)
 				}
 				let labelsHanded = Set((enumCase.values?.fields ?? []).map(\.property.label))
 				work += labelsHanded.count
@@ -215,6 +219,7 @@ struct SeamLevelsOfSteps {
 		self.stepsOfPlainLevels = stepsOfPlainLevels
 		self.stepsOfPlainLevelsByType = stepsOfPlainLevelsByType
 		self.stepsOfPlainLevelsIntoSendableFunctions = stepsOfPlainLevelsIntoSendableFunctions
+		self.typesWithPlainLevelHandedByRootsSendableLevel = typesWithPlainLevelHandedByRootsSendableLevel
 		self.labelsHandedToPlainLevels = labelsHandedToPlainLevels
 		self.labelsHandedByCalledTypes = labelsHandedByCalledTypes
 		self.labelsTakenByEveryLevel = labelsTakenByEveryLevel
@@ -434,9 +439,16 @@ struct SeamLevelsOfSteps {
 	}
 
 	/// Whether the plain level of the type taking `step` has a case for a place that the called library type builds in a `@Sendable`
-	/// function. What that case hands on is `Sendable`, so the function captures it, with all that the type’s level knows.
+	/// function, and later rounds get that level. What the case hands on is `Sendable`, so the function captures it, with all that
+	/// the type’s level knows.
+	///
+	/// A type that has a `Sendable` level too gets that one in each later round, since what the `@Sendable` function builds reads it
+	/// from outside, where it was made before the types of the round. Only where the root’s own `Sendable` level hands on the type’s
+	/// plain one, as for a `Sendable` builder of the type that the root holds, does every `@Sendable` function that builds the type
+	/// read that. With such a builder further in, which level the function reads follows the order of the root’s properties.
 	func handsLevelToSendableFunction(at step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {
 		stepsOfPlainLevelsIntoSendableFunctions[holeType]?.contains(step) == true
+			&& (typesWithSendableLevel[holeType]?.contains(step.type) != true || typesWithPlainLevelHandedByRootsSendableLevel[holeType]?.contains(step.type) == true)
 	}
 
 	/// Whether the plain level that the type taking `step` hands on for it holds the value that the type’s function has of `label`:
@@ -480,6 +492,8 @@ struct SeamLevelsOfSteps {
 	private let stepsOfPlainLevelsByType: [LeveledType: [Step]]
 	/// What `handsLevelToSendableFunction(at:leadingTo:)` answers.
 	private let stepsOfPlainLevelsIntoSendableFunctions: [SeamSignature.HoleType: Set<Step>]
+	/// The types whose plain level the root’s own `Sendable` level hands on, by the hole type of the places it leads to.
+	private let typesWithPlainLevelHandedByRootsSendableLevel: [SeamSignature.HoleType: Set<TypeDescription>]
 	/// The labels of the values that a level takes where it leads to a plain one, by the step that it does so for.
 	private let labelsHandedToPlainLevels: [SeamSignature.HoleType: [Step: Set<String>]]
 	/// Of `labelsHandedToPlainLevels`, those that each level of the type takes for the step.

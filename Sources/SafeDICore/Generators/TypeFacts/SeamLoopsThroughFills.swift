@@ -595,11 +595,14 @@ struct SeamLoopsThroughFills {
 		for (type, loops) in loopsByType {
 			steps += loops.reenteringSteps.count
 			for step in loops.reenteringSteps {
-				if loops.stepsInSendableFunctions.contains(step), !levels.handsLevelToSendableFunction(at: step, leadingTo: holeType) {
-					guard canLeaveValueBehind(step.type) else { continue }
-					// What a called type hands its place goes into the level of the type that fills it alone.
+				let isInSendableFunction = loops.stepsInSendableFunctions.contains(step)
+				if isInSendableFunction, canLeaveValueBehind(step.type) {
+					// The levels that the function passes along come from outside it, so they lack what the called type binds before.
 					typesBuiltInSendableFunctions.insert(type)
-					if !levels.holdsLabel(label, madeAnewAt: step, leadingTo: holeType) {
+				}
+				if isInSendableFunction, !levels.handsLevelToSendableFunction(at: step, leadingTo: holeType) {
+					// What a called type hands its place goes into the level of the type that fills it alone.
+					if canLeaveValueBehind(step.type), !levels.holdsLabel(label, madeAnewAt: step, leadingTo: holeType) {
 						typesLosing.insert(type)
 					}
 				} else {
