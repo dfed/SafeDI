@@ -73,16 +73,16 @@ extension SeamPlacesDrafts {
 		// entry level is built in the fill's function instead (`fillEntriesByVariant`): no level asks of such an edge.
 		func opensSendableFunction(into draft: SeamPlacesLevelDraft) -> SeamSignature.Places.SendableFunctionOpened? {
 			guard let parent = draft.parents.first(where: buildsInLine), let parentDraft = draftByLevel[parent], let property = node(of: draft.id.variant).property else { return nil }
-			let builtTypeID = world.builtTypes[Int(target(of: parent))]
-			let builtType = world.typeTable[Int(builtTypeID)]
+			let builtNode = Int(target(of: parent))
+			let builtType = world.typeTable[Int(world.builtTypes[builtNode])]
 			switch parentDraft.opens {
 			case .none, .instantiatorBuilder, .otherSendableFunction:
 				guard tree.isMadeSendableByClosingCall(draft.id.variant, in: world) else { return nil }
-				return .init(property: property, function: world.canPassForwardedValues(to: builtTypeID) ? DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType) : .other)
+				return .init(property: property, function: world.canPassForwardedValues(toTypeOfNode: builtNode) ? DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType) : .other)
 			case .sendableInstantiatorBuilder:
-				return .init(property: property, function: world.canPassForwardedValues(to: builtTypeID) ? .instantiator(builtType: builtType) : .other)
+				return .init(property: property, function: world.canPassForwardedValues(toTypeOfNode: builtNode) ? .instantiator(builtType: builtType) : .other)
 			case .sendableLazyWrapper:
-				return .init(property: property, function: world.canPassForwardedValues(to: builtTypeID, otherThanAtNode: Int(world.declaration(of: draft.id.variant))) ? .sendableLazyWrapper(builtType: builtType) : .other)
+				return .init(property: property, function: world.canPassForwardedValues(toTypeOfNode: builtNode, otherThanAtNode: Int(world.declaration(of: draft.id.variant))) ? .sendableLazyWrapper(builtType: builtType) : .other)
 			}
 		}
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its

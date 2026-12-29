@@ -2041,7 +2041,7 @@ struct RootCode {
 	/// `valuesOfFunction` values, which it takes one by one or in the struct of what a library type is forwarded
 	/// (`takesStruct`), the function that hands the member those after `handed`. The function captures `handed` under
 	/// their names, since it is made in the closure that is called with them. Where the body has bound the member first, it is
-	/// read by that name (`namesOfMembersReadFirst(in:sentToActors:besideLevels:apartFrom:)`).
+	/// read by that name (`namesOfMembersReadFirst(in:apartFrom:)`).
 	///
 	/// Deliberate gap (item 130 of the 2.4.8 list): so the function keeps `handed`, what the library around it is forwarded, as
 	/// long as the inner builder lives, read or not. `draftFillCases` in `SeamScopeEnumsByType.swift` says why.
