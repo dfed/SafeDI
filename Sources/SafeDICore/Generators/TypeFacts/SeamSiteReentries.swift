@@ -84,11 +84,6 @@ struct SeamCycleReentryMemo {
 		loopsHandingSendableLevel.holdLoop(in: world, from: root)
 	}
 
-	/// Whether such a loop builds nothing in a `@Sendable` function (`SeamLoopsThroughFills.holdLoopOutsideSendableFunctions(in:from:)`).
-	mutating func holdLoopThroughFillOutsideSendableFunctions(from root: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		loopsHandingSendableLevel.holdLoopOutsideSendableFunctions(in: world, from: root)
-	}
-
 	/// Whether the levels of `levelsOfSteps` leave some place of the seam a loop through a fill to be told of
 	/// (`SeamLoopsThroughFills.canHandOnEarlierLevel(levels:)`).
 	mutating func canTellOfLoops() -> Bool {
