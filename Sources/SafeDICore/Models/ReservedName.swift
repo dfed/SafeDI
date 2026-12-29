@@ -375,6 +375,10 @@ public enum ReservedName: Hashable, Sendable {
 	/// to that level takes the value. The position of the place's level follows.
 	static let forwardedValuePrefix = "\(builderFunctionNamePrefix)forwarded"
 
+	/// What the names of the local functions that make the levels a place is handed start with. The number of the level follows from
+	/// the second on.
+	static let levelMakerPrefix = "\(builderFunctionNamePrefix)makeLevel"
+
 	/// The name a member that returns the level an actor keeps binds the closure that builds the level to
 	/// (`ScopeGenerator.LevelsWithoutScope`): apart from `noScopeParameterName`, the only name that closure reads.
 	static let levelSentToActorName = "\(builderFunctionNamePrefix)level"
