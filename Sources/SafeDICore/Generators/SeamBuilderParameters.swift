@@ -1561,15 +1561,21 @@ extension DependencyTreeGenerator {
 				// Most calls lead through the list by the way on that an earlier one took.
 				guard handedOnBefore == nil || wayOn == nil || handedOnBefore?.wayOn != wayOn else { continue }
 				var stillHandedOn = HandedOnOfList(wayOn: wayOn)
-				var indices = Array(level.declarations.indices)
+				let indices: [Int]
 				if let handedOnBefore {
 					// What isn't a child is handed on by every way on from its level, but by one that hands on nothing.
-					if level.hasDeclarationsOfOtherLevels || path.handsOnNothing(from: position) {
+					if handedOnBefore.others.isEmpty {
+						indices = handedOnBefore.children
+					} else if level.hasDeclarationsOfOtherLevels || path.handsOnNothing(from: position) {
 						indices = (handedOnBefore.children + handedOnBefore.others).sorted()
 					} else {
 						indices = handedOnBefore.children
 						stillHandedOn.others = handedOnBefore.others
 					}
+					// With nothing left that every call handed on, this one can't say more.
+					guard !indices.isEmpty else { continue }
+				} else {
+					indices = Array(level.declarations.indices)
 				}
 				work += indices.count
 				for index in indices {
