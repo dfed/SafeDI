@@ -695,8 +695,10 @@ struct TypeBodies: Sendable {
 						let field = level.members[Int(member)].fields[Int(field)]
 						return parameters[field.label] == field.typeDescription
 					case let .row(row):
-						// A builder for a place that the mock publishes is the same in every round.
-						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || values[Int(level.rows[Int(row)].value)].level != nil
+						// A builder for a place that the mock publishes is the same in every round. A value that only an override can
+						// give is none that the call's caller has.
+						let value = values[Int(level.rows[Int(row)].value)]
+						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || value.level != nil || value.isGivenOnlyByOverride || value.passesUnprovided
 					case .nothing:
 						return true
 					case let .level(use):

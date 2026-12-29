@@ -2611,6 +2611,49 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Desk` declares a value that nothing provides, and a type beneath it reads that value. The fill of the `Queue`’s place
+	/// builds `Desk` again and is handed nothing of it, so a closure can still take the place of the call.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersClosureInPlaceOfCall_whenFillBuildsTypeAgainThatDeclaresValueNothingProvides(builder: String, order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillBuildsTypeAgainThatDeclaresValueNothingProvides(builder: builder),
+			order: order,
+			printed: """
+			Harbor.mock: Harbor 1
+			  desk: Desk 2 window=nil
+			    peek: Peek 3 window=nil
+			    queueBuilder(): Queue 4 name=queue
+			      beacon: Harbor 5
+			        desk: Desk 6 window=nil
+			          peek: Peek 7 window=nil
+			          queueBuilder(): Queue 8 name=queue
+			            beacon: Harbor 9
+			              desk: Desk 10 window=nil
+			                peek: Peek 11 window=nil
+			                queueBuilder(): Queue 12 name=queue
+			                  beacon: Harbor 13
+			                    desk: Desk 14 window=nil
+			                      peek: Peek 15 window=nil
+			Harbor.mock, queue T: Harbor 1
+			  desk: Desk 2 window=nil
+			    peek: Peek 3 window=nil
+			    queueBuilder(): Queue 4 name=T
+			      beacon: Harbor 5
+			        desk: Desk 6 window=nil
+			          peek: Peek 7 window=nil
+			          queueBuilder(): Queue 8 name=queue
+			            beacon: Harbor 9
+			              desk: Desk 10 window=nil
+			                peek: Peek 11 window=nil
+			                queueBuilder(): Queue 12 name=queue
+			                  beacon: Harbor 13
+			                    desk: Desk 14 window=nil
+			                      peek: Peek 15 window=nil
+			""",
+		)
+	}
+
 	private static let printOfPublicMockWithPlaceInLoop = #"""
 	Home.mock, round 1: engine nil, gauge nil, kiosk nil
 	Home.mock, round 2: engine nil, gauge nil, kiosk nil
