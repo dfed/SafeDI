@@ -31,7 +31,8 @@ struct SafeDIToolGraphFuzzerActorPageDrawTests {
 		let cells = GraphFuzzerActorPageDraw.cells
 		#expect(cells.count == 2_304)
 		#expect(cells.count { $0.refusal == .inLibrary } == 384)
-		#expect(cells.count { $0.refusal == .inApp } == 762)
+		#expect(cells.count { $0.refusal == .inApp } == 486)
+		#expect(cells.count { $0.refusal == .inAppAsCapture } == 276)
 		#expect(cells.count(where: \.isKnownSilentRace) == 54)
 	}
 
