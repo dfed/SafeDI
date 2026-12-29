@@ -331,7 +331,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
 			.comparingLibraryLevels: [117, 641, 2_821, 11_625],
-			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
+			.findingFunctionsOfCarriedLevels: [180, 1_416, 6_972, 29_808],
+			// One for each level made around another, and the reads of each. From eight libraries on they grow as the lines do, within
+			// a tenth.
+			.makingLevelsHoldingOthers: [76, 436, 1_948, 8_068],
+			.answeringReadsFromAbove: [229, 1_225, 5_389, 22_225],
 		])
 	}
 
