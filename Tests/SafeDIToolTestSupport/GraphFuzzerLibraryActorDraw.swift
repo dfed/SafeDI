@@ -51,7 +51,8 @@ import Foundation
 /// - Whether the app's root holds a `Kiosk`, a library type whose `Clerk`, an actor that isn’t one, leads back to the kiosk through a
 ///   class `Lobby` and holds a `Drawer`, another library type, whose place the app’s `Seal` fills: drawn, the drawer held itself, by
 ///   a builder or lazily. Such a seed has a second neighbor, whose `Seal` reads a ledger that isn’t `Sendable`
-///   (`sharingLedgerWithClerks(in:)`): the clerks of two kiosks would share it, so Swift must refuse the app.
+///   (`sharingLedgerWithClerks(in:)`): the clerks of two kiosks would share it, so Swift must refuse the app unless the clerk
+///   holds the drawer itself, a class that vouches for its seal.
 /// - Whether `Sheet` builds a `Diary`, which isn't `Sendable`, beside a `Folder`, a class whose place the app's `Card` fills, and
 ///   `Card` reads the diary: drawn. Nobody but the sheet has it, also where the sheet builds the next one or the page again.
 /// - Whether the app's root is on the main actor: drawn.

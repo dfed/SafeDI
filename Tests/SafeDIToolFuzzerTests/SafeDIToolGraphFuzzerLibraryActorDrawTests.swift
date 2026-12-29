@@ -188,7 +188,7 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	}
 
 	/// Where the app's `Seal` reads a ledger that isn’t `Sendable` and that the app’s root keeps, the clerks of two kiosks would share
-	/// it, so Swift must refuse the app, however the clerk holds the other library type.
+	/// it, so Swift must refuse the app where a clerk keeps a builder of the other library type.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfClerksThatWouldShareTheLedger)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesCodeSwiftRefuses_whenSealReadsLedgerThatRootKeeps(seed: UInt64) async throws {
@@ -320,8 +320,10 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		.filter { $0.roomLoop?.showsSwiftTheRace == true }
 		.map(\.seed)
 
-	/// A seed of the floor for each way a `Clerk` holds the other library type, in each order of its properties.
-	private static let seedsOfClerksThatWouldShareTheLedger: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.flatMap { drawer in
+	/// A seed of the floor for each way a `Clerk` keeps a builder of the other library type, in each order of its properties. A
+	/// clerk that holds a `Drawer` itself is left out: the class declares itself `Sendable` and so vouches for the seal that it
+	/// holds, and Swift builds the same types in one module too.
+	private static let seedsOfClerksThatWouldShareTheLedger: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.filter { $0 != .held }.flatMap { drawer in
 		[false, true].compactMap { isReversed in
 			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.isReversed[2] == isReversed }?.seed
 		}
