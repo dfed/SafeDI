@@ -626,10 +626,10 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 
 	/// One `Shelf` builds all the others, and what it binds is read once for all of them. The counts still grow with the square of
 	/// the shelves, since each window is handed every shelf built before its own (“Siblings in a library that all lead to one open
-	/// place” in `Documentation/Design/growth-debt.md`). They are upper limits.
+	/// place” in `Documentation/Design/growth-debt.md`). They are exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_staysWithinLimitsOfItsWork_whenOneTypeBeneathTheLoopBuildsManyOthers() async throws {
+	mutating func generate_readsWhatShelfBindsOnceForAllOthers_whenOneTypeBeneathTheLoopBuildsManyOthers() async throws {
 		var steps = [Int]()
 		for shelfCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount, firstBuildsAll: true)))
@@ -639,11 +639,11 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 
 	/// `Pole` opens each `Room` of the loop again, and each asks for each kind of window whether its rounds find their levels made
 	/// anew. That question’s share grows with the rooms times the kinds of window: 88 of the first row’s 31,684 steps, and 352 of
-	/// the last one’s 106,936. The rest compares each way to a window with each loop on it, one more for each room. These counts are
-	/// upper limits.
+	/// the last one’s 106,936. The rest compares each way to a window with each loop on it, one more for each room. These are
+	/// exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_staysWithinLimitsOfItsWork_whenEveryTypeOfTheLoopIsOpenedAgainAboveManyKindsOfPlace() async throws {
+	mutating func generate_comparesEachWayToWindowWithEachLoopOnIt_whenEveryTypeOfTheLoopIsOpenedAgainAboveManyKindsOfPlace() async throws {
 		var steps = [[Int]]()
 		for windowCount in [2, 4, 8] {
 			var stepsOfWindows = [Int]()
@@ -659,10 +659,10 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	/// and what its level hands on is read once for the module that opens the gates, so that part grows by the same with each further
 	/// shelf and lamp. The rest compares each way to a place with each loop on it: a place for each shelf, whose way leads past
 	/// all shelves above and which closes a loop of its own, so it grows faster than the square of the shelves, and with the
-	/// square of the gates. These counts are upper limits.
+	/// square of the gates. These are exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_staysWithinLimitsOfItsWork_whenLevelsOfCalledLibrariesHandManyLabelsOn() async throws {
+	mutating func generate_readsWhatLevelHandsOnOnceForTheModule_whenLevelsOfCalledLibrariesHandManyLabelsOn() async throws {
 		var steps = [Int]()
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
@@ -673,7 +673,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
 	/// ways grow with the cube of the shelves. A way tells what it loses only where it can lose a label that no other way has
 	/// told: reading what all shelves bind for each way would make the work grow with the fourth power, eleven times per doubling.
-	/// The counts are upper limits.
+	/// These are exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsWhatShelvesBindOnlyForWaysThatLoseMore_whenFillsLeadBackAboveManyShelves() async throws {
