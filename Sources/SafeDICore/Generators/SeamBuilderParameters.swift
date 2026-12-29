@@ -1361,8 +1361,16 @@ extension DependencyTreeGenerator {
 
 		/// The declarations added of properties none of `existing` has: those of a label that one has as another type too.
 		func declarations(besides existing: [SeamSignature.Hole.UncarriedDeclaration]) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			var isExisting = Array(repeating: false, count: declarations.count)
+			for declaration in existing {
+				if let index = indexByLabel[declaration.property.label], declarations[index].property == declaration.property {
+					isExisting[index] = true
+				}
+			}
+			let declarationsNotTold = zip(declarations, isExisting).filter { !$0.1 }.map(\.0)
+			guard !declarationsOfOtherTypes.isEmpty else { return declarationsNotTold }
 			let existingProperties = PropertiesByLabel(existing.lazy.map(\.property))
-			return (declarations + declarationsOfOtherTypes).filter { !existingProperties.contains($0.property) }
+			return declarationsNotTold + declarationsOfOtherTypes.filter { !existingProperties.contains($0.property) }
 		}
 
 		/// `hole` as the calls that present its site present it: with the declarations added of labels it holds none of. A

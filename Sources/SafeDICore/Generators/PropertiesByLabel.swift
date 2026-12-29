@@ -29,7 +29,7 @@ struct PropertiesByLabel {
 
 	func contains(_ property: Property) -> Bool {
 		if let first = firstByLabel[property.label] {
-			first == property || furtherByLabel[property.label]?.contains(property) == true
+			first == property || (!furtherByLabel.isEmpty && furtherByLabel[property.label]?.contains(property) == true)
 		} else {
 			false
 		}
@@ -38,17 +38,20 @@ struct PropertiesByLabel {
 	/// Adds `property`, and returns whether it was not among them.
 	@discardableResult
 	mutating func insert(_ property: Property) -> Bool {
-		comparedCount += 1 + (furtherByLabel[property.label]?.count ?? 0)
-		guard !contains(property) else { return false }
-		if firstByLabel[property.label] == nil {
+		comparedCount += 1
+		guard let first = firstByLabel[property.label] else {
 			firstByLabel[property.label] = property
-		} else {
-			furtherByLabel[property.label, default: []].append(property)
+			return true
 		}
+		guard first != property else { return false }
+		let further = furtherByLabel[property.label, default: []]
+		comparedCount += further.count
+		guard !further.contains(property) else { return false }
+		furtherByLabel[property.label] = further + [property]
 		return true
 	}
 
-	/// How many properties those given to `insert(_:)` were compared with, at most: those of their label, and one look-up for each.
+	/// How many properties those given to `insert(_:)` were compared with, one for each that is the first of its label.
 	private(set) var comparedCount = 0
 
 	private var firstByLabel = [String: Property]()
