@@ -63,9 +63,10 @@ struct SafeDIToolGraphFuzzerPlaceBeneathActorDrawTests {
 			}
 		}
 		for isActor in [false, true] {
-			for isInPlace in [false, true] {
+			for standing in [GraphFuzzerPlaceBeneathActorDraw.Standing.page, .place] {
 				for opensInSendableFunction in [false, true] {
-					#expect(draws.contains { $0.owner == .tabInLoop && $0.isActor == isActor && $0.isInPlace == isInPlace && $0.opensNextSheetInSendableFunction == opensInSendableFunction }, "actor \(isActor), in a place \(isInPlace), `Sendable` builder \(opensInSendableFunction)")
+					let isDrawn = draws.contains { $0.owner == .tabInLoop && $0.isActor == isActor && $0.standing == standing && $0.opensNextSheetInSendableFunction == opensInSendableFunction }
+					#expect(isDrawn, "actor \(isActor), \(standing), `Sendable` builder \(opensInSendableFunction)")
 				}
 			}
 		}
