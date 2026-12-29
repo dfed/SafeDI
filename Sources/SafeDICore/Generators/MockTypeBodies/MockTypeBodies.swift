@@ -361,6 +361,9 @@ struct MockTypeBodies: Sendable {
 			if override.forwardedParameterName != nil, let position = positionByValue[property] {
 				bindings.namesOfValuesHandedOn[position] = override.name
 				bindings.origins[position] = .declaredByTypeBehindOverride
+				if let name = override.nameBesideForwardedValue {
+					bind(property, as: name, from: .overrideOfOnlyIfAvailable)
+				}
 				continue
 			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type

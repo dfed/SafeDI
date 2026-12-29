@@ -110,6 +110,8 @@ extension TypeFactsGraph {
 			let target: Int
 			let entersFill: Bool
 			let addedDeclarations: [Int]
+			/// The first of `addedDeclarations` of each label.
+			let firstDeclarationByLabel: [String: Int]
 		}
 
 		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
@@ -155,6 +157,10 @@ extension TypeFactsGraph {
 		fileprivate var stepsByState = [[Step]?]()
 		fileprivate var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		fileprivate var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
+		/// Each child of a declaration, by the child's label, with its place among what the declaration's body builds in order.
+		fileprivate var childrenByDeclaration = [DeclarationID: [String: (child: DeclarationID, buildPosition: Int32)]]()
+		/// The last of those places that a child waits for, by the child's label.
+		fileprivate var lastPositionsAwaitedByDeclaration = [DeclarationID: [String: Int32]]()
 		/// By a declaration, by its index in `declarations`, the same one where a call can't hand it on, and the indices of
 		/// those: its type builds the value only after the call, or a `@Sendable` function stands between the two, whose level
 		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
@@ -256,12 +262,53 @@ extension TypeFactsGraph {
 			states.declarations.append(contentsOf: added)
 			return Array(states.declarations.count - added.count..<states.declarations.count)
 		}
+		/// The children of `declaration` by label, each with its place among what the declaration's body builds in order.
+		func childrenByLabel(of declaration: DeclarationID) -> [String: (child: DeclarationID, buildPosition: Int32)] {
+			if let children = states.childrenByDeclaration[declaration] {
+				return children
+			} else {
+				var children = [String: (child: DeclarationID, buildPosition: Int32)]()
+				for (child, edgeFact) in zip(edges(from: declaration), edgeFacts(from: Int(declaration))) {
+					work += 1
+					states.work += 1
+					if let property = property(of: child), children[property.label] == nil {
+						children[property.label] = (child, edgeFact.buildPosition)
+					}
+				}
+				states.childrenByDeclaration[declaration] = children
+				return children
+			}
+		}
 		/// The place of the child `property` of `declaration` among what its body builds in order, or -1 for a forwarded property
 		/// or an alias, which is no child and is declared before every child.
 		func buildPosition(ofPropertyLabeled label: String, in declaration: DeclarationID) -> Int32 {
-			let children = edges(from: declaration)
-			let edgeFacts = edgeFacts(from: Int(declaration))
-			return children.firstIndex { property(of: $0)?.label == label }.map { edgeFacts[edgeFacts.startIndex + ($0 - children.startIndex)].buildPosition } ?? -1
+			childrenByLabel(of: declaration)[label]?.buildPosition ?? -1
+		}
+		/// The first of the declarations at `indices` of each label.
+		func firstByLabel(_ indices: [Int]) -> [String: Int] {
+			Dictionary(indices.map { (states.declarations[$0].property.label, $0) }, uniquingKeysWith: { first, _ in first })
+		}
+		/// The last of the places among what the body of `declaration` builds that `child`, its child labeled `label`, waits for,
+		/// or -1 where the child's tree receives nothing that the body builds.
+		func lastPositionAwaited(by child: DeclarationID, labeled label: String, of declaration: DeclarationID) -> Int32 {
+			if let position = states.lastPositionsAwaitedByDeclaration[declaration]?[label] {
+				return position
+			} else {
+				let received = receives.receivedIncludingFills(inRow: Int(child))
+				work += received.count
+				states.work += received.count
+				let position = received.map { buildPosition(ofPropertyLabeled: propertyTable[Int($0)].label, in: declaration) }.max() ?? -1
+				states.lastPositionsAwaitedByDeclaration[declaration, default: [:]][label] = position
+				return position
+			}
+		}
+		/// Whether the type of `scopeDeclaration`, `type`, builds `declaration`, a child of its own, after `call`, another one, only
+		/// because it declares it after: not where the child waits for what the type builds with `call` or later.
+		func canBeDeclaredBefore(_ call: Property, _ declaration: SeamSignature.Hole.UncarriedDeclaration, by type: TypeDescription, in scopeDeclaration: DeclarationID) -> Bool {
+			let label = declaration.property.label
+			let positionOfCall = buildPosition(ofPropertyLabeled: call.label, in: scopeDeclaration)
+			guard declaration.declaringType == type, let (child, position) = childrenByLabel(of: scopeDeclaration)[label], position > positionOfCall else { return false }
+			return lastPositionAwaited(by: child, labeled: label, of: scopeDeclaration) < positionOfCall
 		}
 		func notHandedOn(_ index: Int) -> Int {
 			if states.indicesNotHandedOn.contains(index) {
@@ -279,7 +326,7 @@ extension TypeFactsGraph {
 		/// The type of `state` can't hand on what it builds only after the step's child, nor that child's own value, which isn't
 		/// built yet where it is called: a builder that leads to a type receiving the same builder.
 		func addedDeclaration(of label: String, by step: Step, from state: Int) -> Int? {
-			guard let index = step.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { return nil }
+			guard let index = step.firstDeclarationByLabel[label] else { return nil }
 			let scope = states.stateKeys[state].declaration
 			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) >= buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
@@ -299,12 +346,13 @@ extension TypeFactsGraph {
 				let key = states.stateKeys[state]
 				let fillEdges = reentryFillEdges(of: key.declaration)
 				let scopeDeclarations = indices(of: reentryScopeDeclarations(of: key.declaration))
+				let firstInScopeByLabel = firstByLabel(scopeDeclarations)
 				work += 1 + scopeDeclarations.count
 				states.work += 1 + scopeDeclarations.count
 				var steps = [Step]()
 				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
-					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
+					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations, firstDeclarationByLabel: firstInScopeByLabel))
 				}
 				let enclosingKeys = states.keySets[key.keySet]
 				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) }
@@ -320,7 +368,8 @@ extension TypeFactsGraph {
 					for position in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
 						let nestedFill = nestedFills[position]
 						recordPath(of: nestedFill)
-						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
+						let addedDeclarations = scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])
+						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: addedDeclarations, firstDeclarationByLabel: firstByLabel(addedDeclarations)))
 					}
 				}
 				states.stepsByState[state] = steps
@@ -681,7 +730,7 @@ extension TypeFactsGraph {
 				for member in membersByComponent[component] {
 					work += 1
 					let stepsIntoSet = steps(of: member).filter { !$0.entersFill && componentByState[$0.target] == component }
-					guard let index = stepsIntoSet.first?.addedDeclarations.first(where: { states.declarations[$0].property.label == label }) else { continue }
+					guard let index = stepsIntoSet.first?.firstDeclarationByLabel[label] else { continue }
 					let scope = states.stateKeys[member].declaration
 					// A forwarded property or an alias, which is no child, is declared before every child.
 					let labelPosition = buildPosition(ofPropertyLabeled: label, in: scope)
@@ -692,6 +741,28 @@ extension TypeFactsGraph {
 				}
 				return declarers
 			}
+			/// The states that a path from `root` reaches through a `@Sendable` function, each state and step at most twice.
+			func statesBehindSendableFunctions(from root: Int) -> Set<Int> {
+				var reached: Set<Int> = [root]
+				var behind = Set<Int>()
+				var pending = [root]
+				while let state = pending.popLast() {
+					work += 1
+					let isBehind = behind.contains(state)
+					for step in steps(of: state) {
+						if isBehind || isBuiltInSendableFunctionOfItsOwn(states.stateKeys[step.target].declaration) {
+							if behind.insert(step.target).inserted {
+								pending.append(step.target)
+							}
+						} else if reached.insert(step.target).inserted {
+							pending.append(step.target)
+						}
+					}
+				}
+				return behind
+			}
+			// Only a place that holds a field of its own asks, once a call builds its library type again.
+			lazy var statesBehind = statesBehindSendableFunctions(from: root)
 			var visited = Set<Int>()
 			var pending = [root]
 			var reachesReenteringCall = false
@@ -709,6 +780,9 @@ extension TypeFactsGraph {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
 						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
 							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: property, calledSeam: calledType))
+							if statesBehind.contains(state) {
+								hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
+							}
 						}
 					}
 					hiddenByFillKey[fillEdge.key] = hidden
@@ -761,9 +835,11 @@ extension TypeFactsGraph {
 						if !reenteringEdges.isEmpty {
 							let callingType = scope(of: states.stateKeys[parent].declaration).instantiable.concreteInstantiable
 							let calledType = scope(of: states.stateKeys[frame.state].declaration).instantiable.concreteInstantiable
+							let declaration = states.declarations[firstDeclaration]
+							let canBeDeclaredBeforeCall = !isBuiltInSendableFunctionOfItsOwn(states.stateKeys[frame.state].declaration) && canBeDeclaredBefore(property, declaration, by: callingType, in: states.stateKeys[parent].declaration)
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: states.declarations[firstDeclaration], isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), pathHole: pathHole, callingType: callingType, callProperty: property, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall, calledSeam: calledType))
 								hiddenByFillKey[fillEdge.key] = hidden
 							}
 						}

@@ -630,12 +630,21 @@ struct FrozenScopeMap {
 		// put in the table together, after the last is made.
 		var passRecords = [Int: ScopeRecord]()
 		for (id, scope) in callScopeByID.sorted(by: { $0.key.index < $1.key.index }) {
+			let placesOfCall = scope.seamCall?.holes ?? []
+			let fulfillments = placesOfCall.map { hole -> (id: ScopeID, type: TypeDescription)? in
+				guard scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] == nil,
+				      let key = fulfillingKey(hole),
+				      let fillScope = passScopeMap[key],
+				      let fillID = frozenScopeMap.table.id(forKey: key)
+				else { return nil }
+				return (fillID, fillScope.instantiable.concreteInstantiable)
+			}
 			var holeArguments = [ScopeRecord.HoleArgument]()
 			var fillingTypes = [TypeDescription]()
-			for hole in scope.seamCall?.holes ?? [] {
-				if scope.seamCall?.reasonsLeftNil[hole.fillCaseKey] == nil, let key = fulfillingKey(hole), let fillScope = passScopeMap[key], let fillID = frozenScopeMap.table.id(forKey: key) {
-					holeArguments.append(.fill(hole, fillID, frozenScopeMap.fillContext(of: hole)))
-					fillingTypes.append(fillScope.instantiable.concreteInstantiable)
+			for (hole, fulfillment) in zip(SeamSignature.Hole.tellingLabelsOfTheirCases(placesOfCall) { fulfillments[$0] != nil }, fulfillments) {
+				if let fulfillment {
+					holeArguments.append(.fill(hole, fulfillment.id, frozenScopeMap.fillContext(of: hole)))
+					fillingTypes.append(fulfillment.type)
 				} else {
 					holeArguments.append(.passUp(hole))
 				}

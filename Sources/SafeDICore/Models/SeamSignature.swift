@@ -437,7 +437,7 @@ public struct SeamSignature: Sendable {
 		/// receive reads that declaration.
 		public struct UncarriedDeclaration: Codable, Hashable, Sendable {
 			/// A value holding each stored property as given, which a module info file reads back.
-			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool) {
+			public init(storing property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool, isBuildableAboveSeam: Bool, labelsHeldAboveSeam: Set<String>, placesInTree: [Site], holdsPlaceFilledElsewhere: Bool, isHandedOn: Bool) {
 				self.property = property
 				self.declaringType = declaringType
 				self.declarationLocation = declarationLocation
@@ -449,6 +449,7 @@ public struct SeamSignature: Sendable {
 				self.labelsHeldAboveSeam = labelsHeldAboveSeam
 				self.placesInTree = placesInTree
 				self.holdsPlaceFilledElsewhere = holdsPlaceFilledElsewhere
+				self.isHandedOn = isHandedOn
 			}
 
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription? = nil, builtAfter: Property?, reason: Reason, isBoundFromCallersArgument: Bool = false) {
@@ -604,6 +605,10 @@ public struct SeamSignature: Sendable {
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
 			public internal(set) var holdsPlaceFilledElsewhere = false
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
+			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
+			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
+			public internal(set) var isHandedOn = false
 			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
 			/// the type that holds the place, not the one that declares the label.
 			var isReadFromRecord = false
@@ -681,13 +686,14 @@ public struct SeamSignature: Sendable {
 		/// seam call does not lift it, a deliberate loss of a shape inline builds correctly, until each route is handed its own
 		/// value.
 		public struct ReenteringCallDeclaration: Codable, Hashable, Sendable {
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, pathPlace: UncarriedDeclaration.PresentedPlace, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription, reenteredPlace: UncarriedDeclaration.PresentedPlace, reenteredSeamModule: ModuleIdentity, fillingModule: ModuleIdentity) {
+			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, pathPlace: UncarriedDeclaration.PresentedPlace, callingType: TypeDescription, callProperty: Property, canBeDeclaredBeforeCall: Bool, calledSeam: TypeDescription, reenteredPlace: UncarriedDeclaration.PresentedPlace, reenteredSeamModule: ModuleIdentity, fillingModule: ModuleIdentity) {
 				self.property = property
 				self.declaringType = declaringType
 				self.declarationLocation = declarationLocation
 				self.pathPlace = pathPlace
 				self.callingType = callingType
 				self.callProperty = callProperty
+				self.canBeDeclaredBeforeCall = canBeDeclaredBeforeCall
 				self.calledSeam = calledSeam
 				self.reenteredPlace = reenteredPlace
 				self.reenteredSeamModule = reenteredSeamModule
@@ -704,6 +710,9 @@ public struct SeamSignature: Sendable {
 			/// or a seam that builds it again, such as one that passes its place up, which the message names as written.
 			public let callingType: TypeDescription
 			public let callProperty: Property
+			/// Whether the calling type declares the value itself, after `callProperty`, and could declare it before, for the call to
+			/// hand on.
+			public let canBeDeclaredBeforeCall: Bool
 			public let calledSeam: TypeDescription
 			/// The place of the fill the call is passed, which holds this place, and the module of its seam.
 			public let reenteredPlace: UncarriedDeclaration.PresentedPlace
@@ -1063,13 +1072,19 @@ public struct SeamSignature: Sendable {
 
 			/// A holder of `fields`, which differ from `storage`'s in no field a key is made of, sharing its keys.
 			convenience init(_ fields: Fields, keysOf storage: Storage) {
-				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength)
+				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: storage.labelsToldByPlacesOfCase)
 			}
 
-			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int) {
+			/// A holder of what `storage` holds, of a place whose case’s places tell `labelsToldByPlacesOfCase` together.
+			convenience init(_ storage: Storage, labelsToldByPlacesOfCase: LabelsTold) {
+				self.init(storage.fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: labelsToldByPlacesOfCase)
+			}
+
+			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int, labelsToldByPlacesOfCase: LabelsTold? = nil) {
 				self.fields = fields
 				self.fillKey = fillKey
 				self.fillCaseKeyLength = fillCaseKeyLength
+				self.labelsToldByPlacesOfCase = labelsToldByPlacesOfCase
 			}
 
 			let fields: Fields
@@ -1077,6 +1092,21 @@ public struct SeamSignature: Sendable {
 			/// How many UTF-8 bytes of `fillKey` spell the fill's case key, which it starts with: the hole holds one key's text,
 			/// not two.
 			let fillCaseKeyLength: Int
+			/// See `Hole.labelsToldByPlacesOfCase`.
+			let labelsToldByPlacesOfCase: LabelsTold?
+		}
+
+		/// The labels that the ways to all places of the hole’s case tell of, where the case has several and one fill fills them all
+		/// (`labelsTold`). Made for the module that calls the seam, never stored.
+		var labelsToldByPlacesOfCase: LabelsTold? {
+			storage.labelsToldByPlacesOfCase
+		}
+
+		/// The hole as one of several places of its case, whose ways tell of `labelsTold` together.
+		func ofCase(whosePlacesTell labelsTold: LabelsTold) -> Self {
+			var hole = self
+			hole.storage = Storage(storage, labelsToldByPlacesOfCase: labelsTold)
+			return hole
 		}
 
 		/// What identifies the case a fill of this place fills (`ScopeGenerator.fillCaseKey(of:)`).

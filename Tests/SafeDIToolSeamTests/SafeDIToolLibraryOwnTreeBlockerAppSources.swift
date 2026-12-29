@@ -5019,6 +5019,105 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let topTop: Top
 	}
 	"""#,
+	"library-receives-its-own-lazy-value-beside-a-value": #"""
+	// module: Loops package: shop
+
+	public protocol P: Sendable {}
+
+	public protocol V: Sendable {}
+
+	public protocol Gone: Sendable {}
+
+	@Instantiable
+	public final class Clock: Instantiable, Sendable {
+	    public init() {
+	    }
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class S: Instantiable, @unchecked Sendable {
+	    public init(x: LazilyInstantiated<S>?, clock: Clock?, m: M, hole: SendableLazilyInstantiated<any V>, other: ErasedInstantiator<(), any P>, gone: (any Gone)?) {
+	        self.x = x
+	        self.clock = clock
+	        self.m = m
+	        self.hole = hole
+	        self.other = other
+	        self.gone = gone
+	    }
+
+	    @Received(onlyIfAvailable: true) public let x: LazilyInstantiated<S>?
+
+	    @Received(onlyIfAvailable: true) public let clock: Clock?
+
+	    @Instantiated public let m: M
+
+	    @Instantiated(fulfilledByType: "Fill") public let hole: SendableLazilyInstantiated<any V>
+
+	    @Instantiated(fulfilledByType: "Fill2") public let other: ErasedInstantiator<(), any P>
+
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+
+	@Instantiable
+	public final class M: Instantiable, @unchecked Sendable {
+	    public init() {
+	    }
+	}
+
+	// module: App package: shop
+	import Loops
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Top: Instantiable, @unchecked Sendable {
+	    public init(clock: Clock, x: LazilyInstantiated<S>, mBuilder: SendableInstantiator<M>) {
+	        self.clock = clock
+	        self.x = x
+	        self.mBuilder = mBuilder
+	    }
+
+	    @Instantiated public let clock: Clock
+
+	    @Instantiated public let x: LazilyInstantiated<S>
+
+	    @Instantiated public let mBuilder: SendableInstantiator<M>
+	}
+
+	@Instantiable
+	public final class Fill: Instantiable, V, @unchecked Sendable {
+	    public init(sBuilder: SendableInstantiator<S>) {
+	        self.sBuilder = sBuilder
+	    }
+
+	    @Instantiated public let sBuilder: SendableInstantiator<S>
+	}
+
+	@Instantiable
+	public final class Fill2: Instantiable, P, @unchecked Sendable {
+	    public init(sBuilder: Instantiator<S>) {
+	        self.sBuilder = sBuilder
+	    }
+
+	    @Instantiated public let sBuilder: Instantiator<S>
+	}
+
+	// module: Outer package: shop
+	import Loops
+	import App
+
+	@Instantiable(fulfillingAdditionalTypes: [Gone.self])
+	public final class RealGone: Instantiable, Gone, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class TopApp: Instantiable, @unchecked Sendable {
+	    public init(topTop: Top) {
+	        self.topTop = topTop
+	    }
+
+	    @Instantiated public let topTop: Top
+	}
+	"""#,
 	"loop-entered-at-both-types-with-a-lazy-value": #"""
 	// module: Feature package: app
 

@@ -153,7 +153,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// What the loop hands each fill on a way grows with the fills and their labels.
 		#expect(workOfLibraries.map { $0[.findingValuesOfLaterRounds, default: 0] } == [14, 20, 26])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [714, 2_062, 4_818])
 	}
 
 	/// Each screen opens the next two, the last ones the first again, so the ways around the loop grow by a factor with each
@@ -239,15 +239,13 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
-		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each,
-		// and reads which of it each place leaves out.
+		// Every screen’s builder is in reach of every place too, and the app lists, compares, joins and binds what is in reach of each.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.findingPlaceWays: [70, 240, 880],
 			.comparingLibraryLevels: [25, 75, 250],
 			.bindingTypeBodies: [124, 314, 919],
 			.joiningFieldsOfACase: [10, 45, 190],
 			.listingFieldsOfEveryWay: [30, 135, 570],
-			.findingReadsOfValuesPlacesLeaveOut: [45, 110, 315],
 		])
 	}
 
@@ -299,7 +297,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
 		}
 		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
-		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [602, 2_234, 8_570])
 		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
 		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps.allSatisfy { $0.ways > 0 })
@@ -307,6 +305,48 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(workOfApps.map(\.fields) == [49, 225, 961])
 		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
+	}
+
+	/// Each library of a chain fills both places of the library before it with types that leave two places of their own open. It
+	/// writes a function for each way through the filled places, and the ways double with each library, so its code and its work
+	/// are exponential in the libraries of the chain. The debt is listed in `Documentation/Design/growth-debt.md` (item 218 of the
+	/// 2.4.8 list). Only the steps that read the ways in the functions’ types, or the levels that each level holds, grow faster
+	/// than the lines written.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLinesItWrites_whenEachLibraryOfAChainFillsTwoPlacesOfTheOneBefore() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for libraries in [4, 6, 8, 10] {
+			try await work.append(countedWork(of: chainOfLibraries(libraries)))
+		}
+		let lines = work.map { $0[.writingFunctionLines, default: 0] }
+		#expect(lines == [156, 724, 3_020, 12_228])
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return zip(zip(counts.dropFirst(), counts), zip(lines.dropFirst(), lines)).contains { counts, lines in counts.0 * lines.1 * 10 > counts.1 * lines.0 * 11 }
+		}
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
+			.comparingLibraryLevels: [71, 371, 1_607, 6_587],
+			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
+		])
+	}
+
+	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of
+	/// the module before and hold two places each, which the next module fills.
+	private func chainOfLibraries(_ count: Int) -> [ModuleFixture] {
+		(0..<count).map { index in
+			let places = (0..<2).map { "@Instantiated let place\($0): any Place\(index)x\($0)" }
+			let library = seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: index == 0 ? places : ["@Instantiated let library\(index - 1): Library\(index - 1)"])
+			let fills = (0..<(index == 0 ? 0 : 2)).map { LibraryAppType("Fill\(index)x\($0)", .fulfilling("Place\(index - 1)x\($0)"), places).source(reversed: false, isInOneModule: false, isSendable: false) }
+			let imports = (0..<index).map { "import Lib\($0)\n" }.joined()
+			return ModuleFixture(
+				name: "Lib\(index)",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Place\(index)x0: AnyObject {}\n\npublic protocol Place\(index)x1: AnyObject {}"] + ([library] + fills).map { imports + "\n" + $0 },
+				dependencies: (0..<index).map { "Lib\($0)" },
+			)
+		}
 	}
 
 	/// Each loop has three types and a place of the app’s, and leads through a place of another library that a fourth type of
@@ -346,27 +386,20 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_250, 13_090, 28_690],
+			.findingValuesMadeAnew: [5_582, 11_758, 26_030],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
 		]
-		// Each loop leads through a fill that a call passes on by name, and the library’s places are read a second time for that.
-		let countsWhilePlacesAreReadTwice: [GenerationWork.Step: [Int]] = [
-			.findingValuesMadeAnew: [6_954, 14_498, 31_506],
-			.findingValuesOfLaterRounds: [4_168, 11_328, 34_480],
-		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
-			if let limits = limits[step] {
-				if let countsOfToday = countsWhilePlacesAreReadTwice[step] {
-					withKnownIssue("The places of a library whose loop closes through a fill passed on by name are read twice.") {
-						#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-					}
-					#expect(zip(counts, countsOfToday).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-				} else {
+			if step == .findingValuesOfLaterRounds, let limits = limits[step] {
+				withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
 					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 				}
+				#expect(counts == [4_760, 12_384, 36_272])
+			} else if let limits = limits[step] {
+				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 			} else {
 				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
 			}
