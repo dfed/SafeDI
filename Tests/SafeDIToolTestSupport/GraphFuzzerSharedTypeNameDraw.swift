@@ -113,7 +113,7 @@ enum GraphFuzzerSharedTypeNameDraw {
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
-		/// Whether the code generated for `App` can spell a type only with its module’s name, which it doesn’t do yet: `App`’s
+		/// Whether the code generated for `App` can spell a type only with its module’s name: `App`’s
 		/// file sees two types named `Session` or `Window`, and the code names one.
 		var appNeedsModuleName: Bool {
 			let appSeesTwoSessions = switch secondSession {
