@@ -340,10 +340,12 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenNoRoundOpenedTheLevelThatLeadsBackToThePlace(reversed: Bool) async {
 		let modules = Self.houseOpensYardBesidePassage.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between the builder for `Hatch`’s `attic: any Attic` (`attic` of `atticBuilder`) and the call by which `Yard` instantiates `Hatch` again (`hatchBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Passage`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Hatch`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Attic` in module `Doors` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
-			"""
+			["House", "Passage"].map { type in
+				"""
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between where `\(type)` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Loft`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
+				"""
+			}.joined(separator: "\n")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
