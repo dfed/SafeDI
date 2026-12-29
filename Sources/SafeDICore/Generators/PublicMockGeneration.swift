@@ -151,15 +151,12 @@ extension ScopeGenerator {
 	/// it, which only a module-level configuration whose every member is proven so does
 	/// (`MockLowering.publicConfigurationDeclarations(of:context:sendableConfigurationTypeNames:)`).
 	///
-	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members. Where a member can't
-	/// tell, each level has an initializer without such members too, which Swift picks for a call that names none of them,
-	/// and the configuration holds whether it was made with one that takes them.
-	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, indent: String) -> [String] {
+	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members, or, where a member
+	/// can't tell (`isLeftOutApart`), holds whether it is the one that stands for being left out.
+	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, isLeftOutApart: Bool = false, indent: String) -> [String] {
 		// A mock's `SafeDIOverrides` whose only member was a closure its call cannot be handed keeps its initializer.
 		guard !members.isEmpty else { return ["\(indent)public init() {}"] }
 		let memberIndent = "\(indent)\(standardIndent)"
-		let mayHoldSetValue = ReservedName.mockConfigurationMayHoldSetValuePropertyName
-		let holdsMemberThatCannotTell = tellsWhetherSet && members.contains { $0.settingTest == .none }
 		let storage = ConfigurationStorage(fields: members.map { member in
 			ConfigurationStorage.Field(
 				name: member.name,
@@ -169,13 +166,10 @@ extension ScopeGenerator {
 				documentation: member.documentation,
 				isProvenSendable: member.isProvenSendable,
 			)
-		} + (holdsMemberThatCannotTell ? [ConfigurationStorage.Field(name: mayHoldSetValue, typeSource: "Bool", parameterTypeSource: "Bool", accessPrefix: "private ", documentation: nil, isProvenSendable: true)] : []))
+		}, isLeftOutApart: isLeftOutApart)
 		var lines = [String]()
-		var namesTakenByInitializers = Set<[String]>()
-		let levels = publicInitializerLevels(of: members)
-		for (level, takesMembersThatCannotTell) in levels.flatMap({ level in holdsMemberThatCannotTell ? [(level, false), (level, true)] : [(level, true)] }) {
-			let takenMembers = members.filter { $0.access >= level && (takesMembersThatCannotTell || $0.settingTest != .none) }
-			guard namesTakenByInitializers.insert(takenMembers.map(\.name)).inserted else { continue }
+		for level in publicInitializerLevels(of: members) {
+			let takenMembers = members.filter { $0.access >= level }
 			let takenNames = Set(takenMembers.map(\.name))
 			let levelPrefix = level == .internal ? "" : "\(level.spelledOnGeneratedDeclaration) "
 			if takenMembers.isEmpty {
@@ -188,8 +182,7 @@ extension ScopeGenerator {
 				lines.append("\(indent)) {")
 			}
 			lines.append(contentsOf: storage.initialization(
-				to: members.map { takenNames.contains($0.name) ? $0.name : $0.omittedValue }
-					+ (holdsMemberThatCannotTell ? ["\(takenMembers.contains { $0.settingTest == .none })"] : []),
+				to: members.map { takenNames.contains($0.name) ? $0.name : $0.omittedValue },
 				indent: memberIndent,
 			))
 			lines.append("\(indent)}")
@@ -197,6 +190,11 @@ extension ScopeGenerator {
 		}
 		// A public struct always has a member: a module-level configuration has its builder, and a public mock declares its
 		// `SafeDIOverrides` only for a tree with a node.
+		if isLeftOutApart {
+			// A public declaration’s default argument names it.
+			lines.append(contentsOf: storage.leftOutDeclarations(holding: members.map(\.omittedValue), accessPrefix: "@usableFromInline ", indent: indent))
+			lines.append("")
+		}
 		lines.append(contentsOf: storage.readers(indent: indent))
 		if tellsWhetherSet {
 			let tests = members.compactMap { member in
@@ -208,9 +206,8 @@ extension ScopeGenerator {
 				case .none:
 					nil
 				}
-			} + (holdsMemberThatCannotTell ? ["!\(mayHoldSetValue)"] : [])
-			lines.append("\(indent)/// Whether it overrides nothing, as where a test leaves it out.")
-			lines.append("\(indent)var \(ReservedName.mockConfigurationIsUnsetPropertyName): Bool { \(tests.joined(separator: " && ")) }")
+			}
+			lines.append(contentsOf: storage.isUnsetDeclaration(tests: tests, indent: indent))
 		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: indent))
