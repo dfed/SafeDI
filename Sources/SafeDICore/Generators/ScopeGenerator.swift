@@ -1371,8 +1371,9 @@ actor ScopeGenerator: Sendable {
 		/// The names of the builder functions of every node of the tree.
 		let builderFunctionNames: NamesBoundInMockTree
 		/// The properties the mocked type and the types of its tree instantiate only if available that nothing fulfills, each
-		/// once, in the order a walk of the tree in generation order first meets them. One a type built inside a `@Sendable`
-		/// builder function declares is left out: it is bound to `nil` there, since the function could not capture an override.
+		/// once, in the order a walk of the tree in generation order first meets them. One that only types built inside
+		/// `@Sendable` builder functions declare is left out: it is bound to `nil` there, since the function could not capture an
+		/// override. One that a type outside them declares too can reach both (`MockUnprovidedValues`).
 		var unavailableDependencyProperties = [Property]()
 		/// Those of `unavailableDependencyProperties` a type of the tree declares beneath another declaration of the label,
 		/// which hides `mock()`'s binding of the label there: `mock()` binds the override under a name apart, which the type
