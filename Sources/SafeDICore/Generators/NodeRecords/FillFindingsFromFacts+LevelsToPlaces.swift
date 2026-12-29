@@ -101,7 +101,8 @@ extension FillFindingsFromFacts {
 				valuesByLabel[value.property.label, default: []].append((value.property, declarations(named: value.declaringType, among: declarationsOnTheWay)))
 			}
 			return properties.filter { property in
-				let values = valuesByLabel[property.label, default: []]
+				// A value that gives the property's readers nothing leaves them `nil`, as in one module.
+				let values = valuesByLabel[property.label, default: []].filter { ScopeGenerator.provides($0.property, aFormReadBy: property) }
 				let isEveryValueHandedOn = values.allSatisfy { value in
 					value.declarations.allSatisfy { propertiesHandedByDeclaration[$0]?.contains(value.property) == true }
 				}
