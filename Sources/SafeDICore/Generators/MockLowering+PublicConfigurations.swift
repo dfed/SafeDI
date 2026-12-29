@@ -232,7 +232,7 @@ extension MockLowering {
 				defaultExpression: "nil",
 				omittedValue: "nil",
 				requiresSendable: requiresSendable,
-				settingTest: .isNotNil,
+				settingTest: defaultField.publicDefaultLiteral.map(PublicStructMember.SettingTest.isNeitherNilNorLiteral) ?? .isNotNil,
 				documentation: "`nil` keeps the default of `\(concreteType.asSource)`’s `\(defaultField.label.spelledWithoutBackticks)`.",
 			)
 		}

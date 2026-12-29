@@ -23,7 +23,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// An entry of a called public mock's `SafeDIOverrides` that sets nothing, however a test writes it, acts as one it leaves
-/// out. Each app is compiled in Swift 6 mode with its generated code and a program that prints the flag of the boat a crew
+/// out, and so does one that only writes out a default, as in SafeDI 2.4.6. Each app is compiled in Swift 6 mode with its generated code and a program that prints the flag of the boat a crew
 /// was handed. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
 struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	// MARK: Initialization
@@ -44,7 +44,7 @@ struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsValueOfCallersOwnEntry_whenEntryOfCalledMockSetsNothing(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectPrint(of: .crewReceivingBoatBuilder, order: order, printed: Self.flagsOfBoats)
+		try await expectPrint(of: .crewReceivingBoatBuilder, order: order, printed: Self.flagsOfBoats + Self.flagWithBerth)
 	}
 
 	/// The initializer that Swift picks where a test names no `note` tells that none is set, since the default a test leaves
@@ -62,7 +62,7 @@ struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsValueOfCallersOwnEntry_whenEntryOfCalledMockSetsNothingInThreadSafeLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectPrint(of: .crewReceivingThreadSafeBoatBuilder, order: order, printed: Self.flagsOfBoats)
+		try await expectPrint(of: .crewReceivingThreadSafeBoatBuilder, order: order, printed: Self.flagsOfBoats + Self.flagWithBerth)
 	}
 
 	// MARK: Private
@@ -73,7 +73,14 @@ struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	empty entry: red
 	entry that holds an empty one: red
 	no builder: red
+	default written out: red
 	flag: blue
+	"""
+
+	/// Swift gives `5` the type `Int` by itself, and no mock runs the `==` of another type.
+	private static let flagWithBerth = """
+
+	default that isn’t compared: white
 	"""
 
 	private var filesToDelete: [URL]
@@ -109,14 +116,16 @@ extension MockLibraryTypesApplication {
 
 			@Instantiable
 			public final class Boat: Instantiable {
-			    public init(motor: Motor, crewBuilder: Instantiator<Crew>, flag: String = "white") {
+			    public init(motor: Motor, crewBuilder: Instantiator<Crew>, flag: String = "white", berth: Int64 = 5) {
 			        self.motor = motor
 			        self.crewBuilder = crewBuilder
 			        self.flag = flag
+			        self.berth = berth
 			    }
 			    @Instantiated let motor: Motor
 			    @Received let crewBuilder: Instantiator<Crew>
 			    public let flag: String
+			    public let berth: Int64
 			}
 
 			/// Its initializer isn't public, so a mock of another module calls its mock.
@@ -142,7 +151,7 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in entriesOfCalledMock(order: order, opening: ".init(", closing: ")") },
+		program: { order in entriesOfCalledMock(order: order, opening: ".init(", closing: ")", setsBerth: true) },
 	)
 
 	/// A crew receives its own builder too, and a boat has a default for a `String?`.
@@ -214,14 +223,16 @@ extension MockLibraryTypesApplication {
 
 			@Instantiable
 			public final class Boat: Instantiable {
-			    public init(motor: Motor, crewBuilder: SendableInstantiator<Crew>, flag: String = "white") {
+			    public init(motor: Motor, crewBuilder: SendableInstantiator<Crew>, flag: String = "white", berth: Int64 = 5) {
 			        self.motor = motor
 			        self.crewBuilder = crewBuilder
 			        self.flag = flag
+			        self.berth = berth
 			    }
 			    @Instantiated let motor: Motor
 			    @Received let crewBuilder: SendableInstantiator<Crew>
 			    public let flag: String
+			    public let berth: Int64
 			}
 
 			/// Its initializer isn't public, so a mock of another module calls its mock.
@@ -247,13 +258,13 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in entriesOfCalledMock(order: order, opening: "{ .init(", closing: ") }") },
+		program: { order in entriesOfCalledMock(order: order, opening: "{ .init(", closing: ") }", setsBerth: true) },
 	)
 
 	/// A program that prints the flag of a crew's boat for each way to write the entry of the crew's own mock, which stands
 	/// between `opening` and `closing`, beside the entry of the fleet's own boats.
 	@Sendable
-	private static func entriesOfCalledMock(order: PropertyOrder, opening: String, closing: String, setsNote: Bool = false) -> String {
+	private static func entriesOfCalledMock(order: PropertyOrder, opening: String, closing: String, setsNote: Bool = false, setsBerth: Bool = false) -> String {
 		func line(_ name: String, crew: String?, printing value: String = "boat.flag") -> String {
 			let boatEntry = #"boatBuilder: .init(flag: "red")"#
 			let entries = crew.map { order.arranged(boatEntry, "crewBuilder: \(opening)\($0)\(closing)") } ?? boatEntry
@@ -270,8 +281,10 @@ extension MockLibraryTypesApplication {
 			line("empty entry", crew: "boatBuilder: .init()"),
 			line("entry that holds an empty one", crew: "boatBuilder: .init(motor: .init())"),
 			line("no builder", crew: "boatBuilder: .init(nil)"),
+			line("default written out", crew: #"boatBuilder: .init(flag: "white")"#),
 			line("flag", crew: #"boatBuilder: .init(flag: "blue")"#),
-		] + (setsNote ? [line("note", crew: #"boatBuilder: .init(note: "windy")"#, printing: #"boat.flag + " " + (boat.note ?? "none")"#)] : []))
+		] + (setsNote ? [line("note", crew: #"boatBuilder: .init(note: "windy")"#, printing: #"boat.flag + " " + (boat.note ?? "none")"#)] : [])
+			+ (setsBerth ? [line("default that isn’t compared", crew: "boatBuilder: .init(berth: 5)")] : []))
 			.joined(separator: "\n")
 	}
 }
