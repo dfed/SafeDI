@@ -50,6 +50,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		Loop(entry: .room, makerOfLamp: .nobody, isWindowRequired: true),
 		Loop(entry: .room, makerOfLamp: .room, isWindowRequired: false),
 		Loop(entry: .room, makerOfLamp: .room, isWindowRequired: false, holderOfWindow: .nook),
+		Loop(entry: .room, makerOfLamp: .room, isWindowRequired: false, holderOfWindow: .porch),
 		Loop(entry: .passage, makerOfLamp: .nobody, isWindowRequired: false),
 		Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: false),
 		Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: true),
@@ -276,6 +277,8 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case nook
 			/// A library type of another module that each `Room` builds, whose place `House` passes up to the app.
 			case attic
+			/// A type that fills the place of `Gate`, a library type of another module that each `Room` builds beside its `Door`.
+			case porch
 			case passage
 			/// The first type between `Passage` and `Room`.
 			case cellar
@@ -303,6 +306,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, houseReceivesLamp: true),
 				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .nook),
 				Loop(entry: .room, makerOfLamp: .doorItself, isWindowRequired: isWindowRequired, ownerOfLamp: .root),
+				Loop(entry: .room, makerOfLamp: .door, isWindowRequired: isWindowRequired, holderOfWindow: .porch),
 				Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: isWindowRequired, ownerOfLamp: .root),
 				Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .cellar),
 			]
@@ -338,6 +342,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case .room, .roomAndPassage, .roomTwice: "`Room`"
 			case .nook: "`Nook`"
 			case .attic: "`Attic`"
+			case .porch: "`Porch`"
 			case .passage: "`Passage`"
 			case .cellar: "`Cellar0`"
 			}
@@ -429,6 +434,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case .room: ["room": ["window"]]
 			case .nook: ["room": ["nook.window"]]
 			case .attic: ["room": ["attic.window"]]
+			case .porch: ["room": ["gateBuilder.instantiate().window"]]
 			case .passage: ["passage": ["window"]]
 			case .cellar: ["passage.cellar0": ["window"]]
 			case .roomAndPassage: ["passage": ["window"], "room": ["window"]]
@@ -461,6 +467,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			case .roomTwice: [window, window.replacingOccurrences(of: "let window:", with: "let skylight:")]
 			case .nook: ["@Instantiated public let nook: Nook"]
 			case .attic: ["@Instantiated public let attic: Attic"]
+			case .porch: ["@Instantiated public let gateBuilder: Instantiator<Gate>"]
 			case .passage, .cellar: [String]()
 			}
 			let windowsOfPassage = holderOfWindow == .passage || holderOfWindow == .roomAndPassage ? [window] : []
@@ -470,11 +477,13 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			\(Self.type("Lamp", []))
 			\(Self.type("Door", isLibraryType: true, (makerOfLamp == .door ? ["@Forwarded public let lamp0: Lamp"] : []) + made(by: .doorItself) + ["@Instantiated public let hall: any Hall"]))
 			\(holderOfWindow == .attic ? "\(windowDeclarations)\n\(Self.type("Attic", isLibraryType: true, (atticReceivesLamp ? ["@Received public let lamp0: Lamp"] : []) + [window]))" : "")
+			\(holderOfWindow == .porch ? "public protocol Side: AnyObject {}\n\(Self.type("Gate", isLibraryType: true, ["@Instantiated public let side: any Side"]))" : "")
 			// module: Houses package: Shop
 			import Doors
 			\(holderOfWindow == .attic ? "" : windowDeclarations)
 			\(Self.type("Passage", conformances: ", Hall", fulfilling: "Hall", made(by: .passage) + windowsOfPassage + [numberOfCellars == 0 ? nextRoom : "@Instantiated public let cellar0: Cellar0"]))
 			\(holderOfWindow == .nook ? Self.type("Nook", [window]) : "")
+			\(holderOfWindow == .porch ? "\(Self.type("Porch", conformances: ", Side", fulfilling: "Side", [window]))\nextension Gate { public var window: (any Window)? { (side as! Porch).window } }" : "")
 			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: \(isDoorBuilderSendable ? "Sendable" : "")Instantiator<Door>"] + propertiesOfRoom))
 			\(Self.type("House", isLibraryType: true, (ownerOfLamp == .house ? lampDeclarations : []) + (houseReceivesLamp ? ["@Received public let lamp0: Lamp"] : []) + ["@Instantiated public let \(entry.rawValue): \(entry == .room ? "Room" : "Passage")"]))
 			\(cellars.joined(separator: "\n"))
