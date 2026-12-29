@@ -257,6 +257,36 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
+	/// A `Sendable` builder’s function captures the entry for the `Shelf` beneath `Vault`, since `Desk` renames the label. `Vault`,
+	/// which instantiates a lamp of its own, gets `nil` there. Without the entry both get `nil`, never the forwarded lamp.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToReaderInSendableFunction_whenAnotherTypeRenamesForwardedValue(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", "vaultBuilder", "SendableInstantiator<Vault>"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#, "readingLamp", "Lamp?"),
+				]),
+			] + Self.vaultAndShelf,
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let vault = room.vaultBuilder.instantiate()
+			    print([room.lamp, room.desk.readingLamp, vault.lamp, vault.shelf.lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "nil", "nil"]
+			["forwarded", "override", "nil", "override"]
+			""",
+		)
+	}
+
 	/// The mock binds the entry by itself for `Vault`, under a name apart from everything else that it binds.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
