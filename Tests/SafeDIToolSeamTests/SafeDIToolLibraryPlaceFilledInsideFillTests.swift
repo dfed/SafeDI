@@ -1027,7 +1027,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 	/// Where `Street` fills the place of `House` with a plain type of its own module, the place that this type leaves open is
 	/// `Street`’s own. A lamp that a library type makes or is forwarded is nearer than the app’s, and the fill inside `Room`’s
-	/// `Sendable` builder can’t be handed it.
+	/// `Sendable` builder can’t be handed it. Where `Street` makes the lamp, the `Hall` that it opens itself has an error too.
 	@Test(arguments: [
 		(app: AppOfLibraryTypesInARow(lampOfHouse: .made, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true), declaring: "House"),
 		(app: AppOfLibraryTypesInARow(lampOfWing: .made, isManorTheOnlyLibraryOfHouses: true, isRoomBuiltByStreet: true), declaring: "Wing"),
@@ -1041,7 +1041,11 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			"""
 			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.declaring)` declares outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(ofLampIn: app.declaring, module: "Houses", of: modules)):5: note: `\(app.declaring)` declares `lamp: Lamp` here.
-			"""
+			""" + (app.app.lampOfStreet == .made ? """
+
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `Street` builds where it calls `Hall`, but `Street` passes the builder for `Hall`’s `wallBuilder: ErasedInstantiator<(), any Hanging>` (`wallBuilder` of `picture_HangingBuilder`) on from its own caller, which cannot hand it `Street`’s values. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Picture` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["Streets"]!["Streets.swift"]):\(Self.line(ofLampIn: "Street", module: "Streets", of: modules)):5: note: `Street` declares `lamp: Lamp` here.
+			""" : "")
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
