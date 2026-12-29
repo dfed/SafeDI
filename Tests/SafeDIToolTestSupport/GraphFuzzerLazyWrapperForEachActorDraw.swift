@@ -35,14 +35,15 @@ import Foundation
 /// The axes of the shape matrix the draw draws:
 /// - What the second room has (the instance, a `SendableLazilyInstantiated`, a `LazilyInstantiated` where the first room's may hold
 ///   none): drawn.
-/// - Where the builder of the actors stands (`Site`): drawn. In a library, whose place the app fills with what the actor holds; in the
-///   app alone; in the fill of a library type's place; and in the fill of the place of a library's actor.
+/// - Where the builder of the actors stands (`Site`): taken in turn, by seed. In a library, whose place the app fills with what the actor holds; in the
+///   app alone; in the fill of a library type's place; in the fill of the place of a library's actor; and in a library whose actor
+///   fills the place of a second library, so that the builder makes a type of that one.
 /// - How many classes stand between a room and that builder (none, one, two): drawn.
 /// - How the actor reaches `Child` (a lazy value, a builder, a lazy value whose own child reads the ledger): drawn.
 /// - Whether the root's mock builds the rooms: drawn where the app alone declares them.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
-/// - The library's Swift language mode (5 or 6): drawn where the library's rooms hold the builder of an actor themselves. The app
-///   is in the Swift 5 mode.
+/// - The library's Swift language mode (5 or 6): drawn where the library's rooms hold the builder of an actor, or
+///   of the second library's type, themselves. The app is in the Swift 5 mode.
 ///
 /// Cells not drawn, each with its reason:
 /// - A first room whose wrapper may hold no ledger, where no library type stands beneath the rooms: SafeDI refuses it, since one
@@ -81,6 +82,9 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		case fillOfLibraryPlace
 		/// The app's class with the builder fills the place of an actor that library rooms build.
 		case fillOfLibraryActor
+		/// The library's class with the builder opens a type of a second library, whose place an actor of the first one fills, and the
+		/// app fills that actor's place with the class that holds `Child`.
+		case actorInPlaceOfSecondLibrary
 	}
 
 	/// How an actor, or the class that fills its place, reaches what reads the ledger.
@@ -109,7 +113,8 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
-		let site = random.element(of: Site.allCases)
+		// Taken in turn, so that few seeds draw each site with every form.
+		let site = Site.allCases[Int(seed % UInt64(Site.allCases.count))]
 		let heldBySecondRoom = random.element(of: HeldBySecondRoom.allCases.filter { site != .appRooms || $0 != .wrapperOfInstanceThatMayBeMissing })
 		let classesBetween = random.element(of: [0, 1, 2])
 		let reader = random.element(of: Reader.allCases)
@@ -124,7 +129,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			reader: reader,
 			isMock: site == .appRooms && isMock,
 			propertiesAreReversed: propertiesAreReversed,
-			isLibraryInSwift6Mode: isLibraryInSwift6Mode && classesBetween == 0 && (site == .libraryRooms || site == .fillOfLibraryActor),
+			isLibraryInSwift6Mode: isLibraryInSwift6Mode && classesBetween == 0 && [.libraryRooms, .fillOfLibraryActor, .actorInPlaceOfSecondLibrary].contains(site),
 		)
 	}
 
@@ -134,7 +139,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		GraphFuzzerTemplateOracle.Graph(name: "lazy wrapper for each actor seed \(draw.seed)", modules: modules(of: draw), probePaths: probePaths(of: draw))
 	}
 
-	/// The modules of `draw`: `Library`, and `App`, which declares the root.
+	/// The modules of `draw`: `SecondLibrary`, `Library`, and `App`, which declares the root.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
 		let prefix = draw.typePrefix
 		func declaration(of type: String, as kind: String = "final class", macroArguments: String = "", conformances: String = "", _ members: [Member]) -> String {
@@ -194,11 +199,23 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			"public protocol \(prefix)Cover {}\n",
 			"@Instantiable\npublic final class \(prefix)Ledger: Instantiable, @unchecked Sendable {\n    public init() {}\n}\n",
 		]
+		var secondLibrary = [String]()
 		var app = readers
 		switch draw.site {
 		case .libraryRooms:
 			let (walls, member) = between(and: sheetBuilder, macroArguments: isLibrary)
 			library += [declaration(of: "Sheet", as: "actor", macroArguments: isLibrary, [badge])] + walls + rooms(holding: member, macroArguments: isLibrary) + [page(macroArguments: isLibrary)]
+			app.append(declaration(of: "Pin", macroArguments: fills("Badge").arguments, conformances: fills("Badge").conformances, [read]))
+		case .actorInPlaceOfSecondLibrary:
+			let content = fills("Content")
+			let (walls, member) = between(and: instantiated("frameBuilder", "Instantiator<\(prefix)Frame>"), macroArguments: isLibrary)
+			secondLibrary = [
+				"public protocol \(prefix)Content {}\n",
+				declaration(of: "Frame", macroArguments: isLibrary, [instantiated("content", "any \(prefix)Content")]),
+			]
+			library += [
+				declaration(of: "Sheet", as: "actor", macroArguments: "\(isLibrary), \(content.arguments)", conformances: content.conformances, [badge]),
+			] + walls + rooms(holding: member, macroArguments: isLibrary) + [page(macroArguments: isLibrary)]
 			app.append(declaration(of: "Pin", macroArguments: fills("Badge").arguments, conformances: fills("Badge").conformances, [read]))
 		case .appRooms:
 			let (walls, member) = between(and: sheetBuilder, macroArguments: "")
@@ -223,9 +240,11 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			// The mock is internal, and the probe stands in a module of its own.
 			app.append("extension \(prefix)Root {\n    public static func mocked() -> \(prefix)Root { mock() }\n}\n")
 		}
+		let librariesSettings = VerificationCompilerSettings(swiftLanguageMode: draw.isLibraryInSwift6Mode ? "6" : "5")
 		return [
-			ModuleFixture(name: "Library", packageName: "librarypackage", swiftFileContentByFilePath: ["Library.swift": (["import SafeDI\n"] + library).joined(separator: "\n")], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: draw.isLibraryInSwift6Mode ? "6" : "5")),
-			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": (["import Library\nimport SafeDI\n"] + app).joined(separator: "\n")], dependencies: ["Library"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
+			ModuleFixture(name: "SecondLibrary", packageName: "secondlibrarypackage", swiftFileContentByFilePath: ["SecondLibrary.swift": (["import SafeDI\n"] + secondLibrary).joined(separator: "\n")], compilerSettings: librariesSettings),
+			ModuleFixture(name: "Library", packageName: "librarypackage", swiftFileContentByFilePath: ["Library.swift": (["import SafeDI\nimport SecondLibrary\n"] + library).joined(separator: "\n")], dependencies: ["SecondLibrary"], compilerSettings: librariesSettings),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": (["import Library\nimport SafeDI\nimport SecondLibrary\n"] + app).joined(separator: "\n")], dependencies: ["SecondLibrary", "Library"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
 		]
 	}
 
@@ -241,8 +260,17 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			"(room\(walls).panel.cover as! \(prefix)Pin).sheetBuilder"
 		case .fillOfLibraryActor:
 			"(room\(walls).lampBuilder.instantiate().badge as! \(prefix)Pin).sheetBuilder"
+		case .actorInPlaceOfSecondLibrary:
+			"room\(walls).frameBuilder"
 		}
-		let holderOfReader = draw.site == .libraryRooms ? "(sheet.badge as! \(prefix)Pin)" : "sheet"
+		let holderOfReader = switch draw.site {
+		case .libraryRooms:
+			"(sheet.badge as! \(prefix)Pin)"
+		case .appRooms, .fillOfLibraryPlace, .fillOfLibraryActor:
+			"sheet"
+		case .actorInPlaceOfSecondLibrary:
+			"((sheet.content as! \(prefix)Sheet).badge as! \(prefix)Pin)"
+		}
 		let ledgerRead = switch draw.reader {
 		case .lazyChild:
 			"child.instance.ledger"

@@ -129,11 +129,11 @@ struct SafeDIToolGraphFuzzerLazyWrapperForEachActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 60
+	private static let floorSeedCount: UInt64 = 70
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 2]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 60
+	private static let judgedSeedFloor = 70
 	/// Seeds of the floor whose graph the tool refuses today.
 	private static let refusedSeeds: [UInt64] = []
 	/// Seeds of the floor that fail today, and how.
