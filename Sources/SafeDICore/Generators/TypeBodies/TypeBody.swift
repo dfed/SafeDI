@@ -438,6 +438,9 @@ struct TypeBody: Sendable {
 		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
 		/// the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
 		var isReadUncheckedForActor = false
+		/// Whether the builders and lazy wrappers of the actor that the body builds call that closure themselves, so that Swift
+		/// refuses the actor (`TypeBodies.actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
+		var isReadByWrappersOfActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
