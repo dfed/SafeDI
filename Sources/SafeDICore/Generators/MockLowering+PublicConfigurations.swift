@@ -183,6 +183,7 @@ extension MockLowering {
 			members: members,
 			tellsWhetherSet: tellingWhetherSet?.publicTypeNames.contains(concreteType.asSource) == true,
 			isLeftOutApart: tellingWhetherSet?.publicTypeNamesLeftOutApart.contains(concreteType.asSource) == true,
+			isEvaluated: tellingWhetherSet?.publicTypeNamesEvaluated.contains(concreteType.asSource) == true,
 			indent: ScopeGenerator.standardIndent,
 		))
 		lines.append("}")
@@ -231,7 +232,7 @@ extension MockLowering {
 				defaultExpression: "nil",
 				omittedValue: "nil",
 				requiresSendable: requiresSendable,
-				isNilWhereUnset: true,
+				settingTest: .isNotNil,
 				documentation: "`nil` keeps the default of `\(concreteType.asSource)`’s `\(defaultField.label.spelledWithoutBackticks)`.",
 			)
 		}
@@ -244,7 +245,7 @@ extension MockLowering {
 			defaultExpression: defaultField.hasPublicProvider ? (access == .public ? forwarder : provider) : "nil",
 			omittedValue: defaultField.hasPublicProvider ? provider : "nil",
 			requiresSendable: requiresSendable,
-			isNilWhereUnset: !defaultField.hasPublicProvider,
+			settingTest: defaultField.hasPublicProvider ? defaultField.publicDefaultLiteral.map(PublicStructMember.SettingTest.isNotLiteral) ?? .none : .isNotNil,
 			documentation: "The default of `\(concreteType.asSource)`’s `\(defaultField.label.spelledWithoutBackticks)` unless set.",
 		)
 	}
@@ -292,7 +293,7 @@ extension MockLowering {
 					isUnlabeled: false,
 					documentation: nil,
 					isProvenSendable: sendableConfigurationTypeNames.contains(member.concreteType.asSource),
-					settingTest: .ofConfiguration,
+					settingTest: .ofConfiguration(isEvaluated: tellingWhetherSet?.publicTypeNamesEvaluated.contains(member.concreteType.asSource) == true),
 				)
 			}
 			let closureType = "(\(requiresSendable || childRequiresSendable ? "@Sendable " : "")\(builderClosureType))?"
