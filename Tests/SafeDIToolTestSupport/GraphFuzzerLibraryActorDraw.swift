@@ -84,7 +84,10 @@ import Foundation
 /// - A sheet that builds the page again beside a place of `Frame` that holds an instance or a lazy value: Swift refuses the
 ///   library's code, as it refuses SafeDI 2.4.6's.
 /// - A tally that isn't `Sendable` where the loop of `Room` and `Pole`, and what opens it, has only plain builders: Swift
-///   takes such an app, as with SafeDI 2.4.6 (item 141 of the list for 2.4.8). No test holds that.
+///   takes such an app where the room's place is only filled if available, as with SafeDI 2.4.6 (item 141 of the list for
+///   2.4.8). No test holds that.
+/// - A place that the app must fill in such a loop of plain builders, whose pole is an actor and which a builder opens: Swift
+///   refuses the library's code, as it refuses SafeDI 2.4.6's, which `SafeDIToolLibraryLoopOfActorsTests` holds.
 /// - A sheet that builds the page again and a ledger that isn't `Sendable`: Swift takes some of these apps, as with SafeDI 2.4.6
 ///   (item 141 of the list for 2.4.8), so `sharingLedger(in:)` draws no such loop.
 ///
@@ -152,7 +155,7 @@ enum GraphFuzzerLibraryActorDraw {
 		let isHeldByHouse: Bool
 		let isRoomActor: Bool
 		let isPoleActor: Bool
-		let blind: Blind
+		var blind: Blind
 		/// How the pole builds the next room.
 		let poleBuilder: Again
 		/// How the house builds the first room, where it doesn't hold it.
@@ -164,7 +167,25 @@ enum GraphFuzzerLibraryActorDraw {
 		/// loop, or what opens it, has a `Sendable` builder, whose function captures the tally.
 		var showsSwiftTheRace: Bool {
 			(isRoomActor || isPoleActor) && blind != .leftOpen
-				&& (poleBuilder == .sendableInstantiator || !isHeldByHouse && houseBuilder == .sendableInstantiator)
+				&& !hasOnlyPlainBuilders
+		}
+
+		/// Whether the loop, and what opens it, has only plain builders.
+		private var hasOnlyPlainBuilders: Bool {
+			poleBuilder != .sendableInstantiator && (isHeldByHouse || houseBuilder != .sendableInstantiator)
+		}
+
+		/// Whether Swift refuses the library's code: the pole of a loop that a builder opens is an actor, every builder is a plain
+		/// one, and the app must fill the room's place.
+		var isRefusedInLibrary: Bool {
+			isPoleActor && !isHeldByHouse && blind == .required && hasOnlyPlainBuilders
+		}
+
+		/// The loop, whose room gets a blind only if the app has one.
+		var withPlaceFilledOnlyIfAvailable: RoomLoop {
+			var loop = self
+			loop.blind = .onlyIfAvailable
+			return loop
 		}
 	}
 
@@ -267,7 +288,7 @@ enum GraphFuzzerLibraryActorDraw {
 	private static func roomLoop(from random: inout GraphFuzzerRandomNumberGenerator) -> RoomLoop {
 		let (isHeldByHouse, isRoomActor, isPoleActor) = (random.percentChance(50), random.percentChance(50), random.percentChance(50))
 		let blind = random.element(of: RoomLoop.Blind.allCases)
-		return RoomLoop(
+		let loop = RoomLoop(
 			isHeldByHouse: isHeldByHouse,
 			isRoomActor: isRoomActor,
 			isPoleActor: isPoleActor,
@@ -277,6 +298,7 @@ enum GraphFuzzerLibraryActorDraw {
 			// Only the app's `Shade` reads the tally.
 			tally: blind != .leftOpen && random.percentChance(50) ? .sendable : nil,
 		)
+		return loop.isRefusedInLibrary ? loop.withPlaceFilledOnlyIfAvailable : loop
 	}
 
 	/// The neighbor of `draw` whose `Pin` reads a ledger that isn't `Sendable` and that the root keeps.
