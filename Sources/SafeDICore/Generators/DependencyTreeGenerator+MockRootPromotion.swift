@@ -661,7 +661,7 @@ extension DependencyTreeGenerator {
 	/// that its world answers it too: `holeSiteProperties`, the root's children that are sites of holes, and
 	/// `rootChildProperties`, every property the root's children list, in build order (`ScopeGenerator.children`, or the
 	/// world's root edges), and `builtInstantiables`, the declarations the tree builds its types from, in the order the tree
-	/// first meets them (`MockTreeNames.propertyNodes`, or `MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	/// first meets them (`MockTreeNamesFromWorld.builtInstantiables(ofTree:of:)`).
 	///
 	/// A parameter `mock()` names apart has no field: the other holder of its label keeps the field, and a type beneath that
 	/// receives the named-apart form binds it again (`mockBindsAgain(receiving:beneath:)`), or, where no binding holds the

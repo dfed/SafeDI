@@ -1384,28 +1384,8 @@ actor ScopeGenerator: Sendable {
 		var sharedFilledCallBuilders: SharedFilledCallBuilders?
 		/// The family of each builder the tree's calls pass up, by the property each call's leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
-		/// Every node of the tree that builds a type, a node that closes a cycle included, each before its children, depth
-		/// first in generation order.
-		var propertyNodes = [PropertyNode]()
 		/// The properties the sites of holes at the root's level bind, in generation order.
 		var rootHoleSiteProperties = [Property]()
-
-		/// A node of the mock's tree that builds a type: what it builds, and where it is in the tree.
-		struct PropertyNode {
-			/// The index in `propertyNodes` of the node whose type declares this node's property, or `nil` for a node at the
-			/// root's level.
-			let parentIndex: Int?
-			let property: Property
-			/// The declaration the node builds its type from.
-			let instantiable: Instantiable
-			let erasedToConcreteExistential: Bool
-			/// Whether the node closes a cycle, so it builds nothing beneath it.
-			let isPropertyCycle: Bool
-			/// The node's generator.
-			let generator: ScopeGenerator
-			/// Whether the node is built inside a `@Sendable` builder function: its own, or one around it.
-			let isInsideSendableFunction: Bool
-		}
 	}
 
 	/// The parameters of the mock of `instantiable`, classified from what its root receives and declares (`inputs`) and from

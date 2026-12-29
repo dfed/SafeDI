@@ -1021,7 +1021,7 @@ extension ScopeGenerator {
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
-	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofTree:of:)`).
 	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> ReceiverModules {
 		var modulesByLabel = [String: Set<String?>]()
 		for instantiable in instantiables {
@@ -1409,7 +1409,7 @@ extension ScopeGenerator {
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
-	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofTree:of:)`).
 	static func treeReceivers(ofTypesBuiltFrom instantiables: [Instantiable], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
 		var receivers = mockedType.dependencies.map { (declaringType: mockedType.concreteInstantiable, dependency: $0) }
 		var declarations = Set(receivers.map { TreeReceiverDeclaration(declaringType: $0.declaringType, dependency: $0.dependency) })

@@ -95,9 +95,6 @@ extension MockLowering {
 		/// calls' builders and the places inside their fills read (`filledCallBuilders`).
 		var seamMockBuilders = [ScopeGenerator.MockRootParameters.SeamMockBuilder]()
 
-		/// The nodes of the tree that build a type, each before its children (`MockTreeNames.propertyNodes`).
-		var propertyNodes = [ScopeGenerator.MockTreeNames.PropertyNode]()
-
 		/// The name of the override of each property instantiated only if available that nothing fulfills
 		/// (`MockRootParameters.unavailableDependencyOverrideProperties`), which the type that declares the property binds it
 		/// from.
@@ -389,8 +386,7 @@ extension MockLowering {
 
 extension ScopeGenerator {
 	/// The parameters of the mock of `instantiable` other than its overrides, from the names of its tree, `tree`, and what
-	/// its root receives and declares, `inputs`, which a mock root's generator and its world both fill. Its `propertyNodes`
-	/// are empty.
+	/// its root receives and declares, `inputs`, which a mock root's generator and its world both fill.
 	static func lowerRootSignature(
 		of instantiable: Instantiable,
 		flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault],
