@@ -113,6 +113,34 @@ struct TypeBody: Sendable {
 		var isOfPlacesBuiltOnlyIfAvailable: Bool {
 			keys[keys.count - 1].holeType.builtType.isOptional
 		}
+
+		/// For each member of `way`, which leads to the innermost level, the one of the levels made around that whose place is
+		/// built with the value the member is handed, or `nil` where it is handed none. The whole is `nil` where a member takes a
+		/// value that nothing hands on there.
+		///
+		/// A place that an instantiator holds is built with what the instantiator forwards, and so is the member that leads out of
+		/// its library. Each level around the innermost one stands for one library that the loop came through, so the last such
+		/// member of the way is handed what the innermost of these levels is, the one before it what the next one out is, and so on.
+		func levelsHandingValues(toMembersOf way: [LevelStep], isMadeAround: Bool) -> [Int?]? {
+			var index = isMadeAround ? keys.count - 1 : 0
+			var levels = [Int?]()
+			for step in way.reversed() {
+				let enumCase = step.scopeEnum.cases[step.position]
+				guard case .place = enumCase.kind else {
+					levels.append(nil)
+					continue
+				}
+				index -= 1
+				if !enumCase.isHandedValueByInstantiator {
+					levels.append(nil)
+				} else if index >= 0, keys[index].holeType == step.scopeEnum.key.holeType {
+					levels.append(index)
+				} else {
+					return nil
+				}
+			}
+			return levels.reversed()
+		}
 	}
 
 	/// A level a type makes for a type it builds, all of whose members return levels the type can read.
@@ -894,7 +922,9 @@ struct TypeBody: Sendable {
 		///
 		/// With `includingValuesOfOtherModules`, a member counts too that only the module which declares its values’ struct can
 		/// call: such ways tell why no other leads to a level.
-		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false) -> WaysThroughFills {
+		///
+		/// Without `includingForwardedValues`, no way leads through a place whose instantiator forwards a value.
+		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false, includingForwardedValues: Bool = true) -> WaysThroughFills {
 			WaysThroughFills(from: key, countedAs: includingValuesOfOtherModules ? .findingPlacesAskedForBefore : .answeringReadsFromAbove) { key in
 				guard let scopeEnum = enumsByKey[key] else { return [] }
 				return scopeEnum.cases.enumerated().compactMap { position, enumCase in
@@ -905,7 +935,7 @@ struct TypeBody: Sendable {
 					} else {
 						false
 					}
-					guard isPlace || !levelsHeld.isEmpty, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
+					guard isPlace || !levelsHeld.isEmpty, includingForwardedValues || !enumCase.isHandedValueByInstantiator, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
 					return (position, levelsHeld)
 				}
 			}
