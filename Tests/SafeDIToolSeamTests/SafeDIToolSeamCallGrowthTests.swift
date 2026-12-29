@@ -261,8 +261,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for screens in [8, 16, 32] {
 			try await work.append(countedWork(of: Self.hubOfScreensThatLeadBack(screens)))
 		}
-		#expect(work.map { $0[.keepingFormsOfSeamWays, default: 0] } == [])
-		#expect(work.map { $0[.findingSeamWays, default: 0] } == [])
+		#expect(work.map { $0[.keepingFormsOfSeamWays, default: 0] } == [2_624, 6_208, 18_496])
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [338, 1_186, 4_418])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
