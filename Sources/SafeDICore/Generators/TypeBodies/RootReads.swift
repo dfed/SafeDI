@@ -400,6 +400,21 @@ struct RootReads {
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
 	}
 
+	/// Has no function take the rows `rowsByBody`, which lead to nothing that reads them (`MockValuesHiddenInLoops.rowsLeftOut`).
+	mutating func leaveOut(_ rowsByBody: [Int: [Int]]) {
+		guard !rowsByBody.isEmpty else { return }
+		for function in functions {
+			for row in rowsByBody[function.body, default: []] {
+				rows[function.firstRow + row].form = []
+				rows[function.firstRow + row].rootValue = Row.noValue
+				rows[function.firstRow + row].capturedValue = nil
+			}
+		}
+		let firstForwarded = bodies[functions[0].body].items.count
+		forwardedPositionsCaptured = Set(rows.lazy.compactMap(\.capturedValue).filter { $0 >= firstForwarded }.map { $0 - firstForwarded })
+		GenerationWork.record(rows.count, by: .settlingReadsOfRoot)
+	}
+
 	/// Where the root's answers to what the functions `callers` hand the parameter `label` of `library`'s initializer are;
 	/// `nil` where one of them is no call of that library, or always hands a value.
 	private mutating func rowsHanded(for label: String, byCalls callers: [Int], of library: TypeDescription, parametersByCaller: inout [Int: [String: TypeBody.Answer]]) -> [Int]? {

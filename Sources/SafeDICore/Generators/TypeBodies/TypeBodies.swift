@@ -360,6 +360,8 @@ struct TypeBodies: Sendable {
 	private(set) var copiesForActors = [Int: CopyForActor]()
 	/// Each value some body reads, by its index.
 	private(set) var values = [TypeBody.ReadValue]()
+	/// The values that loops keep (`valuesKeptByLoops(_:)`), by the numbers that items and calls name them by.
+	private(set) var numbersOfValuesKept = [(value: Int32, isHiddenByNeed: Bool)]()
 	/// Each way some read spells the property of a value, its type unwrapped: `any Service` and `Service` are one value.
 	private(set) var spellings = [Property]()
 
@@ -2663,6 +2665,7 @@ struct TypeBodies: Sendable {
 			let loops = loopsOfTypes()
 			noteLoopsOfMockedTypes(loops)
 			let valuesKeptByLoops = valuesKeptByLoops(loops)
+			numbersOfValuesKept = valuesKeptByLoops.map { (value: $0.value, isHiddenByNeed: $0.isHiddenByNeed) }
 			for value in valuesKeptByLoops {
 				for body in value.bodies where unsettled[body].rowByValue[value.value] == nil {
 					_ = addRow(of: value.value, isRequired: false, readers: [.receiving, .receivingOutsideFills], spelledAs: value.spelling, in: body)

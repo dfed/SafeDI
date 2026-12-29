@@ -328,6 +328,7 @@ extension DependencyTreeGenerator {
 			mockConditionalCompilation: mockConditionalCompilation,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
+			tellingWhetherSet: mockContext.typeBodies.configurations.tellingWhetherSet,
 		)
 		// The extensions that declare each host's homes, as its file writes them.
 		func homeExtensions(_ homeTexts: [(type: TypeDescription, text: String, rows: [Int32])]) -> [String] {
