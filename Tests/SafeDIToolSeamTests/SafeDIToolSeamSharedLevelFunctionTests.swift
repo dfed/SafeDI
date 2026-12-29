@@ -993,7 +993,35 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		#expect(steps == [86, 330, 1_298, 5_154])
 	}
 
+	/// An app lists its types for protocols of another module that have the names of a library's places. Which modules may declare
+	/// a place's protocol is found once for the library's module, so what each module adds doesn't grow with the places.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsModulesBeneathLibraryOnceForAllItsPlaces_whenAppListsTypesForOtherProtocolsOfTheNames() async throws {
+		var steps = [Int]()
+		for (places, modules) in [(4, 4), (4, 8), (4, 16), (16, 4), (16, 8), (16, 16)] {
+			try await steps.append(cost(of: Self.listedForOtherProtocols(places: places, modulesBeneath: modules), steps: [.comparingLibraryLevels]).cost.steps)
+		}
+		// Each module more adds one step, for 4 places as for 16. The rest looks at the places' own levels.
+		#expect(steps == [20, 24, 32, 158, 162, 170])
+	}
+
 	// MARK: Fixtures
+
+	/// `Page` leaves `places` places empty, whose protocols a module without `@Instantiable` types declares, beside
+	/// `modulesBeneath` other modules. The app lists a type for a protocol of each place's name that the module `Signs` declares.
+	private static func listedForOtherProtocols(places: Int, modulesBeneath: Int) -> [ModuleFixture] {
+		let protocols = (0..<places).map { "public protocol Badge\($0): AnyObject {}" }
+		let modulesOfTheirOwn = (0..<modulesBeneath).map { module("Part\($0)", [type("Part\($0)Type")], importing: []) }
+		let beneath = ["Kit"] + modulesOfTheirOwn.map(\.name)
+		let page = seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated(onlyIfAvailable: true) public let badge\($0): (any Badge\($0))?" })
+		let medals = (0..<places).map { "@Instantiable(fulfillingAdditionalTypes: [(any Signs.Badge\($0)).self])\npublic final class Medal\($0): Instantiable, Signs.Badge\($0) {\n\tpublic init() {}\n}" }
+		return [module("Kit", protocols, importing: [])] + modulesOfTheirOwn + [
+			module("Library", [page], importing: beneath),
+			module("Signs", protocols, importing: []),
+			module("App", medals + [root("Root", ["@Instantiated let page: Page"])], importing: beneath + ["Library", "Signs"]),
+		]
+	}
 
 	/// Three names in each of their six orders.
 	private static let namesInEveryOrder = [["Ant", "Bee", "Cat"], ["Ant", "Cat", "Bee"], ["Bee", "Ant", "Cat"], ["Bee", "Cat", "Ant"], ["Cat", "Ant", "Bee"], ["Cat", "Bee", "Ant"]]

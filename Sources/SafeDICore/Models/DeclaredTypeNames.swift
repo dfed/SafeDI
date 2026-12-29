@@ -50,6 +50,11 @@ struct DeclaredTypeNames: Sendable {
 
 	/// What the modules asked about depend on, each found once (`moduleNamesPossiblyDeclaring(_:writtenInModuleNamed:reading:)`).
 	struct ModulesBeneath {
+		/// How many modules were found beneath the modules asked about, each module counted once for each of these.
+		var moduleCount: Int {
+			moduleNamesByModuleName.values.reduce(0) { $0 + $1.count }
+		}
+
 		fileprivate var moduleNamesByModuleName = [String: Set<String>]()
 	}
 
