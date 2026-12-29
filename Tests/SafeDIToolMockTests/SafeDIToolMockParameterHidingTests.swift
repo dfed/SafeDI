@@ -127,6 +127,32 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(Self.nameOfFirstParameter(in: output) == "lamp_Lamp")
 	}
 
+	/// The public mock of `House` builds the loop as well, with the caller’s builder in place of the `lamp`: what one mock
+	/// builds says nothing about the names of the other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_namesValueByItsLabel_whenPublicMockBuildsSameLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let modules = MockLibraryTypesApplication(
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: [
+				"""
+				public final class Lamp: Sendable {
+				    public init() {}
+				}
+				""",
+				Self.type("Album", ["@Instantiated let lamp: Lamp", "@Instantiated let browserBuilder: Instantiator<Browser>"]),
+				Self.type("Browser", ["@Instantiated let shopBuilder: Instantiator<Shop>"]),
+				Self.type("Shop", ["@Instantiated let albumBuilder: Instantiator<Album>"]),
+				Self.type("Screen", ["@Instantiated let coverBuilder: Instantiator<Album>"], isMocked: true),
+				Self.type("House", ["@Instantiated let screen: Screen"], isMocked: true).replacing("generateMock: true", with: "generateMock: .public"),
+			].joined(separator: "\n\n"))],
+			program: { _ in "" },
+		).moduleFixtures(order: order)
+
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(Self.nameOfFirstParameter(in: output) == "lamp")
+	}
+
 	/// The loop is searched once for the module, whichever mocks enter it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

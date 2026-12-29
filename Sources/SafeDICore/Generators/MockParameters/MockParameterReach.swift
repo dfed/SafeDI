@@ -265,17 +265,22 @@ struct MockParameterReach {
 	}
 
 	/// By node, the first node of `graph` that a tree closes a cycle on where it meets the node beneath it: the node itself,
-	/// or one that builds the same type for the same label, the one lazily and the other at once, as cycle validation maps a
-	/// lazily instantiated property to the instance it stands for (`Property.asValidatedForDependencyCycles`).
+	/// or one of the same tree that builds the same type for the same label, the one lazily and the other at once, as cycle
+	/// validation maps a lazily instantiated property to the instance it stands for
+	/// (`Property.asValidatedForDependencyCycles`).
 	private static func firstNodesClosingCyclesOnEachOther(in graph: OrderedGraph<TypeFactsDeclaration>) -> [Int] {
 		struct BuiltProperty: Hashable {
 			let property: Property
-			let type: TypeDescription
+			/// The declaration’s, but for what tells the two properties apart.
+			let key: TypeFactsDeclaration.Key
 		}
 		var firstNodeByBuiltProperty = [BuiltProperty: Int]()
 		return graph.nodes.enumerated().map { node, declaration in
 			guard declaration.key.leaf == .none, let property = declaration.property else { return node }
-			let built = BuiltProperty(property: property.asValidatedForDependencyCycles, type: declaration.scope.instantiable.concreteInstantiable)
+			var key = declaration.key
+			key.property = -1
+			key.erasedToConcreteExistential = false
+			let built = BuiltProperty(property: property.asValidatedForDependencyCycles, key: key)
 			if let first = firstNodeByBuiltProperty[built] {
 				return first
 			} else {
