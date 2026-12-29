@@ -3547,7 +3547,8 @@ struct TypeBodies: Sendable {
 	private enum WayFromActor {
 		/// Each type on the way holds the next one as a plain instance.
 		case heldByActor
-		/// A builder or a lazy wrapper on the way captures the level, so the `actor` keeps what the level reads.
+		/// A builder or a lazy wrapper between the `actor` and the type that holds the place captures the level, so the `actor`
+		/// keeps what the level reads.
 		case openedByActor
 		/// A type that the `actor` holds declares itself `Sendable`, `@unchecked` included. Swift takes its author’s word for
 		/// what an instance holds, so an object in a place beneath it may share a value with the app.
@@ -3567,7 +3568,11 @@ struct TypeBodies: Sendable {
 		let held = Dictionary(holder.dependencies.map { ($0.property.label, $0.property) }, uniquingKeysWith: { first, _ in first })
 		return calls.map { call in
 			guard Int(call.spot) < level.cases.count, let property = held[level.cases[Int(call.spot)].name], property.propertyType.isConstant else { return .openedByActor }
-			guard let type = instantiables[property.typeDescription.unwrapped], type.declarationType != .actorType, type.isDeclaredSendable, isSurelySendable(property, mentionedBy: holder) else { return .heldByActor }
+			guard let type = instantiables[property.typeDescription.unwrapped], type.declarationType != .actorType, type.isDeclaredSendable else { return .heldByActor }
+			// A property declared by a protocol holds the type that fulfills it, here one of the holder’s own module, since another
+			// module’s may not be the one the library builds.
+			let isBuiltType = type.concreteInstantiable == property.typeDescription.unwrapped ? isSurelySendable(property, mentionedBy: holder) : type.moduleName == holder.moduleName
+			guard isBuiltType else { return .heldByActor }
 			return .heldBySendableType
 		}
 	}
