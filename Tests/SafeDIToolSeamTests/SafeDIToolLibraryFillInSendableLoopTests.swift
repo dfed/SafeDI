@@ -802,8 +802,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
 
-		// 4n² + 56n + 124: the square is of the keys of the fills around each fill, one set for each.
-		#expect(workByFillCount == [252, 412, 828])
+		// Each fill refers to the set of the fills around it, so a further one adds about as much, whatever the nesting: 2,112, 4,204
+		// and 8,408 for 16, 32 and 64 fills. A list of the keys for each set was a square, 4n² + 56n + 124.
+		#expect(workByFillCount == [324, 568, 1_076])
 	}
 
 	/// One library, whose shop opens the loop at its room and holds a lamp of its own. On the way through that lamp the loop
