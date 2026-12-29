@@ -327,7 +327,8 @@ public struct GenerationWork: Sendable {
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters and the types on it that
-		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
+		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way. Where a way comes back to a
+		/// type of a loop, also each label that the loop binds.
 		case comparingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
 		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
@@ -931,8 +932,8 @@ public struct GenerationWork: Sendable {
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function an `actor`’s initializer takes a level from, or such a function calls, once for each such call, to find its
 		/// `@Sendable` copy (`RootCode.declareLevelsOfActorsOnce()`). And the names of each function that builds an `actor` with a
-		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). It
-		/// grows with what the root writes.
+		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). And
+		/// each name tried for a row (`RootCode.rowNames`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
