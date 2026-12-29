@@ -61,6 +61,9 @@ struct MockTypeBodies: Sendable {
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
+			if rootByMockedType[instantiable.concreteInstantiable] != nil {
+				fatalError("removed place reached: two mocks of one type")
+			}
 			rootByMockedType[instantiable.concreteInstantiable] = position
 		}
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)

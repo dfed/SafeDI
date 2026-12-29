@@ -1617,7 +1617,7 @@ struct TypeFactsGraph: Sendable {
 				return nil
 			}
 			guard read.channel != .inlinePlaceBuilder else {
-				return inlinePlaceBuilderBinding(at: edge, of: read)
+				fatalError("removed place reached: a place that reads a builder from above")
 			}
 			// A member's rebinding at its top answers every read of the label from beneath it, before what its parent
 			// binds, its own label's included: a loop of one makes its own wrapper again.

@@ -114,7 +114,7 @@ extension Initializer {
 		unavailableProperties: Set<Property>?,
 	) -> CallArgument {
 		let source: ArgumentSource = if let unavailableProperties, unavailableProperties.contains(dependency.property) {
-			.nil
+			fatalError("removed place reached: a property passed as nil")
 		} else {
 			.binding(label: argument.innerLabel)
 		}
