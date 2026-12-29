@@ -50,6 +50,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Service
 				#endif
 
 				extension Root {
@@ -269,6 +270,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
 				#endif
 
 				extension Root {
@@ -378,6 +380,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
 				#endif
 
 				extension Root {
@@ -486,6 +489,8 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
+				import class Feature.Tag
 				#endif
 
 				extension Root {
@@ -634,6 +639,8 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
+				import class Feature.Tag
 				#endif
 
 				extension Root {
@@ -788,6 +795,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
 				#endif
 				#if canImport(Session)
 				import Session
@@ -956,6 +964,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
 				#endif
 
 				extension Root {
@@ -1780,6 +1789,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Tag
 				#endif
 				#if canImport(Middle)
 				import Middle
@@ -2065,6 +2075,8 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
+				import class Feature.Tag
 				#endif
 				#if canImport(Middle)
 				import Middle
@@ -2173,6 +2185,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"Middle": ["Middle.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Logger
 				#endif
 
 				extension Outer {
@@ -2252,6 +2265,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"App": ["App.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Tag
 				#endif
 				#if canImport(Middle)
 				import Middle
@@ -2988,6 +3002,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				#endif
 				#if canImport(Middle)
 				import Middle
+				import class Middle.Tag
 				#endif
 
 				nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
@@ -3018,6 +3033,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				"Middle": ["Middle.swift": """
 				#if canImport(Feature)
 				import Feature
+				import class Feature.Up
 				#endif
 
 				extension Outer {

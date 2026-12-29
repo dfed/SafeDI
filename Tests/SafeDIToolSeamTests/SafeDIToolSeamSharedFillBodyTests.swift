@@ -198,6 +198,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Service
 		#endif
 
 		extension Root {
@@ -253,6 +254,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Service
 		#endif
 
 		extension Root {
@@ -364,6 +366,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			expectGeneratedFiles(app.generatedFiles, ["App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Service
 			#endif
 
 			extension Root {
@@ -404,6 +407,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			expectGeneratedFiles(app.generatedFiles, ["Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Service
 			#endif
 
 			extension Root {
@@ -639,6 +643,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -688,6 +693,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -737,6 +743,7 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {

@@ -3970,6 +3970,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 			#endif
 			#if canImport(Lower)
 			import Lower
+			import class Lower.User
 			#endif
 			#if canImport(Middle)
 			import Middle

@@ -737,6 +737,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
+				BinaryLayoutField("importKind", \.importKind),
 			],
 			unwrittenProperties: [],
 		)
@@ -752,6 +753,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			sourceFilePath: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			importKind: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 		)
 		try fieldFlags.finish()
 	}
@@ -773,6 +775,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
+			writer.writeOptional(importKind, flaggedIn: &fieldFlags)
 		}
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}

@@ -97,6 +97,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -815,6 +816,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.HoleTangleMark
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -947,6 +949,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.HoleLogger
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
