@@ -829,8 +829,8 @@ extension DependencyTreeGenerator {
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
-						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations + [CallPassingUpPlaces.LevelOnPath(declarations: forwardedToPlace, number: nil), CallPassingUpPlaces.LevelOnPath(declarations: insideFills.carriedByReenteringCalls, number: nil)],
-						areLevelsHandedOn: call.areLevelsHandedOn + [false, false],
+						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations + [CallPassingUpPlaces.LevelOnPath(declarations: forwardedToPlace + insideFills.carriedByReenteringCalls, number: nil)],
+						areLevelsHandedOn: call.areLevelsHandedOn + [false],
 						withReason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace.place),
 						uncarriedDeclarations: way.uncarriedDeclarations,
 						calledCopyDeclarations: insideFills.calledCopyDeclarations,
