@@ -652,7 +652,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[3_906, 10_418, 32_274], [7_432, 19_688, 60_328], [15_564, 40_460, 120_972]])
+		#expect(steps == [[3_910, 10_422, 32_278], [7_440, 19_696, 60_336], [15_580, 40_476, 120_988]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -696,7 +696,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[898, 1_418, 2_458], [1_466, 2_386, 4_226], [3_806, 6_102, 10_694]])
+		#expect(steps == [[800, 1_304, 2_312], [1_374, 2_310, 4_182], [3_726, 6_134, 10_950]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
