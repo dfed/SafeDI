@@ -197,7 +197,7 @@ extension TypeBodies {
 					guard !held.passesUnprovided, !Self.isHidden(held, by: neededByType) else { continue }
 					if case let .row(above) = answer {
 						callersByRow[called, default: []].append(RowOfBody(body: index, row: Int(above)))
-					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable, namesOfOverrides[held.property.instanceOrValue, default: held.property.label] != held.property.label {
+					} else if body.isRoot, [.overrideOfOnlyIfAvailable, .declaredByTypeBehindOverride].contains(body.origin(of: answer)), namesOfOverrides[held.property.instanceOrValue, default: held.property.label] != held.property.label {
 						let value = held.property
 						overridesByRow[called, default: []].append((index, value.instanceOrValue))
 					}
