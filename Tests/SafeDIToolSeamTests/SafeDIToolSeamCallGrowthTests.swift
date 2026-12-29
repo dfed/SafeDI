@@ -204,7 +204,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await workBesideChain.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0])
 		}
 		#expect(work == [0, 0, 0])
-		#expect(workBesideChain == [352, 1_312, 5_032])
+		#expect(workBesideChain == [176, 656, 2_516])
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
@@ -231,10 +231,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryTypesWhoseFillLeadsBackToTheirCaller(gates)))
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [290, 1_602, 10_370])
-		// 18 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [5_168, 28_712, 183_128])
+		// 16 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_692, 26_412, 170_076])
 		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_476, 19_176, 120_528])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_376, 19_588, 126_956])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
