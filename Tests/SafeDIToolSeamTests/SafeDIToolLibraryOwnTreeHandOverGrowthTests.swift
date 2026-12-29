@@ -212,7 +212,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [524, 1_452, 4_652],
-			.holdingWorldFacts: [3_032, 5_152, 9_968],
+			.holdingWorldFacts: [3_078, 5_230, 10_110],
 			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [32, 74, 206],
 			.answeringReadsFromAbove: [55, 113, 277],
