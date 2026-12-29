@@ -35,9 +35,8 @@ import Foundation
 /// Every type’s name starts with `T<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
 ///
-/// Cells not listed, each with its reason:
-/// - A `Harbor` that receives the `Tone` itself: `SafeDIToolPublicMockPlaceReadsRoundsValueTests` holds what its place gets.
-/// - The SwiftPM plugin’s way of running the tool: `Final` reads the same two public mocks there.
+/// A cell not listed: a `Harbor` that receives the `Tone` itself. `SafeDIToolPublicMockPlaceReadsRoundsValueTests` holds what its
+/// place gets.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerPlaceReadsRoundsValueDraw {
 	/// Why SafeDI refuses a cell’s graph.
@@ -46,6 +45,9 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 		case valueOfEachRound
 		/// The place takes a `Tone?`, for the `Bell`, and `Live` requires a `Tone`. SafeDI 2.4.6 says the same.
 		case placeHoldsValueOnlyIfAvailable
+		/// The mock builds the next `Harbor` inside the `@Sendable` function of `Queue`, which can’t read the plain builder that
+		/// `mock()` takes for the place.
+		case builderOfPlaceIsNotSendable
 	}
 
 	struct Cell: Equatable {
@@ -57,7 +59,10 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 		let liveRequiresTone: Bool
 		/// Whether `Harbor` builds a `Bell`, which reads the `Tone` only if available.
 		let hasBell: Bool
-		let buildersAreSendable: Bool
+		/// Whether `Harbor` makes `Reader` with a `SendableInstantiator`.
+		let isReaderBuilderSendable: Bool
+		/// Whether `Reader` makes `Queue` with a `SendableInstantiator`.
+		let isQueueBuilderSendable: Bool
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
 
@@ -71,9 +76,11 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 		}
 
 		var refusal: Refusal? {
-			if sideBuildsTone, !isPlaceEmptyInLaterRounds {
+			if isPlaceRequired, isQueueBuilderSendable, !isReaderBuilderSendable {
+				.builderOfPlaceIsNotSendable
+			} else if sideBuildsTone, !isPlaceEmptyInLaterRounds {
 				.valueOfEachRound
-			} else if hasBell, liveRequiresTone, !buildersAreSendable {
+			} else if hasBell, liveRequiresTone, !isReaderBuilderSendable {
 				.placeHoldsValueOnlyIfAvailable
 			} else {
 				nil
@@ -85,9 +92,11 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 		[true, false].flatMap { isPlaceRequired in
 			[false, true].flatMap { liveRequiresTone in
 				[false, true].flatMap { hasBell in
-					[false, true].flatMap { buildersAreSendable in
-						[false, true].map { isReversed in
-							(sideBuildsTone: sideBuildsTone, isPlaceRequired: isPlaceRequired, liveRequiresTone: liveRequiresTone, hasBell: hasBell, buildersAreSendable: buildersAreSendable, isReversed: isReversed)
+					[false, true].flatMap { isReaderBuilderSendable in
+						[false, true].flatMap { isQueueBuilderSendable in
+							[false, true].map { isReversed in
+								(sideBuildsTone: sideBuildsTone, isPlaceRequired: isPlaceRequired, liveRequiresTone: liveRequiresTone, hasBell: hasBell, isReaderBuilderSendable: isReaderBuilderSendable, isQueueBuilderSendable: isQueueBuilderSendable, isReversed: isReversed)
+							}
 						}
 					}
 				}
@@ -100,7 +109,8 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 			isPlaceRequired: choices.isPlaceRequired,
 			liveRequiresTone: choices.liveRequiresTone,
 			hasBell: choices.hasBell,
-			buildersAreSendable: choices.buildersAreSendable,
+			isReaderBuilderSendable: choices.isReaderBuilderSendable,
+			isQueueBuilderSendable: choices.isQueueBuilderSendable,
 			isReversed: choices.isReversed,
 		)
 	}
@@ -120,8 +130,8 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 
 			"""
 		}
-		func builder(of name: String) -> String {
-			"\(cell.buildersAreSendable ? "Sendable" : "")Instantiator<\(prefix)\(name)>"
+		func builder(of name: String, isSendable: Bool) -> String {
+			"\(isSendable ? "Sendable" : "")Instantiator<\(prefix)\(name)>"
 		}
 		let tone = (declaration: "@Instantiated", label: "tone", type: "\(prefix)Tone")
 		let readsTone = (declaration: "@Received(onlyIfAvailable: true)", label: "tone", type: "\(prefix)Tone?")
@@ -137,7 +147,7 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 			"import Drawing\nimport SafeDI\n",
 			type("Bell", [readsTone]),
 			type("Reader", [
-				("@Instantiated", "queueBuilder", builder(of: "Queue")),
+				("@Instantiated", "queueBuilder", builder(of: "Queue", isSendable: cell.isQueueBuilderSendable)),
 				cell.isPlaceRequired ? ("@Instantiated", "detecting", "any \(prefix)Detecting") : ("@Instantiated(onlyIfAvailable: true)", "detecting", "(any \(prefix)Detecting)?"),
 			]),
 			type(
@@ -145,7 +155,7 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 				attribute: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Beacon).self], generateMock: .public)",
 				conformances: ", \(prefix)Beacon",
 				initializerAccess: "",
-				[("@Instantiated", "readerBuilder", builder(of: "Reader"))] + (cell.hasBell ? [("@Instantiated", "bell", "\(prefix)Bell")] : []),
+				[("@Instantiated", "readerBuilder", builder(of: "Reader", isSendable: cell.isReaderBuilderSendable))] + (cell.hasBell ? [("@Instantiated", "bell", "\(prefix)Bell")] : []),
 			),
 		]
 		let final = [
@@ -185,7 +195,7 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 		]
 	}
 
-	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "place that reads a round’s value, cell \(cell.number)", modules: modules(of: cell), probePaths: probePaths(of: cell))
+	static func graph(of cell: Cell, integration: MultiModuleIntegration) -> GraphFuzzerNilMockArgumentsOracle.Graph {
+		.init(name: "place that reads a round’s value, cell \(cell.number)", modules: modules(of: cell), integration: integration, probePaths: probePaths(of: cell))
 	}
 }
