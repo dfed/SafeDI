@@ -993,9 +993,11 @@ extension DependencyTreeGenerator {
 						reachedScopeEnums[scopeEnum.key] = scopeEnum
 					}
 				}
-				let passesOnWhatAnotherFills = plan.reachedSeamTypes.contains { seamType in
+				var passesOnWhatAnotherFills = false
+				var fillsPlaceWithItself = false
+				for seamType in plan.reachedSeamTypes {
 					// A library type of the component itself has only its first root yet, which lists no place.
-					guard componentIndexBySeamType[seamType] != plan.index, let holes = (knownSeamRoots[seamType] ?? nil)?.signature.holes else { return false }
+					guard componentIndexBySeamType[seamType] != plan.index, let holes = (knownSeamRoots[seamType] ?? nil)?.signature.holes else { continue }
 					let fulfillers = fulfillersBySeamType[seamType] ?? {
 						GenerationWork.record(holes.count, by: .findingFulfillersOfPlaces)
 						var typesMet = Set<TypeDescription>()
@@ -1006,7 +1008,10 @@ extension DependencyTreeGenerator {
 					}()
 					// Each library type that calls this one goes over the types found.
 					GenerationWork.record(fulfillers.count, by: .findingFulfillersOfPlaces)
-					return fulfillers.contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
+					for fulfiller in fulfillers {
+						passesOnWhatAnotherFills = passesOnWhatAnotherFills || plan.reachableTypeDescriptions.isDisjoint(with: fulfiller.instantiableTypes)
+						fillsPlaceWithItself = fillsPlaceWithItself || plan.component.contains(fulfiller.concreteInstantiable)
+					}
 				}
 				// The component can spell what fills a place as any type it fulfills. Looked for by its own name alone, a place was
 				// missing here and came back from whichever other component the same task settled with it (`settle(together:)`), so
@@ -1014,7 +1019,7 @@ extension DependencyTreeGenerator {
 				let placesReachedLeftNil = placesLeftNil.isEmpty ? [] : plan.reachedSeamTypes.flatMap { placesLeftNil[$0] ?? [] }.filter { place in
 					instantiables[place.fulfillingType].map { !plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) } == true
 				}
-				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills, placesLeftNil: placesReachedLeftNil)
+				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills, fillsPlaceWithItself: fillsPlaceWithItself, placesLeftNil: placesReachedLeftNil)
 			}
 			// Every level runs on as many tasks as it has components, up to the processors, whatever types they share, where the
 			// components have enough to go through for each task (`stepsPerTask`): they read the shared scopes and records and
@@ -1115,6 +1120,8 @@ extension DependencyTreeGenerator {
 		/// Whether the component calls a library type with a place whose fulfilling type its own trees don't reach, so that it
 		/// passes the place on. Beside a component that reaches the type it would fill it, so it settles alone.
 		let passesOnWhatAnotherFills: Bool
+		/// Whether a library type of the component fills a place of one that it calls.
+		let fillsPlaceWithItself: Bool
 		/// The places that the levels before left `nil` to settle and that the component would fill.
 		let placesLeftNil: [PlaceOfCallLeftNil]
 		/// What the component's passes go through: the types its trees reach, and the places of the library types they call. No
@@ -1347,8 +1354,10 @@ extension DependencyTreeGenerator {
 				seamRoots: Dictionary(input.plan.seams.map { ($0.concreteInstantiable, input.knownSeamRoots[$0.concreteInstantiable] ?? nil) }, uniquingKeysWith: { first, _ in first }).merging(settledBefore?.seamRoots.map { ($0.0, $0.1) } ?? []) { _, settled in settled },
 				// A component of one seam that does not reach itself settles after its first pass: the pass that would
 				// confirm it reads nothing the first pass changed. In a test, the confirming pass runs anyway and must find
-				// the same signature (`SeamSignatureObservation.confirmsSkippedPasses`).
-				maySkipConfirmingPass: !isLoop,
+				// the same signature (`SeamSignatureObservation.confirmsSkippedPasses`). A seam that fills a place of a library type
+				// it calls reads its own signature there, though its module may see no loop: a type on the way round can be of a
+				// module that isn’t among its dependencies.
+				maySkipConfirmingPass: !isLoop && !input.fillsPlaceWithItself,
 			)
 		}
 		// The record facts of every seam the pass reads from its facts: those of the
