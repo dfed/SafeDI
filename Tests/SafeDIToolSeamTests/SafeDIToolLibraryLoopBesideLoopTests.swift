@@ -72,15 +72,15 @@ struct SafeDIToolLibraryLoopBesideLoopTests: ~Copyable {
 		)
 	}
 
-	/// `Attic` builds itself again in a `@Sendable` function, and the lamp of `Pole` above it stands outside. The builders by which
-	/// `Pole` and `Attic` lead there are each told apart in the error.
+	/// `Attic` builds itself again in a `@Sendable` function, and the lamp of `Pole` above it stands outside. The error names both
+	/// types that open a `Room` first, with the builder that each hands its window.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenAtticBuildsItselfAgainThere(reversed: Bool) async {
+	mutating func generate_throwsUnfulfillable_whenAtticBuildsItselfAgainInSendableFunction(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares outside the `@Sendable` function that builds `atticBuilder: Instantiator<Attic>`, and SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) only what that function binds. Declare `@Forwarded let lamp: Lamp` on `Attic`, so that function binds it, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares between where `Attic` instantiates `room: Room` and where `Attic` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 25 : 24):2: note: `Pole` declares `lamp: Lamp` here.
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares outside the `@Sendable` function that builds `atticBuilder: SendableInstantiator<Attic>`, and SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) only what that function binds. Declare `@Forwarded let lamp: Lamp` on `Attic`, so that function binds it, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Pole` declares between where `House` instantiates `roomBuilder: Instantiator<Room>` and where `Attic` instantiates it again. Inline, the `Room` built again receives `Pole`’s `lamp`, but SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 25 : 24):2: note: `Pole` declares `lamp: Lamp` here.
 			"""
 		}) {

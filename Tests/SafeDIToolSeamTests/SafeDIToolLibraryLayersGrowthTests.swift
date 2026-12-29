@@ -418,12 +418,12 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.findingSeamReentrySteps, default: 0] > 0 }, "No loop leads through a fill, so the growth shows nothing.")
 		// `House` holds a builder of each loop, so the walk of a loop’s places looks at a label of each other loop. These are upper
-		// limits, today’s counts. A change may lower them and never raise them. Each loop takes about 200 steps of `findingValuesMadeAnew`
-		// to find what is bound on all ways round to each of its types.
+		// limits, today’s counts. A change may lower them and never raise them.
+		// A library of 32 or more such loops takes longer than on 2.4.6, which holds the release of 2.4.7.
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
 			.answeringReadsFromAbove: [190, 396, 856],
-			.findingValuesMadeAnew: [6_398, 13_454, 29_678],
+			.findingValuesMadeAnew: [5_582, 11_758, 26_030],
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
@@ -432,12 +432,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
-			if step == .findingValuesOfLaterRounds, let limits = limits[step] {
-				withKnownIssue("Four loops take 4 steps more than the limit, since whether a level beneath hides a label is asked again for each level above it. A library of 32 or more separate loops also takes longer than on 2.4.6, which holds the release of 2.4.7.") {
-					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
-				}
-				#expect(counts == [4_092, 10_840, 32_304])
-			} else if let limits = limits[step] {
+			if let limits = limits[step] {
 				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 			} else {
 				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")

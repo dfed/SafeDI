@@ -316,6 +316,27 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		#expect(message == "`Shade` receives `lock: Lock?`, which the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) carries from `Attic`, and that builder’s fill instantiates `House` again (`house`). Inline, `Shade` would read `Attic`’s `lock` inside that `House`, but the call passes the builder on as module `Store` fills it, whose scope there does not carry `lock`, so `Shade` would get `nil` or another value. SafeDI hands the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) only what a `@Sendable` function binds, so no value `House` receives reaches it: declare an @Instantiable type that fulfills `Lamp` in module `Feature` or a module it lists among its SafeDI dependencies.")
 	}
 
+	/// The cellar’s plain builder calls the function that is `@Sendable` for the attic alone, and that function can’t capture the
+	/// lock of the attic around the hall. SafeDI once built these apps but for the last, and handed the cellar’s shade no lock.
+	@Test(arguments: [
+		(hasShelf: false, isCellarOpenedFirst: false, message: refusalOfAtticsLock),
+		(hasShelf: false, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
+		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
+		(hasShelf: true, isCellarOpenedFirst: false, message: "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."),
+	])
+	mutating func generate_throwsValueSendableFunctionCannotRead_whenPlainBuilderOpensTheCellar(app: (hasShelf: Bool, isCellarOpenedFirst: Bool, message: String)) async throws {
+		let message = try await diagnostics(of: Self.modules(
+			hall: ["@Instantiated public let house: House"],
+			hallBuilder: "Instantiator<Hall>",
+			receive: "@Received(onlyIfAvailable: true) public let lock: Lock?",
+			cellarBuilder: "Instantiator<Cellar>",
+			isCellarOpenedFirst: app.isCellarOpenedFirst,
+			hasShelf: app.hasShelf,
+		))
+
+		#expect(message == app.message)
+	}
+
 	/// No library type is called again beneath its own fill, so no call is handed a level: the lamp is a library type that fills
 	/// the house’s place itself.
 	@Test
@@ -441,8 +462,8 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		""", filesToDelete: &filesToDelete)
 	}
 
-	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], porch: [String]? = nil, hallBuilder: String, receive: String, isCellarOpenedFirst: Bool, hasShelf: Bool = true) -> [ModuleFixture] {
-		let builders = ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let cellarBuilder: SendableInstantiator<Cellar>"]
+	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], porch: [String]? = nil, hallBuilder: String, receive: String, cellarBuilder: String = "SendableInstantiator<Cellar>", isCellarOpenedFirst: Bool, hasShelf: Bool = true) -> [ModuleFixture] {
+		let builders = ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>", "@Instantiated public let cellarBuilder: \(cellarBuilder)"]
 		let light = "@Instantiated(fulfilledByType: \"Lamp\") public let light: any Light"
 		let place = hasShelf ? "@Instantiated public let shelf: Shelf" : light
 		return [

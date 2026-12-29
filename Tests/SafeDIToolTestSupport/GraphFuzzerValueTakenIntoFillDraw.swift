@@ -23,7 +23,7 @@ import Foundation
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a value that one library type’s call of another takes along into a
 /// `@Sendable` function of the called type. SafeDI once refused these apps, since the value is declared outside that function.
 ///
-/// `Kit`’s seam `House` opens an `Attic` and a `Cellar` through `Sendable` builders, and each has the place `light`, itself or
+/// `Kit`’s seam `House` opens an `Attic` and a `Cellar` through a builder each, and each has the place `light`, itself or
 /// in a `Shelf` it holds. `Feature`’s `Lamp` fills that place, has the place `shade`, and opens a `Hall` that holds a `House`
 /// again. The seam `Shop` builds the first `House`, itself or in a `Hall` of its own. `App` fills `shade` with `Shade`, a
 /// reader of the nearest `Lock`: the attic makes one, and the hall may. A cellar’s shade reads the lock that stands at its
@@ -33,6 +33,10 @@ import Foundation
 /// going on through the attic, through the cellar or through each in turn.
 ///
 /// The axes of the shape matrix the draw draws:
+/// - Whether `House` opens its attic and its cellar with a plain or a `Sendable` builder each: drawn, all four. One function fills
+///   the places of both, so where the kinds differ it is `@Sendable` for one of them alone. It can hand the cellar’s shade no lock
+///   that the attic made then, and SafeDI refuses the app in both orders (`Draw.isRefused`). It once built those with a plain
+///   cellar, and left out the lock.
 /// - Which builder `House` declares first, and whether `Attic` and `Hall` declare their lock and `Lamp` its place first: drawn.
 /// - Whether a `Shelf` holds the place: drawn.
 /// - Whether `Hall` makes a lock, and how the lamp opens the hall: drawn. A hall without a lock is opened by a plain builder, since
@@ -46,7 +50,8 @@ import Foundation
 ///
 /// Cells not drawn, each with its reason:
 /// - A hall that a `Sendable` builder opens without a lock: SafeDI refuses it, as `SafeDIToolLibraryValueTakenIntoFillTests` reads.
-/// - A hall that makes a lock after its builder of a house: SafeDI refuses it, since the builder can’t take the lock along.
+/// - A hall that makes a lock after its builder of a house: SafeDI refuses it, since the builder can’t take the lock along. After a
+///   house that it holds, the lock is drawn.
 /// - A hall of the shop’s own that makes a lock, or without a shelf, or opened by a plain builder: SafeDI refuses it, since the
 ///   function that builds the shop’s hall is handed no level that holds the lock.
 /// - A lock behind a wrapper: a probe compares locks, and a builder makes a new one at each call. The tests named above read which
@@ -67,6 +72,12 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		case sendableHallBuilder
 	}
 
+	/// A kind of builder.
+	enum Builder: String, CaseIterable {
+		case plain = "Instantiator"
+		case sendable = "SendableInstantiator"
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -83,8 +94,21 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		/// Whether `Hall` opens its house through a builder, rather than holding it.
 		let hallOpensHouseWithBuilder: Bool
 		let start: Start
+		/// The kind of the builder that `House` opens its attic with, and of the one for its cellar.
+		let atticBuilder: Builder
+		let cellarBuilder: Builder
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+
+		/// Whether SafeDI refuses the graph. Builders of both kinds are served where each of them has a place of its own and every
+		/// round makes its lock. Plain ones alone hand the lock on through a plain builder of the hall, which has to come after it.
+		var isRefused: Bool {
+			if atticBuilder != cellarBuilder {
+				!hallMakesLock || hasShelf
+			} else {
+				atticBuilder == .plain && hallMakesLock && !declaresHallsLockFirst && !opensHallWithSendableBuilder
+			}
+		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -110,6 +134,8 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 			requiresLock: requiresLock,
 			hallOpensHouseWithBuilder: (!hallMakesLock || declaresHallsLockFirst) && random.percentChance(50),
 			start: hasShelf && !hallMakesLock ? random.element(of: Start.allCases) : .house,
+			atticBuilder: random.element(of: Builder.allCases),
+			cellarBuilder: random.element(of: Builder.allCases),
 			integration: integration,
 		)
 	}
@@ -163,8 +189,8 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 			declaration(of: "Attic", ordered([lock, place], asDeclared: draw.declaresAtticsLockFirst)),
 			declaration(of: "Cellar", [place]),
 			declaration(of: "House", macro: library, ordered([
-				instantiated("atticBuilder", "SendableInstantiator<\(prefix)Attic>"),
-				instantiated("cellarBuilder", "SendableInstantiator<\(prefix)Cellar>"),
+				instantiated("atticBuilder", "\(draw.atticBuilder.rawValue)<\(prefix)Attic>"),
+				instantiated("cellarBuilder", "\(draw.cellarBuilder.rawValue)<\(prefix)Cellar>"),
 			], asDeclared: !draw.opensCellarFirst)),
 		] + (draw.hasShelf ? [declaration(of: "Shelf", [light])] : [])
 		let feature = [
