@@ -1134,6 +1134,10 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		)
 
 		#expect(output.modules["Pages"]?.generatedFiles == ["Pages.swift": generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_Pin_BadgeCarrier_Sheet<__safeDI_Built> {
