@@ -2657,6 +2657,34 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		}
 	}
 
+	/// The window of `Corner0` is found round the loop in more rounds than `Corner2` is read in, since what `Corner2` calls stays the
+	/// same. Its error is reported all the same.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchOnce_whenOtherLibraryTypesOfTheLoopAreReadInMoreRounds() async {
+		let corners = (0..<4).map { index in
+			let declarationsBeside = [
+				0: ["@Instantiated let window: any Window"],
+				2: [#"@Instantiated(fulfilledByType: "NamedGadget") let gadgetBuilder: ErasedInstantiator<Int, any Gadget>"#],
+			]
+			return seamFixtureType(named: "Corner\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let cornerBuilder: Instantiator<Corner\((index + 1) % 4)>"] + declarationsBeside[index, default: []])
+		}
+		let feature = ["import SafeDI\n\npublic protocol Gadget {}\npublic protocol Window {}", Self.labelDeclaration]
+			+ [seamFixtureType(named: "NamedGadget", declarations: ["@Forwarded let label: Label"], conformances: ", Gadget").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Gadget.self])")]
+			+ corners
+		await assertThrowsMultiModuleError(inModule: "Feature", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Corner2.swift"]):9:5: error: The first generic argument of `gadgetBuilder: ErasedInstantiator<Int, any Gadget>` on `Corner2` must be the @Forwarded properties of `NamedGadget`, which it builds. Declare it as `ErasedInstantiator<Label, any Gadget>`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsMismatchAtHole_whenSeamsModuleQualifiesAnotherTypeThanForwardedProperty() async {
