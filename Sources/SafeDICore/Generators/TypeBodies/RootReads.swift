@@ -1568,7 +1568,7 @@ struct RootReads {
 	/// value the call has, as it is, or `nil` where the call has none and the parameter is optional.
 	///
 	/// A call that has the value in another form than a `LazilyInstantiated` parameter makes a wrapper in its argument, one for each
-	/// call, where the function’s `actor`s need one each. `findWrappersMadeForEachActor()` has answered that for the rows as they
+	/// call, where the function’s `actor`s need one each. `findWrappersMadeForEachReader()` has answered that for the rows as they
 	/// stand, so a function takes no such parameter in another form than its own.
 	private mutating func canTakeRows(ofFunction sendable: Int, in plain: Int) -> Bool {
 		bodies[functions[plain].body].rows.indices.allSatisfy { index in
