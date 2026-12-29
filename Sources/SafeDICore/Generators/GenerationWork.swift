@@ -562,6 +562,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.LevelAskedForInVain`): each key of each level that a library publishes, once, and of each level asked for,
 		/// from its innermost one as far as a library publishes them. No step where no body asks for two.
 		case comparingLevelsAskedFor
+		/// Making a level that holds others, which the types of a loop hand one another where they lead back to a library
+		/// (`TypeBodies.index(ofLevel:of:)`): each such level of a module once, however many functions read it.
+		case makingLevelsHoldingOthers
 		/// Finding what a way round a library type's loop through another one binds anew, for the places that the library
 		/// publishes (`SeamLoopsThroughFills`): each declaration of the library's tree with its edges, once. Where a loop
 		/// goes through a fill, also each case of the library's own levels (`SeamLevelsOfSteps`), and once for each type and each
