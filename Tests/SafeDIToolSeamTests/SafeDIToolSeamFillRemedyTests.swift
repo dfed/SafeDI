@@ -315,15 +315,16 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfferingOnlyToFulfillTheHole_whenFillReceivesHoleBuiltAfterItThatAnotherModuleFills() async {
+	mutating func generate_throwsErrorOfferingToDeclareTheHoleAfterwards_whenFillReceivesHoleBuiltAfterItThatAnotherModuleFills() async {
 		// `Middle`'s `Outer` fills `settingsBuilder` with `DefaultSettings`, which receives the `token` `Outer` instantiates,
 		// and passes `detailBuilder` up to `App`, whose `DefaultDetail` receives `settingsBuilder`. `App` sees no fill of
 		// `settingsBuilder`, so it cannot tell that a type above `Screen`, or one type of `App` that declares both
 		// instantiators, could build it: declaring both on such a type leads to an error about `token`, whose remedies `Feature`
-		// and `Middle` cannot apply, since neither can name the other's types.
+		// and `Middle` cannot apply, since neither can name the other's types. Neither `DefaultSettings` nor `Token` receives
+		// `detailBuilder`, so `Screen` can declare it after `settingsBuilder`, which `DefaultDetail` is then handed.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultDetail.swift"]):10:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultDetail.swift"]):10:5: error: `DefaultDetail` receives `settingsBuilder: ErasedInstantiator<(), any Settings>`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detailBuilder: ErasedInstantiator<(), any Detail>` (`detailBuilder` of `defaultDetail_DetailBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `DefaultDetail` in module `Feature` or a module it lists among its SafeDI dependencies, or declare `detailBuilder` after `settingsBuilder` in `Screen`.
 			\(fixtures["Feature"]!["Screen.swift"]):9:5: note: `Screen` declares `settingsBuilder: ErasedInstantiator<(), any Settings>` here.
 			"""
 		}) {
