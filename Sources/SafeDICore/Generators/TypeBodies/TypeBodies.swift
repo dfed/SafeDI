@@ -274,6 +274,10 @@ struct TypeBodies: Sendable {
 			markCallsRepeatedInSendableFunctions()
 			leaveOutClosuresInPlaceOfCallsMissingValues()
 			readParametersOfItemsBoundLater()
+			for (root, call, row, item) in instancesThatTestsSet() {
+				bodies[root].calls[call].answers[row] = .item(item)
+				bodies[root].calls[call].forms[row] = [.exists, .mayBeNil, .isNotSendableWrapper, .isOnlyWhereSet]
+			}
 			let withoutValue = answersWithoutValue()
 			let rowsNotHandedOn = withoutValue.answers.compactMap { answer -> RowOfBody? in
 				guard case let .row(above) = bodies[answer.body].calls[answer.call].answers[answer.row] else { return nil }

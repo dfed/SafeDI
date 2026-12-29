@@ -246,6 +246,89 @@ extension TypeBodies {
 		}
 	}
 
+	/// The instances of a lazy wrapper to hand to the types that a mock’s root builds and that read it only if available, where a
+	/// type beneath the mocked type requires the wrapper as an optional, so that the mock makes it. An app gives such a reader
+	/// `nil`, since a wrapper that may be `nil` gives no instance, and so does the mock, until a test sets what the wrapper
+	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value.
+	///
+	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
+	/// Swift refuses both for one that isn’t. A public mock’s readers get `nil` too.
+	///
+	/// The work grows with what the roots of such mocks hand, and once per module with what the calls beneath hand on. A module
+	/// without such a mock has its roots’ items looked at once.
+	func instancesThatTestsSet() -> [(root: Int, call: Int, row: Int, item: Int32)] {
+		var instances = [(root: Int, item: Int32, property: Property)]()
+		for root in roots where !bodies[root].isPublicMock {
+			let body = bodies[root]
+			for (index, item) in body.items.enumerated() where item.origin == .madeForTypesBeneath && item.property.typeDescription.isOptional {
+				guard case let .built(built, _, _) = item.kind, let instanceType = item.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType, !body.scope.instantiable.dependencies.contains(where: { $0.property.label == item.property.label }) else { continue }
+				switch bodies[Int(built)].mockConstruction.override {
+				case .closure, .configuration, .closureInPlaceOfCall:
+					instances.append((root, Int32(index), Property(label: item.property.label, typeDescription: instanceType)))
+				case .none, .overridesOfCalledMock:
+					break
+				}
+			}
+		}
+		guard !instances.isEmpty else { return [] }
+		var steps = instances.count
+		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+		let rowsTaken = rowsTakenBySendableFunctionsAndActors(steps: &steps)
+		var handed = [(root: Int, call: Int, row: Int, item: Int32)]()
+		for (root, item, instance) in instances {
+			for (index, call) in bodies[root].calls.enumerated() where item < call.spot && !call.isInSendableFunction {
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					// What the root binds nothing for is a row of its own that no caller answers.
+					guard case .row = answer else { continue }
+					let held = bodies[Int(call.body)].rows[row]
+					let value = values[Int(held.value)]
+					guard value.property == instance, !held.isRequired, !value.isGivenOnlyByOverride, !value.passesUnprovided, !value.isUnprovidedInSendableFunction, !value.isTakenForItself, !rowsTaken.contains(RowOfBody(body: Int(call.body), row: row)) else { continue }
+					handed.append((root, index, row, item))
+				}
+			}
+		}
+		return handed
+	}
+
+	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. Each row is visited once, from
+	/// the calls of its body.
+	private func rowsTakenBySendableFunctionsAndActors(steps: inout Int) -> Set<RowOfBody> {
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		var rowsTaken = Set<RowOfBody>()
+		for (index, body) in bodies.enumerated() {
+			steps += body.rows.count + body.reads.count + body.calls.count
+			if body.isSendable || body.scope.instantiable.declarationType == .actorType {
+				rowsTaken.formUnion(body.rows.indices.map { RowOfBody(body: index, row: $0) })
+			}
+			for read in body.reads where read.isInSendableClosure || read.isInClosureSentToActor || body.isMadeInSendableFunction(Int(read.spot)) {
+				if case let .row(row) = read.answer {
+					rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
+				}
+			}
+			for (position, call) in body.calls.enumerated() {
+				callers[Int(call.body)].append((index, position))
+				for answer in call.answers where body.captures(answer, for: call) {
+					if case let .row(row) = answer {
+						rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
+					}
+				}
+			}
+		}
+		var pending = Array(rowsTaken)
+		while let row = pending.popLast() {
+			steps += callers[row.body].count
+			for (caller, call) in callers[row.body] {
+				guard case let .row(above) = bodies[caller].calls[call].answers[row.row] else { continue }
+				let rowAbove = RowOfBody(body: caller, row: Int(above))
+				if rowsTaken.insert(rowAbove).inserted {
+					pending.append(rowAbove)
+				}
+			}
+		}
+		return rowsTaken
+	}
+
 	/// The answers that a type gets `nil` in place of, for what it, or a type beneath it, reads only if available, where the app
 	/// that builds it could not give the value: the nearest declaration above gives a label in one form only, while a mock
 	/// root holds every form its types ask for.
@@ -256,8 +339,8 @@ extension TypeBodies {
 	/// rename that keeps its label does: that declaration is the nearest to what the type builds. Another is an override that
 	/// the type hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round.
 	/// The third is what the mock makes itself for the types beneath, where a type that the mocked type builds reads it in the
-	/// form that the mock makes and under its own label. A type that only renames the value gets `nil`, and the instance of a
-	/// lazy wrapper that the mock makes is no such value, both as in 2.4.6.
+	/// form that the mock makes and under its own label. A type that only renames the value gets `nil`, as in 2.4.6. The
+	/// instance of a lazy wrapper that the mock makes is handed only where a test sets it (`instancesThatTestsSet()`).
 	///
 	/// Where only a type beneath the reader needs the other form, the reader gets `nil` too, also where a test sets an
 	/// override, as in 2.4.6. A type that instantiates the value itself, where nothing in the module provides it, reads no
