@@ -516,7 +516,8 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Whether a module that calls library types of `seamRoots`, its own among them, leaves no place `nil` where filling it is an
-	/// error: the module of one of them has a required place beneath a fulfiller’s own level (`PlacesLeftNil`).
+	/// error: the module of one of them has a required place beneath a fulfiller’s own level or a loop that SafeDI 2.4.6 refused
+	/// (`PlacesLeftNil`).
 	private static func leavesNoPlaceNil(calling seamRoots: some Sequence<ScopeGenerator.SeamRoot?>) -> Bool {
 		seamRoots.contains { $0?.signature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel == true }
 	}
@@ -574,6 +575,15 @@ extension DependencyTreeGenerator {
 		return placesLeftNil
 	}
 
+	/// Whether the trees of the module's roots and library types hold a loop that SafeDI 2.4.6 refused (`LoopsRefusedBefore`).
+	private func holdsLoopRefusedBefore(_ world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Bool {
+		LoopsRefusedBefore.areHeld(
+			byTreesOf: world.rootTypes.compactMap { typeDescriptionToFulfillingInstantiableMap[$0] },
+			in: typeDescriptionToFulfillingInstantiableMap,
+			calling: seamRoots,
+		)
+	}
+
 	/// The module's roots and library types, whose calls hand `nil` at `placesLeftNilToSettle` and at each place whose fill is an
 	/// error that SafeDI 2.4.6 left `nil` (`placesLeftNil(for:in:of:)`), and whether a fill of theirs can be an error.
 	private func seamWorldLeavingRefusedPlacesNil(
@@ -585,8 +595,8 @@ extension DependencyTreeGenerator {
 		let world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		guard refusedFills(in: world, readsFillsMadeAgain: true) != nil else { return (world, false) }
 		// A fill that is an error only for what a fill made again inside it reads leaves no place `nil`: the app would lose the
-		// place without a word, or an error that another fill has.
-		let placesRefused = if let refusedFills = refusedFills(in: world, readsFillsMadeAgain: false) {
+		// place without a word, or an error that another fill has. Nor does one in a module with a loop that SafeDI 2.4.6 refused.
+		let placesRefused = if let refusedFills = refusedFills(in: world, readsFillsMadeAgain: false), !holdsLoopRefusedBefore(world, calling: seamRoots) {
 			placesLeftNil(for: refusedFills, in: world.scopes, of: seamRoots)
 		} else {
 			PlacesLeftNilByType()
@@ -1196,7 +1206,9 @@ extension DependencyTreeGenerator {
 		for (seamType, seamRoot) in zip(seamTypesInOrder, markedSeamRoots) {
 			seamRoots[seamType] = seamRoot
 		}
-		let hasRequiredPlaceBeneathFulfillersLevel = leavesNoPlaceNil || markedSeamRoots.contains { $0?.signature.hasRequiredPlaceBeneathFulfillersLevel == true }
+		let hasRequiredPlaceBeneathFulfillersLevel = leavesNoPlaceNil
+			|| markedSeamRoots.contains { $0?.signature.hasRequiredPlaceBeneathFulfillersLevel == true }
+			|| LoopsRefusedBefore.areHeld(byTreesOf: seamInstantiables, in: instantiables, calling: fixedSignatures.mapValues(\.self).merging(seamRoots) { _, own in own })
 		if hasRequiredPlaceBeneathFulfillersLevel, !leavesNoPlaceNil, (markedSeamRoots + calledFixedSignatures).contains(where: { $0?.signature.hasPlaceThatCanStayNil == true }) {
 			// Only a settled signature tells that a library type passes up a required place beneath a fulfiller’s own level. The
 			// others may have been settled with places left `nil`, so all are settled once more without: twice at most, and only in
