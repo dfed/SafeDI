@@ -23,8 +23,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The library type `Deck` builds itself again through a `Hatch` behind a `Sendable` builder, and the `Sailor` that fills its place
-/// holds the next `Deck`. The `Flag` is built only if available, and only the module `App` has a type for it, so nothing can hand
-/// it to the rounds inside a `@Sendable` function. SafeDI 2.4.6 generated code for `Ships` that doesn’t compile: a call there lacks
+/// holds the next `Deck`. The `Flag` is built only if available, and where only the module `App` has a type for it, each round has
+/// to be handed it, also inside a `@Sendable` function. SafeDI 2.4.6 generated code for `Ships` that doesn’t compile: a call there lacks
 /// its argument for the parameter `up`.
 struct SafeDIToolLibraryPlaceInsideSendableFunctionTests: ~Copyable {
 	// MARK: Initialization
@@ -42,32 +42,15 @@ struct SafeDIToolLibraryPlaceInsideSendableFunctionTests: ~Copyable {
 	// MARK: Tests
 
 	@Test(arguments: Voyage.allCases, [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenOnlyTheAppBuildsWhatALoopInsideSendableFunctionNeeds(voyage: Voyage, reversed: Bool) async {
-		let modules = voyage.app(declaringPennantIn: .app).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Ships", diagnostics: { fixtures in
-			"""
-			\(fixtures["Ships"]!["Ships.swift"]):\(voyage.line(reversed: reversed)):2: error: SafeDI cannot hand every `\(voyage.typeOfPlace)` in `\(voyage.libraryType)`’s dependency tree what the caller of `\(voyage.libraryType)` builds for `flag: (any Flag)?`: the tree builds `\(voyage.typeOfPlace)` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `\(voyage.libraryType)`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsThePlaceInEveryRound_whenOnlyTheAppDeclaresItsType(voyage: Voyage, reversed: Bool) async throws {
+		try await expectPlaceInEveryRound(of: voyage, declaringPennantIn: .app, reversed: reversed)
 	}
 
-	/// Follows the advice of the error above.
 	@Test(arguments: Voyage.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsThePlaceInEveryRound_whenTheLibrarysModuleDeclaresItsType(voyage: Voyage, reversed: Bool) async throws {
-		let app = voyage.app(declaringPennantIn: .ships)
-		let flags = voyage.flagsOfThreeRounds
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: reversed),
-			oneModule: app.oneModule(reversed: reversed),
-			probe: "[\(flags.map { "\($0) != nil" }.joined(separator: ", "))]",
-			filesToDelete: &files,
-		)
+		try await expectPlaceInEveryRound(of: voyage, declaringPennantIn: .ships, reversed: reversed)
 	}
 
 	// MARK: Apps
@@ -89,30 +72,6 @@ struct SafeDIToolLibraryPlaceInsideSendableFunctionTests: ~Copyable {
 
 		var testDescription: String {
 			rawValue
-		}
-
-		/// The library type whose tree the error names.
-		var libraryType: String {
-			switch self {
-			case .flagOfTheDeck: "Deck"
-			case .sailorHoldsErasedDeck, .hatchReceivesChart, .twoFills: "Ship"
-			}
-		}
-
-		/// The type that declares the `Flag`.
-		var typeOfPlace: String {
-			switch self {
-			case .flagOfTheDeck: "Deck"
-			case .sailorHoldsErasedDeck, .hatchReceivesChart, .twoFills: "Sailor"
-			}
-		}
-
-		/// The line of the attribute the error points at.
-		func line(reversed: Bool) -> Int {
-			switch self {
-			case .flagOfTheDeck: 5
-			case .sailorHoldsErasedDeck, .hatchReceivesChart, .twoFills: reversed ? 10 : 11
-			}
 		}
 
 		/// The `Flag` at each `Deck` of three rounds, by every way round.
@@ -275,4 +234,18 @@ struct SafeDIToolLibraryPlaceInsideSendableFunctionTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectPlaceInEveryRound(of voyage: Voyage, declaringPennantIn module: ModuleOfPennant, reversed: Bool) async throws {
+		let app = voyage.app(declaringPennantIn: module)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: "[\(voyage.flagsOfThreeRounds.map { "\($0) != nil" }.joined(separator: ", "))]",
+			filesToDelete: &files,
+		)
+	}
 }
