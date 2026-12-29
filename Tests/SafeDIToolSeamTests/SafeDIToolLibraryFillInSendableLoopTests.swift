@@ -615,7 +615,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 		// 60 for each further layer. 28 of them find the types beneath the loop and the steps that lead to them, so that a type
 		// hanging beneath a loop gets its round’s value too; that adds a fixed number at any size.
-		#expect(workByLayerCount == [442, 562, 682, 802])
+		#expect(workByLayerCount == [432, 552, 672, 792])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
