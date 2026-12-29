@@ -755,6 +755,38 @@ Declare the initializer `public nonisolated init()` to fix it. For a type with `
 
 **If you need a `@MainActor` initializer**, declare the wrapper as its non-`Sendable` twin – `Instantiator`, `ErasedInstantiator`, or `LazilyInstantiated` – instead. SafeDI builds a non-`Sendable` wrapper’s dependency with the isolation of the generated `init()` or `mock()` around it, so that `init()` or `mock()` must be `@MainActor`: the root or mocked type is, or [attributes for generated declarations](#attributes-for-generated-declarations) say so. This does not work inside a `Sendable` wrapper’s subtree, where nothing runs on an actor.
 
+**If an actor opens a `@MainActor` type**, such as a player that opens the next screen, don’t let the actor hold the screen’s instantiator. The actor would build the screen off the main actor: in the Swift 6 language mode the compiler usually reports that sending a value “risks causing data races”, in the generated code of the module that declares the actor, and where it does not, the screen stops the app as soon as it checks that it is on the main actor. Give the instantiator to a small `@MainActor` class, and let the actor hold that class and await it:
+
+```swift
+@Instantiable
+@MainActor public final class ScreenOpener: Instantiable {
+    public init(screenBuilder: ErasedInstantiator<(), any Screen>) {
+        self.screenBuilder = screenBuilder
+    }
+
+    public func open() {
+        screenBuilder.instantiate().show()
+    }
+
+    @Instantiated(fulfilledByType: "EpisodeScreen") private let screenBuilder: ErasedInstantiator<(), any Screen>
+}
+
+@Instantiable
+public actor Player: Instantiable {
+    public init(screenOpener: ScreenOpener) {
+        self.screenOpener = screenOpener
+    }
+
+    public func finishEpisode() async {
+        await screenOpener.open()
+    }
+
+    @Instantiated private let screenOpener: ScreenOpener
+}
+```
+
+This has two limits. An actor’s initializer cannot await, so open the screen from a method and not from the initializer. And it does not make shared objects safe: if the actor and the rest of the app share an object that is not `Sendable`, they can change it at the same time, and with `ScreenOpener` in place the compiler may no longer report it. Make that object `Sendable` first; don’t use this pattern to silence the error.
+
 Generated mocks follow the same rules; [Overriding dependencies](#overriding-dependencies) says what a `Sendable` wrapper changes in a mock.
 
 ## Conditionally receiving dependencies

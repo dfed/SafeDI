@@ -146,6 +146,9 @@ struct RootCode {
 				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
 			}
 		}
+		namesOfRowsReadFirst = reads.functions.indices.reduce(into: [:]) { names, function in
+			names.merge(namesOfRowsReadFirst(in: function, apartFrom: namesAround)) { first, _ in first }
+		}
 		capturedBuilderNames = reads.functions.indices.map { namesOfCapturedBuilders(in: $0) }
 		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
@@ -156,15 +159,18 @@ struct RootCode {
 	private let knownTypes: ScopeGenerator.LevelsWithoutScope.KnownTypes
 	/// The name of each of the root's functions; the root's own is empty.
 	private var functionNames: [String]
-	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareLevelsOfActorsOnce()`).
+	/// The functions declared `@Sendable` though their body isn’t: `@Sendable` functions call them too (`declareFunctionsForActorsOnce()`).
 	private var functionsDeclaredSendable = Set<Int>()
 	/// The functions that another declares under its name, with the same text.
 	private var functionsDeclaredByAnother = Set<Int>()
+	/// The lines of the functions written to be compared (`declareFunctionsForActorsOnce()`), by function, so that none is written
+	/// again to be declared.
+	private var linesWritten = [Int: [String]]()
 	/// The name under which each function of a library's call binds the struct of what it is forwarded, which it hands to each
 	/// level it asks for: apart from what the function takes and calls. `nil` where it hands over the values themselves.
 	private let namesOfForwardedStructs: [String?]
 	/// The name of the function that makes each member of a loop of builders, by function and item.
-	private let makerNames: [[String]]
+	private var makerNames: [[String]]
 	/// The items of each function that hand values on to a member of a level the function reads, by function. Each place of a
 	/// level's function asks it, so it is made once.
 	private let spotsHandingValuesOn: [Set<Int32>]
@@ -234,6 +240,10 @@ struct RootCode {
 	private var memberNames = [[String]]()
 	/// The uses bound so before each item, in the order the body reads them.
 	private var levelsReadFirst = [Spot: [Int32]]()
+
+	/// The name the function of an `actor` binds each level under that it takes a closure for and that its wrappers read, by the
+	/// row's index among the root's (`namesOfRowsReadFirst(in:apartFrom:)`).
+	private var namesOfRowsReadFirst = [Int: String]()
 
 	/// The name the closure of each member of a level's function that is held in an instantiator captures the builder under
 	/// that the caller's own level returns there, by function and the index of the use that reads it; empty where none is.
@@ -320,6 +330,63 @@ struct RootCode {
 			let name = InventedName(.level, of: "\(handed)_\(step.scopeEnum.cases[step.position].name)").free { taken.contains($0) || namesAround.contains($0) }
 			taken.insert(name)
 			return name
+		}
+	}
+
+	/// Names the levels that the function of an `actor` takes a closure for (`TypeBody.Row.isReadByClosureForActor`) and that a
+	/// closure of one of its wrappers reads, by the row's index among the root's. The function reads each once, before the wrappers.
+	///
+	/// A wrapper’s closure that called the closure the function takes would capture a parameter, and Swift 6.2 lets the actor’s
+	/// initializer take no wrapper that does (“sending 'room' risks causing data races”). What the parameter returns, it takes. All
+	/// that the wrappers make then holds one level, as where a function that builds no actor takes the level itself. What the
+	/// function builds at once still calls the closure: Swift would take a level that is handed on beside a parameter for the
+	/// parameter’s own.
+	///
+	/// A level that Swift has to refuse stays in the closure (`TypeBody.Row.isReadByWrappersOfActor`), and so does a mock’s, as it
+	/// may hold a builder that a test goes on using
+	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
+	///
+	/// It reads each answer of the function’s calls once.
+	private func namesOfRowsReadFirst(in index: Int, apartFrom namesAround: Set<String>) -> [Int: String] {
+		let function = reads.functions[index]
+		let body = module.bodies[function.body]
+		guard case .type = body.kind, form.readsPlainLevelsBeforeWrappersOfActorsInLoops, body.constructsActor, body.rows.indices.contains(where: { reads.rows[function.firstRow + $0].isReadByClosureForActor }) else { return [:] }
+		var readByWrappers = Set<Int32>()
+		func read(_ answer: TypeBody.Answer) {
+			switch answer {
+			case let .row(row):
+				readByWrappers.insert(row)
+			case let .level(use):
+				guard levelNames[index].isEmpty || levelNames[index][Int(use)].isEmpty, memberNames[index].isEmpty || memberNames[index][Int(use)].isEmpty,
+				      case let .row(row) = body.levelUses[Int(use)].answer
+				else { return }
+				readByWrappers.insert(row)
+			case .item, .made, .forwarded, .handed, .field, .nothing, .notBoundYet:
+				break
+			}
+		}
+		for call in body.calls where !body.items[Int(call.spot)].property.propertyType.isConstant {
+			GenerationWork.record(1 + call.answers.count, by: .writingFunctionLines)
+			for answer in call.answers {
+				read(answer)
+			}
+		}
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(levelNames[index]).union(memberNames[index])
+		return body.rowsInParameterOrder.reduce(into: [:]) { names, row in
+			let rowOfRoot = function.firstRow + Int(row)
+			guard reads.rows[rowOfRoot].isParameter, reads.rows[rowOfRoot].isReadByClosureForActor, !body.rows[Int(row)].isReadByWrappersOfActor, readByWrappers.contains(row) else { return }
+			let name = InventedName(.level, of: rowNames[rowOfRoot]).free { taken.contains($0) || namesAround.contains($0) }
+			taken.insert(name)
+			names[rowOfRoot] = name
+		}
+	}
+
+	/// What the function of the index `index` binds each level under that it reads before its wrappers.
+	private func linesReadingRowsFirst(in index: Int) -> [String] {
+		guard !namesOfRowsReadFirst.isEmpty else { return [] }
+		let function = reads.functions[index]
+		return module.bodies[function.body].rowsInParameterOrder.compactMap { row in
+			namesOfRowsReadFirst[function.firstRow + Int(row)].map { "let \($0) = \(rowNames[function.firstRow + Int(row)])()" }
 		}
 	}
 
@@ -735,7 +802,7 @@ struct RootCode {
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] where !functionsDeclaredByAnother.contains(function) {
-				lines += try functionLines(function)
+				lines += try linesWritten[function] ?? functionLines(function)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -751,8 +818,8 @@ struct RootCode {
 		let functionsByItem = functionsInOrderDeclared()
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
-			for function in functionsByItem[spot] {
-				lines += try functionLines(function)
+			for function in functionsByItem[spot] where !functionsDeclaredByAnother.contains(function) {
+				lines += try linesWritten[function] ?? functionLines(function)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -928,83 +995,61 @@ struct RootCode {
 		reads.isSendable(function: index) || functionsDeclaredSendable.contains(index)
 	}
 
-	/// The `@Sendable` function of the same body as a plain one.
-	private struct SendableCopy {
-		let sendable: Int
-		/// The plain functions whose text calls the plain one, among those that may be declared once.
-		var callers = [Int]()
-	}
-
-	/// Declares each level that an `actor`’s initializer takes once, `@Sendable nonisolated`, where a `@Sendable` function
-	/// calls the same level and both functions have the same text, and with it each function they call.
+	/// Declares once, `@Sendable nonisolated`, each function that builds an `actor` or what an `actor`’s initializer takes (a value
+	/// or a library’s level), and each function such a one calls, where a `@Sendable` function calls the same body and both
+	/// functions have the same text (`RootReads.findFunctionsForActors(in:)`).
 	///
-	/// A plain function that a root’s `@MainActor` initializer declares is on the main actor, and so is what it returns. Swift
-	/// 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending value of non-Sendable type
-	/// 'Page.__safeDI_BadgeCarrier<any Badge>' risks causing data races”. The text compiles in a `@Sendable nonisolated`
-	/// function wherever the copy does, so nothing is asked about what is `Sendable` or how the root is isolated.
+	/// A plain function that a root’s or a mock’s `@MainActor` declaration holds is on the main actor, and so is what it returns
+	/// and each closure it makes. Swift 6.2 to 6.4 refuses to give that to an actor in the Swift 6 language mode: “sending 'pole'
+	/// risks causing data races”. The text compiles in a `@Sendable nonisolated` function wherever the copy does, so nothing is
+	/// asked about what is `Sendable` or how the root is isolated.
 	///
-	/// The work is one look at each call of those functions and the text of both copies, which grow with what the root writes.
-	mutating func declareLevelsOfActorsOnce() throws {
-		var copies = [Int: SendableCopy]()
-		var toVisit = [(plain: Int, caller: Int?)]()
-		for function in reads.functions {
-			let body = module.bodies[function.body]
-			switch body.kind {
-			case .libraryCall where body.constructsActor:
-				toVisit += body.calls.map { (reads.function(ofBody: $0.body), nil) }
-			case .type, .libraryCall, .level, .placeBuilder:
-				break
-			}
-		}
-		var steps = toVisit.count
-		while let (plain, caller) = toVisit.popLast() {
-			steps += 1
-			if copies[plain] == nil {
-				guard let sendable = sendableCopy(ofFunction: plain) else { continue }
-				copies[plain] = SendableCopy(sendable: sendable)
-				toVisit += module.bodies[reads.functions[plain].body].calls.lazy.filter { !$0.isInPlace }.map { (reads.function(ofBody: $0.body), plain) }
-			}
-			if let caller {
-				copies[plain]?.callers.append(caller)
-			}
-		}
-		GenerationWork.record(steps, by: .settlingReadsOfRoot)
+	/// The work is the text of both copies, which the root wrote anyway while it declared both.
+	mutating func declareFunctionsForActorsOnce() throws {
+		var copies = reads.functionsForActors
 		guard !copies.isEmpty else { return }
+		var linesWritten = [Int: [String]]()
 		// Written as if every one of them were declared once, so that two that differ only in which copy they call are equal.
 		var once = self
 		for (plain, copy) in copies {
 			// The one a walk reaches first is declared first.
 			let (declared, other) = (min(plain, copy.sendable), max(plain, copy.sendable))
 			once.functionNames[other] = functionNames[declared]
+			once.makerNames[other] = makerNames[declared]
 			once.functionsDeclaredSendable.insert(plain)
 			once.functionsDeclaredByAnother.insert(other)
 		}
 		var toDeclareTwice = [Int]()
-		for (plain, copy) in copies where try once.functionLines(plain) != once.functionLines(copy.sendable) {
-			toDeclareTwice.append(plain)
+		for (plain, copy) in copies {
+			let (lines, linesOfCopy) = try (once.functionLines(plain), once.functionLines(copy.sendable))
+			linesWritten[plain] = lines
+			linesWritten[copy.sendable] = linesOfCopy
+			if lines != linesOfCopy {
+				toDeclareTwice.append(plain)
+			}
 		}
+		var functionsRenamed = Set<Int>()
 		// Neither does a function whose text calls one of those have a copy of the same text.
 		while let plain = toDeclareTwice.popLast() {
 			guard let copy = copies.removeValue(forKey: plain) else { continue }
 			let other = max(plain, copy.sendable)
 			once.functionNames[other] = functionNames[other]
+			once.makerNames[other] = makerNames[other]
 			once.functionsDeclaredSendable.remove(plain)
 			once.functionsDeclaredByAnother.remove(other)
+			functionsRenamed.formUnion([plain, copy.sendable])
 			toDeclareTwice += copy.callers
 		}
+		// The lines of a function that calls one of those spell the name it had. A type’s function calls only what its body does,
+		// unless others stand in it; a library’s spells the calls of what fills its places too, so each of those is written again.
+		once.linesWritten = functionsRenamed.isEmpty ? linesWritten : linesWritten.filter { index, _ in
+			let body = module.bodies[reads.functions[index].body]
+			return switch body.kind {
+			case .type: functionsByPlace[index] == nil && !functionsRenamed.contains(index) && !body.calls.contains { !$0.isInPlace && functionsRenamed.contains(reads.function(ofBody: $0.body)) }
+			case .libraryCall, .level, .placeBuilder: false
+			}
+		}
 		self = once
-	}
-
-	/// The `@Sendable` function of the same body as the plain function `function`, where the root declares both among its
-	/// own, or the module’s file scope declares both. Those differ in their names, so a level that calls one is written
-	/// with one name for both.
-	private func sendableCopy(ofFunction function: Int) -> Int? {
-		let body = module.bodies[reads.functions[function].body]
-		guard !body.isRoot, reads.places[function] == nil, !reads.isSendable(function: function),
-		      let copy = module.sendableCopy(of: body), reads.reaches(body: Int32(copy))
-		else { return nil }
-		let sendable = reads.function(ofBody: Int32(copy))
-		return module.bodies[copy].isDeclaredOncePerModule == body.isDeclaredOncePerModule && reads.places[sendable] == nil && reads.isSendable(function: sendable) ? sendable : nil
 	}
 
 	/// The functions among those reached that the module's file scope declares once for every root, sorted by name.
@@ -1065,7 +1110,7 @@ struct RootCode {
 				case .type:
 					write([firstLineOfTypeFunction(index)])
 					depth += 1
-					write(linesMakingMembers(in: index))
+					write(linesMakingMembers(in: index) + linesReadingRowsFirst(in: index))
 					toWrite.append(.end(function: index))
 					for (spot, item) in body.items.enumerated().reversed() where item.loop < 0 || Int(item.loop) == spot {
 						toWrite.append(.item(function: index, spot: spot))
@@ -1769,7 +1814,7 @@ struct RootCode {
 				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call, of: function), givenTo: reads.rows[index], of: module.values[Int(body.rows[Int(row)].value)].property, in: function))
 			}
 			let answer = reads.answer(toRow: Int(row), handedBy: call, of: function)
-			var found = source(of: answer, given: call.forms[Int(row)], isHandedOn: true, in: function)
+			var found = source(of: answer, given: call.forms[Int(row)], isHandedOn: true, forItemAt: call.spot, in: function)
 			if module.bodies[reads.functions[function].body].captures(answer, for: call) {
 				found = capturedBySendableClosure(found, answering: answer, in: function)
 			}
@@ -1917,6 +1962,14 @@ struct RootCode {
 		}
 	}
 
+	/// What `function` has bound the level under that the closure it takes for the row of the index `row` returns
+	/// (`namesOfRowsReadFirst(in:apartFrom:)`), where the closure of a wrapper reads it.
+	/// - Parameter spot: The item the read is made for, where it is made for one.
+	private func nameReadFirst(ofRow row: Int, forItemAt spot: Int32?, in function: Int) -> String? {
+		guard let spot, let name = namesOfRowsReadFirst[row], !module.bodies[reads.functions[function].body].items[Int(spot)].property.propertyType.isConstant else { return nil }
+		return name
+	}
+
 	/// The name of the item of the index `item` in the body of `function`.
 	private func name(ofItem item: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
@@ -1924,12 +1977,13 @@ struct RootCode {
 	}
 
 	/// The row of the index `row`, whose parameter has the name `name`: nothing where no call hands it a value. Where the
-	/// parameter is a closure that returns the value, the read calls it.
-	private func source(ofRow row: Int, named name: String, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
+	/// parameter is a closure that returns the value, the read calls it, or reads `nameReadFirst`, what the function has bound its
+	/// level under.
+	private func source(ofRow row: Int, named name: String, readFirstAs nameReadFirst: String? = nil, answering answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		let taken = reads.rows[row]
 		guard taken.exists else { return Source() }
 		return Source(
-			expression: taken.isReadByClosureForActor || taken.isWrapperReturnedByClosure ? "\(name)()" : name,
+			expression: nameReadFirst ?? (taken.isReadByClosureForActor || taken.isWrapperReturnedByClosure ? "\(name)()" : name),
 			form: reads.form(of: answer, given: form, in: function),
 			closureReturningWrapper: taken.isWrapperReturnedByClosure ? name : nil,
 		)
@@ -1985,7 +2039,7 @@ struct RootCode {
 		let memberName = memberNames.isEmpty || memberNames[function].isEmpty ? "" : memberNames[function][Int(use)]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
-		let found = source(of: use.answer, given: [.exists], in: function)
+		let found = source(of: use.answer, given: [.exists], forItemAt: use.spot, in: function)
 		// The way leads to the level that another is made around, where one is.
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
 		let foundLevel = found.expression + (use.callsClosure ? "()" : "")
@@ -2214,7 +2268,7 @@ struct RootCode {
 	}
 
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
-	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
+	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, forItemAt spot: Int32? = nil, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
 		switch answer {
 		case let .item(item):
@@ -2224,7 +2278,7 @@ struct RootCode {
 		case let .forwarded(position):
 			Source(expression: module.bodies[reads.functions[function].body].name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
 		case let .row(row):
-			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
+			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], readFirstAs: nameReadFirst(ofRow: reads.index(ofRow: row, in: function), forItemAt: spot, in: function), answering: answer, given: form, in: function)
 		case let .handed(call, row):
 			source(ofRow: reads.index(ofRow: row, handedByCallAt: call, of: function), named: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", answering: answer, given: form, in: function)
 		case let .level(use):

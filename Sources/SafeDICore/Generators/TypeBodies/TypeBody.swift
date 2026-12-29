@@ -438,6 +438,9 @@ struct TypeBody: Sendable {
 		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
 		/// the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
 		var isReadUncheckedForActor = false
+		/// Whether the builders and lazy wrappers of the actor that the body builds call that closure themselves, so that Swift
+		/// refuses the actor (`TypeBodies.actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
+		var isReadByWrappersOfActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -1339,6 +1342,13 @@ struct TypeBody: Sendable {
 		return level.cases[spot].isLevelSentToActor
 	}
 
+	/// Whether the member at `spot` of a level puts a level in the place of another library that an `actor` fills
+	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+	func putsLevelInPlaceTakenByActor(at spot: Int) -> Bool {
+		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
+		return level.cases[spot].isLevelInPlaceTakenByActor
+	}
+
 	/// Whether the body calls another module's library type, or one of its own module's as another module would.
 	var isLibraryCall: Bool {
 		switch kind {
@@ -1356,6 +1366,11 @@ struct TypeBody: Sendable {
 		case .level, .placeBuilder:
 			false
 		}
+	}
+
+	/// Whether the body hands an `actor`’s initializer what it takes: that of an `actor` it constructs, or its own as a root.
+	var buildsForActor: Bool {
+		constructsActor || isRoot && scope.instantiable.declarationType == .actorType
 	}
 
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
