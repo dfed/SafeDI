@@ -125,6 +125,20 @@ struct SeamLoopsThroughFills {
 		}
 	}
 
+	/// Whether some loop through what fills a place builds nothing in a `@Sendable` function on its way round, so that a plain
+	/// level can be handed on in every round. Takes each step of the tree once.
+	mutating func holdLoopOutsideSendableFunctions(in world: TypeFactsGraph, from root: DeclarationID) -> Bool {
+		guard holdLoop(in: world, from: root) else { return false }
+		guard !stepsIntoSendableFunctions.isEmpty else { return true }
+		GenerationWork.record(parts.reduce(parts.count) { $0 + $1.beneath.count }, by: .findingValuesMadeAnew)
+		let stepsOutside = OrderedGraph(roots: Array(parts.indices)) { source in
+			parts[source].beneath.filter { !stepsIntoSendableFunctions.contains(Step(source: source, target: $0)) }
+		}
+		return parts.indices.contains { part in
+			parts[part].isPlace && stepsOutside.index(of: part).map(stepsOutside.isOnCycle) == true
+		}
+	}
+
 	/// Whether some loop can hand a place a level of an earlier round, or one that is made anew, given the levels that the seam's
 	/// types have: without one, every round opens its own, and no place is told of any loop. Asked only once the tree is read.
 	///

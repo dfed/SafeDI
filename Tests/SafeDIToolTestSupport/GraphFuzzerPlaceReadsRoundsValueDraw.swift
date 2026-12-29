@@ -29,7 +29,8 @@ import Foundation
 ///
 /// Where the `Side` builds a `Tone` of its own (`Cell.sideBuildsTone`), the `Live` of each round should read that round’s, which
 /// `Harbor`’s mock can’t hand on, and SafeDI refuses the graph. The new mocks once handed the older `Tone` where `Live` requires
-/// one, and `nil` where it reads one only if available. Everywhere else the probe walks three rounds and reads `Root`’s `Tone` in each.
+/// one, and `nil` where it reads one only if available. Everywhere else the probe walks three rounds and reads `Root`’s `Tone` in each,
+/// but where the place is built only if available behind `Sendable` builders: from the second round on it’s empty there.
 ///
 /// Every type’s name starts with `T<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
@@ -64,8 +65,13 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 			"T\(number)_"
 		}
 
+		/// A place built only if available gets nothing behind a `Sendable` builder from the second round on, as in SafeDI 2.4.6.
+		var isPlaceEmptyInLaterRounds: Bool {
+			!isPlaceRequired && buildersAreSendable
+		}
+
 		var refusal: Refusal? {
-			if sideBuildsTone {
+			if sideBuildsTone, !isPlaceEmptyInLaterRounds {
 				.valueOfEachRound
 			} else if hasBell, liveRequiresTone, !buildersAreSendable {
 				.placeHoldsValueOnlyIfAvailable
@@ -160,19 +166,21 @@ enum GraphFuzzerPlaceReadsRoundsValueDraw {
 	static func probePaths(of cell: Cell) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = cell.typePrefix
 		let bell = cell.hasBell ? " + name(harbor.bell.tone)" : ""
+		let firstRound = cell.hasBell ? "RR" : "R"
+		let laterRound = (cell.isPlaceEmptyInLaterRounds ? "none" : "R") + (cell.hasBell ? cell.sideBuildsTone ? "?" : "R" : "")
 		let statements = [
 			"let root = \(prefix)Root.mock()",
 			"func name(_ tone: \(prefix)Tone?) -> String { tone.map { $0 === root.tone ? \"R\" : \"?\" } ?? \"-\" }",
 			"var harbor = root.harbor",
 			"var rounds = [String]()",
-			"for _ in 0..<3 { let reader = harbor.readerBuilder.instantiate(); rounds.append(name((reader.detecting as! \(prefix)Live).tone)\(bell)); harbor = reader.queueBuilder.instantiate().side.harbor as! \(prefix)Harbor }",
+			"for _ in 0..<3 { let reader = harbor.readerBuilder.instantiate(); rounds.append(((reader.detecting as (any \(prefix)Detecting)?).map { name(($0 as! \(prefix)Live).tone) } ?? \"none\")\(bell)); harbor = reader.queueBuilder.instantiate().side.harbor as! \(prefix)Harbor }",
 			"return rounds.joined(separator: \" \")",
 		]
 		return [
 			.init(
 				name: "tones",
 				expression: "{ () -> String in \(statements.joined(separator: "; ")) }()",
-				expected: Array(repeating: cell.hasBell ? "RR" : "R", count: 3).joined(separator: " "),
+				expected: [firstRound, laterRound, laterRound].joined(separator: " "),
 			),
 		]
 	}

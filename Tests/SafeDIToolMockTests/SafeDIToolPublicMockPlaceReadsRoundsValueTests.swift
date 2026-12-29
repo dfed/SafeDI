@@ -42,14 +42,15 @@ struct SafeDIToolPublicMockPlaceReadsRoundsValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// SafeDI 2.4.6 leaves a place built only if available `nil` in every later round, so it accepts that mock.
+	/// SafeDI 2.4.6 leaves a place built only if available `nil` in every later round, so it accepts that mock. Behind a `@Sendable`
+	/// builder the place still is, and `GraphFuzzerPlaceReadsRoundsValueDraw` holds that.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenPlacesFillReadsValueThatEachRoundThroughAnotherMocksPlaceDeclaresAgain(isPlaceRequired: Bool, reversed: Bool) async {
 		// The `Reader` that `Side`’s `harbor` leads to would receive `Side`’s `tone`, but its `detecting` got `Root`’s.
 		await assertThrowsMultiModuleError(inModule: "Final", diagnostics: { fixtures in
 			"""
-			\(fixtures["Final"]!["Final.swift"]):7:5: error: `Live` receives `tone: Tone?`, which `Side` declares between where `Harbor` instantiates `readerBuilder: Instantiator<Reader>` and where `Harbor` instantiates it again. Inline, the `Reader` built again receives `Side`’s `tone`, but SafeDI hands the builder for `Reader`’s `detecting: any Detecting` (`detecting` of `detectingBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Detecting` in module `App` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Final"]!["Final.swift"]):7:5: error: `Live` receives `tone: Tone?`, which `Side` declares between where `Harbor` instantiates `readerBuilder: Instantiator<Reader>` and where `Harbor` instantiates it again. Inline, the `Reader` built again receives `Side`’s `tone`, but SafeDI hands the builder for `Reader`’s `detecting: \(isPlaceRequired ? "any Detecting" : "(any Detecting)?")` (`detecting` of `\(isPlaceRequired ? "detectingBuilder" : "detectingOptionalBuilder")`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Detecting` in module `App` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Drawing"]!["Drawing.swift"]):\(reversed ? 12 : 13):5: note: `Side` declares `tone: Tone` here.
 			"""
 		}) {
