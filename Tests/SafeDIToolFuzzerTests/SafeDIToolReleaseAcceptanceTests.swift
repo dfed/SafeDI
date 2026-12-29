@@ -561,9 +561,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
 				88, 128,
 			]),
-			// The comparison of either graph doesn't end within its limit.
+			// The comparison of this graph doesn't end within its limit.
 			openDefects(.crossModuleAbove, .valuesNotCompared, reason: beyondComparatorReason, seeds: [
-				123, 2_922,
+				123,
 			]),
 			exemptions(.crossModuleAbove, .valuesDiffer, reason: oneOrderWhereLastReleaseHasTwoReason, seeds: [
 				915, 1_479, 2_561,
