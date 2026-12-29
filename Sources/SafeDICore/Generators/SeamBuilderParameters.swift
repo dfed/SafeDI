@@ -836,15 +836,19 @@ extension DependencyTreeGenerator {
 			}
 			for level in levels.indices where !levelsRead[level].isNumbered {
 				levelsRead[level].isNumbered = true
-				work += levels[level].declarations.count
-				levels[level].hasDeclarationsOfOtherLevels = levels[level].declarations.contains { $0.level != level }
-				let sources = levels[level].declarations.compactMap(\.source)
-				if sources.count == levels[level].declarations.count {
-					let number = numbersOfLists[sources] ?? numbersOfLists.count
-					numbersOfLists[sources] = number
-					levels[level].number = number
+				levels[level].hasDeclarationsOfOtherLevels = levelsRead[level].countOfOtherLevels > 0
+				let list: List?
+				if levelsRead[level].countOfOtherLevels == 0, levelsRead[level].properties.count == levelsRead[level].levelOnPath.declarations.count {
+					list = levelsRead[level].levelOnPath.number.map { .whole($0) }
 				} else {
-					levels[level].number = nil
+					work += levels[level].declarations.count
+					let sources = levels[level].declarations.compactMap(\.source)
+					list = sources.count == levels[level].declarations.count ? .of(sources) : nil
+				}
+				levels[level].number = list.map { list in
+					let number = numbersOfLists[list] ?? numbersOfLists.count
+					numbersOfLists[list] = number
+					return number
 				}
 			}
 			return work
@@ -874,6 +878,13 @@ extension DependencyTreeGenerator {
 			let isLast: Bool
 		}
 
+		/// What tells a list of a level from the others.
+		private enum List: Hashable {
+			/// All that the level declares, by the number of the list that paths share, which needs no reading of it.
+			case whole(Int)
+			case of([CallPassingUpPlaces.NearestDeclaration.Source])
+		}
+
 		/// A level of the path that `levels` holds, with what it changed there.
 		private struct LevelRead {
 			var levelOnPath: CallPassingUpPlaces.LevelOnPath
@@ -885,13 +896,15 @@ extension DependencyTreeGenerator {
 			var properties = [Property]()
 			/// What stood further out where this level's declaration is the nearer one, in the order that this level took the places.
 			var replaced = [(level: Int, index: Int, declaration: CallPassingUpPlaces.NearestDeclaration)]()
+			/// How many of the declarations that stand at the level are of levels further in.
+			var countOfOtherLevels = 0
 			var isNumbered = false
 		}
 
 		private var levelsRead = [LevelRead]()
 		private var positionByProperty = [Property: (level: Int, index: Int)]()
 		/// The number of each list that some path has told of.
-		private var numbersOfLists = [[CallPassingUpPlaces.NearestDeclaration.Source]: Int]()
+		private var numbersOfLists = [List: Int]()
 		private var numbersOfWaysOn = [WayOn: Int]()
 
 		private mutating func append(_ levelOnPath: CallPassingUpPlaces.LevelOnPath) {
@@ -908,9 +921,13 @@ extension DependencyTreeGenerator {
 				)
 				if let outer = positionByProperty[declaration.property] {
 					if levelOnPath.level == nil || !levelOnPath.kinds[index].isReceivedByLibraryType {
-						read.replaced.append((outer.level, outer.index, levels[outer.level].declarations[outer.index]))
+						let replaced = levels[outer.level].declarations[outer.index]
+						read.replaced.append((outer.level, outer.index, replaced))
 						levels[outer.level].declarations[outer.index] = nearest
 						if outer.level < level {
+							if replaced.level == outer.level {
+								levelsRead[outer.level].countOfOtherLevels += 1
+							}
 							levelsRead[outer.level].isNumbered = false
 						}
 					}
@@ -926,6 +943,9 @@ extension DependencyTreeGenerator {
 		private mutating func removeLast() {
 			let read = levelsRead.removeLast()
 			for (level, index, declaration) in read.replaced.reversed() where level < levelsRead.count {
+				if declaration.level == level, levels[level].declarations[index].level != level {
+					levelsRead[level].countOfOtherLevels -= 1
+				}
 				levels[level].declarations[index] = declaration
 				levelsRead[level].isNumbered = false
 			}
