@@ -52,12 +52,13 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: Namesake.allCases.filter { !$0.isInstantiable }, [false, true])
+	/// A mock’s overrides name the place’s type, so only a protocol that refines the library’s can share its name there.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generateMock_leavesPlaceEmpty_whenAppsOwnTypeHasTheNameOfThePlacesProtocol(namesake: Namesake, reversed: Bool) async throws {
+	mutating func generateMock_leavesPlaceEmpty_whenAppsOwnProtocolRefinesThePlacesProtocolOfItsName(reversed: Bool) async throws {
 		try await expectSameValuesAsOneModule(
 			{ name in
-				var app = Self.appWithOpenPlace(namesake: namesake, rootArguments: "isRoot: true, generateMock: true", named: name)
+				var app = Self.appWithOpenPlace(namesake: .refiningProtocol, rootArguments: "isRoot: true, generateMock: true", named: name)
 				app.openedValues = "Root.mock()"
 				return app
 			},
