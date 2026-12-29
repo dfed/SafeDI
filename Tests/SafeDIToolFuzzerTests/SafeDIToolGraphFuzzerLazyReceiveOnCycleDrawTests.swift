@@ -483,35 +483,35 @@ struct SafeDIToolGraphFuzzerLazyReceiveOnCycleDrawTests {
 
 	extension Root {
 	    public convenience init() {
-	        func __safeDI_hub(leaf: LazilyInstantiated<Leaf?>) -> Hub {
+	        func __safeDI_hub(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Hub {
 	            let readerBuilder = Instantiator<Reader> {
 	                __safeDI_readerBuilder(leaf: leaf)
 	            }
 	            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 	            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 	        }
-	        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+	        func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf?>) -> Reader {
 	            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
-	            return Reader(openerBuilder: openerBuilder, leaf: leaf.instance)
+	            return Reader(openerBuilder: openerBuilder, leaf: leaf().instance)
 	        }
 	        func __safeDI_openerBuilder() -> Opener {
 	            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-	            let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
+	            let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { leaf.instance } })
 	            return Opener(hub: hub, leaf: leaf)
 	        }
 	        func __safeDI_providerBuilder() -> Provider {
 	            let leaf = Leaf()
 	            let readerBuilder = Instantiator<Reader> {
-	                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf })
+	                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf?> { leaf } })
 	            }
 	            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 	        }
 	        func __safeDI_leaf() -> Leaf {
 	            Leaf()
 	        }
-	        let hub: Hub = __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
+	        let hub: Hub = __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { nil } })
 	        let hubBuilder = Instantiator<Hub> {
-	            __safeDI_hub(leaf: LazilyInstantiated<Leaf?> { nil })
+	            __safeDI_hub(leaf: { LazilyInstantiated<Leaf?> { nil } })
 	        }
 	        self.init(hub: hub, hubBuilder: hubBuilder)
 	    }
