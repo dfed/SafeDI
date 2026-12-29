@@ -472,6 +472,21 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesNoPlan_whenOnlySendableBuilderLeadsToAPlaceOfALevelItSharesWithThePlainOne() async throws {
+		// `Page` holds `panel` in a `@Sendable` function, so only the `@Sendable` builder leads to the place in `Panel`, whose
+		// level both builders open.
+		let modules = Self.modules(
+			page: ["@Instantiated public let pageBuilder: Instantiator<Page>", "@Instantiated public let panel: SendableLazilyInstantiated<Panel>"],
+			panel: ["@Instantiated public let gate: any Gate", "@Instantiated public let pageBuilder: Instantiator<Page>"],
+			motor: [],
+			home: ["@Instantiated public let page: Page"],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
+	}
+
 	/// The loop of `Page` and `Panel` reads `token` from above it, or `Panel` declares it, through plain and `@Sendable` builders.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
