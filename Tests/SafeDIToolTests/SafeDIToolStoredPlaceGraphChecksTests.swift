@@ -164,10 +164,62 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 		}
 	}
 
+	@Test
+	func expectGraphsReadBackAsComputed_recordsIssue_whenPublicMocksRecordHoldsDeferredParametersField() throws {
+		let plan = StoredPublicMockPlan(
+			mockedType: .simple(name: "Host"),
+			parameters: [],
+			noTierParameters: [],
+			tiers: [.public],
+			guardTypeName: "HostGuard",
+			levelsRecord: Self.record(of: "Host", takingValuesPositionally: [false], members: [
+				LevelsRecord.Member(
+					name: "place",
+					property: Property(label: "place", typeDescription: .simple(name: "Place")),
+					kind: .place(nil),
+					values: SeamSignature.ScopeEnum.Values(
+						typeName: "Values",
+						fields: [
+							SeamSignature.Hole.Field(property: Property(label: "taken", typeDescription: .simple(name: "Taken")), access: .public, declaringType: .simple(name: "Host"), declarationLocation: nil),
+							SeamSignature.Hole.Field(property: Property(label: "deferred", typeDescription: .simple(name: "Deferred")), access: .public, declaringType: .simple(name: "Host"), declarationLocation: nil, deferral: .deferred(isSendable: false)),
+						],
+						labelsBoundLater: [],
+					),
+					memberValuesTypeName: nil,
+					fillsPlaceNeverAskedForBefore: false,
+					isLevelSentToActor: false,
+				),
+			]),
+			receivers: [],
+			typesDeclaredEscaping: [],
+		)
+		let file = try ModuleInfoFile(moduleInfoData: ModuleInfoFile(
+			moduleName: "Feature",
+			packageName: nil,
+			dependencyModuleNames: [],
+			imports: [],
+			mockImports: [],
+			instantiables: [],
+			configurations: [],
+			filesWithUnexpectedNodes: nil,
+			conditionalCompilationDecisions: [],
+			instantiableTypeNamesInAnyClause: [],
+			plainTypeDeclarations: [],
+			seamSignatures: ModuleSeamSignatures([]),
+			publicMockPlans: ModulePublicMockPlans([plan], compilesGeneratedMocks: false),
+			view: .empty,
+		).moduleInfoData)
+		withKnownIssue {
+			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: [plan], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+		} matching: { issue in
+			issue.description.contains("What the run of module `Feature` wrote holds a deferred parameter’s field: the record of the public mock of `Host` carries `deferred`")
+		}
+	}
+
 	// MARK: Private
 
-	/// The record of the type named `name`, with one level for each of `takingValuesPositionally`.
-	private static func record(of name: String, takingValuesPositionally: [Bool]) -> LevelsRecord {
+	/// The record of the type named `name`, with one level for each of `takingValuesPositionally`, each of which has `members`.
+	private static func record(of name: String, takingValuesPositionally: [Bool], members: [LevelsRecord.Member] = []) -> LevelsRecord {
 		LevelsRecord(
 			builders: [],
 			levels: takingValuesPositionally.map { takesValuesPositionally in
@@ -181,7 +233,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 					describesActor: false,
 					takesValuesPositionally: takesValuesPositionally,
 					labelsWithheld: [],
-					members: [],
+					members: members,
 				)
 			},
 		)

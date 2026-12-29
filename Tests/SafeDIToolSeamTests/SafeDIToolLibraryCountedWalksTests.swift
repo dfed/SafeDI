@@ -65,7 +65,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		let steps = try await work(by: .comparingFormsOfSeamWays, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.titlesHandedRoundTheRing)
 		// A label adds 340, 500 and 820, in proportion to the types. What the types add without labels grows with their square: each is
 		// compared with those above it, as in every chain of types (`SafeDIToolLibraryOwnTreeHandOverGrowthTests`).
-		#expect(steps == [[6_028, 6_708, 8_068], [10_758, 11_758, 13_758], [24_054, 25_694, 28_974]])
+		#expect(steps == [[6_032, 6_712, 8_072], [10_762, 11_762, 13_762], [24_058, 25_698, 28_978]])
 	}
 
 	/// Each `Cellar` passes the levels of every `Hall` along, so whether a later round finds its levels is asked for each pair.
@@ -73,9 +73,9 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLevelsMadeAnewInProportionToTypes_whenLoopPassesLevelsAlong() async throws {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
-		// Four more cellars add 304, 880 and 3,184: a straight line in the cellars, and the square of the halls, since the house opens
-		// the loop at each of them.
-		#expect(steps == [[866, 2_446, 8_294], [1_170, 3_326, 11_478], [1_778, 5_086, 17_846]])
+		// The last eight cellars add 496, 1,022 and 3,358, twice as much as the four before them or a little more. What the halls add
+		// grows with their square, since the house opens the loop at each of them.
+		#expect(steps == [[800, 1_916, 5_912], [1_030, 2_468, 7_598], [1_526, 3_490, 10_956]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads
@@ -99,7 +99,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for typeCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Self.modules(of: Self.ring(typeCount: typeCount, isTitleOutside: false)).dropLast()))
 		}
-		#expect(steps == [706, 946, 1_426])
+		#expect(steps == [608, 788, 1_148])
 	}
 
 	/// A function of the loop takes a value of every window’s builder from above, whose labels its own body has too. A search for a

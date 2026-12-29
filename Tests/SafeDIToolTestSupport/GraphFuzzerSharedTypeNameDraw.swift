@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of an app in which two modules use one type name, as large apps do with
 /// `Notification`, `Color` or `Session`. Generated code of the app’s module spells types that the app’s own source never
 /// names, so a name that its imports make ambiguous shows only there.
@@ -111,18 +113,28 @@ enum GraphFuzzerSharedTypeNameDraw {
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
-		/// Whether the code generated for `App` can spell a type only with its module’s name, which it doesn’t do yet: `App`’s
+		/// Whether the code generated for `App` can spell a type only with its module’s name: `App`’s
 		/// file sees two types named `Session` or `Window`, and the code names one.
 		var appNeedsModuleName: Bool {
-			let appSeesTwoSessions = switch secondSession {
-			case .importedModule, .publicInLibrary: true
-			case .hiddenInLibrary, .nowhere: false
-			}
-			return switch claim {
+			switch claim {
 			case .fillsThePlace: appSeesTwoSessions
 			case .fulfillsUnrelatedProtocol: true
 			// No `Pane` receives `session`, so the code names its type only to make one with an argument.
 			case .ownsUnrelatedType: appSeesTwoSessions && sessionHasDependency
+			}
+		}
+
+		/// Whether only the result of a function that makes a `Session` needs the module’s name. SafeDI imports a type by itself
+		/// where a generated function takes it as a parameter, so this app doesn’t compile, as with SafeDI 2.4.6.
+		var needsModuleNameForResultAlone: Bool {
+			claim != .fillsThePlace && appSeesTwoSessions && sessionHasDependency
+		}
+
+		/// Whether `App` imports two types named `Session`.
+		private var appSeesTwoSessions: Bool {
+			switch secondSession {
+			case .importedModule, .publicInLibrary: true
+			case .hiddenInLibrary, .nowhere: false
 			}
 		}
 	}
@@ -202,7 +214,7 @@ enum GraphFuzzerSharedTypeNameDraw {
 		switch draw.secondSession {
 		case .importedModule: palette.append("public \(secondSession)\n")
 		case .publicInLibrary: screens.append("public \(secondSession)\n")
-		case .hiddenInLibrary: screens.append("\(secondSession.replacing("public ", with: ""))\n")
+		case .hiddenInLibrary: screens.append("\(secondSession.replacingOccurrences(of: "public ", with: ""))\n")
 		case .nowhere: break
 		}
 		let paneMacro: String

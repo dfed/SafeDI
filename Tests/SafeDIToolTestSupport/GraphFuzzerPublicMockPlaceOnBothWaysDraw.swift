@@ -82,9 +82,9 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		Cell(number: classCells.count + offset, readerForm: cell.readerForm, outerForm: cell.outerForm, hasPanel: cell.hasPanel, lampIsProtocol: true, isReversed: cell.isReversed)
 	}
 
-	/// The cells with a required lamp and no `Outer`, whose app doesn't compile when the SwiftPM plugin runs SafeDI. `Window`'s mock
-	/// then holds functions that nothing calls, one of which returns `nil` for the lamp. SafeDI 2.4.6's mock of these cells doesn't
-	/// compile either.
+	/// The cells whose `Reader` holds a builder of lamps and that have no `Outer`. Their app doesn't compile when the SwiftPM plugin
+	/// runs SafeDI: `Window`'s mock then holds functions that nothing calls, one of which returns `nil` for the builder. SafeDI
+	/// 2.4.6's mock of these cells doesn't compile either.
 	static let cellsWithAFaultUnderThePlugin = cells.filter(hasAFaultUnderThePlugin)
 
 	/// The cells whose `Lamp` is a class.
@@ -200,7 +200,7 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 	}
 
 	private static func hasAFaultUnderThePlugin(_ cell: Cell) -> Bool {
-		cell.outerForm == nil && cell.readerForm != .onlyIfAvailable
+		cell.outerForm == nil && cell.readerForm == .instantiator
 	}
 
 	/// The integration `cells` judges `cell` in: the module-info one for each cell of `cellsWithAFaultUnderThePlugin`.

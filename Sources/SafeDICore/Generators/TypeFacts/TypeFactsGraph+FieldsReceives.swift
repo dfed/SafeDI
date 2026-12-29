@@ -751,15 +751,15 @@ extension TypeFactsGraph {
 		// What orders each scope’s children: what they receive, and what the fills beneath them read of the scope; `nil` where
 		// no fill reads anything of it.
 		func siblingOrderReceives(leavingOutForwarded: Bool) -> TypeFactsReceives? {
-			var (fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = fillCallerReads(required: requiredRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, leavingOutForwarded: leavingOutForwarded)
-			guard !fillCallerRequired.allSatisfy(\.isEmpty) || !fillCallerOnlyIfAvailableUnwrapped.allSatisfy(\.isEmpty) else { return nil }
+			var reads = fillCallerReads(required: requiredRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, leavingOutForwarded: leavingOutForwarded)
+			guard !reads.required.allSatisfy(\.isEmpty) || !reads.onlyIfAvailableUnwrapped.allSatisfy(\.isEmpty) else { return nil }
 			// A call inside a fill's tree adds what its own fills' callers read to that tree, and so to what the outer call's caller
 			// builds before the outer call (2.4.5's `Scope.callerReads(of:child:)` folds a nested call's fill reads into the outer
 			// fill's tree): the rows are made again until no fill's caller reads more. The rows only grow, so this ends.
-			while true {
-				let siblingOrderReceives = TypeFactsGraph.receives(
-					addingRequired: fillCallerRequired,
-					addingOnlyIfAvailableUnwrapped: fillCallerOnlyIfAvailableUnwrapped,
+			func receivesAddingReads() -> TypeFactsReceives {
+				TypeFactsGraph.receives(
+					addingRequired: reads.required,
+					addingOnlyIfAvailableUnwrapped: reads.onlyIfAvailableUnwrapped,
 					to: receives,
 					ownRequired: ownRequired,
 					ownOnlyIfAvailableUnwrapped: ownOnlyIfAvailableUnwrapped,
@@ -770,10 +770,15 @@ extension TypeFactsGraph {
 					hiddenFromOnlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
 					followsEdge: followsEdge,
 				)
-				let reads = fillCallerReads(required: siblingOrderReceives.required, onlyIfAvailableUnwrapped: siblingOrderReceives.onlyIfAvailableUnwrapped, leavingOutForwarded: leavingOutForwarded)
-				guard reads.required != fillCallerRequired || reads.onlyIfAvailableUnwrapped != fillCallerOnlyIfAvailableUnwrapped else { return siblingOrderReceives }
-				(fillCallerRequired, fillCallerOnlyIfAvailableUnwrapped) = reads
 			}
+			var siblingOrderReceives = receivesAddingReads()
+			var readsOfNextRound = fillCallerReads(required: siblingOrderReceives.required, onlyIfAvailableUnwrapped: siblingOrderReceives.onlyIfAvailableUnwrapped, leavingOutForwarded: leavingOutForwarded)
+			while readsOfNextRound.required != reads.required || readsOfNextRound.onlyIfAvailableUnwrapped != reads.onlyIfAvailableUnwrapped {
+				reads = readsOfNextRound
+				siblingOrderReceives = receivesAddingReads()
+				readsOfNextRound = fillCallerReads(required: siblingOrderReceives.required, onlyIfAvailableUnwrapped: siblingOrderReceives.onlyIfAvailableUnwrapped, leavingOutForwarded: leavingOutForwarded)
+			}
+			return siblingOrderReceives
 		}
 		// In a finished app SafeDI 2.4.6 never took a read of what a call is forwarded for one of the caller’s.
 		let receivesWithForwarded = siblingOrderReceives(leavingOutForwarded: !forMockGeneration)

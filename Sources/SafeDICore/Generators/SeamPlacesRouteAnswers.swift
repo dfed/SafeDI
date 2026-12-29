@@ -140,27 +140,8 @@ extension SeamSignature.Places {
 			}
 		}
 
-		/// Whether `declaration`, at `index` of the level at `position`, is the field of a library type’s place that holds what the
-		/// type received, and the nearest declaration above the call that handed it on is the seam’s own parameter in the same form.
-		/// Each step goes to a declaration farther up the route.
-		private static func isSeamParameterHandedOn(_ declaration: Declaration, at index: Int, position: Int, along route: Route, places: SeamSignature.Places) -> Bool {
-			guard declaration.isFieldOfSeamParameter,
-			      let handedOn = Self.declaration(before: index, at: position, ofLabel: declaration.field.property.label, along: route, places: places),
-			      handedOn.field.property == declaration.field.property
-			else { return false }
-			return handedOn.isSeamParameter && !handedOn.isForwarded
-		}
-
-		/// The position on the route of the nearest declaration of each label that is no cycle parameter of a later round's
-		/// function. The call that builds the later round hands such a parameter what is bound above it.
-		func positionsBoundAt(in places: SeamSignature.Places) -> [String: Int] {
-			Dictionary(binds.lazy.filter { !$0.isOfLaterRound }.map { bind in
-				(places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[bind.position])[bind.declaration].field.property.label, bind.position)
-			}, uniquingKeysWith: { _, last in last })
-		}
-
 		/// A declaration that a level of the route binds.
-		private struct Bind {
+		fileprivate struct Bind: Equatable {
 			/// The label's number.
 			let label: Int
 			let position: Int
@@ -171,7 +152,7 @@ extension SeamSignature.Places {
 		}
 
 		/// Each declaration in the order the levels bind them, a label once for each time one does.
-		private var binds = [Bind]()
+		fileprivate private(set) var binds = [Bind]()
 
 		/// The labels that the levels of a graph of places declare, each by a number, so that no route looks a label up by its
 		/// spelling. A list of declarations is numbered when the first route reads it.
@@ -203,6 +184,17 @@ extension SeamSignature.Places {
 			private var numbersByList = [Int: [Int]]()
 		}
 
+		/// Whether `declaration`, at `index` of the level at `position`, is the field of a library type’s place that holds what the
+		/// type received, and the nearest declaration above the call that handed it on is the seam’s own parameter in the same form.
+		/// Each step goes to a declaration farther up the route.
+		private static func isSeamParameterHandedOn(_ declaration: Declaration, at index: Int, position: Int, along route: Route, places: SeamSignature.Places) -> Bool {
+			guard declaration.isFieldOfSeamParameter,
+			      let handedOn = Self.declaration(before: index, at: position, ofLabel: declaration.field.property.label, along: route, places: places),
+			      handedOn.field.property == declaration.field.property
+			else { return false }
+			return handedOn.isSeamParameter && !handedOn.isForwarded
+		}
+
 		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
 		private static func declaration(before index: Int, at position: Int, ofLabel label: String, along route: Route, places: SeamSignature.Places) -> Declaration? {
 			for (candidatePosition, level) in route.levels.enumerated().prefix(position + 1).reversed() {
@@ -214,5 +206,31 @@ extension SeamSignature.Places {
 			}
 			return nil
 		}
+	}
+
+	/// What the loops of a tree ask of a route to a place (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): the part
+	/// of its answers that outlives the walk.
+	struct BoundOnRoute {
+		/// Holds the lists of `other`, another place's that the same route leads to, where `answers` hold equal ones.
+		init(_ answers: RouteAnswers, sharing other: BoundOnRoute?) {
+			route = answers.route
+			binds = other.flatMap { $0.binds == answers.binds ? $0.binds : nil } ?? answers.binds
+			labelsBoundOutsideSendableFunction = other.flatMap { other in
+				other.labelsBoundOutsideSendableFunction == answers.labelsBoundOutsideSendableFunction ? other.labelsBoundOutsideSendableFunction : nil
+			} ?? answers.labelsBoundOutsideSendableFunction
+		}
+
+		/// The position on the route of the nearest declaration of each label that is no cycle parameter of a later round's
+		/// function. The call that builds the later round hands such a parameter what is bound above it.
+		func positionsBoundAt(in places: SeamSignature.Places) -> [String: Int] {
+			Dictionary(binds.lazy.filter { !$0.isOfLaterRound }.map { bind in
+				(places.declarationsBeforeAnyNextProperty(ofLevel: route.levels[bind.position])[bind.declaration].field.property.label, bind.position)
+			}, uniquingKeysWith: { _, last in last })
+		}
+
+		let route: Route
+		/// The labels that a `@Sendable` function on the route keeps from the place.
+		let labelsBoundOutsideSendableFunction: Set<String>
+		private let binds: [RouteAnswers.Bind]
 	}
 }

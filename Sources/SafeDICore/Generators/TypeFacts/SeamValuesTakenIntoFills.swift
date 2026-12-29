@@ -159,7 +159,7 @@ struct SeamValuesTakenIntoFills {
 						edge.opensSendableFunction ? .lost : .inFunctionUncapturable
 					case .inFunction, .takenAlong:
 						if edge.opensSendableFunction {
-							state.closesLoop ? .takenAlong : .lost
+							state.closesLoop && !edge.fillsPlainPlace ? .takenAlong : .lost
 						} else {
 							state.value
 						}
@@ -181,6 +181,9 @@ private struct WaysToOwnersOfPlaces {
 		/// The place that the edge fills, `nil` for what the type builds itself.
 		let hole: SeamSignature.Hole?
 		let opensSendableFunction: Bool
+		/// Whether the place that the edge fills is itself in no `@Sendable` function: one that opens around it is there for another
+		/// place, which the same function fills, so the place’s own way doesn’t capture the level that a call hands it.
+		let fillsPlainPlace: Bool
 		/// Whether the edge is a call of a library type that stands above its caller on every way from the root.
 		let closesLoop: Bool
 		let buildPosition: Int32
@@ -200,6 +203,7 @@ private struct WaysToOwnersOfPlaces {
 		var parents = [DeclarationID: [DeclarationID]]()
 		var toVisit = [root]
 		var positionsOfSendableFills = Set<Int>()
+		var positionsOfPlainPlaces = Set<Int>()
 		var edgesRead = 0
 		while let declaration = toVisit.popLast() {
 			let targets = world.edges(from: declaration)
@@ -208,8 +212,11 @@ private struct WaysToOwnersOfPlaces {
 			let typeIndex = typeIndices[declaration, default: 0]
 			for (index, target) in targets.enumerated() {
 				let node = world.graph.nodes[Int(target)]
-				if node.key.isFill, Self.isBuiltInSendableFunction(fillOfEdge: edgeOffset + index, among: world.fills) {
+				if node.key.isFill, let fill = Self.fill(ofEdge: edgeOffset + index, among: world.fills), fill.buildsInSendableFunction {
 					positionsOfSendableFills.insert(edgeOffset + index)
+					if !fill.holeIsSendable {
+						positionsOfPlainPlaces.insert(edgeOffset + index)
+					}
 				}
 				let targetType = type(of: target)
 				let targetIndex = indexByType[targetType, default: successors.count]
@@ -257,6 +264,7 @@ private struct WaysToOwnersOfPlaces {
 					// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
 					hole: node.key.isFill ? scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil,
 					opensSendableFunction: facts.opens.opensSendableFunction || positionsOfSendableFills.contains(edgeOffset + index),
+					fillsPlainPlace: positionsOfPlainPlaces.contains(edgeOffset + index),
 					closesLoop: node.scope.seamCall != nil && tree.dominates(targetIndex, typeIndex),
 					buildPosition: facts.buildPosition,
 					loop: facts.loop,
@@ -316,7 +324,7 @@ private struct WaysToOwnersOfPlaces {
 	private let edgesByDeclaration: [DeclarationID: [Edge]]
 
 	/// `fills` stand in the order of their edges.
-	private static func isBuiltInSendableFunction(fillOfEdge edge: Int, among fills: [TypeFactsFill]) -> Bool {
+	private static func fill(ofEdge edge: Int, among fills: [TypeFactsFill]) -> TypeFactsFill? {
 		var searched = fills.indices
 		while !searched.isEmpty {
 			let middle = searched.lowerBound + searched.count / 2
@@ -326,7 +334,8 @@ private struct WaysToOwnersOfPlaces {
 				searched = searched.lowerBound..<middle
 			}
 		}
-		return searched.lowerBound < fills.endIndex && fills[searched.lowerBound].edge == edge && fills[searched.lowerBound].buildsInSendableFunction
+		guard searched.lowerBound < fills.endIndex, fills[searched.lowerBound].edge == edge else { return nil }
+		return fills[searched.lowerBound]
 	}
 }
 

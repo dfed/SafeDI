@@ -23,9 +23,9 @@
 ///
 /// A mock lists the names beneath it nowhere, since mocks that build one type share the names beneath that type: listing
 /// them would grow with the mocks times the names. A question asks the rows of the mock's own children, and of the fills of
-/// the calls the mock takes builders for. Where a mock has many of either and asks for more than one name, their rows are
-/// joined first (`joined(forQuestions:)`), a word for each 64 names, as the fold joins them for the type itself: a mock asks
-/// for a name per builder, so asking each child for each name would take the square of what the mock builds.
+/// the calls the mock takes builders for. Where a mock has many of either, their rows are joined for it once, a word
+/// for each 64 names, as the fold joins them for the type itself: a mock asks for a name per builder, so asking each child
+/// for each name would take the square of what the mock builds.
 struct NamesBoundInMockTree: Sendable {
 	/// The names each state of a module's facts binds, and the states beneath it.
 	struct Table: Sendable {
@@ -45,7 +45,7 @@ struct NamesBoundInMockTree: Sendable {
 			var bound = NamesBoundInMockTree()
 			let states = states.filter { !rows.isEmpty(of: $0) }
 			if !states.isEmpty {
-				bound.beneath.append((self, .rows(states)))
+				bound.beneath.append((self, states.count > SharedNames.maximumStatesAskedForEachName ? .joined(rows.joinedCountedForMockParameters(of: states)) : .rows(states)))
 			}
 			return bound
 		}
@@ -80,20 +80,7 @@ struct NamesBoundInMockTree: Sendable {
 
 	/// Whether no name of `names` is bound.
 	func isDisjoint(with names: Set<String>) -> Bool {
-		let bound = joined(forQuestions: names.count)
-		return !names.contains(where: bound.contains)
-	}
-
-	/// The same names, for a caller that asks for `questionCount` of them: the rows of many states are joined where that
-	/// takes fewer steps than asking each row for each name. Most mocks ask for none, and join nothing.
-	func joined(forQuestions questionCount: Int) -> NamesBoundInMockTree {
-		guard questionCount > 1 else { return self }
-		var joined = self
-		for index in beneath.indices {
-			guard case let .rows(states) = beneath[index].names, states.count > SharedNames.maximumStatesAskedForEachName else { continue }
-			joined.beneath[index].names = .joined(beneath[index].table.rows.joinedCountedForMockParameters(of: states))
-		}
-		return joined
+		!names.contains(where: contains)
 	}
 
 	mutating func insert(_ name: String) {

@@ -42,9 +42,9 @@ protocol TypeCodeForm {
 	/// What the library call of the body of the index `body` hands the called library for `builder`, given `level`, the
 	/// carrier the call's own fills make.
 	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody body: Int) -> String
-	/// What the closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of
-	/// its one fill.
-	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
+	/// What a closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of its
+	/// one fill; `nil` where no closure takes its place.
+	func handedToClosureInPlaceOfCall(for builder: TypeBody.BuilderArgument, ofBody body: Int, calling fill: () -> (value: String, forwardsValue: Bool)?) -> String?
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
 	/// Each set is asked in turn, never copied for a root.
@@ -116,8 +116,8 @@ extension TypeCodeForm {
 		level
 	}
 
-	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue _: Bool) -> String {
-		"{ \(fill) }"
+	func handedToClosureInPlaceOfCall(for _: TypeBody.BuilderArgument, ofBody _: Int, calling _: () -> (value: String, forwardsValue: Bool)?) -> String? {
+		nil
 	}
 }
 

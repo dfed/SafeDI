@@ -232,7 +232,8 @@ enum SiblingOrder {
 		case withSiblings
 		/// After those: a child whose tree meets a place only past the type that declares the child, built again further
 		/// around a cycle, and only through a fill of another library's place, or, in a library, only through a fill that a call
-		/// further up is making already.
+		/// further up is making already. In a library also a builder that leads only through fills to places that can read none
+		/// of the places beside it (`PlacesReadingFromAbove`).
 		case afterSiblings
 		/// Last: a child that holds a place or leads to one.
 		case last

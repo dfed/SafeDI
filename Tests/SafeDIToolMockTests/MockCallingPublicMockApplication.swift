@@ -1430,8 +1430,8 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// The same loop, closed by the lazy value a `Tag` holds: the types inside the fill of the shelf’s place are built without
-	/// what the mock takes for the place, which is built only if available.
+	/// The same loop, closed by the lazy value a `Tag` holds. What the mock takes for the place, which is built only if
+	/// available, reaches the types inside the fill of the shelf’s place too.
 	static let lazyLoopThroughCalledMockHoldsOpenPlace = Self(
 		modules: [
 			Module(name: "Kit", dependencies: [], types: #"""
@@ -1535,6 +1535,10 @@ extension MockLibraryTypesApplication {
 
 	/// A type of a loop that a `Sendable` builder and a plain one go around calls a public mock, whose place takes a plain
 	/// builder and a `Sendable` one apart.
+	///
+	/// This app and those after it, up to `fillsLoopThroughSendableBuilderOfCalledMock`, each hold one reason for a call to read
+	/// either builder or not to. They are written out so that a red test names its reason and prints a whole tree;
+	/// `GraphFuzzerSendableBuilderAloneInMockDraw` lists the ways the reasons meet.
 	static let loopWithSendableWayCallsPublicMock = Self(
 		modules: [
 			Module(name: "Kit", dependencies: [], types: #"""
@@ -5540,6 +5544,158 @@ extension MockLibraryTypesApplication {
 		let lazyRoot = LazyRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
 		let lazyShade = lazyRoot.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade as! LazyShade
 		print("LazyRoot", lazyRoot.log === log, lazyShade.log?.instance === forwarded)
+		"""# },
+	)
+
+	/// `House`’s mock takes the builder of `Kiosk`, which leads back to `House` through its motor, or else builds it. `mock()` also takes a
+	/// builder for the kiosk’s door, which nothing fills, so there is no override of the kiosk that could come before the one it is passed.
+	/// SafeDI 2.4.6’s code for that mock doesn’t compile.
+	static let mockBuildsPassedTypeOnLoopWithPlaceNothingFills = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Hinged {}
+			public protocol Driving {}
+
+			@Instantiable(generateMock: .public)
+			public final class Kiosk: Instantiable {
+			    init(door: (any Hinged)?, motorBuilder: ErasedInstantiator<(), any Driving>) {
+			        self.door = door
+			        self.motorBuilder = motorBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) let door: (any Hinged)?
+			    @Instantiated(fulfilledByType: "Driving") let motorBuilder: ErasedInstantiator<(), any Driving>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public final class TestDoor: Hinged {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Driving.self])
+			public final class Engine: Instantiable, Driving {
+			    public init(houseBuilder: Instantiator<House>) {
+			        self.houseBuilder = houseBuilder
+			    }
+			    @Received let houseBuilder: Instantiator<House>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class House: Instantiable {
+			    public init(kioskBuilder: Instantiator<Kiosk>) {
+			        self.kioskBuilder = kioskBuilder
+			    }
+			    @Received let kioskBuilder: Instantiator<Kiosk>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Street: Instantiable {
+			    public init(kioskBuilder: Instantiator<Kiosk>, houseBuilder: Instantiator<House>) {
+			        self.kioskBuilder = kioskBuilder
+			        self.houseBuilder = houseBuilder
+			    }
+			    @Instantiated let kioskBuilder: Instantiator<Kiosk>
+			    @Instantiated let houseBuilder: Instantiator<House>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 5)
+		describe("Street.mock", Street.mock(), rounds: 5)
+		describe("House.mock(hingedOptionalBuilder:)", House.mock(hingedOptionalBuilder: { TestDoor() }), rounds: 5)
+		"""# },
+	)
+
+	/// Two public mocks lead to each other through what fills their lazy places, `Panel`’s with `Desk`, which holds the other one
+	/// twice, plainly and behind a builder, all beneath a `SendableLazilyInstantiated`.
+	static let twoPublicMocksLeadToEachOtherBeneathSendableLazyValue = Self(
+		modules: [
+			Module(name: "Screens", dependencies: [], types: #"""
+			public protocol Paneled {}
+
+			@Instantiable
+			public final class Panel: Instantiable, @unchecked Sendable {
+			    init(content: LazilyInstantiated<any Paneled>) {
+			        self.content = content
+			    }
+			    @Instantiated let content: LazilyInstantiated<any Paneled>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable, @unchecked Sendable {
+			    init(panelBuilder: Instantiator<Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+			"""#),
+			Module(name: "Pages", dependencies: [], types: #"""
+			public protocol Lined {}
+
+			@Instantiable
+			public final class Margin: Instantiable, @unchecked Sendable {
+			    init(line: LazilyInstantiated<any Lined>) {
+			        self.line = line
+			    }
+			    @Instantiated let line: LazilyInstantiated<any Lined>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Page: Instantiable, @unchecked Sendable {
+			    init(marginBuilder: Instantiator<Margin>) {
+			        self.marginBuilder = marginBuilder
+			    }
+			    @Instantiated let marginBuilder: Instantiator<Margin>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Screens", "Pages"], types: #"""
+			import Pages
+			import Screens
+
+			@Instantiable
+			public final class Book: Instantiable, @unchecked Sendable {
+			    public init(pageBuilder: Instantiator<Page>, cover: Page) {
+			        self.pageBuilder = pageBuilder
+			        self.cover = cover
+			    }
+			    @Instantiated let pageBuilder: Instantiator<Page>
+			    @Instantiated let cover: Page
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Paneled.self])
+			public final class Desk: Instantiable, Paneled, @unchecked Sendable {
+			    public init(bookBuilder: Instantiator<Book>) {
+			        self.bookBuilder = bookBuilder
+			    }
+			    @Instantiated let bookBuilder: Instantiator<Book>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Lined.self])
+			public final class Notes: Instantiable, Lined, @unchecked Sendable {
+			    public init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable, @unchecked Sendable {
+			    public init(screen: SendableLazilyInstantiated<Screen>) {
+			        self.screen = screen
+			    }
+			    @Instantiated let screen: SendableLazilyInstantiated<Screen>
+			}
+
+			public struct TestPanel: Paneled, Sendable {}
+
+			public struct TestLine: Lined, Sendable {}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock().screen.instance, rounds: 7)
+		describe("Home.mock(paneledSendableBuilder:)", Home.mock(paneledSendableBuilder: { TestPanel() }).screen.instance, rounds: 7)
+		describe("Home.mock(linedSendableBuilder:)", Home.mock(linedSendableBuilder: { TestLine() }).screen.instance, rounds: 7)
 		"""# },
 	)
 

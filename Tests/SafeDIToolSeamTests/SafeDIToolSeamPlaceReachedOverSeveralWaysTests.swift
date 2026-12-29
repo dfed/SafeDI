@@ -91,12 +91,17 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
 	}
 
-	@Test(arguments: ["sendable-builder-on-one-way", "sendable-builder-beside-plain-value-on-one-way"], [false, true])
+	/// `Home` builds the same `Avatar` by value in `sendable-builder-beside-plain-value-on-one-way`, so `Avatar` can’t forward a
+	/// value there, and the error doesn’t suggest it.
+	@Test(arguments: [
+		("sendable-builder-on-one-way", "Declare `@Forwarded let session: Session` on `Avatar`, so that function binds it, or declare"),
+		("sendable-builder-beside-plain-value-on-one-way", "Declare"),
+	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyOneWayLeadsThroughSendableBuilder(name: String, reversed: Bool) async throws {
-		let diagnostics = try await diagnostics(of: Self.app(name), reversed: reversed)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyOneWayLeadsThroughSendableBuilder(app: (name: String, advice: String), reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app(app.name), reversed: reversed)
 		#expect(diagnostics == """
-		App.swift:9:2: error: `LiveApi` receives `session: Session`, which `Settings` declares outside the `@Sendable` function that builds `avatarBuilder: SendableInstantiator<Avatar>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. Declare `@Forwarded let session: Session` on `Avatar`, so that function binds it, or declare an @Instantiable type that fulfills `LiveApi` in module `Library` or a module it lists among its SafeDI dependencies.
+		App.swift:9:2: error: `LiveApi` receives `session: Session`, which `Settings` declares outside the `@Sendable` function that builds `avatarBuilder: SendableInstantiator<Avatar>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. \(app.advice) an @Instantiable type that fulfills `LiveApi` in module `Library` or a module it lists among its SafeDI dependencies.
 		Library.swift:\(reversed ? 39 : 37):2: note: `Settings` declares `session: Session` here.
 		""")
 	}

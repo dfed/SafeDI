@@ -2189,13 +2189,13 @@ struct SafeDIToolGraphFuzzerTests {
 		// the value comparison fails.
 		let runs = try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 330, features: [.generateDependencyTree]), renamings: [])
 		#expect(runs.nilArgumentFailure == nil)
-		let passed = "(holeRouteToken: LazilyInstantiated<S330_HoleRouteToken?> { values_holeRouteToken.instance })"
+		let passed = "(holeRouteToken: { LazilyInstantiated<S330_HoleRouteToken?> { values_holeRouteToken.instance } })"
 		var plantedPlaces = 0
 		let plantedFiles = runs.generatedFiles.mapValues { contents in
 			plantedPlaces += contents.components(separatedBy: passed).count - 1
-			return contents.replacingOccurrences(of: passed, with: "(holeRouteToken: LazilyInstantiated<S330_HoleRouteToken?> { nil })")
+			return contents.replacingOccurrences(of: passed, with: "(holeRouteToken: { LazilyInstantiated<S330_HoleRouteToken?> { nil } })")
 		}
-		#expect(plantedPlaces == 1)
+		#expect(plantedPlaces == 1, "\(runs.generatedFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("(holeRouteToken: ") })")
 		let planted = GraphFuzzerToolOutcome.accepted(generatedFiles: plantedFiles, warnings: [])
 		let plantedRuns = GraphFuzzerToolRuns(fixture: runs.fixture, firstOutcome: planted, secondOutcome: planted, inlineOutcome: runs.inlineOutcome)
 		let failure = try #require(try await GraphFuzzerOracle.results(of: [plantedRuns]).first?.failure)
@@ -8244,6 +8244,8 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount: 57,
 		mirroredPairsTakingSamplesCount: 973,
 		forwardedPropertiesSampleCount: 2_821,
+		optionalValuePairCount: 1_932,
+		optionalValuePairsSum: GraphFuzzerSeedSetSum(value: 0x17C892DF0FDE313C),
 		overridePairCount: 9_260,
 		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [
@@ -10629,12 +10631,14 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
 	/// its shape, reduced, as a hand-written regression test; removing the seeds is the last step of the fix.
-	static let knownIssues = GraphFuzzerKnownIssue.adding(
-		.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
-		reason: valueOracleSharedFunctionParametersReason,
-		seeds: valueOracleSharedFunctionParametersSeeds,
-		to: addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes)),
-	)
+	static let knownIssues = parametersOfOneValueOracleRunBySeed.reduce(addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes))) { issues, issue in
+		GraphFuzzerKnownIssue.adding(
+			.valueOracleFixtureChangesDrawnMocks(containing: "\nParameters that the functions of only one run take:\n\(issue.parameters)\nThe value-oracle fixture:"),
+			reason: valueOracleSharedFunctionParametersReason,
+			seeds: [issue.seed],
+			to: issues,
+		)
+	}
 
 	/// Why a value-oracle run writes a drawn mock's functions with other parameters: the roots' mocks the oracle adds build
 	/// the same types, and a function that the module's mocks share takes what any of them hands it.
@@ -10643,7 +10647,22 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The base corpus's seeds that show `valueOracleSharedFunctionParametersReason`: a function takes the places entered, or
 	/// their `Sendable` form, in one run only (630, 696, 1142), or takes a value the drawn mock hands as `nil` where the other
 	/// run writes a function for each place (3195). Release acceptance compares their values with an older release's.
-	static let valueOracleSharedFunctionParametersSeeds: [UInt64] = [630, 696, 1_142, 3_195]
+	/// Each stands with every parameter that differs, so a seed that differs by another one fails.
+	static let parametersOfOneValueOracleRunBySeed: [(seed: UInt64, parameters: String)] = [
+		(seed: 630, parameters: """
+		S630_T1+SafeDIMock.swift: __safeDI_ext(safeDIOverrides: S630_Ext.SafeDIMockConfiguration) in the corpus run; __safeDI_ext(__safeDI_entered: __safeDI_Entered<S630_Ext.SafeDIMockConfiguration>) in the value-oracle run.
+		"""),
+		(seed: 696, parameters: """
+		S696_T2+SafeDIMock.swift: __safeDI_ext_(__safeDI_entered: __safeDI_Entered<S696_Ext.SafeDIMockConfiguration>) in the corpus run; __safeDI_ext_(__safeDI_entered: __safeDI_SendableEntered<S696_Ext.SafeDIMockConfiguration>) in the value-oracle run; __safeDI_t0Builder_(safeDIOverrides: S696_T0.SafeDIMockConfiguration) in the corpus run; __safeDI_t0Builder_(__safeDI_entered: __safeDI_SendableEntered<S696_T0.SafeDIMockConfiguration>) in the value-oracle run; __safeDI_t1Builder_(__safeDI_entered: __safeDI_Entered<S696_T1.SafeDIMockConfiguration>) in the corpus run; __safeDI_t1Builder_(__safeDI_entered: __safeDI_SendableEntered<S696_T1.SafeDIMockConfiguration>) in the value-oracle run.
+		"""),
+		(seed: 1_142, parameters: """
+		S1142_T0+SafeDIMock.swift: __safeDI_anyT4Builder(safeDIOverrides: S1142_T4.SafeDIMockConfiguration) in the corpus run; __safeDI_anyT4Builder(__safeDI_entered: __safeDI_Entered<S1142_T4.SafeDIMockConfiguration>) in the value-oracle run; __safeDI_ext(safeDIOverrides: S1142_Ext.SafeDIMockConfiguration) in the corpus run; __safeDI_ext(__safeDI_entered: __safeDI_Entered<S1142_Ext.SafeDIMockConfiguration>) in the value-oracle run; __safeDI_t2(safeDIOverrides: S1142_T2.SafeDIMockConfiguration) in the corpus run; __safeDI_t2(__safeDI_entered: __safeDI_Entered<S1142_T2.SafeDIMockConfiguration>) in the value-oracle run.
+		S1142_T4+SafeDIMock.swift: __safeDI_ext(safeDIOverrides: S1142_Ext.SafeDIMockConfiguration) in the corpus run; __safeDI_ext(__safeDI_entered: __safeDI_Entered<S1142_Ext.SafeDIMockConfiguration>) in the value-oracle run.
+		"""),
+		(seed: 3_195, parameters: """
+		S3195_HiddenCallRoot+SafeDIMock.swift: __safeDI_hiddenCallBadgeBuilder(hiddenCallHolder: S3195_HiddenCallHolder?) in the corpus run; __safeDI_hiddenCallHolder(safeDIOverrides: S3195_HiddenCallHolder.SafeDIMockConfiguration) in the corpus run; __safeDI_mockBuilder(safeDIOverrides: S3195_HiddenCallHolder.SafeDIMockConfiguration) in the value-oracle run.
+		"""),
+	]
 
 	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
 	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the

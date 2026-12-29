@@ -139,6 +139,43 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 		)
 	}
 
+	/// `Page` opens `Menu`, whose `SendableInstantiator` opens `Page` again. `Landing` above them receives the lamp as a
+	/// `SendableLazilyInstantiated` too, which nothing provides, so its function reads the label twice and finds two different
+	/// answers: `Menu` still gets the lamp of `Home`. SafeDI 2.4.6 refuses this app, so there is no print of its to compare.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func root_handsInstanceToSendableBuilder_whenOneTypeReceivesLabelAsAnotherLazyWrapper(reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: [
+				Self.lamp,
+				Self.type("Page", reversed: reversed, properties: [("@Instantiated", "menuBuilder", "Instantiator<Menu>")]),
+				Self.type("Menu", reversed: reversed, properties: [("@Instantiated", "pageBuilder", "SendableInstantiator<Page>"), ("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+				Self.type("Landing", reversed: reversed, properties: [("@Instantiated", "pageBuilder", "Instantiator<Page>"), ("@Instantiated", "firstPage", "Page"), ("@Received(onlyIfAvailable: true)", "lamp", "SendableLazilyInstantiated<Lamp>?")]),
+				Self.type("Home", attribute: "isRoot: true", reversed: reversed, properties: [("@Instantiated", "landingBuilder", "Instantiator<Landing>"), ("@Instantiated", "lamp", "LazilyInstantiated<Lamp>")]),
+			],
+			showing: """
+			let home = Home()
+			print("home is made")
+			let landing = home.landingBuilder.instantiate()
+			print("landing:", landing.lamp == nil)
+			let menu = landing.pageBuilder.instantiate().menuBuilder.instantiate()
+			let lamp = home.lamp.instance
+			print("menu:", menu.lamp === lamp)
+			print("menu, page, menu:", menu.pageBuilder.instantiate().menuBuilder.instantiate().lamp === lamp)
+			print("first page, menu:", landing.firstPage.menuBuilder.instantiate().lamp === lamp)
+			""",
+			printed: """
+			home is made
+			landing: true
+			made app's
+			menu: true
+			menu, page, menu: true
+			first page, menu: true
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -155,28 +192,34 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 		"""
 	}
 
+	private static let lamp = """
+	@Instantiable
+	public final class Lamp: Instantiable, Sendable {
+	    public convenience init() { self.init(name: "app's") }
+	    init(name: String) { self.name = name; print("made", name) }
+	    let name: String
+	}
+	"""
+
+	private static func type(_ name: String, attribute: String = "", reversed: Bool, properties: [(attribute: String, label: String, type: String)]) -> String {
+		let properties = reversed ? properties.reversed() : properties
+		return """
+		@Instantiable\(attribute.isEmpty ? "" : "(\(attribute))")
+		public final class \(name): Instantiable, @unchecked Sendable {
+		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
+		\(properties.map { "    \($0.attribute) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
 	/// `Room` reads the lamp and opens `Hall`, which opens `Room` again. Its `Porch` makes a lamp of its own.
 	/// `Room` holds the lamp as `roomLabel`.
 	private static func types(root: String, roomLabel: String, reversed: Bool) -> [String] {
 		func type(_ name: String, attribute: String = "", properties: [(attribute: String, label: String, type: String)]) -> String {
-			let properties = reversed ? properties.reversed() : properties
-			return """
-			@Instantiable\(attribute.isEmpty ? "" : "(\(attribute))")
-			public final class \(name): Instantiable, @unchecked Sendable {
-			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
-			\(properties.map { "    \($0.attribute) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
-			}
-			"""
+			Self.type(name, attribute: attribute, reversed: reversed, properties: properties)
 		}
 		return [
-			"""
-			@Instantiable
-			public final class Lamp: Instantiable, Sendable {
-			    public convenience init() { self.init(name: "app's") }
-			    init(name: String) { self.name = name; print("made", name) }
-			    let name: String
-			}
-			""",
+			lamp,
 			type("Room", properties: [(roomLabel == "lamp" ? "@Received" : "@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self)", roomLabel, "Lamp"), ("@Instantiated", "hallBuilder", "Instantiator<Hall>"), ("@Instantiated", "porchBuilder", "Instantiator<Porch>")]),
 			type("Hall", properties: [("@Instantiated", "roomBuilder", "SendableInstantiator<Room>")]),
 			type("Porch", properties: [("@Instantiated", "lamp", "SendableLazilyInstantiated<Lamp>"), ("@Instantiated", "roomBuilder", "SendableInstantiator<Room>")]),

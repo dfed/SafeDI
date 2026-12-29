@@ -229,7 +229,7 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 		extension Root {
 		    @MainActor public convenience init() {
-		        func __safeDI_glassBuilder() -> Shelf.__safeDI_GlassCarrier<any Glass> {
+		        func __safeDI_glassBuilder() -> __safeDI_Home_Shelf.__safeDI_GlassCarrier<any Glass> {
 		            .init(glass: { values_nextBuilder in __safeDI_glass() })
 		        }
 		        @Sendable nonisolated func __safeDI_glass() -> Cup {
@@ -240,10 +240,10 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 		            let cork = Cork()
 		            return Coaster(cork: cork)
 		        }
-		        @Sendable nonisolated func __safeDI_glassSendableBuilder() -> Shelf.__safeDI_GlassSendableCarrier<any Glass> {
+		        @Sendable nonisolated func __safeDI_glassSendableBuilder() -> __safeDI_Home_Shelf.__safeDI_GlassSendableCarrier<any Glass> {
 		            .init(nextBuilder: { __safeDI_nextBuilder() }, nextBuilder_Sendable: { __safeDI_glassSendableBuilder() })
 		        }
-		        @Sendable nonisolated func __safeDI_nextBuilder() -> Shelf.__safeDI_GlassCarrier<any Glass> {
+		        @Sendable nonisolated func __safeDI_nextBuilder() -> __safeDI_Home_Shelf.__safeDI_GlassCarrier<any Glass> {
 		            .init(glass: { values_nextBuilder in __safeDI_glass() })
 		        }
 		        func __safeDI_shelf() -> Shelf {

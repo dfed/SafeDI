@@ -93,7 +93,7 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 		let work = try await work(of: .passingOptionalReads, inMockAboveChainOf: 4, holdsCycle: false)
 		let workWithCycle = try await self.work(of: .passingOptionalReads, inMockAboveChainOf: 4, holdsCycle: true)
 		#expect(work == 0)
-		#expect(workWithCycle > 0)
+		#expect(workWithCycle == 24)
 	}
 
 	@Test
@@ -103,9 +103,7 @@ struct SafeDIToolMockRootsOfUnpassableCycleLabelsTests: ~Copyable {
 		for length in [8, 16, 32] {
 			try await counts.append(work(of: .passingOptionalReads, inMockAboveChainOf: length, holdsCycle: true))
 		}
-		#expect(counts[0] > 0)
-		#expect(counts[1] <= 2 * counts[0], "\(counts)")
-		#expect(counts[2] <= 2 * counts[1], "\(counts)")
+		#expect(counts == [48, 96, 192])
 	}
 
 	// MARK: Private
