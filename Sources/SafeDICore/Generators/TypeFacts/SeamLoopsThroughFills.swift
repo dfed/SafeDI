@@ -857,8 +857,11 @@ struct SeamLoopsThroughFills {
 			for step in loopsByType[level.taker]?.reenteringSteps ?? [] {
 				steps += 1
 				if loopsByType[level.taker]?.stepsInSendableFunctions.contains(step) != true {
-					guard !levels.hasSendableLevel(for: step, leadingTo: holeType) else { continue }
-					let before = Level(taker: step.type, type: levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
+					// A taker with a level of its own that doesn’t lead on to the type passes that type’s level along, which its caller’s
+					// levels don’t hold for it either.
+					let isPassedAlong = level.taker != level.type && levels.hasLevel(level.taker, leadingTo: holeType)
+					guard isPassedAlong || !levels.hasSendableLevel(for: step, leadingTo: holeType) else { continue }
+					let before = Level(taker: step.type, type: !isPassedAlong && levels.hasPlainLevel(for: step, leadingTo: holeType) ? step.type : level.type)
 					if visited.insert(before).inserted {
 						toVisit.append(before)
 					}

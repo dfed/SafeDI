@@ -239,6 +239,27 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		try await compareWithOneModule(app, reversed: reversed)
 	}
 
+	/// `Ladder` opens an `Attic` in a `@Sendable` function, and `House` hands that function the plain level of `Room` that it reads.
+	/// So the `Room` that the `Ladder` of a `Cellar` beneath it opens gets its window. SafeDI 2.4.6 left it out of each later round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenCellarBeneathSendableFunctionOpensTheLadderAgain(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.throughAtticAndCellar(hasHall: false), reversed: reversed)
+	}
+
+	/// A `Hall` beside the `Attic` gives `Ladder` a plain level of its own, which leads to the `Hall` and to no `Room`. The `Sendable`
+	/// level of `Cellar` leads to that one, so the `Room` which the `Ladder` of a `Cellar` opens is handed no level with a window.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenLevelOfTypeOnTheWayLeadsToNoRoom(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Room`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Room` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.throughAtticAndCellar(hasHall: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Growth
 
 	/// The types that lose a label where a level is made anew are found once for each label, over the steps of the loop, not once
@@ -1340,6 +1361,35 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 			"""
 			return LibraryOwnTreeApp(name: "chained-loops", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+
+		/// A `Ladder` opens the next `Room` and, in a `@Sendable` function, an `Attic`, whose `Pole` opens a `Cellar` with a `Ladder`
+		/// of its own.
+		static func throughAtticAndCellar(hasHall: Bool) -> LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let text = """
+			// module: Porches package: shop
+			public protocol Post: Sendable {}
+			public protocol Rail: Sendable {}
+			\(type.type("Gate", isLibraryType: true, ["@Instantiated let post: any Post"]))
+			\(type.type("Stair", isLibraryType: true, ["@Instantiated let rail: any Rail"]))
+			// module: Houses package: shop
+			import Porches
+			public protocol Window: Sendable {}
+			\(type.type("Room", [window, "@Instantiated let stair: Instantiator<Stair>"]))
+			\(type.type("Attic", ["@Instantiated let gate: Instantiator<Gate>"]))
+			\(type.type("Cellar", ["@Instantiated let stair: Instantiator<Stair>"]))
+			\(hasHall ? type.type("Hall", ["@Instantiated let gate: Instantiator<Gate>"]) : "")
+			\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let attic: Instantiator<Attic>", "@Instantiated let cellar: Instantiator<Cellar>", "@Instantiated let room: LazilyInstantiated<Room>"]))
+			\(type.type("Ladder", conformance: "Rail", fulfilling: "Rail", (hasHall ? ["@Instantiated let hall: Instantiator<Hall>"] : []) + ["@Instantiated let room: Instantiator<Room>", "@Instantiated let attic: SendableInstantiator<Attic>"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>"]))
+			// module: App package: shop
+			import Houses
+			import Porches
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			"""
+			return LibraryOwnTreeApp(name: "through-attic-and-cellar", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 
 		private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"
