@@ -2352,11 +2352,11 @@ struct TypeBodies: Sendable {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
 				guard var held = kept else { break }
-				// A level that holds others is made here alone, and only around the library's own level or where the library's own levels
-				// lead to it, so a library has only so many of them, however its types open one another. Made around the loop once
-				// more, any other would hold what the level handed to the function returns anyway.
-				let isHeldLevelOfLibrary = held.count == 1 && held[0] != key && held[0].seamType == library
-				let isLevelOfLibrary = held.isEmpty || !key.isSendable && isHeldLevelOfLibrary || libraries[library]?.levelsHolding.contains([key] + held) == true
+				// A level that holds others is made here alone, and only where the library's own levels lead to it, or around an own level
+				// of the library that these show nothing around. So a library has only so many of them, however its types open one
+				// another. Made around the loop once more, any other would hold what the level handed to the function returns anyway.
+				let isHeldLevelOfLibrary = held.count == 1 && held[0].seamType == library && libraries[library]?.levelsHeldByOthers.contains(held[0]) == false
+				let isLevelOfLibrary = held.isEmpty || !key.isSendable && held[0] != key && isHeldLevelOfLibrary || libraries[library]?.levelsHolding.contains([key] + held) == true
 				if isHandedOnUnchanged || !isLevelOfLibrary, !key.isSendable {
 					// The place's closure captures the level that the function is handed, which holds what the next round needs of it.
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)

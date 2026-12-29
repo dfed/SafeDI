@@ -560,6 +560,7 @@ struct TypeBody: Sendable {
 					if case let .fill(innerKey, _?, heldKey, _, _) = enumCase.kind {
 						chainsToVisit.append([innerKey, heldKey])
 						levelsReturned.insert([innerKey, heldKey])
+						levelsHeldByOthers.insert(heldKey)
 					}
 					guard let property = enumCase.property else { continue }
 					let label = property.label
@@ -679,6 +680,8 @@ struct TypeBody: Sendable {
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
 		/// own last: those the library's own levels return, and those that these lead to.
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()
+		/// The library's own levels that `levelsHolding` has others around.
+		private(set) var levelsHeldByOthers = Set<SeamSignature.ScopeEnum.Key>()
 		/// The levels a public mock's builders hand the types inside the fills of its calls. What `mock()` takes for a place
 		/// doesn't reach a type there on a way around a loop that a lazily instantiated property closes.
 		private var levelsInFills = Set<SeamSignature.ScopeEnum.Key>()
