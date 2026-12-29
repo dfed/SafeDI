@@ -288,9 +288,9 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>: Sendable {
 		        public let badge: @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder
-		        public let next_Sendable: @Sendable (User) -> Page.__safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>
+		        public let next_Sendable: @Sendable (User) -> __safeDI_Pages_Page.__safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>
 
-		        public init(badge: @escaping @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder, next_Sendable: @escaping @Sendable (User) -> Page.__safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>) {
+		        public init(badge: @escaping @Sendable () -> SendableErasedInstantiator<(), __safeDI_Built>.Builder, next_Sendable: @escaping @Sendable (User) -> __safeDI_Pages_Page.__safeDI_Pin_BadgeSendableCarrier<__safeDI_Built>) {
 		            self.badge = badge
 		            self.next_Sendable = next_Sendable
 		        }
@@ -311,6 +311,8 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		        self.init(user: user, badge: badge, next: next)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_4E0793C1EB824278 {}
@@ -333,6 +335,8 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		        self.init(badge: badge)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Sheet = Sheet
 
 		extension Sheet {
 		    public enum __safeDI_Sheet_8A8F93C3F36AA1BC {}
@@ -425,10 +429,10 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let sheet: (sheet_Values) -> sending Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>
-		            public let frame_sheet_ContentBuilder: (frame_sheet_ContentBuilder_Values) -> Frame.__safeDI_Sheet_ContentCarrier<Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>>
+		            public let sheet: (sheet_Values) -> sending __safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>
+		            public let frame_sheet_ContentBuilder: (frame_sheet_ContentBuilder_Values) -> __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>>
 
-		            public init(sheet: @escaping (sheet_Values) -> sending Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>, frame_sheet_ContentBuilder: @escaping (frame_sheet_ContentBuilder_Values) -> Frame.__safeDI_Sheet_ContentCarrier<Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>>) {
+		            public init(sheet: @escaping (sheet_Values) -> sending __safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>, frame_sheet_ContentBuilder: @escaping (frame_sheet_ContentBuilder_Values) -> __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<__safeDI_Built>>) {
 		                self.sheet = sheet
 		                self.frame_sheet_ContentBuilder = frame_sheet_ContentBuilder
 		            }
@@ -444,10 +448,10 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
-		            public let next: @Sendable (next_Values) -> Page.SafeDIScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>
-		            public let next_Sendable: @Sendable (next_Sendable_Values) -> Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>
+		            public let next: @Sendable (next_Values) -> __safeDI_Home_Page.SafeDIScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>
+		            public let next_Sendable: @Sendable (next_Sendable_Values) -> __safeDI_Home_Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>
 
-		            public init(next: @escaping @Sendable (next_Values) -> Page.SafeDIScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>, next_Sendable: @escaping @Sendable (next_Sendable_Values) -> Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>) {
+		            public init(next: @escaping @Sendable (next_Values) -> __safeDI_Home_Page.SafeDIScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>, next_Sendable: @escaping @Sendable (next_Sendable_Values) -> __safeDI_Home_Page.SafeDISendableScope_Pin_Badge.__safeDI_Builder<__safeDI_Built>) {
 		                self.next = next
 		                self.next_Sendable = next_Sendable
 		            }
@@ -458,7 +462,7 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_user user: User, __safeDI_pin_BadgeBuilder: SafeDIScope_Pin_Badge.__safeDI_Builder<any Badge>, __safeDI_pin_BadgeSendableBuilder: SafeDISendableScope_Pin_Badge.__safeDI_Builder<any Badge>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
-		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending Sheet.__safeDI_Pin_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending __safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_8A8F93C3F36AA1BC.self
 		            return Sheet(__safeDI_pin_BadgeBuilder: up())
 		        }
@@ -470,15 +474,15 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		            _ = Page.__safeDI_Page_B7DDE9637BE59CD6.self
 		            return Page(__safeDI_user: user, __safeDI_pin_BadgeBuilder: up, __safeDI_pin_BadgeSendableBuilder: up_above(user))
 		        }
-		        let __safeDI_pin_BadgeSendableBuilder_next_Sendable = __safeDI_pin_BadgeSendableBuilder.next_Sendable
 		        let __safeDI_pin_BadgeSendableBuilder_next = __safeDI_pin_BadgeSendableBuilder.next
+		        let __safeDI_pin_BadgeSendableBuilder_next_Sendable = __safeDI_pin_BadgeSendableBuilder.next_Sendable
 		        let next = SendableInstantiator<Page> {
 		            __safeDI_next(user: $0, up: __safeDI_pin_BadgeSendableBuilder_next(SafeDISendableScope_Pin_Badge.next_Values()), up_above: { __safeDI_pin_BadgeSendableBuilder_next_Sendable(SafeDISendableScope_Pin_Badge.next_Sendable_Values(user: $0)) })
 		        }
-		        @inline(never) func __safeDI_sheet_ContentBuilder(up: Frame.__safeDI_Sheet_ContentCarrier<Sheet.__safeDI_Pin_BadgeCarrier<any Badge>>) -> Frame.__safeDI_Sheet_ContentCarrier<any Content> {
+		        @inline(never) func __safeDI_sheet_ContentBuilder(up: __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<any Badge>>) -> __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<any Content> {
 		            .init(content: { { [up_builder = up.content()] _ in __safeDI_sheet(up: { up_builder(()) }) } })
 		        }
-		        @inline(never) func __safeDI_frame(up: Frame.__safeDI_Sheet_ContentCarrier<Sheet.__safeDI_Pin_BadgeCarrier<any Badge>>) -> Frame {
+		        @inline(never) func __safeDI_frame(up: __safeDI_Core_Frame.__safeDI_Sheet_ContentCarrier<__safeDI_Home_Sheet.__safeDI_Pin_BadgeCarrier<any Badge>>) -> Frame {
 		            _ = Frame.__safeDI_Frame_D8F509B78210FB04.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Frame(__safeDI_sheet_ContentBuilder: __safeDI_sheet_ContentBuilder(up: up))
 		        }
@@ -486,6 +490,8 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		        self.init(sheet: sheet, next: next, user: user, frame: frame)
 		    }
 		}
+
+		public typealias __safeDI_Home_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_B7DDE9637BE59CD6 {}
@@ -508,6 +514,8 @@ struct SafeDIToolSeamCarrierRetentionTests: ~Copyable {
 		        self.init(badge: badge)
 		    }
 		}
+
+		public typealias __safeDI_Home_Sheet = Sheet
 
 		extension Sheet {
 		    public enum __safeDI_Sheet_8A8F93C3F36AA1BC {}
