@@ -86,7 +86,20 @@ extension DependencyTreeGenerator {
 	/// - Parameter foreignSeamRootsReached: The signatures of the seams this module's trees reach, where those of every other
 	///   library type the module sees are asked for besides (`seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots:)`).
 	func computeForeignSeamRoots(besides foreignSeamRootsReached: [TypeDescription: ScopeGenerator.SeamRoot?]? = nil) async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
-		var seamRoots = foreignSeamRootsReached ?? [:]
+		// Kept by the module that declares the seam: a module that doesn't see it can declare a type of its name.
+		var seamRootsByModuleName = [String: [TypeDescription: ScopeGenerator.SeamRoot?]]()
+		for (seamType, seamRoot) in foreignSeamRootsReached ?? [:] {
+			if let moduleName = seams.foreignSeams[seamType]?.declaringModule.moduleName {
+				seamRootsByModuleName[moduleName, default: [:]][seamType] = .some(seamRoot)
+			}
+		}
+		func seamRoots(of seams: [TypeDescription: SeamResolution.ForeignSeam]) -> [TypeDescription: ScopeGenerator.SeamRoot?] {
+			seams.reduce(into: [:]) { seamRoots, seam in
+				if let moduleName = seam.value.declaringModule.moduleName, let seamRoot = seamRootsByModuleName[moduleName]?[seam.key] {
+					seamRoots[seam.key] = .some(seamRoot)
+				}
+			}
+		}
 		var errors = [DependencyTreeGeneratorError]()
 		// Only the foreign seams this module's trees reach are computed, each from what its module sees, and a seam
 		// of a third module that such a module's visible trees reach before it, so the modules are computed in
@@ -115,7 +128,7 @@ extension DependencyTreeGenerator {
 			return foreignModulesByName.filter { reachedModuleNames.contains($0.moduleName) }.sorted { $0.moduleName < $1.moduleName }
 		}
 		// A module is computed whole, so one whose every seam has a root here is done.
-		var computedModules = Set(foreignModulesByName.filter { module in module.seams.allSatisfy { seamRoots[$0.type] != nil } }.map(\.moduleName))
+		var computedModules = Set(foreignModulesByName.filter { module in module.seams.allSatisfy { seamRootsByModuleName[module.moduleName]?[$0.type] != nil } }.map(\.moduleName))
 		// The types that each module's roots and library types reach among the declarations it sees, listed on its first visit.
 		var typesReachedByModuleName = [String: Set<TypeDescription>]()
 		var visibleDeclarationsByModuleName = [String: SeamResolution.VisibleDeclarations]()
@@ -143,7 +156,7 @@ extension DependencyTreeGenerator {
 			computedModules.insert(module.moduleName)
 			errors += computation.errors
 			for (seamType, seamRoot) in computation.seamRoots where !computation.failedSeams.contains(seamType) {
-				seamRoots[seamType] = seamRoot
+				seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
 			}
 		}
 		while let module = modulesToCompute.last {
@@ -173,7 +186,7 @@ extension DependencyTreeGenerator {
 				modulesToCompute.removeLast()
 				computedModules.insert(module.moduleName)
 				for (seamType, seamRoot) in storedSeamRoots {
-					seamRoots[seamType] = seamRoot
+					seamRootsByModuleName[module.moduleName, default: [:]][seamType] = .some(seamRoot)
 				}
 				continue
 			}
@@ -201,9 +214,11 @@ extension DependencyTreeGenerator {
 					continue
 				}
 			}
+			let seenSeams = seams.resolution(seenByModuleNamed: module.moduleName)
+			let seenSeamRoots = seamRoots(of: seenSeams.foreignSeams)
 			let isSettledWithoutPlacesLeftNil: Bool
 			if let computation = computationsLeavingPlaceNil[module.moduleName] {
-				isSettledWithoutPlacesLeftNil = Self.leavesNoPlaceNil(calling: seams.foreignDeclarations(seenByModuleNamed: module.moduleName).seams.keys.map { seamRoots[$0] ?? nil })
+				isSettledWithoutPlacesLeftNil = Self.leavesNoPlaceNil(calling: seenSeamRoots.values)
 				if !isSettledWithoutPlacesLeftNil {
 					settle(module, as: computation)
 					continue
@@ -220,10 +235,10 @@ extension DependencyTreeGenerator {
 				construction: .foreignModule(typesReached: typesReached),
 				in: visible.instantiables,
 				plainTypeDeclarations: visible.plainTypeDeclarations,
-				fixedSignatures: seamRoots.compactMapValues(\.self),
+				fixedSignatures: seenSeamRoots.compactMapValues(\.self),
 				leavesNoPlaceNil: isSettledWithoutPlacesLeftNil,
 				callerModule: moduleSeam.declaringModule,
-				seams: seams.resolution(seenByModuleNamed: module.moduleName),
+				seams: seenSeams,
 				// Another module's own run checks its constructions; whether that check reports a call is not known
 				// here, so an omission such a call would let its seam skip is reported.
 				checkingModule: nil,
@@ -241,7 +256,7 @@ extension DependencyTreeGenerator {
 			)
 			if computation.leavesPlaceNil {
 				computationsLeavingPlaceNil[module.moduleName] = computation
-				modulesToCompute.append(contentsOf: foreignModules(amongTypesReached: Self.typesReachable(fromRoots: Set(seams.foreignDeclarations(seenByModuleNamed: module.moduleName).seams.keys), in: visible.instantiables), in: visible.instantiables, seenBy: module.moduleName)
+				modulesToCompute.append(contentsOf: foreignModules(amongTypesReached: Self.typesReachable(fromRoots: Set(seenSeams.foreignSeams.keys), in: visible.instantiables), in: visible.instantiables, seenBy: module.moduleName)
 					.filter { !computedModules.contains($0.moduleName) && computationsLeavingPlaceNil[$0.moduleName] == nil }
 					.reversed())
 			} else {
@@ -251,7 +266,7 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
-		return seamRoots
+		return seamRoots(of: seams.foreignSeams)
 	}
 
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose
