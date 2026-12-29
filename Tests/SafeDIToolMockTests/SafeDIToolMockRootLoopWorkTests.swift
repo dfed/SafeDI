@@ -53,7 +53,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
 		let work = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
-		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations. Its top
 		// graph holds the root, its own leaves, `Shared` and the frontier `Chain0`: t. The root is named from its top graph;
 		// the steps that still grow with S walk the promoted scope or a world built for the
@@ -109,7 +108,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let workBefore = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false)
 		let workAfter = try await work(rootCount: 3, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
-		let s = chainLength
 		var added = [GenerationWork.Step: Int]()
 		for step in [GenerationWork.Step.foldingReceivedCycleFacts, .askingMockRootWorld, .promotingMockRoot] {
 			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
