@@ -755,7 +755,7 @@ public struct DefaultFraudDetector: FraudDetector, Instantiable {
 
 SafeDI instantiates the property wherever an `@Instantiable` declaration it reads fulfills the property’s type, or the type its `fulfilledByType:` names. Where none does, the property is `nil`, with no warning: the second application needs no do-nothing implementation. A declaration that is [`mockOnly`](#the-mockonly-parameter) fulfills the type only for mocks, so it does not make the property available.
 
-A type fulfills a protocol because it lists it, never because of its own name. To fill the place above from another module, declare a type with a name of its own and list the protocol as the property spells it, `@Instantiable(fulfillingAdditionalTypes: [(any FraudDetector).self])`. A class that is itself named `FraudDetector` leaves the property `nil`.
+A type fulfills a protocol because it lists it, never because of its own name. To fill the place above from another module, declare a type with a name of its own and list the protocol as the property spells it, `@Instantiable(fulfillingAdditionalTypes: [(any FraudDetector).self])`. Where the property belongs to a [seam’s](#generating-a-dependency-tree-per-module) tree, a class of the application that is itself named `FraudDetector` leaves it `nil`. Elsewhere, Swift doesn’t compile the generated code beside such a class: rename the class.
 
 The property’s type must be optional, spelled with one `?`, and the macro checks it, with a fix-it. Whether or not SafeDI instantiates the property, it is the [nearest declaration](#received) of its label for the types beneath it, which receive it as the optional it is declared as: with `@Received`, or with `@Received(onlyIfAvailable: true)`. A type beneath it never receives the dependency as a non-optional type, since the same code must build in an application that does not declare the type.
 
@@ -763,7 +763,7 @@ The module of a [seam](#generating-a-dependency-tree-per-module) cannot see what
 
 ## Renaming and retyping dependencies
 
-Use `@Received(fulfilledByDependencyNamed:ofType:)` to give a dependency a second name and type. `fulfilledByDependencyNamed` names an `@Instantiated` or `@Forwarded` property of this type. If this type has none of that name, SafeDI looks for it above, as for any [`@Received`](#received) property. Types further down the tree can then `@Received` the same instance under either name and type.
+Use `@Received(fulfilledByDependencyNamed:ofType:)` to give a dependency a second name and type. `fulfilledByDependencyNamed` names an `@Instantiated` or `@Forwarded` property of this type. If this type has none of that name, SafeDI looks for it above, as for any [`@Received`](#received) property. Types further down the tree can then `@Received` the same instance under either name and type. An instantiator received under a second name builds the same thing, but may be another object.
 
 Here, a parent instantiates a read-write `UserManager`, and renames it to make it available as a `UserVendor`. A child receives the same instance as the read-only `UserVendor`:
 
