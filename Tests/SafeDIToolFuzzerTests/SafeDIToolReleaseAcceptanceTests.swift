@@ -989,6 +989,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
+	func listedSeeds_haveAnExpectedDigest_whenAGraphOfAFormerTestIsExemptedForItsValues() {
+		let seedsWithoutADigest = (Self.listedSeedsByRelease["2.4.6"] ?? [])
+			.filter { $0.corpus == .crossModuleFormerTests && $0.kind == .exemption && $0.verdictClass == .valuesDiffer && $0.expectedDetailsDigest == nil }
+			.map(\.seed)
+		#expect(seedsWithoutADigest == [])
+	}
+
+	@Test
 	func refusedLazyCapture_hasNoProblem_whenTheCompilerReportsTheCaptureInTheOlderReleasesCodeToo() throws {
 		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
 		#expect(try capture.problem(in: Self.verdict(older: Self.runCapturing(capture), current: Self.runCapturing(capture))) == nil)
