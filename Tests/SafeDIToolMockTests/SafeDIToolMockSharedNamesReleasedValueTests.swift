@@ -85,6 +85,20 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Both wrappers reach the type that reads them, though one type beneath the mock declares a wrapper’s name.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesItsWrapperApart_whenOneOfNineTypesDeclaresThatName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .nameOfMocksWrapperDeclaredByOneOfNineTypes,
+			order: order,
+			printed: """
+			lamp: true
+			fan: true
+			""",
+		)
+	}
+
 	/// The fill beneath each library holds that library’s own value and the caller’s others.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
