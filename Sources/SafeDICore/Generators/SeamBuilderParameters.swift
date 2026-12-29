@@ -825,12 +825,12 @@ extension DependencyTreeGenerator {
 					// one that the type receives. A type that passes the place up is the last to tell the two apart, for what the fill
 					// opens further in. A place without the field is handed the value by the call’s level.
 					let forwardedToPlace = call.isBeneathPlaceLeftNil ? [] : call.forwardedToCall.filter { presentedWay.fieldLabels.contains($0.property.label) }
-					work += call.forwardedToCall.count + insideFills.calledCopyDeclarations.count + fieldsHandedOn.count
+					work += call.forwardedToCall.count + insideFills.calledCopyDeclarations.count + insideFills.carriedByReenteringCalls.count + fieldsHandedOn.count
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
-						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations + [CallPassingUpPlaces.LevelOnPath(declarations: forwardedToPlace, number: nil)],
-						areLevelsHandedOn: call.areLevelsHandedOn + [false],
+						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : call.pathDeclarations + [CallPassingUpPlaces.LevelOnPath(declarations: forwardedToPlace, number: nil), CallPassingUpPlaces.LevelOnPath(declarations: insideFills.carriedByReenteringCalls, number: nil)],
+						areLevelsHandedOn: call.areLevelsHandedOn + [false, false],
 						withReason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace.place),
 						uncarriedDeclarations: way.uncarriedDeclarations,
 						calledCopyDeclarations: insideFills.calledCopyDeclarations,
@@ -944,7 +944,8 @@ extension DependencyTreeGenerator {
 			reenteringPlaceFields = reenterings.placeFields.list(of: placeFields)
 			reenteringCallDeclarationsNotHandedOn = reenterings.callDeclarations.list(of: callDeclarationsNotHandedOn)
 			calledCopyDeclarations = unhidden(\.calledCopyDeclarations, reenterings: &reenterings)
-			readCount = callDeclarations.count + placeFields.count + calledCopyDeclarations.count
+			carriedByReenteringCalls = unhidden(\.carriedByReenteringCalls, reenterings: &reenterings)
+			readCount = callDeclarations.count + placeFields.count + calledCopyDeclarations.count + carriedByReenteringCalls.count
 		}
 
 		/// The lists of `ReenteringTables` that hold what calls that build a filled seam again pass on.
@@ -955,6 +956,8 @@ extension DependencyTreeGenerator {
 		/// owner of this one.
 		fileprivate let reenteringCallDeclarationsNotHandedOn: Int
 		fileprivate private(set) var calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+		/// What the calls that build a filled seam again hand its fill themselves (`HiddenFromFill.carriedByReenteringCalls`).
+		fileprivate private(set) var carriedByReenteringCalls: [SeamSignature.Hole.UncarriedDeclaration]
 		/// How many declarations of the fills this was gathered from: several fills can hold one.
 		fileprivate let readCount: Int
 
@@ -965,6 +968,7 @@ extension DependencyTreeGenerator {
 			kept.reenteringCallDeclarations = reenterings.callDeclarations.list(reenteringCallDeclarations, leavingOut: labels, work: &work)
 			kept.reenteringPlaceFields = reenterings.placeFields.list(reenteringPlaceFields, leavingOut: labels, work: &work)
 			kept.calledCopyDeclarations.removeAll { labels.contains($0.property.label) }
+			kept.carriedByReenteringCalls.removeAll { labels.contains($0.property.label) }
 			return kept
 		}
 	}
@@ -982,6 +986,9 @@ extension DependencyTreeGenerator {
 	/// - `reenteringPlaceFields`: where neither of those holds the label, the fields of it that the places whose fills make
 	///   such calls carry (`fieldOfReenteringPlace`): inline, the type built again sits beneath such a place and reads its
 	///   field. A field bound above the seam call does not lift it either, for the same reason, until the same change.
+	/// - `carriedByReenteringCalls`: what such a call makes and hands the fill where another library type’s place is filled alike.
+	///   The fill gets the value of each round. A place that the fill passes up doesn’t: its builder is handed what leads to
+	///   the first round alone, so a caller’s fill of the place would read `nil`, or an older value, in the later ones.
 	fileprivate struct HiddenFromFill {
 		/// - Parameters:
 		///   - hidden: What the calls inside the fills of the seam call hide from the fill.
@@ -1003,6 +1010,10 @@ extension DependencyTreeGenerator {
 			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
+			carriedByReenteringCalls = Self.byLabel(hidden.fieldsOfReenteringCalls, besides: []) { field, _ in
+				// The place itself hands the fill such a value in every round.
+				hole.fields.contains { $0.property == field.property && $0.declaringType == field.declaringType } ? nil : field
+			}
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
@@ -1024,6 +1035,7 @@ extension DependencyTreeGenerator {
 		}
 
 		let calledCopyDeclarations: [OfLabel<SeamSignature.Hole.UncarriedDeclaration>]
+		let carriedByReenteringCalls: [OfLabel<SeamSignature.Hole.UncarriedDeclaration>]
 		/// By their numbers in `ReenteringTables`, since many fills of one seam's tree are hidden the same declarations.
 		let reenteringCallDeclarations: [OfLabel<Int>]
 		let reenteringCallDeclarationsNotHandedOn: [OfLabel<Int>]
@@ -2581,6 +2593,8 @@ extension DependencyTreeGenerator {
 		/// copies name different declarations. A declaration two calls hide gives findings that print the same, which
 		/// `validateFills` merges.
 		var calledCopyDeclarations = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
+		/// What the places that those calls pass this fill for carry of their own seams, by label, every place's.
+		var fieldsOfReenteringCalls = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		/// The fields of the places whose fills make those calls, by label, every place's: inline, the seam such a call opens
 		/// again sits beneath that place, so a read of the label this fill makes from the caller's scope would find that
 		/// field. Every place's, since which a walk meets first follows the order of the files that declare them.
