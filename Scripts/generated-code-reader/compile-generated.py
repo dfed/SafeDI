@@ -29,7 +29,7 @@ helpers = {
     'Stamped': 'public nonisolated protocol Stamped { var stamp: Stamp { get } }',
     'stampOf': 'public nonisolated func stampOf(_ value: Any) -> Stamp { (value as! any Stamped).stamp }',
     'Entry': 'public nonisolated struct Entry { public init(_ label: String, _ field: Field) {} }',
-    'Field': 'public nonisolated enum Field { case value(Stamp), once(() -> Stamp), open(() -> Stamp) }',
+    'Field': 'public nonisolated enum Field { case value(Stamp), once(() -> Stamp), open(() -> Stamp), none }',
 }
 
 
