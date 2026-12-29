@@ -20,18 +20,20 @@
 
 import Foundation
 
-/// The small apps whose mock takes two values of one label for types of a loop, the loop having fewer ways round than SafeDI
-/// follows, or more. They are listed cell by cell rather than drawn by seed.
+/// The small apps whose mock takes two values of one label for types of a loop, short or long, and generated with fewer ways
+/// to follow than the loop has. They are listed cell by cell rather than drawn by seed.
 ///
 /// `Step0` (`generateMock: true`) leads through a ladder of steps, each to the next two, to `Near` and `Far`. A `ShadeHolder` beneath
 /// both reads `lamp` as a `Shade`, and a `LampHolder` beneath `Far` as a `Lamp`; no type builds either, so the mock takes them. One
 /// keeps the plain label and the other is named with its type. Which one takes a search of the loop’s ways, and SafeDI 2.4.6
-/// needed twice as long for each step of the ladder. SafeDI now follows a fixed number of ways, and past it says so by the names.
+/// needed twice as long for each step of the ladder. SafeDI now follows one way of those that go on alike, and at most a fixed
+/// number of them, and past it says so by the names. Few apps have a loop past that number, so the judge binds a lower one for
+/// those cells (`mostWays`).
 ///
 /// The probe hands both values over under the names that the cell expects, so another name doesn’t compile, and reads both, near
 /// and far, on two rounds of the loop.
 ///
-/// In the cells from 8 on, a `Lantern` beside the `LampHolder` makes a `Lamp` too, the mock is a public one, or both.
+/// In the cells from 12 on, a `Lantern` beside the `LampHolder` makes a `Lamp` too, the mock is a public one, or both.
 ///
 /// Every type’s name starts with `L<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. No corpus graph changes with this draw.
@@ -43,8 +45,7 @@ import Foundation
 enum GraphFuzzerLoopPastWayLimitDraw {
 	struct Cell: Equatable {
 		let number: Int
-		/// Whether the loop has more ways round than SafeDI follows.
-		let isPastLimit: Bool
+		let size: Size
 		let buildersAreSendable: Bool
 		/// Whether two types make a `Lamp`, so the mock hands one value to both or, in `Sendable` functions, each its own.
 		let severalTypesMakeLamp: Bool
@@ -58,22 +59,38 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 
 		/// How many steps the ladder has.
 		var stepCount: Int {
-			isPastLimit ? 16 : 6
+			switch size {
+			case .short: 6
+			case .long, .longPastLimit: 14
+			}
 		}
 	}
 
+	/// How the loop’s ways compare with what SafeDI follows.
+	enum Size: CaseIterable {
+		/// Few ways, however they are counted.
+		case short
+		/// Tens of thousands of ways, most of which go on alike.
+		case long
+		/// The same loop, of whose ways SafeDI may follow only `mostWays`.
+		case longPastLimit
+	}
+
+	/// The ways that SafeDI may follow where it generates a cell of `Size.longPastLimit`.
+	static let mostWays = 1 << 10
+
 	static let cells: [Cell] = [(false, false), (true, false), (false, true), (true, true)].flatMap { severalTypesMakeLamp, mockIsPublic in
-		[false, true].flatMap { isPastLimit in
+		Size.allCases.flatMap { size in
 			[false, true].flatMap { buildersAreSendable in
 				[false, true].map { isReversed in
-					(isPastLimit: isPastLimit, buildersAreSendable: buildersAreSendable, severalTypesMakeLamp: severalTypesMakeLamp, mockIsPublic: mockIsPublic, isReversed: isReversed)
+					(size: size, buildersAreSendable: buildersAreSendable, severalTypesMakeLamp: severalTypesMakeLamp, mockIsPublic: mockIsPublic, isReversed: isReversed)
 				}
 			}
 		}
 	}.enumerated().map { number, choices in
 		Cell(
 			number: number,
-			isPastLimit: choices.isPastLimit,
+			size: choices.size,
 			buildersAreSendable: choices.buildersAreSendable,
 			severalTypesMakeLamp: choices.severalTypesMakeLamp,
 			mockIsPublic: choices.mockIsPublic,
@@ -114,8 +131,7 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 				"Step\(index)",
 				attribute: index == 0 ? "@Instantiable(generateMock: \(cell.mockIsPublic ? ".public" : "true"))" : "@Instantiable",
 				[index + 1 < cell.stepCount ? value("next", "Step\(index + 1)") : builder("nearBuilder", of: "Near")]
-					+ [index + 2 < cell.stepCount ? builder("shortcutBuilder", of: "Step\(index + 2)") : value("far", "Far")]
-					+ (cell.isPastLimit && index == 0 ? [builder("leapBuilder", of: "Step3")] : []),
+					+ [index + 2 < cell.stepCount ? builder("shortcutBuilder", of: "Step\(index + 2)") : value("far", "Far")],
 			)
 		}
 		let types = values + steps + [
@@ -135,7 +151,7 @@ enum GraphFuzzerLoopPastWayLimitDraw {
 		// A public mock takes a builder of the value that a type of its tree instantiates, whose name the limit doesn’t change.
 		let valuesHandedOver = if cell.mockIsPublic {
 			"lamp: shade, \(prefix.lowercased())LampBuilder: { lamp }" + (cell.buildersAreSendable ? ", \(prefix.lowercased())LampSendableBuilder: { lamp }" : "")
-		} else if cell.isPastLimit {
+		} else if cell.size == .longPastLimit {
 			"lamp: shade, lamp_\(prefix)Lamp: lamp"
 		} else {
 			"lamp_\(prefix)Shade: shade, lamp: lamp"
