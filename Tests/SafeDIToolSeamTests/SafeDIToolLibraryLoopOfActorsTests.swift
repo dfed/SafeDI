@@ -242,8 +242,8 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		""", "Unexpected output \(output.modules["Houses"]?.generatedFiles["Houses+SafeDI.swift"] ?? "")")
 	}
 
-	/// `Page` is an actor that reads a level through its member alone, which the function reads before the wrapper anyway, so it
-	/// doesn’t read the level by itself too.
+	/// `Page` is an actor whose closures reach a level through its member alone, which the function reads before the wrapper. A
+	/// `Sendable` level makes it, so the function takes the level itself, and doesn’t read it by itself too.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsLevelOnlyThroughItsMember_whenActorHandsOnNothingButTheMember() async throws {
@@ -350,9 +350,9 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		            }
 		            return Room(hall: hall)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_page(up: @escaping () -> sending __safeDI_BadgeCarrier_Page<any Badge>, up_above: __safeDI_BadgeSendableCarrier_Page<any Badge>) -> Page {
+		        @inline(never) @Sendable nonisolated func __safeDI_page(up: sending __safeDI_BadgeCarrier_Page<any Badge>, up_above: __safeDI_BadgeSendableCarrier_Page<any Badge>) -> Page {
 		            let up_above_hall_Sendable = up_above.hall_Sendable
-		            let up_hall = up().hall
+		            let up_hall = up.hall
 		            let hall = Instantiator<Hall> {
 		                __safeDI_hall(up: up_hall, up_above: up_above_hall_Sendable)
 		            }
@@ -365,7 +365,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		        let __safeDI_badgeSendableBuilder_page = __safeDI_badgeSendableBuilder.page
 		        let __safeDI_badgeSendableBuilder_page_Sendable = __safeDI_badgeSendableBuilder.page_Sendable
 		        let page = SendableInstantiator<Page> {
-		            __safeDI_page(up: { __safeDI_badgeSendableBuilder_page() }, up_above: __safeDI_badgeSendableBuilder_page_Sendable)
+		            __safeDI_page(up: __safeDI_badgeSendableBuilder_page(), up_above: __safeDI_badgeSendableBuilder_page_Sendable)
 		        }
 		        self.init(page: page)
 		    }

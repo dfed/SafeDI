@@ -389,6 +389,10 @@ struct RootCode {
 	/// function builds at once still calls the closure: Swift would take a level that is handed on beside a parameter for the
 	/// parameter’s own.
 	///
+	/// A lazy value that fills a place of the actor goes on calling the closure where the level may come from a plain one
+	/// (`TypeBody.Row.isReadByLazyPlacesOfActor`). Swift then refuses the library, as it refuses SafeDI 2.4.6’s code: an app in the
+	/// Swift 5 language mode could otherwise share an object with the actor without a word from Swift.
+	///
 	/// A level that Swift has to refuse stays in the closure (`TypeBody.Row.isReadByWrappersOfActor`), and so does a mock’s, as it
 	/// may hold a builder that a test goes on using
 	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
@@ -423,7 +427,9 @@ struct RootCode {
 		for item in body.items where !item.property.propertyType.isConstant && !item.property.propertyType.isAnyInstantiator {
 			if case let .place(use) = item.kind {
 				GenerationWork.record(1, by: .writingFunctionLines)
-				read(.level(use))
+				if case let .row(row) = body.levelUses[Int(use)].answer, !body.rows[Int(row)].isReadByLazyPlacesOfActor {
+					read(.level(use))
+				}
 			}
 		}
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(levelNames[index]).union(memberNames[index])

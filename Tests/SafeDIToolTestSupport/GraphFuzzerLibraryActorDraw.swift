@@ -95,6 +95,8 @@ import Foundation
 ///   (`SafeDIToolSeamLevelSentToActorTests`). Beneath a `Sendable` builder it builds where every value handed on is
 ///   `Sendable`: `SafeDIToolLibraryNestedFillValueTests` holds that.
 /// - A `Binder` that isn't `Sendable`: Swift must refuse the library, which `SafeDIToolSeamLevelSentToActorTests` holds.
+/// - A lazy place of an actor that `Page`’s generated code builds with a plain level: Swift refuses the library, which
+///   `SafeDIToolSeamLevelSentToActorTests` holds.
 /// - A mock: it hands the place's value on, and no level.
 /// - A `Sheet` that is no library type and declares the builder of the next one after its place, whose `Pin` reads that builder:
 ///   SafeDI refuses it, since `Page`’s generated code calls the place before the builder exists.
@@ -337,6 +339,9 @@ enum GraphFuzzerLibraryActorDraw {
 		let desk = random.percentChance(50) ? Desk(name: random.element(of: Desk.Name.allCases), isPlaceLazy: random.percentChance(50), holdsLectern: random.percentChance(50)) : nil
 		let holdsBooth = random.percentChance(50) && tray != nil
 		let drawer = random.percentChance(50) && !isRootOnMainActor ? random.element(of: Drawer.allCases) : nil
+		let isBadgeLazy = random.percentChance(50)
+		// SafeDI refuses a sheet that `Page`’s code builds where it declares the next sheet’s builder after the place whose `Pin` reads it.
+		let isSheetLibraryType = random.percentChance(50) || again != nil && !isReversed[2]
 		return Draw(
 			seed: seed,
 			isActor: isActor,
@@ -361,9 +366,8 @@ enum GraphFuzzerLibraryActorDraw {
 			desk: desk,
 			holdsBooth: holdsBooth,
 			drawer: drawer,
-			isBadgeLazy: random.percentChance(50),
-			// SafeDI refuses a sheet that `Page`’s code builds where it declares the next sheet’s builder after the place whose `Pin` reads it.
-			isSheetLibraryType: random.percentChance(50) || again != nil && !isReversed[2],
+			isBadgeLazy: isBadgeLazy && (!isActor || isSheetLibraryType || !isBuiltByPage && again != .instantiator),
+			isSheetLibraryType: isSheetLibraryType,
 		)
 	}
 

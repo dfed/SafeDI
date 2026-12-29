@@ -91,7 +91,8 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			for isInPlace in [false, true] {
 				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && ($0.place != nil) == isInPlace }, "lazy badge \(isBadgeLazy), in a place \(isInPlace)")
 			}
-			for isSheetLibraryType in [false, true] {
+			// Swift refuses the library where `Page`’s code builds the actor and holds its place lazily.
+			for isSheetLibraryType in [false, true] where !isBadgeLazy || isSheetLibraryType {
 				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && $0.isSheetLibraryType == isSheetLibraryType && $0.isBuiltByPage }, "lazy badge \(isBadgeLazy), Sheet a library type \(isSheetLibraryType)")
 			}
 		}

@@ -468,6 +468,9 @@ struct TypeBody: Sendable {
 		/// Whether the builders and lazy wrappers of the actor that the body builds call that closure themselves, so that Swift
 		/// refuses the actor (`TypeBodies.actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
 		var isReadByWrappersOfActor = false
+		/// Whether some caller’s closure reads the level from a member of a plain level, so that a lazy value which fills a place of
+		/// the actor calls the closure itself and Swift refuses the actor (`TypeBodies.markLevelsSentToActors(forMockGeneration:)`).
+		var isReadByLazyPlacesOfActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.

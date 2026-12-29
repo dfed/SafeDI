@@ -549,14 +549,31 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
-	/// `Page` holds the actor `Sheet`, whose place the app’s `Pin` fills lazily. Swift 6.2 lets no actor take a wrapper whose closure
-	/// captures the parameter that the level is read from (“sending 'badge' risks causing data races”), so the function that builds
-	/// the actor reads the level before the wrapper. `Page` hands `Sheet` a user, so the member that returns the level takes values.
-	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>", "SendableInstantiator<Sheet>"], [false, true])
+	/// `Page` builds the actor `Sheet` through a `Sendable` builder, and the app’s `Pin` fills a place of the actor lazily. Swift 6.2
+	/// lets no actor take a wrapper whose closure captures the parameter that the level is read from (“sending 'badge' risks causing
+	/// data races”), so the function that builds the actor reads the level before the wrapper. `Page` hands `Sheet` a user, so the
+	/// member that returns the level takes values.
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_fillsLazyPlaceOfActor_whenActorsLevelIsReadByClosure(sheet: String, isPageActor: Bool) async throws {
+	mutating func generate_fillsLazyPlaceOfActor_whenActorsLevelIsReadByClosure(isPageActor: Bool) async throws {
 		for reversed in [false, true] {
-			try await expectSameValuesAsInOneModule(Self.appWithLazyPlaceInActor(sheet: sheet, isPageActor: isPageActor), reversed: reversed)
+			try await expectSameValuesAsInOneModule(Self.appWithLazyPlaceInActor(sheet: "SendableInstantiator<Sheet>", isPageActor: isPageActor), reversed: reversed)
+		}
+	}
+
+	/// As above, where `Page` builds the actor with a plain level. An app in the Swift 5 language mode could then share an object
+	/// with the actor, or build a type of the main actor there, without a word from Swift, so Swift refuses the library, as it
+	/// refuses SafeDI 2.4.6’s code.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInLibrary_whenLazyPlaceOfActorIsReadFromPlainLevel(sheet: String, isPageActor: Bool) async throws {
+		for reversed in [false, true] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWithLazyPlaceInActor(sheet: sheet, isPageActor: isPageActor).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+			guard compileVerificationIsEnabled else { continue }
+			let failure = try #require(output.compilation?.failure)
+			#expect(failure.moduleName == "Social")
+			#expect(failure.standardError.contains("sending 'badge' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 		}
 	}
 
