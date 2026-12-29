@@ -2455,6 +2455,15 @@ struct TypeBodies: Sendable {
 							if use == nil, let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
 								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, levelsHeldInMade: level.keys.count - madeLevels, spot: made.spot)
 							}
+							if use == nil {
+								// Where the library whose place takes that value is called by another one, that one's level holds its level. A way
+								// to more than the innermost level would have been found above, so only the one around it can be made of others.
+								let ways = waysWithoutForwardedValuesByLevel[ownKey] ?? library.waysThroughFills(from: ownKey, includingForwardedValues: false)
+								waysWithoutForwardedValuesByLevel[ownKey] = ways
+								use = library.level(level.keys[level.keys.count - 2], holding: level.keys[level.keys.count - 1], madeOfLevelsOn: ways).map { madeLevel in
+									TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, levelsHeldInMade: 2, spot: made.spot)
+								}
+							}
 						}
 					}
 				}
