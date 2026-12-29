@@ -56,6 +56,15 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.appForwardingValueInLoop, reversed: reversed)
 	}
 
+	/// `Hall` and `Attic` open each other, with no value and with an optional place beside `Hall`’s builder that nobody fills. The
+	/// level that `Street` starts the loop at was made of what a builder of the loop returns, without calling the builder, so
+	/// Swift refused the code.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEveryRoundAsOneModuleDoes_whenTwoScreensOpenEachOtherBesideUnfilledPlace(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.appOfTwoScreensThatOpenEachOther, reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -146,4 +155,23 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 	{ let hall1 = Root().street.hallBuilder.instantiate(); let attic1 = hall1.attic(number: 1); let hall2 = attic1.hall(); \
 	let attic2 = hall2.attic(number: 2); let hall3 = attic2.hall(); return [hall1, attic1, hall2, attic2, hall3] as [any Sendable] }()
 	""", dependsOnlyOnImports: true)
+
+	private static let appOfTwoScreensThatOpenEachOther = LibraryOwnTreeApp(name: "side-by-side-two-screens", text: """
+	// module: Base package: shop
+	public protocol Hall: Sendable {}
+	public protocol Attic: Sendable {}
+	public protocol Window: Sendable {}
+	// module: Halls package: shop
+	import Base
+	\(type("HallPage", isLibraryType: true, conformance: "Hall", fulfilling: "(any Hall)", [#"@Instantiated(fulfilledByType: "AtticPage") let atticBuilder: ErasedInstantiator<(), any Attic>"#, window]))
+	// module: Attics package: shop
+	import Base
+	\(type("AtticPage", isLibraryType: true, conformance: "Attic", fulfilling: "(any Attic)", [hall]))
+	// module: Top package: shop
+	import Attics
+	import Base
+	import Halls
+	\(type("Street", isLibraryType: true, [hall]))
+	\(appModule)
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
 }
