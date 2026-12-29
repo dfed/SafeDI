@@ -785,7 +785,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists. And finding the levels that
 		/// hand no value (`TypeBodies.levelsGivingValues()`): each call of each level, once. And finding which modules may
 		/// declare what an empty place's library names (`TypeBodies.holeTypesClaimedUnderModuleNames()`): each module that the
-		/// library's depends on, once for each such library's module.
+		/// library's depends on, and each import that is read of these, once for each such library's module.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a

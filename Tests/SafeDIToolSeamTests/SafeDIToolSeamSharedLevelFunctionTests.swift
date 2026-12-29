@@ -1002,8 +1002,9 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		for (places, modules) in [(4, 4), (4, 8), (4, 16), (16, 4), (16, 8), (16, 16)] {
 			try await steps.append(cost(of: Self.listedForOtherProtocols(places: places, modulesBeneath: modules), steps: [.comparingLibraryLevels]).cost.steps)
 		}
-		// Each module more adds one step, for 4 places as for 16. The rest looks at the places' own levels.
-		#expect(steps == [20, 24, 32, 158, 162, 170])
+		// Each module more adds three steps, for 4 places as for 16: itself, its import of SafeDI, and the library's import of it.
+		// The rest looks at the places' own levels.
+		#expect(steps == [30, 42, 66, 168, 180, 204])
 	}
 
 	// MARK: Fixtures
