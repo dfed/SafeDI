@@ -51,7 +51,7 @@ extension DependencyTreeGenerator {
 		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
-		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
+		let erasedInstantiatorErrorByRoot = facts.firstErasedInstantiatorErrorByRoot(declaredTypeNames: declaredTypeNames)
 		let haveFillFindings = facts.haveFillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 
 		// Each root's names, or its error, first, so that the receivers the public mocks' findings and plans name are listed
@@ -66,7 +66,7 @@ extension DependencyTreeGenerator {
 		func nameRoot(at position: Int, mayHoldFillFindings: Bool) throws {
 			let root = promotedMockRoots[position]
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: mayHoldFillFindings, closedWays: &closedWays, recordFacts: &recordFacts)
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorError: erasedInstantiatorErrorByRoot[position], flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: mayHoldFillFindings, closedWays: &closedWays, recordFacts: &recordFacts)
 				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
 				// forward is compared, as where a root is named from its own world.
 				if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: root.instantiable, places: root.promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
@@ -201,15 +201,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Throws the error of the first of `nodes`, the nodes a mock's tree builds in order, that `errors` holds one for by its `Edge.key`.
-	static func validateErasedInstantiators(
-		amongNodes nodes: @autoclosure () -> [MockParameterFacts.BuiltNode],
-		errors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
-	) throws {
-		guard !errors.isEmpty, let error = nodes().lazy.compactMap({ errors[$0.edge.key] }).first else { return }
-		throw error
-	}
-
 	/// The root `promoted`, the one at `position` of the roots of `facts`, named from them, or the first error of its tree.
 	private func namedMockRoot(
 		_ promoted: PromotedMockRoot,
@@ -218,7 +209,7 @@ extension DependencyTreeGenerator {
 		publicFacts: PublicMockParameterFacts?,
 		places: PublicMockPlacesWorld?,
 		mayHoldUnpassableCycleLabel: Bool,
-		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
+		erasedInstantiatorError: ErasedInstantiatorForwardedPropertiesMismatchError?,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		mayHoldFillFindings: Bool,
 		closedWays: inout DependencyTreeGeneratorError.FillFinding.ClosedWays?,
@@ -228,7 +219,9 @@ extension DependencyTreeGenerator {
 		if mayHoldUnpassableCycleLabel {
 			try Self.validateCycleLabelsArePassable(Self.unpassableCycleLabels(ofMockRoot: promoted))
 		}
-		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
+		if let erasedInstantiatorError {
+			throw erasedInstantiatorError
+		}
 		// Before a public mock's builders, which are read as if every fill could be made: a fill that builds again what the
 		// called library is building leaves a place those builders cannot name.
 		if mayHoldFillFindings {

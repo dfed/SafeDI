@@ -41,6 +41,7 @@ import Foundation
 /// - Whether a panel builds the page again: drawn, for the first panel.
 /// - Declaration order: drawn, the properties of `Page` and of the panels as listed or reversed.
 /// - Integrations: both are drawn.
+/// - Two parents: in part of the graphs. Where the first panel builds the page again, `Root` builds `Page` too.
 ///
 /// Cells not drawn, each with its reason:
 /// - A place held lazily or in a builder, or filled only if available: `GraphFuzzerLibraryActorDraw` and

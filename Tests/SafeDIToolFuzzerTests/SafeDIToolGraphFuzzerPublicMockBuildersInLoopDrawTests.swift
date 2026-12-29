@@ -29,6 +29,8 @@ import Testing
 ///   the names that `probePaths(of:)` works out from the same draw.
 /// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `isJudged_isFalse…`: the draw has no acceptance step. Every
 ///   seed is judged, so the floors of `draw_choosesEveryKind_atLeastAsOftenAsTheFloor` count judged graphs.
+/// - `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`: `outcomes_pass_forEverySeed` also judges `seedsThatReFindLoopEntries`, which
+///   lie past the floor's seeds.
 /// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
 ///   `outcomes_sayValuesWereNotJudged…`: those outcomes belong to `GraphFuzzerNilMockArgumentsOracle`, which

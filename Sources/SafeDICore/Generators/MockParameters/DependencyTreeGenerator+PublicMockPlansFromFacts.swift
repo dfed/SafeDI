@@ -119,10 +119,10 @@ extension DependencyTreeGenerator {
 		let places = PublicMockPlacesWorld(ofPublicMocksAmong: promotedRoots, recordFacts: &recordFacts)
 		let facts = MockParameterFacts(roots: promotedRoots.map(\.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
 		let publicFacts = PublicMockParameterFacts(facts: facts, context: publicMockContext)
-		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
+		let erasedInstantiatorErrorByRoot = facts.firstErasedInstantiatorErrorByRoot(declaredTypeNames: declaredTypeNames)
 		var named = [(position: Int, instantiable: Instantiable, parameters: MockRootParameters, plan: PublicMockPlan)]()
 		var labelsOfReceivers = Set<String>()
-		for (position, promoted) in promotedRoots.enumerated() where erasedInstantiatorErrors.isEmpty || !facts.builtNodes(ofRoot: position).contains(where: { erasedInstantiatorErrors[$0.edge.key] != nil }) {
+		for (position, promoted) in promotedRoots.enumerated() where erasedInstantiatorErrorByRoot[position] == nil {
 			let instantiable = promoted.instantiable
 			let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: [])
 			do {

@@ -41,6 +41,8 @@ import Foundation
 /// - Whether `Passage` leads back to itself in plain code too: drawn.
 /// - Whether a `Room` and a `Pole` hold a `Passage` or a builder of it: drawn, for each.
 /// - Declaration order: drawn, the properties of `Passage`, `Room` and `Pole` as listed or reversed.
+/// - Two parents: always, `Porch` beneath `Cottage` and `Hall`, and `Passage` beneath `Pole` and `Room` (seeds 2, 3 and 4), or
+///   beneath itself too (seeds 0, 1 and 6).
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:

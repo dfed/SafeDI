@@ -1069,6 +1069,41 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The mocked type’s own property is no declaration of the value, so the builder of what nothing provides gets the lamp made
+	/// for the room. The mock was once refused, since that lamp counted as one that may be `nil`.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [
+		(receivedType: "Instantiator<Lamp>?", readType: "Lamp?", lampRead: "lamp?.number"),
+		(receivedType: "Candle?", readType: "Lamp?", lampRead: "lamp?.number"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceValueMadeForTypeBeneath_whenMockedTypeReceivesItsLabelInAnotherFormOnlyIfAvailable(order: MockLibraryTypesApplication.PropertyOrder, forms: (receivedType: String, readType: String, lampRead: String)) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideLabelReceivedInTwoForms(receivedType: forms.receivedType, readType: forms.readType, lampRead: forms.lampRead),
+			order: order,
+			printed: """
+			Porch.mock: room 7, motor 1, porch’s own nil
+			Porch.mock, lamp 5: room 5, motor 1, porch’s own nil
+			House.mock: room 7, motor 7, porch’s own nil
+			House.mock, lamp 6: room 6, motor 6, porch’s own nil
+			""",
+		)
+	}
+
+	/// Beside a lazy lamp that may be missing, a type that takes the lamp by value would silently get `nil`, so the mock is
+	/// refused. It is refused too where nobody takes the lamp by value.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, MockLibraryTypesApplication.LampReader.allCases)
+	mutating func mock_throwsError_whenTypeBeneathRequiresLazyValueThatMayBeMissingBesidePlace(order: MockLibraryTypesApplication.PropertyOrder, reader: MockLibraryTypesApplication.LampReader) async {
+		await assertThrowsMultiModuleError(inModule: "Kit", diagnostics: { fixtures in
+			"\(fixtures["Kit"]!["Types.swift"]):14:1: error: SafeDI cannot yet generate code for `Porch`: mock value missing (`\(reader.missingValue)` for `Porch`). Please file an issue with this graph."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: MockLibraryTypesApplication.publishedPlaceBesideLazyValueThatMayBeMissing(readBy: reader).moduleFixtures(order: order),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

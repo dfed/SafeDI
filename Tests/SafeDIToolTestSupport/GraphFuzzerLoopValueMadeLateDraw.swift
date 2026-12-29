@@ -25,8 +25,9 @@ import Foundation
 ///
 /// `Houses`' `House` enters the loop of `Hall`, `Passage` and `Room` at one or two of them (`entrances`). `Hall` and `Room` may each
 /// make a `lamp` (`Maker`), and `House` always makes one. The place `window` stands on `Passage`, on `Nook` beneath it or on
-/// `Pole`, which fills a place of `Porches`' `Porch` beneath it (`PlaceOwner`). `Pole` may lead back to `Hall` (`fillLeadsBack`). `App`'s `Pane` fills it and receives `lamp`. Every
-/// type's name starts with `V<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
+/// `Pole`, which fills a place of `Porches`' `Porch` beneath it (`PlaceOwner`). `Pole` may lead back to `Hall`
+/// (`fillLeadsBack`). `App`'s `Pane` fills the place and receives `lamp`. Every type's name starts with `V<seed>_`, so that the
+/// comparator compiles many seeds' graphs into one batch.
 ///
 /// SafeDI may refuse a graph whose level can't hold the value of its round, but never build one that reads another round's. What
 /// each probe reads: whether the `Pane` of each round holds the `lamp` nearest above it.
@@ -34,6 +35,7 @@ import Foundation
 /// The axes of the shape matrix the draw draws:
 /// - The types at which `House` enters the loop, and how it holds them: drawn, by value and in builders.
 /// - Declaration order: drawn, of what each type makes and what it leads to, and of all that `House` declares.
+/// - Two parents: drawn, `Lamp` made by `House` and `Room` (seeds 0, 3 and 4), and `Hall` held by both (seeds 1, 2 and 5).
 /// - Which steps of the loop are builders: drawn, one at least; all of them plain or all `Sendable`.
 /// - Whether the type at another library type's place leads back into the loop: drawn.
 /// - What makes the value on the loop, and where the place stands: drawn.
@@ -43,6 +45,10 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - An app's type that reads a builder of the loop instead of a value: `SafeDIToolLibraryBuilderBeneathCalledLibraryTests`.
 /// - One label that the loop's types make in two forms: `SafeDIToolSeamLoopLabelInOneFormTests` holds the form a loop takes.
+/// - `Pole` leads back to `Passage` or `Room`, or holds the next type by value: `House` enters the loop at each of its types, so
+///   a way back to each is drawn there, and `SafeDIToolLibraryValueOfEachRoundTests` holds fills that open other types.
+/// - `Pole`'s builder of the other kind than the loop's: `GraphFuzzerPlaceInFillReadsLoopBuilderDraw` mixes the kinds.
+/// - `Porch` before what `Hall` makes and leads to: a fill receives the value of its own round wherever its place is declared.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and hands them nothing.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
@@ -111,6 +117,14 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
 			"V\(seed)_"
+		}
+
+		/// The type of the loop that holds the `Porch` whose place `Pole` fills, where the graph has a `Pole`.
+		var holderOfPole: LoopType {
+			switch owner {
+			case .passage, .nook: .hall
+			case .fillOfAnotherLibrary: .passage
+			}
 		}
 
 		func makes(_ type: LoopType) -> Maker {
@@ -192,7 +206,13 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 			declaration(of: "\(prefix)Porch", macro: seam, members: [Member(attribute: "@Instantiated", label: "post", type: "any \(prefix)Post")]),
 		]
 		let nook = draw.owner == .nook ? [declaration(of: "\(prefix)Nook", members: [window])] : []
-		let membersOfPole = (draw.owner == .fillOfAnotherLibrary ? [window] : []) + (draw.fillLeadsBack ? [instantiated("hallBuilder", "Hall", inBuilder: true)] : [])
+		var membersOfPole = [Member]()
+		if draw.owner == .fillOfAnotherLibrary {
+			membersOfPole.append(window)
+		}
+		if draw.fillLeadsBack {
+			membersOfPole.append(instantiated("hallBuilder", "Hall", inBuilder: true))
+		}
 		let pole = membersOfPole.isEmpty ? [] : [
 			declaration(of: "\(prefix)Pole", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Post).self])", conformances: ", \(prefix)Post", members: membersOfPole),
 		]
@@ -227,36 +247,98 @@ enum GraphFuzzerLoopValueMadeLateDraw {
 	}
 
 	/// The probes of `draw`'s graph: whether the `Pane` of the first three `Passage`s beneath each entrance holds the `lamp`
-	/// nearest above it.
+	/// nearest above it, and, where `Pole` leads back, the `Pane` of the `Passage` beneath each `Hall` that the first two
+	/// `Pole`s on that way open, and beneath the one that a `Pole` beneath that `Hall` opens in turn.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		let prefix = draw.typePrefix
-		let window = switch draw.owner {
-		case .passage: "window"
-		case .nook: "nook.window"
-		case .fillOfAnotherLibrary: "(PASSAGE.porch.post as? \(prefix)Pole)?.window"
-		}
 		var probes = [GraphFuzzerTemplateDraw.ProbePath]()
 		for (entrance, isBuilder) in zip(draw.entrances, draw.entranceIsBuilder) {
-			var statements = "let step0 = root.house.\(entrance.label)\(isBuilder ? ".instantiate()" : ""); "
-			var type = entrance
-			var nearestLamp = "root.house.lamp"
-			for step in 0..<9 {
-				if draw.makes(type) != .no {
-					nearestLamp = "step\(step).lamp"
+			var walk = ProbeWalk(draw: draw, entrance: entrance, isBuilder: isBuilder)
+			var waysThroughPole = 0
+			for _ in 0..<9 {
+				if walk.type == .passage {
+					probes.append(walk.probe)
 				}
-				if type == .passage {
-					let opened = window.contains("PASSAGE") ? window.replacingOccurrences(of: "PASSAGE", with: "step\(step)") : "step\(step).\(window)"
-					probes.append(GraphFuzzerTemplateDraw.ProbePath(
-						name: "\(entrance.label), step \(step)",
-						expression: "{ (root: \(prefix)Root) -> String in \(statements)guard let pane = \(opened) as? \(prefix)Pane else { return \"no pane\" }; return pane.lamp === \(nearestLamp)\(draw.lampIsLazy ? ".instance" : "") ? \"the nearest lamp\" : \"another lamp\" }(\(prefix)Root())",
-						expected: "the nearest lamp",
-					))
+				if walk.type == draw.holderOfPole, draw.fillLeadsBack, waysThroughPole < 2 {
+					waysThroughPole += 1
+					var walkThroughPole = walk
+					for _ in 0..<2 {
+						walkThroughPole.goOn(to: draw.holderOfPole)
+						walkThroughPole.openHallOfPole()
+						var walkToPane = walkThroughPole
+						walkToPane.goOn(to: .passage)
+						probes.append(walkToPane.probe)
+					}
 				}
-				statements += "let step\(step + 1) = step\(step).\(type.next.label)\(draw.builderSteps.contains(type) ? ".instantiate()" : ""); "
-				type = type.next
+				walk.goOn()
 			}
 		}
 		return probes
+	}
+
+	/// One way down a graph, from `House` on, as the statements of a probe.
+	private struct ProbeWalk {
+		init(draw: Draw, entrance: LoopType, isBuilder: Bool) {
+			self.draw = draw
+			type = entrance
+			name = entrance.label
+			statements = "let step0 = root.house.\(entrance.label)\(isBuilder ? ".instantiate()" : ""); "
+			nearestLamp = "root.house.lamp"
+			meetLamp()
+		}
+
+		private(set) var type: LoopType
+
+		/// Whether the `Pane` of the `Passage` that this way has reached holds the `lamp` nearest above it.
+		var probe: GraphFuzzerTemplateDraw.ProbePath {
+			let prefix = draw.typePrefix
+			let window = switch draw.owner {
+			case .passage: "step\(step).window"
+			case .nook: "step\(step).nook.window"
+			case .fillOfAnotherLibrary: "(step\(step).porch.post as? \(prefix)Pole)?.window"
+			}
+			return GraphFuzzerTemplateDraw.ProbePath(
+				name: "\(name), step \(step)",
+				expression: "{ (root: \(prefix)Root) -> String in \(statements)guard let pane = \(window) as? \(prefix)Pane else { return \"no pane\" }; return pane.lamp === \(nearestLamp)\(draw.lampIsLazy ? ".instance" : "") ? \"the nearest lamp\" : \"another lamp\" }(\(prefix)Root())",
+				expected: "the nearest lamp",
+			)
+		}
+
+		/// Goes on to the next type of the loop.
+		mutating func goOn() {
+			take(".\(type.next.label)\(draw.builderSteps.contains(type) ? ".instantiate()" : "")", to: type.next)
+		}
+
+		/// Goes on round the loop until it stands at `target`.
+		mutating func goOn(to target: LoopType) {
+			while type != target {
+				goOn()
+			}
+		}
+
+		/// Opens the `Hall` that `Pole` leads back to, from the type that holds `Pole`'s `Porch`.
+		mutating func openHallOfPole() {
+			name += ", through Pole at step \(step)"
+			take(".porch.post as! \(draw.typePrefix)Pole).hallBuilder.instantiate()", to: .hall, opening: "(")
+		}
+
+		private let draw: Draw
+		private var name: String
+		private var statements: String
+		private var step = 0
+		private var nearestLamp: String
+
+		private mutating func take(_ way: String, to next: LoopType, opening: String = "") {
+			statements += "let step\(step + 1) = \(opening)step\(step)\(way); "
+			step += 1
+			type = next
+			meetLamp()
+		}
+
+		private mutating func meetLamp() {
+			if draw.makes(type) != .no {
+				nearestLamp = "step\(step).lamp"
+			}
+		}
 	}
 
 	private struct Member {

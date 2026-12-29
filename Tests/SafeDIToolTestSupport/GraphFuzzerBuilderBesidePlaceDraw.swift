@@ -41,8 +41,11 @@ import Foundation
 /// - What the builder makes: drawn, a type of `Middle`, a library type of `Library` with a place `Middle` fills, and that
 ///   library type where the fill holds a builder of it again.
 /// - The builder’s wrapper, and whether the app’s types are `Sendable`: drawn.
+/// - How the place’s fill reads the token: drawn, required or only if available.
 /// - Whether `Row` forwards a token of its own, and whether the types beneath it have the same place: drawn.
 /// - Declaration order: each type’s properties as drawn and in reverse.
+/// - Two parents: in part of the graphs. Where the fill holds the library type’s builder again, `Holder` and `DefaultBadge`
+///   both build `Row`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A `Row` that receives the token beneath a `SendableInstantiator`: SafeDI refuses the app where a fill beneath the builder
@@ -88,6 +91,8 @@ enum GraphFuzzerBuilderBesidePlaceDraw {
 		let rowForwardsToken: Bool
 		/// Whether the types beneath the builder have a place whose fill reads the token.
 		let rowReadsToken: Bool
+		/// Whether the place’s fill reads the token only if it is available. It always is.
+		let gadgetReadsOnlyIfAvailable: Bool
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -107,6 +112,7 @@ enum GraphFuzzerBuilderBesidePlaceDraw {
 			wrapper: wrapper,
 			rowForwardsToken: wrapper != .instantiator || random.percentChance(70),
 			rowReadsToken: built == .libraryTypeBuiltAgain || random.percentChance(70),
+			gadgetReadsOnlyIfAvailable: random.percentChance(50),
 		)
 	}
 
@@ -217,7 +223,7 @@ enum GraphFuzzerBuilderBesidePlaceDraw {
 		let middle: [String] = ["import Library\nimport SafeDI", placeProtocol("Gadget"), placeProtocol("Trinket")] + typesBeneathHolder + holders
 		let app = [
 			"import Library\nimport Middle\nimport SafeDI",
-			fill("LiveGadget", of: "Gadget", ["@Received public let token: \(prefix)Token"]),
+			fill("LiveGadget", of: "Gadget", [draw.gadgetReadsOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let token: \(prefix)Token?" : "@Received public let token: \(prefix)Token"]),
 			fill("LiveTrinket", of: "Trinket", []),
 			type("Root", isRoot: true, ["@Instantiated public let home: \(prefix)Home"]),
 		]

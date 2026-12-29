@@ -24,6 +24,12 @@ import Testing
 
 /// The draw of a call of another module's public mock beneath a mock that builds itself again through a
 /// `SendableInstantiator` (`GraphFuzzerCallBeneathSendableSelfLoopDraw`), judged by `GraphFuzzerCallBeneathSendableSelfLoopOracle`.
+///
+/// Tests of the draw template that stand inside another test here:
+/// - `knownIssues_…`, `outcomes_judgeAtLeastTheFloor…`: `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` checks that every known
+///   issue is among the floor's seeds, and that enough of them are judged.
+/// - `reFindingSeeds_…`: `outcomes_pass_forTheSeedsThatReFindTheFix` checks that there are such seeds and that each has the fix's shape.
+/// - `isJudged_isFalse…`: `outcomes_sayNoProbes_whenAGraphHasNoProbe` checks it for its outcome.
 struct SafeDIToolGraphFuzzerCallBeneathSendableSelfLoopDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

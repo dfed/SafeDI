@@ -233,8 +233,9 @@ struct TypeBody: Sendable {
 		var isMadeInClosure = false
 		/// Whether what the body is handed is a closure that returns the level.
 		var callsClosure = false
-		/// Whether what is read goes to an actor’s initializer, so that a closure makes the read each time it is called. Swift 6.2
-		/// lets the initializer take no value that a closure captures ("sending 'up' risks causing data races").
+		/// Whether what is read goes to an actor’s initializer, so that a closure makes the read each time it is called: Swift 6.2
+		/// lets the initializer take no value that a closure captures ("sending 'up' risks causing data races"). The Swift 5 mode
+		/// allows it, so there the read is made once, before a builder’s closure (`RootCode.itemLines(at:in:)`).
 		var isSentToActor = false
 		var answer = Answer.nothing
 
@@ -430,7 +431,8 @@ struct TypeBody: Sendable {
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
 		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
-		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
+		/// that may not be `Sendable`, or any value where it is a loop’s: the function takes a closure that reads the level, and
+		/// calls it for each read.
 		var isReadByClosureForActor = false
 		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either:
 		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
@@ -955,7 +957,7 @@ struct TypeBody: Sendable {
 		/// library's own, and only a type of the tree that of a type. No enum of the library publishes a way there: only a library
 		/// that fills a place of another one it calls builds it again.
 		func levelOfTree(heldAtPlacesOf level: Level, isReadByRoot: Bool) -> Level? {
-			guard level.keys.count > 1, !level.isReturnedByClosure, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
+			guard level.keys.count > 1, let key = level.keys.last, key.seamType == type, (key.describedType == nil) == isReadByRoot, enumsByKey[key] != nil,
 			      // No member of a level of the `Sendable` family can capture a plain one.
 			      key.isSendable || level.keys.allSatisfy({ !$0.isSendable })
 			else { return nil }
@@ -1338,6 +1340,13 @@ struct TypeBody: Sendable {
 	func givesLevelToActor(at spot: Int) -> Bool {
 		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
 		return level.cases[spot].isLevelSentToActor
+	}
+
+	/// Whether the member at `spot` of a level puts a level in the place of another library that an `actor` fills
+	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+	func putsLevelInPlaceTakenByActor(at spot: Int) -> Bool {
+		guard case let .level(key) = kind, let level = scope.seamCall?.calledBuilders.enumsByKey[key], level.cases.indices.contains(spot) else { return false }
+		return level.cases[spot].isLevelInPlaceTakenByActor
 	}
 
 	/// Whether the body calls another module's library type, or one of its own module's as another module would.

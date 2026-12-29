@@ -20116,11 +20116,17 @@ enum GraphFuzzerOracle {
 	/// Runs the tool twice over `fixture`, once over it renamed by each of `renamings`, and, when it declares no seam and
 	/// no public mock, split across modules by `GraphFuzzerPartition` and renamed by each of `multiModuleRenamings`, once
 	/// through each multi-module integration.
+	/// - Parameter nameRenaming: A renaming of the type names and labels of `drawnFixture`, or `nil` for its own. The renamed
+	///   graph stands in for the graph in every run, and the graph drawn storing every parameter is renamed alike, so the
+	///   value oracle compares all that it compares for the graph under its own names. It names no file anew: the value oracle
+	///   finds each generated file by its type's name.
 	static func toolRuns(
-		of fixture: GraphFuzzerFixture,
+		of drawnFixture: GraphFuzzerFixture,
+		underNamesOf nameRenaming: GraphFuzzerRenaming? = nil,
 		renamings: [GraphFuzzerRenaming] = GraphFuzzerRenaming.all,
 		multiModuleRenamings: [GraphFuzzerRenaming?] = multiModuleRenamings,
 	) async throws -> GraphFuzzerToolRuns {
+		let fixture = nameRenaming.map(drawnFixture.renamed(by:)) ?? drawnFixture
 		var renamedOutcomes = [(renaming: GraphFuzzerRenaming, outcome: GraphFuzzerToolOutcome)]()
 		for renaming in renamings {
 			let renamedFixture = fixture.renamed(by: renaming)
@@ -20210,7 +20216,8 @@ enum GraphFuzzerOracle {
 		// value oracle compares with their production builds (`valueFailures`).
 		var valueOracle: GraphFuzzerValueOracleRun?
 		if runsValueOracle, case let .accepted(generatedFiles, _) = firstOutcome {
-			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles)
+			let storingFixture = nameRenaming.map(GraphFuzzerGenerator.storingFixture(of: drawnFixture).renamed(by:))
+			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: storingFixture)
 			let valueOracleOutcome = plan.modelFailures.isEmpty
 				? try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false))
 				: nil

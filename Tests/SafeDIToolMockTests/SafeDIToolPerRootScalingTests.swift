@@ -132,6 +132,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			for size in [3, 6, 12] {
 				try await lines.append(work(of: shape.modules(size, size)).1)
 			}
+			#expect(lines[0] > 0)
 			#expect(zip(lines, linesOfLastRelease).allSatisfy { $0 <= $1 }, "\(lines)")
 		}
 	}
@@ -299,6 +300,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.findingVariantsBuiltInEachRound: Unit(of: .seam, asserting: .noInteraction),
 		.spellingAnswersMadeAgain: Unit(of: .seam, asserting: .noInteraction),
+		.comparingLevelsAskedFor: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -331,7 +333,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingLabelsReceivedInCycles: Unit(of: .world, asserting: .noInteraction),
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
 		.workingOutMockParameters: Unit(of: .world, asserting: .noInteraction),
-		// Only `query needs` lists a root's built nodes, one list per queried root; generate never reads them.
+		// Only `query needs` lists a root's built nodes, one list per queried root; `generate` reads them only for a module that
+		// holds a wrong erased instantiator, once for all its mock roots, which SafeDIToolMockErasedInstantiatorInFillTests counts.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
 		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
 		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children

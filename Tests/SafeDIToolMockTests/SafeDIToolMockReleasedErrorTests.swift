@@ -378,6 +378,7 @@ struct SafeDIToolMockReleasedErrorTests: ~Copyable {
 	/// The mock builds a `fileprivate` type declared in another file.
 	@Test
 	mutating func mock_throwsReleasedAccessError_whenMockBuildsFileprivateType() async {
+		// macro-check: rejected on purpose, so that a type no other file can name reaches the error
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""

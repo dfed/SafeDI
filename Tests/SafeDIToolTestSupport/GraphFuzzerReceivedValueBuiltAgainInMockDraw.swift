@@ -31,6 +31,10 @@
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
 ///
+/// The axes of the shape matrix the draw draws, beside those that `Draw` lists:
+/// - Two parents: always, `Crew` built by `Stage` and by `Tour` (seeds 0, 1 and 2).
+/// - Integrations: both are drawn, the module-info one by seed 0 and the SwiftPM plugin's by seed 1.
+///
 /// Cells not drawn, each with its reason:
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation.
 /// - An internal mock: it has no places.
@@ -195,6 +199,6 @@ enum GraphFuzzerReceivedValueBuiltAgainInMockDraw {
 	}
 
 	static func graph(of draw: Draw) -> GraphFuzzerNilMockArgumentsOracle.Graph {
-		.init(name: "received value a mock's loop builds again, seed \(draw.seed)", modules: modules(of: draw), probePaths: probePaths(of: draw))
+		.init(name: "received value a mock's loop builds again, seed \(draw.seed)", modules: modules(of: draw), integration: draw.seed.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin, probePaths: probePaths(of: draw))
 	}
 }

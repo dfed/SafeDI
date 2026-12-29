@@ -115,9 +115,91 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(visits[0] > 0)
 	}
 
+	/// `Panel`’s public mock receives a value for each step of a chain, whose type receives another type under that label.
+	/// Each such label is followed through every type of the chain, so the visits grow with labels times types, as the time
+	/// of `generate` does in 2.4.6: twice the chain makes at most four times the visits.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_visitsEachBuildOncePerLabelOfTwoTypes_whenEachStepOfPublicMocksChainReceivesItsLabelAsAnotherType() async throws {
+		var visits = [Int]()
+		for stepCount in [8, 16, 32] {
+			try await visits.append(work(at: .walkingTreeForBuilders, in: [Self.chainReceivingLabelsAsOtherTypes(stepCount: stepCount)]))
+		}
+		#expect(visits == [358, 1_222, 4_486])
+		#expect(visits[2] <= 4 * visits[1])
+	}
+
+	/// Each type of a chain beneath a public mock receives a value that the mock can't take as a parameter. The lists of who
+	/// receives it hold one word per 64 receivers and type, which at these lengths adds less than a tenth.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsReceiversInProportionToTheChain_whenPublicMockOmitsValueThatEveryTypeReceives() async throws {
+		var steps = [Int]()
+		for length in [128, 256, 512] {
+			try await steps.append(work(at: .workingOutMockParameters, in: [Self.chainReceivingOmittedValue(length: length)]))
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[1] * 10 <= steps[0] * 22, "\(steps)")
+		#expect(steps[2] * 10 <= steps[1] * 22, "\(steps)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	private enum DependencyKind: String {
+		case instantiated = "@Instantiated"
+		case receivedOnlyIfAvailable = "@Received(onlyIfAvailable: true)"
+	}
+
+	private struct Dependency {
+		init(_ kind: DependencyKind, _ label: String, _ type: String) {
+			self.kind = kind
+			self.label = label
+			self.type = type
+		}
+
+		let kind: DependencyKind
+		let label: String
+		let type: String
+	}
+
+	private static func type(_ name: String, attribute: String = "@Instantiable", access: String = "public ", _ dependencies: [Dependency] = []) -> String {
+		"""
+		\(attribute)
+		\(access)final class \(name): Instantiable {
+		    \(access)init(\(dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(dependencies.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(dependencies.map { "    \($0.kind.rawValue) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	private static func chainReceivingOmittedValue(length: Int) -> ModuleFixture {
+		let links = (0..<length).map { index in
+			var dependencies = [Dependency(.receivedOnlyIfAvailable, "cache", "Hidden?")]
+			if index + 1 < length {
+				dependencies.insert(Dependency(.instantiated, "link\(index + 1)", "Link\(index + 1)"), at: 0)
+			}
+			return type("Link\(index)", access: "", dependencies)
+		}
+		return ModuleFixture(name: "Chain", packageName: "chain", swiftFileContentByFilePath: ["Chain.swift": """
+		import SafeDI
+
+		struct Hidden {}
+
+		@Instantiable(generateMock: .public)
+		public final class Store: Instantiable {
+		    init(link0: Link0) { self.link0 = link0 }
+
+		    @Instantiated let link0: Link0
+		}
+
+		\(links.joined(separator: "\n\n"))
+		"""])
+	}
 
 	/// The elements `step` records while every module of `modules(mockCount:chainLength:)` is generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -188,6 +270,51 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		}
 
 		\(types.joined(separator: "\n\n"))
+		"""])
+	}
+
+	/// A module whose `Panel` has a public mock that receives `stepCount` values, over a chain of as many types. Each type of
+	/// the chain receives one of the labels as a type that nothing above it declares, and the last holds a place no type of
+	/// the module fills.
+	private static func chainReceivingLabelsAsOtherTypes(stepCount: Int) -> ModuleFixture {
+		func type(_ name: String, isMocked: Bool = false, _ dependencies: [(macro: String, label: String, type: String)]) -> String {
+			"""
+			@Instantiable\(isMocked ? "(generateMock: .public)" : "")
+			public struct \(name): Instantiable {
+			    public init(\(dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(dependencies.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+			    }
+
+			\(dependencies.map { "    \($0.macro) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		let steps = 0..<stepCount
+		let values = steps.map { step in
+			"""
+			@Instantiable
+			public final class User\(step): Instantiable, Sendable {
+			    public init() {}
+			}
+
+			public final class Draft\(step): Sendable {
+			    public init() {}
+			}
+			"""
+		}
+		let chain = steps.map { step in
+			type("Step\(step)", [
+				step + 1 < stepCount ? ("@Instantiated", "step\(step + 1)", "Step\(step + 1)") : ("@Instantiated", "glow", "any Glow"),
+				("@Received", "user\(step)", "Draft\(step)"),
+			])
+		}
+		let panel = type("Panel", isMocked: true, steps.map { ("@Received", "user\($0)", "User\($0)") } + [("@Received", "step0", "Step0")])
+		return ModuleFixture(name: "Steps", packageName: "steps", swiftFileContentByFilePath: ["Steps.swift": """
+		import SafeDI
+
+		public protocol Glow: Sendable {}
+
+		\((values + [panel] + chain).joined(separator: "\n\n"))
 		"""])
 	}
 

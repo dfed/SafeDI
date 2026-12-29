@@ -38,9 +38,11 @@ import Foundation
 ///   as well, in any order.
 /// - Which builder leads around the cycle: drawn, `Room`’s builder of the next type is plain or `Sendable`.
 /// - How `Room` holds what leads to the place: drawn, by value and through a plain or a `Sendable` builder.
-/// - What fills the place: drawn, a type that takes nothing, and one that receives a value of the cycle.
+/// - What fills the place: drawn, a type that takes nothing, and one that receives a value of the cycle, required or only if
+///   available.
 /// - The cycle’s length: drawn, two and three types.
 /// - Declaration order: the properties of `House` and `Room` as drawn and in reverse.
+/// - Two parents: always. `House` and the type before it in the cycle build the type at which `House` enters.
 ///
 /// Cells not drawn, each with its reason:
 /// - A fill that receives the note beneath a `SendableInstantiator` of the `Lamp`: SafeDI refuses it, since that function binds
@@ -90,6 +92,8 @@ enum GraphFuzzerLibraryCycleEntriesDraw {
 		let lampHeld: LampHeld
 		let shadeReceivesNote: Bool
 		let hasStair: Bool
+		/// Whether the shade that receives the note reads it only if it is available. It always is.
+		let shadeReadsOnlyIfAvailable: Bool
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -111,6 +115,7 @@ enum GraphFuzzerLibraryCycleEntriesDraw {
 			lampHeld: lampHeld,
 			shadeReceivesNote: lampHeld != .inSendableInstantiator && random.percentChance(60),
 			hasStair: random.percentChance(30),
+			shadeReadsOnlyIfAvailable: random.percentChance(50),
 		)
 	}
 
@@ -199,9 +204,10 @@ enum GraphFuzzerLibraryCycleEntriesDraw {
 		] : [
 			type("Hall", [roomBuilder]),
 		])
+		let shadeNote = draw.shadeReadsOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let note: \(prefix)Note?" : "@Received public let note: \(prefix)Note"
 		let app = [
 			"import Library\nimport SafeDI",
-			type("LiveShade", conformances: ", \(prefix)Shading", draw.shadeReceivesNote ? ["@Received public let note: \(prefix)Note"] : [])
+			type("LiveShade", conformances: ", \(prefix)Shading", draw.shadeReceivesNote ? [shadeNote] : [])
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Shading).self])\n"),
 			type("Root", isRoot: true, [built("house", "\(prefix)House")]),
 		]

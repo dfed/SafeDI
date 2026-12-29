@@ -1216,17 +1216,20 @@ enum DifferentialValueOracle {
 	/// Compiles each module of `path` as the comparator does, links it with `main`, the body of a `main.swift` that every
 	/// module of the path is `@testable import`ed into, runs the program, and returns what it printed, for a test that
 	/// judges what generated code does at run time beyond the values it builds, such as which instances are still alive.
-	/// - Parameter memo: Where what the program printed is read from and kept, by default the one the environment names.
+	/// - Parameters:
+	///   - optimized: Whether to compile the path and the program with `-O`, as a release build does.
+	///   - memo: Where what the program printed is read from and kept, by default the one the environment names.
 	/// - Returns: What the program printed, or `nil` when compile verification is disabled.
 	static func output(
 		of path: DifferentialValuePath,
 		running main: String,
+		optimized: Bool = false,
 		memo: DifferentialValueOutputMemo? = .current,
 		filesToDelete: inout [URL],
 	) async throws -> String? {
 		guard compileVerificationIsEnabled else { return nil }
 		let imports = (["import SafeDI"] + path.modules.map { "@testable import \($0.name)" }).joined(separator: "\n")
-		let run = try await compileAndRun(path, pathName: "path", role: nil, main: imports + "\n\n" + main, executableModuleName: "DifferentialValueProgram", memo: memo, filesToDelete: &filesToDelete)
+		let run = try await compileAndRun(path, pathName: "path", role: nil, main: imports + "\n\n" + main, executableModuleName: optimized ? "DifferentialValueOptimizedProgram" : "DifferentialValueProgram", optimized: optimized, memo: memo, filesToDelete: &filesToDelete)
 		guard run.exitCode == 0 else {
 			throw DifferentialValueOracleError(
 				path: nil,
@@ -1245,6 +1248,7 @@ enum DifferentialValueOracle {
 		role: DifferentialValuePathRole?,
 		main: String,
 		executableModuleName: String,
+		optimized: Bool = false,
 		memo: DifferentialValueOutputMemo?,
 		filesToDelete: inout [URL],
 	) async throws -> SwiftCompileResult {
@@ -1294,6 +1298,7 @@ enum DifferentialValueOracle {
 				enablesTesting: true,
 				parsesAsLibrary: true,
 				swiftLanguageMode: module.swiftLanguageMode,
+				optimized: optimized,
 			)
 			guard result.exitCode == 0 else {
 				throw DifferentialValueOracleError(
@@ -1314,7 +1319,7 @@ enum DifferentialValueOracle {
 			"-module-name", executableModuleName,
 			"-swift-version", "6",
 			"-I", runtime.directory.path,
-		]
+		] + (optimized ? ["-O"] : [])
 		for module in path.modules {
 			linkArguments.append(contentsOf: ["-I", moduleDirectoriesByName[module.name]!.path])
 		}

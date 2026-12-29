@@ -713,6 +713,16 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func sampleValues_buildThePlainClassThatConforms_whenItStoresWhenItWasCreated() {
+		let fixture = Self.fixture([
+			"public protocol S1_Api: Sendable {}\n\npublic final class S1_LiveApi: S1_Api, Sendable {\n\tlet differentialValueCreationStamp = S1_CreationStamp.next()\n\n\tpublic init() {}\n}\n",
+		])
+
+		#expect(Self.samples(of: fixture).expression(ofType: "any S1_Api") == "differentialValueSample(S1_LiveApi())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func sampleValues_holdTheSampleOfAResultsSuccess_whenTheTypeIsAResult() {
 		let fixture = Self.fixture([Self.type("S1_Store", properties: [])])
 
@@ -1556,6 +1566,19 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		// extension's `instantiate(…)` takes, and that value leads back to the type asked for, so neither graph has a sample.
 		#expect(GraphFuzzerSampleValues(fixture: fixture, model: GraphFuzzerMockMirrorModel(fixture: fixture)).forwardedPropertiesSamples.isEmpty)
 		#expect(GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:]).forwardedPropertiesSamples.isEmpty)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func init_writesNoSampleThatCallsAnInitializerOnlyTheDrawnFixtureHas_whenAForwardedValuesTypeStoresAParameterItReceives() {
+		let screen = Self.type("S1_Screen", properties: ["@Forwarded let token: S1_Token"])
+		let drawnFixture = Self.fixture([screen, "public final class S1_Token {\n\tpublic init() {}\n}\n"])
+		let storingFixture = Self.fixture([screen, "public final class S1_Token {\n\tpublic init(count: Int) {\n\t\tself.count = count\n\t}\n\n\tpublic let count: Int\n}\n"])
+
+		#expect(GraphFuzzerValueOraclePlan(fixture: drawnFixture, generatedFiles: [:], storingFixture: drawnFixture).forwardedPropertiesSamples == [
+			DifferentialValueSample(type: "S1_Screen.ForwardedProperties", expression: "differentialValueSample(S1_Token())"),
+		])
+		#expect(GraphFuzzerValueOraclePlan(fixture: drawnFixture, generatedFiles: [:], storingFixture: storingFixture).forwardedPropertiesSamples.isEmpty)
 	}
 
 	/// Each graph's mock hands a builder a function that takes nothing in one run, and calls it in the builder's closure in

@@ -23,8 +23,15 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// `GraphFuzzerPublicMockCallFromAppDraw`'s judge. The draw lists its cells, so no floor stands here: every cell is judged.
-/// What `GraphFuzzerNilMockArgumentsOracle` says of a graph that fails is tested in
-/// `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests`.
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `draw_isTheSameGraph…`: nothing is drawn. `cells` is a list, and a graph is made from its cell alone.
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…`, `reFindingSeeds_…`:
+///   `outcomes_pass_forEveryCell` expects every cell to pass, so each one is accepted and judged.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
+/// - `outcomes_sayNoProbes…`, `isJudged_isFalse…`, `outcomes_sayGeneratedCodeDoesNotCompile…`,
+///   `outcomes_sayGeneratedCodeDrawsWarning…`, `outcomes_sayValuesWereNotJudged…`: those outcomes belong to
+///   `GraphFuzzerNilMockArgumentsOracle`, which `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
 struct SafeDIToolGraphFuzzerPublicMockCallFromAppDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

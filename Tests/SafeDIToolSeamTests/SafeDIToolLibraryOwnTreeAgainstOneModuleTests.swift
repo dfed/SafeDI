@@ -205,7 +205,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		let app = FrozenApp(seed: seed)
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: Self.limitsOfManyLoops, filesToDelete: &files)
+		try await Self.compareWithOneModule(name: seed, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: seed == "200740" ? Self.limitsOfManyLoops : .loopsOfBuildersFuzzerGraph.tellingContextsApart(byCalls: 3), filesToDelete: &files)
 	}
 
 	@Test
@@ -213,7 +213,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	mutating func generate_buildsWhatOneModuleBuilds_whenFillInSendableBuilderReadsLibrarysValueInstantiatedPlainly() async throws {
 		// 101071 is refused with its properties in reverse, as one module too.
 		let app = FrozenApp(seed: "101071", from: libraryOwnTreeFrozenBlockers)
-		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: Self.limitsOfManyLoops, filesToDelete: &filesToDelete)
+		try await Self.compareWithOneModule(name: app.seed, modules: app.modules(reversed: false), oneModule: app.oneModule(reversed: false), probe: app.probe, limits: .loopsOfBuildersFuzzerGraph, filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -403,7 +403,11 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		)
 		let comparison = try #require(try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first?.result.get())
 		#expect(comparison.differences == [])
-		#expect(comparison.retentionDifferences == [])
+		// An issue for each, whose comment names it: what an expectation’s issue says of its operands differs between versions of
+		// Swift Testing (Swift 6.2’s spells them, Swift 6.4’s doesn’t), so a known issue can’t be matched by them.
+		for retentionDifference in comparison.retentionDifferences {
+			Issue.record("\(retentionDifference)")
+		}
 	}
 
 	/// The messages `generate` fails with for `modules`, each without the place it points at, or `nil` where it succeeds.

@@ -24,6 +24,16 @@ import Testing
 
 /// The draw of a builder held beside a library’s place (`GraphFuzzerBuilderBesidePlaceDraw`), judged by whether the builder
 /// keeps the value of the place’s fill alive, and by whose value each fill holds (`GraphFuzzerTemplateOracle`).
+///
+/// The template's tests this suite does without:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `outcomes_pass_inTheFloorsSeeds` expects
+///   SafeDI to accept every seed in both property orders, and the draw has no known issue.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
+///   floor's seeds to pass, and only a judged graph passes. The suite names no seed that fails without the repair.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerBuilderBesidePlaceDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -49,6 +59,9 @@ struct SafeDIToolGraphFuzzerBuilderBesidePlaceDrawTests {
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.rowForwardsToken == isDrawn }, "a token of its own \(isDrawn)")
 			#expect(draws.contains { $0.rowReadsToken == isDrawn }, "a place beneath the builder \(isDrawn)")
+			for holder in GraphFuzzerBuilderBesidePlaceDraw.Holder.allCases {
+				#expect(draws.count { $0.holder == holder && $0.gadgetReadsOnlyIfAvailable == isDrawn } >= 5, "\(holder), a fill that reads only if available \(isDrawn)")
+			}
 		}
 		// The fault of a value kept alive: a plain builder, and the same place beneath it that reads another token.
 		#expect(draws.contains { $0.holder != .libraryType && $0.wrapper == .instantiator && $0.rowForwardsToken && $0.rowReadsToken })

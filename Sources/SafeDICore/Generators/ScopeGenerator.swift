@@ -83,7 +83,11 @@ actor ScopeGenerator: Sendable {
 				caseFields.fields.append(held.first)
 				continue
 			}
-			caseFields.fields.append(held.byLevels.first { $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == firstHeld.property.asUnwrappedProperty } ?? firstHeld)
+			let field = held.byLevels.first { $0.property.typeDescription.isOptional && $0.property.asUnwrappedProperty == firstHeld.property.asUnwrappedProperty } ?? firstHeld
+			caseFields.fields.append(field)
+			if field.isSeamParameter {
+				caseFields.fieldsMadeBeneathByLabel[label] = held.byLevels.first { !$0.isSeamParameter && ValueSpellings.instanceProperty(of: $0.property) == ValueSpellings.instanceProperty(of: field.property) }
+			}
 			if held.wholeWaysCount < wholeWaysCount || labelsSomeWayLacks.contains(label) {
 				caseFields.callerReadLabels.insert(label)
 			}
