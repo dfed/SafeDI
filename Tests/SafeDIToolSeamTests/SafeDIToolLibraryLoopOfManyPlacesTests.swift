@@ -147,8 +147,9 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for screenCount in [4, 8, 16] {
 			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls, .presentingPassedUpPlaces], in: Self.tour(ofScreens: screenCount)))
 		}
-		// Each of the N places compares what the N calls tell of the up to N screens above them.
-		#expect(steps == [[2_516, 16_622], [15_480, 94_714], [117_440, 614_930]])
+		// Each of the N places compares what the N calls tell of the up to N screens above them. Finding the nearest declaration of
+		// each property adds 7% at 4 screens and 2% at 16.
+		#expect(steps == [[2_516, 17_866], [15_480, 98_894], [117_440, 629_974]])
 	}
 
 	// MARK: Apps
