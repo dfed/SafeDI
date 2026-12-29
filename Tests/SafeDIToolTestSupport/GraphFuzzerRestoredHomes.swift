@@ -342,7 +342,9 @@ enum GraphFuzzerRestoredHomes {
 			for match in sharedHomeCall.matches(in: next, range: NSRange(location: 0, length: nextText.length)) {
 				let key = HomeKey(type: nextText.substring(with: match.range(at: 1)), home: nextText.substring(with: match.range(at: 2)))
 				guard reached.insert(key).inserted, let declaration = declared[key] else { continue }
-				let home = "extension \(key.type) {\n\(declaration.joined(separator: "\n"))\n}"
+				// A block of its own, as the generator writes it, so that no reader of blocks takes it for part of the one before it
+				// and leaves it out with that (base corpus seed 2808).
+				let home = "\n#if DEBUG\nextension \(key.type) {\n\(declaration.joined(separator: "\n"))\n}\n#endif"
 				homes.append(home)
 				remaining.append(home)
 			}
