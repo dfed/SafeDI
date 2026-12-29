@@ -423,6 +423,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingBuildsOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesBuiltWithActors: Unit(of: .record, asserting: .flatInRoots),
+		// Which functions of an actor’s loop are declared once is asked of the module’s bodies, not of each root’s.
+		.findingCopiesForActors: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
 		// held once.

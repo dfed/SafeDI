@@ -143,11 +143,14 @@ struct RootCode {
 	private var functionsDeclaredSendable = Set<Int>()
 	/// The functions that another declares under its name, with the same text.
 	private var functionsDeclaredByAnother = Set<Int>()
+	/// The lines of the functions written to be compared (`declareFunctionsForActorsOnce()`), by function, so that none is written
+	/// again to be declared.
+	private var linesWritten = [Int: [String]]()
 	/// The name under which each function of a library's call binds the struct of what it is forwarded, which it hands to each
 	/// level it asks for: apart from what the function takes and calls. `nil` where it hands over the values themselves.
 	private let namesOfForwardedStructs: [String?]
 	/// The name of the function that makes each member of a loop of builders, by function and item.
-	private let makerNames: [[String]]
+	private var makerNames: [[String]]
 	/// The items of each function that hand values on to a member of a level the function reads, by function. Each place of a
 	/// level's function asks it, so it is made once.
 	private let spotsHandingValuesOn: [Set<Int32>]
@@ -841,7 +844,7 @@ struct RootCode {
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] where !functionsDeclaredByAnother.contains(function) {
-				lines += try functionLines(function)
+				lines += try linesWritten[function] ?? functionLines(function)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -858,7 +861,7 @@ struct RootCode {
 		var lines = [String]()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByItem[spot] where !functionsDeclaredByAnother.contains(function) {
-				lines += try functionLines(function)
+				lines += try linesWritten[function] ?? functionLines(function)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -1043,31 +1046,50 @@ struct RootCode {
 	/// risks causing data races”. The text compiles in a `@Sendable nonisolated` function wherever the copy does, so nothing is
 	/// asked about what is `Sendable` or how the root is isolated.
 	///
-	/// The work is the text of both copies, which grows with what the root writes.
+	/// The work is the text of both copies, which the root wrote anyway while it declared both.
 	mutating func declareFunctionsForActorsOnce() throws {
 		var copies = reads.functionsForActors
 		guard !copies.isEmpty else { return }
+		var linesWritten = [Int: [String]]()
 		// Written as if every one of them were declared once, so that two that differ only in which copy they call are equal.
 		var once = self
 		for (plain, copy) in copies {
 			// The one a walk reaches first is declared first.
 			let (declared, other) = (min(plain, copy.sendable), max(plain, copy.sendable))
 			once.functionNames[other] = functionNames[declared]
+			once.makerNames[other] = makerNames[declared]
 			once.functionsDeclaredSendable.insert(plain)
 			once.functionsDeclaredByAnother.insert(other)
 		}
 		var toDeclareTwice = [Int]()
-		for (plain, copy) in copies where try once.functionLines(plain) != once.functionLines(copy.sendable) {
-			toDeclareTwice.append(plain)
+		for (plain, copy) in copies {
+			let (lines, linesOfCopy) = try (once.functionLines(plain), once.functionLines(copy.sendable))
+			linesWritten[plain] = lines
+			linesWritten[copy.sendable] = linesOfCopy
+			if lines != linesOfCopy {
+				toDeclareTwice.append(plain)
+			}
 		}
+		var functionsRenamed = Set<Int>()
 		// Neither does a function whose text calls one of those have a copy of the same text.
 		while let plain = toDeclareTwice.popLast() {
 			guard let copy = copies.removeValue(forKey: plain) else { continue }
 			let other = max(plain, copy.sendable)
 			once.functionNames[other] = functionNames[other]
+			once.makerNames[other] = makerNames[other]
 			once.functionsDeclaredSendable.remove(plain)
 			once.functionsDeclaredByAnother.remove(other)
+			functionsRenamed.formUnion([plain, copy.sendable])
 			toDeclareTwice += copy.callers
+		}
+		// The lines of a function that calls one of those spell the name it had. A type’s function calls only what its body does,
+		// unless others stand in it; a library’s spells the calls of what fills its places too, so each of those is written again.
+		once.linesWritten = functionsRenamed.isEmpty ? linesWritten : linesWritten.filter { index, _ in
+			let body = module.bodies[reads.functions[index].body]
+			return switch body.kind {
+			case .type: functionsByPlace[index] == nil && !functionsRenamed.contains(index) && !body.calls.contains { !$0.isInPlace && functionsRenamed.contains(reads.function(ofBody: $0.body)) }
+			case .libraryCall, .level, .placeBuilder: false
+			}
 		}
 		self = once
 	}

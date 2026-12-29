@@ -957,7 +957,10 @@ public actor DependencyTreeGenerator {
 			throw mismatch
 		} else {
 			var rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
-			try rootCode.declareFunctionsForActorsOnce()
+			// The lines written to be compared are those declared, so they are written as the code below is.
+			try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(root.ownSeamRoot != nil) {
+				try rootCode.declareFunctionsForActorsOnce()
+			}
 			let code = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
