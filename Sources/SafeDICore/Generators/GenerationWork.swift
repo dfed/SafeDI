@@ -842,6 +842,11 @@ public struct GenerationWork: Sendable {
 		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
 		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
+		/// Ordering the levels that a type’s function makes one after another where making them can create an object
+		/// (`TypeBodies.orderLevelsHandedLazyValues()`), once per module: each use of a level by a body with several, and, where
+		/// two such levels are made at one place, each item and each row a call hands over of the bodies beneath, once however
+		/// many ways lead to them.
+		case orderingLevelsOfLazyValues
 	}
 
 	/// The step that did the work.

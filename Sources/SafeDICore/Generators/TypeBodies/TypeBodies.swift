@@ -352,6 +352,10 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
+		if !forMockGeneration {
+			// A mock hands its levels no value that a fill needs at once, so there is no order to see.
+			orderLevelsHandedLazyValues()
+		}
 		findFunctionsConstructingActors()
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()

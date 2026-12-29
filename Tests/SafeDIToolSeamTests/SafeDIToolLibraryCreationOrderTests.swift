@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
@@ -280,6 +281,35 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 
 	// MARK: Fixtures
 
+	// MARK: Growth
+
+	/// Each `Slot` opens the next by an instantiator and the last opens the first, and only the last has the places. The levels
+	/// are looked at once for each of the types on the cycle.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_ordersLevelsInProportionToTypes_whenCycleLeadsToPlaces() async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32, 64] {
+			try await steps.append(stepsOrderingLevels(slots: (1..<count).map { index in
+				["slotBuilder: Instantiator<\(index == count - 1 ? "Slot" : "Slot\(index + 1)")>"] + (index == count - 1 ? ["nest: Nest", "alarm: any Alarm"] : [])
+			}))
+		}
+		#expect(steps == [102, 174, 318, 606])
+	}
+
+	/// Each `Slot` holds the next under two labels, so the ways to the places double with each.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_ordersLevelsInProportionToTypes_whenEachTypeHoldsTheNextTwice() async throws {
+		var steps = [Int]()
+		for count in [8, 16, 32, 64] {
+			try await steps.append(stepsOrderingLevels(slots: (1..<count).map { index in
+				index == count - 1 ? ["nest: Nest", "alarm: any Alarm"] : ["left: Slot\(index + 1)", "right: Slot\(index + 1)"]
+			}))
+		}
+		#expect(steps == [132, 252, 492, 972])
+	}
+
 	/// The types of the cycle that the library type makes: a `Page`, a `Page` through a builder that has the label of the
 	/// cycle’s own, a `Screen`, or a `Screen` and a `Page`.
 	enum EntryOfManualsCycle: CaseIterable {
@@ -287,6 +317,63 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		case pageUnderLabelOfCycle
 		case screen
 		case pageAndScreen
+	}
+
+	/// What fills a place hands a lazy value of the library to a `Sendable` builder, which needs the instance, so the value is
+	/// created when the library hands it over. SafeDI 2.4.6 creates the values in the order of the places’ names.
+	@Test(arguments: ["alarm", "zone"], ["Slot", "Instantiator<Slot>", "LazilyInstantiated<Slot>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsLazyValuesAsPlacesAreDeclared_whenFillsNeedTheirInstances(label: String, slot: String) async throws {
+		for (properties, created) in [
+			(["\(label): any Alarm", "clock: any Clock"], "Lamp, Badge"),
+			(["clock: any Clock", "\(label): any Alarm"], "Badge, Lamp"),
+		] {
+			try await expectCreationsOfLazyValues(created, modules: Self.modulesOfLazyValues(slot: slot, propertiesOfSlot: properties))
+		}
+	}
+
+	/// The place `clock` is a `Nest`’s, and stands where `Slot` declares the `nest`.
+	@Test(arguments: ["alarm", "zone"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsLazyValuesAsPlacesAreDeclared_whenNestedTypeHoldsOne(label: String, reversed: Bool) async throws {
+		let properties = ["\(label): any Alarm", "nest: Nest"]
+
+		try await expectCreationsOfLazyValues(reversed ? "Badge, Lamp" : "Lamp, Badge", modules: Self.modulesOfLazyValues(propertiesOfSlot: reversed ? properties.reversed() : properties))
+	}
+
+	/// The `Door` leads round to both places, and to `clock` first, but only through an instantiator of the cycle.
+	@Test(arguments: ["alarm", "zone"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsLazyValuesAsPlacesAreDeclared_whenCycleLeadsBackToThemFirst(label: String, reversed: Bool) async throws {
+		let places = ["\(label): any Alarm", "nest: Nest"]
+
+		try await expectCreationsOfLazyValues(reversed ? "Badge, Lamp" : "Lamp, Badge", modules: Self.modulesOfLazyValues(
+			propertiesOfSlot: ["doorBuilder: Instantiator<Door>"] + (reversed ? places.reversed() : places),
+			propertiesOfDoor: ["clock: any Clock", "\(label): any Alarm", "slotBuilder: Instantiator<Slot>"],
+		))
+	}
+
+	/// Both places are the `Door`’s, which only an instantiator of the cycle leads to.
+	@Test(arguments: ["alarm", "zone"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsLazyValuesAsPlacesAreDeclared_whenOnlyInstantiatorOfCycleLeadsToThem(label: String, reversed: Bool) async throws {
+		let places = ["\(label): any Alarm", "nest: Nest"]
+
+		try await expectCreationsOfLazyValues(reversed ? "Badge, Lamp" : "Lamp, Badge", modules: Self.modulesOfLazyValues(
+			propertiesOfSlot: ["doorBuilder: Instantiator<Door>"],
+			propertiesOfDoor: ["slotBuilder: Instantiator<Slot>"] + (reversed ? places.reversed() : places),
+		))
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsLazyValueBeforeOneThatReceivesIt_whenPlaceOfTheOtherIsDeclaredFirst(reversed: Bool) async throws {
+		let properties = ["alarm: any Alarm", "clock: any Clock"]
+
+		try await expectCreationsOfLazyValues("Lamp, Badge", modules: Self.modulesOfLazyValues(
+			propertiesOfSlot: reversed ? properties.reversed() : properties,
+			propertiesOfBadge: ["received lamp: Lamp?"],
+		))
 	}
 
 	/// The `Page` that the manual shows under “Trees a seam builds differently”, with a `Screen` that opens it again, a
@@ -363,7 +450,14 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 
 	/// A type that records its creation. Each property is its label and its type.
 	private static func type(_ name: String, _ properties: String..., conformances: String = "", arguments: String = "", reversed: Bool) -> String {
-		let properties = reversed ? properties.reversed() : properties
+		type(name, properties: reversed ? properties.reversed() : properties, conformances: conformances, arguments: arguments)
+	}
+
+	/// A type that records its creation. A property that starts with `received` is one the type receives only if available.
+	private static func type(_ name: String, properties: [String], conformances: String = "", arguments: String = "") -> String {
+		let received = "received "
+		let attributes = properties.map { $0.hasPrefix(received) ? "@Received(onlyIfAvailable: true)" : "@Instantiated" }
+		let properties = properties.map { $0.replacingOccurrences(of: received, with: "") }
 		let labels = properties.map { String($0.prefix { $0 != ":" }) }
 		return """
 		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
@@ -372,7 +466,7 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		\((labels.map { "        self.\($0) = \($0)" } + ["        Creations.record(\"\(name)\")"]).joined(separator: "\n"))
 		    }
 
-		\(properties.map { "    @Instantiated public let \($0)" }.joined(separator: "\n"))
+		\(zip(attributes, properties).map { "    \($0) public let \($1)" }.joined(separator: "\n"))
 		}
 		"""
 	}
@@ -413,6 +507,37 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		].map { file in dependencies.map { "import \($0)\n" }.joined() + "\n\(file)" }, dependencies: dependencies)
 	}
 
+	/// An app whose library type `House` makes a `Lamp` and a `Badge` lazily and builds the `Shelf`, another library type. The
+	/// `Shelf` holds a `Slot`, whose tree has the places `alarm` and `clock`. What the app fills `alarm` with hands the lamp to a
+	/// type with a `Sendable` builder, and what it fills `clock` with hands on the badge.
+	private static func modulesOfLazyValues(slot: String = "Slot", propertiesOfSlot: [String], propertiesOfDoor: [String] = ["slotBuilder: Instantiator<Slot>"], propertiesOfBadge: [String] = [], furtherTypes: [String] = []) -> [ModuleFixture] {
+		let relays = ["Lamp", "Badge"].flatMap { value in
+			[
+				type("\(value)Leaf", properties: ["received \(value.lowercased()): \(value)?"]),
+				type("\(value)Relay", properties: ["leafBuilder: SendableInstantiator<\(value)Leaf>"], arguments: "generateDependencyTree: true"),
+			]
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				creations,
+				"public protocol Alarm: Sendable {}\npublic protocol Clock: Sendable {}",
+				type("Lamp", properties: []),
+				type("Badge", properties: propertiesOfBadge),
+				type("Reader", properties: ["received lamp: Lamp?", "received badge: Badge?"]),
+				type("Slot", properties: propertiesOfSlot),
+				type("Nest", properties: ["clock: any Clock"]),
+				type("Door", properties: propertiesOfDoor),
+				type("Shelf", properties: ["readerBuilder: Instantiator<Reader>", "slot: \(slot)"], arguments: "generateDependencyTree: true"),
+				type("House", properties: ["badge: LazilyInstantiated<Badge>", "lamp: LazilyInstantiated<Lamp>", "shelf: Shelf"], arguments: "generateDependencyTree: true"),
+			] + relays + furtherTypes),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				type("RealAlarm", properties: ["relayBuilder: Instantiator<LampRelay>"], conformances: ", Alarm", arguments: "fulfillingAdditionalTypes: [Alarm.self]"),
+				type("RealClock", properties: ["relayBuilder: Instantiator<BadgeRelay>"], conformances: ", Clock", arguments: "fulfillingAdditionalTypes: [Clock.self]"),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let house: House"]),
+			].map { "import Feature\n\n\($0)" }, dependencies: ["Feature"]),
+		]
+	}
+
 	/// Expects that the last of `statements` creates `names` in their order.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectCreations(_ names: String, byLastOf statements: String..., modules: [ModuleFixture]) async throws {
@@ -428,6 +553,23 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		if let printed {
 			#expect(printed == "\(names)\n")
 		}
+	}
+
+	/// Expects that the app’s root, with a `Slot` where the library holds it in a wrapper, creates `Lamp` and `Badge` as `names` lists them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectCreationsOfLazyValues(_ names: String, modules: [ModuleFixture]) async throws {
+		try await expectCreations(names, byLastOf: #"_ = Root(); Creations.names.removeAll { !["Lamp", "Badge"].contains($0) }"#, modules: modules)
+	}
+
+	/// What ordering the levels takes where a `Slot` opens the first of the types with the properties `slots`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsOrderingLevels(slots: [[String]]) async throws -> Int {
+		let work = GenerationWorkTotals()
+		let modules = Self.modulesOfLazyValues(propertiesOfSlot: ["slotBuilder: Instantiator<Slot1>"], furtherTypes: slots.enumerated().map { Self.type("Slot\($0 + 1)", properties: $1) })
+		try await GenerationWork.$observer.withValue(work.observer) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		return work.recorded.reduce(0) { $1.step == .orderingLevelsOfLazyValues ? $0 + $1.elementCount : $0 }
 	}
 
 	// MARK: Private
