@@ -528,6 +528,64 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
+	/// As above, where the public mock’s type is forwarded a lazy lamp: the parameter takes a lazy lamp too, which stands in front
+	/// of the forwarded one for the mocked type as well. The mock of 2.4.6 doesn’t compile.
+	@Test(arguments: [false, true], ["LazilyInstantiated", "SendableLazilyInstantiated"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsRenamedReadForwardedWrapperUnlessParameterIsPassed_whenPublicMocksTypeForwardsOptionalWrapper(reversesProperties: Bool, wrapper: String) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: .public", properties: [
+					("@Forwarded", "lamp", "\(wrapper)<Lamp>?"),
+					("@Instantiated", "desk", "Desk"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: \#(wrapper)<Lamp>.self, onlyIfAvailable: true)"#, "readingLamp", "\(wrapper)<Lamp>?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let (forwarded, override) = (\(wrapper) { Lamp("forwarded") }, \(wrapper) { Lamp("override") })
+			for room in [Room.mock(lamp: forwarded), Room.mock(lamp: nil), Room.mock(lamp: forwarded, lamp_Lamp: override), Room.mock(lamp: nil, lamp_Lamp: override)] {
+			    print([room.lamp, room.desk.readingLamp].map { $0?.instance.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded"]
+			["nil", "nil"]
+			["override", "override"]
+			["override", "override"]
+			""",
+		)
+	}
+
+	/// The mock of `Room` hands on the wrapper it takes, and makes no wrapper that nothing reads, of which Swift would warn.
+	@Test(arguments: [false, true], ["LazilyInstantiated", "SendableLazilyInstantiated"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPassedWrapperOnWithoutWarning_whenPublicMocksTypeReceivesOptionalWrapperAndNothingReadsInstance(reversesProperties: Bool, wrapper: String) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: .public", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "\(wrapper)<Lamp>?"),
+					("@Instantiated", "desk", "Desk"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: \#(wrapper)<Lamp>.self, onlyIfAvailable: true)"#, "readingLamp", "\(wrapper)<Lamp>?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: \(wrapper) { Lamp("passed") }), Room.mock()] {
+			    print([room.lamp, room.desk.readingLamp].map { $0?.instance.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["passed", "passed"]
+			["nil", "nil"]
+			""",
+		)
+	}
+
 	/// Only the public mock of another module’s `Alcove` receives the lamp, and the mock passes it the forwarded one.
 	@Test
 	mutating func mock_offersNoOverrideOfForwardedValue_whenOnlyPublicMockCallReadsItUnderAnotherName() async throws {

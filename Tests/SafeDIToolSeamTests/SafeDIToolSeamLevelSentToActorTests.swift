@@ -538,6 +538,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// `Page` holds the actor `Sheet`, whose place `Tab` fills, which has a place itself and leads back to `Sheet` through a
+	/// `Sendable` builder. So the level that the first `Sheet` takes comes from a member of a `Sendable` level, which doesn’t say
+	/// `sending`. The closure of the wrapper calls the member itself, and Swift takes what each call returns for new.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>", "SendableInstantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInsideActor_whenFillOfTheActorLeadsBackToItThroughSendableBuilder(sheet: String, hasBadge: Bool) async throws {
+		for reversed in [false, true] {
+			try await expectSameValuesAsInOneModule(Self.appWhoseFillLeadsBackToActor(sheet: sheet, hasBadge: hasBadge), reversed: reversed)
+		}
+	}
+
 	/// `Streets`, which builds the page, has a class of its own whose name is the actor’s, a type that `Social` keeps internal. It
 	/// is another type, so `Streets` still can’t tell that the level isn’t an actor’s. The one module, which can’t hold both, calls
 	/// the class `Folder`.
@@ -783,7 +794,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
-		#expect(steps == [105, 209, 417])
+		#expect(steps == [129, 257, 513])
 	}
 
 	/// Where the builder of an actor is a member of a loop of builders, the level is read once, before the functions that make the
@@ -1158,6 +1169,25 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The actor and the `Tab` that fills another place of it both leave a `Badge` open, and the app fills both. Swift refuses
+	/// the one module of SafeDI’s known-right code where its root is on the main actor.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsBothPlaces_whenActorAndTypeInItLeaveBadgeOpenAndRootIsOnMainActor(sheet: String, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(
+			Self.appWhoseActorAndItsTabLeaveBadgeOpen(sheet: sheet, isLedgerRead: false, isRootOnMainActor: true),
+			oneModuleOf: Self.appWhoseActorAndItsTabLeaveBadgeOpen(sheet: sheet, isLedgerRead: false, isRootOnMainActor: false),
+			reversed: reversed,
+		)
+	}
+
+	/// The same app, whose `Pin` reads the root’s ledger, which isn’t `Sendable`.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorAndTypeInItWouldShareTheLedgerOfTheRoot(sheet: String, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(Self.appWhoseActorAndItsTabLeaveBadgeOpen(sheet: sheet, isLedgerRead: true, isRootOnMainActor: true), reversed: reversed)
+	}
+
 	@Test(arguments: ["any Content", "LazilyInstantiated<any Content>", "ErasedInstantiator<(), any Content>"].flatMap { [($0, "5"), ($0, "6")] }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorThePin_whenActorThatFillsPlaceOfAnotherLibraryLeavesItsOwnOpen(contentAndMode: (content: String, swiftLanguageMode: String), reversed: Bool) async throws {
@@ -1228,7 +1258,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 
 		guard compileVerificationIsEnabled else { return }
-		#expect(output.compilation?.failure == nil)
+		#expect(try #require(output.compilation).failure == nil)
 	}
 
 	/// `Page` builds the actor `Sheet`, a library type that leads back to it, and hands it to the place of the library type `Frame` too. One
@@ -1253,8 +1283,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 
 			guard compileVerificationIsEnabled else { continue }
-			#expect(output.compilation != nil)
-			#expect(output.compilation?.failure == nil)
+			#expect(try #require(output.compilation).failure == nil)
 		}
 	}
 
@@ -1481,26 +1510,26 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
-	/// `Reader`, which holds the level that leads to the open place, doesn’t say that it is `Sendable`, so `Panel` takes the level
-	/// away with it. The level is made for the call, and all it holds is `Sendable`.
+	/// `Reader`, which holds what the open place gives it, doesn’t say that it is `Sendable`, so `Panel` takes the level away with
+	/// it. The level comes from another level, which two actors could share, so it isn’t `sending`, and Swift names `reader`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresLevelSending_whenActorHandsItToClassThatIsNotDeclaredSendable() async throws {
-		try await expectPage(forwarding: "@Sendable () -> Int", reader: "public final class Reader: Instantiable", isSending: true, digest: "E5C48535138562F6")
+	mutating func generate_writesCodeSwiftRefuses_whenActorHandsLevelToClassThatIsNotDeclaredSendable() async throws {
+		try await expectPage(forwarding: "@Sendable () -> Int", reader: "public final class Reader: Instantiable", digest: "E5C48535138562F6", refusal: "sending 'reader' risks causing data races")
 	}
 
 	/// `Panel` doesn’t take the level away here, whatever the level holds.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresNoLevelSending_whenActorHandsItOnlyToClassThatDeclaresItselfSendable() async throws {
-		try await expectPage(forwarding: "Owner", reader: "public final class Reader: Instantiable, @unchecked Sendable", isSending: false, digest: "AC500FF72A38F684")
+		try await expectPage(forwarding: "Owner", reader: "public final class Reader: Instantiable, @unchecked Sendable", digest: "AC500FF72A38F684")
 	}
 
 	/// A class on the main actor is `Sendable` too.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresNoLevelSending_whenActorHandsItOnlyToClassOnTheMainActor() async throws {
-		try await expectPage(forwarding: "Owner", reader: "@MainActor public final class Reader: Instantiable", isSending: false, digest: "AC500FF72A38F684")
+		try await expectPage(forwarding: "Owner", reader: "@MainActor public final class Reader: Instantiable", digest: "AC500FF72A38F684")
 	}
 
 	/// `Owner`, which the loop forwards, isn’t `Sendable`, and the member that returns the level takes it, so no caller can give
@@ -1508,14 +1537,14 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresNoLevelSending_whenLevelHoldsInstanceOfTypeThatIsNotInstantiable() async throws {
-		try await expectPage(forwarding: "Owner", reader: "public final class Reader: Instantiable", isReaderSendableByExtension: true, isSending: false, digest: "AC500FF72A38F684")
+		try await expectPage(forwarding: "Owner", reader: "public final class Reader: Instantiable", isReaderSendableByExtension: true, digest: "AC500FF72A38F684")
 	}
 
 	/// The member that returns the level takes `counts`, a function that isn’t `Sendable`, so no caller can give the level away.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresNoLevelSending_whenLevelHoldsFunctionThatIsNotSendable() async throws {
-		try await expectPage(forwarding: "() -> Int", reader: "public final class Reader: Instantiable", isReaderSendableByExtension: true, isSending: false, digest: "28BD9DDBAE2AA6D0")
+		try await expectPage(forwarding: "() -> Int", reader: "public final class Reader: Instantiable", isReaderSendableByExtension: true, digest: "28BD9DDBAE2AA6D0")
 	}
 
 	/// `Shelf`, a class that doesn’t say it is `Sendable`, is built before `Panel`, so the level that leads to `Panel` is made
@@ -2035,8 +2064,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// `Harbor`’s actor `Pilot` renames the signal under the signal’s own label and keeps a builder that leads to `Harbor`
-	/// again. The first `Pilot` reads the signal that `Harbor`’s caller hands. The line that builds the next `Harbor` is left out
-	/// of the comparison: it hands `nil`, as 2.4.6 did, which is a known gap and nothing to keep.
+	/// again. The first `Pilot` reads the signal that `Harbor`’s caller hands. The line that builds the next `Harbor` is a known
+	/// issue of its own: it hands `nil`, as 2.4.6 did, where one module hands the signal.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsActorTheCallersValue_whenActorRenamesValueOnlyIfAvailableUnderItsLabel() async throws {
@@ -2047,6 +2076,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		)
 
 		let generated = try #require(output.modules["Library"]?.generatedFiles["Harbor+SafeDI.swift"])
+		withKnownIssue("The next `Harbor` gets no signal, since no actor’s initializer takes a builder that captures what `Harbor`’s initializer is handed (left to the release after 2.4.7).") {
+			#expect(!generated.contains("return Harbor(__safeDI_signal: nil)"))
+		}
 		#expect(generated.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.contains("return Harbor(__safeDI_signal: ") }.joined(separator: "\n") == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -2363,10 +2395,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// Expects the code of a library type `Page`, whose loop forwards a value of the type `forwarded` and builds the actor
-	/// `Panel`, which builds `reader`, the class that holds the open place. `isSending` is whether the actor’s function takes
-	/// its level as `sending`. Compiles the code in Swift 6.
+	/// `Panel`, which builds `reader`, the class that holds the open place. The actor’s function takes its level as a plain value.
+	/// Compiles the code in Swift 6, which has to stop with `refusal` where there is one.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectPage(forwarding forwarded: String, reader: String, isReaderSendableByExtension: Bool = false, isSending: Bool, digest: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	private mutating func expectPage(forwarding forwarded: String, reader: String, isReaderSendableByExtension: Bool = false, digest: String, refusal: String? = nil, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let forwardedParameter = "\(forwarded.contains("->") ? "@escaping " : "")\(forwarded)"
 		let isOnMainActor = reader.contains("@MainActor")
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -2392,6 +2424,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				),
 			],
 			integration: .swiftPackagePlugin,
+			compileVerification: refusal == nil ? .recordingIssues : .returningOutcomeOnly,
 			filesToDelete: &filesToDelete,
 		)
 
@@ -2440,7 +2473,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tagOptionalSendableBuilder: __safeDI_TagOptionalSendableCarrier<(any Tag)?>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panel(parserBuilder: SendableInstantiator<Parser>, up: \(isSending ? "sending " : "")__safeDI_TagOptionalCarrier_Panel<(any Tag)?>) -> Panel {
+		        @inline(never) @Sendable nonisolated func __safeDI_panel(parserBuilder: SendableInstantiator<Parser>, up: __safeDI_TagOptionalCarrier_Panel<(any Tag)?>) -> Panel {
 		            let reader: Reader = __safeDI_reader(up: up.reader)
 		            return Panel(parserBuilder: parserBuilder, reader: reader)
 		        }
@@ -2468,6 +2501,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    public enum __safeDI_Page_\(digest) {}
 		}
 		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Page+SafeDI.swift"] ?? "")", sourceLocation: sourceLocation)
+
+		guard let refusal, compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure, sourceLocation: sourceLocation)
+		#expect(failure.moduleName == "Library", sourceLocation: sourceLocation)
+		#expect(failure.standardError.contains(refusal), "\(failure.standardError)", sourceLocation: sourceLocation)
 	}
 
 	/// `Page` holds `Frame`, a library type of another module, whose place `Sheet` fills, and `Sheet` itself. `Sheet` leads back to
@@ -3451,6 +3489,60 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		)
 	}
 
+	/// Two libraries and an app: the actor `Sheet` leaves an item and a badge open, `Page`’s module fills the item with `Tab`,
+	/// which leaves a badge open too, and the app’s `Pin` goes into both.
+	private static func appWhoseActorAndItsTabLeaveBadgeOpen(sheet: String, isLedgerRead: Bool, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-and-its-tab-leave-badge-open",
+			text: """
+			// module: Sheets package: Shop
+			public protocol Badge {}
+			public protocol Item {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(badge: (any Badge)?, item: any Item) { self.badge = badge; self.item = item }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+				@Instantiated public let item: any Item
+			}
+			// module: Pages package: Shop
+			import Sheets
+			@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
+			public final class Tab: Instantiable, Item {
+				public init(badge: (any Badge)?) { self.badge = badge }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: \(sheet)) { self.sheet = sheet }
+				@Instantiated public let sheet: \(sheet)
+			}
+			// module: App package: Shop
+			import Sheets
+			import Pages
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				\(isLedgerRead ? "public init(ledger: Ledger) { self.ledger = ledger }\n\t@Received public let ledger: Ledger" : "public init() {}")
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
+				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
 	/// Two libraries and an app. `Page` opens panels through a `Sendable` builder, each panel holds a ledger, declared as `macro`
 	/// and `type` say, and a `Frame` of the other library, and the actor `Sheet` fills the place of the frame and leaves its own
 	/// `Badge` to the app’s `Pin`.
@@ -3853,6 +3945,58 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			openedValues: "Root().\(held.label)",
 			swiftLanguageMode: "6",
 			dependsOnlyOnImports: librariesAroundPage.listWhatTheyImport,
+		)
+	}
+
+	/// A library whose actor `Sheet` leaves a place open, and a second one that fills it with `Tab`, which leaves the place of the
+	/// badge to the app and holds a `Sendable` builder of `Sheet`. The library type `Page` holds the actor.
+	private static func appWhoseFillLeadsBackToActor(sheet: String, hasBadge: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "fill-leads-back-to-actor",
+			text: """
+			// module: Sheets package: Shop
+			public protocol Item: Sendable {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(item: any Item) { self.item = item }
+				@Instantiated(fulfilledByType: "Tab") public nonisolated let item: any Item
+			}
+			// module: Social package: Shop
+			import Sheets
+			public protocol Badge: Sendable {}
+			@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
+			public final class Tab: Instantiable, Item, @unchecked Sendable {
+				public init(badge: (any Badge)?, sheetBuilder: SendableInstantiator<Sheet>) { self.badge = badge; self.sheetBuilder = sheetBuilder }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+				@Instantiated public let sheetBuilder: SendableInstantiator<Sheet>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: \(sheet)) { self.sheet = sheet }
+				@Instantiated public let sheet: \(sheet)
+			}
+			// module: App package: Shop
+			import Sheets
+			import Social
+			\(hasBadge ? """
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+
+			""" : "")
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().page",
+			swiftLanguageMode: "6",
 		)
 	}
 

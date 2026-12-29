@@ -141,6 +141,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingFieldsOfEveryWay,
 			.listingPlacesInTrees,
 			.listingPlacesLeftNil,
+			.listingPropertiesOfScopes,
 			.listingTreesOfPublicMocks,
 			.makingBuildersOfFilledFamilies,
 			.makingDeclarationsHiddenFromFills,

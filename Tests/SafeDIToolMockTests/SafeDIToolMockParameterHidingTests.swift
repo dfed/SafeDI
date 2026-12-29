@@ -43,11 +43,12 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// The names are those of SafeDI 2.4.6, which took half a minute for a loop with one step more.
+	/// The names are those of SafeDI 2.4.6, which took twice as long for each step of the loop. A ladder this long doesn’t come
+	/// near the limit that SafeDI ships with, so the test binds one that is exactly enough.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_namesValueByItsLabel_whenLoopHasAsManyWaysAsSafeDIFollows(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		let signature = try await signatureOfMock(ofLadderWithLeap: false, order: order, arguments: "lamp_Shade: Shade(name: \"shade\"), lamp: Lamp(name: \"lamp\")")
+		let signature = try await signatureOfMock(ofLadderWithin: Self.waysOfLadder, order: order, arguments: "lamp_Shade: Shade(name: \"shade\"), lamp: Lamp(name: \"lamp\")")
 
 		#expect(signature == """
 		    static func mock(
@@ -59,7 +60,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_namesValueByItsTypeAndSaysWhy_whenLoopHasOneWayMoreThanSafeDIFollows(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		let signature = try await signatureOfMock(ofLadderWithLeap: true, order: order, arguments: "lamp: Shade(name: \"shade\"), lamp_Lamp: Lamp(name: \"lamp\")")
+		let signature = try await signatureOfMock(ofLadderWithin: Self.waysOfLadder - 1, order: order, arguments: "lamp: Shade(name: \"shade\"), lamp_Lamp: Lamp(name: \"lamp\")")
 
 		#expect(signature == """
 		    /// - Parameter lamp_Lamp: Named with its type, as a loop here has more ways round than SafeDI follows to tell whether `lamp` alone would do.
@@ -69,17 +70,48 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		""")
 	}
 
+	/// The comment says both what the value is handed to and why its name holds its type.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_saysWhichTypesTakeTheValueAndWhyItsTypeNamesIt_whenSeveralTypesMakeItPastTheWaysSafeDIFollows(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let signature = try await signatureOfMock(ofLadderWithin: Self.waysOfLadder - 1, form: .severalTypesMakeLamp, order: order, arguments: "lamp: Shade(name: \"shade\"), lamp_Lamp: Lamp(name: \"lamp\")")
+
+		#expect(signature == """
+		    /// - Parameter lamp_Lamp: Passed to every type that creates this dependency:
+		    ///   \(order == .declared ? "`LampHolder.lamp` and `Lantern.lamp`" : "`Lantern.lamp` and `LampHolder.lamp`"). The app creates one for each.
+		    ///   To give each its own, declare a `mockOnly` fake.
+		    ///   Named with its type, as a loop here has more ways round than SafeDI follows to tell whether `lamp` alone would do.
+		    static func mock(
+		        lamp: Shade,
+		        lamp_Lamp: Lamp,
+		""")
+	}
+
+	/// Each type that makes a `Lamp` calls the closure for one of its own, so the comment says nothing of a shared value.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_saysWhyItsTypeNamesTheClosure_whenSendableFunctionsMakeTheValuePastTheWaysSafeDIFollows(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let signature = try await signatureOfMock(ofLadderWithin: Self.waysOfLadder - 1, form: .severalTypesMakeLampInSendableFunctions, order: order, arguments: "lamp: Shade(name: \"shade\"), lamp_Lamp: Lamp(name: \"lamp\")")
+
+		#expect(signature == """
+		    /// - Parameter lamp_Lamp: Named with its type, as a loop here has more ways round than SafeDI follows to tell whether `lamp` alone would do.
+		    static func mock(
+		        lamp: Shade,
+		        lamp_Lamp: @autoclosure @escaping @Sendable () -> Lamp,
+		""")
+	}
+
 	/// A call of `mock()` written from the report compiles on both sides of the limit: the report names each value as `mock()`
-	/// does (`signatureOfMock(ofLadderWithLeap:order:arguments:)` compiles and runs such a call with these names).
+	/// does (`signatureOfMock(ofLadderWithin:order:arguments:)` compiles and runs such a call with these names).
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases, [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func query_namesEachValueAsMockDoes_whenLoopHasAsManyWaysAsSafeDIFollowsOrOneMore(order: MockLibraryTypesApplication.PropertyOrder, leap: Bool) async throws {
+	mutating func query_namesEachValueAsMockDoes_whenLoopHasAsManyWaysAsSafeDIFollowsOrOneMore(order: MockLibraryTypesApplication.PropertyOrder, isPastLimit: Bool) async throws {
 		let application = MockLibraryTypesApplication(
-			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(leap: leap, mockedStepCount: 1))],
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(mockedStepCount: 1))],
 			program: { _ in "" },
 		)
 
-		let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
+		let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(isPastLimit ? Self.waysOfLadder - 1 : Self.waysOfLadder) {
 			try await executeSafeDIToolQuery(
 				typeName: "Step0",
 				modules: application.moduleFixtures(order: order).map { QueryTestModule($0.name, $0.swiftFileContent, swiftFileContentByFilePath: $0.swiftFileContentByFilePath) },
@@ -88,7 +120,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		}
 
 		let parameters = output.result.mock?.unfulfilledDependencies.map { "\($0.label): \($0.type)" }
-		#expect(parameters == (leap ? ["lamp: Shade", "lamp_Lamp: Lamp"] : ["lamp_Shade: Shade", "lamp: Lamp"]))
+		#expect(parameters == (isPastLimit ? ["lamp: Shade", "lamp_Lamp: Lamp"] : ["lamp_Shade: Shade", "lamp: Lamp"]))
 	}
 
 	/// `Album` makes a `lamp`, and `Browser`, which receives it, leads back to another `Album`. A tree that enters the loop by
@@ -155,14 +187,6 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(Self.nameOfFirstParameter(in: output) == "lamp")
 	}
 
-	/// Sixteen mocks that each enter one loop and whose names 2.4.6 wrote have 1,200,000 ways together, so a build has to
-	/// follow more of them than the ladders of these tests need.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	func waysOfAllSearches_isEightTimesThatOfTheseTests_whenNothingBindsIt() {
-		#expect(MockParameterHidingLimit.waysOfAllSearches == 8 * Self.wayCount)
-	}
-
 	/// The loop is searched once for the module, whichever mocks enter it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -172,37 +196,36 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			let screens = (0..<mockCount).map { index in
 				Self.type("Screen\(index)", ["@Instantiated let step0: Step0"], isMocked: true)
 			}
-			let source = ([Self.ladder(leap: true, mockedStepCount: 0)] + screens).joined(separator: "\n\n")
+			let source = ([Self.ladder(mockedStepCount: 0)] + screens).joined(separator: "\n\n")
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-					try await MockParameterFactsAnswers(ofMocksIn: source)
-				}
+				try await MockParameterFactsAnswers(ofMocksIn: source)
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > Self.wayCount, "\(counts)")
+		#expect(counts[0] > 1 << 17, "\(counts)")
 		#expect(counts[1] - counts[0] < 1 << 10, "\(counts)")
 		#expect(counts[2] - counts[1] < 1 << 13, "\(counts)")
 	}
 
-	/// Each mocked type of the loop enters it elsewhere, and all of them share the ways that SafeDI follows.
+	/// Each mocked type of the loop enters it elsewhere, and all of them share the ways that SafeDI follows, here fewer than
+	/// the loop has.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func mockParameterFacts_sharesItsSearchesOverTheLoop_whenEveryTypeOfTheLadderMocks() async throws {
 		var counts = [Int]()
 		for mockedStepCount in [1, Self.stepCount] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
-			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-					try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: mockedStepCount))
+			_ = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(1 << 12) {
+				try await GenerationWork.$observer.withValue(count.observer) {
+					try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(mockedStepCount: mockedStepCount))
 				}
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts[0] > Self.wayCount, "\(counts)")
+		#expect(counts[0] > 1 << 13, "\(counts)")
 		#expect(counts[1] < 2 * counts[0], "\(counts)")
 	}
 
@@ -215,12 +238,12 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		for contestedLabelCount in [1, 2, 4] {
 			let count = GenerationWorkCount(of: [.workingOutMockParameters])
 			_ = try await GenerationWork.$observer.withValue(count.observer) {
-				try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: 1, contestedLabelCount: contestedLabelCount))
+				try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(mockedStepCount: 1, contestedLabelCount: contestedLabelCount))
 			}
 			counts.append(count.elementCount)
 		}
 
-		#expect(counts == [7_426_967, 7_433_615, 7_446_695])
+		#expect(counts == [398_481, 398_737, 399_033])
 	}
 
 	/// Twice as many types that are each made lazily and at once cost twice as much to take for one.
@@ -246,6 +269,15 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 		#expect(counts[0] > 0, "\(counts)")
 		#expect(Double(counts[2] - counts[1]) < 2.2 * Double(counts[1] - counts[0]), "\(counts)")
+	}
+
+	/// Who makes the ladder’s `Lamp`.
+	enum LadderForm {
+		case oneTypeMakesLamp
+		/// `Lantern`, which `Last` holds beside the `LampHolder`, makes one too.
+		case severalTypesMakeLamp
+		/// As above, in a ladder whose builders are `Sendable`.
+		case severalTypesMakeLampInSendableFunctions
 	}
 
 	/// The wrappers of the two properties of one label that make an `Album`, and of the builder that the loop goes through.
@@ -310,40 +342,37 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		return lines.firstIndex(of: "    static func mock(").map { lines[$0 + 1].drop { $0 == " " }.prefix { $0 != ":" } } ?? ""
 	}
 
-	/// The steps of a ladder on which the searches follow almost as many ways as they may.
 	private static let stepCount = 16
-
-	/// The most ways that the searches of a ladder may follow in these tests. A build follows eight times as many, which
-	/// takes a tool built for tests minutes.
-	private static let wayCount = 1 << 18
+	/// The lowest limit at which the search settles the loop of `ladder(mockedStepCount:)` where `Step0` alone is mocked. More
+	/// than 200,000 ways pass no type twice, and most of them go on as another does.
+	private static let waysOfLadder = 198_438
 
 	private var filesToDelete: [URL]
 
 	/// The lines of the generated `mock()` of `Step0` from its comment to its second parameter, once a program that calls it
 	/// has found each type’s own value on both rounds of the loop.
-	private mutating func signatureOfMock(ofLadderWithLeap leap: Bool, order: MockLibraryTypesApplication.PropertyOrder, arguments: String) async throws -> String {
+	private mutating func signatureOfMock(ofLadderWithin limit: Int, form: LadderForm = .oneTypeMakesLamp, order: MockLibraryTypesApplication.PropertyOrder, arguments: String) async throws -> String {
 		let modules = MockLibraryTypesApplication(
-			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(leap: leap, mockedStepCount: 1))],
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: Self.ladder(mockedStepCount: 1, form: form))],
 			program: { _ in "" },
 		).moduleFixtures(order: order)
-		let (output, printed) = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(Self.wayCount) {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			let printed = try await DifferentialValueOracle.output(
-				of: DifferentialValuePath(output: output, modules: modules),
-				running: """
-				func show(_ round: String, _ step: Step\(Self.stepCount - 1)) {
-				    let near = step.nearBuilder.instantiate()
-				    print(round, step.far.shade.lamp.name, step.far.last.lampHolder.lamp.name, near.shade.lamp.name, near.far.last.lampHolder.lamp.name)
-				}
-				let step = Step0.mock(\(arguments))
-				show("first", step\(String(repeating: ".next", count: Self.stepCount - 1)))
-				let again = step\(String(repeating: ".next", count: Self.stepCount - 1)).far.last.againBuilder.instantiate()
-				show("second", again\(String(repeating: ".next", count: Self.stepCount - 1)))
-				""",
-				filesToDelete: &filesToDelete,
-			)
-			return (output, printed)
+		let output = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(limit) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			func show(_ round: String, _ step: Step\(Self.stepCount - 1)) {
+			    let near = step.nearBuilder.instantiate()
+			    print(round, step.far.shade.lamp.name, step.far.last.lampHolder.lamp.name, near.shade.lamp.name, near.far.last.lampHolder.lamp.name)
+			}
+			let step = Step0.mock(\(arguments))
+			show("first", step\(String(repeating: ".next", count: Self.stepCount - 1)))
+			let again = step\(String(repeating: ".next", count: Self.stepCount - 1)).far.last.againBuilder.instantiate()
+			show("second", again\(String(repeating: ".next", count: Self.stepCount - 1)))
+			""",
+			filesToDelete: &filesToDelete,
+		)
 		// Nothing is printed where compile verification is off.
 		if let printed {
 			#expect(printed == """
@@ -360,7 +389,7 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 	/// Steps that each lead to the next two, so that the ways to the last grow with every step. From there `Near` and `Far`
 	/// both lead to the type that reads one lamp, but only a way through both goes on from it to the type that makes the other.
-	private static func ladder(leap: Bool, mockedStepCount: Int, contestedLabelCount: Int = 1) -> String {
+	private static func ladder(mockedStepCount: Int, contestedLabelCount: Int = 1, form: LadderForm = .oneTypeMakesLamp) -> String {
 		let labels = ["lamp"] + (1..<contestedLabelCount).map { "lamp\($0)" }
 		let values = ["Shade", "Lamp"].map { name in
 			"""
@@ -374,18 +403,27 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 			type(
 				"Step\(index)",
 				[index + 1 < stepCount ? "@Instantiated let next: Step\(index + 1)" : "@Instantiated let nearBuilder: Instantiator<Near>"]
-					+ [index + 2 < stepCount ? "@Instantiated let shortcut: Instantiator<Step\(index + 2)>" : "@Instantiated let far: Far"]
-					+ (leap && index == 0 ? ["@Instantiated let leap: Instantiator<Step3>"] : []),
+					+ [index + 2 < stepCount ? "@Instantiated let shortcut: Instantiator<Step\(index + 2)>" : "@Instantiated let far: Far"],
 				isMocked: index < mockedStepCount,
 			)
 		}
-		return (values + steps + [
+		let severalTypesMakeLamp = switch form {
+		case .oneTypeMakesLamp: false
+		case .severalTypesMakeLamp, .severalTypesMakeLampInSendableFunctions: true
+		}
+		let types = (values + steps + [
 			type("Near", ["@Instantiated let far: Far", "@Instantiated let shade: ShadeHolder"]),
 			type("Far", ["@Instantiated let shade: ShadeHolder", "@Instantiated let last: Last"]),
 			type("ShadeHolder", labels.map { "@Received let \($0): Shade" } + ["@Instantiated let nearBuilder: Instantiator<Near>"]),
-			type("Last", ["@Instantiated let lampHolder: LampHolder", "@Instantiated let againBuilder: Instantiator<Step0>"]),
+			type("Last", ["@Instantiated let lampHolder: LampHolder"] + (severalTypesMakeLamp ? ["@Instantiated let lantern: Lantern"] : []) + ["@Instantiated let againBuilder: Instantiator<Step0>"]),
 			type("LampHolder", labels.map { "@Instantiated let \($0): Lamp" }),
-		]).joined(separator: "\n\n")
+		] + (severalTypesMakeLamp ? [type("Lantern", labels.map { "@Instantiated let \($0): Lamp" })] : [])).joined(separator: "\n\n")
+		return switch form {
+		case .oneTypeMakesLamp, .severalTypesMakeLamp:
+			types
+		case .severalTypesMakeLampInSendableFunctions:
+			types.replacing(": Instantiator<", with: ": SendableInstantiator<").replacing(": Instantiable {", with: ": Instantiable, @unchecked Sendable {").replacing("public final class Shade {", with: "public final class Shade: Sendable {")
+		}
 	}
 
 	private static func type(_ name: String, _ declarations: [String], isMocked: Bool = false) -> String {

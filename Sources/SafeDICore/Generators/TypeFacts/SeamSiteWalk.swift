@@ -75,8 +75,14 @@ struct SeamSiteWalkStep: Equatable, Sendable {
 	/// Whether the step opens a `@Sendable` function of its own (`ReachedStep.buildsInSendableFunction`): a `@Sendable`
 	/// wrapper's or builder function, a builder function a cycle makes `@Sendable`, or a fill whose function is `@Sendable`.
 	let opensSendableFunction: Bool
-	/// Whether a `@Sendable` function, a fill's included, encloses the step's child: this step or one above opens one.
-	let isInSendableFunction: Bool
+	/// How many `@Sendable` functions, a fill's included, enclose the step's child: this step's own and those that the steps above
+	/// open.
+	let sendableFunctionCount: Int32
+
+	/// Whether a `@Sendable` function encloses the step's child.
+	var isInSendableFunction: Bool {
+		sendableFunctionCount > 0
+	}
 
 	/// How many levels the step adds to those of its route (`SeamAssembledPlaces.levels(of:)`): a fill adds the call's and its
 	/// own entry level, and what it builds adds none.
@@ -125,7 +131,7 @@ extension SeamSiteWalkStep {
 				property: property,
 				sitePathLength: (parent?.sitePathLength ?? 0) + sitePathSegmentLength,
 				opensSendableFunction: opensSendableFunction,
-				isInSendableFunction: (parent?.isInSendableFunction ?? false) || opensSendableFunction,
+				sendableFunctionCount: (parent?.sendableFunctionCount ?? 0) + (opensSendableFunction ? 1 : 0),
 			)
 		}
 	}
@@ -305,10 +311,27 @@ struct SeamSiteWalk {
 
 	/// What a site’s route tells of it, whichever levels the seam's types have.
 	struct SiteRead {
-		fileprivate let answers: SeamSignature.Places.RouteAnswers
+		fileprivate let bound: SeamSignature.Places.BoundOnRoute
 		/// The contents but what the loops hand the site.
-		fileprivate let contents: HoleContents
-		fileprivate let buildableTrees: [(declaration: Int, child: ChildOfScope)]
+		fileprivate var contents: HoleContents
+		/// Of each uncarried declaration a type above the seam could build, by its position, the scope that declares it, whose
+		/// child it is built in; none once the places in those children's trees are among the contents.
+		fileprivate var buildableTrees: [(declaration: Int32, scope: Int32)]
+	}
+
+	/// Which `@Sendable` function a declaration bound outside it is told with, beside the answer
+	/// (`SeamSignature.Places.Query.uncarriedDeclarationAndGraphDeclaration(of:among:)`): the graph's levels say the rest.
+	private struct UncarriedAnswer: Hashable {
+		let answer: SeamSignature.Places.Answer
+		let levelOfOwner: Int?
+		let levelOfFillOpened: Int?
+	}
+
+	/// A declaration told of without the places in the tree it is built in, by its identity, and the list of those places
+	/// (`SeamPlaceTrees.PlacesByScope`).
+	private struct DeclarationInTree: Hashable {
+		let declaration: ObjectIdentifier
+		let list: Int
 	}
 
 	/// The child of a scope that the walk enters.
@@ -794,6 +817,7 @@ struct SeamSiteWalk {
 	/// `SeamSignature.Hole` a site decides, but the presentation additions of the calls that present it (the called
 	/// copies, the declarations replaced on paths to calls).
 	struct HoleContents {
+		/// Empty, as `stack`, on a way that names no place (`PlacedSite.namesPlace`).
 		let declaredPathToOwner: [SeamSignature.Hole.DeclaredProperty]
 		let typesToOwner: [SeamSignature.Hole.PathType]
 		let stack: [SeamSignature.Places.StackEntry]
@@ -968,9 +992,11 @@ struct SeamSiteWalk {
 		var visitBySite = [Int]()
 		/// The path of each place that a later route than the first names (`PlacedSite.namesPlace`), by the path of the first.
 		var namingPathByFirstPath = [[Property]: [Property]]()
-		/// For each site, by its position in `sites`, the child of a scope on its route whose tree each uncarried declaration
-		/// a type above the seam could build is built in, by the declaration's position.
-		var buildableTreesBySite = [Int: [(declaration: Int, child: ChildOfScope)]]()
+		/// For each site, by its position in `sites`, its `SiteRead.buildableTrees`.
+		var buildableTreesBySite = [Int: [(declaration: Int32, scope: Int32)]]()
+		/// By the scope that holds places, what the route to it alone decides of them, which its places share.
+		var typesToOwnerByScope = [Int: [SeamSignature.Hole.PathType]]()
+		var boundOnRouteByScope = [Int: SeamSignature.Places.BoundOnRoute]()
 		var labelsToldAnew = walk.ways.map(SeamLabelsToldAnew.init(on:))
 		// The keys of the fills each call passes, read once per call.
 		var fillKeysByCall = [DeclarationID: KeySets.ID]()
@@ -1075,10 +1101,14 @@ struct SeamSiteWalk {
 		}
 		// What this reading keeps where it is the first of two.
 		var sitesReadNow = [SiteRead?]()
+		// The declaration each answer is, made once: every way through a level tells of the same ones.
+		var uncarriedByAnswer = [UncarriedAnswer: (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int)]()
 		/// What is bound above a scope that a loop comes back to in a `@Sendable` function, for the sites beneath it.
 		struct AboveLoop {
 			let route: SeamSignature.Places.Route
-			let answers: SeamSignature.Places.RouteAnswers
+			/// What no field of a place in the function carries (`RouteAnswers.uncarried`).
+			let uncarried: [SeamSignature.Places.Answer]
+			let labelsBoundOutside: Set<String>
 			/// Of the labels bound outside that function, those that a level made anew loses, by the place the level leads to.
 			var answersLost = [SeamSignature.HoleType: [SeamSignature.Places.Answer]]()
 		}
@@ -1157,6 +1187,8 @@ struct SeamSiteWalk {
 		}
 		/// Those labels that `answers` leaves to the seam’s caller though a loop through a library type’s place binds them anew. The
 		/// loop comes back to a type on the walk’s route above the value, or to the one right beneath it, which fills that place.
+		/// A position counts levels and the walk’s route counts steps, but both lead to the same type: a fill’s step stands for two
+		/// levels, and the step of what it builds, which always follows, for none.
 		func labelsReboundByLoops(of answers: SeamSignature.Places.RouteAnswers, reentryMemo: inout SeamCycleReentryMemo) -> Set<String> {
 			guard let lastPosition = answers.positionsHandedOnByCalls.values.max(), let root = walk.route.first else { return [] }
 			GenerationWork.record(lastPosition, by: .findingValuesOfLaterRounds)
@@ -1210,9 +1242,9 @@ struct SeamSiteWalk {
 					}
 				}
 				guard let reentered = walk.reenteredPlace, let reenteredHole = reentered.hole, let (entry, fillEntered) = Self.lastFill(on: walk.route, buildingTheSameAs: reusedFill, firstFillBuildingTheSame: firstFillBuildingTheSame) else { break }
-				GenerationWork.record(walk.route.count - entry, by: .findingValuesOfLaterRounds)
 				// What the entry's own fill builds stands inside the function the fill opens.
-				guard reenteredHole.isSendable || walk.route.dropFirst(entry + 2).contains(where: \.opensSendableFunction), stepCountWithoutLevel == 0 else { break }
+				let sendableFunctionCount = walk.route.last?.sendableFunctionCount ?? 0
+				guard reenteredHole.isSendable || sendableFunctionCount > walk.route.prefix(entry + 2).last?.sendableFunctionCount ?? 0, stepCountWithoutLevel == 0 else { break }
 				// The scope of a call that builds nothing of the seam's own beneath it has no level: the function its step opens is
 				// then the place's.
 				let levelOfCall = places.inLineLevelByDraft[reentered.level]
@@ -1262,10 +1294,16 @@ struct SeamSiteWalk {
 					siteByPlace[PlaceInScope(scope: ways.scope(ofVisit: walk.visit), edge: hole.level.edge)] = sites.count
 				}
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
+				let namesPlace = if let firstSite, let ways = walk.ways, namingPathByFirstPath[sitePath] == nil {
+					ways.goesRoundNoLoop(onVisit: walk.visit) && !ways.goesRoundNoLoop(onVisit: visitBySite[firstSite])
+				} else {
+					false
+				}
 				// The walk reaches the sites in one order both times.
 				let siteReadBefore = firstReading.indices.contains(sites.count) ? firstReading[sites.count].take() : nil
 				let siteRead = siteReadBefore ?? route.map { (route: SeamSignature.Places.Route) in
-					var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
+					var buildableTrees = [(declaration: Int32, scope: Int32)]()
+					let owner = scopesOnRoute[scopesOnRoute.count - 1]
 					func readAnswers(withLabelsReboundByLoops labels: Set<String>) -> SeamSignature.Places.RouteAnswers {
 						SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, labels: &labelNumbers, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened, labelsReboundByLoops: labels)
 					}
@@ -1279,18 +1317,31 @@ struct SeamSiteWalk {
 					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 					uncarriedDeclarations.reserveCapacity(answersTold.count)
 					for answer in answersTold {
-						let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
+						let key = switch answer {
+						case .uncarried:
+							UncarriedAnswer(answer: answer, levelOfOwner: nil, levelOfFillOpened: nil)
+						case .boundOutsideSendableFunction:
+							UncarriedAnswer(answer: answer, levelOfOwner: route.levels.last, levelOfFillOpened: answers.levelOfLastFillOpened)
+						}
+						let (uncarried, graphDeclaration, level) = uncarriedByAnswer[key] ?? query.uncarriedDeclarationAndGraphDeclaration(of: answer, among: answers)
+						uncarriedByAnswer[key] = (uncarried, graphDeclaration, level)
 						// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 						// scope of the answer's level declares it.
 						if graphDeclaration.buildability != nil, let position = positionByLevel[level], scopesOnRoute.indices.contains(position) {
-							buildableTrees.append((uncarriedDeclarations.count, ChildOfScope(scope: scopesOnRoute[position], property: graphDeclaration.field.property)))
+							buildableTrees.append((Int32(uncarriedDeclarations.count), Int32(scopesOnRoute[position])))
 						}
 						uncarriedDeclarations.append(uncarried)
 					}
-					return SiteRead(answers: answers, contents: HoleContents(
-						declaredPathToOwner: query.declaredPathToOwner(along: route),
-						typesToOwner: query.typesToOwner(along: route),
-						stack: query.stack(along: route),
+					let typesToOwner = typesToOwnerByScope[owner] ?? query.typesToOwner(along: route)
+					typesToOwnerByScope[owner] = typesToOwner
+					let bound = SeamSignature.Places.BoundOnRoute(answers, sharing: boundOnRouteByScope[owner])
+					boundOnRouteByScope[owner] = bound
+					return SiteRead(bound: bound, contents: HoleContents(
+						// Only the way that names the place is asked for these, and a list for each way grew with the ways times their
+						// length.
+						declaredPathToOwner: firstSite == nil || namesPlace ? query.declaredPathToOwner(along: route) : [],
+						typesToOwner: typesToOwner,
+						stack: firstSite == nil || namesPlace ? query.stack(along: route) : [],
 						fields: labelsTold.map { labels in answers.fields.filter { labels.contains($0.property.label) } } ?? answers.fields,
 						uncarriedDeclarations: uncarriedDeclarations,
 						declarationsHiddenByFields: answers.hiddenByFields,
@@ -1304,7 +1355,7 @@ struct SeamSiteWalk {
 				var contents = siteRead?.contents
 				if let siteRead {
 					var labelsLostByLevelsMadeAnew = Set<String>()
-					contents?.cycleReentryDeclarations = places.cycleReentries(of: walk, to: hole, answers: siteRead.answers, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
+					contents?.cycleReentryDeclarations = places.cycleReentries(of: walk, to: hole, answers: siteRead.bound, labelsLostByLevelsMadeAnew: &labelsLostByLevelsMadeAnew, memo: &reentryMemo)
 					contents?.labelsLostByLevelsMadeAnew = labelsLostByLevelsMadeAnew
 					if !siteRead.buildableTrees.isEmpty {
 						buildableTreesBySite[sites.count] = siteRead.buildableTrees
@@ -1320,19 +1371,17 @@ struct SeamSiteWalk {
 						aboveLoop = known
 					} else {
 						let routeToLoop = SeamSignature.Places.Route(levels: Array(route.levels.prefix(loop.frame)))
-						aboveLoop = AboveLoop(
-							route: routeToLoop,
-							answers: SeamSignature.Places.RouteAnswers(route: routeToLoop, siteOpensSendableFunction: true, places: places.places, labels: &labelNumbers, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition.map { Array($0.prefix(loop.frame)) }),
-						)
+						let answers = SeamSignature.Places.RouteAnswers(route: routeToLoop, siteOpensSendableFunction: true, places: places.places, labels: &labelNumbers, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition.map { Array($0.prefix(loop.frame)) })
+						aboveLoop = AboveLoop(route: routeToLoop, uncarried: answers.uncarried, labelsBoundOutside: answers.labelsBoundOutsideSendableFunction)
 					}
 					let place = reentryMemo.firstPlace(withSameWaysAs: loop.holeType)
 					let answersLost: [SeamSignature.Places.Answer]
 					if let known = aboveLoop.answersLost[place] {
 						answersLost = known
 					} else {
-						let labelsBoundOutside = aboveLoop.answers.labelsBoundOutsideSendableFunction
+						let labelsBoundOutside = aboveLoop.labelsBoundOutside
 						let labelsLost = reentryMemo.labelsLostByLevelsMadeAnew(among: labelsBoundOutside, before: loop.type, leadingTo: place)
-						answersLost = GenerationWork.taking(aboveLoop.answers.uncarried, by: .findingValuesOfLaterRounds).filter { answer in
+						answersLost = labelsLost.isDisjoint(with: labelsBoundOutside) ? [] : GenerationWork.taking(aboveLoop.uncarried, by: .findingValuesOfLaterRounds).filter { answer in
 							let label = places.places.label(of: answer)
 							return labelsBoundOutside.contains(label) && labelsLost.contains(label)
 						}
@@ -1361,11 +1410,6 @@ struct SeamSiteWalk {
 					nodeByChild.setValue(placeTrees.scopes.count, for: ChildOfScope(scope: owner, property: property))
 				}
 				placeTrees.scopes.append(SeamPlaceTrees.Scope(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
-				let namesPlace = if let firstSite, let ways = walk.ways, namingPathByFirstPath[sitePath] == nil {
-					ways.goesRoundNoLoop(onVisit: walk.visit) && !ways.goesRoundNoLoop(onVisit: visitBySite[firstSite])
-				} else {
-					false
-				}
 				if namesPlace {
 					namingPathByFirstPath[sitePath] = pathOnRoute
 				}
@@ -1418,17 +1462,22 @@ struct SeamSiteWalk {
 		}
 		givenWalk.fillKeySets = fillKeySets
 		givenWalk.isClosedOnInSendableFunctionByKey = walk.isClosedOnInSendableFunctionByKey
-		givenWalk.sitesRead = if case .keepsFirstReading = givenWalk.sitesRead {
-			.read(sitesReadNow)
-		} else {
-			.readOnce
-		}
 		lazy var placesByNode = {
-			let childrenAskedFor = buildableTreesOutsideReenteredFills.map(\.child) + buildableTreesOutsideLevelsMadeAnew.map(\.child) + buildableTreesBySite.values.flatMap { $0.map(\.child) }
-			return placeTrees.placesByScope(of: childrenAskedFor.compactMap { nodeByChild[$0] })
+			// Which scopes are asked for says only which lists are made, so their order tells of nothing.
+			var scopesAskedFor = Set((buildableTreesOutsideReenteredFills.map(\.child) + buildableTreesOutsideLevelsMadeAnew.map(\.child)).compactMap { nodeByChild[$0] })
+			for (site, trees) in buildableTreesBySite {
+				for (declaration, scope) in trees {
+					guard let node = sites[site].contents.flatMap({ nodeByChild[ChildOfScope(scope: Int(scope), property: $0.uncarriedDeclarations[Int(declaration)].property)] }) else { continue }
+					scopesAskedFor.insert(node)
+				}
+			}
+			return placeTrees.placesByScope(of: Array(scopesAskedFor))
 		}()
+		func listOfPlaces(inTreeOf child: ChildOfScope) -> Int {
+			nodeByChild[child].map { placesByNode.listByScope[$0] } ?? SeamPlaceTrees.PlacesByScope.emptyList
+		}
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
-			nodeByChild[child].map { placesByNode[$0] } ?? []
+			placesByNode.lists[listOfPlaces(inTreeOf: child)]
 		}
 		// `DependencyTreeGenerator.UnreadableInsideFills`: of each fill around a place, outermost first, the declarations the
 		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
@@ -1464,14 +1513,42 @@ struct SeamSiteWalk {
 		for (site, label, child) in buildableTreesOutsideLevelsMadeAnew {
 			outsideLevelsMadeAnew[site]?[label]?.placesInTree = placesInTree(of: child)
 		}
+		var declarationsInTrees = [DeclarationInTree: SeamSignature.Hole.UncarriedDeclaration]()
+		/// `declaration` with the places in the tree of the child of `scope` that it is built in, made once for all ways that
+		/// tell of it with the same places.
+		func declaration(_ declaration: SeamSignature.Hole.UncarriedDeclaration, builtInChildOf scope: Int) -> SeamSignature.Hole.UncarriedDeclaration {
+			let list = listOfPlaces(inTreeOf: ChildOfScope(scope: scope, property: declaration.property))
+			let key = DeclarationInTree(declaration: declaration.identity, list: list)
+			if let known = declarationsInTrees[key] {
+				return known
+			}
+			var declarationInTree = declaration
+			declarationInTree.placesInTree = placesByNode.lists[list]
+			declarationsInTrees[key] = declarationInTree
+			return declarationInTree
+		}
+		let keepsFirstReading = if case .keepsFirstReading = givenWalk.sitesRead {
+			true
+		} else {
+			false
+		}
+		if !buildableTreesBySite.isEmpty {
+			// Made while `sites` still hold every list that it reads.
+			_ = placesByNode
+		}
 		let placedSites = sites.indices.map { index in
 			let placed = sites[index].placed
 			let fillContexts = sites[index].fillContexts
 			let path = namingPathByFirstPath[placed.path] ?? placed.path
 			// Taken out of `sites`, the lists of declarations have one holder, so the writes below copy none of them.
 			guard var contents = sites[index].contents.take() else { return placed }
-			for (declaration, child) in buildableTreesBySite[index] ?? [] {
-				contents.uncarriedDeclarations[declaration].placesInTree = placesInTree(of: child)
+			for (position, scope) in buildableTreesBySite[index] ?? [] {
+				contents.uncarriedDeclarations[Int(position)] = declaration(contents.uncarriedDeclarations[Int(position)], builtInChildOf: Int(scope))
+			}
+			// The second reading takes the list as it stands here.
+			if keepsFirstReading {
+				sitesReadNow[index]?.contents.uncarriedDeclarations = contents.uncarriedDeclarations
+				sitesReadNow[index]?.buildableTrees = []
 			}
 			let ownProperties = Set(contents.uncarriedDeclarations.map(\.property))
 			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownProperties.contains($0.property) }
@@ -1503,6 +1580,8 @@ struct SeamSiteWalk {
 				labelsToldAnew: placed.labelsToldAnew,
 			)
 		}
+		GenerationWork.record(uncarriedByAnswer.count + declarationsInTrees.count, by: .makingDeclarationsPlacesLack)
+		givenWalk.sitesRead = keepsFirstReading ? .read(sitesReadNow) : .readOnce
 		guard !outsideReenteredFills.isEmpty || !outsideLevelsMadeAnew.isEmpty || !labelsSomeWayLacksByFill.isEmpty || sites.contains(where: { $0.contents?.labelsLostByLevelsMadeAnew.isEmpty == false }) else { return placedSites }
 		let waysByFirstSite = Dictionary(grouping: placedSites.indices) { placedSites[$0].firstSite ?? $0 }
 		var labelsRefusedByFirstSite = [Int: Set<String>]()

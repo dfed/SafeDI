@@ -656,26 +656,77 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 			stepsThatStayErrors.formUnion(filledPlaces.compactMap { step(ofFillOf: $0.hole) })
 		}
-		// Each fill that is an error, by its step, with what the first finding of it says.
+		// Each fill that is an error, by its step, with its findings.
 		var refused = [Int]()
-		var messageByRefusedStep = [Int: () -> String]()
+		var findingsByRefusedStep = [Int: [(finding: DependencyTreeGeneratorError.FillFinding, place: DependencyTreeGeneratorError.FillFinding.FilledPlace)]]()
 		for finding in refusedFills.findings {
 			let filledPlaces = finding.filledPlaces
 			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
 			for place in filledPlaces {
-				if let step = step(ofFillOf: place.hole), !stepsThatStayErrors.contains(step), messageByRefusedStep[step] == nil {
-					refused.append(step)
-					messageByRefusedStep[step] = { finding.message(naming: place) }
+				if let step = step(ofFillOf: place.hole), !stepsThatStayErrors.contains(step) {
+					if findingsByRefusedStep[step] == nil {
+						refused.append(step)
+					}
+					findingsByRefusedStep[step, default: []].append((finding, place))
 				}
+			}
+		}
+		// What each called library type's tree receives, in the order of `labelsReceived(beneath:)`.
+		var labelsReceivedByType = [TypeDescription: [String]]()
+		var messageByRefusedStep = [Int: String]()
+		func message(ofRefusedStep step: Int) -> String? {
+			if let message = messageByRefusedStep[step] {
+				return message
+			} else {
+				guard let findings = findingsByRefusedStep[step], var named = findings.first else { return nil }
+				// A call lists the values that only types beneath the library type receive by label, so of several that it passes on
+				// the comment names the one that the library's tree receives first.
+				if let type = named.finding.receive?.type, seamRoots[type] != nil {
+					let findingsByLabel = Dictionary(findings.compactMap { named in
+						named.finding.receive.flatMap { $0.type == type ? ($0.label, named) : nil }
+					}, uniquingKeysWith: { first, _ in first })
+					if findingsByLabel.count > 1 {
+						let labelsReceived = labelsReceivedByType[type] ?? labelsReceived(beneath: type)
+						labelsReceivedByType[type] = labelsReceived
+						named = labelsReceived.lazy.compactMap { findingsByLabel[$0] }.first ?? named
+					}
+				}
+				let message = named.finding.message(naming: named.place)
+				messageByRefusedStep[step] = message
+				return message
 			}
 		}
 		var placesLeftNil = PlacesLeftNilByType()
 		for (step, refusedStep) in ways.stepsLeftNil(for: refused, calling: seamRoots) {
-			if let (calledType, hole) = ways.steps[step].place, let message = messageByRefusedStep[refusedStep]?() {
+			if let (calledType, hole) = ways.steps[step].place, let message = message(ofRefusedStep: refusedStep) {
 				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = step == refusedStep ? message : "what fulfills it leads to a place that nothing can fill. \(message)"
 			}
 		}
 		return placesLeftNil
+	}
+
+	/// The labels that the types of `libraryType`'s tree receive, in the order in which a walk of the tree first meets them: each
+	/// type's in declaration order, before those of the types it builds.
+	private func labelsReceived(beneath libraryType: TypeDescription) -> [String] {
+		var labels = [String]()
+		var visitedTypes = Set<TypeDescription>()
+		var typesToVisit = [libraryType]
+		while let type = typesToVisit.popLast() {
+			guard visitedTypes.insert(type).inserted, let dependencies = typeDescriptionToFulfillingInstantiableMap[type]?.dependencies else { continue }
+			GenerationWork.record(1 + dependencies.count, by: .findingPlacesLeftNil)
+			for dependency in dependencies {
+				switch dependency.source {
+				case .received:
+					labels.append(dependency.property.label)
+				case let .aliased(fulfillingProperty, _, _):
+					labels.append(fulfillingProperty.label)
+				case .instantiated, .forwarded:
+					continue
+				}
+			}
+			typesToVisit += dependencies.filter(\.isInstantiated).map(\.asInstantiatedType).reversed()
+		}
+		return labels
 	}
 
 	/// The module's roots and library types, whose calls hand `nil` at `placesLeftNil`.
@@ -1926,6 +1977,9 @@ extension DependencyTreeGenerator {
 			if holdsLoopThroughFill, let world = reading.world {
 				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable, in: world.world)
 				if reading.siteWalk?.reentryMemo.canTellOfLoops() == true {
+					// The second reading makes both anew, and holding them meanwhile held what each way tells of twice.
+					reading.holes = []
+					reading.shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 					try readHoles(of: &reading)
 					shapeBuilders(of: &reading)
 				}

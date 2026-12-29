@@ -111,6 +111,28 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
+	/// The library’s module only imports the protocol of its place. Each build system tells SafeDI by other means which modules
+	/// that import can lead to, and the app stops with each.
+	@Test(arguments: PlacesProtocol.allCases, MultiModuleIntegration.allCases)
+	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlacesProtocolBesideAnotherModulesOfTheName(origin: PlacesProtocol, integration: MultiModuleIntegration) async throws {
+		try await expectSwiftRefusesApp(
+			Self.appSeeingTwoProtocols(placesProtocol: origin, modulesWithoutSafeDI: integration == .moduleInfo ? ["Kit"] : [], listing: "Kit.Badge", otherNamed: "Badge"),
+			message: "'Badge' is ambiguous for type lookup in this context",
+			reversed: false,
+			integration: integration,
+		)
+	}
+
+	/// The same apps, but the list names the other module’s protocol, which the library’s module can’t mean.
+	@Test(arguments: PlacesProtocol.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppListsTypeForAnotherModulesProtocolBesideThePlacesImportedOne(origin: PlacesProtocol, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appSeeingTwoProtocols(placesProtocol: $0 == "Badge" ? origin : .imported, modulesWithoutSafeDI: ["Kit", "Signs"], listing: $0 == "Badge" ? "Signs.Badge" : $0, otherNamed: $0) },
+			reversed: reversed,
+		)
+	}
+
 	@Test(arguments: Namesake.allCases.filter(\.isInstantiable), MultiModuleIntegration.allCases)
 	mutating func generate_throwsUnfilledPlace_whenOnlyAnAppsTypeOfTheProtocolsNameIsThere(namesake: Namesake, integration: MultiModuleIntegration) async {
 		let lineCount = namesake.declaration(named: "Badge").components(separatedBy: "\n").count
@@ -213,10 +235,10 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: splitApp.name, modules: splitApp.modules(reversed: reversed), oneModule: app("Other").oneModule(reversed: reversed), probe: splitApp.probe, filesToDelete: &files)
 	}
 
-	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, reversed: Bool) async throws {
+	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, message: String, reversed: Bool, integration: MultiModuleIntegration = .moduleInfo) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: app.modules(reversed: reversed),
-			integration: .moduleInfo,
+			integration: integration,
 			compileVerification: .returningOutcomeOnly,
 			filesToDelete: &filesToDelete,
 		)
@@ -279,6 +301,77 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		case besideAppsOwnType
 		/// The library’s module only imports the protocol of its place, from a module that declares no `@Instantiable` type.
 		case besideProtocolOfModuleBeneath
+	}
+
+	/// How the library’s module sees the protocol of its place, which the module `Kit` declares.
+	enum PlacesProtocol: CaseIterable {
+		case imported
+		/// By an import of the protocol alone.
+		case importedByItself
+		/// Another module that the library’s depends on re-exports `Kit`.
+		case reExported
+		/// Through two modules, each of which re-exports what it imports.
+		case reExportedTwice
+
+		/// The modules between `Kit` and the library’s, each with the import of the module beneath it.
+		var modulesBetween: [(name: String, importOfModuleBeneath: String)] {
+			switch self {
+			case .imported, .importedByItself: []
+			case .reExported: [("Core", "@_exported import Kit")]
+			case .reExportedTwice: [("Core", "@_exported import Kit"), ("Shared", "@_exported import Core")]
+			}
+		}
+
+		var librarysImport: String {
+			switch self {
+			case .imported: "import Kit"
+			case .importedByItself: "import protocol Kit.Badge"
+			case .reExported: "import Core"
+			case .reExportedTwice: "import Shared"
+			}
+		}
+	}
+
+	/// The app sees the protocol of the library’s place and `Signs`’ of the name `otherName`, and lists its `Medal` for one of
+	/// the two. The modules without SafeDI are those that no module info tells of.
+	private static func appSeeingTwoProtocols(placesProtocol: PlacesProtocol, modulesWithoutSafeDI: Set<String>, listing listed: String, otherNamed otherName: String) -> LibraryOwnTreeApp {
+		var app = app("two-protocols", """
+		// module: Kit package: Shop
+		public protocol Badge: Sendable {}
+		\(placesProtocol.modulesBetween.map { """
+		// module: \($0.name) package: Shop
+		\($0.importOfModuleBeneath)
+		@Instantiable
+		public final class \($0.name)Tag: Instantiable {
+			public init() {}
+		}
+		""" }.joined(separator: "\n"))
+		// module: Social package: Shop
+		\(placesProtocol.librarysImport)
+		@Instantiable(generateDependencyTree: true)
+		public final class Page: Instantiable {
+			public init(badge: (any Badge)?) { self.badge = badge }
+			@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+		}
+		// module: Signs package: Shop
+		public protocol \(otherName): Sendable {}
+		// module: App package: Shop
+		import Kit
+		import Signs
+		import Social
+		@Instantiable(fulfillingAdditionalTypes: [(any \(listed)).self])
+		public final class Medal: Instantiable, \(listed) {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page, medal: Medal) { self.page = page; self.medal = medal }
+			@Instantiated public let page: Page
+			@Instantiated public let medal: Medal
+		}
+		""")
+		app.moduleNamesNotRunningSafeDI = modulesWithoutSafeDI
+		return app
 	}
 
 	private static func appWithTypeListed(for other: OtherProtocol, named name: String) -> LibraryOwnTreeApp {

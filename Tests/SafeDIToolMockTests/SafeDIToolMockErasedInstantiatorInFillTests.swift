@@ -118,6 +118,23 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 		await expectError("App", "Filler.swift", Self.message(of: .otherType, property: "gear", owner: "Filler", built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: app))
 	}
 
+	/// `mock()` builds what `House`’s tree receives after what `House` instantiates, in the order it is first received.
+	@Test(arguments: ReceivedMismatches.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchOfInstantiatedTypeThenFirstReceived_whenMockBuildsReceivedTypeThatHoldsOne(_ shape: ReceivedMismatches) async {
+		let instantiator = Self.instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")
+		let app = Self.gear(forwarding: Mismatch.otherType.forwarded) + shape.types.map { name, declarations, holdsMismatch in
+			Self.type(name, arguments: name == "House" ? "generateMock: true" : nil, (holdsMismatch ? [instantiator] : []) + declarations)
+		}
+		await expectError("App", "\(shape.owner).swift", Self.message(of: .otherType, property: "gear", owner: shape.owner, built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: app))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchNearestToWhereMockEntersLoop_whenTwoTypesOfLoopHoldOne() async {
+		await expectError("App", "Link2.swift", Self.message(of: .otherType, property: "gear", owner: "Link2", built: "Gear", existential: "any Cog", wrapper: "ErasedInstantiator"), modules: Self.modules(lamp: "generateMock: .public", place: Self.plainPlace, app: Self.appWithLoop(ofMocks: 4, holdingMismatches: [2, 4])))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsMismatchOfLoop_whenMockEntersLoopAtTypeThatHoldsNone() async {
@@ -137,12 +154,16 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(output: output, modules: modules),
-			running: "print((House.mock().lamp.oil.instantiate(7) as? Filler)?.amount ?? 0)",
+			// Without a builder of the test's own, and with one.
+			running: """
+			print((House.mock().lamp.oil.instantiate(7) as? Filler)?.amount ?? 0)
+			print((House.mock(oilBuilder: { _ in Filler(amount: 8) }).lamp.oil.instantiate(7) as? Filler)?.amount ?? 0)
+			""",
 			filesToDelete: &filesToDelete,
 		)
 		// Nothing is printed where compile verification is off.
 		guard let printed else { return }
-		#expect(printed == "7\n")
+		#expect(printed == "7\n8\n")
 	}
 
 	// MARK: Growth
@@ -151,19 +172,19 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 
 	/// Each mock builds the next, and only the last holds a mismatch. A mock is read as a root and beneath the one that
 	/// builds it: 2N - 1 edges for N mocks.
-	@Test
+	@Test(arguments: [(mocks: "generateMock: true", counts: [57, 117, 237]), (mocks: "generateMock: .public", counts: [57, 117, 237])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachMockOnce_whenLastOfChainOfMocksHoldsMismatch() async throws {
-		let counts = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithChain(ofMocks: $0) })
-		#expect(counts == [57, 117, 237])
+	mutating func generate_readsEachMockOnce_whenLastOfChainOfMocksHoldsMismatch(mocks: String, counts: [Int]) async throws {
+		let countsRead = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithChain(ofMocks: $0, declaredWith: mocks) })
+		#expect(countsRead == counts)
 	}
 
 	/// Each mock enters the loop at another type, and only the last type of the loop holds a mismatch.
-	@Test
+	@Test(arguments: [(mocks: "generateMock: true", counts: [117, 237, 477]), (mocks: "generateMock: .public", counts: [117, 237, 477])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachTypeOfLoopAFixedNumberOfTimes_whenEachIsMockAndLastHoldsMismatch() async throws {
-		let counts = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithLoop(ofMocks: $0) })
-		#expect(counts == [117, 237, 477])
+	mutating func generate_readsEachTypeOfLoopAFixedNumberOfTimes_whenEachIsMockAndLastHoldsMismatch(mocks: String, counts: [Int]) async throws {
+		let countsRead = try await countsOfReadEdges(in: [10, 20, 40].map { Self.appWithLoop(ofMocks: $0, declaredWith: mocks) })
+		#expect(countsRead == counts)
 	}
 
 	/// M mocks beside share a chain of N types, which is read once for all of them: M + N + 2 edges.
@@ -174,6 +195,50 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 			Self.appWithMocksBeside((1...mockCount).map { "Attic\($0)" }, overChainOf: typeCount)
 		})
 		#expect(counts == [42, 54, 66, 78])
+	}
+
+	// MARK: Received types that hold a mismatch
+
+	/// Trees whose `mock()` builds a type because another receives it, where two types hold a mismatch.
+	enum ReceivedMismatches: CaseIterable {
+		/// `House` receives `Shed` and declares that before `Lantern`, which it instantiates.
+		case mockedTypeReceivesFirst
+		/// As above, and `Lantern` receives `Shed` too, so it is built after it.
+		case instantiatedTypeReceivesItToo
+		/// `Lantern` receives `Shed` and then `Bulb`, which `Shed` receives too.
+		case firstReceivedReceivesSecond
+		/// `House` instantiates `Shed` before `Lantern`, and builds it as the `LazilyInstantiated` that the `Porch` it receives
+		/// takes.
+		case receivedTypeTakesInstantiatedOneAsLazilyInstantiated
+		/// `House` receives `Shed` before `Bulb`, and builds `Shed` as the `LazilyInstantiated` that `Porch` takes.
+		case receivedTypeTakesReceivedOneAsLazilyInstantiated
+		/// `House` receives `Shed` only if available, while `Lantern` requires it and then `Bulb`, which `Shed` receives.
+		case mockedTypeReceivesOnlyIfAvailable
+
+		var types: [(name: String, declarations: [String], holdsMismatch: Bool)] {
+			switch self {
+			case .mockedTypeReceivesFirst:
+				[("Shed", [], true), ("Lantern", [], true), ("House", ["@Received let shed: Shed", "@Instantiated let lantern: Lantern"], false)]
+			case .instantiatedTypeReceivesItToo:
+				[("Shed", [], true), ("Lantern", ["@Received let shed: Shed"], true), ("House", ["@Received let shed: Shed", "@Instantiated let lantern: Lantern"], false)]
+			case .firstReceivedReceivesSecond:
+				[("Bulb", [], true), ("Shed", ["@Received let bulb: Bulb"], true), ("Lantern", ["@Received let shed: Shed", "@Received let bulb: Bulb"], false), ("House", ["@Instantiated let lantern: Lantern"], false)]
+			case .receivedTypeTakesReceivedOneAsLazilyInstantiated:
+				[("Shed", [], true), ("Bulb", [], true), ("Porch", ["@Received let shed: LazilyInstantiated<Shed>"], false), ("House", ["@Received let shed: Shed", "@Received let bulb: Bulb", "@Received let porch: Porch"], false)]
+			case .mockedTypeReceivesOnlyIfAvailable:
+				[("Bulb", [], true), ("Shed", ["@Received let bulb: Bulb"], true), ("Lantern", ["@Received let shed: Shed", "@Received let bulb: Bulb"], false), ("House", ["@Received(onlyIfAvailable: true) let shed: Shed?", "@Instantiated let lantern: Lantern"], false)]
+			case .receivedTypeTakesInstantiatedOneAsLazilyInstantiated:
+				[("Shed", [], true), ("Lantern", [], true), ("Porch", ["@Received let shed: LazilyInstantiated<Shed>"], false), ("House", ["@Instantiated let shed: Shed", "@Instantiated let lantern: Lantern", "@Received let porch: Porch"], false)]
+			}
+		}
+
+		/// The type whose mismatch the error names.
+		var owner: String {
+			switch self {
+			case .mockedTypeReceivesFirst, .instantiatedTypeReceivesItToo: "Lantern"
+			case .firstReceivedReceivesSecond, .receivedTypeTakesInstantiatedOneAsLazilyInstantiated, .receivedTypeTakesReceivedOneAsLazilyInstantiated, .mockedTypeReceivesOnlyIfAvailable: "Shed"
+			}
+		}
 	}
 
 	// MARK: Mismatches
@@ -324,17 +389,18 @@ struct SafeDIToolMockErasedInstantiatorInFillTests: ~Copyable {
 	}
 
 	/// A chain of `mockCount` mocks, each building the next, whose last holds a mismatch.
-	private static func appWithChain(ofMocks mockCount: Int) -> [String] {
+	private static func appWithChain(ofMocks mockCount: Int, declaredWith arguments: String) -> [String] {
 		gear(forwarding: Mismatch.otherType.forwarded) + (1...mockCount).map { index in
-			type("Link\(index)", arguments: "generateMock: true", [index < mockCount ? "@Instantiated let link\(index + 1): Link\(index + 1)" : instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")])
+			type("Link\(index)", arguments: arguments, [index < mockCount ? "@Instantiated let link\(index + 1): Link\(index + 1)" : instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")])
 		}
 	}
 
-	/// A loop of `mockCount` mocks, each opening the next, whose last holds a mismatch and opens the first.
-	private static func appWithLoop(ofMocks mockCount: Int) -> [String] {
+	/// A loop of `mockCount` mocks, each opening the next, whose last opens the first. The last holds a mismatch, or each of
+	/// `holdingMismatches`.
+	private static func appWithLoop(ofMocks mockCount: Int, declaredWith arguments: String = "generateMock: true", holdingMismatches: [Int]? = nil) -> [String] {
 		gear(forwarding: Mismatch.otherType.forwarded) + (1...mockCount).map { index in
 			let next = index % mockCount + 1
-			return type("Link\(index)", arguments: "generateMock: true", (index < mockCount ? [] : [instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")]) + ["@Instantiated let link\(next)Builder: Instantiator<Link\(next)>"])
+			return type("Link\(index)", arguments: arguments, ((holdingMismatches ?? [mockCount]).contains(index) ? [instantiator(of: Mismatch.otherType.declared, wrapper: "ErasedInstantiator")] : []) + ["@Instantiated let link\(next)Builder: Instantiator<Link\(next)>"])
 		}
 	}
 

@@ -78,6 +78,20 @@ struct SafeDIToolLibraryManyForwardedValuesTests: ~Copyable {
 		}
 	}
 
+	/// The first library is an actor, and one of `Page`’s values, which no fill reads, isn’t `Sendable`. A call that is
+	/// forwarded some of nine values again takes them all, and still hands the actor only what Swift lets it have. SafeDI
+	/// 2.4.6’s code for such a library doesn’t compile.
+	@Test(arguments: [8, 9], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsActorTheValuesOfItsPage_whenItIsForwardedOneOfThemAgain(valueCount: Int, reversed: Bool) async throws {
+		let forwarded = (first: 0, second: 1)
+		try await expectSameValuesAsOneModule(
+			text: Self.twoLibrariesText(valueCount: valueCount, forwarded: forwarded, toolCount: 0, firstIsActor: true),
+			openedValues: Self.valuesReadThroughTwoLibraries(valueCount: valueCount, forwarded: forwarded),
+			reversed: reversed,
+		)
+	}
+
 	/// `size` libraries are each forwarded another two of the page’s values again. Looking up which struct each call’s member
 	/// takes, and which values it hands on, takes as many steps for each library more.
 	@Test(arguments: [8, 40])
@@ -141,32 +155,34 @@ struct SafeDIToolLibraryManyForwardedValuesTests: ~Copyable {
 		"""
 	}
 
-	private static func twoLibrariesText(valueCount: Int, forwarded: (first: Int, second: Int), toolCount: Int) -> String {
-		func type(_ attribute: String, _ name: String, _ properties: [(macro: String, label: String, type: String)], conformance: String = "") -> String {
+	private static func twoLibrariesText(valueCount: Int, forwarded: (first: Int, second: Int), toolCount: Int, firstIsActor: Bool = false) -> String {
+		func type(_ attribute: String, _ name: String, _ properties: [(macro: String, label: String, type: String)], conformance: String = "", isActor: Bool = false) -> String {
 			"""
 			@Instantiable\(attribute)
-			public final class \(name): Instantiable\(conformance) {
+			public \(isActor ? "actor" : "final class") \(name): Instantiable\(conformance) {
 			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
 			    }
 
-			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			\(properties.map { "    \($0.macro) public \(isActor ? "nonisolated " : "")let \($0.label): \($0.type)" }.joined(separator: "\n"))
 			}
 			"""
 		}
 		let isLibraryType = "(generateDependencyTree: true)"
 		let read = Set([forwarded.first, forwarded.second, valueCount - 1]).sorted().map { (macro: "@Received", label: "value\($0)", type: "Value\($0)") }
+		// The probe reads the actor’s fill from outside, so the fill and what it reads are `Sendable`.
+		let conformance = firstIsActor ? ", Sendable" : ""
 		let instances = (0..<valueCount).map { "Value\($0)" } + (0..<toolCount).map { "Tool\($0)" }
 		return """
 		// module: Base package: shop
 
-		\(instances.map { "@Instantiable\npublic final class \($0): Instantiable {\n    public init() {}\n}" }.joined(separator: "\n\n"))
+		\(instances.map { "@Instantiable\npublic final class \($0): Instantiable\($0 == "Value2" ? "" : conformance) {\n    public init() {}\n}" }.joined(separator: "\n\n"))
 
-		public protocol Badging {}
+		public protocol Badging\(firstIsActor ? ": Sendable" : "") {}
 
 		public protocol Labeling {}
 
-		\(type(isLibraryType, "First", [("@Forwarded", "value\(forwarded.first)", "Value\(forwarded.first)"), ("@Instantiated", "badge", "any Badging")]))
+		\(type(isLibraryType, "First", [("@Forwarded", "value\(forwarded.first)", "Value\(forwarded.first)"), ("@Instantiated", "badge", "any Badging")], isActor: firstIsActor))
 
 		\(type(isLibraryType, "Second", [("@Forwarded", "value\(forwarded.second)", "Value\(forwarded.second)"), ("@Instantiated", "label", "any Labeling")]))
 
@@ -175,7 +191,7 @@ struct SafeDIToolLibraryManyForwardedValuesTests: ~Copyable {
 		// module: App package: shop
 		import Base
 
-		\(type("(fulfillingAdditionalTypes: [(any Badging).self])", "Badge", read, conformance: ", Badging"))
+		\(type("(fulfillingAdditionalTypes: [(any Badging).self])", "Badge", read, conformance: ", Badging" + conformance))
 
 		\(type("(fulfillingAdditionalTypes: [(any Labeling).self])", "Label", read, conformance: ", Labeling"))
 

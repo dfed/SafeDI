@@ -79,6 +79,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
+			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -112,6 +113,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
+			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
@@ -336,7 +338,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringHiddenValuesOfFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.makingDeclarationsHiddenFromFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingFieldsOfEveryWay: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingPropertiesOfScopes: Unit(of: .record, asserting: .noInteraction),
 		.listingPlacesInTrees: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.makingDeclarationsPlacesLack: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingDominators: Unit(of: .module, asserting: .flatInRoots),

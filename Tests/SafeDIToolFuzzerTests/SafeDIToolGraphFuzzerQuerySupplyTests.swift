@@ -76,6 +76,47 @@ struct SafeDIToolGraphFuzzerQuerySupplyTests {
 	}
 
 	@Test
+	func generatedCodeSupplies_readWhatEachCallsClosureReturns_whenTwoCallersOfAFunctionPassAWrapperAndAValue() {
+		let supplies = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": """
+		extension App {
+		    public convenience init() {
+		        func __safeDI_badge(profile: @escaping () -> LazilyInstantiated<Profile>) -> Badge {
+		            let currentProfile: Profile = profile().instance // Declared as Badge.currentProfile
+		            return Badge(currentProfile: currentProfile)
+		        }
+		        func __safeDI_home() -> Home {
+		            let profile = Profile()
+		            let badge: Badge = __safeDI_badge(profile: { LazilyInstantiated<Profile> { profile } })
+		            return Home(profile: profile, badge: badge)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_profile() -> Profile {
+		            Profile()
+		        }
+		        func __safeDI_settings() -> Settings {
+		            let profile = LazilyInstantiated<Profile>(__safeDI_profile)
+		            let badgeBuilder = Instantiator<Badge> {
+		                __safeDI_badge(profile: { profile })
+		            }
+		            return Settings(badgeBuilder: badgeBuilder, profile: profile)
+		        }
+		        let settings: Settings = __safeDI_settings()
+		        self.init(home: home, settings: settings)
+		    }
+		}
+		"""], kindsByLabelByType: [
+			"App": ["home": "instantiated", "settings": "instantiated"],
+			"Badge": ["currentProfile": "alias"],
+			"Home": ["badge": "instantiated", "profile": "instantiated"],
+			"Profile": [:],
+			"Settings": ["badgeBuilder": "builder", "profile": "lazy"],
+		])
+
+		#expect(supplies.unreadable.isEmpty)
+		#expect(supplies.valuesByReceive == ["Badge.currentProfile": ["Home.profile", "Settings.profile"]])
+	}
+
+	@Test
 	func differences_listReceive_whenExportNamesAnotherSupplier() throws {
 		let generated = GraphFuzzerQuerySupplies(generatedFiles: ["App+SafeDI.swift": Self.lazyCycleCode], kindsByLabelByType: Self.lazyCycleKinds)
 		let exported = try #require(try GraphFuzzerQuerySupplies(exportedJSON: """

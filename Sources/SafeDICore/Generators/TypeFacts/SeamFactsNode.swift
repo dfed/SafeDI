@@ -321,7 +321,7 @@ final class SeamFactsNode: SeamShapingNode {
 		guard let entry = world.propertyEntry(ofEdge: world.graph.edgeOffset(of: declaration) + Int(level.edge)) else {
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: nil, builtInstantiable: nil, fillHole: walk.filledHole(ofEdge: level), fillEmitsCode: false, opensSendableFunction: false)
 		}
-		switch scope.propertiesToGenerate[entry] {
+		switch scope.propertyToGenerate(at: entry) {
 		case let .instantiated(property, builtScope, _, _):
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: property, builtInstantiable: builtScope.instantiable, opensSendableFunction: false, builderFunction: builderFunction)
 		case let .hole(property, erasedToConcreteExistential):

@@ -1916,9 +1916,9 @@ extension DependencyTreeGenerator {
 				continue
 			}
 			var firstSpanWithFinding: FillTreeReads.SourceSpan?
-			// The first finding that stands at a library type's declaration, wherever in the fill its label is received, with what
-			// this case's fill receives. It is the reason only where none stands in the fill.
-			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
+			// The first finding of each label that stands at a library type's declaration, wherever in the fill its label is
+			// received, with what this case's fill receives. They are the reasons only where none stands in the fill.
+			var findingsAtLibraryType = [DependencyTreeGeneratorError.FillFinding]()
 			var receivesOfCase = SeamTreeReceives()
 			// Labels that start together stay in the order in which the types that receive them declare them, whatever their names.
 			let labelsInSourceOrder = judgedLabels
@@ -1936,12 +1936,12 @@ extension DependencyTreeGenerator {
 				if !findingsInFill.isEmpty {
 					findings += findingsInFill
 					firstSpanWithFinding = firstSpanWithFinding ?? span
-				} else if findingAtLibraryType == nil {
-					findingAtLibraryType = findingsOfLabel.first
+				} else if let findingAtLibraryType = findingsOfLabel.first {
+					findingsAtLibraryType.append(findingAtLibraryType)
 				}
 			}
-			if firstSpanWithFinding == nil, let findingAtLibraryType {
-				findings.append(receivesOfCase.completing(findingAtLibraryType))
+			if firstSpanWithFinding == nil {
+				findings += findingsAtLibraryType.map(receivesOfCase.completing)
 			}
 		}
 		return findings
@@ -2747,6 +2747,32 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 		}
 
+		/// The receive in the fill's tree that the finding is about, by the type that receives and the label, or `nil` where it is
+		/// about none. Of a library type's call, the type is the library type.
+		var receive: (type: TypeDescription, label: String)? {
+			switch kind {
+			case let .fieldNotReadable(reader, _, _, _, _),
+			     let .fieldHeldOnlyOptionally(reader, _, _),
+			     let .fieldHeldOnSomeWaysOnly(reader, _, _),
+			     let .declarationHiddenByField(reader, _, _, _),
+			     let .sendableWrapperReadBesidePlainMemo(reader, _, _, _),
+			     let .declarationBoundOnCycleReentry(reader, _, _),
+			     let .declarationBoundAfterSite(reader, _, _),
+			     let .receivesInstantiatorBuildingSite(reader, _, _),
+			     let .declarationBoundOnPathToReenteringCall(reader, _, _, _, _, _),
+			     let .fieldOfReenteringPlace(reader, _, _, _, _, _):
+				(reader.type, reader.property.label)
+			case let .parameterReceivedInAnotherForm(label, receivers, _, _, _),
+			     let .publicMockHandsOptionalWrapperOfRequiredValue(label, _, receivers, _, _):
+				receivers.last.map { ($0.declaringType, label) }
+			case .leftNilOnCycleReentry,
+			     .closesCycleInSeamTree,
+			     .fieldFormsDifferBetweenPlaces,
+			     .placeInsideFillOfCaseOfBothRootEnums:
+				nil
+			}
+		}
+
 		/// The places whose fills gave the finding, each as the call that fills it holds it. A message
 		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
 		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
@@ -3307,15 +3333,16 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// since no type in its body requires it; inline, the reader would be in that body and make it required.
 				// The remedy names the type that receives the label: the seam itself may instantiate it, above another library type
 				// whose tree receives it, and so has no receive to change.
+				let receiverRemedy = "Declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on `\(field.declaringType.asSource)`, or \(readerRemedy)."
 				let cause = if let parameterTakingType = field.parameterTakingType {
 					"since `\(parameterTakingType.asSource)`’s builder function takes it as a parameter, because a cycle inside `\(parameterTakingType.asSource)`’s tree passes it, and no type \(seamName)’s tree builds in that function requires `\(reader.property.asSource)`. \(readerRemedy.prefix(1).uppercased())\(readerRemedy.dropFirst()), or \(fulfillRemedy(seamModule))."
 				} else if let calledSeamType = field.seamParameterOrigin?.seamType, calledSeamType != hole.scopeSeamType {
 					// The value is the parameter of a seam that this seam's tree calls, whose tree receives it only if available,
 					// whatever this seam receives: a receive on this seam leaves the field as it is, and a type of this module that
 					// fulfills the place would be handed the same optional.
-					"since `\(calledSeamType.asSource)`’s tree receives it only if available. \(readerRemedy.prefix(1).uppercased())\(readerRemedy.dropFirst())."
+					"since `\(calledSeamType.asSource)`’s tree receives it only if available. \(receiverRemedy)"
 				} else {
-					"since \(seamName)’s tree receives it only if available. Declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on `\(field.declaringType.asSource)`, or \(readerRemedy)."
+					"since \(seamName)’s tree receives it only if available. \(receiverRemedy)"
 				}
 				return [
 					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which SafeDI hands \(namedBuilders) only as `\(field.property.asSource)`, \(cause)"),
@@ -3850,8 +3877,8 @@ extension SeamSignature.Hole.UncarriedDeclaration {
 		var declaration = self
 		let labelsReceivedByFills = placesInTree.map(labelsReceivedByFillJudgingPlace)
 		declaration.holdsPlaceFilledElsewhere = labelsReceivedByFills.contains { $0 == nil }
-		for case let labels? in labelsReceivedByFills {
-			declaration.labelsOnlySeamHolds.formUnion(labels.subtracting(labelsHeldAboveSeam))
+		declaration.labelsOnlySeamHolds = labelsReceivedByFills.reduce(into: Set()) { labelsOnlySeamHolds, labels in
+			labelsOnlySeamHolds.formUnion((labels ?? []).subtracting(labelsHeldAboveSeam))
 		}
 		declaration.isBuildableAboveSeam = !declaration.holdsPlaceFilledElsewhere && declaration.labelsOnlySeamHolds.isEmpty
 		return declaration

@@ -214,21 +214,50 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 	}
 
 	/// Were a level made for every way through the types, their number would multiply with each further type. A `Sendable` level
-	/// holds no plain one here.
+	/// holds no plain one here. The ways from level to level that `House`’s module reads, the tail of each among them, stay few too.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesFewLevels_whenEveryLibraryTypeOpensEveryOther(isSendable: Bool) async throws {
-		var levels = [Int]()
-		for count in 3...5 {
+		let work = try await levelWork(of: (3...5).map { .allOpeningAll(count: $0, isSendable: isSendable) })
+		#expect(work.levelsMade == (isSendable ? [0, 0, 0] : [6, 12, 20]))
+		#expect(work.waysRead == (isSendable ? [41, 90, 167] : [60, 156, 325]))
+	}
+
+	/// Each type opens the next one, the last opens the first, and each has a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLevelsInProportionToTypes_whenLibraryTypesOpenOneAnotherInRing() async throws {
+		let work = try await levelWork(of: [4, 8, 16].map { .openingTheNext(count: $0) })
+		#expect(work.levelsMade == [0, 0, 0])
+		#expect(work.waysRead == [4, 8, 16])
+	}
+
+	/// Each of the types around `Hall` has a place for each of them, which `House`’s module fills, so one level is made for each
+	/// two of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesLevelForEachTwoTypes_whenOneLibraryTypeOpensAllThatOpenIt() async throws {
+		let work = try await levelWork(of: [2, 4, 8].map { .openingOneThatOpensAll(count: $0) })
+		#expect(work.levelsMade == [2, 12, 56])
+		#expect(work.waysRead == [17, 94, 428])
+	}
+
+	/// The levels made that hold others, and the ways from level to level read, for each of `shapes`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func levelWork(of shapes: [SharedTypes]) async throws -> (levelsMade: [Int], waysRead: [Int]) {
+		var levelsMade = [Int]()
+		var waysRead = [Int]()
+		for shape in shapes {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
 			try await GenerationWork.$observer.withValue(work.observer) {
-				_ = try await executeSafeDIToolMultiModuleTest(modules: SharedTypes.allOpeningAll(count: count, isSendable: isSendable).app(isWindowFilled: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				_ = try await executeSafeDIToolMultiModuleTest(modules: shape.app(isWindowFilled: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			levels.append(work.recorded.reduce(0) { $0 + ($1.step == .makingLevelsHoldingOthers ? $1.elementCount : 0) })
+			levelsMade.append(work.recorded.reduce(0) { $0 + ($1.step == .makingLevelsHoldingOthers ? $1.elementCount : 0) })
+			waysRead.append(work.recorded.reduce(0) { $0 + ($1.step == .answeringReadsFromAbove ? $1.elementCount : 0) })
 		}
-		#expect(levels == (isSendable ? [0, 0, 0] : [6, 12, 20]))
+		return (levelsMade, waysRead)
 	}
 
 	// MARK: Library types that share loops
@@ -245,6 +274,10 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		case throughSendableBuilder
 		/// Each of `count` types opens every other.
 		case allOpeningAll(count: Int, isSendable: Bool)
+		/// Each of `count` types opens the next one, and the last opens the first.
+		case openingTheNext(count: Int)
+		/// `Hall` opens each of `count` types, and each of them opens `Hall`.
+		case openingOneThatOpensAll(count: Int)
 
 		static let all: [Self] = [.throughTwoTypes, .throughThreeTypes, .throughFourTypes, .throughSendableBuilder, .allOpeningAll(count: 3, isSendable: false), .allOpeningAll(count: 3, isSendable: true)]
 
@@ -303,6 +336,11 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 				return names.map { name in
 					SharedType(name: name, opens: names.filter { $0 != name }, isOpenedBySendableBuilders: isSendable)
 				}
+			case let .openingOneThatOpensAll(count):
+				let names = (0..<count).map { "Floor\($0)" }
+				return [SharedType(name: "Hall", opens: names)] + names.map { SharedType(name: $0, opens: ["Hall"], imports: ["Hall"]) }
+			case let .openingTheNext(count):
+				return (0..<count).map { SharedType(name: "Floor\($0)", opens: ["Floor\(($0 + 1) % count)"]) }
 			}
 		}
 

@@ -85,6 +85,20 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Both wrappers reach the type that reads them, though one type beneath the mock declares a wrapper’s name.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesItsWrapperApart_whenOneOfNineTypesDeclaresThatName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .nameOfMocksWrapperDeclaredByOneOfNineTypes,
+			order: order,
+			printed: """
+			lamp: true
+			fan: true
+			""",
+		)
+	}
+
 	/// The fill beneath each library holds that library’s own value and the caller’s others.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -99,13 +113,15 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// The function that both mocks call takes the builder’s value, not what makes it. The actor’s own `mock` takes its arguments in
-	/// one order, so the properties stand in that order alone.
-	@Test(arguments: [MockLibraryTypesApplication.PropertyOrder.declared])
+	/// The function that both mocks call takes the builder’s value, not what makes it. The type’s own
+	/// `mock` takes its arguments in the order of its properties.
+	@Test(arguments: ["actor A: Instantiable", "final class A: Instantiable, @unchecked Sendable"].flatMap { declaration in
+		MockLibraryTypesApplication.SharedTypeForm.allCases.map { (declaration: declaration, form: $0) }
+	}, MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsActorByItsOwnMock_whenTwoMocksShareTheTypesAboveIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_buildsTypeByItsOwnMock_whenTwoMocksShareTheTypesAboveIt(shared: (declaration: String, form: MockLibraryTypesApplication.SharedTypeForm), order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectPrint(
-			of: .sharedTypeWhoseOwnMockTakesBuilder,
+			of: .sharedTypeWhoseOwnMockTakesBuilder(declaredAs: shared.declaration, heldAs: shared.form, order: order),
 			order: order,
 			printed: """
 			one: A
@@ -130,11 +146,33 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 	}
 
 	/// What the mock is passed comes before the entry, and the entry before what the mock builds.
+	@Test(arguments: [
+		(MockLibraryTypesApplication.Label.defaultKeyword, MockLibraryTypesApplication.Label.selfType),
+		(.plain, .defaultKeyword),
+		(.plain, .initializer),
+		(.plain, .metatype),
+		(.plain, .rawIdentifier),
+		(.metatype, .initializer),
+	], MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesOutPassedBuilder_whenLabelsInLoopAreKeywords(labels: (builder: MockLibraryTypesApplication.Label, member: MockLibraryTypesApplication.Label), order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publicMockTakingBuilder(labeled: labels.builder, besideMemberLabeled: labels.member),
+			order: order,
+			printed: """
+			own: own, made, made
+			set: the test’s, the entry’s, the entry’s
+			passed: passed
+			""",
+		)
+	}
+
+	/// What the mock is passed comes before the entry where the builder’s label is `self` too.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_leavesOutPassedBuilder_whenItsLabelIsKeywordAndMemberOfLoopIsNamedSelf(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_leavesOutPassedBuilder_whenItsLabelIsSelf(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectPrint(
-			of: .membersNamedDefaultAndSelfInLoop,
+			of: .publicMockTakingBuilderLabeledSelf,
 			order: order,
 			printed: """
 			own: own, made, made

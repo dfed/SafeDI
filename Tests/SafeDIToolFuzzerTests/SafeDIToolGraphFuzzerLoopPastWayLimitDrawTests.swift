@@ -20,6 +20,7 @@
 
 import Foundation
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
 /// `GraphFuzzerLoopPastWayLimitDraw`’s judge. The draw lists its cells, so no floor stands here: every cell is judged.
@@ -27,12 +28,17 @@ import Testing
 /// `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests`.
 struct SafeDIToolGraphFuzzerLoopPastWayLimitDrawTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func outcomes_pass_forEveryCell() async throws {
-		let cells = GraphFuzzerLoopPastWayLimitDraw.cells
-		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopPastWayLimitDraw.graph(of:)))
-		for (cell, outcome) in zip(cells, outcomes) {
-			#expect(outcome == .passed, "\(cell) fails: \(outcome)")
+		for isPastLimit in [false, true] {
+			let cells = GraphFuzzerLoopPastWayLimitDraw.cells.filter { ($0.size == .longPastLimit) == isPastLimit }
+			let limit = isPastLimit ? GraphFuzzerLoopPastWayLimitDraw.mostWays : MockParameterHidingLimit.waysOfAllSearches
+			let outcomes = try await MockParameterHidingLimit.$waysOfAllSearches.withValue(limit) {
+				try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: cells.map(GraphFuzzerLoopPastWayLimitDraw.graph(of:)))
+			}
+			for (cell, outcome) in zip(cells, outcomes) {
+				#expect(outcome == .passed, "\(cell) fails: \(outcome)")
+			}
 		}
 	}
 }

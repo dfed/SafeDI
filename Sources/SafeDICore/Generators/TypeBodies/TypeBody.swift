@@ -308,6 +308,9 @@ struct TypeBody: Sendable {
 		/// Whether a mock may build what nothing in the module builds here with a builder that `mock()` takes
 		/// (`MockInlinePlaces`), which then hides every declaration further out.
 		var mayBeBuiltByMock = false
+		/// Whether the item is a value a mock with places builds for the types beneath the mocked one, which itself receives the
+		/// label only if available in another form.
+		var isBuiltBesideOwnLabel = false
 
 		/// The property as the body binds it.
 		var boundProperty: Property {
@@ -393,6 +396,10 @@ struct TypeBody: Sendable {
 		var isInLoop = false
 		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
 		var valuesHidden = [Int32]()
+		/// Those of `valuesHidden` that the call builds, for the label the caller binds after it.
+		var valuesBuilt = [Int32]()
+		/// Those of `valuesHidden` that the caller declares itself and binds after the call, and that the call doesn't build.
+		var valuesBoundLater = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
