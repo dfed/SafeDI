@@ -818,7 +818,7 @@ struct SeamSiteWays {
 			}
 			if let comingBack = loopsThroughFills(comingBackTo: variant), !comingBack.labelsBoundOnLoops.isEmpty {
 				let type = typesComingBack.number(of: comingBack.type)
-				for bound in comingBack.labelsBoundOnLoops where !comingBack.labelsBoundByType.contains(bound) {
+				for bound in GenerationWork.taking(comingBack.labelsBoundOnLoops, by: .comparingFormsOfSeamWays) where !comingBack.labelsBoundByType.contains(bound) {
 					let label = Int32(labels.number(of: bound))
 					var form = form(of: label, in: numbers)
 					if form.reentryThroughFill == Form.none {

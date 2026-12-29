@@ -684,7 +684,9 @@ struct RootCode {
 				if isTaken(label) {
 					// The names taken only grow, so those that the last value of the label found taken still are.
 					var attempts = attemptsByLabel[label, default: 0]
+					let attemptsBefore = attempts
 					name = InventedName(.fromAbove, of: label).free(after: &attempts, where: isTaken)
+					GenerationWork.record(attempts - attemptsBefore, by: .settlingReadsOfRoot)
 					attemptsByLabel[label] = attempts
 				} else {
 					name = label
