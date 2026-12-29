@@ -394,10 +394,10 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
 			if step == .findingValuesOfLaterRounds, let limits = limits[step] {
-				withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
+				withKnownIssue("Whether a level beneath hides a label is asked again on each way into a fill.") {
 					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 				}
-				#expect(counts == [4_760, 12_384, 36_272])
+				#expect(counts == [4_692, 12_300, 36_156])
 			} else if let limits = limits[step] {
 				#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 			} else {

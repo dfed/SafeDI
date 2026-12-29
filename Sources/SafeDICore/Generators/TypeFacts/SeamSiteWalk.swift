@@ -1078,6 +1078,23 @@ struct SeamSiteWalk {
 				GenerationWork.record(route.levels.count, by: .findingValuesOfLaterRounds)
 				let labelsPassed = Set(reenteredHole.fields.map(\.property.label))
 				let labelsFound = outsideReenteredFills[fillEntered] ?? [:]
+				/// Per label, the deepest position on the route whose level hides it, or -1 where none does beneath the first level that
+				/// asked. The levels ask from the top down, so that answers every later one too. The search starts at the call: a type
+				/// that the loop builds again there declares what the one above did.
+				var deepestPositionHidingLabel = [String: Int]()
+				func isHidden(_ label: String, beneath position: Int) -> Bool {
+					if let deepestPosition = deepestPositionHidingLabel[label] {
+						GenerationWork.record(1, by: .findingValuesOfLaterRounds)
+						return deepestPosition > position
+					} else {
+						let deepestPosition = route.levels.indices.dropFirst(position + 1).last { positionBeneath in
+							GenerationWork.record(1, by: .findingValuesOfLaterRounds)
+							return labels(ofLevel: route.levels[positionBeneath]).hidden.contains(label)
+						}
+						deepestPositionHidingLabel[label] = deepestPosition ?? -1
+						return deepestPosition != nil
+					}
+				}
 				let hasLevelToTell = route.levels.enumerated().contains { position, level in
 					let atAnyPlace = LevelBeneathReenteredFill(fill: fillEntered, place: nil, level: level)
 					let atPlace = LevelBeneathReenteredFill(fill: fillEntered, place: reentered.level, level: level)
@@ -1086,10 +1103,7 @@ struct SeamSiteWalk {
 					guard labelsPassed.isSuperset(of: labelsNotFound) else {
 						// A level beneath may declare the label again, which this call then can't tell of: the next route may.
 						return labelsNotFound.contains { label in
-							!labelsPassed.contains(label) && !route.levels.dropFirst(position + 1).contains { levelBeneath in
-								GenerationWork.record(1, by: .findingValuesOfLaterRounds)
-								return labels(ofLevel: levelBeneath).hidden.contains(label)
-							}
+							!labelsPassed.contains(label) && !isHidden(label, beneath: position)
 						}
 					}
 					levelsTold.insert(labelsNotFound.isEmpty ? atAnyPlace : atPlace)
