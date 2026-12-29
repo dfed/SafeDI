@@ -229,8 +229,10 @@ extension TypeFactsGraph: FillJudgeWorld {
 	}
 
 	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, declarationsInsideFills _: [DeclarationID], work: inout Int) -> ReentryHidingsFold {
-		var states = ReentryFoldStates()
-		return fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, states: &states, work: &work)
+		var fillKeySets = FillKeySets(fillCount: fills.count)
+		let enclosingKeySet = fillKeySets.set(of: enclosingKeys)
+		var states = ReentryFoldStates(fillKeySets: fillKeySets)
+		return fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeySet, pathLabels: pathLabels, states: &states, work: &work)
 	}
 }
 

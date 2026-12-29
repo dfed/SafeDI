@@ -141,7 +141,7 @@ public struct GenerationWork: Sendable {
 		/// place's level anew, also the levels of the place's route from the loop down and the values bound above it, once per
 		/// place, and the steps of the loops once for each such label and kind of place, once more where some step passes a
 		/// level along without a case for it, and the steps beneath the loops once
-		/// (`SeamLoopsThroughFills.typesLosing(_:leadingTo:levels:)`).
+		/// (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
@@ -167,7 +167,8 @@ public struct GenerationWork: Sendable {
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters and the types on it that
-		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way.
+		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way. Where a way comes back to a
+		/// type of a loop, also each label that the loop binds.
 		case comparingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
 		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
@@ -423,8 +424,9 @@ public struct GenerationWork: Sendable {
 		/// Nothing where twins join no group.
 		case findingEntriesOfGroupsJoinedByTwins
 		/// Making the states inside the fills of calls that the folds for a library type’s own places meet
-		/// (`TypeFactsGraph.ReentryFoldStates`): each state with what its scope declares, and each key of a set of fills around
-		/// one, once each time the places are read, however many of the fills around them ask.
+		/// (`TypeFactsGraph.ReentryFoldStates`): each state with what its scope declares, and each fill’s key and set of the
+		/// fills around one, once each time the places are read, however many of the fills around them ask. A set refers to those it
+		/// is joined from (`FillKeySets`), so fills inside each other add as much for each, whatever the nesting.
 		case makingStatesInsideFills
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
@@ -637,8 +639,8 @@ public struct GenerationWork: Sendable {
 		/// hands on, to tell which values code outside the `actor` may keep (`RootReads.findRowsKeptOutsideActors()`). And each
 		/// function that builds an `actor` or what an `actor`’s initializer takes, or that such a function calls, once for each
 		/// such call and each row of both, to find its `@Sendable` copy (`RootReads.findFunctionsForActors(in:)`). And the names of each function that builds an `actor` with a
-		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). It
-		/// grows with what the root writes.
+		/// level, which what it reads first in the Swift 5 mode is named apart from (`RootCode.bindReadsFirst(apartFrom:)`). And
+		/// each name tried for a row (`RootCode.rowNames`). It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for

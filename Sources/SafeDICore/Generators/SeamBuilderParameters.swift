@@ -167,13 +167,10 @@ extension DependencyTreeGenerator {
 		// What the calls inside each call's fills hide from them, folded once per call and the fills enclosing it.
 		struct CallInsideFills: Hashable {
 			let call: DeclarationID
-			let enclosingKeySet: Int
+			let enclosingKeys: KeySets.ID
 		}
-		// The number of each set of keys of the fills enclosing a call: the sets grow with the fills around a site, and each
-		// look-up below would hash them anew.
-		var enclosingKeySets = [Set<String>: Int]()
 		var hidingsByCall = [CallInsideFills: TypeFactsGraph.ReentryHidingsFold]()
-		var reentryStates = TypeFactsGraph.ReentryFoldStates()
+		var reentryStates = TypeFactsGraph.ReentryFoldStates(fillKeySets: siteWalk.fillKeySets)
 		// A fill of a call, by the key of the place it fills.
 		struct FillOfCall: Hashable {
 			let call: CallInsideFills
@@ -200,14 +197,7 @@ extension DependencyTreeGenerator {
 			var fillsAroundSite = [FillOfCall]()
 			var hiddenFromFills = [(declaredLabels: Set<String>, isLeftThroughSendableFunction: Bool, hidden: HiddenFromFill)]()
 			for fillAround in placedSite.fillsAround {
-				let enclosingKeySet: Int
-				if let known = enclosingKeySets[fillAround.enclosingKeys] {
-					enclosingKeySet = known
-				} else {
-					enclosingKeySet = enclosingKeySets.count
-					enclosingKeySets[fillAround.enclosingKeys] = enclosingKeySet
-				}
-				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeySet: enclosingKeySet)
+				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
 				let fold: TypeFactsGraph.ReentryHidingsFold
 				if let known = hidingsByCall[callInsideFills] {
 					fold = known
@@ -218,7 +208,7 @@ extension DependencyTreeGenerator {
 					case .hidings:
 						folded
 					case .closesCycle:
-						fulfillersHaveLevels ? folded : .hidings(factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys))
+						fulfillersHaveLevels ? folded : .hidings(factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, in: siteWalk.fillKeySets))
 					}
 					hidingsByCall[callInsideFills] = fold
 				}

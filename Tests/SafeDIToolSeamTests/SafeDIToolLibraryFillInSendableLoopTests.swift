@@ -783,16 +783,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 191n + 300,
 		// where a straight line from the first two sizes would end at 2,588.
-		// Those are upper limits. A call that enters a fill again now asks of each label of a level whether a level beneath hides it,
-		// so around one window each fill adds 168: still a straight line, over the limit from four fills on.
-		if app.everyPassageHasWindow {
-			#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
-		} else {
-			withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
-				#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
-			}
-			#expect(workByFillCount == [752, 1_088, 1_760])
-		}
+		// Those are upper limits.
+		#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
 	}
 
 	/// What the calls inside the fills around a window hide from it is asked of each of those fills, and the fills of the calls
@@ -802,8 +794,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
 
-		// 4n² + 56n + 124: the square is of the keys of the fills around each fill, one set for each.
-		#expect(workByFillCount == [252, 412, 828])
+		// Each fill refers to the set of the fills around it, so a further one adds about as much, whatever the nesting: 2,112, 4,204
+		// and 8,408 for 16, 32 and 64 fills. A list of the keys for each set was a square, 4n² + 56n + 124.
+		#expect(workByFillCount == [324, 568, 1_076])
 	}
 
 	/// One library, whose shop opens the loop at its room and holds a lamp of its own. On the way through that lamp the loop
