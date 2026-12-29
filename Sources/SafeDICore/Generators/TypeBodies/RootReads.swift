@@ -472,7 +472,9 @@ struct RootReads {
 		case let .handed(call, row): index(ofRow: row, handedByCallAt: call, of: caller)
 		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet: nil
 		}
-		if let indexAbove, rows[indexAbove].exists, !rows[indexAbove].isForEveryFunction { return true }
+		if let indexAbove, rows[indexAbove].exists, !rows[indexAbove].isForEveryFunction {
+			return true
+		}
 		guard call.isRepeatedInSendableFunction else { return false }
 		let held = bodies[Int(call.body)].rows[row]
 		let value = values[Int(held.value)]
