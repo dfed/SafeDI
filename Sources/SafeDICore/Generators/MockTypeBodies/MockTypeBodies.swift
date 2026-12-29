@@ -60,9 +60,6 @@ struct MockTypeBodies: Sendable {
 		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, placesOfInlineMocks: foreignPublicMocks.isEmpty ? [] : holeTypesOfBuilders, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
-		for (position, (instantiable, _)) in roots.enumerated() {
-			rootByMockedType[instantiable.concreteInstantiable] = position
-		}
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
 		bodiesBuildingActors = MockTypeHomes.bodiesBuildingActors(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
@@ -100,13 +97,6 @@ struct MockTypeBodies: Sendable {
 	let sendableConfigurationTypeNames: Set<String>
 	/// The closures the mock of each root makes of values it takes plainly (`closuresOfValues(readBy:ofRoot:)`).
 	private let closuresOfValuesByRoot: [[ClosureOfValue]]
-	/// The position of each mocked type's root among the module's.
-	private var rootByMockedType = [TypeDescription: Int]()
-
-	/// The position of the root of `instantiable`'s mock.
-	func root(of instantiable: Instantiable) -> Int? {
-		rootByMockedType[instantiable.concreteInstantiable]
-	}
 
 	/// The module's bodies as the mock that writes the functions of `reads` enters the places: whether it builds a type of
 	/// its loops as two types decides which override a type built again takes (`TypesBuiltAsTwo`).

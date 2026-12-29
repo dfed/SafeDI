@@ -1721,6 +1721,90 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunWritesHomeTheCorpusRunDoesNot() async throws {
+		// The value-oracle run mocks `S1_Root`, whose mock shares `S1_Screen`'s world, so `S1_Screen` gets a home its own mock
+		// calls, which the corpus run, mocking `S1_Screen` alone, does not write: with the homes put back inline, the two
+		// mocks are one.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsSharingFunctions(of: Self.rootOfMockedScreenWithReceivingPanelFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(valueOracleFiles.values.contains { $0.contains("static func __safeDI_mockBuilder") })
+		let valueOracleFile = try #require(valueOracleFiles[fileName])
+		#expect(valueOracleFile != drawnMockFiles[fileName])
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenLocalFunctionOfValueOracleRunsMockIgnoresOverrideItIsHanded() async throws {
+		// The leaf's builder function in the screen's own `mock()` ignores the override it is handed.
+		let (runs, _, _) = try await Self.valueOracleToolRunsSharingFunctions(
+			of: Self.rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture,
+			editingValueOracleFilesReplacing: "if let safeDIBuilder { safeDIBuilder() } else { S1_Leaf() }",
+			with: "S1_Leaf()",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeBuildsAnotherValue() async throws {
+		// The feature's home, which the screen's mock calls, builds its mark anew.
+		let (runs, _, _) = try await Self.valueOracleToolRunsSharingFunctions(
+			of: Self.rootOfTwoParentsOfMockedScreenFixture,
+			editingValueOracleFilesReplacing: "S1_Feature(mark: mark)",
+			with: "S1_Feature(mark: S1_Mark())",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Feature+SafeDIMock.swift", "S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsHomeReadsAnotherValueThanItIsHanded() async throws {
+		// The panel's home builds a token anew and not with the one the screen's mock hands it.
+		let (runs, _, _) = try await Self.valueOracleToolRunsSharingFunctions(
+			of: Self.rootOfMockedScreenWithReceivingPanelFixture,
+			editingValueOracleFilesReplacing: "S1_Panel(token: token, leaf: leaf)",
+			with: "S1_Panel(token: S1_Token(), leaf: leaf)",
+		)
+
+		let failure = try #require(runs.valueOracleFixtureFailure)
+		#expect(failure.kind == .valueOracleFixtureChangesDrawnMocks)
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsMockCallsHomeTheCorpusRunDeclaresInIt() async throws {
+		// The value-oracle run mocks `S1_Root`, so the screen's and the feature's functions are shared: the screen's mock,
+		// written from its types' bodies, calls the feature's home, where the corpus run's declares
+		// the function itself.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsSharingFunctions(of: Self.rootOfTwoParentsOfMockedScreenFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(try #require(valueOracleFiles[fileName]).contains("let feature: S1_Feature = S1_Feature.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.feature)"))
+		#expect(try #require(drawnMockFiles[fileName]).contains("let feature: S1_Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)"))
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenHomeBuildsAnotherValueOnlyWhereNothingOverridesIt() async throws {
+		let (runs, _, _) = try await Self.valueOracleToolRunsSharingFunctions(
+			of: Self.rootOfTwoParentsOfMockedScreenFixture,
+			editingValueOracleFilesReplacing: "else { S1_Feature(mark: mark) }",
+			with: "else { S1_Feature(mark: S1_Mark()) }",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsTypeNameSortingAfterMirror_whenGraphDeclaresOne() async throws {
 		// `S1_Zebra` sorts after `S1_ZMirror0`, so the mirror could change the order of the tool's alphabetical walks.
 		let runs = try await Self.valueOracleToolRuns(of: Self.fixture(Self.rootOfMockedScreenFixture.swiftFileContent + [
@@ -2784,6 +2868,66 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		""",
 	])
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenScreenGainsConfigurationAndItsFunctionsShareOneLabel() async throws {
+		// The screen's builder and the feature's have one label, so the feature's shared function stays behind the screen's
+		// mock. The value-oracle run mocks `S1_Root` too, which adds the screen's configuration between the two.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsSharingFunctions(of: Self.rootOfMockedScreenAndPanelOfOneMockedFeatureFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		let configuration = "struct SafeDIMockConfiguration {"
+		let homeCall = "S1_Feature.__safeDI_mockBuilder("
+		let drawnFile = try #require(drawnMockFiles[fileName])
+		let valueOracleFile = try #require(valueOracleFiles[fileName])
+		#expect([drawnFile.contains(homeCall), valueOracleFile.contains(homeCall)] == [true, true])
+		#expect([drawnFile.contains(configuration), valueOracleFile.contains(configuration)] == [false, true])
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	/// A root of a mocked screen and a mocked panel, whose mocks share the function that builds a mocked feature: the screen
+	/// through a builder of the label under which the feature builds its leaf, the panel beneath its wing.
+	private static let rootOfMockedScreenAndPanelOfOneMockedFeatureFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen", "@Instantiated let panel: S1_Panel"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let childBuilder: Instantiator<S1_Feature>"]),
+		type("S1_Panel", arguments: "generateMock: true", properties: ["@Instantiated let wing: S1_Wing"]),
+		type("S1_Wing", properties: ["@Instantiated let feature: S1_Feature"]),
+		type("S1_Feature", arguments: "generateMock: true", properties: ["@Instantiated let childBuilder: Instantiator<S1_Leaf>"]),
+		type("S1_Leaf", properties: []),
+	])
+
+	/// A root whose two children each build a mocked screen, which builds its leaf through an instantiator: the
+	/// value-oracle run mocks the root too, whose world calls the screen's home.
+	private static let rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let first: S1_First", "@Instantiated let second: S1_Second"]),
+		type("S1_First", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Second", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let leafBuilder: Instantiator<S1_Leaf>"]),
+		type("S1_Leaf", properties: []),
+	])
+
+	/// A root whose two children each build a mocked screen, which builds a mocked feature and a mark: the value-oracle
+	/// run mocks the root too, whose world calls the screen's and the feature's homes.
+	private static let rootOfTwoParentsOfMockedScreenFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let first: S1_First", "@Instantiated let second: S1_Second"]),
+		type("S1_First", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Second", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let feature: S1_Feature", "@Instantiated let mark: S1_Mark"]),
+		type("S1_Feature", arguments: "generateMock: true", properties: ["@Instantiated let mark: S1_Mark"]),
+		type("S1_Mark", properties: []),
+	])
+
+	/// A root that builds a token and a mocked screen, whose panel receives the token and builds a leaf: the value-oracle
+	/// run mocks the root too, whose world shares the screen's, so the panel gets a home.
+	private static let rootOfMockedScreenWithReceivingPanelFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let token: S1_Token", "@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let panel: S1_Panel"]),
+		type("S1_Panel", properties: ["@Received let token: S1_Token", "@Instantiated let leaf: S1_Leaf"]),
+		type("S1_Leaf", properties: []),
+		type("S1_Token", properties: []),
+	])
+
 	private static let rootOfMockedScreenFixture = fixture([
 		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen"]),
 		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detail: S1_Detail"]),
@@ -3106,6 +3250,30 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			secondOutcome: outcome,
 			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome),
 		)
+	}
+
+	/// The runs of `fixture` with its value-oracle run, with the corpus run's mock files and the value-oracle run's files as
+	/// generated. Where `original` is given, the value-oracle run's files hold `replacement` in its place, as a generator
+	/// defect inside a function its mocks share would generate it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func valueOracleToolRunsSharingFunctions(of fixture: GraphFuzzerFixture, editingValueOracleFilesReplacing original: String? = nil, with replacement: String = "") async throws -> (runs: GraphFuzzerToolRuns, drawnMockFiles: [String: String], valueOracleFiles: [String: String]) {
+		let outcome = try await GraphFuzzerOracle.toolOutcome(of: fixture)
+		let plan = try GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles(of: outcome), storingFixture: fixture)
+		#expect(plan.modelFailures == [])
+		var valueOracleOutcome = try await GraphFuzzerOracle.toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false))
+		guard case .accepted(var valueOracleFiles, let warnings) = valueOracleOutcome else { throw ValueOracleTestError.graphRejected("\(valueOracleOutcome)") }
+		if let original {
+			try #require(valueOracleFiles.values.contains { $0.contains(original) }, "\(valueOracleFiles)")
+			valueOracleFiles = valueOracleFiles.mapValues { $0.replacingOccurrences(of: original, with: replacement) }
+			valueOracleOutcome = .accepted(generatedFiles: valueOracleFiles, warnings: warnings)
+		}
+		let runs = GraphFuzzerToolRuns(
+			fixture: fixture,
+			firstOutcome: outcome,
+			secondOutcome: outcome,
+			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome),
+		)
+		return (runs, plan.drawnMockFiles, valueOracleFiles)
 	}
 
 	/// The generated file `fileName` of `outcome`, which the tool accepted.

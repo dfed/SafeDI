@@ -191,6 +191,8 @@ struct GraphFuzzerRestoredHomesTests {
 		    }
 		}
 		#endif
+
+		#if DEBUG
 		extension Left {
 		    static func __safeDI_mockBuilder(safeDIOverrides: Left.SafeDIMockConfiguration) -> Left {
 		        func __safeDI_leaf() -> Leaf {
@@ -200,6 +202,9 @@ struct GraphFuzzerRestoredHomesTests {
 		        return Left(leaf: leaf)
 		    }
 		}
+		#endif
+
+		#if DEBUG
 		extension Right {
 		    static func __safeDI_mockBuilder(safeDIOverrides: Right.SafeDIMockConfiguration) -> Right {
 		        func __safeDI_leaf() -> Leaf {
@@ -209,6 +214,7 @@ struct GraphFuzzerRestoredHomesTests {
 		        return Right(leaf: leaf)
 		    }
 		}
+		#endif
 		"""
 		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": [mock, left, right].joined(separator: "\n\n")]) == ["Root.swift": restored])
 		#expect(GraphFuzzerRestoredHomes.restoring(["Root.swift": [mock, right].joined(separator: "\n\n"), "Other.swift": left])["Root.swift"] == restored)
