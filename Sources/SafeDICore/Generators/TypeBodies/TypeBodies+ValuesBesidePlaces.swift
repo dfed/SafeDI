@@ -24,6 +24,10 @@
 /// mock takes a builder for it, as it does for every open place. Where another type receives the same value under a rename,
 /// the mock takes an override of it too, under a name of its own. As in SafeDI 2.4.6, that override reaches the types beneath
 /// the place, but not the type that declares it. Without the override they get what the builder of the place gives.
+/// The builders of places beneath it (`TypeBody.Read.isHandedToPlace`) and a rename of the optional
+/// (`TypeBody.ReadValue.isRenamedAsOptional`) get what the place holds, as in 2.4.6. In a loop, some later rounds get the
+/// override where 2.4.6 gives what the place holds, as in mocks that are not public. `GraphFuzzerSetMockValueBesidePlaceDraw`
+/// judges the values.
 extension TypeBodies {
 	/// Names each item that stands for a place's value beneath its type (`TypeBody.Item.Kind.besidePlace`) apart from all that
 	/// its body binds. The work grows with the items of the bodies that have one.

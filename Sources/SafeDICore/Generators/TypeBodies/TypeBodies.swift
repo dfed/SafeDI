@@ -1863,8 +1863,6 @@ struct TypeBodies: Sendable {
 		if forMockGeneration {
 			takeValuesBesideLazyWrappers()
 			readRenamesBesideReceives()
-		}
-		if forMockGeneration {
 			readRenamesOfOptionalsBesidePlaces()
 			nameItemsBesidePlaces()
 		}

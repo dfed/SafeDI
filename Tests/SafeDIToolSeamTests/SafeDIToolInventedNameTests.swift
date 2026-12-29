@@ -530,7 +530,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 					type("Screen", "@Forwarded public let \(named): Lamp?", "@Forwarded public let \(label): Lamp", "@Instantiated public let reader: Reader", "@Instantiated public let vault: Vault")
 						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
 				])],
-				setUp: ["let (forwarded, other, set) = (Lamp(), Lamp(), Lamp())", "let screen = Screen.mock(\(named.spelledAsArgumentLabel): forwarded, \(label.spelledAsArgumentLabel): other, \("\(named)_Lamp".spelledAsJoinedIdentifier): set)"],
+				setUp: ["let (forwarded, other, set) = (Lamp(), Lamp(), Lamp())", "let screen = Screen.mock(\(["\(named.spelledAsArgumentLabel): forwarded", "\(label.spelledAsArgumentLabel): other"].sorted().joined(separator: ", ")), \("\(named)_Lamp".spelledAsJoinedIdentifier): set)"],
 				checks: ["screen.reader.spare === set", "screen.vault.\(named) == nil", "screen.vault.shelf.\(named) === set", "screen.vault.shelf.\(label) === other"],
 			)
 		case .handed:

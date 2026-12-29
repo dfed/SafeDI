@@ -43,7 +43,7 @@ import Foundation
 /// - The integrations apart: the graph is one module without a library type, which both write alike.
 enum GraphFuzzerSetMockValueBesidePlaceDraw {
 	/// "BesidePl" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4265_7369_6465_506C
+	static let randomSeedMask: UInt64 = 0x426573696465506C
 
 	/// How a type builds another.
 	enum Edge: String, CaseIterable, Equatable {
@@ -142,7 +142,7 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 			if setsValue {
 				reads.append(("porch.reader.spare", "set"))
 			}
-			let arguments = ["lamp: forwarded"] + (givesBuilder ? ["lampOptionalBuilder: { built }"] : []) + (setsValue ? ["lamp_\(prefix)Lamp: set"] : [])
+			let arguments = ["lamp: forwarded"] + (givesBuilder ? ["\(prefix.lowercased())LampOptionalBuilder: { built }"] : []) + (setsValue ? ["lamp_\(prefix)Lamp: set"] : [])
 			return .init(
 				name: [setsValue ? "set" : nil, givesBuilder ? "built" : nil].compactMap(\.self).joined(separator: " and "),
 				expression: "{ () -> String in let (forwarded, built, set) = (\(prefix)Lamp(), \(prefix)Lamp(), \(prefix)Lamp()); let porch = \(prefix)Porch.mock(\(arguments.joined(separator: ", "))); let vault = \(vault); let lamps: [\(prefix)Lamp?] = [\(reads.map(\.0).joined(separator: ", "))]; return lamps.map { $0 == nil ? \"nil\" : $0 === set ? \"set\" : $0 === built ? \"built\" : $0 === forwarded ? \"forwarded\" : \"another\" }.joined(separator: \" \") }()",
