@@ -213,8 +213,8 @@ struct RootCode {
 		/// The name each function binds each of its uses of a level under before the closure that reads the level, by the use's
 		/// index; empty where the use is read in place.
 		var levelNames = [[String]]()
-		/// The name each function binds the member of each of its uses of a level under before the closure that calls it, by the
-		/// use's index; empty where the closure captures the level.
+		/// The name each function binds the member of each of its uses of a level under before the closure that calls it or
+		/// hands it on, by the use's index; empty where the closure captures the level.
 		var memberNames = [[String]]()
 		/// The uses bound so before each item, in the order of their names, as SafeDI 2.4.6 reads them.
 		var levelsReadFirst = [Spot: [Int32]]()
@@ -348,9 +348,10 @@ struct RootCode {
 		}
 	}
 
-	/// Names the members that the closures of `function`'s wrappers call for the next level, where the level they are of has
-	/// others: each is a closure, which holds only what its own call needs. A closure that captured the level itself would keep
-	/// alive what the others hold as long as the wrapper lives, such as a value that the caller handed on to a place beside it.
+	/// Names the members that the closures of `function`'s wrappers call for the next level, or hand on in a function that calls
+	/// them with what it is forwarded, where the level they are of has others: each is a closure, which holds only what its own
+	/// call needs. A closure that captured the level itself would keep alive what the others hold as long as the wrapper lives,
+	/// such as a value that the caller handed on to a place beside it.
 	///
 	/// The member is still called once for each object the wrapper makes, unlike a level read first (`ReadsFirst.levelNames`).
 	/// - Parameter levelNames: What the function binds the levels under that it reads first in the same language mode.
@@ -369,7 +370,7 @@ struct RootCode {
 			GenerationWork.record(taken.count, by: .settlingReadsOfRoot)
 		}
 		return body.levelUses.enumerated().map { index, use in
-			guard readsFirst.levelNames[function][index].isEmpty, use.isSentToActor == sentToActors, let step = Self.memberCalledByClosure(of: use),
+			guard readsFirst.levelNames[function][index].isEmpty, use.isSentToActor == sentToActors, let step = Self.memberReadByClosure(of: use),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !body.items[Int(use.spot)].property.propertyType.isConstant
 			else { return "" }
 			let handed = source(of: use.answer, given: [.exists], in: function).expression.prefix { $0 != "(" }
@@ -436,13 +437,14 @@ struct RootCode {
 		}
 	}
 
-	/// The member that the closure of `use`'s wrapper calls for the level it hands on, where that is a closure of a level that has
-	/// other members and that nothing else has to be called for.
-	private static func memberCalledByClosure(of use: TypeBody.LevelUse) -> TypeBody.LevelStep? {
+	/// The member that the closure of `use`'s wrapper calls for the level it hands on, or hands on itself
+	/// (`TypeBody.LevelUse.valuesOfFunction`), where that is a closure of a level that has other members and that nothing else
+	/// has to be called for.
+	private static func memberReadByClosure(of use: TypeBody.LevelUse) -> TypeBody.LevelStep? {
 		func isLet(_ step: TypeBody.LevelStep) -> Bool {
 			ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
 		}
-		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0, use.way.allSatisfy(isLet) else { return nil }
+		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.way.allSatisfy(isLet) else { return nil }
 		let step = TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)
 		guard !isLet(step), (use.way + [step]).contains(where: { $0.scopeEnum.cases.count > 1 }) else { return nil }
 		return step
@@ -2118,7 +2120,7 @@ struct RootCode {
 		}
 		let fields = enumCase.values?.fields ?? []
 		guard use.valuesOfFunction == 0 else {
-			return Self.source(readingMember: (scopeEnum, position), of: level, asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, writtenIn: body.library)
+			return Self.source(readingMember: (scopeEnum, position), of: level, namedFirst: memberName, asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, writtenIn: body.library)
 		}
 		let values = zip(fields, use.fields).map { field, read in
 			let read = body.reads[Int(read)]
@@ -2148,13 +2150,14 @@ struct RootCode {
 	/// What the member `step` of `level` returns, which takes the values `handed`, or, where the read is a function of
 	/// `valuesOfFunction` values, which it takes one by one or in the struct of what a library type is forwarded
 	/// (`takesStruct`), the function that hands the member those after `handed`. The function captures `handed` under
-	/// their names, since it is made in the closure that is called with them.
+	/// their names, since it is made in the closure that is called with them. Where the body has bound the member first, it is
+	/// read by that name (`namesOfMembersReadFirst(in:sentToActors:besideLevels:apartFrom:)`).
 	///
 	/// Deliberate gap (item 130 of the 2.4.8 list): so the function keeps `handed`, what the library around it is forwarded, as
 	/// long as the inner builder lives, read or not. `draftFillCases` in `SeamScopeEnumsByType.swift` says why.
-	private static func source(readingMember step: TypeBody.LevelStep, of level: String, asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, handing handed: [(name: String, value: String)] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
+	private static func source(readingMember step: TypeBody.LevelStep, of level: String, namedFirst name: String = "", asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, handing handed: [(name: String, value: String)] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
-		let member = "\(level).\(enumCase.name)"
+		let member = name.isEmpty ? "\(level).\(enumCase.name)" : name
 		let fields = enumCase.values?.fields ?? []
 		func call(holding values: [String]) -> String {
 			"\(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: zip(fields, values).map { "\($0.property.label.spelledAsArgumentLabel): \($1)" }, writtenIn: typeOfLibrary)))"
