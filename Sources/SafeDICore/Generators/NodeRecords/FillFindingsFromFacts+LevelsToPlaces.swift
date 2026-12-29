@@ -95,14 +95,15 @@ extension FillFindingsFromFacts {
 		mutating func propertiesNotHanded(among properties: Set<Property>, at hole: SeamSignature.Hole) -> Set<Property> {
 			let labels = Set(properties.map(\.label))
 			let declarationsOnTheWay = declarationsOnTheWay(to: hole)
-			var valuesByLabel = [String: [(property: Property, declarations: [Declaration])]]()
+			var valuesByLabel = [String: [(property: Property, isTypeKnown: Bool, declarations: [Declaration])]]()
 			GenerationWork.record(hole.uncarriedDeclarations.count, by: .findingReadsOfValuesPlacesLeaveOut)
 			for value in hole.uncarriedDeclarations where labels.contains(value.property.label) {
-				valuesByLabel[value.property.label, default: []].append((value.property, declarations(named: value.declaringType, among: declarationsOnTheWay)))
+				valuesByLabel[value.property.label, default: []].append((value.property, !value.isReadFromRecord, declarations(named: value.declaringType, among: declarationsOnTheWay)))
 			}
 			return properties.filter { property in
-				// A value that gives the property's readers nothing leaves them `nil`, as in one module.
-				let values = valuesByLabel[property.label, default: []].filter { ScopeGenerator.provides($0.property, aFormReadBy: property) }
+				// A value that gives the property's readers nothing leaves them `nil`, as in one module. A stored record can hold a
+				// value's label alone, which says nothing of what the value gives: the run that works out the library says it.
+				let values = valuesByLabel[property.label, default: []].filter { !$0.isTypeKnown || ScopeGenerator.provides($0.property, aFormReadBy: property) }
 				let isEveryValueHandedOn = values.allSatisfy { value in
 					value.declarations.allSatisfy { propertiesHandedByDeclaration[$0]?.contains(value.property) == true }
 				}
