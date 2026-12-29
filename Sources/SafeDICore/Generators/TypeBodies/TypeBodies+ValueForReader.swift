@@ -752,16 +752,17 @@ extension TypeBodies {
 	///
 	/// Where the body's own type needs the label in another form, the type it calls hides the value from its readers
 	/// (`TypeBody.hidesFromReader(_:)`), unless it passes the value on to a type of the loop whose readers get it
-	/// (`rowsPassedOnInLoops`), or to one at which a mock of a type outside the loop enters it (`rowsPassedToEntries`): only
-	/// such mocks hand that one the value (`TypeBody.ReadValue.loopEnteredFromOutside`), as in 2.4.6. Two differences are left,
-	/// each only in trees whose own app 2.4.6 refuses once it holds the value. A type of the loop between the one that needs the label and the one the loop returns to has one row
+	/// (`rowsPassedOnInLoops`), or to one at which a mock of a type outside the loop enters it by a property of the label and
+	/// kind that the loop comes back to it by (`rowsPassedToEntries`): only such mocks hand that one the value
+	/// (`TypeBody.ReadValue.loopEnteredFromOutside`), as in 2.4.6. Two differences are left, each only in trees whose own app
+	/// 2.4.6 refuses once it holds the value. A type of the loop between the one that needs the label and the one the loop returns to has one row
 	/// for the readers of both, so where one of them gets the value in a later round, the other does too, and 2.4.6 gives it
 	/// `nil`. And where two types in the loop have a mock, or two outside it that enter it at different types, a reader that gets the value in a later round of
 	/// one mock gets it in the other’s too; 2.4.6 answers for each mock apart, which takes work that grows with the mocks
 	/// times the types.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
-	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOnInLoops: (byPublicMocks: Set<RowOfBody>, byOtherMocks: Set<RowOfBody>), rowsPassedToEntries: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenInPublicMocks: Bool, isHiddenInOtherMocks: Bool, loopEnteredFromOutside: Int?)] {
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOnInLoops: (byPublicMocks: Set<RowOfBody>, byOtherMocks: Set<RowOfBody>), rowsPassedToEntries: (handings: Set<HandingToRow>, rows: Set<RowOfBody>), rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenInPublicMocks: Bool, isHiddenInOtherMocks: Bool, loopEnteredFromOutside: Int?)] {
 		let body = bodies[index]
 		GenerationWork.record(body.calls.count, by: .answeringReadsFromAbove)
 		guard body.calls.contains(where: { !optionalRowsByBody[Int($0.body)].isEmpty }) else { return [] }
@@ -772,6 +773,7 @@ extension TypeBodies {
 			let position = Int(body.items[Int(called.spot)].dependency)
 			let isHandedInLoop = loops[index] == loops[Int(called.body)] && dependencies.indices.contains(position) && dependencies[position].isInstantiated
 			let labelsNotHanded = entries[entry(by: called, of: body)]
+			let function = releasedFunction(of: called, by: body)
 			let isBuiltBySendableBuilder = body.items[Int(called.spot)].property.propertyType.isSendable
 			let optionalRows = optionalRowsByBody[Int(called.body)]
 			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
@@ -788,7 +790,8 @@ extension TypeBodies {
 				let calledRow = RowOfBody(body: Int(called.body), row: row)
 				let isPassedOnByPublicMocks = !isLeftToOverride && rowsPassedOnInLoops.byPublicMocks.contains(calledRow)
 				let isPassedOnByOtherMocks = !isLeftToOverride && rowsPassedOnInLoops.byOtherMocks.contains(calledRow)
-				let loopEnteredFromOutside = !isLeftToOverride && !isPassedOnByOtherMocks && rowsPassedToEntries.contains(calledRow) ? loops[index] : nil
+				let isPassedToEntry = rowsPassedToEntries.rows.contains(calledRow) || rowsPassedToEntries.handings.contains(HandingToRow(row: calledRow, function: function))
+				let loopEnteredFromOutside = !isLeftToOverride && !isPassedOnByOtherMocks && isPassedToEntry ? loops[index] : nil
 				let isCaptured = !held.property.propertyType.isSendable
 					&& (body.isSendable || isBuiltBySendableBuilder || rowsCapturedByBuilders.contains(calledRow))
 				let isHanded = !isCaptured || isHandedInLoop && rowsRead.contains(calledRow) && (labelsNotHanded?.contains(held.property.label) == false || rowsHandedThroughEntries.contains(calledRow))
@@ -877,24 +880,32 @@ extension TypeBodies {
 		return LoopEntry(label: property.label, form: property.propertyType, type: ObjectIdentifier(bodies[Int(call.body)].scope.identity))
 	}
 
+	/// The property through which `body` makes `call`, in the form that stands for each kind of property that 2.4.6 writes one
+	/// function for: a constant and a value created lazily share it, and either kind of instantiator has its own.
+	func releasedFunction(of call: TypeBody.Call, by body: TypeBody) -> LoopEntry {
+		let entry = entry(by: call, of: body)
+		return entry.form.isAnyInstantiator ? entry : LoopEntry(label: entry.label, form: .constant, type: entry.type)
+	}
+
 	/// Three sets of rows. `rowsRead` holds each row that a type of any body reads where nothing its body needs hides the label
 	/// (`optionalRowsByBody`), and each that leads to one. `rows` holds each that a loop of `loops` hands on through one of
 	/// `entries` to such a type, before a type that needs the label in another form hides the value. `rowsPassedOn` holds each
 	/// that a loop hands on, through any property, to a type in the loop that reads it itself or builds a reader outside the
 	/// loop, where no type on the way, the row's own among them, needs the label in another form, and a mocked type hands
-	/// that type, and the one that builds it in the loop, the value on such a way too. `rowsPassedToEntries` holds each that a
-	/// loop hands on to a type at which a mock of a type outside the loop enters it with the value.
+	/// that type, and the one that builds it in the loop, the value on such a way too. `rowsPassedToEntries` holds what a
+	/// loop hands on to a type at which a mock of a type outside the loop enters it with the value, where both build the type
+	/// through one function of 2.4.6 (`releasedFunction(of:by:)`): the `handings` that make the type, and the `rows` that lead to one.
 	///
 	/// A caller may leave each row that `optionalRowsByBody` lists without a value, and so each it is handed on to. The work
 	/// grows with the bodies’ dependencies and reads and what their calls hand.
-	func rowsHandedThroughEntries(_ entries: [LoopEntry: Set<String>], intoLoops loops: [Int], optionalRowsByBody: [[OptionalRow]]) -> (rows: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOn: (byPublicMocks: Set<RowOfBody>, byOtherMocks: Set<RowOfBody>), rowsPassedToEntries: Set<RowOfBody>) {
-		var callersByRow = [RowOfBody: [(row: RowOfBody, isInLoop: Bool, isEntry: Bool, isHiddenByCaller: Bool)]]()
+	func rowsHandedThroughEntries(_ entries: [LoopEntry: Set<String>], intoLoops loops: [Int], optionalRowsByBody: [[OptionalRow]]) -> (rows: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOn: (byPublicMocks: Set<RowOfBody>, byOtherMocks: Set<RowOfBody>), rowsPassedToEntries: (handings: Set<HandingToRow>, rows: Set<RowOfBody>)) {
+		var callersByRow = [RowOfBody: [(row: RowOfBody, function: LoopEntry, isInLoop: Bool, isEntry: Bool, isHiddenByCaller: Bool)]]()
 		// The rows a mocked type hands a value, and what each row is handed on to by a type that doesn't hide it.
 		var handedByPublicMocks = Set<RowOfBody>()
 		var handedByOtherMocks = Set<RowOfBody>()
 		var calledRowsByRow = [RowOfBody: [RowOfBody]]()
 		// What enters a loop: the row, and the caller's own that gives it the value, or none where a mocked type outside does.
-		var rowsEntered = [(row: RowOfBody, above: RowOfBody?)]()
+		var rowsEntered = [(row: RowOfBody, above: RowOfBody?, function: LoopEntry)]()
 		var steps = 0
 		let neededByBody = bodies.map(neededFromAbove(by:))
 		for index in bodies.indices {
@@ -903,6 +914,7 @@ extension TypeBodies {
 				steps += call.answers.count
 				let isInLoop = loops[Int(call.body)] == loops[index]
 				let labelsNotHanded = entries[entry(by: call, of: bodies[index])]
+				let function = releasedFunction(of: call, by: bodies[index])
 				for (row, answer) in call.answers.enumerated() {
 					let value = values[Int(bodies[Int(call.body)].rows[row].value)]
 					let calledRow = RowOfBody(body: Int(call.body), row: row)
@@ -915,19 +927,19 @@ extension TypeBodies {
 								handedByOtherMocks.insert(calledRow)
 							}
 							if isUnhiddenEntry, bodies[index].handsValueInEveryRound(ofLoop: loops[Int(call.body)]) {
-								rowsEntered.append((calledRow, nil))
+								rowsEntered.append((calledRow, nil, function))
 							}
 						} else if case let .row(above) = answer {
 							let row = RowOfBody(body: index, row: Int(above))
 							calledRowsByRow[row, default: []].append(calledRow)
 							if isUnhiddenEntry {
-								rowsEntered.append((calledRow, row))
+								rowsEntered.append((calledRow, row, function))
 							}
 						}
 					}
 					guard case let .row(above) = answer, !Self.isHidden(value, by: neededByBody[Int(call.body)]) else { continue }
 					let isEntry = isInLoop && labelsNotHanded?.contains(value.property.label) == false
-					callersByRow[calledRow, default: []].append((RowOfBody(body: index, row: Int(above)), isInLoop, isEntry, Self.isHidden(value, by: neededByBody[index])))
+					callersByRow[calledRow, default: []].append((RowOfBody(body: index, row: Int(above)), function, isInLoop, isEntry, Self.isHidden(value, by: neededByBody[index])))
 				}
 			}
 		}
@@ -984,13 +996,23 @@ extension TypeBodies {
 			byPublicMocks: rowsPassedOn(handedByMocks: handedByPublicMocks, arePublic: true),
 			byOtherMocks: rowsPassedOn(handedByMocks: handedByOtherMocks, arePublic: false),
 		)
-		// A mock that enters a loop at a type builds it there in every round through one function, which holds the value.
+		// 2.4.6 builds a type through one function per label and kind of property. So a mock that enters a loop at a type hands it
+		// the value again only where the loop comes back to it through the function that the mock entered by.
 		steps += rowsEntered.count + callersByRow.count
-		let valuesEntered = Set(rowsEntered.lazy.filter { $0.above.map(handedByOtherMocks.contains) != false }.map { valueOfType($0.row) })
-		var passedToEntries = Set(callersByRow.keys.lazy.filter { read.contains($0) && valuesEntered.contains(valueOfType($0)) })
-		var pending = Array(passedToEntries)
+		let handingsEntered = Set(rowsEntered.lazy.filter { $0.above.map(handedByOtherMocks.contains) != false }.map { HandingOfValue(value: valueOfType($0.row), function: $0.function) })
+		var passedToEntries = (handings: Set<HandingToRow>(), rows: Set<RowOfBody>())
+		var pending = [RowOfBody]()
+		for (row, callers) in callersByRow where read.contains(row) {
+			steps += callers.count
+			for caller in callers where caller.isInLoop && handingsEntered.contains(HandingOfValue(value: valueOfType(row), function: caller.function)) {
+				passedToEntries.handings.insert(HandingToRow(row: row, function: caller.function))
+				if !caller.isHiddenByCaller, passedToEntries.rows.insert(caller.row).inserted {
+					pending.append(caller.row)
+				}
+			}
+		}
 		while let row = pending.popLast() {
-			pending += rowsPassing(row).filter { passedToEntries.insert($0).inserted }
+			pending += rowsPassing(row).filter { passedToEntries.rows.insert($0).inserted }
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 		return (handed, read, passedOn, passedToEntries)
@@ -1032,6 +1054,18 @@ extension TypeBodies {
 	private struct ValueOfType: Hashable {
 		let type: ObjectIdentifier
 		let value: Int32
+	}
+
+	/// The value `value` that a function of 2.4.6 hands the type it builds.
+	private struct HandingOfValue: Hashable {
+		let value: ValueOfType
+		let function: LoopEntry
+	}
+
+	/// The row `row` that a function of 2.4.6 hands the type it builds.
+	struct HandingToRow: Hashable {
+		let row: RowOfBody
+		let function: LoopEntry
 	}
 
 	/// A property of the label `label` and the form `form` that builds the type `type`.
