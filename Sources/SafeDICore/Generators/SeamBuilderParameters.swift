@@ -748,19 +748,23 @@ extension DependencyTreeGenerator {
 			var declarations = [NearestDeclaration]()
 			/// The number of the list among those that the paths to many calls share, `nil` for one of a single call.
 			var number: Int?
+			/// Whether some of `declarations` are of levels further in.
+			var hasDeclarationsOfOtherLevels = false
 		}
 
 		struct NearestDeclaration {
 			let declaration: SeamSignature.Hole.UncarriedDeclaration
-			/// Whether the library type whose place the path fills there hands it on, or its own level does.
-			let isHandedOn: Bool
+			/// The level of the path that declares it, and where in that level's list.
+			let level: Int
+			let index: Int
 			/// Where it stands in the lists that many paths share, `nil` for a declaration of a list that one path has.
 			let source: Source?
+			/// Whether it is bound before some of its scope's children and not before others.
+			let isChild: Bool
 
 			struct Source: Hashable {
 				let list: Int
 				let index: Int
-				let isHandedOn: Bool
 			}
 		}
 
@@ -793,37 +797,51 @@ extension DependencyTreeGenerator {
 	/// no value, so it stands only where no type further out declares the property. Beneath two types that each make a value
 	/// of one name and type, one module reads the nearer type’s, so the call tells of that one, where the outer one stood.
 	///
-	/// The tree's walk goes from call to call, whose paths mostly begin alike. So the levels that the path to a call begins with, as the
-	/// path before it did, are kept, and only those that follow are read: over a tree, each level is read once for each way on
-	/// from it that the walk takes, however long the paths beneath are.
-	private struct NearestDeclarationsOnPath {
+	/// The tree's walk goes from call to call, whose paths mostly begin alike: one call beneath a type leaves it by another child than
+	/// the next one does, but the type declares the same. So the lists that the path to a call begins with, as the path before it did,
+	/// are kept, and only those that follow are read. Which of them the way on from each level hands on is asked for only where it can
+	/// tell a place something new (`SiteAdditions`).
+	fileprivate struct NearestDeclarationsOnPath {
 		private(set) var levels = [CallPassingUpPlaces.NearestDeclarations]()
 
 		/// Leaves in `levels` what the path to `call` declares, and returns the declarations that it read.
 		mutating func move(to call: CallPassingUpPlaces) -> Int {
 			let path = call.pathDeclarations
-			func key(at level: Int) -> LevelRead.Key? {
-				path[level].levelIndex.map { LevelRead.Key(levelIndex: $0, list: path[level].number, isHandedOn: call.areLevelsHandedOn[level], isLast: level == path.count - 1) }
-			}
 			var kept = 0
-			while kept < min(path.count, levelsRead.count), let read = levelsRead[kept].key, read == key(at: kept) {
+			while kept < min(path.count, levelsRead.count), let number = path[kept].number, number == levelsRead[kept].levelOnPath.number, (path[kept].level == nil) == (levelsRead[kept].levelOnPath.level == nil) {
 				kept += 1
 			}
 			while levelsRead.count > kept {
 				removeLast()
 			}
 			var work = 0
-			for level in kept..<path.count {
-				work += path[level].declarations.count
-				append(path[level], isHandedOn: call.areLevelsHandedOn[level], as: key(at: level), isLast: level == path.count - 1)
+			for level in path.indices {
+				let wayOn = path[level].levelIndex.map { WayOn(level: $0, isLevelHandedOn: call.areLevelsHandedOn[level], isLast: level == path.count - 1) }
+				if level < kept {
+					levelsRead[level].levelOnPath = path[level]
+				} else {
+					work += path[level].declarations.count
+					append(path[level])
+				}
+				levelsRead[level].isLevelHandedOn = call.areLevelsHandedOn[level]
+				levelsRead[level].isLast = level == path.count - 1
+				if wayOn == nil || wayOn != levelsRead[level].wayOn {
+					levelsRead[level].wayOn = wayOn
+					levelsRead[level].numberOfWayOn = wayOn.map { wayOn in
+						let number = numbersOfWaysOn[wayOn] ?? numbersOfWaysOn.count
+						numbersOfWaysOn[wayOn] = number
+						return number
+					}
+				}
 			}
 			for level in levels.indices where !levelsRead[level].isNumbered {
 				levelsRead[level].isNumbered = true
 				work += levels[level].declarations.count
+				levels[level].hasDeclarationsOfOtherLevels = levels[level].declarations.contains { $0.level != level }
 				let sources = levels[level].declarations.compactMap(\.source)
 				if sources.count == levels[level].declarations.count {
-					let number = numbers[sources] ?? numbers.count
-					numbers[sources] = number
+					let number = numbersOfLists[sources] ?? numbersOfLists.count
+					numbersOfLists[sources] = number
 					levels[level].number = number
 				} else {
 					levels[level].number = nil
@@ -832,19 +850,37 @@ extension DependencyTreeGenerator {
 			return work
 		}
 
+		/// Whether the library type whose place the path fills there hands on `nearest`, or its own level does.
+		func isHandedOn(_ nearest: CallPassingUpPlaces.NearestDeclaration) -> Bool {
+			let read = levelsRead[nearest.level]
+			return read.isLevelHandedOn || (!read.isLast && read.levelOnPath.handsOnDeclaration(at: nearest.index))
+		}
+
+		/// Whether the way on from `level` hands on nothing that the level declares.
+		func handsOnNothing(from level: Int) -> Bool {
+			!levelsRead[level].isLevelHandedOn && (levelsRead[level].isLast || levelsRead[level].levelOnPath.level == nil)
+		}
+
+		/// What tells the way on from `level` from every other one, `nil` where the declarations that stand at the level leave others too.
+		func numberOfWayOn(from level: Int) -> Int? {
+			levels[level].hasDeclarationsOfOtherLevels ? nil : levelsRead[level].numberOfWayOn
+		}
+
 		// MARK: Private
+
+		private struct WayOn: Hashable {
+			let level: Int
+			let isLevelHandedOn: Bool
+			let isLast: Bool
+		}
 
 		/// A level of the path that `levels` holds, with what it changed there.
 		private struct LevelRead {
-			struct Key: Equatable {
-				let levelIndex: Int
-				let list: Int?
-				let isHandedOn: Bool
-				let isLast: Bool
-			}
-
-			/// What tells the level from every other one, `nil` for one that no other path has.
-			let key: Key?
+			var levelOnPath: CallPassingUpPlaces.LevelOnPath
+			var isLevelHandedOn = false
+			var isLast = false
+			var wayOn: WayOn?
+			var numberOfWayOn: Int?
 			/// The properties that no level further out declares.
 			var properties = [Property]()
 			/// What stood further out where this level's declaration is the nearer one, in the order that this level took the places.
@@ -855,18 +891,20 @@ extension DependencyTreeGenerator {
 		private var levelsRead = [LevelRead]()
 		private var positionByProperty = [Property: (level: Int, index: Int)]()
 		/// The number of each list that some path has told of.
-		private var numbers = [[CallPassingUpPlaces.NearestDeclaration.Source]: Int]()
+		private var numbersOfLists = [[CallPassingUpPlaces.NearestDeclaration.Source]: Int]()
+		private var numbersOfWaysOn = [WayOn: Int]()
 
-		private mutating func append(_ levelOnPath: CallPassingUpPlaces.LevelOnPath, isHandedOn isLevelHandedOn: Bool, as key: LevelRead.Key?, isLast: Bool) {
+		private mutating func append(_ levelOnPath: CallPassingUpPlaces.LevelOnPath) {
 			let level = levels.count
 			levels.append(CallPassingUpPlaces.NearestDeclarations())
-			var read = LevelRead(key: key)
+			var read = LevelRead(levelOnPath: levelOnPath)
 			for (index, declaration) in levelOnPath.declarations.enumerated() {
-				let isHandedOn = isLevelHandedOn || (!isLast && levelOnPath.handsOnDeclaration(at: index))
 				let nearest = CallPassingUpPlaces.NearestDeclaration(
 					declaration: declaration,
-					isHandedOn: isHandedOn,
-					source: levelOnPath.number.map { .init(list: $0, index: index, isHandedOn: isHandedOn) },
+					level: level,
+					index: index,
+					source: levelOnPath.number.map { .init(list: $0, index: index) },
+					isChild: levelOnPath.level != nil && levelOnPath.kinds[index].child != nil,
 				)
 				if let outer = positionByProperty[declaration.property] {
 					if levelOnPath.level == nil || !levelOnPath.kinds[index].isReceivedByLibraryType {
@@ -989,7 +1027,7 @@ extension DependencyTreeGenerator {
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
-						boundOnPathToCall: call.isBeneathPlaceLeftNil ? [] : nearestDeclarations.levels,
+						boundOnPathToCall: call.isBeneathPlaceLeftNil ? nil : nearestDeclarations,
 						handedByCall: call.isBeneathPlaceLeftNil ? [] : forwardedToPlace + insideFills.carriedByReenteringCalls,
 						withReason: .boundByPassingUpSeam(seam: seamType, module: seamModule, place: presentedPlace.place),
 						uncarriedDeclarations: way.uncarriedDeclarations,
@@ -1468,20 +1506,15 @@ extension DependencyTreeGenerator {
 		}
 
 		/// Adds what a call that presents the site leaves uncarried, from a call that needs the builder `@Sendable` when
-		/// `isSendable`: `pathDeclarations`, which are bound on its path, and `handedByCall`, both for `reason`, then
+		/// `isSendable`: those of `path`, which are bound on it, and `handedByCall`, both for `reason`, then
 		/// `uncarriedDeclarations`, then `calledCopyDeclarations`, each where its label is not yet added. A declaration is given its
-		/// reason only where it is kept, since the paths of many calls bind the same labels. A level that the path of an earlier call
-		/// led through too adds nothing again. `work` counts each level and each declaration read of one.
-		mutating func add(boundOnPathToCall pathDeclarations: [CallPassingUpPlaces.NearestDeclarations], handedByCall: [SeamSignature.Hole.UncarriedDeclaration], withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field], work: inout Int) {
-			work += pathDeclarations.count + handedByCall.count
-			for level in pathDeclarations {
-				if let number = level.number, !levelsAdded.insert(number).inserted {
-					continue
-				}
-				work += level.declarations.count
-				for nearest in level.declarations {
-					add(nearest.declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: nearest.isHandedOn)
-				}
+		/// reason only where it is kept, since the paths of many calls bind the same labels. Of a list that the path of an earlier call
+		/// led through too, only what that one handed on can say more. `work` counts each level and each declaration read of one.
+		fileprivate mutating func add(boundOnPathToCall path: NearestDeclarationsOnPath?, handedByCall: [SeamSignature.Hole.UncarriedDeclaration], withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration], isSendable: Bool, fieldsHandedOn newFieldsHandedOn: [SeamSignature.Hole.Field], work: inout Int) {
+			work += handedByCall.count
+			if let path {
+				work += path.levels.count
+				add(path, withReason: reason, work: &work)
 			}
 			for declaration in handedByCall {
 				add(declaration, withReason: reason, isBoundOnPathToCall: true)
@@ -1501,8 +1534,57 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// The numbers of the levels added that the paths to many calls share (`CallPassingUpPlaces.NearestDeclarations`).
-		private var levelsAdded = Set<Int>()
+		private mutating func add(_ path: NearestDeclarationsOnPath, withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason, work: inout Int) {
+			for (position, level) in path.levels.enumerated() {
+				let wayOn = path.numberOfWayOn(from: position)
+				var handedOnBefore = level.number.flatMap { handedOnByList.removeValue(forKey: $0) }
+				defer {
+					if let number = level.number {
+						handedOnByList[number] = handedOnBefore
+					}
+				}
+				let isRead = handedOnBefore != nil
+				guard !isRead || wayOn == nil || handedOnBefore?.wayOn != wayOn else { continue }
+				var stillHandedOn = HandedOnOfList(wayOn: wayOn)
+				var indices = Array(level.declarations.indices)
+				if let handedOnBefore {
+					// What isn't a child is handed on by every way on from its level, but by one that hands on nothing.
+					if level.hasDeclarationsOfOtherLevels || path.handsOnNothing(from: position) {
+						indices = (handedOnBefore.children + handedOnBefore.others).sorted()
+					} else {
+						indices = handedOnBefore.children
+						stillHandedOn.others = handedOnBefore.others
+					}
+				}
+				work += indices.count
+				for index in indices {
+					let nearest = level.declarations[index]
+					let isHandedOn = path.isHandedOn(nearest)
+					if isHandedOn {
+						if nearest.isChild {
+							stillHandedOn.children.append(index)
+						} else {
+							stillHandedOn.others.append(index)
+						}
+					}
+					if !isRead || !isHandedOn {
+						add(nearest.declaration, withReason: reason, isBoundOnPathToCall: true, isHandedOn: isHandedOn)
+					}
+				}
+				handedOnBefore = stillHandedOn
+			}
+		}
+
+		/// Of a list of a level that the paths to many calls share, the declarations that every one of them so far handed on.
+		private struct HandedOnOfList {
+			/// The way on from the level that was read last.
+			let wayOn: Int?
+			var children = [Int]()
+			var others = [Int]()
+		}
+
+		/// By the number of each list added (`CallPassingUpPlaces.NearestDeclarations`).
+		private var handedOnByList = [Int: HandedOnOfList]()
 
 		private mutating func add(_ newDeclaration: SeamSignature.Hole.UncarriedDeclaration, withReason reason: SeamSignature.Hole.UncarriedDeclaration.Reason? = nil, isBoundOnPathToCall: Bool, isHandedOn: Bool = false) {
 			func declaration() -> SeamSignature.Hole.UncarriedDeclaration {
