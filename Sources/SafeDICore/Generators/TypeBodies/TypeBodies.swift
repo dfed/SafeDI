@@ -4241,9 +4241,10 @@ struct TypeBodies: Sendable {
 	/// takes every level so that can’t go to it as `sending`, whatever it holds: the level comes back through that library’s
 	/// carrier, which can’t say that it gives the level away. The closure’s result is plain there too. A mock’s doesn’t, for the
 	/// reason below. Where every builder of the loop is a plain `Instantiator`, and the one that opens it too, Swift 6.2 then
-	/// reports no race: an app whose filled place shares an object that isn’t `Sendable` with the actor compiles, as with SafeDI
-	/// 2.4.6. A level that says `sending` would stop the safe apps with the same error. Where a builder is `Sendable`, the app’s
-	/// function captures the object, and Swift refuses it.
+	/// reports no race: an app that fills a place only if available, with an object that shares a value that isn’t `Sendable` with
+	/// the actor, compiles, as with SafeDI 2.4.6. A level that says `sending` would stop the safe apps with the same error. Such a
+	/// loop with a place that the app must fill keeps that level (`actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
+	/// Where a builder is `Sendable`, the app’s function captures the object, and Swift refuses it.
 	///
 	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
 	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
@@ -4338,6 +4339,7 @@ struct TypeBodies: Sendable {
 		// The rows that actors take which open themselves again through another library type.
 		var heldByActorsInLoops = Set<RowOfBody>()
 		let actorsInLoops = forMockGeneration ? [] : actorsOpenedAgainThroughLibraries(among: actors, countingStepsIn: &steps)
+		let actorsStoppedInLoops = actorsInLoops.isEmpty ? [] : actorsWithPlacesAppsMustFill(among: actorsInLoops, callers: callers, countingStepsIn: &steps)
 		for index in actors {
 			let sendableItems = itemsSurelySendable(ofBody: index)
 			let firstHeld = toVisit.count
@@ -4363,7 +4365,7 @@ struct TypeBodies: Sendable {
 					takenByActorsThemselves.insert(held)
 				}
 			}
-			if actorsInLoops.contains(index) {
+			if actorsInLoops.contains(index), !actorsStoppedInLoops.contains(index) {
 				heldByActorsInLoops.formUnion(toVisit[firstHeld...])
 			}
 		}
@@ -4443,6 +4445,7 @@ struct TypeBodies: Sendable {
 		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
 			bodies[taken.body].rows[taken.row].isReadUncheckedForActor = mayBeReadUnchecked.contains(taken) || readUncheckedInLoops.contains(taken)
+			bodies[taken.body].rows[taken.row].isReadByWrappersOfActor = actorsStoppedInLoops.contains(taken.body)
 		}
 		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {
@@ -4537,6 +4540,41 @@ struct TypeBodies: Sendable {
 			toVisit += takers[taken, default: []]
 		}
 		return found
+	}
+
+	/// Those of `actorsInLoops` (`actorsOpenedAgainThroughLibraries(among:countingStepsIn:)`) whose loop has only plain builders
+	/// and a place that the app must fill. There Swift 6.2 says nothing where the app’s object shares a value that isn’t
+	/// `Sendable` with the actor, and SafeDI 2.4.6’s code never compiled (“closure captures 'blind' before it is declared”), so
+	/// Swift goes on refusing the level that the actor takes. A place filled only if available compiled with SafeDI 2.4.6, as
+	/// silently as here.
+	private func actorsWithPlacesAppsMustFill(among actorsInLoops: Set<Int>, callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Set<Int> {
+		var toVisit = [Int]()
+		for (index, body) in bodies.enumerated() where !body.isSendable {
+			steps += 1 + body.items.count
+			let holdsRequiredPlace = body.items.contains { item in
+				if case .place = item.kind {
+					!item.property.typeDescription.isOptional
+				} else {
+					false
+				}
+			}
+			if holdsRequiredPlace {
+				toVisit.append(index)
+			}
+		}
+		var found = Set<Int>()
+		var loops = Set<Int32>()
+		while let index = toVisit.popLast() {
+			guard found.insert(index).inserted else { continue }
+			if bodies[index].isInLoopOfCalls {
+				loops.insert(bodies[index].loopOfCalls)
+			}
+			// What a library type reads from its caller’s level goes to it through its own carrier, where the app checks it.
+			guard !bodies[index].isLibraryCall else { continue }
+			steps += 1 + callers[index].count
+			toVisit += callers[index].lazy.map(\.body).filter { !bodies[$0].isSendable }
+		}
+		return actorsInLoops.filter { !bodies[$0].isSendable && loops.contains(bodies[$0].loopOfCalls) }
 	}
 
 	/// The bodies of `actors` that a library’s own tree builds in a loop of calls which leads through another library type.

@@ -246,7 +246,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 	}
 
 	/// Each room, three deep, has a blind of its own, or none where the app has none, as in one module.
-	@Test(arguments: Loop.allCases, [false, true])
+	@Test(arguments: Loop.allCases.filter { !$0.isRefusedInLibrary }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachRoomAsInOneModule_whenPoleInPlaceOfAnotherLibraryBuildsRoomAgain(loop: Loop, reversed: Bool) async throws {
 		try await expectSameValuesAsInOneModule(Self.app(loop), reversed: reversed)
@@ -254,17 +254,39 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 
 	/// Each room's blind reads the tally that the app's root keeps, which is `Sendable`, so an actor of the loop and the root may
 	/// share it.
-	@Test(arguments: Loop.allCases.filter { $0.blind != .leftOpen }, [false, true])
+	@Test(arguments: Loop.allCases.filter { $0.blind != .leftOpen && !$0.isRefusedInLibrary }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachRoomAsInOneModule_whenBlindReadsSendableTallyThatRootKeeps(loop: Loop, reversed: Bool) async throws {
 		try await expectSameValuesAsInOneModule(Self.app(loop, sharesTally: true), reversed: reversed)
 	}
 
+	/// Where the app must fill the room's place and the house opens the loop with a builder, the app's `Shade` can share the
+	/// root's tally with an actor of the loop, and Swift says nothing where every builder is plain. SafeDI 2.4.6 wrote code there
+	/// that Swift refuses, whether anything is shared or not (“closure captures 'blind' before it is declared”), so the
+	/// library's code is refused here too.
+	@Test(
+		.enabled(if: compileVerificationIsEnabled, "Swift judges the library, which compiles only when compile verification is enabled"),
+		arguments: Loop.allCases.filter(\.isRefusedInLibrary).flatMap { loop in [false, true].map { (loop: loop, isBlindHeldByDesk: $0) } },
+		[false, true],
+	)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenLoopOfPlainBuildersHasPlaceTheAppMustFill(room: (loop: Loop, isBlindHeldByDesk: Bool), reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.app(room.loop, isBlindHeldByDesk: room.isBlindHeldByDesk).modules(reversed: reversed),
+			integration: .swiftPackagePlugin,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("sending 'room' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// `count` houses each have a loop of their own. The library looks at the levels of each, and at the reads of each function,
-	/// as often, however many there are.
-	@Test
+	/// as often, however many there are, and so whether the app must fill the place of each room or may leave it open.
+	@Test(arguments: ["@Instantiated public let blind: any Blind", "@Instantiated(onlyIfAvailable: true) public let blind: (any Blind)?"])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_addsAsMuchForEachHouse_whenPoleOfEachBuildsItsRoomAgain() async throws {
+	mutating func run_addsAsMuchForEachHouse_whenPoleOfEachBuildsItsRoomAgain(place: String) async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for count in [10, 20, 40] {
 			let totals = GenerationWorkTotals()
@@ -285,7 +307,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 							packageName: "shop",
 							swiftFileContent: ["public protocol Blind {}"] + (0..<count).flatMap {
 								[
-									"import Porches\n" + seamFixtureType(named: "Room\($0)", isFinalClass: true, declarations: ["@Instantiated public let gate: Gate\($0)", "@Instantiated public let blind: any Blind"]),
+									"import Porches\n" + seamFixtureType(named: "Room\($0)", isFinalClass: true, declarations: ["@Instantiated public let gate: Gate\($0)", place]),
 									"""
 									import Porches
 
@@ -343,6 +365,12 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 			}
 		}
 
+		/// Whether Swift refuses the library’s code: the pole is an actor, the house opens the loop with a builder, and the app must
+		/// fill the room’s place.
+		var isRefusedInLibrary: Bool {
+			isPoleActor && !isHeldByHouse && blind == .required
+		}
+
 		var testDescription: String {
 			"\(isHeldByHouse ? "Room" : "Instantiator<Room>") in House, actors: \([isRoomActor ? "Room" : nil, isPoleActor ? "Pole" : nil].compactMap(\.self).joined(separator: " and ")), blind \(blind)"
 		}
@@ -359,7 +387,7 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
-	private static func app(_ loop: Loop, sharesTally: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(_ loop: Loop, isBlindHeldByDesk: Bool = false, sharesTally: Bool = false) -> LibraryOwnTreeApp {
 		let blind = loop.blind == .required ? (attribute: "@Instantiated", type: "any Blind") : (attribute: "@Instantiated(onlyIfAvailable: true)", type: "(any Blind)?")
 		func kind(isActor: Bool) -> (keyword: String, conformance: String, modifier: String, builderModifier: String) {
 			isActor ? ("actor", "", "nonisolated ", "nonisolated(unsafe) ") : ("final class", ", @unchecked Sendable", "", "")
@@ -380,10 +408,17 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 			public protocol Blind: Sendable {}
 			@Instantiable
 			public \(room.keyword) Room: Instantiable\(room.conformance) {
-				public init(gate: Gate, blind: \(blind.type)) { self.gate = gate; self.blind = blind }
+				public init(gate: Gate, \(isBlindHeldByDesk ? "desk: Desk" : "blind: \(blind.type)")) { self.gate = gate; \(isBlindHeldByDesk ? "self.desk = desk" : "self.blind = blind") }
 				@Instantiated \(room.modifier)public let gate: Gate
-				\(blind.attribute) \(room.modifier)public let blind: \(blind.type)
+				\(isBlindHeldByDesk ? "@Instantiated" : blind.attribute) \(room.modifier)public let \(isBlindHeldByDesk ? "desk: Desk" : "blind: \(blind.type)")
+			}\(!isBlindHeldByDesk ? "" : """
+
+			@Instantiable
+			public final class Desk: Instantiable, Sendable {
+				public init(blind: \(blind.type)) { self.blind = blind }
+				\(blind.attribute) public let blind: \(blind.type)
 			}
+			""")
 			@Instantiable(fulfillingAdditionalTypes: [(any Post).self])
 			public \(pole.keyword) Pole: Instantiable, Post\(pole.conformance) {
 				public init(room: Instantiator<Room>) { self.room = room }

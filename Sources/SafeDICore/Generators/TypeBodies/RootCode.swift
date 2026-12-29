@@ -374,7 +374,8 @@ struct RootCode {
 	/// function builds at once still calls the closure: Swift would take a level that is handed on beside a parameter for the
 	/// parameter’s own.
 	///
-	/// A mock’s level stays in the closure, as it may hold a builder that a test goes on using
+	/// A level that Swift has to refuse stays in the closure (`TypeBody.Row.isReadByWrappersOfActor`), and so does a mock’s, as it
+	/// may hold a builder that a test goes on using
 	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
 	///
 	/// It reads each answer of the function’s calls once.
@@ -405,7 +406,7 @@ struct RootCode {
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(readsFirstInSwift5Mode.levelNames[index]).union(readsFirstInSwift5Mode.memberNames[index])
 		return body.rowsInParameterOrder.reduce(into: [:]) { names, row in
 			let rowOfRoot = function.firstRow + Int(row)
-			guard reads.rows[rowOfRoot].isParameter, reads.rows[rowOfRoot].isReadByClosureForActor, readByWrappers.contains(row) else { return }
+			guard reads.rows[rowOfRoot].isParameter, reads.rows[rowOfRoot].isReadByClosureForActor, !body.rows[Int(row)].isReadByWrappersOfActor, readByWrappers.contains(row) else { return }
 			let name = InventedName(.level, of: rowNames[rowOfRoot]).free { taken.contains($0) || namesAround.contains($0) }
 			taken.insert(name)
 			names[rowOfRoot] = name
