@@ -32,6 +32,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 		enum Kind: String {
 			case knownBreak = "known-break"
 			case exemption = "exempted"
+			/// A difference from the older release that no rule covers and the maintainer hasn’t accepted or rejected yet. Its
+			/// shard reports it as listed, so that a new difference stands out, and release acceptance as a whole fails as long
+			/// as one is listed (`combine-release-acceptance-reports.py`).
+			case awaitingDecision = "awaiting-decision"
 			/// A graph whose probe spends even `DifferentialValueLimits.isolatedFuzzerGraph`'s traversals on both releases,
 			/// so the comparator describes none of its values beneath that node: class X, as the corpus's own known issue
 			/// lists the seed; or a graph no probe compares a value of.
@@ -61,11 +65,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 				&& (expectedDetailsDigest.map { $0 == verdict.detailsDigest } ?? true)
 		}
 
-		/// A known break and an exemption are breaks, a graph beyond the comparator is class X, and an open defect is either:
-		/// a probe that crashes leaves its graph's values uncompared.
+		/// A known break, an exemption and a difference that awaits a decision are breaks, a graph beyond the comparator is
+		/// class X, and an open defect is either: a probe that crashes leaves its graph's values uncompared.
 		var classFitsKind: Bool {
 			switch kind {
-			case .knownBreak, .exemption:
+			case .knownBreak, .exemption, .awaitingDecision:
 				verdictClass.isBreak
 			case .beyondComparator:
 				verdictClass == .valuesNotCompared
@@ -224,9 +228,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .seam, seed: 1_849, kind: .exemption, verdictClass: .valuesDiffer, reason: callersNearestDeclarationReason),
 		],
 		"2.4.6": ([
-			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
-			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
+			// The test matrix's connect-320 and connect-380.
+			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .awaitingDecision, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
+			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .awaitingDecision, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 		] + lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleGraphsWithoutProbes).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
@@ -307,7 +311,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				422, 425, 434, 505, 506, 549, 553, 558, 584, 600, 641, 732, 757, 776, 786, 807, 828, 917, 987, 1_277,
 				1_397, 1_777, 1_804, 2_008, 2_268, 2_410,
 			]),
-			exemptions(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
+			awaitingDecision(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
 				209,
 			]),
 			openDefects(.crossModuleConnect, .currentRejects, reason: cannotGenerateYetReason, seeds: [
@@ -347,7 +351,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				414, 454, 482, 483, 492, 511, 533, 537,
 			]),
-			exemptions(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				1_534, 1_566, 1_665, 2_462, 2_809, 2_829, 2_903, 2_907, 3_044,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
@@ -396,10 +400,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleManual, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				488,
 			]),
-			exemptions(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				126, 181, 224,
 			]),
-			exemptions(.crossModuleManual, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				133, 637,
 			]),
 			openDefects(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
@@ -420,7 +424,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				17, 35, 45, 62, 71, 108, 112, 167, 215, 284, 293, 319, 327, 346, 366, 376, 449, 469, 487, 494, 530, 531,
 				540, 546, 558, 571, 579, 588, 634, 662, 668, 669,
 			]),
-			exemptions(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29,
 				30, 31, 32, 33, 34, 36, 37, 39, 40, 41, 42, 43, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
 				60, 61, 63, 64, 65, 66, 67, 68, 69, 70, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87,
@@ -474,24 +478,24 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_096, 1_099, 1_100, 1_101, 1_103, 1_104, 1_105, 1_106, 1_107, 1_108, 1_109, 1_112, 1_113, 1_114, 1_115,
 				1_116, 1_117, 1_118, 1_119, 1_120, 1_121,
 			]),
-			exemptions(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				24, 30, 45, 47, 50, 51, 52, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 109, 110, 111, 112,
 				113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 178, 179, 181, 182, 183, 184, 186, 187, 188, 189,
 				190, 191, 192, 193, 194, 197, 199, 200, 202, 203, 204, 206, 207, 209, 210, 211, 927,
 			]),
-			exemptions(.crossModuleFills, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
+			awaitingDecision(.crossModuleFills, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
 				225,
 			]),
-			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
+			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
 				114,
 			]),
-			exemptions(.loopMatrix, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.loopMatrix, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				17, 70, 620, 630, 632, 633, 639, 648, 658, 660, 664, 667,
 			]),
-			exemptions(.crossModuleTypes, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleTypes, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				67, 155, 414, 425, 450, 477, 506, 559, 2_053, 2_054,
 			]),
-			exemptions(.crossModuleAbove, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				0, 3, 49, 54, 57, 61, 63, 76, 84, 85, 86, 90, 125, 130, 133, 146, 149, 154, 155, 160, 170, 172, 179,
 				191, 193, 208, 214, 218, 242, 251, 253, 255, 266, 268, 285, 295, 321, 322, 327, 333, 334, 341, 348, 350,
 				357, 362, 365, 395, 399, 404, 409, 413, 431, 432, 433, 441, 444, 447, 450, 456, 461, 462, 463, 464, 465,
@@ -515,7 +519,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				2_974, 2_989, 2_992, 2_994, 3_004, 3_007, 3_016, 3_018, 3_021, 3_022, 3_024, 3_026, 3_031, 3_036, 3_038,
 				3_042, 3_045, 3_051, 3_053, 3_055, 3_057, 3_061, 3_065,
 			]),
-			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				8, 12, 26, 27, 29, 31, 41, 49, 51, 54, 57, 58, 61, 62, 64, 67, 72, 74, 75, 77, 78, 80, 81, 88, 89, 92,
 				94, 97, 106, 108, 109, 110, 112, 122, 128, 129, 131, 133, 138, 142, 147, 150, 153, 157, 158, 163, 164,
 				165, 166, 168, 171, 174, 180, 194, 196, 204, 211, 216, 223, 227, 230, 232, 235, 236, 237, 239, 241, 245,
@@ -525,10 +529,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 				452, 456, 458, 462, 464, 473, 474, 475, 476, 477, 479, 482, 485, 490, 492, 509, 512, 518, 519, 520, 521,
 				523, 525, 537, 544, 548, 549, 553, 554, 561, 562, 563, 564,
 			]),
-			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				76, 89, 92, 93, 101, 103, 108, 111, 175, 383, 437, 450, 464, 471, 473,
 			]),
-			exemptions(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				22, 25, 26, 89,
 			]),
 			exemptions(.seam, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
@@ -546,29 +550,29 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_355, 1_404, 1_475, 1_547, 1_575, 1_630, 2_384, 2_389, 2_400, 2_402, 2_407, 2_409, 2_414, 2_416, 2_422,
 				2_426, 2_437, 2_444, 2_446, 2_453, 2_456, 2_458, 2_463, 2_722, 2_804, 2_858,
 			]),
-			exemptions(.crossModuleAbove, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
+			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
 				89, 282, 299, 368, 412, 933, 984, 1_144, 1_595, 2_399, 2_578, 2_664, 2_859, 2_937,
 			]),
-			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
+			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
 				24, 86, 507,
 			]),
-			exemptions(.crossModuleAbove, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
+			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
 				74, 257, 302, 303, 369, 781, 1_003, 1_204, 2_593, 2_928, 3_052,
 			]),
-			exemptions(.crossModuleManual, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
+			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
 				88, 128,
 			]),
 			// The comparison of either graph doesn't end within its limit.
 			openDefects(.crossModuleAbove, .valuesNotCompared, reason: beyondComparatorReason, seeds: [
 				123, 2_922,
 			]),
-			exemptions(.crossModuleAbove, .valuesDiffer, reason: oneOrderWhereLastReleaseHasTwoReason, seeds: [
+			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: oneOrderWhereLastReleaseHasTwoReason, seeds: [
 				915, 1_479, 2_561,
 			]),
-			exemptions(.crossModuleAbove, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
+			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
 				180, 495, 539, 1_134, 1_499, 1_619, 2_294, 2_305, 2_348, 2_844,
 			]),
-			exemptions(.crossModuleOpenApp, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
+			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
 				3, 214, 406, 471,
 			]),
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
@@ -586,53 +590,50 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: buildsPropertiesWithoutAPlaceFirstReason, seeds: [
 				682,
 			]),
-			exemptions(.crossModuleClosures, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleClosures, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				1, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
 				35, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 55, 56, 57, 58, 60, 62, 63, 64, 65,
 				66, 67, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 80, 81, 82, 83, 84, 85, 86, 88, 90, 91, 92, 93, 94, 95,
 				96,
 			]),
-			exemptions(.crossModuleConnect, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleConnect, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				32, 37, 40, 42, 44, 46, 52, 55, 56, 57, 58, 60, 61, 63, 65, 100, 902,
 			]),
-			exemptions(.crossModuleFilled, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleFilled, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				49, 66,
 			]),
-			exemptions(.crossModuleTypes, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.crossModuleTypes, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				70, 72, 88, 93, 94, 127, 129, 130, 133, 141, 147, 149, 154, 156, 169, 175, 177, 187, 188, 189, 213,
 			]),
-			exemptions(.loopMatrix, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+			awaitingDecision(.loopMatrix, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				21, 22, 45, 48, 52, 56, 58, 59, 60, 63, 69, 85, 94, 105, 108, 138, 155, 162, 168, 194, 237, 271, 289,
 				300, 473, 525, 541, 571, 614, 615, 618, 621, 666, 668, 669, 676,
 			]),
-			exemptions(.crossModuleLandings, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleLandings, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				53,
 			]),
-			exemptions(.crossModuleReentry, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
+			awaitingDecision(.crossModuleReentry, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				20, 38,
 			]),
-			exemptions(.crossModuleManual, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
+			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
 				122,
 			]),
-			exemptions(.crossModuleTypes, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
+			awaitingDecision(.crossModuleTypes, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
 				35,
 			]),
-			exemptions(.base, .valuesDiffer, reason: valueIsMadeAnewInEachRoundReason, seeds: [
-				786, 836, 3_225, 4_156, 4_215,
+			awaitingDecision(.base, .valuesDiffer, reason: valueIsMadeAnewInEachRoundReason, seeds: [
+				786, 4_156, 4_215,
 			]),
-			exemptions(.baseLarge, .valuesDiffer, reason: valueIsMadeAnewInEachRoundReason, seeds: [
-				87, 1_067, 2_356,
+			awaitingDecision(.baseLarge, .valuesDiffer, reason: valueIsMadeAnewInEachRoundReason, seeds: [
+				87,
 			]),
-			exemptions(.seam, .valuesDiffer, reason: valueIsMadeAnewInEachRoundReason, seeds: [
+			awaitingDecision(.seam, .valuesDiffer, reason: valueIsMadeAnewInEachRoundReason, seeds: [
 				836,
 			]),
-			exemptions(.baseLarge, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
-				2_935, 4_312,
-			]),
-			exemptions(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+			awaitingDecision(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				38, 59, 526, 527, 529,
 			]),
-			exemptions(.crossModuleFills, .currentRejects, reason: refusesFillThatReadsEarlierRoundReason, seeds: [
+			awaitingDecision(.crossModuleFills, .currentRejects, reason: refusesFillThatReadsEarlierRoundReason, seeds: [
 				52,
 			]),
 		]
@@ -659,11 +660,27 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	private static func exemptions(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		listedSeeds(corpus, verdictClass, kind: .exemption, reason: reason, seeds: seeds)
+	}
+
+	private static func awaitingDecision(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		listedSeeds(corpus, verdictClass, kind: .awaitingDecision, reason: reason, seeds: seeds)
+	}
+
+	/// How many of `listedSeeds` await a decision, a report line for each reason. A run judges a part of a corpus, so its
+	/// report counts the whole list.
+	private static func awaitingDecisionLines(of listedSeeds: [ListedSeed]) -> [String] {
+		Dictionary(grouping: listedSeeds.filter { $0.kind == .awaitingDecision }, by: \.reason)
+			.sorted { $0.key < $1.key }
+			.map { reason, seeds in "awaiting-decision-count \(seeds.count) \(reason)" }
+	}
+
+	private static func listedSeeds(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, kind: ListedSeed.Kind, reason: String, seeds: [UInt64]) -> [ListedSeed] {
 		seeds.map { seed in
 			ListedSeed(
 				corpus: corpus,
 				seed: seed,
-				kind: .exemption,
+				kind: kind,
 				verdictClass: verdictClass,
 				reason: reason,
 				expectedDetailsDigest: GraphFuzzerAcceptedDifferences.detailsDigestsByCorpus[corpus]?[seed],
@@ -688,7 +705,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
 	/// The connect graphs 38, 59, 526, 527 and 529 written as one module call the builder at the same places as this tree, in
-	/// both property orders. The lead accepted them on 2026-12-27.
+	/// both property orders.
 	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed, as the manual promises, where 2.4.6 ignores it"
 	/// A loop of a library type or of a public mock opens the builder levels that generated code hands on in each of its
 	/// rounds, since a level may be handed a value that changes with the round, where 2.4.6 hands the first round's levels
@@ -732,10 +749,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// No app can build the root of `above` seed 2934, where a type receives a label nothing provides, so there the objects
 	/// are equal in everything an app can build.
 	/// Loop-matrix 17, 664 and 667 also call the nearest place’s builder in some rounds, where 2.4.6 leaves out more rounds.
-	/// The lead accepted the mocks of this kind on 2026-12-27.
 	static let placeIsReachedAnotherWayReason = "generated code reaches a place’s builder through other levels than in 2.4.6; the objects are equal"
 	/// A loop makes the value itself, so each round’s types get their own round’s, as both releases hand them when the rounds
-	/// are written as types of their own. The lead accepted base-large 1067 on 2026-12-25 and the others on 2026-12-27.
+	/// are written as types of their own.
 	static let valueIsMadeAnewInEachRoundReason = "a value that a loop makes is made anew in each round, where 2.4.6 hands on another round’s"
 	/// Every object is the same, and only a lazily instantiated one, or one an initializer for generated code takes as a
 	/// closure, is created later than by 2.4.6, at its first read. More lazy is what the wrapper promises.
@@ -992,12 +1008,29 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
-	func acceptedDifferences_listOnlySeedsThatAreExempted() {
-		let exempted = Set((Self.listedSeedsByRelease["2.4.6"] ?? []).filter { $0.kind == .exemption && $0.expectedDetailsDigest != nil }.map { "\($0.corpus.rawValue) \($0.seed)" })
+	func awaitingDecisionLines_countSeedsByReason_whenOthersAreListedForAnotherKind() {
+		func listedSeed(_ seed: UInt64, _ kind: ListedSeed.Kind, _ reason: String) -> ListedSeed {
+			ListedSeed(corpus: .base, seed: seed, kind: kind, verdictClass: .valuesDiffer, reason: reason)
+		}
+		#expect(Self.awaitingDecisionLines(of: [
+			listedSeed(0, .awaitingDecision, "reads another value"),
+			listedSeed(1, .exemption, "reads another value"),
+			listedSeed(2, .awaitingDecision, "calls another builder"),
+			listedSeed(3, .awaitingDecision, "reads another value"),
+			listedSeed(4, .openDefect, "crashes"),
+		]) == [
+			"awaiting-decision-count 1 calls another builder",
+			"awaiting-decision-count 2 reads another value",
+		])
+	}
+
+	@Test
+	func acceptedDifferences_listOnlySeedsThatAreExemptedOrAwaitADecision() {
+		let listed = Set((Self.listedSeedsByRelease["2.4.6"] ?? []).filter { [.exemption, .awaitingDecision].contains($0.kind) && $0.expectedDetailsDigest != nil }.map { "\($0.corpus.rawValue) \($0.seed)" })
 		let digested = Set(GraphFuzzerAcceptedDifferences.detailsDigestsByCorpus.flatMap { corpus, digests in
 			digests.keys.map { "\(corpus.rawValue) \($0)" }
 		})
-		#expect(digested == exempted)
+		#expect(digested == listed)
 	}
 
 	@Test
@@ -1562,6 +1595,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 		}
 		let listedSeeds = (Self.listedSeedsByRelease[configuration.release.name] ?? []).filter { $0.corpus == configuration.corpus }
 		let listedSeedBySeed = Dictionary(grouping: listedSeeds, by: \.seed).compactMapValues(\.first)
+		for line in Self.awaitingDecisionLines(of: listedSeeds) {
+			report.append(line)
+		}
 		let seedsThatLoseParameters = Self.seedsThatLoseParametersByRelease[configuration.release.name]?[configuration.corpus] ?? [:]
 		var classCounts = [GraphFuzzerReleaseAcceptanceClass: Int]()
 		var rejectionCounts = [GraphFuzzerReleaseRejection: Int]()
