@@ -52,11 +52,11 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: ["(any Badge)?", "Instantiator<Tab>", "SendableInstantiator<Tab>", "LazilyInstantiated<Tab>"], [false, true])
+	@Test(arguments: [("(any Badge)?", false), ("(any Badge)?", true), ("Instantiator<Tab>", false), ("SendableInstantiator<Tab>", false), ("LazilyInstantiated<Tab>", false)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceEmpty_whenAnotherModulesTypeHasTheNameOfThePlacesProtocol(held: String, reversed: Bool) async throws {
+	mutating func generate_leavesPlaceEmpty_whenAnotherModulesTypeHasTheNameOfThePlacesProtocol(place: (held: String, isBesideInstantiable: Bool), reversed: Bool) async throws {
 		try await expectSameValuesAsOneModule(
-			{ Self.appWithOpenPlace(ofPublicTypeNamed: $0, held: held) },
+			{ Self.appWithOpenPlace(besidePublicTypeNamed: $0, isInstantiable: place.isBesideInstantiable, held: place.held) },
 			reversed: reversed,
 		)
 	}
@@ -100,17 +100,89 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: MultiModuleIntegration.allCases)
-	mutating func generate_throwsUnfilledPlace_whenOnlyAnAppsClassOfTheProtocolsNameIsThere(integration: MultiModuleIntegration) async {
+	@Test(arguments: Namesake.allCases.filter(\.isInstantiable), MultiModuleIntegration.allCases)
+	mutating func generate_throwsUnfilledPlace_whenOnlyAnAppsTypeOfTheProtocolsNameIsThere(namesake: Namesake, integration: MultiModuleIntegration) async {
+		let lineCount = namesake.declaration(named: "Badge").components(separatedBy: "\n").count
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "App.swift")).path):9:2: error: No @Instantiable type or extension that module `App` can see fulfills `Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. The @Instantiable type `Badge` that module `App` can see only shares the protocol’s name. Rename that type, and list the protocol `Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it.
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "App.swift")).path):\(lineCount + 5):2: error: No @Instantiable type or extension that module `App` can see fulfills `Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. The @Instantiable type `Badge` that module `App` can see only shares the protocol’s name. Rename that type, and list the protocol `Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it.
 			\(NormalizedFilePath(fixtures["Social"]!.compilerPath(of: "Social.swift")).path):5:2: note: `Page` instantiates `badge: any Badge` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.appWithOpenPlace(namesake: .instantiable, held: "any Badge", named: "Badge").modules(reversed: false),
+				modules: Self.appWithOpenPlace(namesake: namesake, held: "any Badge", named: "Badge").modules(reversed: false),
 				integration: integration,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	mutating func generate_throwsUnfilledPlace_whenOnlyTypeOfAnotherModuleHasTheProtocolsName() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "App.swift")).path):6:2: error: No @Instantiable type or extension that module `App` can see fulfills `Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. The @Instantiable type `Badge` that module `App` can see only shares the protocol’s name. Rename that type, and list the protocol `Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it.
+			\(NormalizedFilePath(fixtures["Social"]!.compilerPath(of: "Social.swift")).path):10:2: note: `Page` instantiates `badge: any Badge` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.appWithOpenPlace(besidePublicTypeNamed: "Badge", isInstantiable: true, held: "any Badge").modules(reversed: false),
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// Once the app’s module lists the module of that `Badge`, the place still isn't filled, so the error doesn't say it would be.
+	@Test
+	mutating func generate_throwsUnfilledPlace_whenOnlyTypeOfModuleTheAppDoesNotListHasTheProtocolsName() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "App.swift")).path):5:2: error: No @Instantiable type or extension that module `App` can see fulfills `Badge`, which @Instantiated property `badge: any Badge` instantiates in chain: Root -> Screen -> Tab -> Page. `Page` generates its dependency tree in module `Social`, which cannot see one either, so the initializer SafeDI generated for it takes `badgeBuilder`, whose member `badge` builds `badge`, and the root `Root` must fill it. A module that declares a root lists every module beneath it, and module `App` does not list `Tabs` or `Social`: for each, list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist, or list its `.safedi` file in the file you pass to `--dependent-module-info-file-path` in a custom build. Listing them lets SafeDI follow the chain, but `Badge` still needs a declaration that fulfills it. Decorate `Badge`, or an extension of it, with @Instantiable; list `Badge` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; or, if such a declaration is in another module, make that module one SafeDI reads for this target: add its target to this target’s `dependencies` in `Package.swift`, declare that module with `safedi_swift_library` (or a `safedi_compile` rule) and list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, or give its target `SafeDI.preCompileScript` and list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Social", packageName: "Shop", swiftFileContentByFilePath: ["Social.swift": """
+					public protocol Badge: Sendable {}
+					@Instantiable(generateDependencyTree: true)
+					public final class Page: Instantiable {
+						public init(badge: any Badge) { self.badge = badge }
+						@Instantiated public let badge: any Badge
+					}
+					"""]),
+					ModuleFixture(name: "Tabs", packageName: "Shop", swiftFileContentByFilePath: ["Tabs.swift": """
+					import Social
+					@Instantiable(generateDependencyTree: true)
+					public final class Tab: Instantiable {
+						public init(page: Page) { self.page = page }
+						@Instantiated public let page: Page
+					}
+					@Instantiable
+					public final class Badge: Instantiable {
+						public init() {}
+					}
+					"""], dependencies: ["Social"]),
+					ModuleFixture(name: "Screens", packageName: "Shop", swiftFileContentByFilePath: ["Screens.swift": """
+					import Tabs
+					@Instantiable(generateDependencyTree: true)
+					public final class Screen: Instantiable {
+						public init(tab: Tab) { self.tab = tab }
+						@Instantiated public let tab: Tab
+					}
+					"""], dependencies: ["Tabs"]),
+					ModuleFixture(name: "App", packageName: "Shop", swiftFileContentByFilePath: ["App.swift": """
+					import Screens
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+						public init(screen: Screen) { self.screen = screen }
+						@Instantiated public let screen: Screen
+					}
+					"""], dependencies: ["Screens"]),
+				],
+				integration: .moduleInfo,
 				compileVerification: .skipped,
 				filesToDelete: &filesToDelete,
 			)
@@ -238,8 +310,8 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		""")
 	}
 
-	private static func appWithOpenPlace(ofPublicTypeNamed name: String, held: String) -> LibraryOwnTreeApp {
-		let property = held.contains("Tab") ? "@Instantiated public let tab: \(held)" : "@Instantiated(onlyIfAvailable: true) public let badge: \(held)"
+	private static func appWithOpenPlace(besidePublicTypeNamed name: String, isInstantiable: Bool, held: String) -> LibraryOwnTreeApp {
+		let property = held.contains("Tab") ? "@Instantiated public let tab: \(held)" : "@Instantiated\(held.hasSuffix("?") ? "(onlyIfAvailable: true)" : "") public let badge: \(held)"
 		let label = held.contains("Tab") ? "tab" : "badge"
 		return app("open-place-beside-public-type", """
 		// module: Social package: Shop
@@ -255,7 +327,8 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 			\(property)
 		}
 		// module: Signs package: Shop
-		public final class \(name) {
+		\(isInstantiable ? "@Instantiable" : "")
+		public final class \(name)\(isInstantiable ? ": Instantiable" : "") {
 			public init() {}
 		}
 		@Instantiable

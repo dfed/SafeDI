@@ -98,12 +98,18 @@ extension DependencyTreeGenerator {
 	/// after `any` is a protocol, so the seam’s `Badge` is another module’s. The rule reads the two names and not which
 	/// types they mean, so it can't tell a place spelled `Badge` from the module’s own type.
 	static func fulfillingInstantiable(of hole: SeamSignature.Hole, in instantiables: [TypeDescription: Instantiable]) -> Instantiable? {
-		guard let instantiable = productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables) else { return nil }
-		guard case .any = hole.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.unwrapped,
-		      hole.property.typeDescription.asInstantiatedType == hole.instantiatedType,
-		      instantiable.concreteInstantiable == hole.instantiatedType
-		else { return instantiable }
-		return nil
+		guard let instantiable = productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables),
+		      !onlySharesName(instantiable, ofProtocolAt: hole)
+		else { return nil }
+		return instantiable
+	}
+
+	/// Whether `instantiable` has the name of the protocol that the seam spells `any Badge` at `hole`, and so doesn't fill it
+	/// (`fulfillingInstantiable(of:in:)`).
+	private static func onlySharesName(_ instantiable: Instantiable, ofProtocolAt hole: SeamSignature.Hole) -> Bool {
+		guard case .any = hole.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.unwrapped else { return false }
+		return hole.property.typeDescription.asInstantiatedType == hole.instantiatedType
+			&& instantiable.concreteInstantiable == hole.instantiatedType
 	}
 
 	/// Whether `dependency`, an `@Instantiated` one, is a hole in a seam's tree when no production declaration fulfills
@@ -1411,7 +1417,7 @@ extension DependencyTreeGenerator {
 								unlistedModuleNames: unlistedModuleNames,
 								unreachedFulfillingType: unlistedModuleNames.isEmpty ? nil : fulfillingType(of: hole, seenThroughListing: unlistedModuleNames, in: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName),
 								fulfilledByMockOnlyDeclaration: instantiables[hole.instantiatedType]?.mockOnly == true,
-								isBesideTypeOfTheName: productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables)?.concreteInstantiable == hole.instantiatedType,
+								isBesideTypeOfTheName: productionInstantiable(fulfilling: hole.instantiatedType, in: instantiables).map { onlySharesName($0, ofProtocolAt: hole) } ?? false,
 							))
 						}
 					}
@@ -1449,7 +1455,7 @@ extension DependencyTreeGenerator {
 	) -> TypeDescription? {
 		fulfillingInstantiable(of: hole, in: instantiables)?.concreteInstantiable
 			?? unlistedModuleNames.lazy
-			.compactMap { viewInstantiablesByModuleName[$0]?.first { !$0.mockOnly && $0.instantiableTypes.contains(hole.instantiatedType) } }
+			.compactMap { viewInstantiablesByModuleName[$0]?.first { !$0.mockOnly && $0.instantiableTypes.contains(hole.instantiatedType) && !onlySharesName($0, ofProtocolAt: hole) } }
 			.first?.concreteInstantiable
 	}
 
