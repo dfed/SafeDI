@@ -3265,17 +3265,12 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		if bodies.contains(where: \.bindsBesidePlace) {
-			for (index, body) in bodies.enumerated() where body.isAboveBesidePlace || body.bindsBesidePlace {
-				for call in body.calls {
-					steps += call.answers.count
-					for (row, own) in call.answers.indices.lazy.compactMap({ row in ownRows[RowOfBody(body: Int(call.body), row: row)].map { (row, $0) } }) where call.answers[own] != call.answers[row] {
-						if case let .row(past) = call.answers[row], case let .row(above) = call.answers[own], ownRows[RowOfBody(body: index, row: Int(past))] == Int(above) {
-							// The caller hands on the two that it was handed, so its own callers tell whether they differ.
-							continue
-						}
-						rowsKeptApart.append(RowOfBody(body: Int(call.body), row: row))
-					}
+		for body in bodies where body.isAboveBesidePlace || body.bindsBesidePlace {
+			for call in body.calls {
+				steps += call.answers.count
+				// What the caller holds for the label, a place on the way hides from the types beneath it, but not an override.
+				rowsKeptApart += call.answers.indices.lazy.map { RowOfBody(body: Int(call.body), row: $0) }.filter { row in
+					ownRows[row].map { call.answers[$0] != call.answers[row.row] } ?? false
 				}
 			}
 		}
