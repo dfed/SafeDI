@@ -730,7 +730,9 @@ struct RootReads {
 				guard called.loopOfCalls == body.loopOfCalls else { continue }
 				rowSteps += call.answers.count
 				for (row, answer) in call.answers.enumerated() {
-					if case .row = answer { continue }
+					if case .row = answer {
+						continue
+					}
 					let form = form(of: answer, given: call.forms[row], in: caller)
 					guard form.isSuperset(of: [.exists, .isLazy]), !form.contains(.isNotSendableWrapper) else { continue }
 					made.insert(ValueOfLoop(loop: body.loopOfCalls, label: values[Int(called.rows[row].value)].property.label))
