@@ -16363,8 +16363,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 				Range(match.range(at: index), in: line).map { String(line[$0]) } ?? ""
 			}
 		}
+		// Another module's code names a seam by its alias in a level's type and by its own name in a call.
+		let typesByAlias = GraphFuzzerOracle.typesByAlias(declaredIn: generatedFiles.values)
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where !contents.isEmpty {
-			let lines = contents.components(separatedBy: "\n")
+			let lines = GraphFuzzerOracle.spellingTypesOfAliases(in: contents, typesByAlias: typesByAlias).components(separatedBy: "\n")
 			var extendedType: String?
 			// A call inside a fill passes the seam's dispatcher, which reaches the fill.
 			var dispatcherNamesBySeam = [String: Set<String>]()
@@ -20781,6 +20783,33 @@ enum GraphFuzzerOracle {
 
 	/// How the alias by which other modules' code names a library type, at file scope, begins.
 	static let typeAliasOfItsModuleStarts = ["public typealias __safeDI_", "package typealias __safeDI_"]
+
+	/// The library types that the aliases `contents`, generated files, declare stand for, by the alias’s name.
+	static func typesByAlias(declaredIn contents: some Sequence<String>) -> [String: String] {
+		var typesByAlias = [String: String]()
+		for line in contents.lazy.flatMap({ $0.split(separator: "\n") }) where typeAliasOfItsModuleStarts.contains(where: line.hasPrefix) {
+			let words = line.split(separator: " ")
+			if words.count == 5 {
+				typesByAlias[String(words[2])] = String(words[4])
+			}
+		}
+		return typesByAlias
+	}
+
+	/// `code` with each alias of `typesByAlias` spelled as the type it stands for.
+	static func spellingTypesOfAliases(in code: String, typesByAlias: [String: String]) -> String {
+		var spelled = ""
+		var name = ""
+		for character in code + " " {
+			if character.isLetter || character.isNumber || character == "_" {
+				name.append(character)
+			} else {
+				spelled += (typesByAlias[name] ?? name) + String(character)
+				name = ""
+			}
+		}
+		return String(spelled.dropLast())
+	}
 
 	/// How the first line of a type SafeDI declares once for a module, at file scope, begins.
 	static let typeOfItsModuleStarts = ["", "nonisolated "].flatMap { isolation in
