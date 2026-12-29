@@ -394,7 +394,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
 			if step == .findingValuesOfLaterRounds, let limits = limits[step] {
-				withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
+				withKnownIssue("Whether a level beneath hides a label is asked again for each level above it. A library of 32 or more separate loops also takes longer than on 2.4.6, which holds the release of 2.4.7.") {
 					#expect(zip(counts, limits).allSatisfy { $0 <= $1 }, "\(step.rawValue): \(counts)")
 				}
 				#expect(counts == [4_760, 12_384, 36_272])
