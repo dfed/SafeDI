@@ -65,10 +65,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// and for the oracles that compare a clean root with its world built whole.
 	/// Its records' facts are read from, and made into, `recordFacts`: the driver's store for the module's mock graphs, or
 	/// one that reads it frozen (`TypeFactsRecordFacts.ByRecord`).
-	/// A world whose places of one hole type are read apart by the public mock built inline above them is built again with
-	/// `inlinePlaceBuilderReads` (`TypeFactsInlinePlaceBuilderReads`).
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
-		TypeFactsGraph(root: worldRoot, forMockGeneration: true, inlinePlaceBuilderReads: inlinePlaceBuilderReads, recordFacts: &recordFacts)
+	static func worldBuiltWhole(of worldRoot: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
+		TypeFactsGraph(root: worldRoot, forMockGeneration: true, recordFacts: &recordFacts)
 	}
 }
 

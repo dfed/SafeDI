@@ -838,14 +838,13 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
+	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer.
+	/// `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierBody: String,
 		labelsReadOfParameters: Set<String>,
-		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		instantiables: [TypeDescription: Instantiable],
 	) throws -> String {
@@ -894,9 +893,7 @@ actor ScopeGenerator: Sendable {
 			let parameters = tierParameters[index]
 			let body: [String]
 			if index == signature.tiers.count - 1 {
-				let argumentList = try instantiable.generateArgumentList(
-					unavailableProperties: unavailableProperties,
-				)
+				let argumentList = try instantiable.generateArgumentList()
 				var bodyLines = memoLines
 				if !narrowestTierBody.isEmpty {
 					bodyLines.append(narrowestTierBody)
@@ -2307,14 +2304,9 @@ extension Instantiable {
 	// D1 lane hook (lane D): the mock lowering spells the comment too.
 	static let incorrectlyConfiguredComment = "/* @Instantiable type is incorrectly configured. Fix errors from @Instantiable macro to fix this error. */"
 
-	fileprivate func generateArgumentList(
-		unavailableProperties: Set<Property>? = nil,
-	) throws -> String {
+	fileprivate func generateArgumentList() throws -> String {
 		try initializer?
-			.createInitializerArgumentList(
-				given: dependencies,
-				unavailableProperties: unavailableProperties,
-			) ?? Self.incorrectlyConfiguredComment
+			.createInitializerArgumentList(given: dependencies) ?? Self.incorrectlyConfiguredComment
 	}
 }
 
