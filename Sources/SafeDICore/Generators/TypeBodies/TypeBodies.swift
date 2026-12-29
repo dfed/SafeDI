@@ -4680,12 +4680,10 @@ struct TypeBodies: Sendable {
 				// A member that doesn’t say `sending` promises nothing of what it returns, so the app that writes it isn’t checked. Yet
 				// Swift 6.2 takes the result for new where everything the member is handed is `Sendable`. Such a level goes on as a
 				// plain parameter, so that Swift checks here what the actor gets from it. In a loop through another library type
-				// the closures that read the level say so instead (`isReadUncheckedForActor`). A member of a `Sendable` level, and of
-				// one that comes from it through members handed nothing but `Sendable` values, holds nothing that isn’t `Sendable`,
-				// and what it is handed is looked at below.
+				// the closures that read the level say so instead (`isReadUncheckedForActor`). A member of a `Sendable` level
+				// holds nothing that isn’t `Sendable`, and what it is handed is looked at below.
 				guard bodies[index].levelUses[Int(use)].member.map({ HolderOfValue(ofLevelReturnedBy: $0.scopeEnum.cases[$0.position], isStored: false) == .generatedCode || $0.scopeEnum.cases[$0.position].isLevelOfLoopTakenByActor }) != false
 					|| Self.isReadFromSendableLevel(bodies[index].levelUses[Int(use)])
-					|| row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) == false
 				else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
