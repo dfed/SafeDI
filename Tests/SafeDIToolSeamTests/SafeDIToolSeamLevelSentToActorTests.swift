@@ -560,6 +560,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// As above, where the actor `Sheet` stands behind a `Sendable` builder of the actor `Page` and fills the place of another
+	/// library’s `Frame` too, so that one function builds it for both. `Page` hands `Sheet` a user, or nothing.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsLazyPlaceOfActor_whenActorFillsPlaceOfAnotherLibraryToo(receivesUser: Bool) async throws {
+		for reversed in [false, true] {
+			try await expectSameValuesAsInOneModule(Self.appWhoseActorWithLazyPlaceFillsFrame(receivesUser: receivesUser), reversed: reversed)
+		}
+	}
+
 	/// `Streets`, which builds the page, has a class of its own whose name is the actor’s, a type that `Social` keeps internal. It
 	/// is another type, so `Streets` still can’t tell that the level isn’t an actor’s. The one module, which can’t hold both, calls
 	/// the class `Folder`.
@@ -4045,6 +4055,61 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			public final class Root: Instantiable {
 				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
 				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().pageBuilder.instantiate(User())",
+			swiftLanguageMode: "6",
+		)
+	}
+
+	/// `Core`, whose `Frame` has a place that `Home`’s actor `Sheet` fills. The library type `Page`, an actor too, holds the frame, a
+	/// `Sendable` builder of `Sheet` and one of itself. The app’s `Pin` fills the lazy place of `Sheet`.
+	private static func appWhoseActorWithLazyPlaceFillsFrame(receivesUser: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-with-lazy-place-fills-frame",
+			text: """
+			// module: Core package: Shop
+			public protocol Content: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable, @unchecked Sendable {
+				public init(contentBuilder: ErasedInstantiator<(), any Content>) { self.contentBuilder = contentBuilder }
+				@Instantiated(fulfilledByType: "Sheet") public let contentBuilder: ErasedInstantiator<(), any Content>
+			}
+			// module: Home package: Shop
+			import Core
+			public protocol Badge {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Page: Instantiable {
+				public init(user: User, frame: Frame, sheetBuilder: SendableInstantiator<Sheet>, pageBuilder: SendableInstantiator<Page>) { self.user = user; self.frame = frame; self.sheetBuilder = sheetBuilder; self.pageBuilder = pageBuilder }
+				@Forwarded public let user: User
+				@Instantiated public let frame: Frame
+				@Instantiated public let sheetBuilder: SendableInstantiator<Sheet>
+				@Instantiated public let pageBuilder: SendableInstantiator<Page>
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Content).self])
+			public actor Sheet: Instantiable, Content {
+				public init(\(receivesUser ? "user: User, " : "")badge: LazilyInstantiated<any Badge>) { \(receivesUser ? "self.user = user; " : "")self.badge = badge }
+				\(receivesUser ? "@Received public let user: User" : "")
+				@Instantiated(fulfilledByType: "Pin") public let badge: LazilyInstantiated<any Badge>
+			}
+			// module: App package: Shop
+			import Core
+			import Home
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: SendableInstantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: SendableInstantiator<Page>
 			}
 			""",
 			openAsWrittenUntil: nil,
