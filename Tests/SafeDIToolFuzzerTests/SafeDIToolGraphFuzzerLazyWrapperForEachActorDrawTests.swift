@@ -60,6 +60,7 @@ struct SafeDIToolGraphFuzzerLazyWrapperForEachActorDrawTests {
 			}
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.site == site && $0.propertiesAreReversed == isDrawn }, "\(site) reversed \(isDrawn)")
+				#expect(site == .appRooms || site == .fillOfLibraryPlace || draws.contains { $0.site == site && $0.isLibraryInSwift6Mode == isDrawn }, "\(site) library in Swift 6 \(isDrawn)")
 				#expect(site != .appRooms || draws.contains { $0.site == site && $0.isMock == isDrawn }, "\(site) mock \(isDrawn)")
 			}
 		}

@@ -4371,7 +4371,7 @@ struct TypeBodies: Sendable {
 					for (row, answer) in call.answers.enumerated() {
 						// A closure whose result isn’t `sending` may return a level read before: Swift doesn’t check it either way, and
 						// a wrapper that reads the level itself keeps what the member is handed as long as the wrapper lives. A level
-						// whose own member gives it away is still read for each actor, so that no two actors hold the same one.
+						// whose own member gives it away is given as new all the same (`RootCode.isGivenAsNew(_:)`).
 						let taken = bodies[Int(call.body)].rows[row]
 						guard case let .level(use) = answer, taken.isSentToActor || taken.isReadByClosureForActor else { continue }
 						let member = bodies[index].levelUses[Int(use)].member

@@ -233,9 +233,9 @@ struct TypeBody: Sendable {
 		var isMadeInClosure = false
 		/// Whether what the body is handed is a closure that returns the level.
 		var callsClosure = false
-		/// Whether what is read goes to an actor’s initializer, so that a closure makes the read each time it is called: Swift 6.2
-		/// lets the initializer take no value that a closure captures ("sending 'up' risks causing data races"). The Swift 5 mode
-		/// allows it, so there the read is made once, before a builder’s closure (`RootCode.itemLines(at:in:)`).
+		/// Whether what is read goes to an actor’s initializer. Swift 6.2 lets the initializer take no value that a closure captures
+		/// ("sending 'up' risks causing data races"), so what is read before a builder’s closure is given through a function whose
+		/// result is `sending` (`RootCode.isGivenAsNew(_:)`).
 		var isSentToActor = false
 		var answer = Answer.nothing
 

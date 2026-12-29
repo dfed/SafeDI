@@ -41,13 +41,16 @@ import Foundation
 /// - How the actor reaches `Child` (a lazy value, a builder, a lazy value whose own child reads the ledger): drawn.
 /// - Whether the root's mock builds the rooms: drawn where the app alone declares them.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
+/// - The library's Swift language mode (5 or 6): drawn where the library's rooms hold the builder of an actor themselves. The app
+///   is in the Swift 5 mode.
 ///
 /// Cells not drawn, each with its reason:
 /// - A first room whose wrapper may hold no ledger, where no library type stands beneath the rooms: SafeDI refuses it, since one
 ///   function can't read the ledger of both rooms (“is hidden in chain”).
-/// - Libraries or apps in the Swift 6 language mode: Swift refuses there that two actors take one closure, on every version, or, where
-///   the libraries alone are, a library whose class holds the actor. `SafeDIToolSeamLazyWrapperForEachActorTests` compiles the
-///   forms that Swift 6 accepts.
+/// - An app in the Swift 6 language mode: Swift refuses there that two actors take one closure, on every version.
+///   `SafeDIToolSeamLazyWrapperForEachActorTests` compiles the forms that it accepts.
+/// - A library in the Swift 6 language mode whose class stands between a room and the builder of an actor: Swift refuses the
+///   library (“sending … risks causing data races”), on every version.
 /// - Two actors that read at the same time: nothing of what a probe prints shows a race. The tests of
 ///   `SafeDIToolLazyWrapperForEachActorBehindClassTests` read on two threads.
 /// - A `SendableInstantiator` of the actors: SafeDI refuses it, as its function would capture the first room's plain wrapper.
@@ -96,6 +99,7 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		let reader: Reader
 		let isMock: Bool
 		let propertiesAreReversed: Bool
+		let isLibraryInSwift6Mode: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -110,6 +114,8 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 		let classesBetween = random.element(of: [0, 1, 2])
 		let reader = random.element(of: Reader.allCases)
 		let isMock = random.percentChance(40)
+		let propertiesAreReversed = random.percentChance(50)
+		let isLibraryInSwift6Mode = random.percentChance(50)
 		return Draw(
 			seed: seed,
 			heldBySecondRoom: heldBySecondRoom,
@@ -117,7 +123,8 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			classesBetween: classesBetween,
 			reader: reader,
 			isMock: site == .appRooms && isMock,
-			propertiesAreReversed: random.percentChance(50),
+			propertiesAreReversed: propertiesAreReversed,
+			isLibraryInSwift6Mode: isLibraryInSwift6Mode && classesBetween == 0 && (site == .libraryRooms || site == .fillOfLibraryActor),
 		)
 	}
 
@@ -216,10 +223,9 @@ enum GraphFuzzerLazyWrapperForEachActorDraw {
 			// The mock is internal, and the probe stands in a module of its own.
 			app.append("extension \(prefix)Root {\n    public static func mocked() -> \(prefix)Root { mock() }\n}\n")
 		}
-		let swift5 = VerificationCompilerSettings(swiftLanguageMode: "5")
 		return [
-			ModuleFixture(name: "Library", packageName: "librarypackage", swiftFileContentByFilePath: ["Library.swift": (["import SafeDI\n"] + library).joined(separator: "\n")], compilerSettings: swift5),
-			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": (["import Library\nimport SafeDI\n"] + app).joined(separator: "\n")], dependencies: ["Library"], compilerSettings: swift5),
+			ModuleFixture(name: "Library", packageName: "librarypackage", swiftFileContentByFilePath: ["Library.swift": (["import SafeDI\n"] + library).joined(separator: "\n")], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: draw.isLibraryInSwift6Mode ? "6" : "5")),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": (["import Library\nimport SafeDI\n"] + app).joined(separator: "\n")], dependencies: ["Library"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5")),
 		]
 	}
 
