@@ -2458,7 +2458,7 @@ struct RootCode {
 	}
 
 	private static func nameOfFunctionMakingLevel(at part: Int) -> String {
-		"__safeDI_makeLevel\(part == 0 ? "" : "\(part + 1)")"
+		"\(ReservedName.levelMakerPrefix)\(part == 0 ? "" : "\(part + 1)")"
 	}
 
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.

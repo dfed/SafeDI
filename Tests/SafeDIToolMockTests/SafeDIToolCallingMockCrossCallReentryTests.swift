@@ -3719,7 +3719,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		// reports the twin’s error, never handing the fill the caller’s `log`.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):7:5: error: `Live` receives `log: Log`, which `F`’s dependency tree builds after `api`, since `Log` requires `other`, which carries another builder, so SafeDI does not hand it to the builder for `F`’s `api: any Api` (`api` of `apiBuilder`). Declare `log` before `api` in `F`, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):7:5: error: `Live` receives `log: Log`, which `F`’s dependency tree builds after `api`, since `Log` requires `other`, which carries another builder, so SafeDI does not hand it to the builder for `F`’s `api: any Api` (`api` of `apiBuilder`). Declare `log` before `api` in `F`, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
 			\(fixtures["Feat"]!["FeatTypes.swift"]):18:5: note: `F` declares `log: Log` here.
 			"""
 		}

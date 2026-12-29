@@ -156,8 +156,6 @@ struct TypeBodies: Sendable {
 	/// along the way. The function has no value to give, so in that order nothing would hand it the level, and its places would
 	/// be `nil` without a word. Whether a library compiles must not depend on the order, so every order is an error. SafeDI
 	/// 2.4.6's code names a builder there that nothing declares, and doesn't compile.
-	///
-	/// The app that fills a place which the signature marks as `nil` in later rounds is refused, so the library isn’t.
 	private mutating func notePlacesLostInSomeOrder(of level: TypeBody.Level, from ownKey: SeamSignature.ScopeEnum.Key, in library: TypeBody.Library) {
 		guard notesValuesLost else { return }
 		var types = typesReadingFromAbove ?? TypesReadingFromAbove(in: instantiables)
@@ -165,7 +163,7 @@ struct TypeBodies: Sendable {
 		typesReadingFromAbove = types
 		let leadsInEveryOrder = levels.leadsInEveryOrder(to: level)
 		levelsInEveryOrder[ownKey] = levels
-		guard leadsInEveryOrder == false, !levels.isPlaceLeftNil else { return }
+		guard leadsInEveryOrder == false else { return }
 		holeTypesReadWithoutValues[library.type, default: []].insert(ownKey.holeType)
 	}
 

@@ -94,7 +94,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 					let error = "\(fixtures["App"]!["App.swift"]):\(line):2: error: `\(reader)` receives `badge: Badge?`, which"
 					func errorNaming(_ library: String, atLine line: Int) -> String {
 						"""
-						\(error) `\(library)` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `\(beneath.place ? "Frame" : "LiveService")`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. Instantiate `badge` outside `\(library)` and declare `@Received let badge: Badge` on `\(library)`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
+						\(error) `\(library)` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `\(beneath.place ? "Frame" : "LiveService")`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. Instantiate `badge` outside `\(library)` and declare `@Received let badge: Badge` on `\(library)`, so the builder’s caller reads its own, or move `BadgeLabel`\(beneath.read ? " and the types it instantiates" : "") to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
 						\(fixtures["Pages"]!["Pages.swift"]):\(listsBadgeFirst ? line : line + 1):2: note: `\(library)` declares `badge: Badge` here.
 						"""
 					}

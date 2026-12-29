@@ -65,7 +65,7 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 			codeSizes.append(codeSize)
 		}
 		#expect(looks == loop.looksForLevels)
-		#expect(comparisons == loop.keysComparedInLevels(reversed: reversed))
+		#expect(comparisons == loop.keysComparedInLevels)
 		// However many `Gate`s there are, one more writes about as much more code.
 		let codePerGate = zip(zip(codeSizes.dropFirst(), codeSizes), zip(loop.gateCounts.dropFirst(), loop.gateCounts)).map { sizes, counts in
 			(sizes.0 - sizes.1) / (counts.0 - counts.1)
@@ -353,31 +353,30 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		/// How often `generate` looks for the levels with each of `gateCounts`, whatever the order of the properties.
 		var looksForLevels: [Int] {
 			switch self {
-			case .throughOneRoom: [22, 30, 38, 70]
-			case .behindLobby: [25, 33, 41, 49]
-			case .throughRoomAndAttic: [82, 114, 146, 178]
-			case .heldInEveryWay: [74, 102, 130, 158]
-			case .throughTwoPlacesWithOneSendableBuilder: [82, 114, 146, 178]
-			case .ofTwoLibrariesHeldInEveryWay: [142, 198, 254, 310]
-			case .throughPlaceBesidePlace: [29, 39, 49, 59]
-			case .throughLibraryInsideLibrary: [110, 142, 174, 206]
-			case .throughLibrariesInsideLibraries: [94, 126, 158, 190]
+			case .throughOneRoom: [10, 14, 18, 34]
+			case .behindLobby: [11, 15, 19, 23]
+			case .throughRoomAndAttic: [38, 54, 70, 86]
+			case .heldInEveryWay: [30, 42, 54, 66]
+			case .throughTwoPlacesWithOneSendableBuilder: [38, 54, 70, 86]
+			case .ofTwoLibrariesHeldInEveryWay: [58, 82, 106, 130]
+			case .throughPlaceBesidePlace: [15, 21, 27, 33]
+			case .throughLibraryInsideLibrary: [50, 66, 82, 98]
+			case .throughLibrariesInsideLibraries: [42, 58, 74, 90]
 			}
 		}
 
-		/// How many keys of levels `generate` compares with each of `gateCounts`.
-		func keysComparedInLevels(reversed: Bool) -> [Int] {
+		/// How many keys of levels `generate` compares with each of `gateCounts`, whatever the order of the properties.
+		var keysComparedInLevels: [Int] {
 			switch self {
-			case .throughOneRoom: [40, 56, 72, 136]
-			case .behindLobby: [42, 58, 74, 90]
-			case .throughRoomAndAttic: [118, 170, 222, 274]
-			case .heldInEveryWay: [104, 144, 184, 232]
-			case .throughTwoPlacesWithOneSendableBuilder: [172, 252, 332, 412]
-			case .ofTwoLibrariesHeldInEveryWay: [216, 296, 376, 472]
-			// Which of the two kinds of place is met first decides how often one level is looked at again.
-			case .throughPlaceBesidePlace: reversed ? [76, 104, 132, 160] : [74, 102, 130, 158]
-			case .throughLibraryInsideLibrary: reversed ? [216, 280, 344, 424] : [220, 284, 348, 428]
-			case .throughLibrariesInsideLibraries: [212, 276, 340, 420]
+			case .throughOneRoom: [12, 16, 20, 36]
+			case .behindLobby: [12, 16, 20, 24]
+			case .throughRoomAndAttic: [46, 66, 86, 106]
+			case .heldInEveryWay: [20, 28, 36, 44]
+			case .throughTwoPlacesWithOneSendableBuilder: [26, 34, 42, 50]
+			case .ofTwoLibrariesHeldInEveryWay: [32, 40, 48, 56]
+			case .throughPlaceBesidePlace: [16, 20, 24, 28]
+			case .throughLibraryInsideLibrary: [34, 44, 54, 62]
+			case .throughLibrariesInsideLibraries: [30, 40, 50, 58]
 			}
 		}
 

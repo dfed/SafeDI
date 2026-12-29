@@ -289,11 +289,34 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		)
 	}
 
+	/// The same three library types. The app fills the window’s place, in one case with a type that reads `third` of the screen
+	/// that holds it, so every round of the loop hands the builder of the window on.
+	@Test(arguments: [(isThirdReadByPane: false, reversed: false), (isThirdReadByPane: false, reversed: true), (isThirdReadByPane: true, reversed: true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLoopOfThreeModulesItsWindows_whenOneLabelIsValueAndBuilder(app parameters: (isThirdReadByPane: Bool, reversed: Bool)) async throws {
+		let app = Self.loopOfThreeModules(
+			screens: ["C", "B", "A"],
+			openings: ["A", "B", "C"],
+			pane: parameters.isThirdReadByPane ? ["@Received(onlyIfAvailable: true) let third: ErasedInstantiator<(), any COpening>?"] : [],
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: parameters.reversed),
+			oneModule: app.oneModule(reversed: parameters.reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	// MARK: Libraries
 
 	/// - Parameter screens: What the names of the three library types begin with, in the order of their modules.
 	/// - Parameter openings: What the names of the protocols they fulfill begin with.
-	private static func loopOfThreeModules(screens: [String], openings: [String]) -> LibraryOwnTreeApp {
+	/// - Parameter pane: What the app’s type that fills the window’s place declares; without it the place stays open.
+	private static func loopOfThreeModules(screens: [String], openings: [String], pane: [String]? = nil) -> LibraryOwnTreeApp {
 		func screen(_ index: Int, _ declarations: [String]) -> String {
 			SafeDIToolLibraryLoopInsideLoopTests.Loops.type("\(screens[index])Screen", isLibraryType: true, conformance: "\(openings[index])Opening", fulfilling: "\(openings[index])Opening", declarations)
 		}
@@ -323,6 +346,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		import Feature1
 		import Feature2
 		import Feature3
+		\(pane.map { SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Pane", conformance: "Window", fulfilling: "Window", $0) } ?? "")
 		\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, [builder("first", of: 0)]))
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
