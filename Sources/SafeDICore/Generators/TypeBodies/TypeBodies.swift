@@ -2108,7 +2108,7 @@ struct TypeBodies: Sendable {
 			let (answer, form) = switch bodies[index].kind {
 			case .type, .libraryCall, .placeBuilder:
 				// What a level's function takes for what its places hold (`placeBuilder`) makes no call and no read.
-				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings, readsPastUnbound: forMockGeneration && (isRequired || answersPlacesAlone))
+				lookUp(values[Int(value)], at: spot, isRequired: isRequired, in: bodies[index], bindings: bindings, readsPastUnbound: forMockGeneration && (isRequired || isHandedToPlace || answersPlacesAlone))
 			case .level:
 				if !fromHeldLevel, Self.readsPlaceBeingBuilt(values[Int(value)], isRequired: isRequired, at: spot, inLevel: bodies[index]) {
 					(TypeBody.Answer.nothing, ReadForm())
@@ -2743,9 +2743,6 @@ struct TypeBodies: Sendable {
 			let answeredByNothing = answersOfPlacesByNothing()
 			lookUps += answeredByNothing.steps
 			answersPlacesAlone = true
-			for (index, read) in answeredByNothing.reads {
-				answer(read: read, in: index)
-			}
 			for (index, call, row) in answeredByNothing.rows {
 				hand(row: Int32(row), ofBody: Int(bodies[index].calls[call].body), atCall: call, of: index)
 			}
@@ -3568,10 +3565,10 @@ struct TypeBodies: Sendable {
 		return Set([property, property.asUnwrappedProperty] + (property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []))
 	}
 
-	/// The reads and the rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a
-	/// place of another module takes, and how many answers finding them looked at. A row that a type reads too, at any depth
-	/// beneath the call, isn't one of them.
-	private func answersOfPlacesByNothing() -> (reads: [(body: Int, read: Int)], rows: [(body: Int, call: Int, row: Int)], steps: Int) {
+	/// The rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a place of
+	/// another module takes, and how many answers finding them looked at. A row that a type reads too, at any depth beneath
+	/// the call, isn't one of them.
+	private func answersOfPlacesByNothing() -> (rows: [(body: Int, call: Int, row: Int)], steps: Int) {
 		func isNothing(_ answer: TypeBody.Answer) -> Bool {
 			if case .nothing = answer {
 				true
@@ -3580,7 +3577,6 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var steps = 0
-		var reads = [(body: Int, read: Int)]()
 		var rowsOfTypes = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
 		func note(_ answer: TypeBody.Answer, in body: Int) {
@@ -3594,13 +3590,8 @@ struct TypeBodies: Sendable {
 		}
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		for (index, body) in bodies.enumerated() {
-			let fields = Set(body.levelUses.lazy.flatMap(\.fields))
-			for (position, read) in body.reads.enumerated() {
-				if !fields.contains(Int32(position)) {
-					note(read.answer, in: index)
-				} else if isNothing(read.answer), !read.isRequired, !body.isRoot {
-					reads.append((index, position))
-				}
+			for read in body.reads where !read.isHandedToPlace {
+				note(read.answer, in: index)
 			}
 			for (call, called) in body.calls.enumerated() {
 				callers[Int(called.body)].append((index, call))
@@ -3623,7 +3614,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		return (reads, rows, steps)
+		return (rows, steps)
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
