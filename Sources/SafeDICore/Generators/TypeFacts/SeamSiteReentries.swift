@@ -325,7 +325,7 @@ struct SeamCycleReentryMemo {
 			if let known = labelsOfEarlierRoundsByPlace[place] {
 				return known
 			} else {
-				let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+				let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType, in: world)
 				levels = levelsOfSteps
 				let labels = loopsHandingSendableLevel.labelsBoundPastLevelOfEarlierRound(leadingTo: place, of: ownersByHoleType[place.holeType, default: []], root: root, levels: levelsOfSteps, in: world)
 				labelsOfEarlierRoundsByPlace[place] = labels
@@ -370,7 +370,7 @@ struct SeamCycleReentryMemo {
 		var typesLosingLabels = [SeamSignature.HoleType: [String: Set<TypeDescription>]]()
 		/// Whether some round of the place's owner gets a plain level made anew, which knows nothing of what the loop binds before it.
 		func isLostByLevelMadeAnew(_ label: String, at hole: SeamSignature.Hole) -> Bool {
-			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType)
+			let levelsOfSteps = levels ?? SeamLevelsOfSteps(scopeEnums: scopeEnums, of: seamType, in: world)
 			levels = levelsOfSteps
 			return levelsOfSteps.hasPlainLevel(hole.ownerType, leadingTo: hole.holeType)
 				&& typesLosing(label, leadingTo: hole.holeType, levels: levelsOfSteps, knownFrom: &typesLosingLabels).contains(hole.ownerType)

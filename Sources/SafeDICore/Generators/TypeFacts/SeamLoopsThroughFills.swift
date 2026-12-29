@@ -180,7 +180,7 @@ struct SeamLoopsThroughFills {
 			}
 			let handed = HandedAround(
 				bound: bound.contains { $0.property.label != property.label } ? bound : [],
-				handedBack: boundBeforeEarlierLevels(of: place, levels: levels)[type, default: []].filter { $0.property.label != property.label },
+				handedBack: (boundBeforeEarlierLevels(of: place, levels: levels)[type, default: []] + boundLeftOutOfMadeLevels(of: place, levels: levels)[type, default: []]).filter { $0.property.label != property.label },
 				comingBackFor: property.label,
 				numbers: &numbers,
 			)
@@ -966,6 +966,7 @@ struct SeamLoopsThroughFills {
 	private var labelsHandedByPlace = [Int: Set<String>]()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
+	private var boundLeftOutOfMadeLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	/// The loop that each part is on, by the parts' numbers: parts on one lead to each other.
 	private var loopByPart: [Int]?
@@ -1266,6 +1267,68 @@ struct SeamLoopsThroughFills {
 			boundBeforeEarlierLevelsByPlace[place] = handedBack
 			return handedBack
 		}
+	}
+
+	/// What each type misses in a round of a loop because the type that builds it was handed a level made without the values that
+	/// it binds. A step that comes back to a type without a level for it hands on the one of the round before. Where the loop is
+	/// entered past that type, no round before had one, so a type on the way in makes it (`TypeBody.MadeLevel`): of the
+	/// levels that it reads with no value at hand, whose members drop the values they take.
+	private mutating func boundLeftOutOfMadeLevels(of place: SeamLevelsOfSteps.Place, levels: SeamLevelsOfSteps) -> [TypeDescription: [Bound]] {
+		if let known = boundLeftOutOfMadeLevelsByPlace[place] {
+			return known
+		} else {
+			var bound = [TypeDescription: [Bound]]()
+			if place.handing == .plainLevel {
+				let loopsByType = findLoopsByType()
+				var steps = 0
+				var toVisit = [TypeDescription]()
+				var typesVisited = Set<TypeDescription>()
+				for (part, typePart) in parts.enumerated() where !typePart.isPlace {
+					guard let type = typeByPart[part], loopsByType[type] != nil, levels.hasPlainLevel(type, leadingTo: place.holeType) else { continue }
+					let stepsWithLevel = levels.steps(to: type, leadingTo: place)
+					steps += partsAbove[part].count
+					let sources = partsAbove[part].filter { comesBackWithoutLevel(from: $0, to: part, stepsWithLevel: stepsWithLevel) && !isBuiltOnlyBeneathType(ofPart: part, $0) }
+					guard !sources.isEmpty, let typesReadingLevel = levels.typesReadingPlainLevel(of: type, leadingTo: place.holeType) else { continue }
+					// Each of the sources is built on some way past the type itself already.
+					if typesReadingLevel.count == 1 || isAnyBuilt(of: sources, past: typesReadingLevel, steps: &steps), typesVisited.insert(type).inserted {
+						toVisit.append(type)
+					}
+				}
+				while let type = toVisit.popLast() {
+					for source in partsByType[type, default: []] {
+						for target in parts[source].beneath {
+							guard let typeBuilt = typeByPart[target] ?? parts[target].beneath.first.flatMap({ typeByPart[$0] }) else { continue }
+							steps += 1
+							let labels = levelsByStep[Step(source: source, target: target), default: []].reduce(into: Set<String>()) { $0.formUnion(levels.labelsTakenInSomeOrder(at: $1, leadingTo: place.holeType)) }
+							guard !labels.isEmpty else { continue }
+							bound[typeBuilt, default: []] += self.bound(byPart: source).filter { labels.contains($0.property.label) }
+							if loopsByType[typeBuilt] != nil, typesVisited.insert(typeBuilt).inserted {
+								toVisit.append(typeBuilt)
+							}
+						}
+					}
+				}
+				GenerationWork.record(steps, by: .findingValuesMadeAnew)
+			}
+			boundLeftOutOfMadeLevelsByPlace[place] = bound
+			return bound
+		}
+	}
+
+	/// Whether some way from the root to one of `sources` passes no part that builds one of `types`.
+	private func isAnyBuilt(of sources: [Int], past types: Set<TypeDescription>, steps: inout Int) -> Bool {
+		var toVisit = sources.filter { part in typeByPart[part].map(types.contains) != true }
+		var visited = Set(toVisit)
+		while let part = toVisit.popLast() {
+			guard !partsAbove[part].isEmpty else { return true }
+			for source in partsAbove[part] {
+				steps += 1
+				if typeByPart[source].map(types.contains) != true, visited.insert(source).inserted {
+					toVisit.append(source)
+				}
+			}
+		}
+		return false
 	}
 
 	/// Whether every way from the root to `source` passes a part that builds the type that `part` does. The ways are read

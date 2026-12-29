@@ -168,21 +168,15 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	}
 
 	/// `Room`, which `Gate`’s `@Sendable` function builds, holds an `Attic`. The way from `Room`’s `Sendable` level to `Attic`’s
-	/// plain one leads through `Pole`, which hands its window on to its `Attic`, and `Room` has none.
-	@Test
-	mutating func generate_throwsLeftNilOnCycleReentry_whenTheWayToTheLaterRoundTakesWindowOfAnotherType() async {
+	/// plain one leads through `Pole`, which hands its window on to its `Attic`, and `Room` has none. A `Pole` that builds its `Attic`
+	/// first takes nothing on that way, but whether an app builds doesn’t depend on the order of the properties.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenTheWayToTheLaterRoundCanTakeWindowOfAnotherType(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Attic` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies."
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Loop.takingWindowOfPole().app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Loop.takingWindowOfPole().app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-	}
-
-	/// With every type’s properties in reverse, `Pole` builds its `Attic` before its window, so the way takes nothing.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenPoleBuildsAtticBeforeItsOwnWindow() async throws {
-		try await compareWithOneModule(Loop.takingWindowOfPole().app, reversed: true)
 	}
 
 	/// No app loses a window that it doesn’t fill.

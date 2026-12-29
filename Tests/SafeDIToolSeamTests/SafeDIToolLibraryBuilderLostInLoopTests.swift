@@ -129,24 +129,24 @@ struct SafeDIToolLibraryBuilderLostInLoopTests: ~Copyable {
 		let modules: [(name: String, declarations: [String])] = [
 			("Kit", [
 				"public protocol Light: AnyObject, Sendable {}\npublic protocol Glow: AnyObject, Sendable {}",
-				type("Cup", []),
-				type("Attic", ["@Instantiated public let light: any Light"]),
-				held == .deskOfAttic ? type("Desk", ["@Received public let attic: Attic"]) : "",
-				type("House", "generateDependencyTree: true", held.propertiesOfHouse),
-				type("Barn", "generateDependencyTree: true", ["@Instantiated public let glow: any Glow"]),
+				type("Cup", holding: []),
+				type("Attic", holding: ["@Instantiated public let light: any Light"]),
+				held == .deskOfAttic ? type("Desk", holding: ["@Received public let attic: Attic"]) : "",
+				type("House", "generateDependencyTree: true", holding: held.propertiesOfHouse),
+				type("Barn", "generateDependencyTree: true", holding: ["@Instantiated public let glow: any Glow"]),
 			]),
 			("Feature", [
 				"public protocol Tint: AnyObject, Sendable {}",
-				type("Lamp", "fulfillingAdditionalTypes: [(any Light).self]", conformingTo: "Light", ["@Instantiated public let barnBuilder: Instantiator<Barn>"]),
-				type("Glower", "fulfillingAdditionalTypes: [(any Glow).self]", conformingTo: "Glow", [
+				type("Lamp", "fulfillingAdditionalTypes: [(any Light).self]", conformingTo: "Light", holding: ["@Instantiated public let barnBuilder: Instantiator<Barn>"]),
+				type("Glower", "fulfillingAdditionalTypes: [(any Glow).self]", conformingTo: "Glow", holding: [
 					"@Instantiated public let tint: any Tint",
 					"@Instantiated public let houseBuilder: Instantiator<House>",
 				]),
-				type("Shop", "generateDependencyTree: true", ["@Instantiated public let barn: Barn"]),
+				type("Shop", "generateDependencyTree: true", holding: ["@Instantiated public let barn: Barn"]),
 			]),
 			("App", [
-				type("RealTint", "fulfillingAdditionalTypes: [(any Tint).self]", conformingTo: "Tint", ["@Received(onlyIfAvailable: true) public let \(held.read.label): \(held.read.type)?"]),
-				type("Root", "isRoot: true", ["@Instantiated public let shop: Shop"]),
+				type("RealTint", "fulfillingAdditionalTypes: [(any Tint).self]", conformingTo: "Tint", holding: ["@Received(onlyIfAvailable: true) public let \(held.read.label): \(held.read.type)?"]),
+				type("Root", "isRoot: true", holding: ["@Instantiated public let shop: Shop"]),
 			]),
 		]
 		let text = modules.enumerated().flatMap { index, module in
@@ -155,7 +155,7 @@ struct SafeDIToolLibraryBuilderLostInLoopTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "builder-lost-in-loop-\(held.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	private static func type(_ name: String, _ arguments: String = "", conformingTo protocols: String = "", _ declarations: [String]) -> String {
+	private static func type(_ name: String, _ arguments: String = "", conformingTo protocols: String = "", holding declarations: [String]) -> String {
 		let properties = declarations.map { $0.split(separator: " let ", maxSplits: 1)[1].split(separator: ": ", maxSplits: 1) }
 		return """
 		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
