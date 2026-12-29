@@ -51,6 +51,17 @@ struct SafeDIToolLibraryValueHandedInsideFunctionTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
+	/// `Porch` takes the note itself, as the error below says to, and hands its attic the note of the `Hall` that opened it, though
+	/// the thread-safe builder of `Cellar` stands between the two.
+	@Test(arguments: ["Note", "Note?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheNoteOfItsRound_whenTypeThatOpensTheAtticReceivesIt(noteType: String, reversed: Bool) async throws {
+		let app = Self.app(porch: [Self.received("Note")], noteType: noteType)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
+	}
+
 	/// `Cellar` takes no note, so nothing inside the thread-safe function has the one of the `Hall` that opened its `Porch`.
 	@Test(arguments: [("Note", "@Received let note: Note"), ("Note?", "@Received(onlyIfAvailable: true) let note: Note?")])
 	mutating func generate_throwsUnfulfillable_whenNoTypeInsideSendableFunctionReceivesTheValue(noteType: String, remedy: String) async {
@@ -60,7 +71,7 @@ struct SafeDIToolLibraryValueHandedInsideFunctionTests: ~Copyable {
 			\(fixtures["Home"]!["Home.swift"]):26:2: note: `Hall` declares `note: Note` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(cellar: [], noteType: noteType).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(noteType: noteType).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -73,8 +84,9 @@ struct SafeDIToolLibraryValueHandedInsideFunctionTests: ~Copyable {
 	}
 
 	/// `House` opens a loop of `Porch`, `Cellar`, `Stairs` and `Hall` at two types, and an `Attic` with a thread-safe builder. `Hall`
-	/// makes a note, `Cellar` declares `cellar` too, and `Pane` reads a `noteType` wherever an `Attic` is built.
-	private static func app(cellar: [String], noteType: String) -> LibraryOwnTreeApp {
+	/// makes a note, `Cellar` declares `cellar` too and `Porch` declares `porch` too, and `Pane` reads a `noteType` wherever an
+	/// `Attic` is built.
+	private static func app(cellar: [String] = [], porch porchReceives: [String] = [], noteType: String) -> LibraryOwnTreeApp {
 		let porch = "@Instantiated public let porchBuilder: Instantiator<Porch>"
 		let hall = "@Instantiated public let hallBuilder: Instantiator<Hall>"
 		let note = "@Instantiated public let note: Note"
@@ -86,7 +98,7 @@ struct SafeDIToolLibraryValueHandedInsideFunctionTests: ~Copyable {
 		\(type("Cellar", ["@Instantiated public let stairsBuilder: Instantiator<Stairs>"] + cellar))
 		\(type("Stairs", [hall]))
 		\(type("Hall", [porch, note]))
-		\(type("Porch", ["@Instantiated public let cellarBuilder: SendableInstantiator<Cellar>", "@Instantiated public let atticBuilder: Instantiator<Attic>"]))
+		\(type("Porch", ["@Instantiated public let cellarBuilder: SendableInstantiator<Cellar>", "@Instantiated public let atticBuilder: Instantiator<Attic>"] + porchReceives))
 		\(type("House", arguments: "generateDependencyTree: true", [porch, hall, "@Instantiated public let atticBuilder: SendableInstantiator<Attic>"]))
 		// module: App package: Port
 		import Home
