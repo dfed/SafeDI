@@ -241,10 +241,10 @@ extension TypeBodies {
 	}
 
 	/// The instances of a lazy wrapper to hand to the types that a mock’s root builds and that read it only if available, where a
-	/// type beneath the mocked type requires the wrapper as an optional, so that the mock makes it. An app gives such a reader
+	/// type of the mock requires the wrapper as an optional, so that the mock makes it. An app gives such a reader
 	/// `nil`, since a wrapper that may be `nil` gives no instance, and so does the mock, until a test sets what the wrapper
-	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value. Which readers then get it is
-	/// 2.4.6’s answer (`WaysOfSetInstances`).
+	/// makes (`ReadForm.isOnlyWhereSet`). Which readers then get it is 2.4.6’s answer (`WaysOfSetInstances`). Where the mocked type
+	/// itself receives the wrapper, that is every reader of a public mock and no reader of another.
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
 	/// Swift refuses both for one that isn’t. A wrapper that a public mock is passed gives its instance to no reader, as in an app that
@@ -256,8 +256,8 @@ extension TypeBodies {
 		var instances = [(root: Int, item: Int32, property: Property)]()
 		for root in roots {
 			let body = bodies[root]
-			for (index, item) in body.items.enumerated() where item.origin == .madeForTypesBeneath && item.property.typeDescription.isOptional {
-				guard case let .built(built, _, _) = item.kind, let instanceType = item.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType, !body.scope.instantiable.dependencies.contains(where: { $0.property.label == item.property.label }) else { continue }
+			for (index, item) in body.items.enumerated() where item.property.typeDescription.isOptional && (item.origin == .madeForTypesBeneath || item.origin == .declaredByType) {
+				guard case let .built(built, _, _) = item.kind, let instanceType = item.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType, body.isPublicMock || !body.scope.instantiable.dependencies.contains(where: { $0.property.label == item.property.label }) else { continue }
 				switch bodies[Int(built)].mockConstruction.override {
 				case .closure, .configuration, .closureInPlaceOfCall:
 					instances.append((root, Int32(index), Property(label: item.property.label, typeDescription: instanceType)))

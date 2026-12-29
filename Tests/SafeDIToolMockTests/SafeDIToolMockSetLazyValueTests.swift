@@ -241,6 +241,7 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		let printed = try await output(
 			ofTypes: [
 				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"]),
+				("PorchWithLamp", ["@Received lamp: LazilyInstantiated<Lamp>?", "@Instantiated nook: Nook"]),
 				("House", ["@Forwarded lamp: LazilyInstantiated<Lamp>?", "@Instantiated porch: Porch"]),
 			],
 			otherDeclarations: """
@@ -261,6 +262,12 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 			] {
 				print(porch.room.lamp?.instance === mine, porch.nook.lamp != nil, porch.nook.lamp === porch.room.lamp?.instance)
 			}
+			for porch in [
+				PorchWithLamp.mock(lamp: LazilyInstantiated { mine }),
+				PorchWithLamp.mock(lamp: LazilyInstantiated { mine }, safeDIOverrides: .init(lamp: { other })),
+			] {
+				print(porch.lamp?.instance === mine, porch.nook.lamp != nil, porch.nook.lamp === porch.lamp?.instance)
+			}
 			""",
 		)
 		guard let printed else { return }
@@ -268,6 +275,42 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		true false false
 		true false false
 		true true true
+		true false false
+		true true true
+
+		""")
+	}
+
+	/// `Porch` itself receives the lamp lazily, with or without a loop that leads back to it. SafeDI 2.4.6 gives the reader the set
+	/// lamp in a public mock only.
+	@Test(arguments: ["5", "6"], variants)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderSetLampOnlyInPublicMock_whenMockedTypeReceivesLampLazilyItself(swiftLanguageMode: String, variant: Variant) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Porch", ["@Received lamp: LazilyInstantiated<Lamp>?", "@Instantiated nook: Nook"]),
+				("PorchInLoop", ["@Received lamp: LazilyInstantiated<Lamp>?", "@Instantiated nook: Nook", "@Instantiated hall: Hall"]),
+				("Hall", ["@Received(onlyIfAvailable: true) lamp: LazilyInstantiated<Lamp>?", "@Instantiated porchBuilder: Instantiator<PorchInLoop>"]),
+			],
+			variant: variant,
+			swiftLanguageMode: swiftLanguageMode,
+			running: """
+			let mine = Lamp()
+			for porch in [Porch.mock(), Porch.mock(safeDIOverrides: .init(lamp: { mine }))] {
+				print(porch.lamp?.instance === mine, porch.nook.lamp != nil, porch.nook.lamp === mine)
+			}
+			for porch in [PorchInLoop.mock(), PorchInLoop.mock(safeDIOverrides: .init(lamp: { mine }))] {
+				let later = porch.hall.porchBuilder.instantiate()
+				print(porch.nook.lamp != nil, porch.nook.lamp === mine, later.lamp?.instance === mine, later.nook.lamp != nil, later.nook.lamp === mine)
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		false false false
+		true \(variant.isPublic) \(variant.isPublic)
+		false false false false false
+		\(variant.isPublic) \(variant.isPublic) true \(variant.isPublic) \(variant.isPublic)
 
 		""")
 	}
