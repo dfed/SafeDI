@@ -134,19 +134,19 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// ways that it comes to the same: each two calls lead to ten times as many builders.
 	///
 	/// Three calls show a hub, one of its types and the hub again, so a second round is told from the first, whichever type
-	/// leads to it. A difference that begins in a later round isn't seen, so an app whose comparison ends with more calls
-	/// keeps them:
-	/// - Three for seed 177 of `formerTests`, whose probe's text takes more memory than a machine has with five or six.
-	/// - Three for seeds 2092 and 2204 of `above`. With six, 2092 spends the probe's time, and with six and with five, 2204
-	///   spends its traversals, so neither was compared at all.
+	/// leads to it. A difference that begins in a later round isn't seen with few calls, so each app is compared with the
+	/// most calls that give an answer in the memory a runner can spare:
+	/// - Five for seed 177 of `formerTests`, with 2 GB. Six take more than 6 GB. Its known difference from 2.4.6 shows with
+	///   three, four, five and six.
+	/// - Four for seeds 2092 and 2204 of `above`. With five, 2092 spends the probe's time and 2204 its traversals.
 	/// - Five for seed 2922 of `above`. With six it spends its traversals, after ten minutes and with more than 4 GB. Its
-	///   known difference from 2.4.6 shows with five.
+	///   known difference from 2.4.6 shows with three, four and five.
 	var callsToldApartBySeedOfHubs: [UInt64: Int] {
 		switch self {
 		case .crossModuleFormerTests:
-			[177: 3]
+			[177: 5]
 		case .crossModuleAbove:
-			[2_092: 3, 2_204: 3, 2_922: 5]
+			[2_092: 4, 2_204: 4, 2_922: 5]
 		case .base, .baseLarge, .seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
 			[:]
 		}
