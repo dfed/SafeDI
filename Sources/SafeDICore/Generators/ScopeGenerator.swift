@@ -706,7 +706,7 @@ actor ScopeGenerator: Sendable {
 			} else if let memberValuesTypeName = enumCase.memberValuesTypeName {
 				// A case that carries no values – every case of a `@Sendable` enum, and a call's case, which holds the called enum
 				// alone – has a member that takes an empty `Sendable` struct.
-				payloadStructs.append("\(caseIndent)nonisolated public struct \(memberValuesTypeName): Sendable {}")
+				payloadStructs.append("\(caseIndent)nonisolated public struct \(memberValuesTypeName): Sendable {\(enumCase.isReadByOtherModules(inSendableEnum: scopeEnum.key.isSendable) ? " public init() {} " : "")}")
 			}
 		}
 		var body = payloadStructs.joined(separator: "\n\n")
