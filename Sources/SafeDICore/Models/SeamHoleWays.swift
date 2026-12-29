@@ -864,8 +864,8 @@ extension SeamSignature.Hole {
 	}
 
 	/// What the hole's own lists hold of each label, or of each of `labels` where some are given, in the order the lists
-	/// first hold it, with the index of each label's facts. `listsOfLabels` holds the lists that
-	/// ways share: nearly every declaration stands alone under its label. The caller holds the declarations as long.
+	/// first hold it, with the index of each label's facts. `listsOfLabels` holds the lists that ways share: nearly every
+	/// declaration stands alone under its label. The caller holds the declarations as long.
 	private func factsByLabel(ofLabels labels: Set<String>? = nil, sharing listsOfLabels: inout ListsOfLabels) -> (facts: [FactsOfOtherWay], indexByLabel: [String: Int]) {
 		var facts = [FactsOfOtherWay]()
 		facts.reserveCapacity(fields.count + uncarriedDeclarations.count)
