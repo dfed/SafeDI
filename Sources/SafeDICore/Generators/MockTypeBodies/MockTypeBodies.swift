@@ -50,7 +50,14 @@ struct MockTypeBodies: Sendable {
 
 	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
 		let roots = bound.roots
-		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
+		var holeTypesOfBuilders = Set(roots.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
+		if roots.contains(where: { $0.instantiable.generateMock == .public }) {
+			// A public mock's plan, made for its file, takes builders for what its calls fill.
+			for node in bound.declarations.graph.nodes {
+				holeTypesOfBuilders.formUnion(node.scope.publicMockCall?.calledBuilders.builders.lazy.map(\.enumKey.holeType) ?? [])
+			}
+		}
+		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, placesOfInlineMocks: foreignPublicMocks.isEmpty ? [] : holeTypesOfBuilders, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
@@ -60,13 +67,6 @@ struct MockTypeBodies: Sendable {
 		bodiesBuildingActors = MockTypeHomes.bodiesBuildingActors(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		var holeTypesOfBuilders = Set(roots.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
-		if roots.contains(where: { $0.instantiable.generateMock == .public }) {
-			// A public mock's plan, made for its file, takes builders for what its calls fill.
-			for body in module.bodies {
-				holeTypesOfBuilders.formUnion(body.scope.publicMockCall?.calledBuilders.builders.lazy.map(\.enumKey.holeType) ?? [])
-			}
-		}
 		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
 		loopsWithSendableWay = MockLoopsWithSendableWay(in: module, buildsPlacesInline: !inlinePlaces.bodies.isEmpty)
 		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, sendableConfigurationTypeNames: sendableConfigurationTypeNames, isDeclaredInModule: isDeclaredInModule)

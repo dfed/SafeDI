@@ -1570,10 +1570,11 @@ struct RootReads {
 
 	/// The item with which `body` binds the root's value `property` under the name the root binds it under, read through its
 	/// row `row`: a type instantiates the value only if available, and nothing in the module builds it. A type declares a
-	/// label once, so no other item of the body is of that name.
+	/// label once, so no other item of the body is of that name. An item that the mock may build itself
+	/// (`TypeBody.Item.mayBeBuiltByMock`) is another value than the root's.
 	private static func item(of body: TypeBody, bindingAgain property: Property, named name: String, readThroughRow row: Int) -> Int32? {
 		body.reads(ofRow: row).lazy.map { body.reads[Int($0)].spot }.first { spot in
-			guard body.items.indices.contains(Int(spot)), case .alias(_, _, isErased: false, _) = body.items[Int(spot)].kind else { return false }
+			guard body.items.indices.contains(Int(spot)), case .alias(_, _, isErased: false, _) = body.items[Int(spot)].kind, !body.items[Int(spot)].mayBeBuiltByMock else { return false }
 			let bound = body.items[Int(spot)].property
 			return bound.typeDescription == property.typeDescription && body.name(of: bound) == name
 		}
