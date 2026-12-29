@@ -111,7 +111,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for windowCount in [5, 10, 20] {
 			try await steps.append(work(by: .settlingReadsOfRoot, in: Self.modules(of: Self.windowsOfPassage(windowCount: windowCount))))
 		}
-		#expect(steps == [117, 237, 477])
+		#expect(steps == [127, 257, 517])
 	}
 
 	// MARK: Private
