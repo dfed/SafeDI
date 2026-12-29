@@ -100,6 +100,40 @@ struct SafeDIToolMockEmptyConfigurationTests: ~Copyable {
 		)
 	}
 
+	/// `Motor` stands inside the configuration of `Lamp`, which sets something only where that of `Motor` does.
+	@Test(arguments: ["5", "6"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_treatsConfigurationInsideAnotherAsLeftOut_whenItOnlyWritesOutDefault(swiftLanguageMode: String) async throws {
+		try await expectPrint(
+			ofLamp: """
+			@Instantiable public final class Motor: Instantiable {
+			    public init(bulb: Bulb, name: String = "diesel") { self.bulb = bulb }
+			    @Instantiated let bulb: Bulb
+			}
+
+			@Instantiable public final class Lamp: Instantiable {
+			    public init(motor: Motor) { self.motor = motor }
+			    @Instantiated let motor: Motor
+			}
+			""",
+			swiftLanguageMode: swiftLanguageMode,
+			running: """
+			tell("nothing", .init())
+			tell("empty", .init(lamp: .init(motor: .init())))
+			tell("default written out", .init(lamp: .init(motor: .init(name: "diesel"))))
+			tell("name", .init(lamp: .init(motor: .init(name: "steam"))))
+			tell("bulb", .init(lamp: .init(motor: .init(bulb: { Bulb() }))))
+			""",
+			printed: """
+			nothing: nil
+			empty: nil
+			default written out: nil
+			name: the mock’s own
+			bulb: the mock’s own
+			""",
+		)
+	}
+
 	/// The mock compares no value by the project’s own code, and evaluates no default a second time.
 	@Test(arguments: ["5", "6"], ["Gauge = Gauge()", "Gauge = 5"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
