@@ -114,15 +114,15 @@ struct TypeBody: Sendable {
 			keys[keys.count - 1].holeType.builtType.isOptional
 		}
 
-		/// For each member of `way`, which leads to the innermost level, the one of the levels made around that whose place is
-		/// built with the value the member is handed, or `nil` where it is handed none. The whole is `nil` where a member takes a
-		/// value that nothing hands on there.
+		/// For each member of `way`, which leads to the level that the first `madeLevels` levels are made around, the one of these
+		/// whose place is built with the value the member is handed, or `nil` where it is handed none. The whole is `nil` where a
+		/// member takes a value that nothing hands on there.
 		///
 		/// A place that an instantiator holds is built with what the instantiator forwards, and so is the member that leads out of
-		/// its library. Each level around the innermost one stands for one library that the loop came through, so the last such
+		/// its library. Each level that is made stands for one library that the loop came through, so the last such
 		/// member of the way is handed what the innermost of these levels is, the one before it what the next one out is, and so on.
-		func levelsHandingValues(toMembersOf way: [LevelStep], isMadeAround: Bool) -> [Int?]? {
-			var index = isMadeAround ? keys.count - 1 : 0
+		func levelsHandingValues(toMembersOf way: [LevelStep], madeLevels: Int) -> [Int?]? {
+			var index = madeLevels
 			var levels = [Int?]()
 			for step in way.reversed() {
 				let enumCase = step.scopeEnum.cases[step.position]
@@ -244,6 +244,8 @@ struct TypeBody: Sendable {
 		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
 		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
+		/// How many levels the places of `levelMadeAround` hold, one within the other: its last keys.
+		var levelsHeldInMade = 1
 		/// The level the body makes around what the member returns: that of a call whose places are filled, all of which hold
 		/// the level that the member returns (`TypeBodies.levelUse(ofSendableMemberFor:returning:holeType:at:in:)`), or
 		/// that `memberOfFillersLevel` returns where the body has no such `member`.

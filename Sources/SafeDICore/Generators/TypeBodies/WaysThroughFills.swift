@@ -94,6 +94,30 @@ extension TypeBody.Library {
 			return way
 		}
 
+		/// How many of the outer levels of `level`, one at least, have to be made around a level that a way leads to: the fewest,
+		/// or `nil` where a way leads to none of those inside. It goes through the keys once, from the innermost level out.
+		func fewestMadeLevels(of level: TypeBody.Level) -> Int? {
+			var steps = 0
+			defer { GenerationWork.record(steps, by: step) }
+			var fewest: Int?
+			var levelsPassed = Set<Int>()
+			// The entries that the ways to the fills of the levels passed lead into.
+			var entries = [0]
+			for depth in level.keys.indices.dropFirst().reversed() {
+				guard let held = indexByLevel[level.keys[depth]], levelsPassed.insert(held).inserted else { break }
+				let fills = fillsByLevelHeld[held, default: []]
+				steps += entries.count * (1 + fills.count)
+				if entries.contains(where: { arrivalByStand[Stand(entry: $0, level: held)] != nil }) {
+					fewest = depth
+				}
+				var isAdded = Set<Int>()
+				entries = entries.flatMap { entry in
+					fills.lazy.filter { arrivalByStand[Stand(entry: entry, level: $0.level)] != nil }.map(\.entry)
+				}.filter { isAdded.insert($0).inserted }
+			}
+			return fewest
+		}
+
 		// MARK: Private
 
 		private struct Member {
