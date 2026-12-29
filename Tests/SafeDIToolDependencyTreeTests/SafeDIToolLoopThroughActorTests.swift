@@ -656,11 +656,12 @@ struct SafeDIToolLoopThroughActorTests: ~Copyable {
 		}
 	}
 
-	/// What two functions of the loop read is compared once for the module, so a mock more adds nothing to it.
+	/// What two functions of the loop read is compared once for the module, so more mocks add nothing to it. The test fails if the
+	/// search for such functions moves back into each mock.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_comparesFunctionsOfActorsLoopOnce_whenModuleHoldsMoreMocks() async throws {
-		let work = try await work(forEach: [1, 10, 20]) { mocks in Self.mocks(mocks, holdingLoopOfLength: 5) }
+		let work = try await work(forEach: [50, 100, 200]) { mocks in Self.mocks(mocks, holdingLoopOfLength: 2) }
 		let counts = work.map { $0[.findingCopiesForActors, default: 0] }
 
 		#expect(counts[0] > 0)
