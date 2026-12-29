@@ -1150,9 +1150,8 @@ struct SeamSiteWalk {
 				GenerationWork.record(route.levels.count, by: .findingValuesOfLaterRounds)
 				let atAnyPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: nil))
 				let atPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: reentered.level))
-				/// The last position of the route whose level hides each label asked for, or -1. It is looked for once for each label,
-				/// from the call upward.
-				var lastPositionHidingLabel = [String: Int]()
+				/// The labels asked for that some level beneath the one looked at hides, and so beneath each further up too.
+				var labelsHiddenBeneath = Set<String>()
 				// The levels nearest the call come first: nothing beneath them hides what they bind.
 				let hasLevelToTell = route.levels.indices.reversed().contains { position in
 					let level = route.levels[position]
@@ -1162,13 +1161,15 @@ struct SeamSiteWalk {
 					guard labelsPassed(for: reenteredHole).isSuperset(of: labelsNotFound) else {
 						// A level beneath may declare the label again, which this call then can't tell of: the next route may.
 						return labelsNotFound.contains { label in
-							guard !labelsPassed(for: reenteredHole).contains(label) else { return false }
-							let lastPositionHiding = lastPositionHidingLabel[label] ?? route.levels.lastIndex { levelBeneath in
+							guard !labelsPassed(for: reenteredHole).contains(label), !labelsHiddenBeneath.contains(label) else { return false }
+							let isHidden = route.levels.dropFirst(position + 1).contains { levelBeneath in
 								GenerationWork.record(1, by: .findingValuesOfLaterRounds)
 								return labels(ofLevel: levelBeneath).hidden.contains(label)
-							} ?? -1
-							lastPositionHidingLabel[label] = lastPositionHiding
-							return lastPositionHiding <= position
+							}
+							if isHidden {
+								labelsHiddenBeneath.insert(label)
+							}
+							return !isHidden
 						}
 					}
 					levelsTold[labelsNotFound.isEmpty ? atAnyPlace : atPlace].insert(level)
