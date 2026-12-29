@@ -354,7 +354,9 @@ extension MockTypeBodies {
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body)
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
+		var reads = RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
+		reads.findFunctionsForActors(in: module)
+		return reads
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.
@@ -379,8 +381,9 @@ extension MockTypeBodies {
 			guard declarationByRow[row] == nil else { continue }
 			let instantiable = module.bodies[Int(row)].scope.instantiable
 			let reads = reads(ofRoot: Int(row), attributes: instantiable.mockAttributes)
-			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil))
-				.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
+			var rootCode = RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil))
+			try rootCode.declareFunctionsForActorsOnce()
+			let lines = try rootCode.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
 			let called = calledHomes(of: reads)
 			declarationByRow[row] = MockHomes.Declaration(
 				text: lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) }.joined(separator: "\n"),

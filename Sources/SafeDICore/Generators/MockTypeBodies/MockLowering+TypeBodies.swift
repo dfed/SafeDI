@@ -36,7 +36,9 @@ extension MockLowering {
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
 		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }
 		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(RootCode.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
-		let body = try RootCode(of: reads, in: module, writtenAs: form).body()
+		var rootCode = RootCode(of: reads, in: module, writtenAs: form)
+		try rootCode.declareFunctionsForActorsOnce()
+		let body = try rootCode.body()
 		if !body.isEmpty {
 			lines.append(body)
 		}
