@@ -92,9 +92,27 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLastModuleOfRingEnteredInModuleBeneathItMakesIt(moduleCount: Int, reversed: Bool) async {
+		await assertRefusesLampOfLastModule(moduleCount: moduleCount, isEntryBeneath: true, reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// One module hands `Window` the `Lamp` from the second round on. The place’s builder, which `Street` passes up, takes none.
+	private mutating func assertRefusesLampOfLastModule(moduleCount: Int, isEntryBeneath: Bool, reversed: Bool) async {
+		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: isEntryBeneath).app.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
+			"""
+			\($0["App"]!["App.swift"]):\(moduleCount + 6):2: error: `Window` receives `lamp: Lamp?`, which `C\(moduleCount)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: (any V)?` (`value` of `vOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\($0["M\(moduleCount)"]!["M\(moduleCount).swift"]):\(reversed ? 5 : 6):2: note: `C\(moduleCount)` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
 
 	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
 		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
