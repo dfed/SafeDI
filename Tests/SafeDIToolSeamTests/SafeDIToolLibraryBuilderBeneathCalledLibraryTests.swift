@@ -314,6 +314,17 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires])],
 				besideRoom: ["@Instantiated let shed: Shed"],
 			),
+			App(
+				testDescription: "a library type that receives the builder has a place whose type builds another library with the loop’s place",
+				places: ["wall", "roof", "gate"],
+				hallPlaces: ["wall", "roof"],
+				libraries: [
+					(name: "Porch", conformance: nil, declarations: ["@Instantiated let wall: any Wall"]),
+					(name: "Yard", conformance: nil, declarations: [requires, "@Instantiated let gate: any Gate"]),
+				],
+				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Path", "Gate", ["@Instantiated let porch: Porch"])],
+				beforeBuilder: ["@Instantiated let yard: Yard"],
+			),
 		]
 
 		static let wallBuilder = #"@Instantiated(fulfilledByType: "Brick") let wallBuilder: SendableErasedInstantiator<(), any Wall>"#
@@ -413,6 +424,18 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 					(name: "Yard", conformance: nil, declarations: [requires, "@Instantiated let gate: any Gate"]),
 				],
 				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Path", "Gate", ["@Instantiated let porch: Porch"])],
+				paneReadsBuilder: false,
+				beforeBuilder: ["@Instantiated let yard: Yard"],
+			),
+			App(
+				testDescription: "a library type that receives the builder has a place whose type builds the Sendable builder’s library and the type at its place",
+				places: ["wall", "roof", "gate"],
+				hallPlaces: ["wall", "roof"],
+				libraries: [
+					(name: "Porch", conformance: nil, declarations: [wallBuilder]),
+					(name: "Yard", conformance: nil, declarations: [requires, "@Instantiated let gate: any Gate"]),
+				],
+				types: [("Brick", "Wall", [window]), ("Tile", "Roof", [requires]), ("Path", "Gate", ["@Instantiated let porch: Porch", "@Instantiated let brick: Brick"])],
 				paneReadsBuilder: false,
 				beforeBuilder: ["@Instantiated let yard: Yard"],
 			),

@@ -67,6 +67,21 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		#expect(bindingStepsOfFiveRoots == [5 * 5, 5 * 5])
 	}
 
+	/// `Root` builds many columns of types, each as deep as there are columns, and the last type of each reads a value of the root’s.
+	/// The types then grow with the square of that number, and so does each step. A step that grew with the depth times the types
+	/// would add more to each difference between two sizes than the one before.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenDepthAndWidthBeneathTheRootGrowTogether(isLibrary: Bool) async throws {
+		let work = try await TypeBodyWork.counts(ofSizes: [5, 10, 15, 20], moduleName: "Columns", filesToDelete: &filesToDelete) { Self.columns(count: $0, depth: $0, isLibrary: isLibrary) }
+		for step in TypeBodyWork.steps + [.writingFunctionLines] {
+			let counts = [5, 10, 15, 20].map { work[$0][step] }
+			let differences = zip(counts.dropFirst(), counts).map { $0 - $1 }
+			#expect(differences[0] > 0, "\(step): \(counts)")
+			#expect(differences[2] - differences[1] <= differences[1] - differences[0], "\(step): \(counts)")
+		}
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_buildsNoWorldOfFactsForAppRoots_whetherOrNotModuleGeneratesLibraryType() async throws {
@@ -534,6 +549,18 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
 		] + (0..<typeCount).map { link in
 			seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < typeCount ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Received let value: Value"])
+		}
+	}
+
+	/// `Root` declares `value` and `count` columns of `depth` types. Each type builds the next of its column, and the last reads `value`.
+	private static func columns(count: Int, depth: Int, isLibrary: Bool) -> [String] {
+		[
+			seamFixtureType(named: "Root", isSeam: isLibrary, isRoot: !isLibrary, isFinalClass: true, declarations: ["@Instantiated let value: Value"] + (0..<count).map { "@Instantiated let step\($0)_0: Step\($0)_0" }),
+			seamFixtureType(named: "Value", isFinalClass: true, declarations: []),
+		] + (0..<count).flatMap { column in
+			(0..<depth).map { step in
+				seamFixtureType(named: "Step\(column)_\(step)", isFinalClass: true, declarations: [step + 1 < depth ? "@Instantiated let step\(column)_\(step + 1): Step\(column)_\(step + 1)" : "@Received let value: Value"])
+			}
 		}
 	}
 
