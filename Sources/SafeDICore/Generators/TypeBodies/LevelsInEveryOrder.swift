@@ -225,10 +225,8 @@ struct LevelsInEveryOrder: Sendable {
 		let labels = Set(values.fields.map(\.property.label))
 		// An enum read from a file names the case for its property, but where two cases of it share a label.
 		let label = enumCase.property?.label ?? enumCase.name
-		guard !key.isSendable, values.labelsBoundLater.contains(label), values.labelsBoundLater.count > 1,
-		      let labelsAfter = typesReadingFromAbove.labelsBuiltAfter(label, in: key.describedType ?? key.seamType)
-		else { return labels }
-		return labels.union(values.labelsBoundLater.subtracting(labelsAfter))
+		guard !key.isSendable, values.labelsBoundLater.contains(label), values.labelsBoundLater.count > 1 else { return labels }
+		return labels.union(typesReadingFromAbove.labels(among: values.labelsBoundLater, notBuiltAfter: label, in: key.describedType ?? key.seamType))
 	}
 }
 
@@ -257,23 +255,56 @@ struct TypesReadingFromAbove: Sendable {
 		}
 	}
 
-	/// The labels of the properties of `type` that can only be built after its property `label`, since what they build reads it
-	/// or another of them, `label` among them; `nil` where the module doesn’t see the type’s declaration.
+	/// Those of `labels` whose properties can be built before the property `label` of `type`: neither what they build nor what
+	/// another property between the two builds reads it. None where the module doesn’t see the type’s declaration.
 	///
-	/// The work is once for each label the types whose trees read it from above.
-	mutating func labelsBuiltAfter(_ label: String, in type: TypeDescription) -> Set<String>? {
-		guard let dependencies = instantiables[type]?.dependencies else { return nil }
-		var labels = Set<String>()
+	/// The work is the properties that wait for `label`, each with those that read it, until none of `labels` is left.
+	mutating func labels(among labels: Set<String>, notBuiltAfter label: String, in type: TypeDescription) -> Set<String> {
+		guard let properties = properties(of: type) else { return [] }
+		var labelsLeft = labels
+		labelsLeft.remove(label)
+		var seenLabels: Set = [label]
 		var toVisit = [label]
-		while let label = toVisit.popLast() {
-			guard labels.insert(label).inserted else { continue }
-			let readers = readers(of: label)
-			guard !readers.isEmpty else { continue }
-			toVisit += dependencies.filter { dependency in
-				dependency.source.isInstantiated && instantiables[dependency.asInstantiatedType].map { readers.contains($0.concreteInstantiable) } == true
-			}.map(\.property.label)
+		var steps = 0
+		while !labelsLeft.isEmpty, let label = toVisit.popLast() {
+			let labelsReading = labelsReading(label, among: properties, of: type)
+			steps += 1 + labelsReading.count
+			for reading in labelsReading where seenLabels.insert(reading).inserted {
+				labelsLeft.remove(reading)
+				toVisit.append(reading)
+			}
 		}
-		return labels
+		GenerationWork.record(steps, by: .findingPlacesAskedForBefore)
+		return labelsLeft
+	}
+
+	/// The properties that `type` instantiates, each with the type that it builds, looked up once per type.
+	private mutating func properties(of type: TypeDescription) -> [InstantiatedProperty]? {
+		if let properties = propertiesByType[type] {
+			return properties
+		} else {
+			let properties = instantiables[type]?.dependencies.compactMap { dependency in
+				dependency.source.isInstantiated
+					? instantiables[dependency.asInstantiatedType].map { InstantiatedProperty(label: dependency.property.label, builtType: $0.concreteInstantiable) }
+					: nil
+			}
+			propertiesByType[type] = properties
+			return properties
+		}
+	}
+
+	/// The labels of those of `type`’s `properties` whose trees read its property `label`, looked for once per property.
+	private mutating func labelsReading(_ label: String, among properties: [InstantiatedProperty], of type: TypeDescription) -> [String] {
+		let property = PropertyOfType(type: type, label: label)
+		if let labels = labelsReadingByProperty[property] {
+			return labels
+		} else {
+			let readers = readers(of: label)
+			let labels = readers.isEmpty ? [] : properties.filter { readers.contains($0.builtType) }.map(\.label)
+			GenerationWork.record(readers.isEmpty ? 0 : properties.count, by: .findingPlacesAskedForBefore)
+			labelsReadingByProperty[property] = labels
+			return labels
+		}
 	}
 
 	/// The types that receive `label`, and those that build one of them and declare no property of that label.
@@ -292,7 +323,21 @@ struct TypesReadingFromAbove: Sendable {
 		return readers
 	}
 
+	private struct InstantiatedProperty {
+		let label: String
+		let builtType: TypeDescription
+	}
+
+	private struct PropertyOfType: Hashable {
+		let type: TypeDescription
+		let label: String
+	}
+
 	private let instantiables: [TypeDescription: Instantiable]
+	/// The answers of `properties(of:)`.
+	private var propertiesByType = [TypeDescription: [InstantiatedProperty]]()
+	/// The answers of `labelsReading(_:among:of:)`.
+	private var labelsReadingByProperty = [PropertyOfType: [String]]()
 	/// The answers of `readers(of:)`.
 	private var readersOnAnyWayByLabel = [String: Set<TypeDescription>]()
 	/// The types that receive each label.

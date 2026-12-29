@@ -55,6 +55,17 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// `Gate` reads the yard and `Porch` doesn’t, so the member for the yard takes the porch only where `House` declares that first.
+	@Test(arguments: 0..<6)
+	mutating func generate_throwsUnreachableOpenPlace_inEachOrderOfThreeProperties(order: Int) async {
+		let tree = Tree(name: "three properties", house: Tree.gateReadingYard(order: order))
+		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
+			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What the error above advises.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -103,7 +114,27 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [114, 170, 282] : [678, 1_086, 1_902]))
+		#expect(steps == (isWindowKept ? [127, 191, 319] : [705, 1_137, 2_001]))
+	}
+
+	/// Each `Post` receives the one before it and leads to `East`, so the member for each takes the values of some of the others
+	/// in some order. Which property reads which is worked out once for the type, and what grows with the square is the labels that
+	/// the members list.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesOrdersInProportionToLabelsOfEachMember_whenEachPropertyReadsTheOneBefore() async {
+		var steps = [Int]()
+		for posts in [8, 16, 32, 64] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Tree(name: "posts", house: Tree.postsInRow(count: posts)).app.modules(reversed: false)
+			_ = await GenerationWork.$observer.withValue(work.observer) {
+				try? await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [1_344, 3_804, 12_756, 46_788])
 	}
 
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.
@@ -146,7 +177,9 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			Tree(name: "porch reads nothing", house: [("House", [yard, porch]), ("Yard", [east]), ("Porch", [west])]),
 			Tree(name: "porch reads yard of its own", house: [("House", [yard, porch]), ("Yard", [east]), ("Porch", [west, yard, step]), ("Step", [receivedYard])]),
 			Tree(name: "gate reads nothing", house: [("House", [yard, porch, "@Instantiated let gate: Instantiator<Gate>"]), ("Yard", [east]), ("Porch", [west, receivedYard]), ("Gate", ["@Forwarded let key: Int"])]),
-			Tree(name: "garden behind arch opens east", house: [("House", [west, "@Instantiated let arch: Arch"]), ("Garden", [east])], whereRoomIsBuiltAgain: "beneath a type of another module, and only that module’s code can read it there"),
+			Tree(name: "east by either kind of builder", house: [("House", [west, east, "@Instantiated let eastToo: SendableInstantiator<East>"])]),
+			Tree(name: "garden behind arch opens east", house: [("House", [west, "@Instantiated let arch: Arch"]), ("Garden", [east])], whereRoomIsBuiltAgain: beneathAnotherModulesType),
+			Tree(name: "arch by either kind of builder", house: [("House", [west, "@Instantiated let arch: Instantiator<Arch>", "@Instantiated let archToo: SendableInstantiator<Arch>"]), ("Garden", [east])], whereRoomIsBuiltAgain: beneathAnotherModulesType),
 		]
 
 		static let keepingWindowInEveryOrder = [
@@ -169,6 +202,19 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		)
 
 		static let westBesideEast = [("House", [west, east])]
+		/// `House` with its three properties in one of their six orders.
+		static func gateReadingYard(order: Int) -> [(type: String, properties: [String])] {
+			var left = [yard, porch, "@Instantiated let gate: Gate"]
+			let first = left.remove(at: order / 2)
+			let second = left.remove(at: order % 2)
+			return [("House", [first, second] + left), ("Yard", [east]), ("Porch", [west]), ("Gate", [receivedYard, east])]
+		}
+
+		static func postsInRow(count: Int) -> [(type: String, properties: [String])] {
+			[("House", [west] + (0..<count).map { "@Instantiated let post\($0): Post\($0)" })]
+				+ (0..<count).map { ("Post\($0)", ($0 == 0 ? [] : ["@Received let post\($0 - 1): Post\($0 - 1)"]) + [east]) }
+		}
+
 		static let readingYardOnly = [("House", [yard, porch]), ("Yard", [east]), ("Porch", [west, receivedYard])]
 
 		var app: LibraryOwnTreeApp {
@@ -215,6 +261,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			)
 		}
 
+		private static let beneathAnotherModulesType = "beneath a type of another module, and only that module’s code can read it there"
 		private static let west = "@Instantiated let west: SendableInstantiator<West>"
 		private static let east = "@Instantiated let east: Instantiator<East>"
 		private static let yard = "@Instantiated let yard: Yard"
