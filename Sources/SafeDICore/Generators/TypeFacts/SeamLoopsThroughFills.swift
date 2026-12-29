@@ -550,6 +550,7 @@ struct SeamLoopsThroughFills {
 			}
 			GenerationWork.record(steps, by: .findingValuesMadeAnew)
 			knownLoopsByType = loopsByType
+			knownTypesByComponent = Dictionary(grouping: loopsByType.map { (component: $0.value.component, type: $0.key) }, by: \.component).mapValues { $0.map(\.type) }
 			return loopsByType
 		}
 	}
@@ -571,7 +572,10 @@ struct SeamLoopsThroughFills {
 	/// (`typesGettingTheirLevelBack(…)`). Each step beneath them is taken once, and so is each one
 	/// outside them that leads on from where `label` is bound. Places with the same ways to them share the answer
 	/// (`SeamLevelsOfSteps.firstPlace(withSameWaysAs:)`).
-	mutating func typesLosing(_ label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
+	///
+	/// Loops that share no type hand each other nothing. So only the types on the loops numbered `component` are told, and only
+	/// their steps are taken, however many other loops the seam has. `addTypesBeneathLoops(…)` tells those beneath all of them.
+	mutating func typesLosing(_ label: String, onLoopsOf component: Int32, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) -> Set<TypeDescription> {
 		let loopsByType = parts.isEmpty ? [:] : findLoopsByType()
 		func isBound(_ label: String, by type: TypeDescription) -> Bool {
 			loopsByType[type]?.comingBack.labelsBoundByType.contains(label) == true
@@ -581,18 +585,18 @@ struct SeamLoopsThroughFills {
 		var typesPassedAlong = Set<TypeDescription>()
 		var typesBuiltInSendableFunctions = Set<TypeDescription>()
 		var steps = 0
-		var knownTypesOutsideLoops: Set<TypeDescription>?
 		/// Whether a step that `type` takes into a `@Sendable` function can leave a value of `label` behind.
 		func canLeaveValueBehind(_ type: TypeDescription) -> Bool {
 			if loopsByType[type] != nil {
 				return true
 			} else {
-				let typesOutsideLoops = knownTypesOutsideLoops ?? typesOutsideLoops(knowing: label, loopsByType: loopsByType)
-				knownTypesOutsideLoops = typesOutsideLoops
+				let typesOutsideLoops = knownTypesOutsideLoops[label] ?? typesOutsideLoops(knowing: label, loopsByType: loopsByType)
+				knownTypesOutsideLoops[label] = typesOutsideLoops
 				return typesOutsideLoops.contains(type)
 			}
 		}
-		for (type, loops) in loopsByType {
+		for type in knownTypesByComponent[component, default: []] {
+			guard let loops = loopsByType[type] else { continue }
 			steps += loops.reenteringSteps.count
 			for step in loops.reenteringSteps {
 				if loops.stepsInSendableFunctions.contains(step), !levels.handsLevelToSendableFunction(at: step, leadingTo: holeType) {
@@ -627,9 +631,19 @@ struct SeamLoopsThroughFills {
 				toVisit.append(step.type)
 			}
 		}
-		steps += addTypesBeneathLoops(to: &typesLosing, losing: label, leadingTo: holeType, levels: levels, loopsByType: loopsByType)
 		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
 		return typesLosing
+	}
+
+	/// The number of the loops through a fill that come back to `type`, which all loops that share a type have in common.
+	mutating func component(of type: TypeDescription) -> Int32? {
+		parts.isEmpty ? nil : findLoopsByType()[type]?.component
+	}
+
+	/// The numbers of all loops through a fill (`component(of:)`), in no order.
+	mutating func components() -> some Collection<Int32> {
+		_ = parts.isEmpty ? [:] : findLoopsByType()
+		return knownTypesByComponent.keys
 	}
 
 	/// A step of the loops into a function that isn’t `@Sendable`, from the type that takes it to `type`.
@@ -726,12 +740,16 @@ struct SeamLoopsThroughFills {
 	}
 
 	private var knownPartsBinding: [String: [Int]]?
+	/// The answers of `typesOutsideLoops(knowing:loopsByType:)`, by the label.
+	private var knownTypesOutsideLoops = [String: Set<TypeDescription>]()
 
 	/// Adds to `typesLosing`, the types on loops of which some round gets a level without the value of `label`, those beneath the
 	/// loops that get theirs from such a level: a type hands on what its own level lacks, unless it binds the value itself or the
-	/// level takes it for the step. Returns how many steps it took, each beneath such a type once, and how many declarations it
-	/// read for the labels that a type binds, once for all labels asked about.
-	private mutating func addTypesBeneathLoops(to typesLosing: inout Set<TypeDescription>, losing label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps, loopsByType: [TypeDescription: LoopsOfType]) -> Int {
+	/// level takes it for the step. It takes each step beneath such a type once, and reads the declarations for the labels that a
+	/// type binds once for all labels asked about.
+	mutating func addTypesBeneathLoops(to typesLosing: inout Set<TypeDescription>, losing label: String, leadingTo holeType: SeamSignature.HoleType, levels: SeamLevelsOfSteps) {
+		guard !typesLosing.isEmpty else { return }
+		let loopsByType = findLoopsByType()
 		var steps = 0
 		var toVisit = Array(typesLosing)
 		while let type = toVisit.popLast() {
@@ -750,7 +768,7 @@ struct SeamLoopsThroughFills {
 				}
 			}
 		}
-		return steps
+		GenerationWork.record(steps, by: .findingValuesOfLaterRounds)
 	}
 
 	/// What each step that leads to a place through a type beneath the loops builds. What fills a library type’s place gets its
@@ -1305,6 +1323,8 @@ struct SeamLoopsThroughFills {
 	/// The labels that the called library type hands what fills its place, by the place’s part: those of each such place.
 	private var labelsHandedByPlace = [Int: Set<String>]()
 	private var knownLoopsByType: [TypeDescription: LoopsOfType]?
+	/// The types of `knownLoopsByType` by the number of their loops.
+	private var knownTypesByComponent = [Int32: [TypeDescription]]()
 	private var boundOnWaysRound = [TypeAndPlace: [Bound]]()
 	private var boundBeforeEarlierLevelsByPlace = [SeamLevelsOfSteps.Place: [TypeDescription: [Bound]]]()
 	/// The loop that each part is on, by the parts' numbers: parts on one lead to each other.

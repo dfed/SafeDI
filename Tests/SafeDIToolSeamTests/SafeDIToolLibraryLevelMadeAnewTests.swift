@@ -261,7 +261,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[1_032, 1_608, 2_760], [1_472, 2_272, 3_872], [2_352, 3_600, 6_096]])
+		#expect(steps == [[934, 1_486, 2_590], [1_334, 2_110, 3_662], [2_134, 3_358, 5_806]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -273,7 +273,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for lampCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
 		}
-		#expect(steps == [1_726, 2_798, 4_942])
+		#expect(steps == [1_584, 2_560, 4_512])
 	}
 
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
@@ -358,7 +358,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [51_084, 377_068, 2_925_548])
+		#expect(steps == [51_050, 377_034, 2_925_514])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -373,7 +373,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[898, 1_426, 2_482], [1_678, 2_726, 4_822], [4_530, 7_018, 11_994]])
+		#expect(steps == [[832, 1_336, 2_344], [1_598, 2_622, 4_670], [4_418, 6_882, 11_810]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
