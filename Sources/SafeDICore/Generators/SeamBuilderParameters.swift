@@ -3247,15 +3247,16 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// since no type in its body requires it; inline, the reader would be in that body and make it required.
 				// The remedy names the type that receives the label: the seam itself may instantiate it, above another library type
 				// whose tree receives it, and so has no receive to change.
+				let receiverRemedy = "Declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on `\(field.declaringType.asSource)`, or \(readerRemedy)."
 				let cause = if let parameterTakingType = field.parameterTakingType {
 					"since `\(parameterTakingType.asSource)`’s builder function takes it as a parameter, because a cycle inside `\(parameterTakingType.asSource)`’s tree passes it, and no type \(seamName)’s tree builds in that function requires `\(reader.property.asSource)`. \(readerRemedy.prefix(1).uppercased())\(readerRemedy.dropFirst()), or \(fulfillRemedy(seamModule))."
 				} else if let calledSeamType = field.seamParameterOrigin?.seamType, calledSeamType != hole.scopeSeamType {
 					// The value is the parameter of a seam that this seam's tree calls, whose tree receives it only if available,
 					// whatever this seam receives: a receive on this seam leaves the field as it is, and a type of this module that
 					// fulfills the place would be handed the same optional.
-					"since `\(calledSeamType.asSource)`’s tree receives it only if available. \(readerRemedy.prefix(1).uppercased())\(readerRemedy.dropFirst())."
+					"since `\(calledSeamType.asSource)`’s tree receives it only if available. \(receiverRemedy)"
 				} else {
-					"since \(seamName)’s tree receives it only if available. Declare `@\(Dependency.Source.receivedRawValue) let \(reader.property.asSource)` on `\(field.declaringType.asSource)`, or \(readerRemedy)."
+					"since \(seamName)’s tree receives it only if available. \(receiverRemedy)"
 				}
 				return [
 					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which SafeDI hands \(namedBuilders) only as `\(field.property.asSource)`, \(cause)"),
