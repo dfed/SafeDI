@@ -541,6 +541,8 @@ extension SeamSignature.Hole {
 			propertiesBound += cycleReentryDeclarations.lazy.map(\.property).filter { $0 == self.property }
 		}
 		return !values.uncarriedDeclarations.contains(where: \.isReadFromRecord)
+			// Of a declaration that a cycle hands the owner anew, the record holds the label alone too, with `()` for its type.
+			&& !values.declarationsReboundByCycles.contains { $0.property.typeDescription == .void(.tuple) }
 			&& !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
 	}
 
