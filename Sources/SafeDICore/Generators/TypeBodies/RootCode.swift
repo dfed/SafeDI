@@ -297,6 +297,7 @@ struct RootCode {
 	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
 	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
 	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
+	/// What an actor takes of a `Sendable` level stays in the closure in turn (`isNewFromEachCall(_:)`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -328,7 +329,7 @@ struct RootCode {
 				return name
 			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
+			guard let (scopeEnum, position) = use.member, !Self.isNewFromEachCall(use), !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			guard !body.constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
@@ -443,6 +444,14 @@ struct RootCode {
 	private static func isGivenAsNew(_ use: TypeBody.LevelUse) -> Bool {
 		guard use.isSentToActor, let (scopeEnum, position) = use.member else { return false }
 		return scopeEnum.cases[position].isLevelSentToActor && (ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil || !scopeEnum.cases[position].isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable))
+	}
+
+	/// Whether an actor takes what a member of a `Sendable` level returns, and Swift 6.2 takes that for new only where the closure
+	/// calls the member itself: what the member captures is `Sendable`, and so is what it is handed, but the level that it returns
+	/// needn’t be, so one that is read before the closure is the closure’s own (“sending 'sheet' risks causing data races”).
+	private static func isNewFromEachCall(_ use: TypeBody.LevelUse) -> Bool {
+		guard use.isSentToActor, let (scopeEnum, position) = use.member else { return false }
+		return scopeEnum.key.isSendable && (ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil || !scopeEnum.cases[position].isLetChildOfCarrier(inSendableEnum: true))
 	}
 
 	/// The member that the closure of `use`'s wrapper calls for the level it hands on, or hands on itself
