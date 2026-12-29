@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 import Foundation
-@testable import SafeDICore
 
 /// The small finished apps whose library page holds an actor, or is one, listed cell by cell rather than drawn by seed. `Library`
 /// holds `Page`, which builds a `Cache`; somewhere beneath stands the open place `badge`, which `App`’s `Pin` fills. `Pin` holds a
