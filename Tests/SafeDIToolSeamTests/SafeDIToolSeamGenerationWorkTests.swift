@@ -725,7 +725,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `Hub` builds N places, and `Session` fills each with a type that builds `Vault`, a library type that builds `Hub`,
 		// again. `Writer`, a library type of `Session`'s, builds `Hub` too, so each fill stands inside each of the N others: some
 		// N⁴ routes lead to a call that enters a fill again, through N paths. What fills each of the N places is told of what the
-		// N paths declare (6N² + 8N). A copy for each route made it grow with N⁴, in memory too.
+		// N paths declare and what the calls on them hand on (7N² + 7N). A copy for each route made it grow with N⁴, in memory too.
 		var gathered = [Int]()
 		var kept = [Int]()
 		for count in [4, 8, 16] {
@@ -735,7 +735,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		}
 		// The library type's places are read twice, since a loop leads through what fills them: the second time each is told what
 		// the levels that the loop hands on leave out.
-		#expect(gathered == [2 * 128, 2 * 448, 2 * 1_664])
+		#expect(gathered == [2 * 140, 2 * 504, 2 * 1_904])
 		#expect(kept == [2 * 36, 2 * 68, 2 * 132])
 	}
 
