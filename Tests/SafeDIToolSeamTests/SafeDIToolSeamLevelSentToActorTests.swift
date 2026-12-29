@@ -647,7 +647,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_releasesTheRouterOfEachPage_whenItOpensTheActorOfThePage(opened: OpenedByRouter, reversed: Bool) async throws {
 		let app = Self.appWhoseRouterOpensTheActorOfThePage(opened)
-		for (librarysLanguageMode, appsLanguageMode) in [("5", "5"), ("5", "6"), ("6", "6")] {
+		for (librarysLanguageMode, appsLanguageMode) in [("5", "5"), ("5", "6"), ("6", "6")] where librarysLanguageMode == "5" || opened.isAcceptedInSwift6Libraries {
 			let library = app.modules(reversed: reversed, swiftLanguageMode: librarysLanguageMode).dropLast()
 			var files = [URL]()
 			defer { filesToDelete += files }
@@ -2930,6 +2930,12 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		var isInLoopOfBuilders = false
 		/// How many users the page is forwarded beside the router.
 		var userCount = 0
+
+		/// Whether Swift accepts the library in the Swift 6 language mode. On every version it refuses an actor that takes the level or
+		/// the builder of its caller as they are: "sending … risks causing data races".
+		var isAcceptedInSwift6Libraries: Bool {
+			!isActorBeneathClass && !isInLoopOfBuilders
+		}
 
 		var testDescription: String {
 			"\(property)\(isActorBeneathClass ? ", a class that holds the actor" : "")\(isActorOfAnotherLibrary ? ", an actor of another library" : "")\(isInLoopOfBuilders ? ", in a loop of builders" : "")\(userCount > 0 ? ", \(userCount) users forwarded too" : ""): \(closure)"
