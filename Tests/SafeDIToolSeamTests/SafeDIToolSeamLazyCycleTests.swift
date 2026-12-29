@@ -2172,6 +2172,34 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorAtScopeBetween_whenValuePublicMockOmitsReachesItsCallThroughParametersOfTwoFunctions(reversesProperties: Bool) async {
+		// `A`'s builder function calls `Service`'s `public` mock, which omits `filter`. `C`'s builder function calls `A`'s and passes
+		// it `C`'s own parameter, which `Leaf`, beneath the `Mid` that declares `filter`, passes `C`'s in turn. No call of `A`'s
+		// function passes a value that a scope declares, so only the calls of `C`'s show that `Mid` provides it.
+		func declarations(_ declarations: String...) -> [String] {
+			reversesProperties ? declarations.reversed() : declarations
+		}
+		let appFiles = [
+			Self.screen(generateMock: "true"),
+			seamFixtureType(named: "A", declarations: declarations("@Instantiated let service: Service", "@Instantiated let cBuilder: Instantiator<C>")),
+			seamFixtureType(named: "C", declarations: declarations("@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let midBuilder: Instantiator<Mid>")),
+			seamFixtureType(named: "Mid", declarations: declarations("@Instantiated let filter: any Hub.Space.FilterProtocol", "@Instantiated let leafBuilder: Instantiator<Leaf>")),
+			seamFixtureType(named: "Leaf", declarations: ["@Instantiated let cBuilder: Instantiator<C>"]),
+			seamFixtureType(named: "AppFilter", declarations: [], conformances: ", Hub.Space.FilterProtocol")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Hub.Space.FilterProtocol.self])\n"),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Mid.swift"]):\(reversesProperties ? 13 : 12):5: error: `Mid` provides `filter: any Hub.Space.FilterProtocol`, but the `public` mock SafeDI generated for `Service` in module `Core`, the narrowest one module `App` can call, does not take it: `Service.mock` takes `filter` only on its `internal` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `Hub.Space.FilterProtocol` is nested in `Hub.Space`, which is `internal` as far as SafeDI can tell: it is declared inside an extension of `Hub` that spells no access level, which SafeDI counts as `internal`, since it reads `Hub`’s access only from a declaration of `Hub` in the same module that is outside every extension, or inside an extension of a type it reads the same way. If `Hub` can be `public`, spell the extension’s access level (`public extension Hub { … }`, dropping the modifier on `Space` that Swift then reports as redundant; the compiler rejects a level wider than `Hub`’s), or declare `Space` in `Hub`’s body or at top level; mention `Hub.Space` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+			\(fixtures["Core"]!["Service.swift"]):10:5: note: `TokenCache` receives `filter: (any Hub.Space.FilterProtocol)?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.hubSpaceFilterModules(appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMock_passesNilWhereClosedOnFunctionIsDeclared_whenEveryCallOfPublicMockOmitsLabel() async throws {

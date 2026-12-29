@@ -596,6 +596,30 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSameLabels_whenSeamsWithUnpassableLabelsShareSeventyMoreTypes() async throws {
+		// Two `Hub`s reach one `A`, which holds `tag` in forms one parameter cannot carry. The facts that the first `Hub`’s world
+		// leaves for the second are held by page once there are more than 64 of them (`TypeFactsModuleDeclarationColumn`): a chain
+		// of 70 types beneath `A` changes nothing the second reports.
+		var reports = [String]()
+		for chainedTypeCount in [0, 70] {
+			let modules = Self.seamModules(seamCount: 2, isCyclic: true, sharesTypes: true, chainedTypeCount: chainedTypeCount, readerReceive: { "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<\($0)>?" })
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				reports.append("no error")
+			} catch {
+				// Each run writes its fixtures to a directory of its own, so only each path's file name is compared.
+				reports.append(String(describing: error).replacing(#/[^\s`]*/([^/\s`]+\.swift)/#) { $0.output.1 })
+			}
+		}
+		let report = """
+		Reader0.swift:7:5: error: @Received property `tag: LazilyInstantiated<Tag0>?` is received in chain: A0 -> Reader0. A dependency cycle builds `A0` again beneath `B0`, which declares `tag: LazilyInstantiated<Tag0>` with the same label, and SafeDI hands each `A0` one value of `tag`. `A0` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag0>?` and `tag: Tag0?`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag0>?` and `tag: Tag0?` under different labels to fix.
+		B0.swift:8:5: note: `tag: LazilyInstantiated<Tag0>` is declared here
+		"""
+		#expect(reports == [report, report])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsSameLabelsForEveryOrder_whenSixSeamsWithCyclesHoldUnpassableLabels() async throws {
 		// Each of six `Hub`s holds `tag` in forms one parameter cannot carry: every order in which `Root` builds them and the
 		// files list them reports the same labels in the same order.
@@ -671,7 +695,8 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	/// `ReaderN`, which receives `tag` as `readerReceive` declares it, and the hole `api: any ApiN`, which `App` fills with
 	/// `LiveApiN`, which receives `tag: TagN?` only if available; where `isCyclic`, `AN` builds `BN` too, which builds `AN`
 	/// again. Where `sharesTypes`, every seam reaches the types of `Hub0` in place of its own, its hole of `any Api0`.
-	private static func seamModules(seamCount: Int, isCyclic: Bool, sharesTypes: Bool = false, readerReceive: (String) -> String = { "@Received public let tag: LazilyInstantiated<\($0)>" }, extraTypeCount: Int = 0, rotation: Int = 0, rotatesRoot: Bool = false) -> [ModuleFixture] {
+	/// Each `AN` builds a chain of `chainedTypeCount` types last, which every `AN` shares.
+	private static func seamModules(seamCount: Int, isCyclic: Bool, sharesTypes: Bool = false, chainedTypeCount: Int = 0, readerReceive: (String) -> String = { "@Received public let tag: LazilyInstantiated<\($0)>" }, extraTypeCount: Int = 0, rotation: Int = 0, rotatesRoot: Bool = false) -> [ModuleFixture] {
 		var feature = [String]()
 		var app = [String]()
 		for seam in 0..<seamCount {
@@ -682,13 +707,16 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				"public protocol Api\(seam) {}",
 				seamFixtureType(named: "Tag\(seam)", isFinalClass: true, declarations: []),
 				seamFixtureType(named: "Reader\(seam)", declarations: [readerReceive("Tag\(seam)")]),
-				seamFixtureType(named: "A\(seam)", declarations: ["@Instantiated public let reader: Reader\(seam)", "@Instantiated public let api: any Api\(seam)"] + (isCyclic ? ["@Instantiated public let bBuilder: Instantiator<B\(seam)>"] : [])),
+				seamFixtureType(named: "A\(seam)", declarations: ["@Instantiated public let reader: Reader\(seam)", "@Instantiated public let api: any Api\(seam)"] + (isCyclic ? ["@Instantiated public let bBuilder: Instantiator<B\(seam)>"] : []) + (chainedTypeCount > 0 ? ["@Instantiated public let link0: Link0"] : [])),
 			]
 			if isCyclic {
 				feature.append(seamFixtureType(named: "B\(seam)", declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag\(seam)>", "@Instantiated public let aBuilder: Instantiator<A\(seam)>"]))
 			}
 			app.append(seamFixtureType(named: "LiveApi\(seam)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag\(seam)?"], conformances: ", Api\(seam)")
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api\(seam).self])\n"))
+		}
+		for link in 0..<chainedTypeCount {
+			feature.append(seamFixtureType(named: "Link\(link)", declarations: link + 1 < chainedTypeCount ? ["@Instantiated public let link\(link + 1): Link\(link + 1)"] : []))
 		}
 		let order = (0..<seamCount).map { ($0 + (rotatesRoot ? rotation : 0)) % seamCount }
 		app.append(seamFixtureType(named: "Root", isRoot: true, declarations: order.map { "@Instantiated public let hub\($0): Hub\($0)" }))
