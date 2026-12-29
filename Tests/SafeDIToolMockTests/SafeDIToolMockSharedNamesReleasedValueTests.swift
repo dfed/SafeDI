@@ -196,6 +196,22 @@ struct SafeDIToolMockSharedNamesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A passed builder comes first where no override can stand before it. 2.4.6 generates a mock here that doesn’t compile.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_usesPassedBuilder_whenItsLoopRunsThroughCalledMockThatNothingOverrides(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .loopThroughCalledMockThatNothingOverrides,
+			order: order,
+			printed: """
+			made: true true
+			passed: true true
+			set: true true
+			handed: true
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
