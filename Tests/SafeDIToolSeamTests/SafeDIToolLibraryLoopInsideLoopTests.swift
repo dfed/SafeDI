@@ -229,6 +229,25 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		#expect(levels == (isSendable ? [0, 0, 0] : [6, 12, 20]))
 	}
 
+	/// Each type opens the next one, the last opens the first, and each has a place. The levels made, and the ways from level to
+	/// level that a library’s own ones show, may not multiply with a longer ring.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesAndReadsLevelsInProportion_whenLibraryTypesOpenOneAnotherInRing() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for count in [4, 8, 16] {
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			try await GenerationWork.$observer.withValue(totals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: SharedTypes.openingTheNext(count: count).app(isWindowFilled: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			work.append(totals.recorded.reduce(into: [:]) { $0[$1.step, default: 0] += $1.elementCount })
+		}
+		#expect(work.map { $0[.makingLevelsHoldingOthers, default: 0] } == [0, 0, 0])
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [0, 0, 0])
+	}
+
 	// MARK: Library types that share loops
 
 	/// Library types that open one another through builders of protocols. Each module sees only the modules it imports.
@@ -243,6 +262,8 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 		case throughSendableBuilder
 		/// Each of `count` types opens every other.
 		case allOpeningAll(count: Int, isSendable: Bool)
+		/// Each of `count` types opens the next one, and the last opens the first.
+		case openingTheNext(count: Int)
 
 		static let all: [Self] = [.throughTwoTypes, .throughThreeTypes, .throughFourTypes, .throughSendableBuilder, .allOpeningAll(count: 3, isSendable: false), .allOpeningAll(count: 3, isSendable: true)]
 
@@ -301,6 +322,8 @@ struct SafeDIToolLibraryLoopInsideLoopTests: ~Copyable {
 				return names.map { name in
 					SharedType(name: name, opens: names.filter { $0 != name }, isOpenedBySendableBuilders: isSendable)
 				}
+			case let .openingTheNext(count):
+				return (0..<count).map { SharedType(name: "Floor\($0)", opens: ["Floor\(($0 + 1) % count)"]) }
 			}
 		}
 
