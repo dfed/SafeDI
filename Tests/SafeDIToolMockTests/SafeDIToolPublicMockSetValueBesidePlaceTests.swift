@@ -423,6 +423,34 @@ struct SafeDIToolPublicMockSetValueBesidePlaceTests: ~Copyable {
 		)
 	}
 
+	/// A `Lamp` that `Hall` is forwarded, not a `Lamp?`, is the value a test sets by its label and type, and nearer: the types
+	/// beneath `Hall` get what the place between holds.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsTypesBeneathPlaceWhatItHolds_whenTypeBetweenIsForwardedLampThatIsNotOptional(builder: String, isReversed: Bool) async throws {
+		try await expectPrint(
+			of: [
+				Self.type("Reader", ["@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Lamp.self, onlyIfAvailable: true) let mine: Lamp?"], isReversed: isReversed),
+				Self.type("Shelf", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Instantiated let reader: Reader"], isReversed: isReversed),
+				Self.type("Vault", ["@Instantiated let shelfBuilder: \(builder)<Shelf>", "@Instantiated(onlyIfAvailable: true) let lamp: Lamp?"], isReversed: isReversed),
+				Self.type("Hall", ["@Forwarded let lamp: Lamp", "@Instantiated let vaultBuilder: \(builder)<Vault>"], isReversed: isReversed),
+				Self.type("Porch", attribute: "@Instantiable(generateMock: .public)", ["@Forwarded let lamp: Lamp?", "@Instantiated let reader: Reader", "@Instantiated let hallBuilder: Instantiator<Hall>"], isReversed: isReversed),
+			],
+			program: """
+			for porch in [Porch.mock(lamp: nil, lamp_Lamp: set), Porch.mock(lamp: nil, lampOptional\(builder == "Instantiator" ? "" : "Sendable")Builder: { built }, lamp_Lamp: set)] {
+			    let vault = porch.hallBuilder.instantiate(forwarded).vaultBuilder.instantiate()
+			    let shelf = vault.shelfBuilder.instantiate()
+			    tell([porch.reader.mine, vault.lamp, shelf.lamp, shelf.reader.mine])
+			}
+			""",
+			printed: """
+			set nil nil nil
+			set built built built
+
+			""",
+		)
+	}
+
 	/// More places nest, each beneath the one before, so what a type gets past a place is asked again at each.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

@@ -88,5 +88,5 @@ struct SafeDIToolGraphFuzzerSetMockValueBesidePlaceDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<120)
+	private static let seeds = Array(UInt64(0)..<140)
 }

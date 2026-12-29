@@ -24,14 +24,16 @@ import Foundation
 /// it. One graph is one mock.
 ///
 /// `Porch` is the mocked type and is forwarded a `lamp`. `Vault`, which it builds itself or through `Hall`, instantiates
-/// `lamp` only if available. A `Hall` may read the lamp itself or be forwarded one of its own (`Hall`). Nothing builds a `Lamp`, so an app leaves it `nil`, and `mock()` takes a builder for it. `Reader`
+/// `lamp` only if available. A `Hall` may read the lamp itself or be forwarded one of its own, optional or not (`Hall`). Nothing
+/// builds a `Lamp`, so an app leaves it `nil`, and `mock()` takes a builder for it. `Reader`
 /// receives `lamp` as `spare`, so `mock()` takes a value for that beside the builder. `Shelf`, which `Vault` builds itself or
 /// through `Cupboard`, reads `lamp` beneath the place (`Reading`). In some graphs `Cupboard` instantiates `lamp` only if
 /// available too, and in some an `Attic` does so with a `torch`, which the same builder serves unless
 /// a `Sendable` wrapper builds `Vault`.
 ///
 /// `Shelf` gets the value a test sets, or else what the builder gives; a rename of an optional names the place, and so gets
-/// what the builder gives alone. `Vault`, `Cupboard` and `Attic` hold what the builder gives. SafeDI 2.4.6 builds these values
+/// what the builder gives alone. So does every type beneath a `Hall` that is forwarded a `Lamp`, not a `Lamp?`: that is the
+/// value a test sets by its type, and nearer. `Vault`, `Cupboard` and `Attic` hold what the builder gives. SafeDI 2.4.6 builds these values
 /// in every graph of the draw. No type gets what `Porch` is forwarded, since the place stands between.
 ///
 /// Every type’s name starts with `P<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
@@ -87,8 +89,10 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 		case nothing
 		/// The lamp of `Porch`’s mock, which it renames.
 		case renamedLamp
-		/// A `lamp` that it is forwarded itself.
+		/// A `lamp` that it is forwarded itself, as an optional.
 		case forwardedLamp
+		/// A `lamp` that it is forwarded itself, which it can’t be without.
+		case forwardedRequiredLamp
 	}
 
 	/// What `Vault` builds `Shelf` through.
@@ -143,14 +147,14 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 		let hall = switch draw.hall {
 		case nil: ""
 		case .nothing, .renamedLamp: ".hall"
-		case .forwardedLamp: ".hallBuilder.instantiate(\(prefix)Lamp())"
+		case .forwardedLamp, .forwardedRequiredLamp: ".hallBuilder.instantiate(\(prefix)Lamp())"
 		}
 		let vault = "porch\(hall).vault\(draw.vaultEdge.step)"
 		let isSendable = draw.vaultEdge == .sendableInstantiator
 		let builders = (draw.hasAttic || !isSendable ? ["\(prefix.lowercased())LampOptionalBuilder: { built }"] : []) + (isSendable ? ["\(prefix.lowercased())LampOptionalSendableBuilder: { built }"] : [])
 		return [(true, false), (false, true), (true, true), (false, false)].map { setsValue, givesBuilder in
 			let held = givesBuilder ? "built" : "nil"
-			let beneath = setsValue ? "set" : held
+			let beneath = setsValue && draw.hall != .forwardedRequiredLamp ? "set" : held
 			let shelf = draw.between == .nothing ? "vault.shelf\(draw.shelfEdge.step)" : "vault.cupboard.shelf\(draw.shelfEdge.step)"
 			var reads = [("vault.lamp", held), draw.reading == .receives ? ("\(shelf).lamp", beneath) : ("\(shelf).spare", draw.reading == .renames ? beneath : held)]
 			if draw.between == .cupboardWithPlace {
@@ -191,12 +195,13 @@ enum GraphFuzzerSetMockValueBesidePlaceDraw {
 		let hall = switch draw.hall {
 		case nil: vault
 		case .nothing, .renamedLamp: ("@Instantiated", "hall", "\(prefix)Hall")
-		case .forwardedLamp: ("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>")
+		case .forwardedLamp, .forwardedRequiredLamp: ("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>")
 		}
 		let heldByHall = switch draw.hall {
 		case nil, .nothing: [(String, String, String)]()
 		case .renamedLamp: [("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: \(prefix)Lamp.self, onlyIfAvailable: true)", "own", "\(prefix)Lamp?")]
 		case .forwardedLamp: [("@Forwarded", "lamp", "\(prefix)Lamp?")]
+		case .forwardedRequiredLamp: [("@Forwarded", "lamp", "\(prefix)Lamp")]
 		}
 		func type(_ name: String, attribute: String = "@Instantiable", _ properties: [(String, String, String)]) -> String {
 			declaration(of: "\(prefix)\(name)", attribute: attribute, draw.isReversed ? properties.reversed() : properties)

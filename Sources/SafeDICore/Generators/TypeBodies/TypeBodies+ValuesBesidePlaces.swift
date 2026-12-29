@@ -46,7 +46,7 @@ extension TypeBodies {
 	}
 
 	/// Marks each body on the way to one with such an item (`TypeBody.isAboveBesidePlace`). What a type on that way is forwarded or
-	/// builds itself doesn’t hide the mock’s override from the types beneath the place, nor does it reach them.
+	/// builds itself as an optional doesn’t hide the mock’s override from the types beneath the place, nor does it reach them.
 	///
 	/// The work grows with the bodies and their calls, in a module that has such a place.
 	mutating func markBodiesAbovePlaces() {

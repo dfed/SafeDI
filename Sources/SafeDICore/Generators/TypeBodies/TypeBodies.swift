@@ -3051,6 +3051,9 @@ struct TypeBodies: Sendable {
 		let declaredByLoop: [Int: Set<Property>]
 
 		/// Whether the call by the body `caller` of the body `called`, which reads `value`, enters a loop that declares the value.
+		/// SafeDI 2.4.6 asked for more: that a type of the loop has the property too, of the same label and type, through which the
+		/// call builds. So where a `SendableInstantiator` enters a loop that a plain one closes, or the reverse, the rename gets the
+		/// override here and the forwarded value there, on the first round.
 		func areEntered(from caller: Int, into called: Int, readingAs value: TypeBody.ReadValue) -> Bool {
 			value.isRenamedAsOptional && loops[caller] != loops[called] && declaredByLoop[loops[called]]?.contains(value.property.asUnwrappedProperty) == true
 		}
@@ -3630,6 +3633,11 @@ struct TypeBodies: Sendable {
 	///     mock. What a test builds may need the builder through which a mock builds its mocked type again, and the next round
 	///     needs what holds it, which only a value further out can stand for.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding], readsPastUnbound: Bool) -> (TypeBody.Answer?, ReadForm) {
+		if value.passesUnprovided, !body.isRoot, body.isAboveBesidePlace, bindings.contains(where: { gives($0, value, in: body) && declares($0, value, in: body) }) {
+			// What a type is forwarded or builds is nearer than an override of the mock’s, where it has the override’s own type: a
+			// `Lamp`, not a `Lamp?`. A public mock hands the types beneath a place its override past every other, as in SafeDI 2.4.6.
+			return (.nothing, [])
+		}
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in valuesInOrder(bindings, for: value, at: spot, in: body) {
@@ -3662,12 +3670,19 @@ struct TypeBodies: Sendable {
 			}
 		}
 		if value.passesUnprovided, !body.isRoot, !body.isAboveBesidePlace, bindings.contains(where: { gives($0, value, in: body) }) {
-			// What a type is forwarded or builds is nearer than an override of the mock’s, and no such value. A public mock hands
-			// the types beneath a place its override all the same, as in SafeDI 2.4.6.
+			// What a type is forwarded or builds is nearer than an override of the mock’s, and no such value.
 			return (.nothing, [])
 		}
 		// A mock root offers every override there is.
 		return ((value.isGivenOnlyByOverride || value.passesUnprovided) && body.isRoot ? .nothing : nil, [])
+	}
+
+	/// Whether `binding` of `body` declares `value` as the type an override of it has, neither as an optional nor in a wrapper.
+	private func declares(_ binding: Binding, _ value: TypeBody.ReadValue, in body: TypeBody) -> Bool {
+		switch binding {
+		case let .item(item): body.items[Int(item)].boundProperty.typeDescription == value.property.typeDescription
+		case let .forwarded(position): body.forwarded[Int(position)].typeDescription == value.property.typeDescription
+		}
 	}
 
 	/// Whether `binding` of `body` gives `value`, and is no declaration that nothing in the module builds.

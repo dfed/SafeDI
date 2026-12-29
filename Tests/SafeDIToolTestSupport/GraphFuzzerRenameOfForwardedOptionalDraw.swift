@@ -36,7 +36,8 @@ import Testing
 /// - Whether the mock is public.
 /// - What stands between `Screen` and `Shelf`: nothing, `Hall` by value, by a builder or by a `SendableInstantiator`, or a `Hall`
 ///   that is forwarded a lamp of its own, which every type beneath it gets. Or a `Hall` in a loop with `Garage`, which
-///   instantiates the lamp only if available in one of the two ways: nothing builds one.
+///   instantiates the lamp only if available in some of these ways: nothing builds one. An `Instantiator` or a
+///   `SendableInstantiator` enters the loop, and either closes it.
 /// - Whether `Shelf` receives the lamp under its own label too.
 /// - Declaration order: as written and reversed.
 ///
@@ -45,18 +46,32 @@ import Testing
 /// - A rename of the optional that isn’t only if available: the mock then takes a required lamp, as an app needs one.
 /// - A rename beneath a type that instantiates the lamp only if available: that type’s own `nil` is the nearest. So the later
 ///   rounds of the loop aren’t judged.
+/// - A loop that instantiates the lamp, entered through the one kind of builder and closed through the other. SafeDI 2.4.6 enters
+///   a loop with the override only through a property that the loop has too, of the same label and type, and otherwise hands the
+///   first round’s rename what `Screen` is forwarded. This one hands it the override in both, a known difference.
 /// - The integrations apart, and a module boundary: the graph is one module without a library type, which both write alike.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerRenameOfForwardedOptionalDraw {
 	/// What stands between `Screen` and `Shelf`.
-	enum Way: CaseIterable, Equatable {
+	enum Way: Equatable {
 		case direct
 		case hall
 		case hallBuilder
 		case sendableHallBuilder
 		case hallForwardedItsOwnLamp
-		case loop
-		case loopThatDeclaresLamp
+		case loop(isEnteredBySendable: Bool, isClosedBySendable: Bool)
+		case loopThatDeclaresLamp(buildsHallBySendable: Bool)
+
+		static let all: [Way] = [.direct, .hall, .hallBuilder, .sendableHallBuilder, .hallForwardedItsOwnLamp]
+			+ [false, true].flatMap { isEntered in [false, true].map { .loop(isEnteredBySendable: isEntered, isClosedBySendable: $0) } }
+			+ [false, true].map { .loopThatDeclaresLamp(buildsHallBySendable: $0) }
+
+		var declaresLampInLoop: Bool {
+			switch self {
+			case .loopThatDeclaresLamp: true
+			case .direct, .hall, .hallBuilder, .sendableHallBuilder, .hallForwardedItsOwnLamp, .loop: false
+			}
+		}
 	}
 
 	struct Cell: Equatable {
@@ -73,7 +88,7 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 	}
 
 	static let cells: [Cell] = [false, true].flatMap { isPublic in
-		Way.allCases.flatMap { way in
+		Way.all.flatMap { way in
 			[false, true].flatMap { shelfReceivesLamp in
 				[false, true].map { isReversed in
 					(isPublic: isPublic, way: way, shelfReceivesLamp: shelfReceivesLamp, isReversed: isReversed)
@@ -106,18 +121,23 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 		let shelf: Member = ("@Instantiated", "shelf", "\(prefix)Shelf")
 		let shelfsLamps: [Member] = [("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: \(lamp)?.self, onlyIfAvailable: true)", "outerLamp", "\(lamp)?")]
 			+ (cell.shelfReceivesLamp ? [("@Received(onlyIfAvailable: true)", "lamp", "\(lamp)?")] : [])
+		func hallBuilder(isSendable: Bool) -> Member {
+			("@Instantiated", "hallBuilder", "\(isSendable ? "Sendable" : "")Instantiator<\(prefix)Hall>")
+		}
+		let garageBuilder: Member = ("@Instantiated", "garageBuilder", "Instantiator<\(prefix)Garage>")
 		let (screensMember, hallsMembers): (Member, [Member]) = switch cell.way {
 		case .direct: (shelf, [])
 		case .hall: (("@Instantiated", "hall", "\(prefix)Hall"), [shelf])
-		case .hallBuilder: (("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), [shelf])
-		case .sendableHallBuilder: (("@Instantiated", "hallBuilder", "SendableInstantiator<\(prefix)Hall>"), [shelf])
-		case .hallForwardedItsOwnLamp: (("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), [forwardedLamp, shelf])
-		case .loop, .loopThatDeclaresLamp: (("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), [shelf, ("@Instantiated", "garageBuilder", "Instantiator<\(prefix)Garage>")])
+		case .hallBuilder: (hallBuilder(isSendable: false), [shelf])
+		case .sendableHallBuilder: (hallBuilder(isSendable: true), [shelf])
+		case .hallForwardedItsOwnLamp: (hallBuilder(isSendable: false), [forwardedLamp, shelf])
+		case let .loop(isEnteredBySendable, _): (hallBuilder(isSendable: isEnteredBySendable), [shelf, garageBuilder])
+		case let .loopThatDeclaresLamp(buildsHallBySendable): (hallBuilder(isSendable: buildsHallBySendable), [shelf, garageBuilder])
 		}
 		let garagesMembers: [Member] = switch cell.way {
 		case .direct, .hall, .hallBuilder, .sendableHallBuilder, .hallForwardedItsOwnLamp: []
-		case .loop: [("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>")]
-		case .loopThatDeclaresLamp: [("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), ("@Instantiated(onlyIfAvailable: true)", "lamp", "\(lamp)?")]
+		case let .loop(_, isClosedBySendable): [hallBuilder(isSendable: isClosedBySendable)]
+		case let .loopThatDeclaresLamp(buildsHallBySendable): [hallBuilder(isSendable: buildsHallBySendable), ("@Instantiated(onlyIfAvailable: true)", "lamp", "\(lamp)?")]
 		}
 		let declarations = [
 			"""
@@ -158,7 +178,7 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 			let override = isSet ? "set" : forwardedName
 			let expected = [
 				override,
-				isBeneathOwnLamp ? "hall’s" : cell.isPublic && cell.way != .loopThatDeclaresLamp ? forwardedName : override,
+				isBeneathOwnLamp ? "hall’s" : cell.isPublic && !cell.way.declaresLampInLoop ? forwardedName : override,
 			] + (cell.shelfReceivesLamp ? [isBeneathOwnLamp ? "hall’s" : override] : [])
 			return .init(
 				name: "\(forwardedName) forwarded, \(isSet ? "lamp set" : "no lamp set")",
