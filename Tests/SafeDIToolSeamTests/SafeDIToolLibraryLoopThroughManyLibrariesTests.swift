@@ -304,15 +304,15 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		/// How often `generate` looks for the levels with each of `gateCounts`, whatever the order of the properties.
 		var looksForLevels: [Int] {
 			switch self {
-			case .throughOneRoom: [22, 30, 38, 70]
-			case .behindLobby: [25, 33, 41, 49]
-			case .throughRoomAndAttic: [82, 114, 146, 178]
-			case .heldInEveryWay: [74, 102, 130, 158]
-			case .throughTwoPlacesWithOneSendableBuilder: [82, 114, 146, 178]
-			case .ofTwoLibrariesHeldInEveryWay: [142, 198, 254, 310]
-			case .throughPlaceBesidePlace: [29, 39, 49, 59]
-			case .throughLibraryInsideLibrary: [110, 142, 174, 206]
-			case .throughLibrariesInsideLibraries: [94, 126, 158, 190]
+			case .throughOneRoom: [10, 14, 18, 34]
+			case .behindLobby: [11, 15, 19, 23]
+			case .throughRoomAndAttic: [38, 54, 70, 86]
+			case .heldInEveryWay: [30, 42, 54, 66]
+			case .throughTwoPlacesWithOneSendableBuilder: [38, 54, 70, 86]
+			case .ofTwoLibrariesHeldInEveryWay: [58, 82, 106, 130]
+			case .throughPlaceBesidePlace: [15, 21, 27, 33]
+			case .throughLibraryInsideLibrary: [50, 66, 82, 98]
+			case .throughLibrariesInsideLibraries: [42, 58, 74, 90]
 			}
 		}
 
