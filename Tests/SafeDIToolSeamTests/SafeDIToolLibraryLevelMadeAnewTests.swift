@@ -446,7 +446,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [51_226, 377_626, 2_927_706])
+		#expect(steps == [27_618, 177_778, 1_304_018])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -533,7 +533,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for loopCount in [2, 4, 8] {
 			try await steps.append(work(by: .sizingClosableCycles, in: Loop.separateLoops(count: loopCount).modules(reversed: false)))
 		}
-		#expect(steps == [48, 96, 192])
+		#expect(steps == [32, 64, 128])
 	}
 
 	// MARK: Loop

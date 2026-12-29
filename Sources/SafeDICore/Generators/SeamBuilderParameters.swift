@@ -153,7 +153,7 @@ extension DependencyTreeGenerator {
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
 	///   - siteWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`), which the caller shapes the
 	///     seam's builders from too (`SeamFactsNode.root(of:walk:)`), so that the seam makes its tables once.
-	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
+	///   - passesPlacesUp: Whether a call of the seam's tree passes a place up, so that the facts walk the calls for those places.
 	///   - holesReadBefore: The seam's holes as the seam was read last, none at first.
 	///   - fulfillersHaveLevels: Whether a call that fills a place and is filled itself has a level of its own, as in a seam's
 	///     enums and not in a public mock's.
@@ -168,7 +168,7 @@ extension DependencyTreeGenerator {
 		siteWalk: inout SeamSiteWalk,
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
-		callsSeam: Bool,
+		passesPlacesUp: Bool,
 		holesReadBefore: [SeamSignature.Hole],
 		fulfillersHaveLevels: Bool,
 		proof: TypeAccessProof,
@@ -182,17 +182,10 @@ extension DependencyTreeGenerator {
 		var waysBySite = [[WayToSite]]()
 		// The index in `ownSites` of each placed site.
 		var ownSiteByPlacedSite = [Int]()
-		// What the calls inside each call's fills hide from them, folded once per call and the fills enclosing it.
-		struct CallInsideFills: Hashable {
-			let call: DeclarationID
-			/// See `SeamSiteWalk.FillAroundSite.enclosingKeySet`.
-			let enclosingKeys: KeySets.ID
-		}
-		var hidingsByCall = [CallInsideFills: TypeFactsGraph.ReentryHidingsFold]()
 		var reentryStates = TypeFactsGraph.ReentryFoldStates(fillKeySets: siteWalk.fillKeySets)
 		// A fill of a call, by the key of the place it fills.
 		struct FillOfCall: Hashable {
-			let call: CallInsideFills
+			let call: SeamSiteWalk.CallInsideFills
 			let key: String
 		}
 		var hiddenByFill = [FillOfCall: HiddenFromFill]()
@@ -201,9 +194,30 @@ extension DependencyTreeGenerator {
 		// told of the same fills and labels share what they cannot read, since a list for each site grew with the sites times
 		// what the fills hide.
 		struct FillsAroundSite: Hashable {
-			let fills: [FillOfCall]
-			let declaredLabels: [Set<String>]
-			let areLeftThroughSendableFunction: [Bool]
+			init(fills: [FillOfCall], declaredLabels: [Set<String>], areLeftThroughSendableFunction: [Bool]) {
+				self.fills = fills
+				self.declaredLabels = declaredLabels
+				self.areLeftThroughSendableFunction = areLeftThroughSendableFunction
+				// The table hashes a key several times, and the sets grow with the values that the fills hide.
+				var hasher = Hasher()
+				hasher.combine(fills)
+				hasher.combine(declaredLabels)
+				hasher.combine(areLeftThroughSendableFunction)
+				hashOfContents = hasher.finalize()
+			}
+
+			static func == (left: Self, right: Self) -> Bool {
+				left.hashOfContents == right.hashOfContents && left.fills == right.fills && left.declaredLabels == right.declaredLabels && left.areLeftThroughSendableFunction == right.areLeftThroughSendableFunction
+			}
+
+			func hash(into hasher: inout Hasher) {
+				hasher.combine(hashOfContents)
+			}
+
+			private let fills: [FillOfCall]
+			private let declaredLabels: [Set<String>]
+			private let areLeftThroughSendableFunction: [Bool]
+			private let hashOfContents: Int
 		}
 		var unreadableByFills = TableByKey<FillsAroundSite, UnreadableInsideFills>()
 		var reenterings = ReenteringTables()
@@ -217,9 +231,9 @@ extension DependencyTreeGenerator {
 			var fillsAroundSite = [FillOfCall]()
 			var hiddenFromFills = [(declaredLabels: Set<String>, isLeftThroughSendableFunction: Bool, hidden: HiddenFromFill)]()
 			for fillAround in placedSite.fillsAround {
-				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
+				let callInsideFills = SeamSiteWalk.CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
 				let fold: TypeFactsGraph.ReentryHidingsFold
-				if let known = hidingsByCall[callInsideFills] {
+				if let known = siteWalk.hidingsByCall[callInsideFills] {
 					fold = known
 				} else {
 					var work = 0
@@ -230,7 +244,7 @@ extension DependencyTreeGenerator {
 					case .closesCycle:
 						fulfillersHaveLevels ? folded : .hidings(factsView.world.hidingsWhereEachCallMakesItsFills(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, in: siteWalk.fillKeySets))
 					}
-					hidingsByCall[callInsideFills] = fold
+					siteWalk.hidingsByCall[callInsideFills] = fold
 				}
 				// The fold answers a library's fill whose tree closes a cycle too, where the parameters of every place of a function
 				// count. Each fill fills a hole of its call's.
@@ -312,7 +326,7 @@ extension DependencyTreeGenerator {
 		// The calls that pass places up, in the order the tree's walk meets them, and what they present: the places passed up,
 		// and what they add to the own sites they present back.
 		let calls: [CallPassingUpPlaces]
-		if callsSeam {
+		if passesPlacesUp {
 			guard let callsFromFacts = SeamSiteWalk.callsPassingUpPlaces(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, fulfillersHaveLevels: fulfillersHaveLevels) else { throw DependencyTreeGeneratorError.notLaidOut(refusal(.passedUpPlacesNotReadFromFacts), root: seam) }
 			calls = callsFromFacts
 		} else {
@@ -2430,20 +2444,47 @@ extension DependencyTreeGenerator {
 
 extension DependencyTreeGenerator {
 	/// A declaration on the path from a fill's root to a call inside the fill that re-enters a fill of the same seam call,
-	/// with that call.
+	/// with that call. A fill holds one for each such call and each declaration on its path, so it refers to both: with copies
+	/// of them, what 32 calls hide held two fifths of a run's memory.
 	struct DeclarationOnPathToReenteringCall {
-		let declaration: SeamSignature.Hole.UncarriedDeclaration
+		/// What an error says of a declaration, which every call beneath it shares.
+		final class Declaration: Sendable {
+			init(_ declaration: SeamSignature.Hole.UncarriedDeclaration) {
+				property = declaration.property
+				declaringType = declaration.declaringType
+				declarationLocation = declaration.declarationLocation
+			}
+
+			let property: Property
+			let declaringType: TypeDescription
+			let declarationLocation: Dependency.DeclarationLocation?
+		}
+
+		/// A call that re-enters a fill, which every declaration on the path to it shares.
+		final class Call: Sendable {
+			init(pathHole: SeamSignature.Hole, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription) {
+				pathPlace = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
+				self.callingType = callingType
+				self.callProperty = callProperty
+				self.calledSeam = calledSeam
+			}
+
+			/// The place of the fill whose tree holds the path.
+			let pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
+			/// The type whose scope makes the call.
+			let callingType: TypeDescription
+			let callProperty: Property
+			let calledSeam: TypeDescription
+		}
+
+		let declaration: Declaration
 		/// Whether the call hands the place the value that its own round makes: its type builds the value before the call, and
 		/// no `@Sendable` function, whose level takes no value, stands between the two.
 		let isHandedOn: Bool
-		/// The hole of the fill whose tree holds the path.
-		let pathHole: SeamSignature.Hole
-		/// The type whose scope makes the call.
-		let callingType: TypeDescription
-		let callProperty: Property
-		/// Whether that type declares the value itself, after `callProperty`, and could declare it before, for the call to hand on.
+		let call: Call
+		/// Whether the type whose scope makes the call declares the value itself, after the call, and could declare it before, for
+		/// the call to hand on.
 		let canBeDeclaredBeforeCall: Bool
-		let calledSeam: TypeDescription
 
 		/// The declaration as a fill of a place inside the fill of `hole`, the place built again, cannot read it, where
 		/// `fillingModule` fills `hole`.
@@ -2452,11 +2493,11 @@ extension DependencyTreeGenerator {
 				property: declaration.property,
 				declaringType: declaration.declaringType,
 				declarationLocation: declaration.declarationLocation,
-				pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole),
-				callingType: callingType,
-				callProperty: callProperty,
+				pathPlace: call.pathPlace,
+				callingType: call.callingType,
+				callProperty: call.callProperty,
 				canBeDeclaredBeforeCall: canBeDeclaredBeforeCall,
-				calledSeam: calledSeam,
+				calledSeam: call.calledSeam,
 				reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
 				reenteredSeamModule: hole.scopeSeamModule,
 				fillingModule: fillingModule,

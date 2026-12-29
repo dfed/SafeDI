@@ -63,9 +63,9 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_marksLabelsOfEarlierRoundsInProportionToLabels_whenLoopComesBackThroughFill() async throws {
 		let steps = try await work(by: .comparingFormsOfSeamWays, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.titlesHandedRoundTheRing)
-		// A label adds 358, 518 and 838, in proportion to the types. What the types add without labels grows with their square: each is
+		// A label adds 340, 500 and 820, in proportion to the types. What the types add without labels grows with their square: each is
 		// compared with those above it, as in every chain of types (`SafeDIToolLibraryOwnTreeHandOverGrowthTests`).
-		#expect(steps == [[6_122, 6_838, 8_270], [10_890, 11_926, 13_998], [24_266, 25_942, 29_294]])
+		#expect(steps == [[6_028, 6_708, 8_068], [10_758, 11_758, 13_758], [24_054, 25_694, 28_974]])
 	}
 
 	/// Each `Cellar` passes the levels of every `Hall` along, so whether a later round finds its levels is asked for each pair.
