@@ -123,6 +123,8 @@ struct SafeDIToolSeamSendableMemberCallTests: ~Copyable {
 			    }
 			}
 
+			public typealias __safeDI_Feature_Host = Host
+
 			extension Host {
 			    public enum __safeDI_Host_3338D9797C4C6CD3 {}
 			}

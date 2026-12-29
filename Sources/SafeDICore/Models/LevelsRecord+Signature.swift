@@ -57,16 +57,13 @@ extension LevelsRecord {
 				return Level(
 					key: scopeEnum.key,
 					moduleName: moduleNames[type],
+					moduleNameOfSeamTypeAlias: scopeEnum.moduleNameOfSeamTypeAlias,
 					typeName: scopeEnum.typeName,
 					rootTypeName: scopeEnum.rootTypeName,
 					builderLabel: scopeEnum.builderLabel,
 					describesActor: scopeEnum.describesActor,
 					takesValuesPositionally: scopeEnum.takesValuesPositionally,
-					labelsWithheld: labelsWithheld.filter { label in
-						scopeEnum.cases.contains { enumCase in
-							enumCase.values.map { values in !values.labelsBoundLater.contains(label) && !values.fields.contains { $0.property.label == label } } ?? true
-						}
-					}.sorted(),
+					labelsWithheld: Self.labels(labelsWithheld, leftUnsaidBySomeCaseOf: scopeEnum).sorted(),
 					members: scopeEnum.cases.compactMap { enumCase in
 						guard let property = enumCase.property ?? enumCase.placeSites.first?.path.last else { return nil }
 						return Member(
@@ -93,12 +90,32 @@ extension LevelsRecord {
 		self = record.listing(labelsNotHanded)
 	}
 
+	/// Those of `labels` that some case of `scopeEnum` neither holds a field of nor lists as bound later. The lists of each case
+	/// are read once for all labels: a type with many places lists as many labels in each of its cases.
+	private static func labels(_ labels: Set<String>, leftUnsaidBySomeCaseOf scopeEnum: SeamSignature.ScopeEnum) -> Set<String> {
+		var saidByEachCase = labels
+		for enumCase in scopeEnum.cases where !saidByEachCase.isEmpty {
+			if let values = enumCase.values {
+				var unsaid = saidByEachCase.filter { !values.labelsBoundLater.contains($0) }
+				for field in values.fields where !unsaid.isEmpty {
+					unsaid.remove(field.property.label)
+				}
+				for label in unsaid {
+					saidByEachCase.remove(label)
+				}
+			} else {
+				saidByEachCase = []
+			}
+		}
+		return labels.subtracting(saidByEachCase)
+	}
+
 	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
 	/// no level on a way to the place says, listed at the place.
 	private func listing(_ labelsNotHanded: [String: LabelsNotHanded]) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: $0.withheldByFiles) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
+			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 		)
 		return Self(
 			builders: builders,
@@ -106,6 +123,7 @@ extension LevelsRecord {
 				Level(
 					key: level.key,
 					moduleName: level.moduleName,
+					moduleNameOfSeamTypeAlias: level.moduleNameOfSeamTypeAlias,
 					typeName: level.typeName,
 					rootTypeName: level.rootTypeName,
 					builderLabel: level.builderLabel,
@@ -141,25 +159,29 @@ extension LevelsRecord {
 		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		private(set) var replaced = Set<String>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
-		/// Those withheld that a public mock binds from its caller's argument on some way, and the labels of the others.
+		/// Those withheld that a public mock binds from its caller's argument on some way.
 		private var boundFromArgumentOnSomeWay = Set<Property>()
-		private var labelsBoundOtherwise = Set<String>()
+		/// The labels of which some way binds a declaration otherwise, each as often as a way does. Most places have one for each
+		/// value around them, and no declaration from the argument to compare them with.
+		private var labelsBoundOtherwise = [String]()
 
 		/// The declarations that every way which withholds them binds from the argument of the mock's caller. Two of one label
 		/// tell nothing apart at the place, so neither is among them.
 		var boundFromCallersArgument: [Property] {
-			Dictionary(grouping: boundFromArgumentOnSomeWay, by: \.label).values.compactMap { $0.count == 1 && !labelsBoundOtherwise.contains($0[0].label) ? $0[0] : nil }
+			guard !boundFromArgumentOnSomeWay.isEmpty else { return [] }
+			let labelsBoundOtherwise = Set(labelsBoundOtherwise)
+			return Dictionary(grouping: boundFromArgumentOnSomeWay, by: \.label).filter { $0.value.count == 1 && !labelsBoundOtherwise.contains($0.key) }.flatMap(\.value)
 		}
 
 		/// Adds what every way to `hole` says.
 		mutating func add(_ hole: SeamSignature.Hole) {
 			for way in hole.ways {
 				let carriedFields = Dictionary(way.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-				let carried = carriedFields.mapValues(\.property)
+				var labelsWithoutField = Set<String>()
 				for declaration in way.uncarriedDeclarations {
 					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
 						replaced.insert(declaration.property.label)
-					} else if carried[declaration.property.label] != declaration.property {
+					} else if carriedFields[declaration.property.label]?.property != declaration.property {
 						if declaration.isReadFromRecord {
 							withheldByFiles.insert(declaration.property.label)
 						} else {
@@ -168,15 +190,19 @@ extension LevelsRecord {
 						if declaration.isBoundFromCallersArgument {
 							boundFromArgumentOnSomeWay.insert(declaration.property)
 						} else {
-							labelsBoundOtherwise.insert(declaration.property.label)
+							labelsBoundOtherwise.append(declaration.property.label)
 						}
-						if carried[declaration.property.label] == nil {
-							withheldWithoutField[SeamSignature.ScopeEnum.rootKey(of: hole), default: []].insert(declaration.property.label)
+						if carriedFields[declaration.property.label] == nil {
+							labelsWithoutField.insert(declaration.property.label)
 						}
 						if case .boundByPassingUpSeam = declaration.reason, carriedFields[declaration.property.label]?.isSeamParameter == true {
 							addHidden(declaration.property)
 						}
 					}
+				}
+				if !labelsWithoutField.isEmpty {
+					let builder = SeamSignature.ScopeEnum.rootKey(of: hole)
+					withheldWithoutField[builder] = withheldWithoutField[builder]?.union(labelsWithoutField) ?? labelsWithoutField
 				}
 				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
 				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
@@ -217,6 +243,29 @@ extension StoredPublicMockPlan {
 			receivers: receivers,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			recordInFile: levelsRecord,
+		)
+	}
+
+	/// The plan with its places in the order in which a module reads them from the file of the module that declares the mock. A
+	/// module that is given that module's source computes the plan itself, whose places then stand in the order of the mock's
+	/// tree, and the names in the code that calls the mock follow the order of the places. The file holds each place with the
+	/// shortest way there, which can be another than the plan's own, whose further ways to the place come last. All else stays
+	/// as computed, since the file says less of where a value is declared than an error names.
+	func orderingPlacesAsItsModulesFile() -> Self {
+		let positionByWay = Dictionary(holes.enumerated().map { ($0.element.fillKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		let positionByPlace = Dictionary(holes.enumerated().map { ($0.element.fillCaseKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+		let positionsInFile = levelsRecord.placesHandedToCallers().holes.compactMap { positionByWay[$0.fillKey] ?? positionByPlace[$0.fillCaseKey] }
+		return Self(
+			mockedType: mockedType,
+			parameters: parameters,
+			noTierParameters: noTierParameters,
+			tiers: tiers,
+			guardTypeName: guardTypeName,
+			holes: (positionsInFile + holes.indices).uniqued().map { holes[$0] },
+			builders: builders,
+			scopeEnums: scopeEnums,
+			receivers: receivers,
+			typesDeclaredEscaping: typesDeclaredEscaping,
 		)
 	}
 

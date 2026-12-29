@@ -115,21 +115,20 @@ extension MockParameterFacts {
 	/// The first error of `erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames:)` that the mock of each of
 	/// `roots` meets: what the fills of its calls build is read too, each fill where the call it belongs to is built.
 	///
-	/// First is depth first, what a declaration builds in the order it declares it and then its fills. In a loop, a
-	/// declaration reports the first error it or a declaration beneath the loop holds, and one without such an error reports
-	/// that of the nearest declaration of the loop that has one.
+	/// First is depth first: what a declaration builds in the order it declares it, then what a root builds because a type
+	/// beneath it receives it, in the order they first do, then the fills. In a loop, a declaration reports the first error
+	/// it or a declaration beneath the loop holds, and one without such an error reports that of the nearest declaration of
+	/// the loop that has one.
 	///
 	/// The first error beneath each declaration is found once, for all of `roots`, and only where the module holds one.
 	func firstErasedInstantiatorErrorByRoot(declaredTypeNames: DeclaredTypeNames) -> [ErasedInstantiatorForwardedPropertiesMismatchError?] {
 		let errors = erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 		guard !errors.isEmpty else { return roots.map { _ in nil } }
 		let targets = graph.nodes.indices.map { node in
-			let declared = Dictionary(graph.nodes[node].scope.instantiable.dependencies.enumerated().map { ($0.element.property, $0.offset) }, uniquingKeysWith: { first, _ in first })
-			// What a root builds for a type beneath it comes after what it declares.
-			let built = children[node].built.enumerated().sorted { first, second in
-				(declared[first.element.property] ?? declared.count, first.offset) < (declared[second.element.property] ?? declared.count, second.offset)
-			}
-			return built.map(\.element.node) + fills.fillTargets(ofCallAt: node).map(Int.init)
+			let built = Set(children[node].built.map(\.node))
+			// `graph` lists what a declaration builds in the order it declares it, and after that what a root builds for the
+			// types beneath it, in the order they first receive it.
+			return graph.edgeIndices(from: node).map { Int(graph.edgeTargets[$0]) }.filter(built.contains) + fills.fillTargets(ofCallAt: node).map(Int.init)
 		}
 		var readEdgeCount = 0
 		defer { GenerationWork.record(readEdgeCount, by: .readingMockRootBuiltNodes) }
@@ -151,7 +150,8 @@ extension MockParameterFacts {
 		for node in graph.nodes.indices {
 			membersByComponent[Int(graph.componentByNode[node])].append(node)
 		}
-		// Components are numbered callees first, so what a component reaches is known before its callers ask.
+		// Components are numbered callees first, so what a component reaches is known before its callers ask: every fill is an
+		// edge of `graph`, also one that a call inside another call's fill takes again from the call around it.
 		for members in membersByComponent {
 			var callersByMember = [Int: [Int]]()
 			if members.count > 1 {

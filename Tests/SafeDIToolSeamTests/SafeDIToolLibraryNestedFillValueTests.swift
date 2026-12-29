@@ -146,9 +146,9 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let listBuilder_titledRow_RowBuilder: (listBuilder_titledRow_RowBuilder_Values) -> sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let listBuilder_titledRow_RowBuilder: (listBuilder_titledRow_RowBuilder_Values) -> sending __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(listBuilder_titledRow_RowBuilder: @escaping (listBuilder_titledRow_RowBuilder_Values) -> sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(listBuilder_titledRow_RowBuilder: @escaping (listBuilder_titledRow_RowBuilder_Values) -> sending __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.listBuilder_titledRow_RowBuilder = listBuilder_titledRow_RowBuilder
 		            }
 		        }
@@ -157,31 +157,28 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_badgingOptionalBuilder: SafeDIScope_BadgingOptional.__safeDI_Builder<(any Badging)?>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
 		        let clock = Clock()
-		        @inline(never) func __safeDI_titledRow_RowBuilder(up: List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List.__safeDI_TitledRow_RowCarrier<any Row> {
+		        @inline(never) func __safeDI_titledRow_RowBuilder(up: __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<any Row> {
 		            .init(row: { __safeDI_row(up: up.row()) })
 		        }
 		        @inline(never) func __safeDI_row(up: SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>) -> TitledRow {
 		            let badge: (any Badging)? = up.badge(SafeDIScope_BadgingOptional.TitledRow_Scope.badge_Values())
 		            return TitledRow(badge: badge)
 		        }
-		        @inline(never) func __safeDI_listBuilder(up: @escaping () -> sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List {
+		        @inline(never) func __safeDI_listBuilder(up: @escaping () -> sending __safeDI_Core_List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List {
 		            _ = List.__safeDI_List_4C902B3FAB106B3A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return List(__safeDI_titledRow_RowBuilder: __safeDI_titledRow_RowBuilder(up: up()))
 		        }
-		        #if swift(>=6)
-		        let listBuilder = Instantiator<List> {
-		            __safeDI_listBuilder(up: { __safeDI_badgingOptionalBuilder.listBuilder_titledRow_RowBuilder(SafeDIScope_BadgingOptional.listBuilder_titledRow_RowBuilder_Values(clock: clock)) })
-		        }
-		        #else
 		        let __safeDI_badgingOptionalBuilder_listBuilder_titledRow_RowBuilder = __safeDI_badgingOptionalBuilder.listBuilder_titledRow_RowBuilder(SafeDIScope_BadgingOptional.listBuilder_titledRow_RowBuilder_Values(clock: clock))
 		        let listBuilder = Instantiator<List> {
-		            __safeDI_listBuilder(up: { __safeDI_badgingOptionalBuilder_listBuilder_titledRow_RowBuilder })
+		            __safeDI_listBuilder(up: { __safeDI_shared { __safeDI_badgingOptionalBuilder_listBuilder_titledRow_RowBuilder } })
 		        }
-		        #endif
 		        self.init(clock: clock, listBuilder: listBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Home_House = House
 
 		extension House {
 		    public enum __safeDI_House_ECE39654CE6A98D3 {}
@@ -369,12 +366,12 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let row: (row_Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>
-		                public let row_labelBuilder: (row_labelBuilder_Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>
-		                public let row_: (row__Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>
-		                public let row_labelBuilder_: (row_labelBuilder__Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let row: (row_Values) -> __safeDI_Middle_TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>
+		                public let row_labelBuilder: (row_labelBuilder_Values) -> __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let row_: (row__Values) -> __safeDI_Middle_TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>
+		                public let row_labelBuilder_: (row_labelBuilder__Values) -> __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(row: @escaping (row_Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>, row_labelBuilder: @escaping (row_labelBuilder_Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>, row_: @escaping (row__Values) -> TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>, row_labelBuilder_: @escaping (row_labelBuilder__Values) -> TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(row: @escaping (row_Values) -> __safeDI_Middle_TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>, row_labelBuilder: @escaping (row_labelBuilder_Values) -> __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>, row_: @escaping (row__Values) -> __safeDI_Middle_TitledRow.__safeDI_BadgingCarrier<__safeDI_Built>, row_labelBuilder_: @escaping (row_labelBuilder__Values) -> __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.row = row
 		                    self.row_labelBuilder = row_labelBuilder
 		                    self.row_ = row_
@@ -398,10 +395,10 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let shortList_rowBuilder: (shortList_rowBuilder_Values) -> ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
-		            public let longList_rowBuilder: (longList_rowBuilder_Values) -> LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let shortList_rowBuilder: (shortList_rowBuilder_Values) -> __safeDI_Base_ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+		            public let longList_rowBuilder: (longList_rowBuilder_Values) -> __safeDI_Base_LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		            public init(shortList_rowBuilder: @escaping (shortList_rowBuilder_Values) -> ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>, longList_rowBuilder: @escaping (longList_rowBuilder_Values) -> LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		            public init(shortList_rowBuilder: @escaping (shortList_rowBuilder_Values) -> __safeDI_Base_ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>, longList_rowBuilder: @escaping (longList_rowBuilder_Values) -> __safeDI_Base_LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                self.shortList_rowBuilder = shortList_rowBuilder
 		                self.longList_rowBuilder = longList_rowBuilder
 		            }
@@ -411,29 +408,29 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_badgingBuilder: SafeDIScope_Badging.__safeDI_Builder<any Badging>) {
-		        @inline(never) func __safeDI_rowBuilder(up: ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> ShortList.__safeDI_RowCarrier<any Row> {
+		        @inline(never) func __safeDI_rowBuilder(up: __safeDI_Base_ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> __safeDI_Base_ShortList.__safeDI_RowCarrier<any Row> {
 		            .init(row: { __safeDI_row(up: up.row().row_(SafeDIScope_Badging.TitledRow_Scope.row__Values()), up_above: up.row().row_labelBuilder_(SafeDIScope_Badging.TitledRow_Scope.row_labelBuilder__Values())) })
 		        }
-		        @inline(never) func __safeDI_row(up: TitledRow.__safeDI_BadgingCarrier<any Badging>, up_above: TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>>) -> TitledRow {
+		        @inline(never) func __safeDI_row(up: __safeDI_Middle_TitledRow.__safeDI_BadgingCarrier<any Badging>, up_above: __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>>) -> TitledRow {
 		            _ = TitledRow.__safeDI_TitledRow_4E9C11D7AD1907D9.self\(integration.seamCallComment(type: "TitledRow", declaringModule: "Middle"))
 		            return TitledRow(__safeDI_badgingBuilder: up, __safeDI_labelBuilder: __safeDI_labelBuilder(up: up_above))
 		        }
-		        @inline(never) func __safeDI_labelBuilder(up: TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>>) -> TitledRow.__safeDI_LabelCarrier<any Label> {
+		        @inline(never) func __safeDI_labelBuilder(up: __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>>) -> __safeDI_Middle_TitledRow.__safeDI_LabelCarrier<any Label> {
 		            .init(label: { values_badge in __safeDI_label(up: up.label(values_badge)) })
 		        }
 		        @inline(never) func __safeDI_label(up: SafeDIScope_Badging.BadgedLabel_Scope.__safeDI_Builder<any Badging>) -> BadgedLabel {
 		            let badge: any Badging = up.badge(SafeDIScope_Badging.BadgedLabel_Scope.badge_Values())
 		            return BadgedLabel(badge: badge)
 		        }
-		        @inline(never) func __safeDI_shortList(up: ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> ShortList {
+		        @inline(never) func __safeDI_shortList(up: __safeDI_Base_ShortList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> ShortList {
 		            _ = ShortList.__safeDI_ShortList_858B4A098C83E00D.self\(integration.seamCallComment(type: "ShortList", declaringModule: "Base"))
 		            return ShortList(__safeDI_rowBuilder: __safeDI_rowBuilder(up: up))
 		        }
 		        let shortList: ShortList = __safeDI_shortList(up: __safeDI_badgingBuilder.shortList_rowBuilder(SafeDIScope_Badging.shortList_rowBuilder_Values()))
-		        @inline(never) func __safeDI_rowBuilder_(up: LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> LongList.__safeDI_RowCarrier<any Row> {
+		        @inline(never) func __safeDI_rowBuilder_(up: __safeDI_Base_LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> __safeDI_Base_LongList.__safeDI_RowCarrier<any Row> {
 		            .init(row: { __safeDI_row(up: up.row().row(SafeDIScope_Badging.TitledRow_Scope.row_Values()), up_above: up.row().row_labelBuilder(SafeDIScope_Badging.TitledRow_Scope.row_labelBuilder_Values())) })
 		        }
-		        @inline(never) func __safeDI_longList(up: LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> LongList {
+		        @inline(never) func __safeDI_longList(up: __safeDI_Base_LongList.__safeDI_RowCarrier<SafeDIScope_Badging.TitledRow_Scope.__safeDI_Builder<any Badging>>) -> LongList {
 		            _ = LongList.__safeDI_LongList_E383E48A58E22E0B.self\(integration.seamCallComment(type: "LongList", declaringModule: "Base"))
 		            return LongList(__safeDI_rowBuilder: __safeDI_rowBuilder_(up: up))
 		        }
@@ -441,6 +438,8 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		        self.init(shortList: shortList, longList: longList)
 		    }
 		}
+
+		public typealias __safeDI_Upper_Home = Home
 
 		extension Home {
 		    public enum __safeDI_Home_3A4864D29AC0F9AB {}

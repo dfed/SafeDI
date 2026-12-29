@@ -120,7 +120,7 @@ extension MockLowering {
 		// The root binds each override of what its tree receives only if available under its name before the tree, as it
 		// binds its property nodes (`MockRootTopLevelNames.rootBindingNames`).
 		let redeclaredNames = propertyNodeNames.union(namesTaken.flatReceivedLabels).union(namesTaken.overrideNames)
-		var takenNames = namesTaken.namesDeclaredInBuilderFunctions.union(propertyNodeNames).union(namesTaken.rootLabels).union(aliases.map(\.property.label))
+		var takenNames = namesTaken.namesDeclaredInBuilderFunctions.joined(forQuestions: aliases.count).union(propertyNodeNames).union(namesTaken.rootLabels).union(aliases.map(\.property.label))
 		for alias in aliases where redeclaredNames.contains(alias.property.label) {
 			var name = "\(alias.property.label)_\(alias.property.typeDescription.simplified.asIdentifier)".spelledAsJoinedIdentifier
 			while takenNames.contains(name) {
@@ -157,34 +157,6 @@ extension MockLowering {
 		// such a dependency's instance is passed the wrapper `mock()` makes of the instance it takes.
 		routeReceives(of: mockedTypeUncoveredProperties, toParametersNamed: signature.uncoveredParameterNamesByLabelAndType, in: &renames)
 		return renames
-	}
-
-	/// The nodes of the mock root's level in `world`, the mock root's world, in the order the mock's body builds them, as the
-	/// walk reads them off the root's generator's children (`ScopeGenerator.mockLevelNode`): each of the root's
-	/// declarations by its edge's build position. A dependency promoted to the root again, from a tree that receives it, is
-	/// an edge to a property the root already lists: the walk builds it once, under the first
-	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level.
-	/// `declaration` is the root's declaration in `world`, its root where `nil`: in the mock worlds' rows graph, a declaration
-	/// of the root's type that builds the root's children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
-	static func rootLevelNodes(ofWorld world: some NodeRecordVariantFacts & NodeRecordEdgeFacts, at declaration: DeclarationID? = nil) -> [LevelNode] {
-		let root = declaration ?? world.rootDeclaration
-		let edges = world.edges(from: root)
-		let edgeFacts = world.edgeFacts(from: root)
-		let edgeIndices = edges.indices.sorted { (edgeFacts[$0].buildPosition, $0) < (edgeFacts[$1].buildPosition, $1) }
-		var listedProperties = Set<Property>()
-		return edgeIndices.map { edgeIndex -> LevelNode in
-			let child = edges[edgeIndex]
-			guard !edgeFacts[edgeIndex].isFill, let property = world.property(of: child), listedProperties.insert(property).inserted else { return .other }
-			// A hole's site binds what the mock's builder returns, as the tree's node does (`mockLevelNode`): no property node.
-			// Only a public mock's tree is built with holes (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
-			if case .hole = world.kind(of: child) {
-				return .other
-			} else if case .alias = world.kind(of: child) {
-				return .alias(property)
-			} else {
-				return .property(property, isUnavailableDependency: world.scope(of: child).isUnavailableDependency)
-			}
-		}
 	}
 
 	/// The properties the nodes of one level build or rename, as the walk's nodes hold them: no node instantiated only if

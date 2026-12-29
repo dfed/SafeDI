@@ -4223,32 +4223,32 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        let mark = LazilyInstantiated<Mark> {
 		            __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		        }
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
-		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
-		            let up_cBuilder = up.cBuilder(SafeDIMockScope_Api.T_Scope.cBuilder_Values(mark: mark.instance, reader: reader))
+		        func __safeDI_tBuilder(mark: @escaping () -> LazilyInstantiated<Mark>, up: SafeDIMockScope_Api.T_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_T_MockConfiguration>) -> T {
+		            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(mark().instance) } else { MarkReader(mark: mark().instance) }
+		            let up_cBuilder = up.cBuilder(SafeDIMockScope_Api.T_Scope.cBuilder_Values(mark: mark().instance, reader: reader))
 		            let cBuilder = Instantiator<C> {
 		                __safeDI_cBuilder(up: up_cBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_C_MockConfiguration()))
 		            }
-		            let api: any Api = up.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark.instance, reader: reader, cBuilder: cBuilder))
+		            let api: any Api = up.api(SafeDIMockScope_Api.T_Scope.api_Values(mark: mark().instance, reader: reader, cBuilder: cBuilder))
 		            return T.__safeDI_init(reader: reader, cBuilder: cBuilder, api: api, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        func __safeDI_cBuilder(up: SafeDIMockScope_Api.C_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_C_MockConfiguration>) -> C {
 		            let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		            let up_tBuilder = up.tBuilder(SafeDIMockScope_Api.C_Scope.tBuilder_Values(mark: mark))
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true))
+		                __safeDI_tBuilder(mark: { LazilyInstantiated<Mark> { mark } }, up: up_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder, nearestOfType: true))
 		            }
 		            return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        let __safeDI_apiBuilder_tBuilder = __safeDI_apiBuilder.tBuilder(SafeDIMockScope_Api.tBuilder_Values(mark: mark))
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true))
+		            __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder, nearestOfType: true))
 		        }
 		        let __safeDI_apiBuilder_cBuilder = __safeDI_apiBuilder.cBuilder(SafeDIMockScope_Api.cBuilder_Values(mark: mark, tBuilder: tBuilder))
 		        let cBuilder = Instantiator<C> {
 		            __safeDI_cBuilder(up: __safeDI_apiBuilder_cBuilder, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cBuilder))
 		        }
-		        let t: T = __safeDI_tBuilder(mark: mark, up: __safeDI_apiBuilder.t(SafeDIMockScope_Api.t_Values(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder)), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t))
+		        let t: T = __safeDI_tBuilder(mark: { mark }, up: __safeDI_apiBuilder.t(SafeDIMockScope_Api.t_Values(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder)), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t))
 		        return Hub(tBuilder: tBuilder, cBuilder: cBuilder, mark: mark, t: t)
 		    }
 		}
@@ -9899,7 +9899,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 	mutating func generate_reentersFirstCallsLevelsFromFillsOfSecondCall_whenOneFillingTypeFillsTwoHolesOfTwoCallsAndBuildsFirstCalledTypeAgain() async throws {
 		// As above, but `Host` also builds `Panel`, a second public mock of `Core` whose two holes `Fill` fills too. Each fill
 		// of `Panel` holds a call of `Screen` that re-enters `Host`'s call of `Screen`, whose level functions `Panel`'s call
-		// declares again (`NodeRecords.callsReenteredBeneath`), so the call of `Screen` inside every fill is entered again,
+		// declares again, so the call of `Screen` inside every fill is entered again,
 		// never built, and no fill is a member of a cycle built two ways (`TypeFactsWalk.keysTakenBeneathFills(of:in:)`).
 		// The walk builds the same values.
 		let modules = [
@@ -14326,26 +14326,17 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			Self.mockConditionModules(appMockCondition: nil)[0],
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": screen], dependencies: ["Core"]),
 		]
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
-			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-				"""
-				\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		fallbackContinuation.finish()
-		var rootsKeepingTree = [String]()
-		for await root in fallbackStream {
-			rootsKeepingTree.append(root)
-		}
-		#expect(rootsKeepingTree == [])
 	}
 
 	@Test
@@ -14396,26 +14387,17 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
-			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-				"""
-				\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		fallbackContinuation.finish()
-		var rootsKeepingTree = [String]()
-		for await root in fallbackStream {
-			rootsKeepingTree.append(root)
-		}
-		#expect(rootsKeepingTree == [])
 	}
 
 	@Test
@@ -16504,6 +16486,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16632,6 +16616,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16776,6 +16762,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16904,6 +16892,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}

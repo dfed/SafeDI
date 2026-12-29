@@ -94,9 +94,7 @@ import Foundation
 ///   alone, which the fix leaves alone, are drawn beside the fixed ones (`isTheFixShape`).
 ///
 /// Cells not drawn, each with its reason:
-/// - Mocks: the fix is in production code, and a mock's cycles answer each call apart (`labelsAnsweredApartPerCall(of:)`,
-///   so the fix's `!world.isMockWorld` leaves them); the shape declares no `generateMock`.
-///   `mock_buildsTheWalksValues_whenCycleMemberReceivesValueOnlyIfAvailable` judges a mock's cycle.
+/// - Mocks: the fix is in production code, and a mock's cycles answer each call apart; the shape declares no `generateMock`.
 /// - `t3` declared only if available, forwarded, or provided by a rename: the fix reads the function's parameter by its
 ///   label and type, whatever declares the value the call passes.
 /// - A member of the cycle that is itself declared as `t3`: `T1` keeps `nil`, which

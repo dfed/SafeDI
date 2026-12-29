@@ -24,12 +24,12 @@
 // around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
 
 extension SeamSiteWalk {
+	/// Asked only of a seam whose tree holds a call that passes a place up: where none does, the walk's calls that enter a
+	/// fill again aren't worth meeting.
 	/// - Parameter givenWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
 	/// - Parameter fulfillersHaveLevels: Whether a library that fills a place and is filled itself has a level of its own.
 	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
-		// Where no call of the world passes a place up, the walk's calls that enter a fill again aren't worth meeting.
-		guard world.graph.nodes.contains(where: { $0.scope.holeArguments.contains(where: \.passesUp) }) else { return [] }
 		var walk = givenWalk
 		struct MetCall {
 			let call: DeclarationID
@@ -105,15 +105,16 @@ extension SeamSiteWalk {
 				// own, which is all `declarationsBound(by:…)` lists. Nor is what a library type hands the
 				// fill of its place of what it receives itself, or of what a type in its tree receives from above it: the value
 				// comes from above its call. A value the type is forwarded is its call’s own. The type has one declaration of a label,
-				// so the label alone tells it, and a form that differs keeps the error.
+				// so the label alone tells it, also where a mock that is called receives a value as an optional and its place holds it as the
+				// type declares it.
 				let levelType = (variant ?? callFilled).map(instantiable(of:))
-				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
+				let receivedLabels = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property.label) ?? [])
 				let forwardedLabels = Set(levelType?.dependencies.filter(\.isForwarded).map(\.property.label) ?? [])
 				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
 					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
 						&& (declaration.isFieldOfSeamParameter
 							? !forwardedLabels.contains(declaration.field.property.label)
-							: declaration.field.declaringType == levelType?.concreteInstantiable && receivedProperties.contains(declaration.field.property))
+							: declaration.field.declaringType == levelType?.concreteInstantiable && receivedLabels.contains(declaration.field.property.label))
 				}
 				var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 				for declaration in ordered where !(isRoot && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
@@ -156,6 +157,18 @@ extension SeamSiteWalk {
 			}
 			return levels.enumerated().map { position, level in
 				declarations(boundByLevel: level, of: variantByLevelPosition[position], filling: callFilledByLevelPosition[position], isRoot: startsAtRoot && position == 0)
+			}
+		}
+
+		/// Leaves in `pathDeclarations`, by level, root first, the nearest declaration of each label. A fill in the tree of a mock
+		/// that is called reads that one, and a type further out that hands its own on would hide that the nearest isn't handed.
+		func keepOnlyNearest(of pathDeclarations: inout [[SeamSignature.Hole.UncarriedDeclaration]]) {
+			var labelsDeclaredNearer = Set<String>()
+			for level in pathDeclarations.indices.reversed() {
+				GenerationWork.record(pathDeclarations[level].count, by: .presentingPassedUpPlaces)
+				let labels = pathDeclarations[level].map(\.property.label)
+				pathDeclarations[level].removeAll { labelsDeclaredNearer.contains($0.property.label) }
+				labelsDeclaredNearer.formUnion(labels)
 			}
 		}
 
@@ -256,6 +269,8 @@ extension SeamSiteWalk {
 			/// has no scope above it, and this is `nil`.
 			let callingType: TypeDescription?
 			let declarations: [SeamSignature.Hole.UncarriedDeclaration]
+			/// Whether the call is, or stands inside, a `@Sendable` function that the fill opens.
+			let isBehindSendableFunction: Bool
 		}
 		// In a library type whose N fills each build it again, the N³ or more routes to such calls lead through N paths: each
 		// path is read once, and hidden from each fill once, where a copy for each route grew with the routes times the fills.
@@ -271,6 +286,8 @@ extension SeamSiteWalk {
 			// The types on the path and the lists of their levels tell what it declares, and where a level was not assembled, the
 			// steps do.
 			var key = [Int(reentry.call), Int(bitPattern: hole.identity), hasScopeAbove ? Int(world.declaration(of: reentry.route[callStep - 1].callee)) : -1, pathRoute.count]
+			let isBehindSendableFunction = reentry.route[(fillPosition + 1)...].contains(where: \.opensSendableFunction)
+			key.append(isBehindSendableFunction ? 1 : 0)
 			if let levels {
 				key += pathRoute.map { Int(world.declaration(of: $0.level.variant)) }
 				key += levels.map { places.places.levels[$0].declarationList }
@@ -294,6 +311,7 @@ extension SeamSiteWalk {
 					calledSeam: world.graph.nodes[Int(reentry.call)].scope.instantiable.concreteInstantiable,
 					callingType: hasScopeAbove ? instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable : nil,
 					declarations: declarationsOnPath,
+					isBehindSendableFunction: isBehindSendableFunction,
 				))
 				return paths.count - 1
 			}
@@ -386,13 +404,18 @@ extension SeamSiteWalk {
 			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
 			for path in paths {
 				if let callingType = path.callingType {
+					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
 					for declaration in path.declarations {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam))
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call, canBeDeclaredBeforeCall: false))
 					}
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
 				for field in path.hole.fields where !field.isSeamParameter {
+					hidden.labelsOfReenteringPlacesNotHandedOn.insert(field.property.label)
 					hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(path.hole), callProperty: path.callProperty, calledSeam: path.calledSeam))
+					if path.isBehindSendableFunction {
+						hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
+					}
 				}
 			}
 			return hidden
@@ -415,6 +438,7 @@ extension SeamSiteWalk {
 		}
 		var reentryMemo = givenWalk.reentryMemo
 		var passingUp = [DependencyTreeGenerator.CallPassingUpPlaces]()
+		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
 		for met in orderedCalls {
 			let node = world.graph.nodes[Int(met.call)]
 			var typesToCall = [SeamSignature.Hole.PathType]()
@@ -444,7 +468,11 @@ extension SeamSiteWalk {
 					route.append(SeamSignature.Hole.DeclaredProperty(property: filledHole.property, declaringType: filledHole.ownerType, declarationLocation: filledHole.declarationLocation))
 				}
 			}
-			guard let pathDeclarations = declarations(boundAlong: met.route[...], startsAtRoot: true) else { return nil }
+			guard var pathDeclarations = declarations(boundAlong: met.route[...], startsAtRoot: true) else { return nil }
+			let isPublicMockCall = node.scope.publicMockCall != nil
+			if isPublicMockCall {
+				keepOnlyNearest(of: &pathDeclarations)
+			}
 
 			// The fills around the call, outermost first, each with what the scopes from its root down to the call declare
 			// (`FillContext.declaring(by:)`): a scope's bindings, and a fill nested inside it the property it builds and the
@@ -456,7 +484,7 @@ extension SeamSiteWalk {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
 					let hidden = hiddenPosition(ofFill: fill)
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, hiddenPosition: hidden))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 					}
@@ -528,13 +556,18 @@ extension SeamSiteWalk {
 			}
 
 			// What a library type binds around its place is handed on, by the level that the caller’s own code makes of it for the
-			// fill, up to the next `@Sendable` function.
+			// fill, up to the next `@Sendable` function. A level hands on each of its type’s values, those that the type declares
+			// after the place too.
 			var areLevelsHandedOn = [Bool]()
+			if isPublicMockCall {
+				GenerationWork.record(met.route.count, by: .presentingPassedUpPlaces)
+			}
 			var isBeforeSendableFunction = false
 			for step in met.route.reversed() {
 				switch step.kind {
 				case .property:
-					areLevelsHandedOn.append(false)
+					// Each type on the way to a mock's call hands the next one what it declares, but not the called mock.
+					areLevelsHandedOn.append(isPublicMockCall && !areLevelsHandedOn.isEmpty && !isBeforeSendableFunction)
 				case .fill:
 					areLevelsHandedOn += [!isBeforeSendableFunction, !isBeforeSendableFunction]
 				case .filled:
@@ -558,7 +591,7 @@ extension SeamSiteWalk {
 
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
-				isPublicMockCall: node.scope.publicMockCall != nil,
+				isPublicMockCall: isPublicMockCall,
 				passedUpHoles: node.scope.holeArguments.compactMap(\.passedUpHole),
 				calledBuilders: node.scope.calledBuilders,
 				typesToCall: typesToCall,

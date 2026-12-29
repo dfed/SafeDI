@@ -495,6 +495,7 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
+				BinaryLayoutField("typeAliasAttributes", \.typeAliasAttributes),
 				BinaryLayoutField("isInsideCompilerDecidedBlock", \.isInsideCompilerDecidedBlock),
 				BinaryLayoutField("conformanceListNamesSendable", \.conformanceListNamesSendable),
 				BinaryLayoutField("conformanceListNamesUncheckedSendable", \.conformanceListNamesUncheckedSendable),
@@ -567,6 +568,7 @@ extension Instantiable: BinarySchemaMember {
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 		)
 		sourceFilePath = try reader.readOptional(flaggedIn: &fieldFlags) as String?
+		typeAliasAttributes = try reader.readOptional(flaggedIn: &fieldFlags) as String?
 		isInsideCompilerDecidedBlock = fieldFlags.next()
 		conformanceListNamesSendable = fieldFlags.next()
 		conformanceListNamesUncheckedSendable = fieldFlags.next()
@@ -609,6 +611,7 @@ extension Instantiable: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
+			writer.writeOptional(typeAliasAttributes, flaggedIn: &fieldFlags)
 			fieldFlags.append(isInsideCompilerDecidedBlock)
 			fieldFlags.append(conformanceListNamesSendable)
 			fieldFlags.append(conformanceListNamesUncheckedSendable)
@@ -734,6 +737,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 				BinaryLayoutField("moduleName", \.moduleName),
 				BinaryLayoutField("packageName", \.packageName),
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
+				BinaryLayoutField("importKind", \.importKind),
 			],
 			unwrittenProperties: [],
 		)
@@ -749,6 +753,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			packageName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			sourceFilePath: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			importKind: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 		)
 		try fieldFlags.finish()
 	}
@@ -770,6 +775,7 @@ extension PlainTypeDeclaration: BinarySchemaMember {
 			writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
 			writer.writeOptional(packageName, flaggedIn: &fieldFlags)
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
+			writer.writeOptional(importKind, flaggedIn: &fieldFlags)
 		}
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}

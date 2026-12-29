@@ -77,7 +77,7 @@ struct TypesBuiltAsTwo: Sendable {
 /// The places a module's mocks enter in the loops of its types (`MockEnteredSlot`), by the calls and bodies of the
 /// module: a call that a path can close on returns to the place entered there, and so to its configuration.
 ///
-/// The rules are those of `MockEnteredSlots`, asked once of the module's bodies rather than of each mock's world.
+/// The rules are asked once of the module's bodies, not of each mock's.
 ///
 /// Cost: four passes over the calls, and seven walks that each follow a call once, all of them once per module.
 struct MockTypePlaces: Sendable {
@@ -158,6 +158,9 @@ struct MockTypePlaces: Sendable {
 		// What a call from outside every loop enters is handed on to each slot beneath it.
 		var isBeneathEntry = [Bool](repeating: false, count: bodies.count)
 		var isEnteredUnderNoSlot = isBeneathEntry
+		// Many calls may enter one body, whose own calls are the same for each of them.
+		var areCallsHandedOn = isBeneathEntry
+		var callsHandedOn = 0
 		pending = []
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
@@ -169,6 +172,9 @@ struct MockTypePlaces: Sendable {
 				guard slot >= 0 || calls[caller][call].entersNearestOfType else { continue }
 				takesPlaces[Int(called.body)] = true
 				isEnteredUnderNoSlot[Int(called.body)] = isEnteredUnderNoSlot[Int(called.body)] || slot < 0
+				guard !areCallsHandedOn[Int(called.body)] else { continue }
+				areCallsHandedOn[Int(called.body)] = true
+				callsHandedOn += bodies[Int(called.body)].calls.count
 				pending += bodies[Int(called.body)].calls.map { Int($0.body) }
 			}
 		}
@@ -184,7 +190,7 @@ struct MockTypePlaces: Sendable {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || body.rows.contains(where: \.isEnteredWithLoop) || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
 		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		GenerationWork.record(calls.reduce(bodies.count + callsHandedOn) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
 		use = use(in: module)
 	}
 
@@ -234,7 +240,7 @@ struct MockTypePlaces: Sendable {
 	/// How many bodies some call enters as the nearest place of its type alone.
 	private(set) var bodiesEnteredUnderNoSlot = 0
 	/// Whether the mocks that enter these places build a type of their loops as two types (`TypesBuiltAsTwo.areBuilt(inLoops:)`). A
-	/// call then reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
+	/// call then reads its own field before the nearest place of its type.
 	let readsFieldBeforeNearest: Bool
 	/// By slot, where calls read their own field first: the number that the slot has in common with every other that builds
 	/// the same type under the same property type and another label (`MockEnteredSlot.numbersOfSharedWalkKeys(_:)`). `nil`
@@ -435,8 +441,7 @@ struct MockTypePlaces: Sendable {
 		/// The type of the property, without what wraps it.
 		let instantiatedType: TypeDescription
 		/// The type of the property as its source spells it, without what wraps it: a slot answers for one. An erased builder
-		/// keeps the `any` that a constant’s type is read without, so the two build a type under two property types
-		/// (`MockLowering.cycleNodeKey(of:builtAs:)`).
+		/// keeps the `any` that a constant’s type is read without, so the two build a type under two property types.
 		let spelledType: String
 		let concreteType: TypeDescription
 	}

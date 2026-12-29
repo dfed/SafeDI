@@ -114,10 +114,10 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		            Cache()
 		        }
 		        let cache = LazilyInstantiated<Cache>(__safeDI_cache)
-		        func __safeDI_gadgetBuilder() -> Host.__safeDI_GadgetCarrier<any Gadget> {
+		        func __safeDI_gadgetBuilder() -> __safeDI_Feature_Host.__safeDI_GadgetCarrier<any Gadget> {
 		            .init(row: { values_cache in __safeDI_row() })
 		        }
-		        func __safeDI_row() -> Host.__safeDI_GadgetCarrier_Row<any Gadget> {
+		        func __safeDI_row() -> __safeDI_Feature_Host.__safeDI_GadgetCarrier_Row<any Gadget> {
 		            .init(gadget: { DefaultGadget(cache: cache) })
 		        }
 		        func __safeDI_host() -> Host {
@@ -159,11 +159,11 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		import SafeDI
 		#endif
 
-		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
 		}
 
-		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
 		}
 
@@ -173,13 +173,13 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		            Token()
 		        }
 		        let token = SendableLazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_workBuilder() -> Middle.SafeDIScope_Work.__safeDI_Builder<any Work> {
+		        func __safeDI_workBuilder() -> __safeDI_Fills_Middle.SafeDIScope_Work.__safeDI_Builder<any Work> {
 		            .init(outer_serviceBuilder: { values in __safeDI_level_Outer_130793D5F503C598(__safeDI_placeBuilder: { __safeDI_outer_serviceBuilder() }) })
 		        }
-		        func __safeDI_outer_serviceBuilder() -> Middle.SafeDIScope_Work.LiveService_Scope.__safeDI_Builder<any Work> {
+		        func __safeDI_outer_serviceBuilder() -> __safeDI_Fills_Middle.SafeDIScope_Work.LiveService_Scope.__safeDI_Builder<any Work> {
 		            .init(workerBuilder: { _ in __safeDI_workerBuilder() })
 		        }
-		        func __safeDI_workerBuilder() -> Middle.SafeDIScope_Work.Worker_Scope.__safeDI_Builder<any Work> {
+		        func __safeDI_workerBuilder() -> __safeDI_Fills_Middle.SafeDIScope_Work.Worker_Scope.__safeDI_Builder<any Work> {
 		            .init(work: { _ in __safeDI_work() })
 		        }
 		        func __safeDI_work() -> LiveWork {
@@ -214,6 +214,7 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 
 		#if canImport(Core)
 		import Core
+		import class Core.Token
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -225,11 +226,11 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		import SafeDI
 		#endif
 
-		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Outer_130793D5F503C598<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> __safeDI_Feature_Outer.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(host: __safeDI_level_Host_A760840AFFCEEB01(__safeDI_placeBuilder: { token in __safeDI_placeBuilder(token) }))
 		}
 
-		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> Host.__safeDI_ServiceCarrier<__safeDI_Built> {
+		nonisolated func __safeDI_level_Host_A760840AFFCEEB01<__safeDI_Built>(__safeDI_placeBuilder: @escaping (LazilyInstantiated<Token>) -> __safeDI_Built) -> __safeDI_Feature_Host.__safeDI_ServiceCarrier<__safeDI_Built> {
 		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder(values_token) })
 		}
 
@@ -239,13 +240,13 @@ struct SafeDIToolSeamFillReadsWrapperOfRootsValueTests: ~Copyable {
 		            Token()
 		        }
 		        let token = SendableLazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_workBuilder() -> Middle.SafeDIScope_Work.__safeDI_Builder<any Work> {
+		        func __safeDI_workBuilder() -> __safeDI_Fills_Middle.SafeDIScope_Work.__safeDI_Builder<any Work> {
 		            .init(outer_serviceBuilder: { values in __safeDI_level_Outer_130793D5F503C598(__safeDI_placeBuilder: { token in __safeDI_outer_serviceBuilder(token: token) }) })
 		        }
-		        func __safeDI_outer_serviceBuilder(token: LazilyInstantiated<Token>) -> Middle.SafeDIScope_Work.LiveService_Scope.__safeDI_Builder<any Work> {
+		        func __safeDI_outer_serviceBuilder(token: LazilyInstantiated<Token>) -> __safeDI_Fills_Middle.SafeDIScope_Work.LiveService_Scope.__safeDI_Builder<any Work> {
 		            .init(workerBuilder: { _ in __safeDI_workerBuilder(token: token) })
 		        }
-		        func __safeDI_workerBuilder(token: LazilyInstantiated<Token>) -> Middle.SafeDIScope_Work.Worker_Scope.__safeDI_Builder<any Work> {
+		        func __safeDI_workerBuilder(token: LazilyInstantiated<Token>) -> __safeDI_Fills_Middle.SafeDIScope_Work.Worker_Scope.__safeDI_Builder<any Work> {
 		            .init(work: { _ in __safeDI_work(token: token) })
 		        }
 		        func __safeDI_work(token: LazilyInstantiated<Token>) -> LiveWork {

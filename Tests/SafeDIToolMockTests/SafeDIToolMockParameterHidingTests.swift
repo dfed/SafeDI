@@ -206,6 +206,23 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(counts[1] < 2 * counts[0], "\(counts)")
 	}
 
+	/// The searches follow each way once for all labels whose names aren’t settled yet, so every further label adds the same
+	/// small part.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func mockParameterFacts_followsEachWayOnceForAllLabels_whenLoopHoldsMoreContestedLabels() async throws {
+		var counts = [Int]()
+		for contestedLabelCount in [1, 2, 4] {
+			let count = GenerationWorkCount(of: [.workingOutMockParameters])
+			_ = try await GenerationWork.$observer.withValue(count.observer) {
+				try await MockParameterFactsAnswers(ofMocksIn: Self.ladder(leap: true, mockedStepCount: 1, contestedLabelCount: contestedLabelCount))
+			}
+			counts.append(count.elementCount)
+		}
+
+		#expect(counts == [7_426_967, 7_433_615, 7_446_695])
+	}
+
 	/// Twice as many types that are each made lazily and at once cost twice as much to take for one.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -343,7 +360,8 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 
 	/// Steps that each lead to the next two, so that the ways to the last grow with every step. From there `Near` and `Far`
 	/// both lead to the type that reads one lamp, but only a way through both goes on from it to the type that makes the other.
-	private static func ladder(leap: Bool, mockedStepCount: Int) -> String {
+	private static func ladder(leap: Bool, mockedStepCount: Int, contestedLabelCount: Int = 1) -> String {
+		let labels = ["lamp"] + (1..<contestedLabelCount).map { "lamp\($0)" }
 		let values = ["Shade", "Lamp"].map { name in
 			"""
 			public final class \(name) {
@@ -364,9 +382,9 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		return (values + steps + [
 			type("Near", ["@Instantiated let far: Far", "@Instantiated let shade: ShadeHolder"]),
 			type("Far", ["@Instantiated let shade: ShadeHolder", "@Instantiated let last: Last"]),
-			type("ShadeHolder", ["@Received let lamp: Shade", "@Instantiated let nearBuilder: Instantiator<Near>"]),
+			type("ShadeHolder", labels.map { "@Received let \($0): Shade" } + ["@Instantiated let nearBuilder: Instantiator<Near>"]),
 			type("Last", ["@Instantiated let lampHolder: LampHolder", "@Instantiated let againBuilder: Instantiator<Step0>"]),
-			type("LampHolder", ["@Instantiated let lamp: Lamp"]),
+			type("LampHolder", labels.map { "@Instantiated let \($0): Lamp" }),
 		]).joined(separator: "\n\n")
 	}
 

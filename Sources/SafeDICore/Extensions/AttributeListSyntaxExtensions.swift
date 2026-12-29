@@ -21,6 +21,23 @@
 import SwiftSyntax
 
 extension AttributeListSyntax {
+	/// The attributes that say where a declaration can be used, `@available` and `@_spi`, as they are spelled, or `nil` where
+	/// one stands inside an `#if` block. What declares another name for the type repeats them.
+	var spellingOfAttributesLimitingUse: [String]? {
+		var spellings = [String]()
+		for element in self {
+			switch element {
+			case let .attribute(attribute):
+				if let name = attribute.attributeName.as(IdentifierTypeSyntax.self)?.name.text, ["available", "_spi"].contains(name) {
+					spellings.append(attribute.trimmedDescription)
+				}
+			case .ifConfigDecl:
+				return nil
+			}
+		}
+		return spellings
+	}
+
 	/// Whether one of the attributes is `@MainActor`, spelled alone or with its module’s name. An attribute inside an `#if`
 	/// clause is not read.
 	var namesMainActor: Bool {

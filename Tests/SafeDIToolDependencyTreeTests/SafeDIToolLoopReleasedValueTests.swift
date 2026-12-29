@@ -44,7 +44,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	// MARK: Tests
 
 	/// `A` and `B` each receive the other’s `SendableInstantiator`, and are built from the root and from its mock.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValuesFromRootAndMock_whenTwoSendableBuildersReceiveEachOther() async throws {
 		try await expectReleasedValues(
@@ -94,7 +94,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `First` and `Second` each declare the loop of `A` and `B` and a router, spelled `any Routing` and `Routing`. Every `B` of a
 	/// parent’s loop holds that parent’s router, also a `B` that an `A` builds.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachParentsRouterRoundItsLoop_whenTwoParentsDeclareTheLoopAndSpellTheRouterApart() async throws {
 		try await expectReleasedValues(
@@ -147,7 +147,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `A` receives `bBuilder`, `B`’s child `E` receives `dBuilder`, and `D` receives `aBuilder`, so the ring runs through what `B`
 	/// builds.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenRingOfBuildersRunsThroughAMembersTree() async throws {
 		try await expectReleasedValues(
@@ -199,7 +199,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` declares a `bBuilder` of its own, which hides the root’s from the types beneath `A`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenAMemberDeclaresTheBuilderTheRootDeclaresToo() async throws {
 		try await expectReleasedValues(
@@ -240,7 +240,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// `B` receives `otherBuilder`, which `Holder` declares as a rename of `aBuilder`, and `A` receives `bBuilder`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenAMemberReceivesARenameOfItsSiblingsBuilder() async throws {
 		try await expectReleasedValues(
@@ -293,7 +293,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` receives `bBuilder`, `B` builds `C`, and `C` declares `aBuilder` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenTheWayBackToAMemberRunsThroughATypeThatDeclaresItAgain() async throws {
 		try await expectReleasedValues(
@@ -343,7 +343,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 	}
 
 	/// Each of four builders receives the next.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenFourBuildersReceiveOneAnotherInARing() async throws {
 		try await expectReleasedValues(
@@ -421,7 +421,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `Root` holds a `B` and `X` a `SendableLazilyInstantiated<B>`, and the `C` that `B` builds holds one too, which closes the
 	/// loop. No lazy value is shared between two holders.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsReleasedValues_whenSendableLazyValueClosesALoopThatAConstantAlsoOpens() async throws {
 		try await expectReleasedValues(
@@ -464,7 +464,7 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 
 	/// `Second` builds `model` as a constant and `First` as a `SendableLazilyInstantiated`. In either, `Screen` holds the model
 	/// and theme of the parent that built it.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_sharesEachModelWithItsScreen_whenLoopBuildsTheModelAsAConstantAndAsASendableLazyValue() async throws {
 		try await expectReleasedValues(
@@ -507,6 +507,51 @@ struct SafeDIToolLoopReleasedValueTests: ~Copyable {
 			Screen#6: model=Model#6
 			Screen#5: model=Model#5
 			lazy#1.instance = Model#4
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// The loop’s `screenBuilder` is made by a function of its own, and the root holds a second builder whose label spells that function’s name.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesBothBuilders_whenRootsOtherBuilderHasTheNameOfTheFunctionThatMakesTheLoopsBuilder() async throws {
+		try await expectReleasedValues(
+			of: [
+				releasedValueType(named: "Session"),
+				releasedValueType(named: "Other"),
+				releasedValueType(named: "Screen", declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				releasedValueType(named: "Detail", declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				releasedValueType(named: "Step", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				releasedValueType(named: "Root", attribute: "isRoot: true", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let make_screenBuilder: Instantiator<Other>"]),
+			],
+			laps: 1,
+			showing: #"""
+			walk.show("Root()", Root())
+			"""#,
+			printed: #"""
+			Root() = Root#1
+			Root#1: session=Session#1 screenBuilder=builder make_screenBuilder=builder
+			Root#1.screenBuilder() = Screen#1
+			Screen#1: session=Session#1 stepBuilder=builder detail=Detail#1
+			Screen#1.stepBuilder() = Step#1
+			Step#1: session=Session#2 screenBuilder=builder
+			Step#1.screenBuilder() = Screen#2
+			Screen#2: session=Session#2 stepBuilder=builder detail=Detail#2
+			Detail#2: screenBuilder=builder
+			Detail#2.screenBuilder() = Screen#3
+			Screen#3: session=Session#2 stepBuilder=builder detail=Detail#3
+			Detail#3: screenBuilder=builder
+			Detail#1: screenBuilder=builder
+			Detail#1.screenBuilder() = Screen#4
+			Screen#4: session=Session#1 stepBuilder=builder detail=Detail#4
+			Screen#4.stepBuilder() = Step#2
+			Step#2: session=Session#3 screenBuilder=builder
+			Step#2.screenBuilder() = Screen#5
+			Screen#5: session=Session#3 stepBuilder=builder detail=Detail#5
+			Detail#5: screenBuilder=builder
+			Detail#4: screenBuilder=builder
+			Root#1.make_screenBuilder() = Other#1
 			"""#,
 			filesToDelete: &filesToDelete,
 		)

@@ -1263,7 +1263,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_apBuilder() -> Mid.__safeDI_APCarrier<any AP> {
+			        func __safeDI_apBuilder() -> __safeDI_Library_Mid.__safeDI_APCarrier<any AP> {
 			            .init(a: { values_leaf in __safeDI_a() })
 			        }
 			        func __safeDI_a() -> A {
@@ -1284,7 +1284,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            let aBuilder = Instantiator<A>(__safeDI_a)
 			            return C(aBuilder: aBuilder)
 			        }
-			        func __safeDI_bpBuilder() -> Mid.__safeDI_BPCarrier<any BP> {
+			        func __safeDI_bpBuilder() -> __safeDI_Library_Mid.__safeDI_BPCarrier<any BP> {
 			            .init(b: { values_leaf, values_a in __safeDI_anyBBuilder() })
 			        }
 			        func __safeDI_mid() -> Mid {
@@ -1429,7 +1429,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_apBuilder() -> Mid.__safeDI_APCarrier<any AP> {
+			        func __safeDI_apBuilder() -> __safeDI_Library_Mid.__safeDI_APCarrier<any AP> {
 			            .init(a: { values_leaf in __safeDI_a() })
 			        }
 			        func __safeDI_a() -> A {
@@ -1456,7 +1456,7 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			            }
 			            return A(anyBBuilder: anyBBuilder)
 			        }
-			        func __safeDI_bpBuilder() -> Mid.__safeDI_BPCarrier<any BP> {
+			        func __safeDI_bpBuilder() -> __safeDI_Library_Mid.__safeDI_BPCarrier<any BP> {
 			            .init(b: { values_leaf, values_a in __safeDI_b() })
 			        }
 			        func __safeDI_b() -> B {
@@ -2287,10 +2287,10 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_apiBuilder() -> Seam.__safeDI_ApiCarrier<any Api> {
+			        func __safeDI_apiBuilder() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier<any Api> {
 			            .init(mid: { values_x in __safeDI_mid() }, wrap0: { values_x, values_mid in __safeDI_wrap0() }, wrap1: { values_x, values_mid, values_wrap0 in __safeDI_wrap1() }, wrap2: { values_x, values_mid, values_wrap0, values_wrap1 in __safeDI_wrap2() }, api2: { values_x, values_mid, values_wrap0, values_wrap1, values_wrap2 in __safeDI_api2() })
 			        }
-			        func __safeDI_mid() -> Seam.__safeDI_ApiCarrier_Mid<any Api> {
+			        func __safeDI_mid() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Mid<any Api> {
 			            .init(api2: { __safeDI_api2() })
 			        }
 			        func __safeDI_api2() -> Live {
@@ -2310,13 +2310,13 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 			        @Sendable nonisolated func __safeDI_x() -> X {
 			            X()
 			        }
-			        func __safeDI_wrap0() -> Seam.__safeDI_ApiCarrier_Wrap0<any Api> {
+			        func __safeDI_wrap0() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Wrap0<any Api> {
 			            .init(mid: __safeDI_mid())
 			        }
-			        func __safeDI_wrap1() -> Seam.__safeDI_ApiCarrier_Wrap1<any Api> {
+			        func __safeDI_wrap1() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Wrap1<any Api> {
 			            .init(mid: __safeDI_mid())
 			        }
-			        func __safeDI_wrap2() -> Seam.__safeDI_ApiCarrier_Wrap2<any Api> {
+			        func __safeDI_wrap2() -> __safeDI_Feature_Seam.__safeDI_ApiCarrier_Wrap2<any Api> {
 			            .init(mid: __safeDI_mid())
 			        }
 			        func __safeDI_seam() -> Seam {

@@ -47,11 +47,9 @@ struct SafeDIToolTypeFactsArrivalsTests: ~Copyable {
 		let graph = try await world(of: Self.leafFixture(places: [("Second", "LazilyInstantiated<Theme>"), ("Third", nil)]))
 
 		#expect(try arrivals(of: "theme", atVariantsOf: "Leaf ", in: graph) == [[.nil, .answer]])
-		let arrivals = TypeFactsReadArrivals(world: graph)
 		let leaf = try variants(of: "Leaf ", in: graph)[0]
 		let position = try position(of: "theme", in: leaf, of: graph)
-		#expect(arrivals.nilArrives(at: position, of: leaf))
-		#expect(!arrivals.onlyNilArrives(at: position, of: leaf))
+		#expect(TypeFactsReadArrivals(world: graph).nilArrives(at: position, of: leaf))
 	}
 
 	@Test
@@ -71,7 +69,7 @@ struct SafeDIToolTypeFactsArrivalsTests: ~Copyable {
 
 		#expect(try arrivals(of: "theme", atVariantsOf: "Leaf ", in: graph) == [.nil])
 		let leaf = try variants(of: "Leaf ", in: graph)[0]
-		#expect(try TypeFactsReadArrivals(world: graph).onlyNilArrives(at: position(of: "theme", in: leaf, of: graph), of: leaf))
+		#expect(try TypeFactsReadArrivals(world: graph).nilArrives(at: position(of: "theme", in: leaf, of: graph), of: leaf))
 	}
 
 	@Test

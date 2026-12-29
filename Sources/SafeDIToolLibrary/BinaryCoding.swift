@@ -240,9 +240,9 @@ struct BinaryWriter {
 		var stringTable = BinaryWriter()
 		stringTable.writeUnsigned(UInt64(strings.count))
 		for string in strings {
-			let utf8 = string.utf8
-			stringTable.writeUnsigned(UInt64(utf8.count))
-			stringTable.bytes.append(contentsOf: utf8)
+			let spelling = BinaryStringTableSpelling.bytes(of: string)
+			stringTable.writeUnsigned(UInt64(spelling.count))
+			stringTable.bytes.append(contentsOf: spelling)
 		}
 		return stringTable.bytes + bytes
 	}
@@ -1001,6 +1001,30 @@ private struct SharedValueIndicesByBytes {
 	}
 }
 
+/// How the string table of ``BinaryWriter/encoded`` spells a string: its UTF-8 bytes, with one byte in place of the prefix that
+/// most names SafeDI generates begin with. The names of a library's levels and type aliases are a large part of a `.safedi`.
+private enum BinaryStringTableSpelling {
+	static func bytes(of string: String) -> [UInt8] {
+		if string.utf8.starts(with: prefix.utf8) {
+			[prefixByte] + string.utf8.dropFirst(prefix.utf8.count)
+		} else {
+			Array(string.utf8)
+		}
+	}
+
+	static func string(spelledAs bytes: UnsafeRawBufferPointer) -> String {
+		if bytes.first == prefixByte {
+			prefix + String(decoding: bytes.dropFirst(), as: UTF8.self)
+		} else {
+			String(decoding: bytes, as: UTF8.self)
+		}
+	}
+
+	private static let prefix = ReservedName.builderFunctionNamePrefix
+	/// A byte that no UTF-8 text holds.
+	private static let prefixByte: UInt8 = 0xFF
+}
+
 /// Reads values in SafeDITool's binary format from bytes that ``BinaryWriter/encoded`` produced.
 ///
 /// Every read is checked against the bytes that remain, so bytes that were not written by the same layout
@@ -1024,7 +1048,7 @@ struct BinaryReader {
 		for _ in 0..<stringCount {
 			let length = try readCount()
 			if decodesStringsUpFront {
-				strings.append(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[offset..<offset + length]), as: UTF8.self))
+				strings.append(BinaryStringTableSpelling.string(spelledAs: UnsafeRawBufferPointer(rebasing: bytes[offset..<offset + length])))
 			} else {
 				stringRanges.append(offset..<offset + length)
 			}
@@ -1183,7 +1207,7 @@ struct BinaryReader {
 		}
 		return decodesStringsUpFront
 			? strings[Int(index)]
-			: String(decoding: UnsafeRawBufferPointer(rebasing: bytes[stringRanges[Int(index)]]), as: UTF8.self)
+			: BinaryStringTableSpelling.string(spelledAs: UnsafeRawBufferPointer(rebasing: bytes[stringRanges[Int(index)]]))
 	}
 
 	/// Reads a value that ``BinaryWriter/writeShared(_:)`` wrote: the value itself where it was first written, and
@@ -1726,7 +1750,8 @@ enum BinaryDifferenceSlot: Int, CaseIterable {
 	case uncarriedDeclarations
 	/// `SeamSignature.Hole.factsOfOtherWays`, their uncarried declarations each without `builtAfter`.
 	case factsOfOtherWays
-	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, sorted.
+	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, `LevelsRecord.Level.labelsWithheld`, and a `LevelsRecord.Place`’s
+	/// `labelsWithheld` and `labelsReplaced`, each sorted.
 	case labelsBoundLater
 }
 

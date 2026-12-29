@@ -61,6 +61,12 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		await expectFlagIsReported(flagPlace: .mast, reversed: reversed)
 	}
 
+	/// The `Flag` belongs to the library type `Bridge`, whose place `Ship` passes on to the app.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsLeftNilOnCycleReentry_whenLoopThatBuildsCabinInSendableFunctionPassesOnPlaceOfLibraryType(reversed: Bool) async {
+		await expectFlagIsReported(flagPlace: .bridge, reversed: reversed)
+	}
+
 	/// What the error asks for: the library’s module declares `Pennant`, so its own code builds each `Cabin`’s `Flag`.
 	@Test(arguments: LoopForm.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -114,7 +120,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		            _ = Deck.__safeDI_Deck_41E8E4B0021D2114.self // If this line does not compile, compile the code SafeDI generates for module Plans into Plans: under Bazel, add Plans’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Deck(__safeDI_crewSendableBuilder: __safeDI_crewSendableBuilder(up: up))
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_crewSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Deck.__safeDI_CrewSendableCarrier<any Crew> {
+		        @inline(never) @Sendable nonisolated func __safeDI_crewSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> __safeDI_Plans_Deck.__safeDI_CrewSendableCarrier<any Crew> {
 		            .init(crew: { __safeDI_crew(up: up) })
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_crew(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Sailor {
@@ -138,7 +144,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		            return Cabin(deckBuilder: deckBuilder, flag: flag)
 		        }
 		        let cabin: Cabin = __safeDI_cabin(up: __safeDI_flagOptionalBuilder.cabin(SafeDIScope_FlagOptional.cabin_Values()), up_above: { {
-		                @Sendable nonisolated func __safeDI_noScope_Ship_SafeDIScope_FlagOptional_Cabin_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Ship.SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built> {
+		                @Sendable nonisolated func __safeDI_noScope_Ship_SafeDIScope_FlagOptional_Cabin_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Ships_Ship.SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built> {
 		                    .init(flag: { _ in __safeDI_builder() })
 		                }
 		                // `Cabin`’s tree gets `nil` for each `Flag` that the caller of `Ship` builds, as no builder for it can be handed on to here.
@@ -147,6 +153,8 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		        self.init(cabin: cabin)
 		    }
 		}
+
+		public typealias __safeDI_Ships_Ship = Ship
 
 		extension Ship {
 		    public enum __safeDI_Ship_9E379C027C777338 {}
@@ -194,6 +202,34 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
 	}
 
+	/// `Town` opens each `Hut`, whose library type’s post a `Pole` holds, which leads back to that `Hut`: the library type is handed a
+	/// level of its own around one of `Town`’s. Twice the library types may be twice the work, whether each has a post of a type of
+	/// its own or one `Pole` stands for all of them.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachLibrarysLevelsOnce_whenMoreLibrariesAreHandedLevelsAroundTheCallers(sharesPost: Bool) async throws {
+		var work = [Int]()
+		for size in [4, 8, 16] {
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await GenerationWork.$observer.withValue(totals.observer) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modulesOfTown(rooms: size, sharesPost: sharesPost),
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					checksEveryWorldReport: false,
+					filesToDelete: &files,
+				)
+			}
+			let code = output.modules["Towns"]?.generatedFiles["Towns.swift"] ?? ""
+			#expect(code.components(separatedBy: "return __safeDI_noScope_").count - 1 == size)
+			work.append(totals.recorded.reduce(0) { $0 + ($1.step == .declaringLevelsOfHoleTypes ? $1.elementCount : 0) })
+		}
+		#expect(work == (sharesPost ? [185, 337, 641] : [251, 491, 971]))
+		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+	}
+
 	// MARK: Apps
 
 	/// How `Deck` holds its `Crew`, and a `Sailor` its `Cabin`.
@@ -229,6 +265,26 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		case requiredInCabin
 		/// The `Flag` belongs to the `Mast` of a `Cabin`.
 		case mast
+		/// The `Flag` belongs to the `Bridge` of a `Cabin`, a library type of the module that declares `Deck`.
+		case bridge
+
+		/// The type that declares the `Flag`, its module, and the way to the `Flag` from a `Cabin`.
+		var owner: (type: String, module: String, way: String) {
+			switch self {
+			case .cabin, .requiredInCabin: ("Cabin", "Ships", "flag")
+			case .mast: ("Mast", "Ships", "mast.flag")
+			case .bridge: ("Bridge", "Plans", "bridge.flag")
+			}
+		}
+
+		/// How `Cabin` declares what leads it to the `Flag`, which `flag` declares.
+		func declarationOfCabin(flag: String) -> String {
+			switch self {
+			case .cabin, .requiredInCabin: flag
+			case .mast: "@Instantiated public let mast: Mast"
+			case .bridge: "@Instantiated public let bridge: Bridge"
+			}
+		}
 	}
 
 	/// The module that declares `Pennant`, which fulfills `Flag`.
@@ -245,8 +301,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		let cabins = (0..<3).reduce(into: ["Root().ship.cabin"]) { cabins, _ in
 			cabins.append("(\(cabins[cabins.count - 1]).deckBuilder.instantiate().crew\(form.opening) as! Sailor).cabin\(form.opening)")
 		}
-		let flag = flagPlace == .mast ? "mast.flag" : "flag"
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[\(cabins.map { "\($0).\(flag) is Pennant" }.joined(separator: ", "))]", filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[\(cabins.map { "\($0).\(flagPlace.owner.way) is Pennant" }.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
 	/// Expects an error at `Pennant`, which each later `Cabin` would have been without.
@@ -254,7 +309,7 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		let modules = Self.app(form: .sendableLazy, flagPlace: flagPlace).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(flagPlace == .mast ? "Mast" : "Cabin")`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builder for `\(flagPlace.owner.type)`’s `flag: (any Flag)?` (`flag` of `flagOptionalBuilder`) everywhere: a cycle builds `Cabin` again inside a `@Sendable` function, which cannot read it, so its value, `Pennant`, would be `nil` there. Declare an @Instantiable type that fulfills `Flag` in module `\(flagPlace.owner.module)` or a module it lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -269,10 +324,11 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		public protocol Crew: Sendable {}
 		public protocol Flag: Sendable {}
 		\(type("Deck", "(generateDependencyTree: true)", ["@Instantiated public let crew: \(form.spelling(of: "any Crew"))"]))
+		\(flagPlace == .bridge ? type("Bridge", "(generateDependencyTree: true)", [flag]) : "")
 		// module: Ships package: Port
 		import Plans
 		\(type("Sailor", "(fulfillingAdditionalTypes: [(any Crew).self])", conformances: ", Crew", ["@Instantiated public let cabin: \(form.spelling(of: "Cabin"))"]))
-		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagPlace == .mast ? "@Instantiated public let mast: Mast" : flag]))
+		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagPlace.declarationOfCabin(flag: flag)]))
 		\(flagPlace == .mast ? type("Mast", "", [flag]) : "")
 		\(type("Ship", "(generateDependencyTree: true)", ["@Instantiated public let cabin: Cabin"]))
 		\(pennantModule == .library ? pennant : "")
@@ -320,6 +376,32 @@ struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Plans", packageName: "Port", swiftFileContent: [(flags + plans).joined(separator: "\n")]),
 			ModuleFixture(name: "Ships", packageName: "Port", swiftFileContent: [(["import Plans"] + cabins + [ship]).joined(separator: "\n")], dependencies: ["Plans"]),
+		]
+	}
+
+	/// `size` library types `Room`, each with an open `Lamp` and a post that `Town` fills with a `Pole`, of a type each or of one, which
+	/// opens the `Hut` that holds the room again, or the `Hall` that holds them all.
+	private static func modulesOfTown(rooms size: Int, sharesPost: Bool) -> [ModuleFixture] {
+		func post(_ index: Int) -> String {
+			sharesPost ? "Post" : "Post\(index)"
+		}
+		let posts = sharesPost ? ["public protocol Post: Sendable {}"] : (0..<size).map { "public protocol \(post($0)): Sendable {}" }
+		let rooms = (0..<size).map { type("Room\($0)", "(generateDependencyTree: true)", ["@Instantiated public let post: any \(post($0))", "@Instantiated(onlyIfAvailable: true) public let lamp: (any Lamp)?"]) }
+		let huts = sharesPost
+			? [
+				type("Hall", "", (0..<size).map { "@Instantiated public let room\($0): Room\($0)" }),
+				type("Pole", "(fulfillingAdditionalTypes: [(any Post).self])", conformances: ", Post", ["@Instantiated public let hall: Instantiator<Hall>"]),
+				type("Town", "(generateDependencyTree: true)", ["@Instantiated public let hall: Instantiator<Hall>"]),
+			]
+			: (0..<size).flatMap { index in
+				[
+					type("Hut\(index)", "", ["@Instantiated public let room: Room\(index)"]),
+					type("Pole\(index)", "(fulfillingAdditionalTypes: [(any \(post(index))).self])", conformances: ", \(post(index))", ["@Instantiated public let hut\(index): Instantiator<Hut\(index)>"]),
+				]
+			} + [type("Town", "(generateDependencyTree: true)", (0..<size).map { "@Instantiated public let hut\($0): Instantiator<Hut\($0)>" })]
+		return [
+			ModuleFixture(name: "Rooms", packageName: "Land", swiftFileContent: [(["public protocol Lamp: Sendable {}"] + posts + rooms).joined(separator: "\n")]),
+			ModuleFixture(name: "Towns", packageName: "Land", swiftFileContent: [(["import Rooms"] + huts).joined(separator: "\n")], dependencies: ["Rooms"]),
 		]
 	}
 

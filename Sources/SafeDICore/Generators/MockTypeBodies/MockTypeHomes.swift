@@ -21,8 +21,7 @@
 /// The types whose function a module's mocks share: declared once, in an extension of the type (`MockHomes`), and called by
 /// each mock and by each other such function in place of a local function.
 ///
-/// A function is shared where the mocks shared it before their bodies were made for the module: `MockWorldsTable` and the
-/// conditions of `MockBuilderHome.LocalReason`, asked of the module's bodies. A type's own function takes its isolation
+/// A function is shared only where the conditions beneath hold, asked of the module's bodies. A type's own function takes its isolation
 /// from the type, so sharing one more could stop code from compiling that compiles today.
 ///
 /// Made once per module. The work grows with the module's bodies and their calls.
@@ -51,7 +50,7 @@ struct MockTypeHomes: Sendable {
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
 		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
-		let reads = RootReads(everyRootOf: module, countedAs: .settlingReadsOfMock)
+		let reads = RootReads(everyMockOf: module)
 		for (index, function) in reads.functions.enumerated() {
 			rowsByBody[function.body] = module.bodies[function.body].rows.indices.map { reads.rows[reads.index(ofRow: Int32($0), in: index)] }
 		}
@@ -129,8 +128,7 @@ struct MockTypeHomes: Sendable {
 	/// and its children build of it themselves.
 	///
 	/// Beneath its own children a root builds a type that the mocks share where one of them, or a type that no two mocks
-	/// share, builds it and the root doesn’t. Those are `MockWorldsTable.frontierDeclarations(ofWorld:)` of every root,
-	/// found with no walk per root: from each type that no two mocks share (`childrenBuiltWithoutRoot`), and from each type
+	/// share, builds it and the root doesn’t. They are found with no walk per root: from each type that no two mocks share (`childrenBuiltWithoutRoot`), and from each type
 	/// that several roots build.
 	///
 	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and, for
@@ -356,7 +354,9 @@ extension MockTypeBodies {
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body)
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
+		var reads = RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
+		reads.findFunctionsForActors(in: module)
+		return reads
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.
@@ -381,14 +381,13 @@ extension MockTypeBodies {
 			guard declarationByRow[row] == nil else { continue }
 			let instantiable = module.bodies[Int(row)].scope.instantiable
 			let reads = reads(ofRoot: Int(row), attributes: instantiable.mockAttributes)
-			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil))
-				.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
+			var rootCode = RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil))
+			try rootCode.declareFunctionsForActorsOnce()
+			let lines = try rootCode.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
 			let called = calledHomes(of: reads)
 			declarationByRow[row] = MockHomes.Declaration(
 				text: lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) }.joined(separator: "\n"),
 				calledRows: called,
-				callNames: [],
-				functionNames: [:],
 				heldRows: [row],
 			)
 			typeByRow[row] = instantiable.concreteInstantiable

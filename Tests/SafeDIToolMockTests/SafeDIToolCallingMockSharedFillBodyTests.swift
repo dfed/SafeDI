@@ -56,7 +56,7 @@ struct SafeDIToolCallingMockSharedFillBodyTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let service = Service()
-		        func __safeDI_apiBuilder() -> F0.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_F0.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service, values_hidden in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_api(service: Service) -> LiveApi {
@@ -68,7 +68,7 @@ struct SafeDIToolCallingMockSharedFillBodyTests: ~Copyable {
 		            return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder())
 		        }
 		        let f0: F0 = __safeDI_f0()
-		        func __safeDI_apiBuilder_() -> F1.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder_() -> __safeDI_Feature_F1.__safeDI_ApiCarrier<any Api> {
 		            .init(api: { values_service, values_hidden in __safeDI_api(service: values_service) })
 		        }
 		        func __safeDI_f1() -> F1 {

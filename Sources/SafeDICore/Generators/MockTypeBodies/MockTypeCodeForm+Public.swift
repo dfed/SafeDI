@@ -52,7 +52,7 @@ extension MockTypeCodeForm {
 		let overrides = localName(of: call)
 		let forwarded = called.forwarded.isEmpty ? "" : ReservedName.mockForwardedValuesName
 		let instance = property.propertyType.isAnyInstantiator ? "instantiate(\(forwarded))" : Dependency.lazilyInstantiatedInstancePropertyName
-		let indentedValue = GeneratedCodeText.lines(of: value).joined(separator: "\n\(ScopeGenerator.standardIndent)")
+		let indentedValue = GeneratedCodeText.indentingNonEmptyLines(of: value, by: ScopeGenerator.standardIndent).dropFirst(ScopeGenerator.standardIndent.count)
 		return """
 		\(property.typeDescription.unwrapped.spelledForConstruction) {\(forwarded.isEmpty ? "" : " \(forwarded) in")
 		    let \(overrides) = \(overrides).\(ReservedName.mockConfigurationEvaluatedPropertyName)

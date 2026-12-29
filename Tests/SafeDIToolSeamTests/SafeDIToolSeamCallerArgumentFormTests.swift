@@ -50,27 +50,28 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.feature, app: Self.app(rootToken: "Token"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
-		        func __safeDI_apiBuilder() -> Office.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Office.__safeDI_ApiCarrier<any Api> {
 		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: token) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_ApiCarrier_Shelf<any Api> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(panel: { values_token in __safeDI_panel(token: values_token) })
 		        }
-		        func __safeDI_panel(token: Token) -> Office.__safeDI_ApiCarrier_Panel<any Api> {
+		        func __safeDI_panel(token: Token) -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Panel<any Api> {
 		            .init(api: { DefaultApi(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -92,6 +93,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.feature, app: Self.app(rootToken: "LazilyInstantiated<Token>"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -100,23 +102,23 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { DefaultUserService(token: token.instance) })
 		        }
-		        func __safeDI_apiBuilder() -> Office.__safeDI_ApiCarrier<any Api> {
-		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: token) })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Office.__safeDI_ApiCarrier<any Api> {
+		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: { token }) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_ApiCarrier_Shelf<any Api> {
-		            .init(panel: { values_token in __safeDI_panel(token: LazilyInstantiated<Token> { values_token }) })
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Shelf<any Api> {
+		            .init(panel: { values_token in __safeDI_panel(token: { LazilyInstantiated<Token> { values_token } }) })
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Office.__safeDI_ApiCarrier_Panel<any Api> {
-		            .init(api: { DefaultApi(token: token.instance) })
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Panel<any Api> {
+		            .init(api: { DefaultApi(token: token().instance) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_4AC6D9478D1F32DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -135,27 +137,28 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.feature, app: Self.app(rootToken: "Token"), integration: .swiftPackagePlugin, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
-		        func __safeDI_apiBuilder() -> Office.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Office.__safeDI_ApiCarrier<any Api> {
 		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: token) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_ApiCarrier_Shelf<any Api> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Shelf<any Api> {
 		            .init(panel: { values_token in __safeDI_panel(token: values_token) })
 		        }
-		        func __safeDI_panel(token: Token) -> Office.__safeDI_ApiCarrier_Panel<any Api> {
+		        func __safeDI_panel(token: Token) -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Panel<any Api> {
 		            .init(api: { DefaultApi(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -190,24 +193,25 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -247,36 +251,37 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { __safeDI_userService(token: token) })
 		        }
-		        func __safeDI_userService(token: LazilyInstantiated<Token>) -> DefaultUserService {
+		        func __safeDI_userService(token: @escaping () -> LazilyInstantiated<Token>) -> DefaultUserService {
 		            let panel: Panel = __safeDI_panel(token: token)
-		            return DefaultUserService(token: token.instance, panel: panel)
+		            return DefaultUserService(token: token().instance, panel: panel)
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Panel {
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        func __safeDI_gadgetBuilder(token: LazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
-		            .init(gadget: { DefaultGadget(token: token.instance) })
+		        func __safeDI_gadgetBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Panel.__safeDI_GadgetCarrier<any Gadget> {
+		            .init(gadget: { DefaultGadget(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
-		            .init(userService: { __safeDI_userService(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		            .init(userService: { __safeDI_userService(token: { LazilyInstantiated<Token> { token } }) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_E3AB70E00E078B7A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -314,40 +319,41 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { __safeDI_userService(token: token) })
 		        }
-		        func __safeDI_userService(token: LazilyInstantiated<Token>) -> DefaultUserService {
+		        func __safeDI_userService(token: @escaping () -> LazilyInstantiated<Token>) -> DefaultUserService {
 		            let drawer: Drawer = __safeDI_drawer(token: token)
-		            return DefaultUserService(token: token.instance, drawer: drawer)
+		            return DefaultUserService(token: token().instance, drawer: drawer)
 		        }
-		        func __safeDI_drawer(token: LazilyInstantiated<Token>) -> Drawer {
+		        func __safeDI_drawer(token: @escaping () -> LazilyInstantiated<Token>) -> Drawer {
 		            let panel: Panel = __safeDI_panel(token: token)
 		            return Drawer(panel: panel)
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Panel {
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        func __safeDI_gadgetBuilder(token: LazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
-		            .init(gadget: { DefaultGadget(token: token.instance) })
+		        func __safeDI_gadgetBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Panel.__safeDI_GadgetCarrier<any Gadget> {
+		            .init(gadget: { DefaultGadget(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
-		            .init(userService: { __safeDI_userService(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		            .init(userService: { __safeDI_userService(token: { LazilyInstantiated<Token> { token } }) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_E3AB70E00E078B7A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -385,36 +391,37 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(desk: __safeDI_desk(), shelf: { values_desk in __safeDI_shelf() })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { __safeDI_userService(token: token) })
+		        func __safeDI_model(token: LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { __safeDI_userService(token: { token }) })
 		        }
-		        func __safeDI_userService(token: LazilyInstantiated<Token>) -> DefaultUserService {
+		        func __safeDI_userService(token: @escaping () -> LazilyInstantiated<Token>) -> DefaultUserService {
 		            let panel: Panel = __safeDI_panel(token: token)
-		            return DefaultUserService(token: token.instance, panel: panel)
+		            return DefaultUserService(token: token().instance, panel: panel)
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Panel {
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9CC66A47349ADC17.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Panel(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(token: token))
 		        }
-		        func __safeDI_gadgetBuilder(token: LazilyInstantiated<Token>) -> Panel.__safeDI_GadgetCarrier<any Gadget> {
-		            .init(gadget: { DefaultGadget(token: token.instance) })
+		        func __safeDI_gadgetBuilder(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Panel.__safeDI_GadgetCarrier<any Gadget> {
+		            .init(gadget: { DefaultGadget(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
-		            .init(userService: { __safeDI_userService(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		            .init(userService: { __safeDI_userService(token: { LazilyInstantiated<Token> { token } }) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_F68D817AEF821CDC.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -435,27 +442,28 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(wing: __safeDI_wing())
 		        }
-		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_wing() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -475,6 +483,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "LazilyInstantiated<Token>"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -483,23 +492,23 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(wing: __safeDI_wing())
 		        }
-		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: token) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_wing() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: token) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: { token }) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { DefaultUserService(token: token.instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
-		            .init(bench: { values_token in __safeDI_bench(token: LazilyInstantiated<Token> { values_token }) })
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		            .init(bench: { values_token in __safeDI_bench(token: { LazilyInstantiated<Token> { values_token } }) })
 		        }
-		        func __safeDI_bench(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_bench(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_683A32EED72C8BDB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -518,27 +527,28 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "SendableLazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(wing: __safeDI_wing())
 		        }
-		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
+		        func __safeDI_wing() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
 		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { DefaultUserService(token: token.instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -559,27 +569,28 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token", reads: "@Received(onlyIfAvailable: true) let token: Token?"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(wing: __safeDI_wing())
 		        }
-		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token?> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_wing() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token?> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token?> { values_token.instance }) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { LazilyInstantiated<Token?> { values_token.instance } }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token?>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token?>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token?) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_bench(token: Token?) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -617,6 +628,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Session
 		#endif
 
 		extension Root {
@@ -626,16 +638,16 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		            _ = Pane.__safeDI_Pane_63BA986B85D2886C.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Pane(__safeDI_userBuilder: __safeDI_userBuilder(session: session))
 		        }
-		        func __safeDI_userBuilder(session: Session) -> Pane.__safeDI_UserCarrier<any User> {
+		        func __safeDI_userBuilder(session: Session) -> __safeDI_Feature_Pane.__safeDI_UserCarrier<any User> {
 		            .init(settings: __safeDI_settings(session: session), home: { values_settings in __safeDI_home() })
 		        }
-		        func __safeDI_settings(session: Session) -> Pane.__safeDI_UserCarrier_Settings<any User> {
+		        func __safeDI_settings(session: Session) -> __safeDI_Feature_Pane.__safeDI_UserCarrier_Settings<any User> {
 		            .init(avatar: __safeDI_avatar(session: session))
 		        }
-		        func __safeDI_avatar(session: Session) -> Pane.__safeDI_UserCarrier_Avatar<any User> {
+		        func __safeDI_avatar(session: Session) -> __safeDI_Feature_Pane.__safeDI_UserCarrier_Avatar<any User> {
 		            .init(user: { DefaultUser(session: session) })
 		        }
-		        func __safeDI_home() -> Pane.__safeDI_UserCarrier_Home<any User> {
+		        func __safeDI_home() -> __safeDI_Feature_Pane.__safeDI_UserCarrier_Home<any User> {
 		            .init(avatar: { values_session in __safeDI_avatar(session: values_session) })
 		        }
 		        func __safeDI_screenA() -> ScreenA {
@@ -662,27 +674,28 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token"), integration: .swiftPackagePlugin, comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(wing: __safeDI_wing())
 		        }
-		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
+		        func __safeDI_wing() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token in __safeDI_bench(token: values_token) })
 		        }
-		        func __safeDI_bench(token: Token) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_bench(token: Token) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -711,28 +724,30 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Other
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
 		        let token_Token = Other()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(wing: __safeDI_wing())
 		        }
-		        func __safeDI_wing() -> Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
-		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token, token_Token: token_Token) })
+		        func __safeDI_wing() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Wing<any UserService> {
+		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: { LazilyInstantiated<Token> { token } }) }, shelf: { values_desk, values_model in __safeDI_shelf() }, bench: { values_desk, values_model, values_shelf in __safeDI_bench(token: token, token_Token: token_Token) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-		            .init(model: { values_token in __safeDI_model(token: values_token) })
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		            .init(model: { values_token in __safeDI_model(token: { values_token }) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-		            .init(userService: { DefaultUserService(token: token.instance, token_Token: token_Token) })
+		        func __safeDI_model(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		            .init(userService: { DefaultUserService(token: token().instance, token_Token: token_Token) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Shelf<any UserService> {
 		            .init(bench: { values_token_Token, values_token in __safeDI_bench(token: values_token, token_Token: values_token_Token) })
 		        }
-		        func __safeDI_bench(token: Token, token_Token: Other) -> Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
+		        func __safeDI_bench(token: Token, token_Token: Other) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Bench<any UserService> {
 		            .init(userService: { DefaultUserService(token: token, token_Token: token_Token) })
 		        }
 		        func __safeDI_office() -> Office {
@@ -755,28 +770,29 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.lazyShelfFeature, app: Self.wrapperReadingApp(rootDeclarations: ["@Instantiated let token: Token", "@Instantiated let office: Office"]), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: nil) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>?) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: LazilyInstantiated<Token>?) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
-		        func __safeDI_apiBuilder() -> Office.__safeDI_ApiCarrier<any Api> {
-		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Office.__safeDI_ApiCarrier<any Api> {
+		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: { LazilyInstantiated<Token> { token } }) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_ApiCarrier_Shelf<any Api> {
-		            .init(panel: { values_token in __safeDI_panel(token: values_token) })
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Shelf<any Api> {
+		            .init(panel: { values_token in __safeDI_panel(token: { values_token }) })
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Office.__safeDI_ApiCarrier_Panel<any Api> {
-		            .init(api: { DefaultApi(token: token.instance) })
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Panel<any Api> {
+		            .init(api: { DefaultApi(token: token().instance) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_ADA6ADCD860C9DDE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
@@ -795,28 +811,29 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.lazyShelfFeature, app: Self.wrapperReadingApp(rootDeclarations: ["@Instantiated let office: Office", "@Instantiated let token: Token"]), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
 		    public init() {
 		        let token = Token()
-		        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+		        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier<any UserService> {
 		            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: nil) })
 		        }
-		        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+		        func __safeDI_desk() -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
 		            .init(model: { values_token in __safeDI_model(token: values_token) })
 		        }
-		        func __safeDI_model(token: LazilyInstantiated<Token>?) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+		        func __safeDI_model(token: LazilyInstantiated<Token>?) -> __safeDI_Feature_Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 		            .init(userService: { DefaultUserService(token: token) })
 		        }
-		        func __safeDI_apiBuilder() -> Office.__safeDI_ApiCarrier<any Api> {
-		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: LazilyInstantiated<Token> { token }) })
+		        func __safeDI_apiBuilder() -> __safeDI_Feature_Office.__safeDI_ApiCarrier<any Api> {
+		            .init(shelf: { values_desk, values_model in __safeDI_shelf() }, panel: { values_desk, values_model, values_shelf in __safeDI_panel(token: { LazilyInstantiated<Token> { token } }) })
 		        }
-		        func __safeDI_shelf() -> Office.__safeDI_ApiCarrier_Shelf<any Api> {
-		            .init(panel: { values_token in __safeDI_panel(token: values_token) })
+		        func __safeDI_shelf() -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Shelf<any Api> {
+		            .init(panel: { values_token in __safeDI_panel(token: { values_token }) })
 		        }
-		        func __safeDI_panel(token: LazilyInstantiated<Token>) -> Office.__safeDI_ApiCarrier_Panel<any Api> {
-		            .init(api: { DefaultApi(token: token.instance) })
+		        func __safeDI_panel(token: @escaping () -> LazilyInstantiated<Token>) -> __safeDI_Feature_Office.__safeDI_ApiCarrier_Panel<any Api> {
+		            .init(api: { DefaultApi(token: token().instance) })
 		        }
 		        func __safeDI_office() -> Office {
 		            _ = Office.__safeDI_Office_ADA6ADCD860C9DDE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.

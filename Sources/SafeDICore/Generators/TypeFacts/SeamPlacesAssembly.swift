@@ -73,15 +73,16 @@ extension SeamPlacesDrafts {
 		// entry level is built in the fill's function instead (`fillEntriesByVariant`): no level asks of such an edge.
 		func opensSendableFunction(into draft: SeamPlacesLevelDraft) -> SeamSignature.Places.SendableFunctionOpened? {
 			guard let parent = draft.parents.first(where: buildsInLine), let parentDraft = draftByLevel[parent], let property = node(of: draft.id.variant).property else { return nil }
-			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
+			let builtNode = Int(target(of: parent))
+			let builtType = world.typeTable[Int(world.builtTypes[builtNode])]
 			switch parentDraft.opens {
 			case .none, .instantiatorBuilder, .otherSendableFunction:
 				guard tree.isMadeSendableByClosingCall(draft.id.variant, in: world) else { return nil }
-				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
+				return .init(property: property, function: world.canPassForwardedValues(toTypeOfNode: builtNode) ? DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType) : .other)
 			case .sendableInstantiatorBuilder:
-				return .init(property: property, function: .instantiator(builtType: builtType))
+				return .init(property: property, function: world.canPassForwardedValues(toTypeOfNode: builtNode) ? .instantiator(builtType: builtType) : .other)
 			case .sendableLazyWrapper:
-				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
+				return .init(property: property, function: world.canPassForwardedValues(toTypeOfNode: builtNode, otherThanAtNode: Int(world.declaration(of: draft.id.variant))) ? .sendableLazyWrapper(builtType: builtType) : .other)
 			}
 		}
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
@@ -107,15 +108,16 @@ extension SeamPlacesDrafts {
 			)]
 		}
 
-		struct ListKey: Hashable {
-			init(builtType: TypeDescription?, declarations: [SeamSignature.Places.Declaration], opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?, pathSegment: [Property]) {
-				self.builtType = builtType
-				self.declarations = declarations
-				self.opensSendableFunction = opensSendableFunction
-				self.pathSegment = pathSegment
-				// A list can hold hundreds of declarations, and the table hashes a key again whenever it grows. So a key is hashed
-				// once, by what tells the lists of one library apart, and `==` compares the rest. The types are part of that: the
-				// fills of many places can hold the same labels, each declared by another type.
+		/// The lists of the levels, each once, with what tells apart lists that declare the same.
+		struct Lists {
+			/// The index of the list of `declarations` in a scope that builds `builtType`, in `opensSendableFunction`, reached on
+			/// `pathSegment`.
+			///
+			/// A list can hold hundreds of declarations, so it is hashed once, by what tells the lists of one library apart, and
+			/// compared with the lists of that hash alone. The types are part of it: the fills of many places can hold the same
+			/// labels, each declared by another type. The function is not, so a list built in a `@Sendable` function and in a plain
+			/// one is told apart by the comparison.
+			mutating func index(of declarations: [SeamSignature.Places.Declaration], builtType: TypeDescription?, opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?, pathSegment: [Property]) -> Int {
 				var hasher = Hasher()
 				hasher.combine(builtType)
 				for declaration in declarations {
@@ -126,29 +128,34 @@ extension SeamPlacesDrafts {
 					hasher.combine(declaration.reason)
 				}
 				hasher.combine(pathSegment)
-				hashOfContents = hasher.finalize()
+				let hash = hasher.finalize()
+				let scope = Scope(builtType: builtType, opensSendableFunction: opensSendableFunction, pathSegment: pathSegment)
+				let known = indicesByHash[hash, default: []].first { index in
+					GenerationWork.record(1 + declarations.count, by: .comparingListsOfLibraryLevels)
+					return scopes[index] == scope && self.declarations[index] == declarations
+				}
+				if let known {
+					return known
+				} else {
+					indicesByHash[hash, default: []].append(self.declarations.count)
+					self.declarations.append(declarations)
+					scopes.append(scope)
+					return self.declarations.count - 1
+				}
 			}
 
-			let builtType: TypeDescription?
-			let declarations: [SeamSignature.Places.Declaration]
-			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
-			let pathSegment: [Property]
+			private(set) var declarations = [[SeamSignature.Places.Declaration]]()
 
-			static func == (lhs: Self, rhs: Self) -> Bool {
-				guard lhs.hashOfContents == rhs.hashOfContents else { return false }
-				GenerationWork.record(1 + lhs.declarations.count, by: .comparingListsOfLibraryLevels)
-				return lhs.builtType == rhs.builtType
-					&& lhs.declarations == rhs.declarations
-					&& lhs.opensSendableFunction == rhs.opensSendableFunction
-					&& lhs.pathSegment == rhs.pathSegment
+			private struct Scope: Equatable {
+				let builtType: TypeDescription?
+				let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
+				let pathSegment: [Property]
 			}
 
-			func hash(into hasher: inout Hasher) {
-				hasher.combine(hashOfContents)
-			}
-
-			private let hashOfContents: Int
+			private var scopes = [Scope]()
+			private var indicesByHash = [Int: [Int]]()
 		}
+
 		/// What decides a level's list besides its variant, whose built type and declarations are its own.
 		struct VariantListKey: Hashable {
 			let variant: VariantID
@@ -177,8 +184,7 @@ extension SeamPlacesDrafts {
 			var parents = [Int]()
 			var declaredSegmentByParent = [[SeamSignature.Hole.DeclaredProperty]]()
 		}
-		var lists = [[SeamSignature.Places.Declaration]]()
-		var listIndexByKey = TableByKey<ListKey, Int>()
+		var lists = Lists()
 		var listIndexByVariantListKey = TableByKey<VariantListKey, Int>()
 		var assembled = [AssembledLevel]()
 		var levelIndexByKey = TableByKey<LevelKey, Int>()
@@ -311,15 +317,6 @@ extension SeamPlacesDrafts {
 			}
 			return declarations
 		}
-		func indexOfList(_ declarations: [SeamSignature.Places.Declaration], builtType: TypeDescription?, opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?, pathSegment: [Property]) -> Int {
-			let listKey = ListKey(builtType: builtType, declarations: declarations, opensSendableFunction: opensSendableFunction, pathSegment: pathSegment)
-			if let known = listIndexByKey[listKey] {
-				return known
-			}
-			listIndexByKey.setValue(lists.count, for: listKey)
-			lists.append(declarations)
-			return lists.count - 1
-		}
 		// Each fill's entry level: no type of its own, its next property the hole's, built beneath the filled seam's path, in a
 		// `@Sendable` function of its own where the fill builds its tree in one (`TypeFactsFill.buildsInSendableFunction`).
 		var entryLevelsByFillVariant = [VariantID: [Int]]()
@@ -331,7 +328,7 @@ extension SeamPlacesDrafts {
 			// in its `@Sendable` family too (`TypeFactsFill.buildsInSendableFunction`), as the walk opens it (`fields(of:)`).
 			let opened: SeamSignature.Places.SendableFunctionOpened? = Self.edgeFillsInSendableFunction(entry.call, in: world) ? .init(property: hole.property, function: .other) : nil
 			let pathSegment = hole.pathBeforePropertyInItsFill
-			let list = indexOfList(entryDeclarations(of: entry), builtType: nil, opensSendableFunction: opened, pathSegment: pathSegment)
+			let list = lists.index(of: entryDeclarations(of: entry), builtType: nil, opensSendableFunction: opened, pathSegment: pathSegment)
 			let key = SeamSignature.Places.LevelKey(builtType: nil, nextProperty: hole.property, isSeamRoot: false, isInFill: true, filledType: world.typeTable[Int(entry.fill.calledType)])
 			let levelKey = LevelKey(declarationList: list, key: key, nextPosition: -1, nextLoop: -1, closesOn: nil)
 			if let known = levelIndexByKey[levelKey] {
@@ -373,15 +370,7 @@ extension SeamPlacesDrafts {
 			if let known = listIndexByVariantListKey[variantListKey] {
 				listIndex = known
 			} else {
-				let listDeclarations = declarations(of: draft.id.variant, isInFill: isInFill.contains(draft.id.variant))
-				let listKey = ListKey(builtType: builtType, declarations: listDeclarations, opensSendableFunction: opened, pathSegment: pathSegment)
-				if let known = listIndexByKey[listKey] {
-					listIndex = known
-				} else {
-					listIndex = lists.count
-					listIndexByKey.setValue(listIndex, for: listKey)
-					lists.append(listDeclarations)
-				}
+				listIndex = lists.index(of: declarations(of: draft.id.variant, isInFill: isInFill.contains(draft.id.variant)), builtType: builtType, opensSendableFunction: opened, pathSegment: pathSegment)
 				listIndexByVariantListKey.setValue(listIndex, for: variantListKey)
 			}
 			let next = world.graph.nodes[Int(target(of: draft.id))]
@@ -469,7 +458,7 @@ extension SeamPlacesDrafts {
 					closesOn: level.closesOn,
 				)
 			},
-			declarationLists: lists,
+			declarationLists: lists.declarations,
 			draftedLevels: assembled.map(\.draft.id),
 			inLineLevelByDraft: inLineLevelByDraft,
 			entryLevelByCall: entryLevelByCall,

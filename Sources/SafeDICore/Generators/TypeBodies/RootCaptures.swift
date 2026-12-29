@@ -103,6 +103,8 @@ struct RootCaptures {
 
 	private let reads: RootReads
 	private let module: TypeBodies
+	/// Whether the roots are mocks.
+	private let isOfMocks: Bool
 	private let hiddenValues: MockValuesHiddenInLoops
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
@@ -123,11 +125,13 @@ struct RootCaptures {
 	private(set) var captures = [ScopeGenerator.NonSendableWrapperCapture]()
 
 	/// - Parameter roots: The indexes of the roots' bodies that the walk starts from.
+	///   - isOfMocks: Whether the roots are mocks.
 	///   - hiddenValues: Where a mock's loops hide the values they keep from the readers outside them: a function that hides one
 	///     hands `nil` on there, and captures nothing for it.
-	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, hiddenValues: MockValuesHiddenInLoops) {
+	private init(of reads: RootReads, from roots: [Int], in module: TypeBodies, isOfMocks: Bool, hiddenValues: MockValuesHiddenInLoops) {
 		self.reads = reads
 		self.module = module
+		self.isOfMocks = isOfMocks
 		self.hiddenValues = hiddenValues
 		visitedBodies.formUnion(roots)
 		states = roots.map { State(body: $0, caller: nil) }
@@ -141,19 +145,19 @@ struct RootCaptures {
 	}
 
 	init(of reads: RootReads, in module: TypeBodies) {
-		self.init(of: reads, from: [reads.functions[0].body], in: module, hiddenValues: MockValuesHiddenInLoops())
+		self.init(of: reads, from: [reads.functions[0].body], in: module, isOfMocks: false, hiddenValues: MockValuesHiddenInLoops())
 	}
 
-	/// The captures of every root of `module`, each root's own. One walk from all the roots together finds first whether any
+	/// The captures of every mock that `module` writes, each mock's own. One walk from all the roots together finds first whether any
 	/// root captures a wrapper, so only a module that is refused walks each root's functions once more, and one whose loops
 	/// hide such a wrapper: where they do depends on the mock.
 	static func captures(ofEveryRootOf module: TypeBodies) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let reads = RootReads(everyRootOf: module)
-		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, hiddenValues: MockValuesHiddenInLoops()).captures.isEmpty else { return [] }
+		guard reads.mayCaptureNonSendableWrapper(), !RootCaptures(of: reads, from: module.roots, in: module, isOfMocks: true, hiddenValues: MockValuesHiddenInLoops()).captures.isEmpty else { return [] }
 		let valuesKeptByLoops = MockValuesKeptByLoops(of: module)
 		return module.roots.flatMap { root in
 			let hiddenValues = module.numbersOfValuesKept.isEmpty ? MockValuesHiddenInLoops() : valuesKeptByLoops.hidden(inMockWriting: RootReads(root: root, in: module), of: module)
-			return RootCaptures(of: reads, from: [root], in: module, hiddenValues: hiddenValues).captures
+			return RootCaptures(of: reads, from: [root], in: module, isOfMocks: true, hiddenValues: hiddenValues).captures
 		}
 	}
 
@@ -190,6 +194,10 @@ struct RootCaptures {
 		}
 		for read in body.reads(ofRow: Int(passed.row)) {
 			steps += 1
+			// A mock that only hands the wrapper to the builder of a place it publishes captures it for a builder that may never
+			// read it. As in 2.4.6, that is the compiler's to judge: a warning in the Swift 5 language mode, an error in Swift 6.
+			// A type that another module fills the place with and that receives the wrapper is reported in that module's mock.
+			guard !isOfMocks || !body.reads[Int(read)].isHandedToPlace else { continue }
 			if body.reads[Int(read)].dependency >= 0 {
 				report(body.reads[Int(read)], of: passed, at: index)
 			} else {

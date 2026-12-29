@@ -19,41 +19,27 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
-	/// The errors of the mock roots `roots`, each refused because of a fill of a call of another module's public mock whose
-	/// error its own world does not answer (`FillFindingsFromFacts.Decline`): what the fills' trees read in a loop that a
-	/// call leads back to waits for the facts of that loop there. One world holds the declarations of all of `roots`, as a
-	/// module's production roots have one, where each call makes its own fills and nothing waits. The roots are judged there
-	/// as one, once more where a message leaves out types of a way, and never each alone
-	/// (`FillFindingsFromFacts.reportedTogether(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
-	///
-	/// The findings of every root, with `recordedFindings`, those of the mock roots whose own worlds answered, are one error,
-	/// each finding reported once. A root without any can't be written for a reason SafeDI doesn't know, and says so.
+	/// The error of a module's mock roots whose fills of calls of other modules' public mocks are found to do something
+	/// wrong: `recordedFindings` of every root, each finding reported once.
 	///
 	/// A cycle is named by the way to its place that the library's file tells, where production's error names the shortest
 	/// (`FillFindingsFromFacts.Recorded.namingShortestWays(in:readFrom:)`): those ways are read from what the library's types
 	/// instantiate, and a mock also builds what they receive.
-	func fillErrors(
-		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
-		besides recordedFindings: [FillFindingsFromFacts.Recorded],
-		compilesGeneratedMocks: Bool,
-		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-	) -> [DependencyTreeGeneratorError] {
-		guard !roots.isEmpty || !recordedFindings.isEmpty else { return [] }
-		let (recorded, positionsOfRootsWithoutFindings) = fillJudgement(ofMockRoots: roots, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &recordFacts)
-		var errors = positionsOfRootsWithoutFindings.map { DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(.treeCheck), root: roots[$0].instantiable) }
+	func fillErrors(_ recordedFindings: [FillFindingsFromFacts.Recorded], compilesGeneratedMocks: Bool) -> [DependencyTreeGeneratorError] {
 		let findings = Self.fillFindings(
-			of: (recordedFindings + [recorded].compactMap(\.self)).map(FillFindingsSource.facts),
+			of: recordedFindings.map(FillFindingsSource.facts),
 			callerModule: seams.currentModule,
 			compilesGeneratedMocks: compilesGeneratedMocks,
 		)
-		if !findings.isEmpty {
-			errors.append(.fillFindings(findings))
-		}
-		return errors
+		return findings.isEmpty ? [] : [.fillFindings(findings)]
 	}
 
-	/// What the fills of `roots` are found to do wrong, judged from one world of them all, and the positions of the roots
-	/// without a finding.
+	/// What the fills of `roots` are found to do wrong, and the positions of the roots without a finding. Each root is one
+	/// whose own world does not answer what its fills do wrong (`FillFindingsFromFacts.Decline`): what the fills' trees read
+	/// in a loop that a call leads back to waits for the facts of that loop there. One world holds the declarations of all of
+	/// `roots`, as a module's production roots have one, where each call makes its own fills and nothing waits. The roots are
+	/// judged there as one, once more where a message leaves out types of a way, and never each alone
+	/// (`FillFindingsFromFacts.reportedTogether(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
 	func fillJudgement(
 		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
 		compilesGeneratedMocks: Bool,
@@ -61,7 +47,7 @@ extension DependencyTreeGenerator {
 	) -> (recorded: FillFindingsFromFacts.Recorded?, positionsOfRootsWithoutFindings: [Int]) {
 		guard !roots.isEmpty else { return (nil, []) }
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0.scope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
-		let world = ModuleFillJudgeWorld(walk: TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFacts), forMockGeneration: true)
+		let world = ModuleFillJudgeWorld(walk: TypeFactsWalk(roots: rootDeclarations, recordFacts: &recordFacts), forMockGeneration: true)
 		return FillFindingsFromFacts.reportedTogether(
 			ofRoots: rootDeclarations.compactMap(world.graph.index(of:)).map(DeclarationID.init),
 			in: world,

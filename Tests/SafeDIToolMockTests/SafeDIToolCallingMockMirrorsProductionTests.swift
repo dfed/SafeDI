@@ -364,7 +364,82 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		}
 	}
 
+	/// `View`, which fills `House`’s place inside `Town`’s mock, builds a `lamp` and calls `Hall`’s mock, which hands on no `lamp`.
+	/// `Town`, and `House` where `buildsLampInHouse`, build a `lamp` further out, which the app’s `Picture` must not read.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsLampThatNothingHandsOn_whenTypesFurtherOutBuildAnotherLamp(buildsLampInHouse: Bool, declaresPlacesFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `View` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: any Hanging` (`wall` of `hangingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["Towns"]!["TownsTypes.swift"]):\(declaresPlacesFirst ? 12 : 11):5: note: `View` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampsAroundCalledMockModules(buildsLampInHouse: buildsLampInHouse, receivesLampInHall: false, declaresPlacesFirst: declaresPlacesFirst), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Corner` is forwarded a `lamp` of its own, and `View`, which fills its place, calls `Hall`’s mock, whose place `Town` fills
+	/// as well where it calls `Hall` itself. The mock gave `Picture` the `lamp` of `Root` there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsForwardedLampSendableBuilderLeavesOut_whenMockFillsTheSamePlaceBesideIt(declaresPlacesFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which `Corner` forwards outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `View` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Rooms"]!["RoomsTypes.swift"]):\(declaresPlacesFirst ? 12 : 11):5: note: `Corner` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampForwardedOutsideSendableBuilderModules(isRemedied: false, declaresPlacesFirst: declaresPlacesFirst), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Tests – each error’s remedies work for the calling mock
+
+	/// What the error of `generate_throwsFillReadsForwardedLampSendableBuilderLeavesOut_whenMockFillsTheSamePlaceBesideIt` advises,
+	/// and then the error that follows it: `View` stands in `Rooms`, and `Hall` and `Town` receive the `lamp`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheForwardedLamp_whenLibraryFillsSendableBuilderAsErrorSays(declaresPlacesFirst: Bool) async throws {
+		let modules = Self.lampForwardedOutsideSendableBuilderModules(isRemedied: true, declaresPlacesFirst: declaresPlacesFirst)
+		try await expectValuesEqualInline(
+			mock: modules,
+			inline: Self.inlineModules(of: modules),
+			caller: .public,
+			handWrittenCall: "func callMock() {\n    _ = Root.mock()\n}\n",
+			probes: [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")],
+		)
+	}
+
+	/// Follows the first advice of the error of
+	/// `generate_throwsFillReadsLampThatNothingHandsOn_whenTypesFurtherOutBuildAnotherLamp`: `Hall` receives the `lamp`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheNearestLamp_whenCalledMockReceivesLampAsErrorSays(buildsLampInHouse: Bool, declaresPlacesFirst: Bool) async throws {
+		let modules = Self.lampsAroundCalledMockModules(buildsLampInHouse: buildsLampInHouse, receivesLampInHall: true, declaresPlacesFirst: declaresPlacesFirst)
+		try await expectValuesEqualInline(
+			mock: modules,
+			inline: Self.inlineModules(of: modules),
+			caller: .public,
+			handWrittenCall: "func callMock() {\n    _ = Root.mock()\n}\n",
+			probes: [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")],
+		)
+	}
+
+	/// What the error of `generate_throwsFillReadsLampThatNothingHandsOn_whenCalledMockTakesLampOfTypeWhosePlaceBuildsTheCalledType`
+	/// advises: only `Root` builds the `lamp`, and `Town` and `House` receive it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheRootsLamp_whenTypesAboveCalledMockReceiveLampAsErrorSays(declaresPlacesFirst: Bool) async throws {
+		let modules = Self.lampAboveCallInsideFillModules(declaresPlacesFirst: declaresPlacesFirst, isLampReceivedFromRoot: true)
+		try await expectValuesEqualInline(
+			mock: modules,
+			inline: Self.inlineModules(of: modules),
+			caller: .public,
+			handWrittenCall: "func callMock() {\n    _ = Root.mock()\n}\n",
+			probes: [DifferentialValueProbe(name: "Root", expression: "Root.mock()", knownRightExpression: "Root()")],
+		)
+	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: CallingMockCaller.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1160,8 +1235,8 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		// `F` holds no `log`. `Live` fills its place `api`, below its root, receiving `Root`’s `log: Log`, so the call’s root
 		// level function takes `log: Log`. `Live2` fills its place `api2` and builds `F` again, itself or through `G`’s public
 		// mock, whose place `LiveG` fills by building `F`, so a call inside the fill re-enters that function, while `Live2`
-		// reads `log` only if available, or not at all. The fill takes `log` as the re-entered function does
-		// (`Scope.labelsHandedToReenteredFunctions(by:)`), and each `Live` and `Live2` holds `Root`’s `log`, as inline.
+		// reads `log` only if available, or not at all. The fill takes `log` as the re-entered function does,
+		// and each `Live` and `Live2` holds `Root`’s `log`, as inline.
 		try await expectValuesEqualInline(
 			mock: Self.reenteredFunctionModules(caller: caller, shape: shape),
 			inline: Self.reenteredFunctionInlineModules(shape: shape),
@@ -1421,6 +1496,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1433,10 +1509,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<any Api2> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<any Api2> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1446,10 +1522,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
@@ -1592,6 +1668,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1604,10 +1681,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<any Api2> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<any Api2> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1621,20 +1698,20 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = G.__safeDI_G_C89ECAC027F1AFF8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return G(__safeDI_gApiBuilder: __safeDI_gApiBuilder(log: log))
 		        }
-		        func __safeDI_gApiBuilder(log: Log) -> G.__safeDI_GApiCarrier<any GApi> {
+		        func __safeDI_gApiBuilder(log: Log) -> __safeDI_Feat_G.__safeDI_GApiCarrier<any GApi> {
 		            .init(ga: __safeDI_ga(log: log))
 		        }
-		        func __safeDI_ga(log: Log) -> G.__safeDI_GApiCarrier_GA<any GApi> {
+		        func __safeDI_ga(log: Log) -> __safeDI_Feat_G.__safeDI_GApiCarrier_GA<any GApi> {
 		            .init(gapi: { __safeDI_gapi(log: log) })
 		        }
 		        func __safeDI_gapi(log: Log) -> LiveG {
 		            let f: F = __safeDI_f(log: log)
 		            return LiveG(f: f)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
@@ -1807,6 +1884,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1819,10 +1897,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<any Api2> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<any Api2> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1835,10 +1913,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder, tBuilder: tBuilder)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { Live(log: log) })
 		        }
 		        func __safeDI_tBuilder(mark: Mark?) -> T {
@@ -1874,6 +1952,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Log
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1886,10 +1965,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            _ = F.__safeDI_F_6CCC739C88CBB5C8.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return F(__safeDI_log: log, __safeDI_api2Builder: __safeDI_api2Builder(), __safeDI_apiBuilder: __safeDI_apiBuilder(log: log))
 		        }
-		        func __safeDI_api2Builder() -> F.__safeDI_Api2Carrier<any Api2> {
+		        func __safeDI_api2Builder() -> __safeDI_Feat_F.__safeDI_Api2Carrier<any Api2> {
 		            .init(b: { values_log, values_z, values_a in __safeDI_b() })
 		        }
-		        func __safeDI_b() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		        func __safeDI_b() -> __safeDI_Feat_F.__safeDI_Api2Carrier_B<any Api2> {
 		            .init(api2: { __safeDI_api2() })
 		        }
 		        func __safeDI_api2() -> Live2 {
@@ -1899,10 +1978,10 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            }
 		            return Live2(log: log, builder: builder)
 		        }
-		        func __safeDI_apiBuilder(log: Log) -> F.__safeDI_ApiCarrier<any Api> {
+		        func __safeDI_apiBuilder(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier<any Api> {
 		            .init(a: { values_log, values_z in __safeDI_a(log: log) })
 		        }
-		        func __safeDI_a(log: Log) -> F.__safeDI_ApiCarrier_A<any Api> {
+		        func __safeDI_a(log: Log) -> __safeDI_Feat_F.__safeDI_ApiCarrier_A<any Api> {
 		            .init(api: { Live(log: log) })
 		        }
 		        let f: F = __safeDI_f(log: log)
@@ -6582,8 +6661,9 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		]
 	}
 
-	/// W1-h with `OrderScreen` in `StoreScreen`’s module, declared with `middle`.
-	private static func lampAboveCallInsideFillModules(declaresPlacesFirst: Bool) -> [ModuleFixture] {
+	/// `Picture`, which fills the place of `Hall`’s mock, called inside the fill of `House`’s place in `Town`’s mock, and receives
+	/// the `lamp` that `House` and `Root` each build, or, where `isLampReceivedFromRoot`, that `Root` alone builds.
+	private static func lampAboveCallInsideFillModules(declaresPlacesFirst: Bool, isLampReceivedFromRoot: Bool = false) -> [ModuleFixture] {
 		func properties(_ value: String, _ place: String) -> String {
 			(declaresPlacesFirst ? [place, value] : [value, place]).joined(separator: "\n    ")
 		}
@@ -6617,7 +6697,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 				        self.view = view
 				    }
 
-				    \(properties("@Instantiated let lamp: Lamp", "@Instantiated let view: any Viewing"))
+				    \(properties(isLampReceivedFromRoot ? "@Received let lamp: Lamp" : "@Instantiated let lamp: Lamp", "@Instantiated let view: any Viewing"))
 				}
 				""",
 			]),
@@ -6637,11 +6717,11 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 
 				@Instantiable(generateMock: .public)
 				public final class Town: Instantiable {
-				    init(house: House) {
-				        self.house = house
+				    \(isLampReceivedFromRoot ? "init(lamp: Lamp, house: House) {" : "init(house: House) {")
+				        \(isLampReceivedFromRoot ? "self.lamp = lamp; self.house = house" : "self.house = house")
 				    }
 
-				    @Instantiated let house: House
+				    \(isLampReceivedFromRoot ? properties("@Received let lamp: Lamp", "@Instantiated let house: House") : "@Instantiated let house: House")
 				}
 				""",
 			], dependencies: ["Core"]),
@@ -6674,6 +6754,184 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		]
 	}
 
+	/// `Picture`, which fills the place of `Hall`’s mock, called by `View` inside the fill of `House`’s place in `Town`’s mock, and
+	/// receives a `lamp`, which `View`, `Town` and `Root` each build, and `House` too where `buildsLampInHouse`.
+	private static func lampsAroundCalledMockModules(buildsLampInHouse: Bool, receivesLampInHall: Bool, declaresPlacesFirst: Bool) -> [ModuleFixture] {
+		func members(_ place: String, _ placeType: String, lampAttribute: String?, initializerAccess: String = "") -> String {
+			let assignment = "self.\(place) = \(place)"
+			let placeProperty = "@Instantiated let \(place): \(placeType)"
+			let body: (parameters: String, assignments: String, properties: [String]) = if let lampAttribute {
+				("lamp: Lamp, \(place): \(placeType)", "self.lamp = lamp\n        \(assignment)", ["\(lampAttribute) let lamp: Lamp", placeProperty])
+			} else {
+				("\(place): \(placeType)", assignment, [placeProperty])
+			}
+			return """
+			    \(initializerAccess)init(\(body.parameters)) {
+			        \(body.assignments)
+			    }
+
+			    \((declaresPlacesFirst ? body.properties.reversed() : body.properties).joined(separator: "\n    "))
+			"""
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+				"CoreTypes.swift": """
+				import SafeDI
+
+				public protocol Viewing: AnyObject {}
+				public protocol Hanging: AnyObject {}
+
+				@Instantiable
+				public final class Lamp: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Hall: Instantiable {
+				\(members("wall", "any Hanging", lampAttribute: receivesLampInHall ? "@Received" : nil))
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable {
+				\(members("view", "any Viewing", lampAttribute: buildsLampInHouse ? "@Instantiated" : "@Received"))
+				}
+				""",
+			]),
+			ModuleFixture(name: "Towns", packageName: "Towns", swiftFileContentByFilePath: [
+				"TownsTypes.swift": """
+				import Core
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Viewing.self], generateMock: .public)
+				public final class View: Instantiable, Viewing {
+				\(members("hall", "Hall", lampAttribute: "@Instantiated"))
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Town: Instantiable {
+				\(members("house", "House", lampAttribute: "@Instantiated"))
+				}
+				""",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Core
+				import SafeDI
+				import Towns
+
+				@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+				public final class Picture: Instantiable, Hanging {
+				    public init(lamp: Lamp) {
+				        self.lamp = lamp
+				    }
+
+				    @Received let lamp: Lamp
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Root: Instantiable {
+				\(members("town", "Town", lampAttribute: "@Instantiated", initializerAccess: "public "))
+				}
+				""",
+			], dependencies: ["Core", "Towns"]),
+		]
+	}
+
+	/// `Town` holds a `House`, whose place `Room` fills, with the `Corner` that is forwarded a `lamp`, and a `Hall` of its own. The
+	/// `View` in the `Corner` holds another `Hall`. `isRemedied` follows the error’s advice.
+	private static func lampForwardedOutsideSendableBuilderModules(isRemedied: Bool, declaresPlacesFirst: Bool) -> [ModuleFixture] {
+		func type(_ name: String, _ arguments: String, _ properties: [(attribute: String, label: String, type: String)], initializerAccess: String = "", fulfills: String? = nil) -> String {
+			"""
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable\(fulfills.map { ", \($0)" } ?? ""), @unchecked Sendable {
+			    \(initializerAccess)init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			        \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "\n        "))
+			    }
+
+			    \((declaresPlacesFirst ? properties.reversed() : properties).map { "\($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n    "))
+			}
+			"""
+		}
+		let isMocked = "(generateMock: .public)"
+		let receivedLamp = isRemedied ? [(attribute: "@Received", label: "lamp", type: "Lamp")] : []
+		let viewBuilder = "SendableErasedInstantiator<(), any Viewing>"
+		let view = type("View", "(fulfillingAdditionalTypes: [Viewing.self]\(isRemedied ? ", generateMock: .public" : ""))", [("@Instantiated", "hall", "Hall")], initializerAccess: "public ", fulfills: "Viewing")
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: [
+				"CoreTypes.swift": """
+				import SafeDI
+
+				public protocol Viewing: AnyObject, Sendable {}
+				public protocol Hanging: AnyObject, Sendable {}
+				public protocol Resting: AnyObject, Sendable {}
+
+				@Instantiable
+				public final class Lamp: Instantiable, Sendable {
+				    public init() {}
+				}
+
+				\(type("Hall", isMocked, receivedLamp + [("@Instantiated", "wall", "any Hanging")]))
+
+				\(type("Nook", "", [("@Instantiated", "den", "any Resting")]))
+
+				\(type("House", isMocked, [("@Instantiated", "nook", "Nook")]))
+				""",
+			]),
+			ModuleFixture(name: "Rooms", packageName: "Rooms", swiftFileContentByFilePath: [
+				"RoomsTypes.swift": """
+				import Core
+				import SafeDI
+
+				\(type("Corner", isMocked, [("@Forwarded", "lamp", "Lamp"), ("@Instantiated(fulfilledByType: \"View\")", "viewBuilder", viewBuilder)]))
+
+				\(type("Shelf", "", [("@Instantiated", "cornerBuilder", "Instantiator<Corner>")]))
+
+				\(type("Room", "(fulfillingAdditionalTypes: [Resting.self], generateMock: .public)", [("@Instantiated", "shelf", "Shelf")], fulfills: "Resting"))
+
+				\(isRemedied ? view : "")
+				""",
+			], dependencies: ["Core"]),
+			ModuleFixture(name: "Towns", packageName: "Towns", swiftFileContentByFilePath: [
+				"TownsTypes.swift": """
+				import Core
+				import Rooms
+				import SafeDI
+
+				\(type("Town", isMocked, receivedLamp + [("@Instantiated", "house", "House"), ("@Instantiated", "hall", "Hall")]))
+				""",
+			], dependencies: ["Core", "Rooms"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Core
+				import Rooms
+				import SafeDI
+				import Towns
+
+				\(type("Picture", "(fulfillingAdditionalTypes: [Hanging.self])", [("@Received", "lamp", "Lamp")], initializerAccess: "public ", fulfills: "Hanging"))
+
+				\(isRemedied ? "" : view)
+
+				\(type("Root", isMocked, [("@Instantiated", "lamp", "Lamp"), ("@Instantiated", "town", "Town")], initializerAccess: "public "))
+				""",
+			], dependencies: ["Core", "Rooms", "Towns"]),
+		]
+	}
+
+	/// The types of `modules` in one module, without mocks and with `Root` as the root.
+	private static func inlineModules(of modules: [ModuleFixture]) -> [ModuleFixture] {
+		let types = modules.compactMap { $0.swiftFileContentByFilePath["\($0.name)Types.swift"] }.joined(separator: "\n\n")
+		return [
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": modules.map(\.name).reduce(types) { $0.replacingOccurrences(of: "import \($1)\n", with: "") }
+					.replacingOccurrences(of: "@Instantiable(generateMock: .public)\npublic final class Root", with: "@Instantiable(isRoot: true)\npublic final class Root")
+					.replacingOccurrences(of: "(generateMock: .public)", with: "")
+					.replacingOccurrences(of: ", generateMock: .public", with: "")
+					.replacingOccurrences(of: "\n    init(", with: "\n    public init("),
+			]),
+		]
+	}
+
+	/// W1-h with `OrderScreen` in `StoreScreen`’s module, declared with `middle`.
 	private static func w1MiddleModules(caller: String, callee: String, middle: String) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Checkout", packageName: "Checkout", swiftFileContentByFilePath: [
@@ -8644,7 +8902,7 @@ struct ReenteredFunctionReadShape: CustomTestStringConvertible, Sendable {
 	}
 
 	/// Each shape whose fill takes `log` only because the re-entered function takes it, so that it hands the function
-	/// the value it takes (`Scope.labelsHandedToReenteredFunctions(by:)`). Where the caller holds `log` by value and the
+	/// the value it takes. Where the caller holds `log` by value and the
 	/// fill reads none, a fill that does not take it captures the caller’s value, which is what the function takes, so
 	/// those shapes do not depend on it. Where the fill reads no `log` and the caller holds it lazily, the calling mock
 	/// passes both places up (`DependencyTreeGenerator.holeTypesTheFillGatesPassUp(of:in:lazilyHeldValues:)`), so no fill
