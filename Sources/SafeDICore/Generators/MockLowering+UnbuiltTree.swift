@@ -28,7 +28,7 @@ struct MockWorldRoot: Sendable {
 }
 
 /// A mock root, named from the facts of the module's mock roots (`MockParameterFacts`): what its lowering reads beside the
-/// module's bodies (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:context:)`).
+/// module's bodies (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:at:context:)`).
 struct UnbuiltMockRoot: Sendable {
 	/// The root of the mock root's world, with the receives only if available its promotion passes `nil`.
 	let worldRoot: MockWorldRoot
@@ -162,8 +162,8 @@ extension MockLowering {
 
 extension ScopeGenerator {
 	/// The mock of `instantiable`: `mock()`'s bindings from the signature of `root`, and its body from the module's bodies
-	/// (`context.typeBodies`), which hold every mocked type.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, context: MockContext) throws -> MockLowering.Result {
+	/// (`context.typeBodies`), whose root at `position` it is.
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, at position: Int, context: MockContext) throws -> MockLowering.Result {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`),
 		// but for a public mock, whose tiers and guard its plan writes.
 		if instantiable.generateMock != .public, instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
@@ -193,9 +193,7 @@ extension ScopeGenerator {
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
-		guard let laidOut = try MockLowering.typeBodyStatements(of: instantiable, from: context.typeBodies, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.inlinePlaceBuildersByFamily) else {
-			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(.nothingWritten(.mock), root: instantiable)
-		}
+		let laidOut = try MockLowering.typeBodyStatements(of: instantiable, at: position, from: context.typeBodies, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.inlinePlaceBuildersByFamily)
 		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: laidOut.statements, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorldBuiltWhole: laidOut.fulfillers, context: context)
 	}
 
