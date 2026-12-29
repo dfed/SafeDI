@@ -254,7 +254,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 963)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 975)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)
@@ -512,8 +512,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 	@Test
 	func fixtureText_givesEachTypeOneMark_whenAppSetsOverrides() throws {
 		let declarations = try Self.formerTestsDeclarations.get()
-		#expect(declarations.structureCount == 4_391)
-		#expect(declarations.classCount == 3_745)
+		#expect(declarations.structureCount == 4_415)
+		#expect(declarations.classCount == 3_747)
 		#expect(declarations.typesWithoutOneMark == [])
 	}
 

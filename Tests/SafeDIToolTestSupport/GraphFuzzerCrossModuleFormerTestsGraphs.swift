@@ -4125,6 +4125,25 @@ extension GraphFuzzerCrossModuleFormerTests {
 	R~@Instantiable^public struct C: Instantiable {^    public init(bBuilder: Instantiator<B>, id: Int) {^        self.bBuilder = bBuilder^        self.id = id^    }^^    @Received public let bBuilder: Instantiator<B>^    @Forwarded public let id: Int^}
 	R~@Instantiable(generateDependencyTree: true)^public struct Flow: Instantiable {^    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf) {^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^    @Instantiated public let leaf: Leaf^}
 	R~@Instantiable(fulfillingAdditionalTypes: [Widget.self])^public struct DefaultWidget: Instantiable, Widget {^    public init(cBuilder: Instantiator<C>?, mark: Mark?) {^        self.cBuilder = cBuilder^        self.mark = mark^    }^^    @Received(onlyIfAvailable: true) public let cBuilder: Instantiator<C>?^    @Received(onlyIfAvailable: true) public let mark: Mark?^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(first: Leaf, second: Leaf) {^        self.first = first^        self.second = second^    }^^    @Instantiated public let first: Leaf^    @Instantiated public let second: Leaf^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level: Int = 1, name: String = "leaf") {^        self.level = level^        self.name = name^    }^^    let level: Int^    let name: String^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init() {}^^    public static func mock(level: Int = 1) -> Leaf {^        Leaf()^    }^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(_ level: Int = 1) {^        self.level = level^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level value: Int = 1) {^        level = value^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level: @autoclosure () -> Int = 1) {^        self.level = level()^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level: Int = 1) {^        self.level = level^    }^^    public static func mock() -> Leaf {^        Leaf()^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(onDone: @escaping () -> Void = {}) {^        self.onDone = onDone^    }^^    let onDone: () -> Void^}
+	R~public struct Leaf {^    let level: Int^}
+	R~@Instantiable^extension Leaf: Instantiable {^    public static func instantiate(level: Int = 1) -> Leaf {^        Leaf(level: level)^    }^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(leafBuilder: Instantiator<Leaf>) {^        self.leafBuilder = leafBuilder^    }^^    @Instantiated public let leafBuilder: Instantiator<Leaf>^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(name: String, flag: Bool = false) {^        self.name = name^        self.flag = flag^    }^^    @Forwarded public let name: String^    let flag: Bool^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(service: AnyService) {^        self.service = service^    }^^    @Instantiated(fulfilledByType: "DefaultService", erasedToConcreteExistential: true) public let service: AnyService^}
+	R~public final class AnyService: Service {^    public init(_ service: some Service) {^        self.service = service^    }^^    let service: any Service^}
+	R~@Instantiable^public struct DefaultService: Instantiable, Service {^    public init(retries: Int = 2) {^        self.retries = retries^    }^^    let retries: Int^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(shared: Shared, leaf: Leaf) {^        self.shared = shared^        self.leaf = leaf^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(first: Int = 1, shared: Shared, second: String = "two") {^        self.first = first^        self.shared = shared^        self.second = second^    }^^    let first: Int^    @Received public let shared: Shared^    let second: String^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(worker: Worker) {^        self.worker = worker^    }^^    @Instantiated public let worker: Worker^}
+	R~@Instantiable^public actor Worker: Instantiable {^    public init(limit: Int = 4) {^        self.limit = limit^    }^^    let limit: Int^}
 	"""
 
 	/// The apps, one a line: the numbers of their declarations in `declarationTable`, in order. A line's index is its seed.
@@ -5095,5 +5114,17 @@ extension GraphFuzzerCrossModuleFormerTests {
 	69 2073 746 3240 3241 3242 72 3243 3244
 	69 2073 746 3245 3246 3247 3248 72 3249 3250
 	69 2073 746 3251 3252 3253 3254 3255 72 3256 3244
+	64 3257 3258
+	64 2173 3259
+	64 2173 3260
+	64 2173 3261
+	64 2173 3262
+	64 2173 3263
+	64 2173 3264
+	64 2173 3265 3266
+	64 3267 3268
+	64 3269 287 3270 3271
+	64 3272 2202 3273
+	64 3274 3275
 	"""
 }
