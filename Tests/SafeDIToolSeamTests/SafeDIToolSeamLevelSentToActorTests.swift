@@ -3757,6 +3757,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		case one
 		/// `Streets` and `Cities`, each given only what it imports, so `Cities` knows the actor’s library only as one beneath.
 		case twoThatListWhatTheyImport
+		/// The same, where `Cities` declares plain initializers too, which take builders written by hand.
+		case twoThatListWhatTheyImportWithPlainInitializers
+
+		/// Whether each is given only what it imports.
+		var listWhatTheyImport: Bool {
+			switch self {
+			case .none, .one: false
+			case .twoThatListWhatTheyImport, .twoThatListWhatTheyImportWithPlainInitializers: true
+			}
+		}
 	}
 
 	/// Two libraries that each leave a place open, a third whose class `Tab` fills the place of the second, `Row`, and holds the
@@ -3776,6 +3786,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		let city = """
 		// module: Cities package: Shop
 		import Streets
+		\(librariesAroundPage == .twoThatListWhatTheyImportWithPlainInitializers ? "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)" : "")
 		@Instantiable(generateDependencyTree: true)
 		public final class City: Instantiable, @unchecked Sendable {
 			public init(street: Street) { self.street = street }
@@ -3786,7 +3797,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		let (librariesAround, held) = switch librariesAroundPage {
 		case .none: ("", (label: "page", type: "Page", module: "Social"))
 		case .one: (street, (label: "street", type: "Street", module: "Streets"))
-		case .twoThatListWhatTheyImport: (street + city, (label: "city", type: "City", module: "Cities"))
+		case .twoThatListWhatTheyImport, .twoThatListWhatTheyImportWithPlainInitializers: (street + city, (label: "city", type: "City", module: "Cities"))
 		}
 		return LibraryOwnTreeApp(
 			name: "no-badge-for-actor-inside-fill",
@@ -3845,7 +3856,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: "Root().\(held.label)",
 			swiftLanguageMode: "6",
-			dependsOnlyOnImports: librariesAroundPage == .twoThatListWhatTheyImport,
+			dependsOnlyOnImports: librariesAroundPage.listWhatTheyImport,
 		)
 	}
 
