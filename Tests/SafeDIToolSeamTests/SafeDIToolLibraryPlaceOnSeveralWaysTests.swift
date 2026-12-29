@@ -62,7 +62,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	mutating func generate_namesTheRoomDeclaredFirst_whenThreeRoomsMakeTheValueBeforeTheFillIsEnteredAgain(rooms: [String]) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `\(rooms[0])` declares between where `Door` instantiates `hall: any Hall` and where `Door` instantiates it again. Inline, the `Passage` built again receives `\(rooms[0])`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `\(rooms[0])` declares between where `Door` instantiates `hall: any Hall` and where `Door` instantiates it again. Inline, the `Passage` built again receives `\(rooms[0])`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(["Attic": 20, "Cellar": 26, "Porch": 32][rooms[0]]!):2: note: `\(rooms[0])` declares `lamp: Lamp` here.
 			"""
 		}) {
