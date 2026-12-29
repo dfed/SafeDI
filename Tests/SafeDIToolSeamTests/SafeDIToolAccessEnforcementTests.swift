@@ -1215,6 +1215,8 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Service = Service
+
 				extension Service {
 				    public enum __safeDI_Service_3AB0D4BFE5B82066 {}
 				}
@@ -1247,7 +1249,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<any UserService> {
 			            .init(userService: { __safeDI_userService() })
 			        }
 			        func __safeDI_userService() -> DefaultUserService {
@@ -1284,6 +1286,8 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_Feature_Service = Service
+
 				extension Service {
 				    public enum __safeDI_Service_3AB0D4BFE5B82066 {}
 				}
@@ -1316,7 +1320,7 @@ struct SafeDIToolAccessEnforcementTests: ~Copyable {
 
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_userServiceBuilder() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+			        func __safeDI_userServiceBuilder() -> __safeDI_Feature_Service.__safeDI_UserServiceCarrier<any UserService> {
 			            .init(userService: { __safeDI_userService() })
 			        }
 			        func __safeDI_userService() -> DefaultUserService {

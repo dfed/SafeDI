@@ -29,6 +29,9 @@
 /// from those beneath it. In a later round the type that the loop makes again, beneath that ring, reads none either, but the
 /// rings between it and the receiver read the value once more. SafeDI 2.4.6 reads the same in every graph drawn.
 ///
+/// In some graphs that make `Ring1` again, `Screen` and the last ring both build it through `nextBuilder: Instantiator<Ring1>`
+/// (`entersThroughClosingProperty`). `Ring1`'s reader then reads the value in every round, as in the first.
+///
 /// Every type's name starts with `P<seed>_`, so that the comparator compiles many seeds' graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
@@ -71,6 +74,8 @@ enum GraphFuzzerPublicMockValueInLoopDraw {
 		let hasInternalMock: Int?
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
+		/// Whether `Screen` builds `Ring1` through the property by which the last ring makes it again.
+		let entersThroughClosingProperty: Bool
 
 		var typePrefix: String {
 			"P\(seed)_"
@@ -78,11 +83,16 @@ enum GraphFuzzerPublicMockValueInLoopDraw {
 
 		/// Whether a round after the first reads other than it would if the builder's receiver hid nothing.
 		var laterRoundsHideTheValue: Bool {
-			receivesBuilder.map { closesAt <= $0 } ?? false
+			!entersThroughClosingProperty && receivesBuilder.map { closesAt <= $0 } ?? false
 		}
 
 		func typeName(_ index: Int) -> String {
 			typePrefix + (index == 0 ? "Screen" : "Ring\(index)")
+		}
+
+		/// The label of the last type's builder.
+		var closingLabel: String {
+			entersThroughClosingProperty ? "nextBuilder" : "againBuilder"
 		}
 	}
 
@@ -93,14 +103,24 @@ enum GraphFuzzerPublicMockValueInLoopDraw {
 		let receivesBuilder = random.percentChance(80) ? random.integer(in: 1...last) : nil
 		// The doc comment's cell that is not drawn: that loop makes `Ring1` again instead.
 		let isLeftOut = closesAt == 0 && receivesBuilder.map { $0 > 1 && $0 < last } == true
+		let readerEdges = (0...last).map { _ in random.element(of: ReaderEdge.allCases) }
+		var buildsNextThroughBuilder = (0..<last).map { _ in random.percentChance(30) }
+		let hasInternalMock = random.percentChance(50) ? random.integer(in: 1...last) : nil
+		let isReversed = random.percentChance(50)
+		// Rolled last, so that a graph without it is drawn as before the roll came.
+		let entersThroughClosingProperty = random.percentChance(50) && (isLeftOut ? 1 : closesAt) == 1
+		if entersThroughClosingProperty {
+			buildsNextThroughBuilder[0] = true
+		}
 		return Draw(
 			seed: seed,
-			readerEdges: (0...last).map { _ in random.element(of: ReaderEdge.allCases) },
-			buildsNextThroughBuilder: (0..<last).map { _ in random.percentChance(30) },
+			readerEdges: readerEdges,
+			buildsNextThroughBuilder: buildsNextThroughBuilder,
 			closesAt: isLeftOut ? 1 : closesAt,
 			receivesBuilder: receivesBuilder,
-			hasInternalMock: random.percentChance(50) ? random.integer(in: 1...last) : nil,
-			isReversed: random.percentChance(50),
+			hasInternalMock: hasInternalMock,
+			isReversed: isReversed,
+			entersThroughClosingProperty: entersThroughClosingProperty,
 		)
 	}
 
@@ -135,7 +155,7 @@ enum GraphFuzzerPublicMockValueInLoopDraw {
 				properties.append(("@Instantiated", "readerBuilder", "Instantiator<\(prefix)Reader>"))
 			}
 			if index == draw.buildsNextThroughBuilder.count {
-				properties.append(("@Instantiated", "againBuilder", "Instantiator<\(draw.typeName(draw.closesAt))>"))
+				properties.append(("@Instantiated", draw.closingLabel, "Instantiator<\(draw.typeName(draw.closesAt))>"))
 			} else if draw.buildsNextThroughBuilder[index] {
 				properties.append(("@Instantiated", "nextBuilder", "Instantiator<\(draw.typeName(index + 1))>"))
 			} else {
@@ -167,7 +187,7 @@ enum GraphFuzzerPublicMockValueInLoopDraw {
 			return (first..<draw.readerEdges.count).map { index in
 				guard let receivesBuilder = draw.receivesBuilder else { return "1" }
 				let isHidden = index >= receivesBuilder
-				let isMadeBeneathTheReceiver = round > 0 && (index == draw.closesAt || draw.closesAt > receivesBuilder)
+				let isMadeBeneathTheReceiver = round > 0 && !draw.entersThroughClosingProperty && (index == draw.closesAt || draw.closesAt > receivesBuilder)
 				return isHidden || isMadeBeneathTheReceiver ? "0" : "1"
 			}.joined()
 		}.joined(separator: " ")
@@ -184,7 +204,7 @@ enum GraphFuzzerPublicMockValueInLoopDraw {
 			for index in (round == 0 ? 0 : draw.closesAt)..<draw.readerEdges.count {
 				let place = "place\(round)_\(index)"
 				if round > 0, index == draw.closesAt {
-					statements.append("let \(place) = place\(round - 1)_\(draw.readerEdges.count - 1).againBuilder.instantiate()")
+					statements.append("let \(place) = place\(round - 1)_\(draw.readerEdges.count - 1).\(draw.closingLabel).instantiate()")
 				} else if index > 0 {
 					statements.append("let \(place) = place\(round)_\(index - 1).next\(draw.buildsNextThroughBuilder[index - 1] ? "Builder.instantiate()" : "")")
 				}

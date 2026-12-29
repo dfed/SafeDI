@@ -218,12 +218,6 @@ struct MockParameterHiding {
 			self.sources = sources
 		}
 
-		/// The most ways the searches of one loop follow together, for all the mocks that enter it.
-		///
-		/// A mock's own tree of such a loop has a node for each way, and SafeDI 2.4.6 wrote it out: 220,000 nodes took it 45
-		/// seconds. The names beyond this many ways are no longer those of 2.4.6.
-		private static let waysOfAllSearches = 1 << 18
-
 		/// By type, whether some way from it answers `question`, and whether the walks leave that open.
 		func settled(_ question: Question) -> (hasWay: [Bool], isOpen: [Bool]) {
 			var hasWay = [Bool](repeating: false, count: targets.count)
@@ -259,14 +253,20 @@ struct MockParameterHiding {
 		/// ways they follow, and what they leave open where that is too many, never depend on the order in which types are
 		/// declared or a type declares its properties.
 		func searched(_ questionsByEntry: [[Question]]) -> [(entry: Int, found: [Int32], leftOpen: [Int32])] {
-			var tables = [Int32: QuestionTable]()
+			var isDeclarerByColumn = [Int32: [Bool]]()
+			// The columns of the questions that each type is an end of, so that a way asks nothing of the other questions.
+			var columnsByEnd = [[Int32]](repeating: [], count: targets.count)
 			var searches = [Search]()
 			for (entry, questions) in questionsByEntry.enumerated() where !questions.isEmpty {
 				searches.append(Search(entry: entry, openColumns: Set(questions.map(\.column))))
-				for question in questions where tables[question.column] == nil {
-					tables[question.column] = QuestionTable(isDeclarer: positions(question.declarers), isEnd: positions(question.ends))
+				for question in questions where isDeclarerByColumn[question.column] == nil {
+					isDeclarerByColumn[question.column] = positions(question.declarers)
+					for end in question.ends {
+						columnsByEnd[Int(end)].append(question.column)
+					}
 				}
 			}
+			let limit = MockParameterHidingLimit.waysOfAllSearches
 			var wayCount = searches.count
 			var steps = wayCount
 			defer { GenerationWork.record(steps, by: .workingOutMockParameters) }
@@ -275,8 +275,8 @@ struct MockParameterHiding {
 				isAnyOpen = false
 				var foundByEachSearch = [Set<Int32>]()
 				for index in searches.indices {
-					let found = searches[index].follow(targets, asking: tables, wayCount: &wayCount, limit: Self.waysOfAllSearches, steps: &steps)
-					guard wayCount <= Self.waysOfAllSearches else {
+					let found = searches[index].follow(targets, declarers: isDeclarerByColumn, columnsByEnd: columnsByEnd, wayCount: &wayCount, limit: limit, steps: &steps)
+					guard wayCount <= limit else {
 						return searches.map { ($0.entry, $0.foundColumns.sorted(), $0.openColumns.sorted()) }
 					}
 					foundByEachSearch.append(found)
@@ -298,12 +298,6 @@ struct MockParameterHiding {
 			return isOne
 		}
 
-		/// The types that `Question` names, by position.
-		private struct QuestionTable {
-			let isDeclarer: [Bool]
-			let isEnd: [Bool]
-		}
-
 		/// The ways from one entry that pass no type twice, each a type and the way it goes on from.
 		private struct Search {
 			init(entry: Int, openColumns: Set<Int32>) {
@@ -323,7 +317,7 @@ struct MockParameterHiding {
 
 			/// Follows each of the newest ways one type further, and gives the columns whose question a new way answers. Stops
 			/// where the searches together follow more than `limit` ways.
-			mutating func follow(_ targets: [[Int32]], asking tables: [Int32: QuestionTable], wayCount: inout Int, limit: Int, steps: inout Int) -> Set<Int32> {
+			mutating func follow(_ targets: [[Int32]], declarers isDeclarerByColumn: [Int32: [Bool]], columnsByEnd: [[Int32]], wayCount: inout Int, limit: Int, steps: inout Int) -> Set<Int32> {
 				var found = Set<Int32>()
 				guard !isDone else { return found }
 				let newWays = firstNewWay..<ways.count
@@ -341,8 +335,9 @@ struct MockParameterHiding {
 						wayCount += 1
 						guard wayCount <= limit else { return found }
 						ways.append((target, Int32(way)))
-						for column in openColumns {
-							if let table = tables[column], table.isEnd[Int(target)], passed.contains(where: { table.isDeclarer[Int($0)] }) {
+						steps += columnsByEnd[Int(target)].count
+						for column in columnsByEnd[Int(target)] where openColumns.contains(column) {
+							if let isDeclarer = isDeclarerByColumn[column], passed.contains(where: { isDeclarer[Int($0)] }) {
 								found.insert(column)
 							}
 						}
@@ -443,4 +438,15 @@ struct MockParameterHiding {
 		private let targets: [[Int32]]
 		private let sources: [[Int32]]
 	}
+}
+
+/// How far SafeDI looks for the names that a mock’s parameters had in SafeDI 2.4.6.
+public enum MockParameterHidingLimit {
+	/// The most ways the searches of one loop follow together, for all the mocks that enter it.
+	///
+	/// A mock's own tree of such a loop has a node for each way, and SafeDI 2.4.6 wrote it out: 220,000 nodes took it 45
+	/// seconds. A module of several mocks that each enter one loop adds their ways up, 1,200,000 for sixteen mocks that
+	/// 2.4.6 still wrote, and following all of two million takes less than half a second. The names beyond this many ways
+	/// are no longer those of 2.4.6. A test binds fewer, to stand at the limit with a loop that a debug build finishes fast.
+	@TaskLocal public static var waysOfAllSearches = 1 << 21
 }

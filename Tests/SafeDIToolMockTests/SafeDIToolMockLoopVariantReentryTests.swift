@@ -3567,13 +3567,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 	}
 
-	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_doesNotWorkOutLoopReentries_whenMocksAreWrittenFromTypeBodies(step: GenerationWork.Step) async throws {
-		// A mock written from its types’ bodies holds no re-entries, so its module never works them out.
-		#expect(try await steps(of: step, generating: [Self.ring(of: 10)]) == 0)
-	}
-
 	/// 12, 24 and 48 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -4942,21 +4935,21 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 				// Each type of the loop is reached over both ways in, and each way is compared by the labels of the types above it.
 				// What the later rounds hold is found, and the types beneath each place are listed, once for each type above.
 				[
-					.comparingFormsOfSeamWays: [1_174, 4_516, 17_680],
+					.comparingFormsOfSeamWays: [1_019, 3_917, 15_329],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
 					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringDeclaringMarks:
 				// As in `ring`.
 				[
-					.comparingFormsOfSeamWays: [1_249, 4_663, 17_971],
+					.comparingFormsOfSeamWays: [1_082, 4_040, 15_572],
 					.findingValuesOfLaterRounds: [208, 850, 3_430],
 					.listingPlacesInTrees: [212, 716, 2_588],
 				]
 			case .ringForwardingClosures:
 				// As in `ring`.
 				[
-					.comparingFormsOfSeamWays: [1_311, 4_535, 16_743],
+					.comparingFormsOfSeamWays: [1_175, 4_071, 15_047],
 					.findingValuesOfLaterRounds: [134, 558, 2_270],
 					.listingPlacesInTrees: [107, 347, 1_211],
 				]
@@ -4971,12 +4964,12 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.answeringReadsFromAbove: [236, 614, 1_802],
 					.collectingCycleReentriesFromFacts: [144, 576, 2_304],
 					.collectingDeclarationsOfACycle: [120, 528, 2_208],
-					.comparingFormsOfSeamWays: [7_582, 58_078, 453_694],
+					.comparingFormsOfSeamWays: [7_427, 57_479, 451_343],
 					.findingSeamReentrySteps: [864, 3_456, 13_824],
 					.findingSeamRouteChildren: [600, 2_352, 9_312],
 					.findingSeamWays: [144, 576, 2_304],
 					.findingValuesOfLaterRounds: [1_156, 9_224, 73_744],
-					.foldingPromotionRecordFacts: [608, 1_784, 5_864],
+					.foldingPromotionRecordFacts: [582, 1_734, 5_766],
 					.hashingFormsOfSeamWays: [657, 10_935, 101_907],
 					.listingPlacesInTrees: [1_212, 8_328, 61_008],
 					.orderingRowsOfTypeBodies: [126, 396, 1_368],
@@ -4990,12 +4983,12 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 					.answeringReadsFromAbove: [332, 944, 3_032],
 					.collectingCycleReentriesFromFacts: [313, 1_201, 4_705],
 					.collectingDeclarationsOfACycle: [145, 577, 2_305],
-					.comparingFormsOfSeamWays: [7_937, 52_157, 373_877],
+					.comparingFormsOfSeamWays: [7_769, 51_533, 371_477],
 					.findingSeamReentrySteps: [1_216, 4_456, 16_984],
 					.findingSeamRouteChildren: [962, 3_650, 14_210],
 					.findingSeamWays: [169, 625, 2_401],
 					.findingValuesOfLaterRounds: [300, 1_176, 4_656],
-					.foldingPromotionRecordFacts: [1_045, 3_217, 11_017],
+					.foldingPromotionRecordFacts: [1_017, 3_165, 10_917],
 					.listingPlacesInTrees: [588, 2_328, 9_264],
 					.orderingRowsOfTypeBodies: [242, 770, 2_690],
 					.readingPlacesOfEveryHoleType: [170, 626, 2_402],
@@ -5116,12 +5109,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 			seamFixtureType(named: "Root\(index)", declarations: ["@Instantiated public let t0: Instantiator<T0>", "@Instantiated public let t1: Instantiator<T1>"])
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
 		}
-	}
-
-	/// The steps `generate` counts under `step` over `sources`.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func steps(of step: GenerationWork.Step, generating sources: [String]) async throws -> Int {
-		try await stepsByKind(generating: sources)[step, default: 0]
 	}
 
 	/// The steps of each kind `generate` counts over `sources`.

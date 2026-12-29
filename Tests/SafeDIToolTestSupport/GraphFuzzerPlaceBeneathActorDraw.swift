@@ -27,16 +27,19 @@ import Foundation
 /// Every type's name starts with `T<seed>_`, so that the comparator compiles many seeds' graphs into one batch, in Swift 6.
 ///
 /// What each probe reads: whether the place holds the app's `Pin`, and whether the `Pin` reads the root's ledger, up to three
-/// sheets deep.
+/// sheets deep, or whether the place stays empty where the app has no `Pin`.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - What `Sheet` is (an actor, a class): drawn, a class once in four.
-/// - Where `Sheet` stands: drawn, held by `Page` or in the place of another library's `Frame`, as an instance, lazily or by a
-///   builder.
+/// - Where `Sheet` stands: drawn, held by `Page`, in the place of another library's `Frame`, or held by a `Desk` that fills that
+///   place or the place of a further library’s `Shelf` that fills it, as an instance, lazily or by a builder.
 /// - Who leaves the place open: drawn, `Sheet` itself or the `Tab` that fills a place of `Sheet`.
-/// - Whether such a `Tab` opens the next sheet: drawn.
+/// - Whether such a `Tab` opens the next sheet, and by which builder: drawn, a plain one or a `Sendable` one.
 /// - What the app's `Pin` reads: drawn, nothing or a ledger that the app's root keeps. A ledger that isn't `Sendable` is drawn
 ///   where `Sheet` is a class.
+/// - Whether the app has a `Pin`: drawn, evenly.
+/// - Libraries between `Page` and the app: drawn, none or two. Each of the two lists only the library it imports, so with
+///   `.moduleInfo` the upper one doesn't know that `Sheet` is an actor, whose level it makes where a place stays empty.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
 /// - Two parents: in part of the graphs. Where the `Tab` opens the next sheet, `Page` or `Frame` builds `Sheet` too.
@@ -47,6 +50,8 @@ import Foundation
 /// - A place that something has to fill: `GraphFuzzerLibraryActorDraw` draws the actor's own.
 /// - An actor and its `Tab` that both leave a place of one type open: one level of the library's holds both places, so Swift
 ///   refuses an app that shares a value there.
+/// - A ledger that isn't `Sendable` where `Tab` opens the next sheet by a `Sendable` builder: Swift refuses the app, whose
+///   `@Sendable` function captures the ledger.
 /// - A ledger that isn't `Sendable` beneath an actor: Swift refuses the app, which `GraphFuzzerLibraryActorDraw.sharingLedger(in:)`
 ///   draws.
 /// - A mock: it hands the place's value on, and no level.
@@ -57,7 +62,19 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 	/// "Bnth" in ASCII.
 	static let randomSeedMask: UInt64 = 0x426E7468
 
-	/// How `Page`, or the place of `Frame`, holds a `Sheet`.
+	/// Where a `Sheet` stands.
+	enum Standing: CaseIterable, Equatable {
+		/// `Page` holds it.
+		case page
+		/// It fills the place of `Frame`.
+		case place
+		/// A class that fills the place of `Frame` holds it.
+		case desk
+		/// A class that fills the place of a further library’s type, which fills the place of `Frame`, holds it.
+		case deskOnShelf
+	}
+
+	/// How `Page`, `Desk` or the place of `Frame` holds a `Sheet`.
 	enum Holding: CaseIterable, Equatable {
 		case value
 		case lazy
@@ -83,14 +100,19 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		let seed: UInt64
 		let isActor: Bool
 		let holding: Holding
-		/// Whether `Sheet` stands in the place of `Frame`, and not in `Page` itself.
-		let isInPlace: Bool
+		let standing: Standing
 		let owner: Owner
 		/// The ledger that `Pin` reads, or `nil` where it reads none.
 		let ledger: Ledger?
+		/// Whether the app has a `Pin` for the place, which stays empty otherwise.
+		let hasPin: Bool
+		/// Whether the app builds `Page` through `Street` and `City`, each in a library of its own.
+		let isPageInFurtherLibraries: Bool
 		/// Whether `Page`, `Tab` and the root, in this order, declare their properties in reverse.
 		let isReversed: [Bool]
 		let integration: MultiModuleIntegration
+		/// Whether the `Tab` that opens the next sheet does so by a `Sendable` builder.
+		let opensNextSheetInSendableFunction: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -101,21 +123,27 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let isActor = random.percentChance(75)
-		let isDrawnInPlace = random.percentChance(60)
+		let drawnStanding = random.element(of: Standing.allCases)
 		let owner = random.element(of: Owner.allCases)
 		// The code of a library that holds an actor whose own place is open isn’t valid Swift, but in the place of another library.
 		let leavesActorsOwnPlaceOpen = isActor && owner == .sheet
-		let isInPlace = isDrawnInPlace || leavesActorsOwnPlaceOpen
+		let standing = leavesActorsOwnPlaceOpen && drawnStanding == .page ? .place : drawnStanding
 		let holding = random.element(of: Holding.allCases)
+		let ledger: Ledger? = random.percentChance(30) ? nil : isActor ? .sendable : random.element(of: Ledger.allCases)
+		let isReversed = (0..<3).map { _ in random.percentChance(50) }
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
 		return Draw(
 			seed: seed,
 			isActor: isActor,
 			holding: holding,
-			isInPlace: isInPlace,
+			standing: standing,
 			owner: owner,
-			ledger: random.percentChance(30) ? nil : isActor ? .sendable : random.element(of: Ledger.allCases),
-			isReversed: (0..<3).map { _ in random.percentChance(50) },
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			ledger: ledger,
+			hasPin: random.percentChance(50),
+			isPageInFurtherLibraries: random.percentChance(50),
+			isReversed: isReversed,
+			integration: integration,
+			opensNextSheetInSendableFunction: random.percentChance(50) && owner == .tabInLoop && ledger != .notSendable,
 		)
 	}
 
@@ -140,7 +168,8 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			"""
 		}
 		let libraryMacro = "@Instantiable(generateDependencyTree: true)"
-		let sheetInPage = switch draw.holding {
+		let libraryMacroOfContent = "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])"
+		let heldSheet = switch draw.holding {
 		case .value:
 			(attribute: "@Instantiated", label: "sheet", type: "\(prefix)Sheet")
 		case .lazy:
@@ -148,7 +177,9 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		case .builder:
 			(attribute: "@Instantiated", label: "sheetBuilder", type: "Instantiator<\(prefix)Sheet>")
 		}
-		let placeOfFrame = switch draw.holding {
+		let isOnDesk = draw.standing == .desk || draw.standing == .deskOnShelf
+		// `Desk` holds the `Sheet` as drawn, and `Frame` holds an instance.
+		let placeOfFrame = switch isOnDesk ? .value : draw.holding {
 		case .value:
 			(attribute: "@Instantiated", label: "content", type: "any \(prefix)Content")
 		case .lazy:
@@ -166,6 +197,18 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 
 
 		""" + declaration("final class \(prefix)Frame: Instantiable", macro: libraryMacro, members: [placeOfFrame])
+		let shelves = """
+		import Frames
+		import SafeDI
+
+		public protocol \(prefix)Load {}
+
+
+		""" + declaration(
+			"final class \(prefix)Shelf: Instantiable, \(prefix)Content",
+			macro: libraryMacroOfContent,
+			members: [(attribute: "@Instantiated", label: "load", type: "any \(prefix)Load")],
+		)
 		// The libraries' `Badge` promises nothing of a `Pin` that holds a ledger which isn't `Sendable`.
 		let sheets = """
 		import Frames
@@ -178,7 +221,7 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 
 		""" + declaration(
 			"\(draw.isActor ? "actor" : "final class") \(prefix)Sheet: Instantiable, \(prefix)Content",
-			macro: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Content).self])",
+			macro: isOnDesk ? libraryMacro : libraryMacroOfContent,
 			members: [draw.owner == .sheet
 				? (attribute: badge.attribute + " " + isolation, label: badge.label, type: badge.type)
 				: (attribute: #"@Instantiated(fulfilledByType: "\#(prefix)Tab") "# + isolation, label: "item", type: "any \(prefix)Item")],
@@ -187,31 +230,52 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			"final class \(prefix)Tab: Instantiable, \(prefix)Item, @unchecked Sendable",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Item).self])",
 			isReversed: draw.isReversed[1],
-			members: [badge] + (draw.owner == .tabInLoop ? [(attribute: "@Instantiated", label: "sheetBuilder", type: "Instantiator<\(prefix)Sheet>")] : []),
+			members: [badge] + (draw.owner == .tabInLoop ? [(attribute: "@Instantiated", label: "sheetBuilder", type: "\(draw.opensNextSheetInSendableFunction ? "SendableInstantiator" : "Instantiator")<\(prefix)Sheet>")] : []),
+		)
+		let filledByDesk = draw.standing == .deskOnShelf ? "\(prefix)Load" : "\(prefix)Content"
+		let desk = declaration(
+			"final class \(prefix)Desk: Instantiable, \(filledByDesk)",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(filledByDesk)).self])",
+			members: [heldSheet],
 		)
 		let social = """
 		import Frames
 		import SafeDI
 		import Sheets
-
+		\(draw.standing == .deskOnShelf ? "import Shelves\n" : "")
 		@Instantiable
 		public final class \(prefix)Clock: Instantiable {
 		    public init() {}
 		}
 
 
-		""" + (draw.owner == .sheet ? "" : tab + "\n") + declaration(
+		""" + (draw.owner == .sheet ? "" : tab + "\n") + (isOnDesk ? desk + "\n" : "") + declaration(
 			"final class \(prefix)Page: Instantiable",
 			macro: libraryMacro,
 			isReversed: draw.isReversed[0],
 			members: [
 				(attribute: "@Instantiated", label: "clock", type: "\(prefix)Clock"),
-				draw.isInPlace ? (attribute: "@Instantiated", label: "frame", type: "\(prefix)Frame") : sheetInPage,
+				draw.standing == .page ? heldSheet : (attribute: "@Instantiated", label: "frame", type: "\(prefix)Frame"),
 			],
 		)
+		let streets = "import SafeDI\nimport Social\n\n" + declaration(
+			"final class \(prefix)Street: Instantiable",
+			macro: libraryMacro,
+			members: [(attribute: "@Instantiated", label: "page", type: "\(prefix)Page")],
+		)
+		let cities = "import SafeDI\nimport Streets\n\n" + declaration(
+			"final class \(prefix)City: Instantiable",
+			macro: libraryMacro,
+			members: [(attribute: "@Instantiated", label: "street", type: "\(prefix)Street")],
+		)
 		let ledger = [(label: "ledger", type: "\(prefix)Ledger")]
+		let pin = declaration(
+			"final class \(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
+			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
+			members: draw.ledger == nil ? [] : ledger.map { (attribute: "@Received", label: $0.label, type: $0.type) },
+		)
 		let app = """
-		import SafeDI
+		\(draw.isPageInFurtherLibraries ? "import Cities\n" : "")import SafeDI
 		import Sheets
 		import Social
 
@@ -221,28 +285,34 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		\(draw.ledger == .notSendable ? "    public var entries = 0\n" : "")}
 
 
-		""" + declaration(
-			"final class \(prefix)Pin: Instantiable, \(prefix)Badge\(draw.ledger == .notSendable ? "" : ", @unchecked Sendable")",
-			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Badge).self])",
-			members: draw.ledger == nil ? [] : ledger.map { (attribute: "@Received", label: $0.label, type: $0.type) },
-		) + "\n" + declaration(
+		""" + (draw.hasPin ? pin + "\n" : "") + declaration(
 			"final class \(prefix)Root: Instantiable",
 			macro: "@Instantiable(isRoot: true)",
 			isReversed: draw.isReversed[2],
-			members: ledger.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) } + [(attribute: "@Instantiated", label: "page", type: "\(prefix)Page")],
+			members: ledger.map { (attribute: "@Instantiated", label: $0.label, type: $0.type) } + [draw.isPageInFurtherLibraries
+				? (attribute: "@Instantiated", label: "city", type: "\(prefix)City")
+				: (attribute: "@Instantiated", label: "page", type: "\(prefix)Page")],
 		)
+		let librariesBeneath = ["Frames", "Sheets"] + (draw.standing == .deskOnShelf ? ["Shelves"] : [])
 		return [
 			ModuleFixture(name: "Frames", packageName: "shop", swiftFileContent: [frames]),
 			ModuleFixture(name: "Sheets", packageName: "shop", swiftFileContent: [sheets], dependencies: ["Frames"]),
-			ModuleFixture(name: "Social", packageName: "shop", swiftFileContent: [social], dependencies: ["Frames", "Sheets"]),
-			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [app], dependencies: ["Frames", "Sheets", "Social"]),
+		] + (draw.standing == .deskOnShelf ? [ModuleFixture(name: "Shelves", packageName: "shop", swiftFileContent: [shelves], dependencies: ["Frames"])] : []) + [
+			ModuleFixture(name: "Social", packageName: "shop", swiftFileContent: [social], dependencies: librariesBeneath),
+		] + (draw.isPageInFurtherLibraries
+			? [
+				ModuleFixture(name: "Streets", packageName: "shop", swiftFileContent: [streets], dependencies: librariesBeneath + ["Social"]),
+				ModuleFixture(name: "Cities", packageName: "shop", swiftFileContent: [cities], dependencies: librariesBeneath + ["Social", "Streets"]),
+			]
+			: []) + [
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContent: [app], dependencies: librariesBeneath + ["Social"] + (draw.isPageInFurtherLibraries ? ["Streets", "Cities"] : [])),
 		]
 	}
 
 	/// The probe of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
-		let label = draw.isInPlace ? "frame.content" : "sheet"
+		let label = draw.standing == .place ? "content" : "sheet"
 		let held = switch draw.holding {
 		case .value:
 			label
@@ -251,9 +321,17 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 		case .builder:
 			label + "Builder.instantiate()"
 		}
-		let sheet = draw.isInPlace ? "(root.page.\(held) as! \(prefix)Sheet)" : "root.page.\(held)"
+		let page = draw.isPageInFurtherLibraries ? "root.city.street.page" : "root.page"
+		let sheet = switch draw.standing {
+		case .page: "\(page).\(held)"
+		case .place: "(\(page).frame.\(held) as! \(prefix)Sheet)"
+		case .desk: "(\(page).frame.content as! \(prefix)Desk).\(held)"
+		case .deskOnShelf: "((\(page).frame.content as! \(prefix)Shelf).load as! \(prefix)Desk).\(held)"
+		}
 		let owner = draw.owner == .sheet ? "" : ".item as! \(prefix)Tab"
 		let isPinRight = draw.ledger == nil ? "true" : "pin.ledger === root.ledger"
+		// Without a `Pin` the place is read as it is, so that one filled by mistake shows.
+		let readsPlace = draw.hasPin ? #"(owner.badge as? \#(prefix)Pin).map { pin in "\(\#(isPinRight))" } ?? "none""# : #"owner.badge == nil ? "none" : "filled""#
 		let rounds = draw.owner == .tabInLoop ? 3 : 1
 		return [GraphFuzzerTemplateDraw.ProbePath(
 			name: "badges",
@@ -263,14 +341,14 @@ enum GraphFuzzerPlaceBeneathActorDraw {
 			    \(draw.owner == .tabInLoop ? "var" : "let") owner = \(sheet)\(owner)
 			    var read = [String]()
 			    func readBadge() {
-			        read.append((owner.badge as? \(prefix)Pin).map { pin in "\\(\(isPinRight))" } ?? "none")
+			        read.append(\(readsPlace))
 			    }
 			    readBadge()
 			    \(draw.owner == .tabInLoop ? "for _ in 1..<\(rounds) {\n        owner = owner.sheetBuilder.instantiate()\(owner)\n        readBadge()\n    }" : "")
 			    return read.joined(separator: " ")
 			}()
 			""",
-			expected: Array(repeating: "true", count: rounds).joined(separator: " "),
+			expected: Array(repeating: draw.hasPin ? "true" : "none", count: rounds).joined(separator: " "),
 		)]
 	}
 }

@@ -184,6 +184,8 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Host = Host
+
 		extension Host {
 		    public enum \(marker(sendable: sendable)) {}
 		}
@@ -192,7 +194,7 @@ struct SafeDIToolSeamDeepSendableTests: ~Copyable {
 
 	/// What SafeDI writes for `App`: one function for each level of `Host`’s place, down to the one that builds what fills it.
 	private static func appCode(carrierCount: Int, sendable: Bool) -> String {
-		let structName = sendable ? "Host.__safeDI_GadgetSendableCarrier" : "Host.__safeDI_GadgetCarrier"
+		let structName = sendable ? "__safeDI_Feature_Host.__safeDI_GadgetSendableCarrier" : "__safeDI_Feature_Host.__safeDI_GadgetCarrier"
 		let builderName = sendable ? "__safeDI_gadgetSendableBuilder" : "__safeDI_gadgetBuilder"
 		let suffix = sendable ? "_Sendable" : ""
 		let function = sendable ? "@Sendable nonisolated func" : "func"

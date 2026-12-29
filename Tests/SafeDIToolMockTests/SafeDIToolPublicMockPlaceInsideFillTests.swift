@@ -445,193 +445,191 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEachRouteItsNearestId_whenFillRequiresValueOneRouteOfCalledMockHolds(recordsFilledCalls: Bool) async throws {
+	mutating func generate_handsEachRouteItsNearestId_whenFillRequiresValueOneRouteOfCalledMockHolds(recordsFilledCalls _: Bool) async throws {
 		// As above, but `LiveGadget` requires `id`, which only the `screenBuilder` route of `Inner`'s holds: one case of
 		// `Outer`'s stands for both places. `App` fills it on the route whose reader finds `id` with that `id`, and on
 		// `Inner`'s root route with the `id` its mock takes, as inline does.
 		// Node records of filled calls, on, lay the call out beside the walk and must write its bytes: the case's caller reads,
 		// answered on the root route by the `id` `mock()` takes.
-		try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-			try await expectPlaceInsideFill(
-				feature: Self.inner(screen: ["@Forwarded public let id: Int"]),
-				middle: [
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
-					Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"]),
-				],
-				app: [
-					Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let id: Int"]),
-					Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
-				],
-				probes: [Self.probe(".outer.inner.screenBuilder.instantiate(7)", arguments: "id: 0")],
-				expectedMiddle: """
-				#if canImport(Feature)
-				import Feature
-				#endif
+		try await expectPlaceInsideFill(
+			feature: Self.inner(screen: ["@Forwarded public let id: Int"]),
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+				Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"]),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let id: Int"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+			probes: [Self.probe(".outer.inner.screenBuilder.instantiate(7)", arguments: "id: 0")],
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
 
-				#if DEBUG
-				extension Outer {
-				    nonisolated public enum SafeDIMockScope_Gadget {
-				        nonisolated public struct inner_serviceBuilder_Values {}
+			#if DEBUG
+			extension Outer {
+			    nonisolated public enum SafeDIMockScope_Gadget {
+			        nonisolated public struct inner_serviceBuilder_Values {}
 
-				        nonisolated public enum DefaultService_Scope {
-				            nonisolated public struct gadget_Values {}
+			        nonisolated public enum DefaultService_Scope {
+			            nonisolated public struct gadget_Values {}
 
-				            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-				            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-				                public let gadget: (gadget_Values) -> __safeDI_Built
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
 
-				                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
-				                    self.gadget = gadget
-				                }
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+			                    self.gadget = gadget
+			                }
 
-				                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-				                    self.init(gadget: { _ in __safeDI_builder() })
-				                }
-				            }
-				        }
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(gadget: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
 
-				        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
-				        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-				            public let inner_serviceBuilder: (inner_serviceBuilder_Values) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let inner_serviceBuilder: (inner_serviceBuilder_Values) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
 
-				            public init(inner_serviceBuilder: @escaping (inner_serviceBuilder_Values) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
-				                self.inner_serviceBuilder = inner_serviceBuilder
-				            }
+			            public init(inner_serviceBuilder: @escaping (inner_serviceBuilder_Values) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                self.inner_serviceBuilder = inner_serviceBuilder
+			            }
 
-				            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-				                self.init(inner_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
-				            }
-				        }
-				    }
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(inner_serviceBuilder: { _ in .init(__safeDI_noScope: { .init(__safeDI_noScope: __safeDI_builder) }) })
+			            }
+			        }
+			    }
 
-				    /// Overrides for the mock dependency tree.
-				    nonisolated public struct SafeDIOverrides {
-				        public init(
-				            inner: Inner.SafeDIOverrides = .init()
-				        ) {
-				            __safeDI_storage = __safeDI_Storage(
-				                inner: inner
-				            )
-				        }
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            inner: Inner.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                inner: inner
+			            )
+			        }
 
-				        public var inner: Inner.SafeDIOverrides { __safeDI_storage.inner }
+			        public var inner: Inner.SafeDIOverrides { __safeDI_storage.inner }
 
-				        private let __safeDI_storage: __safeDI_Storage
+			        private let __safeDI_storage: __safeDI_Storage
 
-				        private final class __safeDI_Storage {
-				            init(
-				                inner: Inner.SafeDIOverrides
-				            ) {
-				                self.inner = inner
-				            }
+			        private final class __safeDI_Storage {
+			            init(
+			                inner: Inner.SafeDIOverrides
+			            ) {
+			                self.inner = inner
+			            }
 
-				            let inner: Inner.SafeDIOverrides
-				        }
-				    }
+			            let inner: Inner.SafeDIOverrides
+			        }
+			    }
 
-				    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
-				    public static func mock(
-				        gadgetBuilder: @escaping () -> any Gadget,
-				        serviceBuilder: (() -> any Service)? = nil,
-				        safeDIOverrides: SafeDIOverrides = .init()
-				    ) -> Outer {
-				        Outer.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
-				    }
+			    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        gadgetBuilder: @escaping () -> any Gadget,
+			        serviceBuilder: (() -> any Service)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        Outer.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
+			    }
 
-				    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
-				    public static func __safeDI_mock(
-				        gadgetBuilder __safeDI_gadgetBuilder: Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
-				        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
-				        safeDIOverrides: SafeDIOverrides = .init()
-				    ) -> Outer {
-				        func __safeDI_serviceBuilder_(up: Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-				            .init(screenBuilder: { values in __safeDI_screenBuilder(up: up.screenBuilder(values)) }, service: { values in __safeDI_service(up: up.service(values)) })
-				        }
-				        func __safeDI_screenBuilder(up: Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<any Service> {
-				            .init(service: { values in __safeDI_service(up: up.service(values)) })
-				        }
-				        func __safeDI_service(up: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
-				            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values())
-				            return DefaultService(gadget: gadget)
-				        }
-				        func __safeDI_inner(up: Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
-				            _ = Inner.__safeDI_Inner_mock_3EBB13A82C3BF964.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Inner.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up), safeDIOverrides: safeDIOverrides)
-				        }
-				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIMockScope_Gadget.inner_serviceBuilder_Values()), safeDIOverrides: safeDIOverrides.inner)
-				        return Outer(inner: inner)
-				    }
-				}
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        gadgetBuilder __safeDI_gadgetBuilder: Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
+			        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        func __safeDI_serviceBuilder_(up: Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(screenBuilder: { values in __safeDI_screenBuilder(up: up.screenBuilder(values)) }, service: { values in __safeDI_service(up: up.service(values)) })
+			        }
+			        func __safeDI_screenBuilder(up: Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
+			        }
+			        func __safeDI_service(up: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values())
+			            return DefaultService(gadget: gadget)
+			        }
+			        func __safeDI_inner(up: Inner.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+			            _ = Inner.__safeDI_Inner_mock_3EBB13A82C3BF964.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Inner.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+			        }
+			        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIMockScope_Gadget.inner_serviceBuilder_Values()), safeDIOverrides: safeDIOverrides.inner)
+			        return Outer(inner: inner)
+			    }
+			}
 
-				extension Outer {
-				    public enum __safeDI_Outer_mock_FABA353FEF05F67C {}
-				}
-				#endif
-				""",
-				expectedApp: """
-				#if canImport(Feature)
-				import Feature
-				#endif
-				#if canImport(Middle)
-				import Middle
-				#endif
+			extension Outer {
+			    public enum __safeDI_Outer_mock_FABA353FEF05F67C {}
+			}
+			#endif
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
 
-				#if DEBUG
-				extension Root {
-				    /// Overrides for the mock dependency tree.
-				    struct SafeDIOverrides {
-				        init(
-				            outer: Outer.SafeDIOverrides = .init()
-				        ) {
-				            __safeDI_storage = __safeDI_Storage(
-				                outer: outer
-				            )
-				        }
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            outer: Outer.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                outer: outer
+			            )
+			        }
 
-				        var outer: Outer.SafeDIOverrides { __safeDI_storage.outer }
+			        var outer: Outer.SafeDIOverrides { __safeDI_storage.outer }
 
-				        private let __safeDI_storage: __safeDI_Storage
+			        private let __safeDI_storage: __safeDI_Storage
 
-				        private final class __safeDI_Storage {
-				            init(
-				                outer: Outer.SafeDIOverrides
-				            ) {
-				                self.outer = outer
-				            }
+			        private final class __safeDI_Storage {
+			            init(
+			                outer: Outer.SafeDIOverrides
+			            ) {
+			                self.outer = outer
+			            }
 
-				            let outer: Outer.SafeDIOverrides
-				        }
-				    }
+			            let outer: Outer.SafeDIOverrides
+			        }
+			    }
 
-				    static func mock(
-				        gadgetBuilder: (() -> any Gadget)? = nil,
-				        id: Int,
-				        safeDIOverrides: SafeDIOverrides = .init()
-				    ) -> Root {
-				        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-				            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_inner_serviceBuilder_(id: id_handed) }) })
-				        }
-				        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
-				            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
-				        }
-				        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
-				            .init(service: { values in __safeDI_placeBuilder(values.id) })
-				        }
-				        func __safeDI_inner_serviceBuilder_(id: Int) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
-				            .init(gadget: { _ in LiveGadget(id: id) })
-				        }
-				        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
-				            _ = Outer.__safeDI_Outer_mock_FABA353FEF05F67C.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
-				        }
-				        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
-				        return Root(outer: outer)
-				    }
-				}
-				#endif
-				""",
-			)
-		}
+			    static func mock(
+			        gadgetBuilder: (() -> any Gadget)? = nil,
+			        id: Int,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_gadgetBuilder() -> Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_inner_serviceBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_inner_serviceBuilder_(id: id_handed) }) })
+			        }
+			        func __safeDI_inner_serviceBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.__safeDI_Builder<__safeDI_Built> {
+			            .init(screenBuilder: { _ in __safeDI_screenBuilder(__safeDI_placeBuilder: { id_handed in __safeDI_placeBuilder(id_handed) }) }, service: { values in __safeDI_placeBuilder(id) })
+			        }
+			        func __safeDI_screenBuilder<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int) -> __safeDI_Built) -> Inner.SafeDIMockScope_Service.Screen_Scope.__safeDI_Builder<__safeDI_Built> {
+			            .init(service: { values in __safeDI_placeBuilder(values.id) })
+			        }
+			        func __safeDI_inner_serviceBuilder_(id: Int) -> Outer.SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: id) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_FABA353FEF05F67C.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(gadgetBuilder: gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
+			        return Root(outer: outer)
+			    }
+			}
+			#endif
+			""",
+		)
 	}
 
 	@Test
@@ -991,9 +989,176 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 	}
 
+	/// `Feed`’s mock builds `Feed` again beneath the call, and so does what fills `spare`, where only `Home`’s lazy wrapper of
+	/// the `Log` that `LiveApi` reads is at hand. `Home`’s mock takes both builders, whichever way the module learns of
+	/// `Feed`’s mock: its stored plan lists `api` by the shortest way alone.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_requiresBuildersOfCalledMock_whenItBuildsItselfAgainAndOnlyOneFillReadsLazyValue(integration: MultiModuleIntegration) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+					"""
+					public protocol Api: AnyObject {}
+					public protocol Spare: AnyObject {}
+					@Instantiable
+					public final class Archive: Instantiable {
+					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: .public)
+					public final class Feed: Instantiable {
+					    init(api: any Api, spare: any Spare, archive: Archive) { self.api = api; self.spare = spare; self.archive = archive }
+					    @Instantiated public let api: any Api
+					    @Instantiated public let spare: any Spare
+					    @Instantiated public let archive: Archive
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+					"""
+					import Kit
+					@Instantiable
+					public final class Log: Instantiable { public init() {} }
+					@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+					public final class LiveApi: Api, Instantiable {
+					    public init(log: Log) { self.log = log }
+					    @Received public let log: Log
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Spare).self])
+					public final class LiveSpare: Spare, Instantiable {
+					    public init(innerBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder }
+					    @Instantiated public let innerBuilder: Instantiator<Feed>
+					}
+					""",
+					"""
+					import Kit
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
+					    @Instantiated let log: LazilyInstantiated<Log>
+					    @Instantiated let feed: Feed
+					}
+					""",
+				], dependencies: ["Kit"]),
+			],
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		let fileName = switch integration {
+		case .moduleInfo:
+			"App.swift"
+		case .swiftPackagePlugin:
+			"Home+SafeDIMock.swift"
+		}
+		let generatedFile = try #require(output.modules["App"]?.generatedFiles[fileName])
+		#expect(generatedFile == generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            log: (() -> Log)? = nil,
+		            feed: Feed.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                log: log,
+		                feed: feed
+		            )
+		        }
+
+		        var log: (() -> Log)? { __safeDI_storage.log }
+		        var feed: Feed.SafeDIOverrides { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                log: (() -> Log)?,
+		                feed: Feed.SafeDIOverrides
+		            ) {
+		                self.log = log
+		                self.feed = feed
+		            }
+
+		            let log: (() -> Log)?
+		            let feed: Feed.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: @escaping () -> any Api,
+		        spareBuilder: @escaping () -> any Spare,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let __safeDI_apiBuilder = apiBuilder
+		        let __safeDI_spareBuilder = spareBuilder
+		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
+		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
+		        }
+		        let log = LazilyInstantiated<Log> {
+		            __safeDI_log(safeDIBuilder: safeDIOverrides.log)
+		        }
+		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIOverrides) -> Feed {
+		            _ = Feed.__safeDI_Feed_mock_BDF6B466085E250F.self\(integration.seamCallComment(type: "Feed", declaringModule: "Kit"))
+		            return Feed.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiBuilder), spareBuilder: .init(__safeDI_noScope: __safeDI_spareBuilder), safeDIOverrides: safeDIOverrides)
+		        }
+		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
+		        return Home(log: log, feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// Each `Archive` builds the called type again, so the called mock’s file holds a level more for it. The levels are read once
+	/// for the module, however many of its mocks make the call.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
+	mutating func generate_readsLevelsOfCalledMockOnceForModule_whenManyMocksCallTypeThatIsBuiltAgain() async throws {
+		var stepsFound = [Int]()
+		for (archives, homes) in [(4, 1), (8, 1), (16, 1), (4, 8)] {
+			let modules = Self.modules(
+				feature: [
+					"public protocol Api {}",
+					"public protocol Spare {}",
+					Self.publicMockType(named: "Feed", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let spare: any Spare"] + (0..<archives).map { "@Instantiated public let archive\($0): Archive\($0)" }),
+				] + (0..<archives).map { seamFixtureType(named: "Archive\($0)", isFinalClass: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]) },
+				middle: ["public enum Unused {}"],
+				app: [
+					seamFixtureType(named: "Log", isFinalClass: true, declarations: []),
+					Self.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received public let log: Log"]),
+					Self.fulfillingType(named: "LiveSpare", fulfilling: "Spare", declarations: ["@Instantiated public let innerBuilder: Instantiator<Feed>"]),
+				] + (0..<homes).map { """
+				@Instantiable(generateMock: true)
+				public final class Home\($0): Instantiable {
+				    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
+				    @Instantiated let log: LazilyInstantiated<Log>
+				    @Instantiated let feed: Feed
+				}
+				""" },
+			)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			stepsFound.append(work.recorded.filter { $0.step == .findingFulfillersOfPlaces }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(stepsFound[1] > stepsFound[0])
+		#expect(stepsFound[2] - stepsFound[1] == 2 * (stepsFound[1] - stepsFound[0]))
+		#expect(stepsFound[3] == stepsFound[0])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async {
 		// `Vault`'s mock builds each `Guide` for the one before it, and the `Shelf` that leads to the place for the last.
 		var stepsFound = [Int]()
 		for count in [4, 8, 12] {
@@ -1016,7 +1181,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
-			await #expect(throws: (any Error).self) {
+			await assertThrowsError(containing: "error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`") {
 				try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
@@ -1053,6 +1218,38 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// What `Keeper` instantiates, read to find that it closes no cycle.
 		#expect(stepsFound == [1, 1, 1])
+	}
+
+	/// Each `Panel` receives the `Pen` that its mock then builds, which leads to a chain of types with a place at its end.
+	/// `Keeper`, which fills the place of `Shelf`, opens every `Panel` again, which closes a cycle through each, so the tree of
+	/// each mock is walked, with the types that all of them share. The count grows with the mocks times the types, two steps
+	/// for each pair, and with the square of the mocks, since each walk reads what `Keeper` opens. `growth-debt.md` lists it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksTypesThatCalledMocksShareForEachMock_whenFillClosesCycle() async throws {
+		var stepsFound = [[Int]]()
+		for (mocks, types) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
+			let panels = (0..<mocks).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>", "@Received public let pen: Pen"]) }
+			let links = (0..<types).map { index in
+				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: [index + 1 < types ? "@Instantiated public let link\(index + 1): Link\(index + 1)" : "@Instantiated public let lid: any Lid"])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					"public protocol Lid {}",
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+					seamFixtureType(named: "Pen", isFinalClass: true, declarations: ["@Instantiated public let link0: Link0"]),
+				] + panels + links,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Cork", fulfilling: "Lid", declarations: []),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let pen: Pen"] + (0..<mocks).map { "@Instantiated public let panel\($0)Builder: Instantiator<Panel\($0)>" }),
+					Self.mockedRoot(declarations: (0..<mocks).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+				],
+			)
+			try await stepsFound.append([mocks, types, placeWaysFound(in: modules, throwsError: false)])
+		}
+		#expect(stepsFound == [[4, 4, 131], [8, 4, 351], [4, 8, 167], [8, 8, 419], [16, 16, 1_475]])
 	}
 
 	/// Each `Root` reports the cycle that `Keeper` closes in the tree of `Vault`, whose way is searched for once.
@@ -1100,7 +1297,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [2_262, 3_762, 6_762])
+		#expect(stepsFound == [2_322, 5_022, 10_422])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
@@ -1152,6 +1349,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			let lamps = (0..<count).map { index in
 				seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: index > 0 ? ["@Received public let lamp\(index - 1): Lamp\(index - 1)"] : [])
 			}
+			// macro-check: rejected on purpose, since only a mock that takes too little has the scopes built several times
 			let desk = """
 			@Instantiable
 			public final class Desk: Instantiable {
@@ -1937,12 +2135,39 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesDeclarationOfHiddenValue_whenPluginReadsPlansOfCalledMockFromSource() async {
+		// Under the SwiftPM plugin the run of `App` computes the plan of `Outer`’s mock, and reads it as `Middle`’s file would
+		// hold it, which says less of where a value is declared than the error does.
+		let modules = Self.modules(
+			feature: Self.inner(screen: ["@Forwarded public let id: Int"], innerScreenBuilder: "SendableInstantiator<Screen>", conformances: ", Sendable"),
+			middle: [
+				seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable"),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "LiveGadget.swift")).path):10:5: error: `LiveGadget` receives `tag: Tag`, which `Outer` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Instantiate `tag` outside `Outer` and declare `@Received let tag: Tag` on `Outer`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(NormalizedFilePath(fixtures["Middle"]!.compilerPath(of: "Outer.swift")).path):10:5: note: `Outer` declares `tag: Tag` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// As above, with several mocks in `App` that each call every `Outer`: each mock reports the errors of its own calls, and
 	/// which mocks have an error is asked of all of them at once, which stops at the first. So the errors merged grow with
 	/// what the mocks report, and not with that times the mocks.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async throws {
+	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async {
 		var fillTreesRead = [Int]()
 		for mocks in [2, 4, 8] {
 			let work = GenerationWorkTotals()
@@ -1963,7 +2188,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 				] + outerMocks,
 				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable")] + roots,
 			)
-			await #expect(throws: (any Error).self) {
+			await assertThrowsError(containing: "error: `LiveGadget` receives `tag: Tag`, which `Outer0` declares outside the `@Sendable` function that builds `service: any Service`") {
 				try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
@@ -1972,6 +2197,39 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// 56 of each count are the one judgement of `Middle`’s own four mocks.
 		#expect(fillTreesRead == [587, 791, 1_199])
+	}
+
+	/// As above, where `LiveGadget` receives nothing, so that no mock reports an error: a run that succeeds is followed by none
+	/// that computes the plans again, whether it read them from the called modules’ files or computed them from source.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_judgesFillsOncePerWayOfReadingPlans_whenNoMockReportsAnError() async throws {
+		var fillTreesRead = [Int]()
+		for mocks in [2, 4, 8] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let outers = ["Outer0", "Outer1", "Outer2", "Outer3"]
+			let outerMocks = outers.map { outer in
+				Self.publicMockType(named: outer, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let inner: Inner"], conformances: ", Sendable")
+			}
+			let roots = (0..<mocks).map { mock in
+				Self.mockedRoot(declarations: outers.map { outer in "@Instantiated public let \(outer.lowercased()): \(outer)" }).replacingOccurrences(of: "struct Root", with: "struct Root\(mock)")
+			}
+			let modules = Self.modules(
+				feature: Self.inner(screen: ["@Forwarded public let id: Int"], innerScreenBuilder: "SendableInstantiator<Screen>", conformances: ", Sendable"),
+				middle: [
+					seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				] + outerMocks,
+				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: [], conformances: ", Sendable")] + roots,
+			)
+			try await GenerationWork.$observer.withValue(work.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(fillTreesRead == [162, 186, 234])
 	}
 
 	@Test
@@ -2052,6 +2310,36 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			app: [
 				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable"),
 				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+			diagnostics: diagnostics,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsTwinsErrorForTheWayThatLosesValue_whenFillReadsValueThatOneOfItsTwoWaysHands() async {
+		// `DefaultService` is built in `Screen`, whose own `session` a value of its level could hand on, and by `Inner`'s
+		// `serviceBuilder`, whose `@Sendable` function takes no `session` from `Inner`. `Root`'s `session` is never the answer.
+		let diagnostics = { (fixtures: [String: FixturePaths]) in
+			"""
+			\(fixtures["App"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `session: Session`, which `Inner` declares outside the `@Sendable` function that builds `serviceBuilder: SendableInstantiator<any Service>`, and SafeDI hands the builder for `DefaultService`’s `gadget: any Gadget` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Inner.swift"]):11:5: note: `Inner` declares `session: Session` here.
+			"""
+		}
+		await expectTwinsError(
+			feature: [
+				"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated public let service: any Service", "@Instantiated public let session: Session"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let screenBuilder: SendableInstantiator<Screen>", "@Instantiated public let serviceBuilder: SendableInstantiator<any Service>", "@Instantiated public let session: Session"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let session: Session"], conformances: ", Sendable"),
+				Self.mockedRoot(declarations: ["@Instantiated public let session: Session", "@Instantiated public let outer: Outer"]),
 			],
 			diagnostics: diagnostics,
 		)

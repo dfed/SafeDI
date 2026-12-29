@@ -56,17 +56,17 @@ struct ReadsFromAboveTests {
 		let rows = BitRows(rowCount: 3, columnCount: 130) { row, insert in
 			[[3, 129], [3, 70], [70]][row].forEach(insert)
 		}
-		func answer(inRow row: Int, lackedBy held: [UInt64]) -> String {
+		func answer(inRow row: Int, lackedBy held: [Int32: UInt64]) -> String {
 			var passedWordCount = 0
 			var readWordCount = 0
 			let first = rows.firstColumn(inRow: row, lackedBy: held, passedWordCount: &passedWordCount, readWordCount: &readWordCount)
 			return "\(first.map { "\($0.column) \($0.isOnlyOne)" } ?? "none"), passed \(passedWordCount), read \(readWordCount)"
 		}
 
-		#expect(answer(inRow: 0, lackedBy: [0, 0, 0]) == "3 false, passed 0, read 2")
-		#expect(answer(inRow: 0, lackedBy: [1 << 3, 0, 0]) == "129 true, passed 1, read 2")
-		#expect(answer(inRow: 1, lackedBy: [0, 1 << 6, 0]) == "3 true, passed 0, read 2")
-		#expect(answer(inRow: 2, lackedBy: [0, 1 << 6, 0]) == "none, passed 1, read 1")
+		#expect(answer(inRow: 0, lackedBy: [:]) == "3 false, passed 0, read 2")
+		#expect(answer(inRow: 0, lackedBy: [0: 1 << 3]) == "129 true, passed 1, read 2")
+		#expect(answer(inRow: 1, lackedBy: [1: 1 << 6]) == "3 true, passed 0, read 2")
+		#expect(answer(inRow: 2, lackedBy: [1: 1 << 6]) == "none, passed 1, read 1")
 	}
 
 	@Test

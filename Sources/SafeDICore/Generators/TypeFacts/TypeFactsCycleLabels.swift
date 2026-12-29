@@ -39,7 +39,7 @@ extension TypeFactsGraph {
 	///   closes a cycle in the tree only where one is on the other's path, and then the world holds the cycle itself: the
 	///   two build one record, so the edges beneath the upper one lead back to the lower one. So a twin counts only where
 	///   it is a twin among the declarations that are no fill (`holdsTwinOutsideFills`), which the module's fold of the
-	///   mock roots' worlds sees from each declaration alone (`TypeFactsWorldAnswersFold`).
+	///   mock roots' worlds sees from each declaration alone.
 	/// - A loop of builders (`madeAgain`) closes no cycle in the tree: a scope closes one only where it repeats a
 	///   declaration on its path of instantiations, while a loop member rebinds the builders it receives at the top of its
 	///   function, which declares nothing between a function and a call of it. A member's body passes its mates' functions

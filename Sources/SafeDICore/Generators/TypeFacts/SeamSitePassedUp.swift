@@ -24,12 +24,12 @@
 // around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
 
 extension SeamSiteWalk {
+	/// Asked only of a seam whose tree holds a call that passes a place up: where none does, the walk's calls that enter a
+	/// fill again aren't worth meeting.
 	/// - Parameter givenWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
 	/// - Parameter fulfillersHaveLevels: Whether a library that fills a place and is filled itself has a level of its own.
 	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
-		// Where no call of the world passes a place up, the walk's calls that enter a fill again aren't worth meeting.
-		guard world.graph.nodes.contains(where: { $0.scope.holeArguments.contains(where: \.passesUp) }) else { return [] }
 		var walk = givenWalk
 		struct MetCall {
 			let call: DeclarationID
@@ -269,6 +269,8 @@ extension SeamSiteWalk {
 			/// has no scope above it, and this is `nil`.
 			let callingType: TypeDescription?
 			let declarations: [SeamSignature.Hole.UncarriedDeclaration]
+			/// Whether the call is, or stands inside, a `@Sendable` function that the fill opens.
+			let isBehindSendableFunction: Bool
 		}
 		// In a library type whose N fills each build it again, the N³ or more routes to such calls lead through N paths: each
 		// path is read once, and hidden from each fill once, where a copy for each route grew with the routes times the fills.
@@ -284,6 +286,8 @@ extension SeamSiteWalk {
 			// The types on the path and the lists of their levels tell what it declares, and where a level was not assembled, the
 			// steps do.
 			var key = [Int(reentry.call), Int(bitPattern: hole.identity), hasScopeAbove ? Int(world.declaration(of: reentry.route[callStep - 1].callee)) : -1, pathRoute.count]
+			let isBehindSendableFunction = reentry.route[(fillPosition + 1)...].contains(where: \.opensSendableFunction)
+			key.append(isBehindSendableFunction ? 1 : 0)
 			if let levels {
 				key += pathRoute.map { Int(world.declaration(of: $0.level.variant)) }
 				key += levels.map { places.places.levels[$0].declarationList }
@@ -307,6 +311,7 @@ extension SeamSiteWalk {
 					calledSeam: world.graph.nodes[Int(reentry.call)].scope.instantiable.concreteInstantiable,
 					callingType: hasScopeAbove ? instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable : nil,
 					declarations: declarationsOnPath,
+					isBehindSendableFunction: isBehindSendableFunction,
 				))
 				return paths.count - 1
 			}
@@ -399,13 +404,18 @@ extension SeamSiteWalk {
 			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
 			for path in paths {
 				if let callingType = path.callingType {
+					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
 					for declaration in path.declarations {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: false, pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam))
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call, canBeDeclaredBeforeCall: false))
 					}
 				}
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
 				for field in path.hole.fields where !field.isSeamParameter {
+					hidden.labelsOfReenteringPlacesNotHandedOn.insert(field.property.label)
 					hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(path.hole), callProperty: path.callProperty, calledSeam: path.calledSeam))
+					if path.isBehindSendableFunction {
+						hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
+					}
 				}
 			}
 			return hidden
@@ -428,6 +438,7 @@ extension SeamSiteWalk {
 		}
 		var reentryMemo = givenWalk.reentryMemo
 		var passingUp = [DependencyTreeGenerator.CallPassingUpPlaces]()
+		var labelsCarriedByFills = SeamSiteWalk.LabelsCarriedByFills()
 		for met in orderedCalls {
 			let node = world.graph.nodes[Int(met.call)]
 			var typesToCall = [SeamSignature.Hole.PathType]()
@@ -473,7 +484,7 @@ extension SeamSiteWalk {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
 					let hidden = hiddenPosition(ofFill: fill)
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, hiddenPosition: hidden))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenFromFills[hidden], fillHole: filledHole, declaredLabels: declaredBeneath, labelsCarried: labelsCarriedByFills.labels(ofFillsBuildingTheSameAs: fill, filling: filledHole, on: walk), hiddenPosition: hidden))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 					}

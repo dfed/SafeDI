@@ -26,7 +26,7 @@ import Testing
 
 /// The level functions node records make of a public mock's call of another module's public mock whose fills hold a place
 /// of the caller's own: the caller's tree is built with its builders, whose holes the fills read the levels of, so a root
-/// level function takes the struct of the caller's level, as the tree's does (`FillInnerScopes.ofPublicMockCall`).
+/// level function takes the struct of the caller's level, as the tree's does.
 struct SafeDIToolPublicMockCarriedLevelRecordsTests: ~Copyable {
 	// MARK: Initialization
 

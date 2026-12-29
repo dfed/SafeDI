@@ -71,67 +71,67 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
 		        let ledger = Ledger()
 		        #if swift(>=6)
-		        nonisolated func __safeDI_badgeBuilder() -> Page.__safeDI_BadgeCarrier<any Badge> {
+		        nonisolated func __safeDI_badgeBuilder() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier<any Badge> {
 		            .init(sheet: { __safeDI_shared { __safeDI_sheet() } })
 		        }
 		        #else
-		        func __safeDI_badgeBuilder() -> Page.__safeDI_BadgeCarrier<any Badge> {
+		        func __safeDI_badgeBuilder() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier<any Badge> {
 		            .init(sheet: { __safeDI_shared { __safeDI_sheet() } })
 		        }
 		        #endif
 		        #if swift(>=6)
-		        nonisolated func __safeDI_sheet() -> Page.__safeDI_BadgeCarrier_Sheet<any Badge> {
+		        nonisolated func __safeDI_sheet() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Sheet<any Badge> {
 		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Pin` instantiate its own.
 		            .init(badge: { values_frameBuilder, values_tabBuilder in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object }, tabBuilder: { values_frameBuilder in __safeDI_tabBuilder() })
 		        }
 		        #else
-		        func __safeDI_sheet() -> Page.__safeDI_BadgeCarrier_Sheet<any Badge> {
+		        func __safeDI_sheet() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Sheet<any Badge> {
 		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Pin` instantiate its own.
 		            .init(badge: { values_frameBuilder, values_tabBuilder in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object }, tabBuilder: { values_frameBuilder in __safeDI_tabBuilder() })
 		        }
 		        #endif
 		        #if swift(>=6)
-		        nonisolated func __safeDI_tabBuilder() -> Page.__safeDI_BadgeCarrier_Tab<any Badge> {
+		        nonisolated func __safeDI_tabBuilder() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Tab<any Badge> {
 		            .init(pageBuilder: { __safeDI_badgeBuilder() })
 		        }
 		        #else
-		        func __safeDI_tabBuilder() -> Page.__safeDI_BadgeCarrier_Tab<any Badge> {
+		        func __safeDI_tabBuilder() -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Tab<any Badge> {
 		            .init(pageBuilder: { __safeDI_badgeBuilder() })
 		        }
 		        #endif
 		        #if swift(>=6)
-		        nonisolated func __safeDI_printBuilder() -> Page.__safeDI_PrintCarrier<any Print> {
+		        nonisolated func __safeDI_printBuilder() -> __safeDI_Pages_Page.__safeDI_PrintCarrier<any Print> {
 		            .init(sheet: { __safeDI_shared { __safeDI_sheet_() } })
 		        }
 		        #else
-		        func __safeDI_printBuilder() -> Page.__safeDI_PrintCarrier<any Print> {
+		        func __safeDI_printBuilder() -> __safeDI_Pages_Page.__safeDI_PrintCarrier<any Print> {
 		            .init(sheet: { __safeDI_shared { __safeDI_sheet_() } })
 		        }
 		        #endif
 		        #if swift(>=6)
-		        nonisolated func __safeDI_sheet_() -> Page.__safeDI_PrintCarrier_Sheet<any Print> {
+		        nonisolated func __safeDI_sheet_() -> __safeDI_Pages_Page.__safeDI_PrintCarrier_Sheet<any Print> {
 		            .init(frameBuilder: __safeDI_frameBuilder(), tabBuilder: { values_frameBuilder in __safeDI_tabBuilder_() })
 		        }
 		        #else
-		        func __safeDI_sheet_() -> Page.__safeDI_PrintCarrier_Sheet<any Print> {
+		        func __safeDI_sheet_() -> __safeDI_Pages_Page.__safeDI_PrintCarrier_Sheet<any Print> {
 		            .init(frameBuilder: __safeDI_frameBuilder(), tabBuilder: { values_frameBuilder in __safeDI_tabBuilder_() })
 		        }
 		        #endif
 		        #if swift(>=6)
-		        nonisolated func __safeDI_tabBuilder_() -> Page.__safeDI_PrintCarrier_Tab<any Print> {
+		        nonisolated func __safeDI_tabBuilder_() -> __safeDI_Pages_Page.__safeDI_PrintCarrier_Tab<any Print> {
 		            .init(pageBuilder: { __safeDI_printBuilder() })
 		        }
 		        #else
-		        func __safeDI_tabBuilder_() -> Page.__safeDI_PrintCarrier_Tab<any Print> {
+		        func __safeDI_tabBuilder_() -> __safeDI_Pages_Page.__safeDI_PrintCarrier_Tab<any Print> {
 		            .init(pageBuilder: { __safeDI_printBuilder() })
 		        }
 		        #endif
 		        #if swift(>=6)
-		        nonisolated func __safeDI_frameBuilder() -> Frame.__safeDI_PrintCarrier<any Print> {
+		        nonisolated func __safeDI_frameBuilder() -> __safeDI_Pages_Frame.__safeDI_PrintCarrier<any Print> {
 		            .init(print: { Photo() })
 		        }
 		        #else
-		        func __safeDI_frameBuilder() -> Frame.__safeDI_PrintCarrier<any Print> {
+		        func __safeDI_frameBuilder() -> __safeDI_Pages_Frame.__safeDI_PrintCarrier<any Print> {
 		            .init(print: { Photo() })
 		        }
 		        #endif
@@ -186,6 +186,18 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		for isRootOnMainActor in [false, true] {
 			try await expectSameValuesAsInOneModule(Self.app(route, isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
 		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheApp_whenLedgersLabelIsKeyword(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseLedgersLabelIsKeyword(isLedgerSendable: true), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorWouldShareLedgerWhoseLabelIsKeyword(reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseLedgersLabelIsKeyword(isLedgerSendable: false), naming: "default", reversed: reversed)
 	}
 
 	/// `Pin` is `Sendable`, so its author answers for the ledger in it.
@@ -950,6 +962,20 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 			openedValues: "Root()",
+		)
+	}
+
+	/// The actor `Sheet` keeps the app’s `Pin`, which reads the root’s ledger under a label that is a keyword of Swift.
+	private static func appWhoseLedgersLabelIsKeyword(isLedgerSendable: Bool) -> LibraryOwnTreeApp {
+		let app = app(.heldByActor, isLedgerSendable: isLedgerSendable, isRootOnMainActor: false)
+		return LibraryOwnTreeApp(
+			name: "ledger-labeled-with-keyword",
+			text: app.text.replacingOccurrences(of: "ledger", with: "`default`"),
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: app.openedValues,
 		)
 	}
 

@@ -70,9 +70,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_StyleCarrier<__safeDI_Built> {
 		        public let style: (Instantiator<Screen>) -> __safeDI_Built
-		        public let screenBuilder: () -> sending Screen.__safeDI_StyleCarrier<__safeDI_Built>
+		        public let screenBuilder: () -> sending __safeDI_Library_Screen.__safeDI_StyleCarrier<__safeDI_Built>
 
-		        public init(style: @escaping (Instantiator<Screen>) -> __safeDI_Built, screenBuilder: @escaping () -> sending Screen.__safeDI_StyleCarrier<__safeDI_Built>) {
+		        public init(style: @escaping (Instantiator<Screen>) -> __safeDI_Built, screenBuilder: @escaping () -> sending __safeDI_Library_Screen.__safeDI_StyleCarrier<__safeDI_Built>) {
 		            self.style = style
 		            self.screenBuilder = screenBuilder
 		        }
@@ -93,6 +93,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(style: style, screenBuilder: screenBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Library_Screen = Screen
 
 		extension Screen {
 		    public enum __safeDI_Screen_773117B1723F93FA {}
@@ -130,9 +132,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
 		        public let badge: (User, Instantiator<Profile>) -> __safeDI_Built
-		        public let friendBuilder: () -> sending Profile.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let friendBuilder: () -> sending __safeDI_Social_Profile.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(badge: @escaping (User, Instantiator<Profile>) -> __safeDI_Built, friendBuilder: @escaping () -> sending Profile.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(badge: @escaping (User, Instantiator<Profile>) -> __safeDI_Built, friendBuilder: @escaping () -> sending __safeDI_Social_Profile.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.badge = badge
 		            self.friendBuilder = friendBuilder
 		        }
@@ -153,6 +155,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(user: user, badge: badge, friendBuilder: friendBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Social_Profile = Profile
 
 		extension Profile {
 		    public enum __safeDI_Profile_4CE9A2A477326263 {}
@@ -214,10 +218,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 
 		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		            public let frame_contentBuilder: (frame_contentBuilder_Values) -> Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<__safeDI_Built>>
-		            public let sheetBuilder: (sheetBuilder_Values) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		            public let frame_contentBuilder: (frame_contentBuilder_Values) -> __safeDI_Frames_Frame.__safeDI_ContentCarrier<__safeDI_Social_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>>
+		            public let sheetBuilder: (sheetBuilder_Values) -> sending __safeDI_Social_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		            public init(frame_contentBuilder: @escaping (frame_contentBuilder_Values) -> Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<__safeDI_Built>>, sheetBuilder: @escaping (sheetBuilder_Values) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		            public init(frame_contentBuilder: @escaping (frame_contentBuilder_Values) -> __safeDI_Frames_Frame.__safeDI_ContentCarrier<__safeDI_Social_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>>, sheetBuilder: @escaping (sheetBuilder_Values) -> sending __safeDI_Social_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		                self.frame_contentBuilder = frame_contentBuilder
 		                self.sheetBuilder = sheetBuilder
 		            }
@@ -228,14 +232,14 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_user user: User, __safeDI_badgeBuilder: SafeDIScope_Badge.__safeDI_Builder<any Badge>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
-		        @inline(never) func __safeDI_contentBuilder(up: Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<any Badge>>) -> Frame.__safeDI_ContentCarrier<any Content> {
+		        @inline(never) func __safeDI_contentBuilder(up: __safeDI_Frames_Frame.__safeDI_ContentCarrier<__safeDI_Social_Sheet.__safeDI_BadgeCarrier<any Badge>>) -> __safeDI_Frames_Frame.__safeDI_ContentCarrier<any Content> {
 		            .init(content: { __safeDI_content(up: { up.content() }) })
 		        }
-		        @inline(never) func __safeDI_content(up: @escaping () -> Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_content(up: @escaping () -> __safeDI_Social_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_2585083715806EE8.self
 		            return Sheet(__safeDI_user: user, __safeDI_badgeBuilder: up())
 		        }
-		        @inline(never) func __safeDI_frame(up: Frame.__safeDI_ContentCarrier<Sheet.__safeDI_BadgeCarrier<any Badge>>) -> Frame {
+		        @inline(never) func __safeDI_frame(up: __safeDI_Frames_Frame.__safeDI_ContentCarrier<__safeDI_Social_Sheet.__safeDI_BadgeCarrier<any Badge>>) -> Frame {
 		            _ = Frame.__safeDI_Frame_F0DC3D53C1194FAE.self // If this line does not compile, add the SafeDI plugin to the target that declares Frame.
 		            return Frame(__safeDI_contentBuilder: __safeDI_contentBuilder(up: up))
 		        }
@@ -247,6 +251,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(user: user, frame: frame, sheetBuilder: sheetBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Social_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_80232EEF5F7A8606 {}
@@ -777,7 +783,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
-		#expect(steps == [121, 241, 481])
+		#expect(steps == [105, 209, 417])
 	}
 
 	/// Where the builder of an actor is a member of a loop of builders, the level is read once, before the functions that make the
@@ -799,9 +805,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: (Router) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: (Router) -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: @escaping (Router) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: @escaping (Router) -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -810,7 +816,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_router router: Router, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
-		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_AC1D189E97EFFDF0.self
 		            let panel = __safeDI_make_panel()
 		            return Sheet(__safeDI_panel: panel, __safeDI_badgeBuilder: up())
@@ -835,6 +841,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Pages_Page = Page
+
 		extension Page {
 		    public enum __safeDI_Page_A71E057CD4E4FFE4 {}
 		}
@@ -856,6 +864,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(panel: panel, badge: badge)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Sheet = Sheet
 
 		extension Sheet {
 		    public enum __safeDI_Sheet_AC1D189E97EFFDF0 {}
@@ -945,9 +955,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: (Ledger) -> Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: (Ledger) -> __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: @escaping (Ledger) -> Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: @escaping (Ledger) -> __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -955,7 +965,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_ledger ledger: Ledger, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_sheet(up: @escaping () -> Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_E22D8EEB19E4A37D.self
 		            return Sheet(__safeDI_badgeBuilder: up())
 		        }
@@ -963,6 +973,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(ledger: ledger, sheet: sheet)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_36EC4C53281CFC2C {}
@@ -972,9 +984,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
 		        public let badge: (Instantiator<Page>) -> __safeDI_Built
-		        public let pageBuilder: () -> Page.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let pageBuilder: () -> __safeDI_Pages_Page.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(badge: @escaping (Instantiator<Page>) -> __safeDI_Built, pageBuilder: @escaping () -> Page.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(badge: @escaping (Instantiator<Page>) -> __safeDI_Built, pageBuilder: @escaping () -> __safeDI_Pages_Page.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.badge = badge
 		            self.pageBuilder = pageBuilder
 		        }
@@ -983,7 +995,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_pageBuilder(ledger: Ledger, up: Page.__safeDI_BadgeCarrier<any Badge>) -> Page {
+		        @inline(never) func __safeDI_pageBuilder(ledger: Ledger, up: __safeDI_Pages_Page.__safeDI_BadgeCarrier<any Badge>) -> Page {
 		            _ = Page.__safeDI_Page_36EC4C53281CFC2C.self
 		            return Page(__safeDI_ledger: ledger, __safeDI_badgeBuilder: up)
 		        }
@@ -995,6 +1007,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(badge: badge, pageBuilder: pageBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Sheet = Sheet
 
 		extension Sheet {
 		    public enum __safeDI_Sheet_E22D8EEB19E4A37D {}
@@ -1300,13 +1314,13 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(user: User, badgeBuilder: @escaping () -> any Badge) {
-		        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Badge<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Page.__safeDI_BadgeCarrier<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Badge<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Pages_Page.__safeDI_BadgeCarrier<__safeDI_Built> {
 		            .init(sheet: { _ in let __safeDI_level = { __safeDI_noScope_Page_SafeDICarrierScope_Badge_Sheet_Scope(__safeDI_builder) }; return __safeDI_level() })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Badge_Sheet_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Page.__safeDI_BadgeCarrier_Sheet<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Badge_Sheet_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Sheet<__safeDI_Built> {
 		            .init(badge: { __safeDI_builder() }, readerBuilder: { _ in __safeDI_noScope_Page_SafeDICarrierScope_Badge_Reader_Scope(__safeDI_builder) })
 		        }
-		        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Badge_Reader_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Page.__safeDI_BadgeCarrier_Reader<__safeDI_Built> {
+		        @Sendable nonisolated func __safeDI_noScope_Page_SafeDICarrierScope_Badge_Reader_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> __safeDI_Pages_Page.__safeDI_BadgeCarrier_Reader<__safeDI_Built> {
 		            .init(badge: { __safeDI_builder() })
 		        }
 		        self.init(__safeDI_user: user, __safeDI_badgeBuilder: __safeDI_noScope_Page_SafeDICarrierScope_Badge(badgeBuilder))
@@ -1331,6 +1345,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(user: user, sheet: sheet)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_CB428D31ACAD585A {}
@@ -1379,9 +1395,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: (Ledger) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: (Ledger) -> sending __safeDI_Sheets_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: @escaping (Ledger) -> sending Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: @escaping (Ledger) -> sending __safeDI_Sheets_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -1390,7 +1406,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_ledger ledger: Ledger, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_shared<Level>(_ make: () -> Level) -> sending Level { make() }
-		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending __safeDI_Sheets_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_C3D0BB439F1FDE58.self // If this line does not compile, add the SafeDI plugin to the target that declares Sheet.
 		            return Sheet(__safeDI_badgeBuilder: up())
 		        }
@@ -1401,6 +1417,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(ledger: ledger, sheet: sheet)
 		    }
 		}
+
+		public typealias __safeDI_Pages_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_84192E4FFBBB808F {}
@@ -1628,6 +1646,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Library_Page = Page
+
 		extension Page {
 		    public enum __safeDI_Page_430EE91B8051957C {}
 		}
@@ -1753,6 +1773,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(parserBuilder: parserBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Library_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_28BD9DDBAE2AA6D0 {}
@@ -1886,6 +1908,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Library_Page = Page
+
 		extension Page {
 		    public enum __safeDI_Page_F9856E43C8BFBE64 {}
 		}
@@ -1943,9 +1967,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
-		                public let boardBuilder_noteBuilder: (boardBuilder_noteBuilder_Values) -> Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<__safeDI_Built>>
+		                public let boardBuilder_noteBuilder: (boardBuilder_noteBuilder_Values) -> __safeDI_Library_Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<__safeDI_Built>>
 
-		                public init(boardBuilder_noteBuilder: @escaping (boardBuilder_noteBuilder_Values) -> Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                public init(boardBuilder_noteBuilder: @escaping (boardBuilder_noteBuilder_Values) -> __safeDI_Library_Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<__safeDI_Built>>) {
 		                    self.boardBuilder_noteBuilder = boardBuilder_noteBuilder
 		                }
 		            }
@@ -1977,11 +2001,11 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_inkBuilder: SafeDIScope_Ink.__safeDI_Builder<any Ink>) {
-		        @inline(never) func __safeDI_boardBuilder(up: Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<any Ink>>) -> Board {
+		        @inline(never) func __safeDI_boardBuilder(up: __safeDI_Library_Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<any Ink>>) -> Board {
 		            _ = Board.__safeDI_Board_6E2A64524C868355.self // If this line does not compile, add the SafeDI plugin to the target that declares Board.
 		            return Board(__safeDI_noteBuilder: __safeDI_noteBuilder(up: up))
 		        }
-		        @inline(never) func __safeDI_noteBuilder(up: Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<any Ink>>) -> Board.__safeDI_NoteCarrier<any Note> {
+		        @inline(never) func __safeDI_noteBuilder(up: __safeDI_Library_Board.__safeDI_NoteCarrier<SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<any Ink>>) -> __safeDI_Library_Board.__safeDI_NoteCarrier<any Note> {
 		            .init(note: { __safeDI_note(up: up.note()) })
 		        }
 		        @inline(never) func __safeDI_note(up: SafeDIScope_Ink.LiveNote_Scope.__safeDI_Builder<any Ink>) -> LiveNote {
@@ -2001,6 +2025,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(deskBuilder: deskBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Feature_Office = Office
 
 		extension Office {
 		    public enum __safeDI_Office_1872B0613045DE48 {}
@@ -2207,6 +2233,63 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		#expect(work[2] - work[1] == work[1] - work[0], "\(work)")
 	}
 
+	/// `Keeper`, an actor, builds `size` values of a `Sendable` type of another module, and `size` further modules each declare an
+	/// `internal` type of the same name. The declarations of the name are read once, not once for each value.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithValuesAndNamesakesAddedUp_whenAnActorBuildsValuesOfATypeWhoseNameOtherModulesDeclare() async throws {
+		var work = [Int]()
+		for size in [10, 20, 40] {
+			let namesakes = (0..<size).map { "Namesake\($0)" }
+			try await work.append(countedElements(of: .answeringReadsFromAbove, generating: [
+				ModuleFixture(
+					name: "Core",
+					packageName: "shop",
+					swiftFileContent: [seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Sendable")],
+				),
+			] + namesakes.map { namesake in
+				ModuleFixture(
+					name: namesake,
+					packageName: "shop",
+					swiftFileContent: [
+						"final class Token {}",
+						"""
+						@Instantiable
+						public final class \(namesake)Holder: Instantiable {
+							init(token: Token) {
+								self.token = token
+							}
+
+							@Received let token: Token
+						}
+						""",
+					],
+				)
+			} + [
+				ModuleFixture(
+					name: "Shop",
+					packageName: "shop",
+					swiftFileContent: [
+						"import Core\n" + Self.actor(named: "Keeper", declarations: (0..<size).map { "@Instantiated public let token\($0): Token" }),
+						"""
+						@Instantiable(isRoot: true)
+						public final class Shop: Instantiable {
+							public init(keeper: Keeper) {
+								self.keeper = keeper
+							}
+
+							@Instantiated public let keeper: Keeper
+						}
+						""",
+					],
+					dependencies: ["Core"] + namesakes,
+				),
+			]))
+		}
+		#expect(work[0] > 0)
+		#expect(work[2] - work[1] == 2 * (work[1] - work[0]), "\(work)")
+	}
+
 	/// `actors` actors of `Page` each hold the first of `links` classes that hold one another, down to one that holds a builder or a
 	/// lazy place, so each actor keeps the level of every class. Whether an actor keeps a level is found once for each level.
 	@Test(arguments: ["readerBuilder: Instantiator<Reader>", "badge: LazilyInstantiated<any Badge>"])
@@ -2378,6 +2461,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		        self.init(parserBuilder: parserBuilder)
 		    }
 		}
+
+		public typealias __safeDI_Library_Page = Page
 
 		extension Page {
 		    public enum __safeDI_Page_\(digest) {}
@@ -3668,6 +3753,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		case one
 		/// `Streets` and `Cities`, each given only what it imports, so `Cities` knows the actor’s library only as one beneath.
 		case twoThatListWhatTheyImport
+		/// The same, where `Cities` declares plain initializers too, which take builders written by hand.
+		case twoThatListWhatTheyImportWithPlainInitializers
+
+		/// Whether each is given only what it imports.
+		var listWhatTheyImport: Bool {
+			switch self {
+			case .none, .one: false
+			case .twoThatListWhatTheyImport, .twoThatListWhatTheyImportWithPlainInitializers: true
+			}
+		}
 	}
 
 	/// Two libraries that each leave a place open, a third whose class `Tab` fills the place of the second, `Row`, and holds the
@@ -3687,6 +3782,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		let city = """
 		// module: Cities package: Shop
 		import Streets
+		\(librariesAroundPage == .twoThatListWhatTheyImportWithPlainInitializers ? "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)" : "")
 		@Instantiable(generateDependencyTree: true)
 		public final class City: Instantiable, @unchecked Sendable {
 			public init(street: Street) { self.street = street }
@@ -3697,7 +3793,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		let (librariesAround, held) = switch librariesAroundPage {
 		case .none: ("", (label: "page", type: "Page", module: "Social"))
 		case .one: (street, (label: "street", type: "Street", module: "Streets"))
-		case .twoThatListWhatTheyImport: (street + city, (label: "city", type: "City", module: "Cities"))
+		case .twoThatListWhatTheyImport, .twoThatListWhatTheyImportWithPlainInitializers: (street + city, (label: "city", type: "City", module: "Cities"))
 		}
 		return LibraryOwnTreeApp(
 			name: "no-badge-for-actor-inside-fill",
@@ -3756,7 +3852,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			reversedRejection: nil,
 			openedValues: "Root().\(held.label)",
 			swiftLanguageMode: "6",
-			dependsOnlyOnImports: librariesAroundPage == .twoThatListWhatTheyImport,
+			dependsOnlyOnImports: librariesAroundPage.listWhatTheyImport,
 		)
 	}
 

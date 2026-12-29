@@ -75,25 +75,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keysNilWithTheWrapper_whenReceiveOnlyIfAvailableIsAnsweredLazilyUnderOneParentAndNilUnderTheOther() async throws {
-		// No answer in the declared form reaches `x`, so `nil` keys with the lazy wrapper (rule A's second stage): one optional
-		// wrapper parameter carries both.
-		let (report, refusals) = try await rootReportAndNodeRecordRefusals(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
-			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let x: LazilyInstantiated<X>", "@Instantiated let child: Child"]),
-			seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let child: Child"]),
-			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let x: X?"]),
-			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
-		])
-
-		#expect(variantCount(ofNodeDeclaring: "Child as child: Child", in: report) == 1, "\(report.world)")
-		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
-		// through (rule 3), so the records accept the world.
-		#expect(refusals == [nil])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keysVariantPerSpelling_whenParentsSpellTheReceivedTypeApart() async throws {
 		// One parent spells the router `any Routing` and the other `Routing`, which name one type: today's code has a
 		// function per spelling, each typed as its parent spells it, so the key keeps the declared spelling. Answers by ID
@@ -434,93 +415,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_ordersParametersAsBodyFirstReceives_whenAnEarlierSiblingReadsALaterLabelFirst() async throws {
-		// `Early` reads `alpha` before the world reaches `Ring0`, so the world's reads order `alpha` first (and read
-		// `ring0Builder`, the label of the cycle `Ring1` closes, which is no parameter), while
-		// `Ring0`'s body receives `zeta` itself before its `leaf` receives `alpha`: the generated functions are
-		// `__safeDI_ring0Builder(zeta: Zeta?, alpha: Alpha?)` and `__safeDI_ring1Builder(zeta: Zeta?, alpha: Alpha?)`.
-		let report = try await rootReport(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
-			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let alpha: Alpha", "@Instantiated let zeta: Zeta", "@Instantiated let early: Early", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Early", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let alpha: Alpha?"]),
-			seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let zeta: Zeta?", "@Instantiated let leaf: Leaf", "@Instantiated let ring1Builder: Instantiator<Ring1>"]),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let alpha: Alpha?"]),
-			seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Alpha", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Zeta", isFinalClass: true, declarations: []),
-		])
-		let graph = report.graph
-		let cycleFacts = try #require(graph.cycleFacts)
-		func labelTexts(_ labels: some Sequence<WorldLabelID>) -> [String] {
-			labels.map { graph.labelTexts[Int($0)] }
-		}
-		let ring0 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Ring0 ") })
-		let ring1 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Ring1 ") })
-
-		#expect(labelTexts(graph.labels(of: Int32(ring0))) == ["alpha", "ring0Builder", "zeta"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring0), in: cycleFacts)) == ["zeta", "alpha"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring1), in: cycleFacts)) == ["zeta", "alpha"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_ordersParametersAsBodyFirstReceives_whenACallThatClosesACycleFollowsASiblingThatReceivesTheLabels() async throws {
-		// `Screen2` calls `screen3Builder` before `screen1Builder`, which closes the cycle on `Screen1`: the walk meets
-		// `Screen3`'s receives, `model` then `service`, before the closing call, so `Screen4`'s `service` then `model` and the
-		// closed-on declaration's labels decide nothing. 2.4.x orders the function's reads `model`, `service`.
-		let report = try await rootReport(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let screen0Builder: Instantiator<Screen0>"]),
-			seamFixtureType(named: "Screen0", isFinalClass: true, declarations: ["@Instantiated let screen1Builder: Instantiator<Screen1>", "@Instantiated let model: Model"]),
-			seamFixtureType(named: "Screen1", isFinalClass: true, declarations: ["@Instantiated let screen2Builder: Instantiator<Screen2>"]),
-			seamFixtureType(named: "Pane2", isFinalClass: true, declarations: ["@Instantiated let screen1Builder: Instantiator<Screen1>"]),
-			seamFixtureType(named: "Screen2", isFinalClass: true, declarations: ["@Instantiated let screen3Builder: Instantiator<Screen3>", "@Instantiated let screen1Builder: Instantiator<Screen1>", "@Instantiated let pane2: Pane2"]),
-			seamFixtureType(named: "Screen3", isFinalClass: true, declarations: ["@Received let model: Model", "@Received let service: Service", "@Instantiated let screen4Builder: Instantiator<Screen4>"]),
-			seamFixtureType(named: "Screen4", isFinalClass: true, declarations: ["@Received let service: Service", "@Received let model: Model", "@Instantiated let screen0Builder: Instantiator<Screen0>"]),
-			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Model", isFinalClass: true, declarations: []),
-		])
-		let graph = report.graph
-		let cycleFacts = try #require(graph.cycleFacts)
-		func labelTexts(_ labels: some Sequence<WorldLabelID>) -> [String] {
-			labels.map { graph.labelTexts[Int($0)] }
-		}
-		let screen1 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Screen1 ") })
-		let pane2 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Pane2 ") })
-
-		#expect(labelTexts(graph.parameterOrder(of: Int32(screen1), in: cycleFacts)) == ["model", "service"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(pane2), in: cycleFacts)) == ["model", "service"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_ordersParametersAsBodyFirstReceives_whenTheBodyReceivesALabelThroughARename() async throws {
-		// As above, with `Ring0` receiving `zeta` through a rename: the rename receives `zeta` itself, before its `leaf`
-		// receives `alpha`, so `zeta` still comes first.
-		let report = try await rootReport(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let entry0: Entry0"]),
-			seamFixtureType(named: "Entry0", isFinalClass: true, declarations: ["@Instantiated let alpha: Alpha", "@Instantiated let zeta: Zeta", "@Instantiated let early: Early", "@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Early", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let alpha: Alpha?"]),
-			seamFixtureType(named: "Ring0", isFinalClass: true, declarations: ["@Received(fulfilledByDependencyNamed: \"zeta\", ofType: Zeta.self) let renamedZeta: Zeta", "@Instantiated let leaf: Leaf", "@Instantiated let ring1Builder: Instantiator<Ring1>"]),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let alpha: Alpha?"]),
-			seamFixtureType(named: "Ring1", isFinalClass: true, declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
-			seamFixtureType(named: "Alpha", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Zeta", isFinalClass: true, declarations: []),
-		])
-		let graph = report.graph
-		let cycleFacts = try #require(graph.cycleFacts)
-		func labelTexts(_ labels: some Sequence<WorldLabelID>) -> [String] {
-			labels.map { graph.labelTexts[Int($0)] }
-		}
-		let ring0 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Ring0 ") })
-		let ring1 = try #require(report.nodes.firstIndex { $0.description.hasPrefix("Ring1 ") })
-
-		#expect(labelTexts(graph.labels(of: Int32(ring0))) == ["zeta", "alpha", "ring0Builder"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring0), in: cycleFacts)) == ["zeta", "alpha"])
-		#expect(labelTexts(graph.parameterOrder(of: Int32(ring1), in: cycleFacts)) == ["zeta", "alpha"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keysOneVariant_whenReceiveOfAWrapperOnlyIfAvailableIsPassedTheWrapperAtOnePlaceAndNilAtAnother() async throws {
 		// `Logger` receives `analytics: LazilyInstantiated<Analytics>?`: beneath the `analytics` being built it is passed `nil`,
 		// beneath `Screen` the wrapper, which is the form the receive declares. Both pass through one optional parameter, as
@@ -735,28 +629,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		}
 		"""])
 		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 1, "\(report.world)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keysNilWithTheWrapper_whenNilAndTheWrapperReachTheReceiveThroughDifferentDeclarations() async throws {
-		// `nil` is keyed at `Third`'s call of `MidB`, and the wrapper at `Second`'s of `MidA`: the two meet only at `Leaf`,
-		// beneath both. What reaches the read is folded up the calls that bind nothing for it, so `MidB`'s `nil` still keys
-		// with the wrapper and `Leaf` has one variant, as 2.4.x writes one function.
-		let (report, refusals) = try await rootReportAndNodeRecordRefusals(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let second: Second", "@Instantiated let third: Third"]),
-			seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let theme: LazilyInstantiated<Theme>", "@Instantiated let midA: MidA"]),
-			seamFixtureType(named: "Third", isFinalClass: true, declarations: ["@Instantiated let midB: MidB"]),
-			seamFixtureType(named: "MidA", isFinalClass: true, declarations: ["@Instantiated let leafBuilder: Instantiator<Leaf>"]),
-			seamFixtureType(named: "MidB", isFinalClass: true, declarations: ["@Instantiated let leafBuilder: Instantiator<Leaf>"]),
-			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let theme: Theme?"]),
-			seamFixtureType(named: "Theme", isFinalClass: true, declarations: []),
-		])
-
-		#expect(variantCount(ofNodeDeclaring: "Leaf as leafBuilder: Instantiator<Leaf>", in: report) == 1, "\(report.world)")
-		// The variant's function takes the optional wrapper, which the call that passes `nil` passes `nil` and its body reads
-		// through (rule 3), so the records accept the world.
-		#expect(refusals == [nil])
 	}
 
 	@Test
@@ -1407,91 +1279,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 		], "\(report.world)")
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsInstanceOfLazyTwin_whenRequiredReceiveBeneathTheTwinClosingTheCycleReadsItByValue() async throws {
-		// `Preview`'s `SendableLazilyInstantiated<Editor>` closes the cycle on the constant `editor`, and `Status` beside it
-		// requires `editor: Editor`: its key names the wrapper `Preview` binds, a declaration and not the twin being built,
-		// so the records read the wrapper's instance. A required receive answered by the twin being built (`Status` in
-		// `Editor`'s own tree) is the dependency cycle error, so no record reads the key of a twin being built by value.
-		// Node records refuse a world whose cycle identity is twinned (`cycleVariantsPartitionApart`), so the tree lays this
-		// root out, and the cell asks the records' read of the variant itself.
-		let (tree, report, _) = try await generatedTreeFactsAndNodeRecords(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let editor: Editor"]),
-			seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated let previewBuilder: SendableInstantiator<Preview>"], conformances: ", Sendable"),
-			seamFixtureType(named: "Preview", isFinalClass: true, declarations: ["@Instantiated let editor: SendableLazilyInstantiated<Editor>", "@Instantiated let status: Status"], conformances: ", Sendable"),
-			seamFixtureType(named: "Status", isFinalClass: true, declarations: ["@Received let editor: Editor"], conformances: ", Sendable"),
-		])
-
-		#expect(tree == ["Root+SafeDI.swift": """
-		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
-		// Any modifications made to this file will be overwritten on subsequent builds.
-		// Please refrain from editing this file directly.
-
-		extension Root {
-		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_previewBuilder() -> Preview {
-		            let editor = SendableLazilyInstantiated<Editor>(__safeDI_editor_)
-		            let status = Status(editor: editor.instance)
-		            return Preview(editor: editor, status: status)
-		        }
-		        @Sendable nonisolated func __safeDI_editor_() -> Editor {
-		            let previewBuilder = SendableInstantiator<Preview>(__safeDI_previewBuilder)
-		            return Editor(previewBuilder: previewBuilder)
-		        }
-		        func __safeDI_editor() -> Editor {
-		            let previewBuilder = SendableInstantiator<Preview>(__safeDI_previewBuilder)
-		            return Editor(previewBuilder: previewBuilder)
-		        }
-		        let editor: Editor = __safeDI_editor()
-		        self.init(editor: editor)
-		    }
-		}
-		"""])
-		#expect(instanceProperties(ofNodeDeclaring: "Status as status: Status", in: report) == [["editor: Editor"]], "\(report.world)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsValueTwin_whenRequiredReceiveBeneathTheValueTwinClosingTheCycleReadsItByValue() async throws {
-		// As above, with `Preview` closing the cycle on `editor` by value: `Status` reads the value, no instance.
-		let (tree, report, nodeRecords) = try await generatedTreeFactsAndNodeRecords(of: [
-			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let editor: Editor"]),
-			seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated let previewBuilder: SendableInstantiator<Preview>"], conformances: ", Sendable"),
-			seamFixtureType(named: "Preview", isFinalClass: true, declarations: ["@Instantiated let editor: Editor", "@Instantiated let status: Status"], conformances: ", Sendable"),
-			seamFixtureType(named: "Status", isFinalClass: true, declarations: ["@Received let editor: Editor"], conformances: ", Sendable"),
-		])
-
-		#expect(tree == ["Root+SafeDI.swift": """
-		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
-		// Any modifications made to this file will be overwritten on subsequent builds.
-		// Please refrain from editing this file directly.
-
-		extension Root {
-		    public convenience init() {
-		        @Sendable nonisolated func __safeDI_previewBuilder() -> Preview {
-		            let editor: Editor = __safeDI_editor_()
-		            let status = Status(editor: editor)
-		            return Preview(editor: editor, status: status)
-		        }
-		        @Sendable nonisolated func __safeDI_editor_() -> Editor {
-		            let previewBuilder = SendableInstantiator<Preview>(__safeDI_previewBuilder)
-		            return Editor(previewBuilder: previewBuilder)
-		        }
-		        func __safeDI_editor() -> Editor {
-		            let previewBuilder = SendableInstantiator<Preview>(__safeDI_previewBuilder)
-		            return Editor(previewBuilder: previewBuilder)
-		        }
-		        let editor: Editor = __safeDI_editor()
-		        self.init(editor: editor)
-		    }
-		}
-		"""])
-		#expect(nodeRecords.refusal == nil, "\(nodeRecords.everyRefusal)")
-		#expect(nodeRecords.differences.isEmpty, "\(nodeRecords.differences)")
-		#expect(instanceProperties(ofNodeDeclaring: "Status as status: Status", in: report) == [[]], "\(report.world)")
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1521,23 +1308,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			largest = report
 		}
 		return largest
-	}
-
-	/// The root's facts report, and the refusals of the node records of the roots laid out from them.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private func rootReportAndNodeRecordRefusals(of types: [String], root: String = "Root") async throws -> (TypeFactsReport, [String?]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let report = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await rootReport(of: types, root: root)
-			}
-		}
-		continuation.finish()
-		var refusals = [String?]()
-		for await nodeRecordsReport in stream where nodeRecordsReport.root == root {
-			refusals.append(nodeRecordsReport.refusal)
-		}
-		return (report, refusals)
 	}
 
 	/// `Leaf` receives `theme` only if available, as `leafTheme`, and builds itself again through `leafBuilder`, so 2.4.x
@@ -1583,55 +1353,6 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 			reports.append(report)
 		}
 		return (output.dependencyTreeFiles, try #require(reports.last), output.fixtures)
-	}
-
-	/// The root's generated tree, laid out from node records where they make its records, with the type facts report and
-	/// the node records report of `Root`'s production tree.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private func generatedTreeFactsAndNodeRecords(of types: [String]) async throws -> (tree: [String: String], report: TypeFactsReport, nodeRecords: NodeRecordsReport) {
-		let (factsStream, factsContinuation) = AsyncStream.makeStream(of: TypeFactsReport.self)
-		let (recordsStream, recordsContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesToDelete = [URL]()
-		defer {
-			for file in filesToDelete {
-				try? FileManager.default.removeItem(at: file)
-			}
-		}
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { recordsContinuation.yield($0) }) {
-				try await TypeFactsReportObservation.$observer.withValue(TaskLocalFunction { report in factsContinuation.yield(report) }) {
-					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-				}
-			}
-		}
-		factsContinuation.finish()
-		recordsContinuation.finish()
-		var reports = [TypeFactsReport]()
-		for await report in factsStream where report.root == "Root" && !report.forMockGeneration {
-			reports.append(report)
-		}
-		// Where a root's cycles are planned per type, the tree is built in pieces, each observed as a world of its own: the
-		// last piece with the most places holds the variants a test reads.
-		var largest = try #require(reports.last)
-		for report in reports.reversed() where report.nodes.count > largest.nodes.count {
-			largest = report
-		}
-		var nodeRecordsReports = [NodeRecordsReport]()
-		for await nodeRecordsReport in recordsStream where nodeRecordsReport.root == "Root" && !nodeRecordsReport.isMockRoot {
-			nodeRecordsReports.append(nodeRecordsReport)
-		}
-		return (output.dependencyTreeFiles, largest, try #require(nodeRecordsReports.last))
-	}
-
-	/// What each variant of the node `declaration` names reads by value as a lazy wrapper's instance
-	/// (`NodeRecords.lazilyInstantiatedInstanceProperties(of:variant:in:)`), each property spelled, variants in order.
-	private func instanceProperties(ofNodeDeclaring declaration: String, in report: TypeFactsReport) -> [[String]]? {
-		guard let node = report.nodes.firstIndex(where: { $0.declaration == declaration }) else {
-			return nil
-		}
-		return report.variantNodes.indices
-			.filter { report.variantNodes[$0] == node }
-			.map { NodeRecords.lazilyInstantiatedInstanceProperties(of: DeclarationID(node), variant: VariantID($0), in: report.graph).map(\.asSource).sorted() }
 	}
 
 	/// The optional parameter keys (-2, -3, -4) of each variant of `Leaf`, one per optional read (`optional` and

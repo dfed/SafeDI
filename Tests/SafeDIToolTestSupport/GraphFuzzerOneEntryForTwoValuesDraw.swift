@@ -24,9 +24,11 @@ import Testing
 /// build, and one that `Vault` instantiates only if available and nothing in the module builds. They are listed cell by cell
 /// rather than drawn by seed.
 ///
-/// `Reader` reads the lamp from above, and `Shelf` stands beneath `Vault` and reads `Vault`’s. Where a test sets the entry,
-/// each of them and `Vault` holds the test’s lamp. Where no test does, `Vault` and `Shelf` hold `nil`, as in an app, and the
-/// others hold what `Screen` was forwarded, if anything. SafeDI 2.4.6 leaves `Vault` without the test’s lamp.
+/// `Reader` reads the lamp from above, and `Shelf` stands beneath `Vault`. Where a test sets the entry, `Reader` holds the test’s
+/// lamp. `Vault` declares a lamp of its own, so it holds `nil`, as in an app, and so does `Shelf`, but where `Screen` is
+/// forwarded a lamp: there the mock binds the entry under a name of its own, which `Vault` doesn’t hide, and `Shelf` holds the
+/// test’s lamp. Where no test sets the entry, the others hold what `Screen` was forwarded, if anything. SafeDI 2.4.6 gives the
+/// same.
 ///
 /// Every type’s name starts with `E<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerTemplateOracle` judges. No corpus graph changes with this draw.
@@ -55,6 +57,13 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 		case received
 		case forwarded
 		case forwardedLazily
+
+		var isForwarded: Bool {
+			switch self {
+			case .unread, .received: false
+			case .forwarded, .forwardedLazily: true
+			}
+		}
 	}
 
 	/// How a type builds `Vault`.
@@ -170,7 +179,7 @@ enum GraphFuzzerOneEntryForTwoValuesDraw {
 		let reads = (choices.reads + ["vault.lamp?", "vault.shelf.\(cell.shelfRenamesLamp ? "ownLamp" : "lamp")?"]).map { "\($0).name ?? \"nil\"" }
 		return [
 			(name: "no lamp set", override: nil, expected: "\(choices.unset) nil nil"),
-			(name: "lamp set", override: "safeDIOverrides: .init(\(choices.entry): \(prefix)Lamp(\"set\"))", expected: "\(choices.set) set set"),
+			(name: "lamp set", override: "safeDIOverrides: .init(\(choices.entry): \(prefix)Lamp(\"set\"))", expected: "\(choices.set) nil \(cell.outside.isForwarded ? "set" : "nil")"),
 		].map { name, override, expected in
 			.init(
 				name: name,

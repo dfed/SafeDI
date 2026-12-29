@@ -1941,6 +1941,7 @@ struct SafeDIToolSeamLabelKeepingAliasTests: ~Copyable {
 			integration == .moduleInfo ? "Feature.swift" : "Screen+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Core)
 			import Core
+			import class Core.Secret
 			#endif
 
 			extension Screen {

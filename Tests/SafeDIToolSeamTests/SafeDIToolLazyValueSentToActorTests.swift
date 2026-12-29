@@ -66,10 +66,10 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let configuration: any Configuring = Configuration()
-		        func __safeDI_cachingBuilder() -> Hall.__safeDI_CachingCarrier<any Caching> {
+		        func __safeDI_cachingBuilder() -> __safeDI_Middle_Hall.__safeDI_CachingCarrier<any Caching> {
 		            .init(shelf: __safeDI_shelf())
 		        }
-		        func __safeDI_shelf() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        func __safeDI_shelf() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
 		        @Sendable nonisolated func __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
@@ -81,13 +81,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_catalog(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
 		            Catalog(configuration: configuration.instance)
 		        }
-		        @Sendable nonisolated func __safeDI_cachingSendableBuilder() -> Hall.__safeDI_CachingSendableCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_cachingSendableBuilder() -> __safeDI_Middle_Hall.__safeDI_CachingSendableCarrier<any Caching> {
 		            .init(shelf_Sendable: __safeDI_shelf_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_shelf_Sendable() -> Shelf.__safeDI_CachingSendableCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_shelf_Sendable() -> __safeDI_Base_Shelf.__safeDI_CachingSendableCarrier<any Caching> {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder() }, shelfBuilder_Sendable: { __safeDI_shelf_Sendable() })
 		        }
-		        @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_shelfBuilder() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
 		        func __safeDI_hall() -> Hall {
@@ -95,13 +95,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            return Hall(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
 		        }
 		        let hall: Hall = __safeDI_hall()
-		        func __safeDI_cachingBuilder_() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        func __safeDI_cachingBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
 		        }
-		        @Sendable nonisolated func __safeDI_cachingSendableBuilder_() -> Shelf.__safeDI_CachingSendableCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_cachingSendableBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingSendableCarrier<any Caching> {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder_() }, shelfBuilder_Sendable: { __safeDI_cachingSendableBuilder_() })
 		        }
-		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
 		        }
 		        func __safeDI_shelf_() -> Shelf {
@@ -141,10 +141,10 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let configuration: any Configuring = Configuration()
-		        func __safeDI_cachingBuilder() -> Hall.__safeDI_CachingCarrier<any Caching> {
+		        func __safeDI_cachingBuilder() -> __safeDI_Middle_Hall.__safeDI_CachingCarrier<any Caching> {
 		            .init(shelf: __safeDI_shelf())
 		        }
-		        func __safeDI_shelf() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        func __safeDI_shelf() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
 		        @Sendable nonisolated func __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring>) -> Cache {
@@ -160,13 +160,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_catalog(configuration: SendableLazilyInstantiated<any Configuring>) -> Catalog {
 		            Catalog(configuration: configuration.instance)
 		        }
-		        @Sendable nonisolated func __safeDI_cachingSendableBuilder() -> Hall.__safeDI_CachingSendableCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_cachingSendableBuilder() -> __safeDI_Middle_Hall.__safeDI_CachingSendableCarrier<any Caching> {
 		            .init(shelf_Sendable: __safeDI_shelf_Sendable())
 		        }
-		        @Sendable nonisolated func __safeDI_shelf_Sendable() -> Shelf.__safeDI_CachingSendableCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_shelf_Sendable() -> __safeDI_Base_Shelf.__safeDI_CachingSendableCarrier<any Caching> {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder() }, shelfBuilder_Sendable: { __safeDI_shelf_Sendable() })
 		        }
-		        @Sendable nonisolated func __safeDI_shelfBuilder() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_shelfBuilder() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: values_configuration) })
 		        }
 		        func __safeDI_hall() -> Hall {
@@ -174,13 +174,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            return Hall(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
 		        }
 		        let hall: Hall = __safeDI_hall()
-		        func __safeDI_cachingBuilder_() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        func __safeDI_cachingBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
 		        }
-		        @Sendable nonisolated func __safeDI_cachingSendableBuilder_() -> Shelf.__safeDI_CachingSendableCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_cachingSendableBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingSendableCarrier<any Caching> {
 		            .init(shelfBuilder: { __safeDI_shelfBuilder_() }, shelfBuilder_Sendable: { __safeDI_cachingSendableBuilder_() })
 		        }
-		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> Shelf.__safeDI_CachingCarrier<any Caching> {
+		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
 		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
 		        }
 		        func __safeDI_shelf_() -> Shelf {

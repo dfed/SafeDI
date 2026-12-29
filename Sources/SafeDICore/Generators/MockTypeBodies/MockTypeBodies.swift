@@ -26,12 +26,9 @@
 struct MockTypeBodies: Sendable {
 	/// The module's mock roots, in type order, with what each binds.
 	struct BoundRoots {
-		/// - Returns: `nil` where the module holds something these bodies do not build yet; its mocks then keep their node
-		///   records, all of them, since the mocks of a module share its types' configurations.
-		init?(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
+		init(_ roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]) {
 			var typeFacts = TypeFactsModuleSet()
 			declarations = typeFacts.declarations(of: roots.map(\.unbuilt.worldRoot.scope), forMockGeneration: true)
-			guard declarations.graph.nodes.allSatisfy({ $0.scope.seamCall == nil }) else { return nil }
 			closuresOfTakenValues = MockTypeBodies.closuresOfTakenValues(of: roots.map(\.unbuilt.signature), in: declarations)
 			buildersOfFillPlaces = MockTypeBodies.buildersOfFillPlaces(of: roots.map(\.unbuilt.signature))
 			for (instantiable, unbuilt) in roots {
@@ -53,7 +50,14 @@ struct MockTypeBodies: Sendable {
 
 	init(of bound: BoundRoots, cycleEdges: Set<ScopeGenerator.CycleEdge>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], sendableConfigurationTypeNames: Set<String>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], isDeclaredInModule: (Instantiable) -> Bool) throws {
 		let roots = bound.roots
-		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
+		var holeTypesOfBuilders = Set(roots.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
+		if roots.contains(where: { $0.instantiable.generateMock == .public }) {
+			// A public mock's plan, made for its file, takes builders for what its calls fill.
+			for node in bound.declarations.graph.nodes {
+				holeTypesOfBuilders.formUnion(node.scope.publicMockCall?.calledBuilders.builders.lazy.map(\.enumKey.holeType) ?? [])
+			}
+		}
+		module = try TypeBodies(of: bound.declarations, boundByRoots: bound.boundByRoots, closuresOfTakenValues: bound.closuresOfTakenValues, buildersOfFillPlaces: bound.buildersOfFillPlaces, placesOfInlineMocks: foreignPublicMocks.isEmpty ? [] : holeTypesOfBuilders, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations)
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
@@ -63,13 +67,6 @@ struct MockTypeBodies: Sendable {
 		bodiesBuildingActors = MockTypeHomes.bodiesBuildingActors(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		var holeTypesOfBuilders = Set(roots.flatMap { $0.unbuilt.signature.inlinePlaceBuildersByFamily.keys.map(\.holeType) })
-		if roots.contains(where: { $0.instantiable.generateMock == .public }) {
-			// A public mock's plan, made for its file, takes builders for what its calls fill.
-			for body in module.bodies {
-				holeTypesOfBuilders.formUnion(body.scope.publicMockCall?.calledBuilders.builders.lazy.map(\.enumKey.holeType) ?? [])
-			}
-		}
 		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
 		loopsWithSendableWay = MockLoopsWithSendableWay(in: module, buildsPlacesInline: !inlinePlaces.bodies.isEmpty)
 		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, sendableConfigurationTypeNames: sendableConfigurationTypeNames, isDeclaredInModule: isDeclaredInModule)
@@ -78,7 +75,8 @@ struct MockTypeBodies: Sendable {
 		}
 		unprovidedValues = MockUnprovidedValues(of: module, closuresOfPlainValuesByRoot: closuresOfPlainValuesByRoot, bodiesBuildingActors: bodiesBuildingActors, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
-		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+		valuesKeptByLoops = MockValuesKeptByLoops(of: module)
+		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, overridesBeforePassedValues: overridesBeforePassedValues, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 	}
 
 	let module: TypeBodies
@@ -89,6 +87,7 @@ struct MockTypeBodies: Sendable {
 	private let placesOfMocksBuildingEachTypeAsOne: MockTypePlaces?
 	private let typesBuiltAsTwo: TypesBuiltAsTwo
 	let overridesBeforePassedValues: MockOverridesBeforePassedValues
+	let valuesKeptByLoops: MockValuesKeptByLoops
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
 	let inlinePlaces: MockInlinePlaces
@@ -179,10 +178,6 @@ struct MockTypeBodies: Sendable {
 	}
 
 	// MARK: What the bodies build
-
-	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
-		declaration.scope.seamCall == nil
-	}
 
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a
 	/// clash binds it.

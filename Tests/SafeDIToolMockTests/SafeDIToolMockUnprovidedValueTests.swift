@@ -105,29 +105,30 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		""")
 	}
 
-	/// One entry of the overrides stands for each value of its label and type that the mock doesn’t build: the one that types
-	/// outside `Vault` receive, and the one that `Vault` declares. SafeDI 2.4.6 leaves `Vault` without the test’s value there.
+	/// A type that declares the value itself hides what is above it in an app, so only the receivers get the override, as from
+	/// published SafeDI 2.4.6.
 	@Test(arguments: shapesWithAReceiver)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToTypeThatDeclaresValue_whenTypeOutsideItReceivesOverride(_ shape: Shape) async throws {
+	mutating func mock_givesNilToTypeThatDeclaresValue_whenTypeOutsideItReceivesOverride(_ shape: Shape) async throws {
 		try await expectValues(of: shape)
 	}
 
-	/// `Side` receives the entry that `Vault` declares too, so the function that builds `Shelf` captures it. `Lamp` isn’t
-	/// `Sendable`, and Swift 5 lets the function hold it.
-	@Test(arguments: [false, true])
+	/// `Side` receives the entry, and `Vault` beside it declares the lamp itself, which hides the entry from `Vault` and from the
+	/// `Shelf` that its `Sendable` builder makes, as from SafeDI 2.4.6. So the function that builds `Shelf` captures nothing, and
+	/// Swift 6 accepts the mock too, though `Lamp` isn’t `Sendable`.
+	@Test(arguments: [false, true], ["5", "6"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideToSendableFunction_whenValueIsNotSendableAndModuleIsInSwift5(reversed: Bool) async throws {
+	mutating func mock_leavesOverrideOutOfSendableFunction_whenTypeThatBuildsItDeclaresValue(reversed: Bool, swiftLanguageMode: String) async throws {
 		let fixtureFiles = Self.fixtureFilesOfReaderInSendableBuilder(reversed: reversed)
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [],
 			swiftFileContentByFilePath: fixtureFiles,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5"),
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 		)
 		let printed = try await DifferentialValueOracle.output(
-			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles), swiftLanguageMode: "5"),
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles), swiftLanguageMode: swiftLanguageMode),
 			running: """
 			let lamp = Lamp()
 			let room = Room.mock(safeDIOverrides: .init(lamp: lamp))
@@ -137,23 +138,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		)
 		// Nothing is printed where compile verification is off.
 		guard let printed else { return }
-		#expect(printed == "[true, true, true]\n")
-	}
-
-	/// The same types in Swift 6, which lets no `@Sendable` function capture a value that isn’t `Sendable`. SafeDI can’t tell
-	/// whether a type is `Sendable`, so Swift reports it, as with the code of SafeDI 2.4.6.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_writesCodeSwiftRefuses_whenValueInSendableFunctionIsNotSendableAndModuleIsInSwift6(reversed: Bool) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: [ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: Self.fixtureFilesOfReaderInSendableBuilder(reversed: reversed))],
-			integration: .moduleInfo,
-			compileVerification: .returningOutcomeOnly,
-			filesToDelete: &filesToDelete,
-		)
-		guard compileVerificationIsEnabled else { return }
-		let failure = try #require(output.compilation?.failure)
-		#expect(failure.standardError.contains("capture of 'lamp' with non-Sendable type 'Lamp?' in a '@Sendable' local function"), "Unexpected compiler output \(failure.standardError)")
+		#expect(printed == "[true, false, false]\n")
 	}
 
 	@Test(arguments: shapesWithoutAnOverride)
@@ -1268,8 +1253,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1279,8 +1264,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1290,8 +1275,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1300,8 +1285,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: renamed:?Q?=q/Q? vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 1,
 		),
 		Shape(
@@ -1310,8 +1295,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: q:?Q? vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1322,8 +1307,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1334,8 +1319,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Mid: vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 			constructionsWithValue: 2,
 		),
 		Shape(
@@ -1346,8 +1331,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Vault: q
 			Side: q:?Q?
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "nil"],
 			constructionsWithValue: 3,
 		),
 		Shape(
@@ -1358,9 +1343,9 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Lamp: q:?Q?
 			Side: q:?Q?
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q"],
-			valuesInReversedOrder: ["safeDIOverrides.q"],
-			constructionsWithValue: 3,
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			constructionsWithValue: 2,
 		),
 	]
 

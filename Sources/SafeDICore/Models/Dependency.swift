@@ -410,7 +410,7 @@ extension Dependency {
 extension Dependency.Source {
 	/// Whether the dependency is `@Received` under its declared label and type. An aliased dependency is not: the
 	/// generated code binds it from its fulfilling property. Cycle validation counts a required alias as receiving
-	/// that property; see `DependencyTreeGenerator.closingReceive(of:in:)`.
+	/// that property; see `DependencyTreeGenerator.closesByReceiving(of:in:)`.
 	var isReceived: Bool {
 		switch self {
 		case .received:
@@ -438,5 +438,15 @@ extension Dependency {
 	/// argument is stored nowhere, so no `.safedi` file or cache carries it.
 	public var isInstantiatedOnlyIfAvailable: Bool {
 		source.isInstantiated && property.typeDescription.isOptional
+	}
+
+	/// Whether the dependency is `@Instantiated` with `fulfilledByType`.
+	var namesFulfillingType: Bool {
+		switch source {
+		case let .instantiated(fulfillingTypeDescription, _):
+			fulfillingTypeDescription != nil
+		case .aliased, .forwarded, .received:
+			false
+		}
 	}
 }

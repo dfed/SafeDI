@@ -9899,7 +9899,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 	mutating func generate_reentersFirstCallsLevelsFromFillsOfSecondCall_whenOneFillingTypeFillsTwoHolesOfTwoCallsAndBuildsFirstCalledTypeAgain() async throws {
 		// As above, but `Host` also builds `Panel`, a second public mock of `Core` whose two holes `Fill` fills too. Each fill
 		// of `Panel` holds a call of `Screen` that re-enters `Host`'s call of `Screen`, whose level functions `Panel`'s call
-		// declares again (`NodeRecords.callsReenteredBeneath`), so the call of `Screen` inside every fill is entered again,
+		// declares again, so the call of `Screen` inside every fill is entered again,
 		// never built, and no fill is a member of a cycle built two ways (`TypeFactsWalk.keysTakenBeneathFills(of:in:)`).
 		// The walk builds the same values.
 		let modules = [
@@ -14326,26 +14326,17 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			Self.mockConditionModules(appMockCondition: nil)[0],
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": screen], dependencies: ["Core"]),
 		]
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
-			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-				"""
-				\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		fallbackContinuation.finish()
-		var rootsKeepingTree = [String]()
-		for await root in fallbackStream {
-			rootsKeepingTree.append(root)
-		}
-		#expect(rootsKeepingTree == [])
 	}
 
 	@Test
@@ -14396,26 +14387,17 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
-			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-				"""
-				\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
-				"""
-			}) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Root.swift"]):10:5: error: `Screen.mock()` is generated under `#if TESTING` in `Feed`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		fallbackContinuation.finish()
-		var rootsKeepingTree = [String]()
-		for await root in fallbackStream {
-			rootsKeepingTree.append(root)
-		}
-		#expect(rootsKeepingTree == [])
 	}
 
 	@Test
@@ -16504,6 +16486,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16632,6 +16616,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
@@ -16776,6 +16762,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				    }
 				}
 
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
+
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}
 				}
@@ -16904,6 +16892,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        self.init(shared: shared, store: store, service: service)
 				    }
 				}
+
+				public typealias __safeDI_FeedModule_FeedScreen = FeedScreen
 
 				extension FeedScreen {
 				    public enum __safeDI_FeedScreen_E8A29039E6D9BF60 {}

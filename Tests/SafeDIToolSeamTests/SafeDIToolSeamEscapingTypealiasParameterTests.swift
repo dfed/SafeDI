@@ -472,6 +472,8 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		    }
 		}
 
+		public typealias __safeDI_Feature_Screen = Screen
+
 		extension Screen {
 		    public enum __safeDI_Screen_43C302479340C61B {}
 		}

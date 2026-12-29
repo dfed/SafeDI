@@ -525,6 +525,7 @@ enum SeamDeclarationGraph {
 					reachPlainOutsideSendable(place.source)
 				}
 				while let node = nodesOutsideSendable.popLast() {
+					declarationsRead += 1 + predecessorsByLeftEdges[node].count
 					reachPlain(node)
 					// A `@Sendable` function of a cycle that code outside every wrapper builds too has an edge for its plain copy.
 					for predecessor in predecessorsByLeftEdges[node] where !predecessor.crossesSendableWrapper && !SeamDeclarationGraph.buildsInSendableFunction(predecessor.kind) {
@@ -624,7 +625,8 @@ enum SeamDeclarationGraph {
 
 		/// The loops with a type that they build again in plain code, where no `Sendable` level of the loop has a way to the type’s
 		/// plain one: the edges left from the loop’s `@Sendable` functions reach none of its declarations. A type’s level has the
-		/// members of all of its declarations, so such a way goes on from each of them. Each with the types whose
+		/// members of all of its declarations, so such a way goes on from each of them. With them the loops whose `@Sendable`
+		/// functions read such a level that nothing they run binds (`readsLevelBoundOutside`). Each with the types whose
 		/// plain level is handed on from a `Sendable` one. Where the loop is opened at each type that its `@Sendable` functions
 		/// read, whoever opens it there hands those on. Otherwise the loop’s types hand them on, also through what fills a
 		/// library’s place, so that what a type on the way makes reaches the places of the next round. A type that itself fills a
@@ -665,12 +667,15 @@ enum SeamDeclarationGraph {
 					typesBehindSendableFunctions.append(target)
 				}
 			}
-			let loops = Set(loopsThroughFills.loops.lazy.filter { node, _ in
+			let loopsWithoutSendableWay = Set(loopsThroughFills.loops.lazy.filter { node, _ in
 				reachesPlain[node] && loopsThroughFills.isBuiltInPlainCode.contains(node) && types[node].map { !typesWithSendableLevel.contains($0) } ?? false
 			}.map(\.value))
 			let typesWithPlainLevel = Set(reachedNodes.lazy.filter { reachesPlain[$0] }.compactMap { types[$0] })
 			var typesHandedByLoop = [Int: TypesHandedOn]()
-			for (loop, typesOpened) in typesOpenedByLoop where loops.contains(loop) {
+			for (loop, typesOpened) in typesOpenedByLoop {
+				guard loopsWithoutSendableWay.contains(loop)
+					|| readsLevelBoundOutside(loop: loop, plainTargets: plainTargets, typesWithPlainLevel: typesWithPlainLevel, declarationsRead: &declarationsRead)
+				else { continue }
 				let typesRead = typesReadInSendableFunctions(of: loop, typesWithPlainLevel: typesWithPlainLevel, declarationsRead: &declarationsRead)
 				var typesReached = typesOpened
 				var typesToVisit = typesOpened.isSuperset(of: typesRead) ? [] : Array(typesOpened)
@@ -688,6 +693,54 @@ enum SeamDeclarationGraph {
 				}
 			}
 			return typesHandedByLoop
+		}
+
+		/// Whether a `@Sendable` function of `loop` reads the plain level of a type that nothing it runs binds: something that it
+		/// builds takes a step back to the type, no declaration of what it builds has that step among the edges left, and not every
+		/// way there from what the function itself builds passes the type.
+		private func readsLevelBoundOutside(
+			loop: Int,
+			plainTargets: [TypeDescription: Set<TypeDescription>],
+			typesWithPlainLevel: Set<TypeDescription>,
+			declarationsRead: inout Int,
+		) -> Bool {
+			// What the loop’s `@Sendable` functions build themselves, and then what plain code beneath them builds. The functions are
+			// the first node of the graph, before all of these.
+			var nodes = loopsThroughFills.targetsInSendableFunctions[loop, default: []].sorted()
+			var stepsLeft = [nodes.indices.map { $0 + 1 }]
+			var indices = [Int: Int]()
+			for (index, node) in nodes.enumerated() {
+				indices[node] = index + 1
+			}
+			var stepsBack = [(source: Int, target: Int)]()
+			while stepsLeft.count <= nodes.count {
+				let source = stepsLeft.count
+				let node = nodes[source - 1]
+				let targets = loopsThroughFills.targetsInPlainCode[node, default: []]
+				let targetsLeft = types[node].flatMap { plainTargets[$0] } ?? []
+				declarationsRead += 1 + targets.count
+				var steps = [Int]()
+				for target in targets {
+					guard let type = types[target], typesWithPlainLevel.contains(type) else { continue }
+					guard targetsLeft.contains(type) else {
+						stepsBack.append((source, target))
+						continue
+					}
+					if let index = indices[target] {
+						steps.append(index)
+					} else {
+						nodes.append(target)
+						indices[target] = nodes.count
+						steps.append(nodes.count)
+					}
+				}
+				stepsLeft.append(steps)
+			}
+			let dominatorTree = DominatorTree(immediateDominators: ImmediateDominators.find(from: 0, successors: stepsLeft, target: \.self), root: 0)
+			return stepsBack.contains { source, target in
+				guard let index = indices[target] else { return true }
+				return !dominatorTree.dominates(index, source)
+			}
 		}
 
 		/// The types of a loop whose plain level is handed on from a `Sendable` one.

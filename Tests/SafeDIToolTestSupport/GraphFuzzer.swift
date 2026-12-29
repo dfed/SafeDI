@@ -714,18 +714,19 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 		return text
 	}
 
-	/// `text`, from the tool's run over a graph this renaming renamed, with the renaming undone.
+	/// `text`, from the tool's run over a graph this renaming renamed, with the renaming undone, also in the name of a
+	/// library type's alias, which writes an underscore as `_0` (`ReservedName.seamTypeAliasName(ofSeamType:inModuleNamed:)`).
 	func restore(_ text: String, typeNamePrefix: String) -> String {
 		var text = text
 		if movesTypeNamesAcrossWrapperNames {
 			text = text.replacingOccurrences(
-				of: "(?<![A-Za-z0-9])[AZ](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "[A-Za-z])",
+				of: "(?<![A-Za-z0-9])[AZ](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "0?[A-Za-z])",
 				with: String(typeNamePrefix.prefix(1)),
 				options: .regularExpression,
 			)
 			// A builder's label is the type's name with its leading capitals lowered.
 			text = text.replacingOccurrences(
-				of: "(?<![A-Za-z0-9])[az](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "[A-Za-z])",
+				of: "(?<![A-Za-z0-9])[az](?=" + NSRegularExpression.escapedPattern(for: String(typeNamePrefix.dropFirst())) + "0?[A-Za-z])",
 				with: typeNamePrefix.prefix(1).lowercased(),
 				options: .regularExpression,
 			)
@@ -746,9 +747,9 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 	private func reversingOrders(in text: String, typeNamePrefix: String) -> String {
 		var text = text
 		if reversesTypeNames {
-			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix) + "(?:Root|AnyT|T|Missing|Cycle)([0-9])")
+			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix) + "0?(?:Root|AnyT|T|Missing|Cycle)([0-9])")
 			// A builder's label is the type's name with its leading capitals lowered.
-			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix.prefix(1).lowercased() + typeNamePrefix.dropFirst()) + "(?:Root|AnyT|T|Missing|Cycle)([0-9])")
+			text = Self.reversingIndices(in: text, pattern: NSRegularExpression.escapedPattern(for: typeNamePrefix.prefix(1).lowercased() + typeNamePrefix.dropFirst()) + "0?(?:Root|AnyT|T|Missing|Cycle)([0-9])")
 		}
 		if reversesLabels {
 			text = Self.reversingIndices(in: text, pattern: Self.renamedLabelPattern)
@@ -764,11 +765,30 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 		case let .accepted(generatedFiles, warnings):
 			.accepted(
 				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.map {
-					(restore($0.key, typeNamePrefix: typeNamePrefix), restore($0.value, typeNamePrefix: typeNamePrefix))
+					(restore($0.key, typeNamePrefix: typeNamePrefix), Self.sortingImportsOfTypes(in: restore($0.value, typeNamePrefix: typeNamePrefix)))
 				}),
 				warnings: warnings.map { restore($0, typeNamePrefix: typeNamePrefix) },
 			)
 		}
+	}
+
+	/// `code` with the imports of single types that follow one another (`import class Core.Badge`) sorted, as the tool sorts
+	/// them by the names that a renaming changes.
+	private static func sortingImportsOfTypes(in code: String) -> String {
+		func importsType(_ line: Substring) -> Bool {
+			line.hasPrefix("import ") && line.split(separator: " ").count == 3
+		}
+		var lines = [Substring]()
+		var imports = [Substring]()
+		for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
+			if importsType(line) {
+				imports.append(line)
+			} else {
+				lines += imports.sorted() + [line]
+				imports = []
+			}
+		}
+		return (lines + imports.sorted()).joined(separator: "\n")
 	}
 
 	/// The names to give the files of `fixture`, in its order: their own names or, when this renaming reverses
@@ -7903,7 +7923,7 @@ enum GraphFuzzerGenerator {
 			var keptSendableFill: GraphFuzzerRandomNumberGenerator
 			/// Two calls of a seam, each beneath a type that declares the value the fill reads, whose root dispatcher hands the
 			/// fill the caller's value (`holeRootDispatcherHandsCallersValue`). With the dispatcher judged by its text, so a
-			/// caller's value spelled by its label looks like none (`FillDispatcher.handsCallerDeclarations` before the walk),
+			/// caller's value spelled by its label looks like none,
 			/// seeds 19 and 21 of the `generateDependencyTree` corpus build other values than the visible build: the root
 			/// declares the dispatcher at its top, which hands each fill the root's `holePaneSession`, not its screen's.
 			var paneCalls: GraphFuzzerRandomNumberGenerator
@@ -12534,8 +12554,8 @@ enum GraphFuzzerGenerator {
 
 		/// Adds a seam whose one case nested by type has a place beneath each of three parents, as
 		/// `addingPlacesOfOneCaseShapes` does, in a shape the tool rejects by design with an error that names a place: the
-		/// places' fills are alike, so the call builds the first place's and one more, which stands for the third
-		/// (`ScopeGenerator.FillStoodFor`), and each place must still be reported as its own fill would report it. One of three shapes, by roll:
+		/// places' fills are alike, so the call builds the first place's and one more, which stands for the third,
+		/// and each place must still be reported as its own fill would report it. One of three shapes, by roll:
 		///
 		/// - `StoodForHome` builds `stoodForShellBuilder`, an instantiator of `StoodForShell`, which builds `StoodForA` to
 		///   `StoodForC`; each builds `StoodForPanel`, the holder of a place of `StoodForApi`, one of them, by roll, through
@@ -12859,7 +12879,7 @@ enum GraphFuzzerGenerator {
 		/// `KeptHome` again and `KeptRelay`, a seam that builds `KeptHome`, and now and then receives `KeptLogger`.
 		/// `KeptRoot` calls `KeptHome` itself and through `KeptBoth`, a seam that builds it through an instantiator and now
 		/// and then by value too, so the two calls spell `KeptHome`'s `KeptHanded` dispatcher apart and the root keeps each
-		/// call's dispatchers in that call (`RootFunctionHoisting`). Each fill of `KeptService` in one call builds
+		/// call's dispatchers in that call. Each fill of `KeptService` in one call builds
 		/// `KeptRelay`, whose dispatcher the call holds after the fill: written once per fill, one scope declared it more
 		/// than once, which does not compile. `keptDispatcherRandom` draws only for this pass, after every other.
 		private mutating func addingDispatcherKeptBesideFills(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
@@ -16343,8 +16363,10 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 				Range(match.range(at: index), in: line).map { String(line[$0]) } ?? ""
 			}
 		}
+		// Another module's code names a seam by its alias in a level's type and by its own name in a call.
+		let typesByAlias = GraphFuzzerOracle.typesByAlias(declaredIn: generatedFiles.values)
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) where !contents.isEmpty {
-			let lines = contents.components(separatedBy: "\n")
+			let lines = GraphFuzzerOracle.spellingTypesOfAliases(in: contents, typesByAlias: typesByAlias).components(separatedBy: "\n")
 			var extendedType: String?
 			// A call inside a fill passes the seam's dispatcher, which reaches the fill.
 			var dispatcherNamesBySeam = [String: Set<String>]()
@@ -17484,10 +17506,6 @@ struct GraphFuzzerFailure: Equatable {
 		/// A base corpus graph's generated `mock()` – a root's, or a mocked type's beside its mirror – builds other values
 		/// than the production build of the same tree (`GraphFuzzerValueOraclePlan`).
 		case mockBuildsOtherValuesThanProduction = "a generated mock builds other values than the production build of the same tree"
-		/// A base corpus graph's mock laid out from node records builds other values than the tree's mock of the same
-		/// value-oracle fixture, or initializes its instances in another order (`GraphFuzzerValueOracleRun.mockOrderGraph`).
-		/// The tree's mocks are 2.4.4's, so a mock the records lay out keeps 2.4.4's creation order wherever it is on.
-		case recordsMockBuildsOtherwiseThanTreeMock = "a mock laid out from node records builds otherwise than the tree's mock"
 		/// The tool rejects the value-oracle fixture of a base corpus graph it accepts: a mirror the model got wrong, a mock
 		/// accepting a tree production rejects, or a root's mock rejected where the root is accepted.
 		case valueOracleFixtureRejected = "the tool rejects the value-oracle fixture of a graph it accepts"
@@ -17557,7 +17575,6 @@ struct GraphFuzzerFailure: Equatable {
 		/// The tool rejects the remedy of places of one builder that forward other values, whose places forward the same
 		/// values (`GraphFuzzerToolRuns.forwardingRemedyFailure`). No known issue lists it.
 		case remedyOfPlacesForwardingOtherValuesRejected = "the remedy of places of one builder that forward other values is rejected"
-		case rootFunctionTextDiffersForOneKey = "two root functions of one root with one key have different text"
 		/// A second path to a type that holds a place adds or changes a level, or, where the generator nests by type, an
 		/// enum, a case, a struct or a field, besides its own property's case (`GraphFuzzerToolRuns.secondPathFailure`).
 		case secondPathChangesScope = "a second path to a type that holds a place changes the scope beyond its own case"
@@ -18438,7 +18455,6 @@ struct GraphFuzzerToolRuns {
 		lineShiftRuns: (run: GraphFuzzerToolRun, shiftedRun: GraphFuzzerToolRun)? = nil,
 		valueOracle: GraphFuzzerValueOracleRun? = nil,
 		withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)? = nil,
-		rootFunctionKeyDisagreements: [String] = [],
 		withoutSecondPath: GraphFuzzerSecondPathRun? = nil,
 		remedyRuns: [GraphFuzzerRemedyRun] = [],
 		builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun] = [],
@@ -18457,7 +18473,6 @@ struct GraphFuzzerToolRuns {
 		self.builderSurfaceRuns = builderSurfaceRuns
 		self.drawnHolePlaces = drawnHolePlaces
 		self.withoutSecondHolePlaceOutcome = withoutSecondHolePlaceOutcome
-		self.rootFunctionKeyDisagreements = rootFunctionKeyDisagreements
 		self.withoutSecondPath = withoutSecondPath
 		self.remedyRuns = remedyRuns
 		self.fixture = fixture
@@ -18497,8 +18512,6 @@ struct GraphFuzzerToolRuns {
 	let readTwinPluginOutcome: GraphFuzzerToolOutcome?
 	let valueOracle: GraphFuzzerValueOracleRun?
 	let withoutSecondHolePlaceOutcome: (place: String, outcome: GraphFuzzerToolOutcome)?
-	/// Each key a root reaches root functions of with two texts (`collectingRootFunctionKeyDisagreements(during:)`).
-	let rootFunctionKeyDisagreements: [String]
 	let withoutSecondPath: GraphFuzzerSecondPathRun?
 	let remedyRuns: [GraphFuzzerRemedyRun]
 	let builderSurfaceRuns: [GraphFuzzerBuilderSurfaceRun]
@@ -18535,18 +18548,6 @@ struct GraphFuzzerToolRuns {
 			seed: fixture.seed,
 			kind: .secondPathChangesScope,
 			details: "The second path `\(withoutSecondPath.typeName).\(withoutSecondPath.label)`:\n\(changes.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)\nWithout its second path:\n\(withoutSecondPath.outcome.description)",
-		)
-	}
-
-	/// The failure of a graph one of whose roots reaches two root functions with one key and different text, or `nil`: a
-	/// root declares a root function once per name, from the first call that reaches it (`RootFunctionHoisting`), so its
-	/// key must name everything its text is a function of. Nothing in the generator compares the text.
-	var rootFunctionKeyFailure: GraphFuzzerFailure? {
-		guard !rootFunctionKeyDisagreements.isEmpty else { return nil }
-		return GraphFuzzerFailure(
-			seed: fixture.seed,
-			kind: .rootFunctionTextDiffersForOneKey,
-			details: "\(rootFunctionKeyDisagreements.joined(separator: "\n"))\nThis graph:\n\(firstOutcome.description)",
 		)
 	}
 
@@ -19293,7 +19294,7 @@ enum GraphFuzzerOracle {
 			let renamedGraphFailures = runs.renamedGraphFailures(refutingOrderOf: valueComparisons.listOrderRefutations[runs.fixture.seed] ?? [:])
 			var failures = [runs.runsDifferFailure, runs.cleanSubtreeSkipFailure, runs.differentialFailure, runs.acceptanceDifferentialFailure, runs.integrationsDisagreeFailure, runs.storedSeamSignaturesDisagreeFailure, runs.visibleBuildFailure, runs.publicMockAcceptanceFailure, runs.seamRejectedWhereInlineAcceptsFailure, runs.nilArgumentFailure, runs.tierAccessFailure, runs.publicMockAccessFailure, runs.publicMockRootLevelFailure, runs.publicMockOverrideClosureFailure, runs.publicMockOverridesOrderFailure, runs.omittedValueFailure, codeCompilationFailures[runs.fixture.seed], runs.valueOracleFixtureFailure].compactMap(\.self)
 			failures.append(contentsOf: valueComparisons.failures[runs.fixture.seed] ?? [])
-			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.rootFunctionKeyFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
+			failures.append(contentsOf: [runs.wrapperParameterFailure, runs.generatedCodeCallsEntryMeantForPeopleFailure, runs.generatedOnlyInitializerTakesDefaultFailure, runs.carrierMemberReadApartFailure, runs.configurationStorageFailure, runs.handWrittenMockBypassFailure, runs.readTwinFailure, runs.lineShiftFailure, runs.multiModuleRuns.compactMap(\.lineShiftFailure).first, runs.holeNameStabilityFailure, runs.builderSurfaceFailure, builderCallFailures[runs.fixture.seed], runs.builderLabelFailure, runs.sameSupplyFailure, runs.sameSupplyEditRejectedFailure, runs.addedSupplyFailure, runs.forwardedValuesFailure, runs.forwardingRemedyFailure, runs.remedyBuildersFailure, runs.callingMockFailure, runs.secondPathFailure, runs.multiModuleFailures.first, runs.remedyFailure, runs.querySuppliersFailure, runs.queryUnfulfilledFailure, runs.queryDeletionFailure].compactMap(\.self))
 			// Whether a closure a level function returns keeps a level's values, read from the generated text, so it judges
 			// with compiles and without.
 			let levelFunctionCaptures: GraphFuzzerLevelFunctionCaptures? = if case let .accepted(generatedFiles, _) = runs.firstOutcome {
@@ -19448,13 +19449,7 @@ enum GraphFuzzerOracle {
 				creationOrderScope: holeFills(of: runs.fixture, holderTypeNames: nil).map { DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, holeFills: $0) },
 			))
 		}
-		// A base corpus graph whose mocks laid out from node records differ from the tree's.
-		let mockOrderGraphs = toolRuns.compactMap { runs -> (runs: GraphFuzzerToolRuns, graph: DifferentialValueGraph)? in
-			guard runs.valueOracleGraphIsCompared, let graph = runs.valueOracle?.mockOrderGraph else { return nil }
-			return (runs, graph)
-		}
-		guard let allComparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs + mockOrderGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }
-		let comparisons = Array(allComparisons.dropLast(mockOrderGraphs.count))
+		guard let comparisons = try await compare(graphs + visibleGraphs + valueOracleGraphs, isolating: isolatedSeeds, filesToDelete: &filesToDelete) else { return ValueComparisons() }
 		// A renamed graph's code that differs from the graph's only in the order of its label-sorted lists and blocks is that
 		// order only if it means the same: with its renaming undone, it must compile with the graph and build the values the
 		// graph's own code builds, against the same inline build. A seed's renamed graphs declare its types again, so each
@@ -19499,25 +19494,6 @@ enum GraphFuzzerOracle {
 				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
 					seed: runs.fixture.seed,
 					kind: .valueOracleFixtureDoesNotCompile,
-					details: "\(error)\n\(builds)",
-				))
-			}
-		}
-		for ((runs, _), comparison) in zip(mockOrderGraphs, allComparisons.suffix(mockOrderGraphs.count)) {
-			let builds = "What the tool generated with mocks laid out from node records:\n\(runs.valueOracle?.outcome?.description ?? "")\nWith every mock built by the tree:\n\(runs.valueOracle?.treeOutcome?.description ?? "")"
-			switch comparison.result {
-			case let .success(valueComparison):
-				guard !valueComparison.differences.isEmpty else { continue }
-				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
-					seed: runs.fixture.seed,
-					kind: .recordsMockBuildsOtherwiseThanTreeMock,
-					details: "\(valueComparison.differences.map(\.description).joined(separator: "\n"))\n\(valueComparison.report)\(builds)",
-					valueDifferences: valueComparison.differences.map(\.description),
-				))
-			case let .failure(error):
-				failures[runs.fixture.seed, default: []].append(GraphFuzzerFailure(
-					seed: runs.fixture.seed,
-					kind: .recordsMockBuildsOtherwiseThanTreeMock,
 					details: "\(error)\n\(builds)",
 				))
 			}
@@ -20196,20 +20172,14 @@ enum GraphFuzzerOracle {
 		// The validation walk skips a subtree whose walk along an equal context completed and found nothing. A graph whose
 		// first run skipped one is run again with no skip, which must give the same outcome (`cleanSubtreeSkipFailure`).
 		let (skippedSubtrees, skippedSubtreesContinuation) = AsyncStream.makeStream(of: Void.self)
-		// Every root's root functions with one key must have one text (`rootFunctionKeyFailure`).
-		// A base corpus graph the tool accepts is run again as its value-oracle fixture (below), whose R6 check reads the
-		// homes of both runs' mocks put back inline, from the claims each run records (`GraphFuzzerRestoredHomes`).
 		let runsValueOracle = compileVerificationIsEnabled && GraphFuzzerGeneratorFeature.features(drawnIn: fixture).isEmpty && fixture.modules == nil
-		let (firstRunAndClaims, rootFunctionKeyDisagreements) = try await collectingRootFunctionKeyDisagreements(during: {
-			try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
-				if case .skippedCleanSubtree = observation {
-					skippedSubtreesContinuation.yield()
-				}
-			}) {
-				try await collectingHomeClaims(if: runsValueOracle) { try await toolRun(of: fixture) }
+		let firstRun = try await ValidationWalkObservation.$observer.withValue(TaskLocalFunction { observation in
+			if case .skippedCleanSubtree = observation {
+				skippedSubtreesContinuation.yield()
 			}
-		})
-		let (firstRun, drawnHomeClaims) = firstRunAndClaims
+		}) {
+			try await toolRun(of: fixture)
+		}
 		let firstOutcome = firstRun.outcome
 		skippedSubtreesContinuation.finish()
 		var skippedSubtreeCount = 0
@@ -20270,18 +20240,10 @@ enum GraphFuzzerOracle {
 		if runsValueOracle, case let .accepted(generatedFiles, _) = firstOutcome {
 			let storingFixture = nameRenaming.map(GraphFuzzerGenerator.storingFixture(of: drawnFixture).renamed(by:))
 			let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: storingFixture)
-			let (valueOracleOutcome, valueOracleHomeClaims) = plan.modelFailures.isEmpty
-				? try await collectingHomeClaims(if: true) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
-				: (nil, [:])
-			// Where mock roots are laid out from node records, the fixture is generated again with every mock built by the
-			// tree, whose mocks are 2.4.4's, which the records' mocks must match in values and creation order. That run's
-			// mock roots are none of the run observed, so it reports to no observer.
-			let treeOutcome = valueOracleOutcome != nil && NodeRecordsChecks.laysOutMockRoots
-				? try await NodeRecordsObservation.$observer.withValue(nil) {
-					try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
-				}
+			let valueOracleOutcome = plan.modelFailures.isEmpty
+				? try await toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false))
 				: nil
-			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, drawnHomeClaims: drawnHomeClaims, valueOracleHomeClaims: valueOracleHomeClaims, treeOutcome: treeOutcome)
+			valueOracle = GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome)
 		}
 		// A graph with a hole drawn with a second place of it is run again without that place, which must leave every builder
 		// label and case name the tool generates as it is (`holeNameStabilityFailure`). Regenerated from the seed, so only a
@@ -20373,7 +20335,6 @@ enum GraphFuzzerOracle {
 			lineShiftRuns: lineShiftedRun.map { (run: firstRun, shiftedRun: $0) },
 			valueOracle: valueOracle,
 			withoutSecondHolePlaceOutcome: withoutSecondHolePlaceOutcome,
-			rootFunctionKeyDisagreements: rootFunctionKeyDisagreements,
 			withoutSecondPath: withoutSecondPath,
 			remedyRuns: remedyRuns,
 			builderSurfaceRuns: builderSurfaceRuns,
@@ -20396,25 +20357,6 @@ enum GraphFuzzerOracle {
 	///     seam or public mock would.
 	///   - discardingStoredSeamSignatures: Whether each module of a graph split across modules computes the signatures of
 	///     the seams it calls from the declarations, rather than reading them from their modules' `.safedi` files.
-	/// What `body` returns, with the claims of each `mock()` that calls homes the tool recorded while it ran
-	/// (`MockHomeClaimsObservation`), by the mocked type's spelling; none where `collects` is `false`, so a run that reads
-	/// none computes none.
-	static func collectingHomeClaims<T>(if collects: Bool, during body: () async throws -> T) async throws -> (T, [String: MockHomeClaims]) {
-		guard collects else { return try await (body(), [:]) }
-		let (stream, continuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
-		let value = try await MockHomeClaimsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body()
-		}
-		continuation.finish()
-		var claimsByType = [String: MockHomeClaims]()
-		for await claims in stream {
-			for (type, claim) in claims {
-				claimsByType[type.asSource] = claim
-			}
-		}
-		return (value, claimsByType)
-	}
-
 	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, writesDOTTrees: Bool = false) async throws -> GraphFuzzerToolOutcome {
 		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees).outcome
 	}
@@ -20587,6 +20529,7 @@ enum GraphFuzzerOracle {
 				|| beginsPublicConfigurationDeclaration(at: index)
 				|| declaresTypeOfItsModule(lines[index])
 				|| declaresFunctionOfItsModule(lines[index])
+				|| declaresTypeAliasOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
 					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
@@ -20600,6 +20543,10 @@ enum GraphFuzzerOracle {
 		/// Whether `line` begins a function SafeDI declares once for the module at file scope.
 		func declaresFunctionOfItsModule(_ line: Substring) -> Bool {
 			functionOfItsModuleStarts.contains(where: line.hasPrefix)
+		}
+		/// Whether `line` declares the alias by which other modules' code names a library type, at file scope after its extension.
+		func declaresTypeAliasOfItsModule(_ line: Substring) -> Bool {
+			typeAliasOfItsModuleStarts.contains(where: line.hasPrefix)
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -20616,15 +20563,17 @@ enum GraphFuzzerOracle {
 				continue
 			}
 			let isConditional = lines[index].hasPrefix("#if ")
-			let isForwarder = lines[index].hasPrefix("@usableFromInline ")
-			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
+			let isTypeAlias = declaresTypeAliasOfItsModule(lines[index])
+			let isOneLine = isTypeAlias || lines[index].hasPrefix("@usableFromInline ")
+			let end = isOneLine ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
 			guard !declaresFunctionOfItsModule(lines[index]) else {
 				functionsBeforeTheirFile.append(block.joined(separator: "\n"))
 				index = end + 1
 				continue
 			}
-			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
+			let aliasedType = isTypeAlias ? lines[index].range(of: " = ").map { String(lines[index][$0.upperBound...]) } : nil
+			let extendedType = aliasedType ?? block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
 			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
 			} else if !isConditional {
@@ -20654,6 +20603,11 @@ enum GraphFuzzerOracle {
 			let moduleName = String(fileName.prefix { $0 != "/" })
 			var block = [Substring]()
 			func endBlock() {
+				// The last import before an `#endif`: which one that is differs, since each of the plugin's files imports by
+				// itself only the types that it names.
+				if block.first?.hasPrefix("import ") == true {
+					block.removeAll { $0 == "#endif" }
+				}
 				let text = block.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
 				if !text.isEmpty {
 					blocksByModuleName[moduleName, default: []].insert(text)
@@ -20741,11 +20695,41 @@ enum GraphFuzzerOracle {
 	/// block, a public mock's module-level configuration or a forwarder of a default, a function or a type the module
 	/// declares once, or an import. A type of the module follows an extension in one flow and a configuration in the other
 	/// (public mock corpus seed 137, `__safeDI_Made`), so without a start of its own it would make the block before it differ.
-	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts + typeOfItsModuleStarts
+	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts + typeOfItsModuleStarts + typeAliasOfItsModuleStarts
 
 	/// How the first line of a function SafeDI declares once for a module, at file scope, begins: the function of a library's
 	/// level that reads nothing around it, plain or `@Sendable`.
 	static let functionOfItsModuleStarts = ["nonisolated func __safeDI_", "@Sendable nonisolated func __safeDI_"]
+
+	/// How the alias by which other modules' code names a library type, at file scope, begins.
+	static let typeAliasOfItsModuleStarts = ["public typealias __safeDI_", "package typealias __safeDI_"]
+
+	/// The library types that the aliases `contents`, generated files, declare stand for, by the alias’s name.
+	static func typesByAlias(declaredIn contents: some Sequence<String>) -> [String: String] {
+		var typesByAlias = [String: String]()
+		for line in contents.lazy.flatMap({ $0.split(separator: "\n") }) where typeAliasOfItsModuleStarts.contains(where: line.hasPrefix) {
+			let words = line.split(separator: " ")
+			if words.count == 5 {
+				typesByAlias[String(words[2])] = String(words[4])
+			}
+		}
+		return typesByAlias
+	}
+
+	/// `code` with each alias of `typesByAlias` spelled as the type it stands for.
+	static func spellingTypesOfAliases(in code: String, typesByAlias: [String: String]) -> String {
+		var spelled = ""
+		var name = ""
+		for character in code + " " {
+			if character.isLetter || character.isNumber || character == "_" {
+				name.append(character)
+			} else {
+				spelled += (typesByAlias[name] ?? name) + String(character)
+				name = ""
+			}
+		}
+		return String(spelled.dropLast())
+	}
 
 	/// How the first line of a type SafeDI declares once for a module, at file scope, begins.
 	static let typeOfItsModuleStarts = ["", "nonisolated "].flatMap { isolation in

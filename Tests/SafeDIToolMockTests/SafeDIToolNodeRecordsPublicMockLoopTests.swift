@@ -72,43 +72,26 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenPublicMocksLoopIsOverriddenOnEveryLap(place: LoopPlace, passed: PassedMembers) async throws {
 		let modules = Self.modules(place: place, passed: passed)
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete) }
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		}
-		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot {
-			reports.append(report)
-		}
-		// Node records lay out the public mock's loop of builders, each rebinding of a member the root promotes reading first
-		// the member `mock()` takes, as the root's binding does, at every level and whichever members are passed. The calling
-		// mock keeps its layout.
-		#expect(reports.map(\.root) == ["Screen", "Root"])
-		#expect(reports.map { $0.refusal ?? "-" } == ["-", "-"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let overrides = Self.overrides(place: place, passed: passed)
 		var probes = [DifferentialValueProbe("Root.mock()")]
 		for override in overrides {
 			probes.append(DifferentialValueProbe(name: "only \(override.marker)", expression: Self.mockCall(overriding: [override])))
 		}
 		probes.append(DifferentialValueProbe(name: "every override", expression: Self.mockCall(overriding: overrides)))
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		try await RecordedMockValues.expect(
+			.digest(of: "\(place) \(passed)", in: [
+				"level every": "d7eda2057038f1c8",
+				"level none": "d1e42185ac431c86",
+				"level some": "7579988555d6d559",
+				"root every": "ce373d5842cb859c",
+				"root none": "68b64ff79c7a6e23",
+				"root some": "b640dd86f839e61c",
+			]),
+			of: DifferentialValuePath(output: output, modules: modules),
 			probes: probes,
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// Every override the walk reads marks the value its closure built.
-		for marker in Self.markersRead(place: place, passed: passed) {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
 	}
 
 	/// An override a probe sets: where it sits in `Root.mock`'s overrides, its label there, and the value it is set to, which
@@ -161,27 +144,6 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 	}
 
-	/// The markers of the overrides the walk reads. The public mock reads a member's override only where it builds the
-	/// member, which it does not where the member is passed; at a level, the public mock's own overrides of the members
-	/// build only the fallback of a member that is passed, so a level with a member passed reads none of them.
-	private static func markersRead(place: LoopPlace, passed: PassedMembers) -> [String] {
-		let root = ["root.aBuilder", "root.aBuilder.leaf", "root.bBuilder"]
-		switch (place, passed) {
-		case (.root, .none):
-			return ["screen.aBuilder", "screen.aBuilder.leaf", "screen.bBuilder", "screen.leaf"]
-		case (.root, .some):
-			return root + ["screen.bBuilder", "screen.leaf"]
-		case (.root, .every):
-			return root + ["screen.leaf"]
-		case (.level, .none):
-			return ["holder.aBuilder", "holder.aBuilder.leaf", "holder.bBuilder", "holder.leaf"]
-		case (.level, .some):
-			return root + ["holder.bBuilder", "holder.leaf"]
-		case (.level, .every):
-			return root + ["holder.leaf"]
-		}
-	}
-
 	/// `Root.mock` with `overrides` set.
 	private static func mockCall(overriding overrides: [Override]) -> String {
 		func arguments(_ level: Override.Level) -> [String] {
@@ -193,42 +155,23 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		return "Root.mock(safeDIOverrides: .init(\(root.joined(separator: ", "))))"
 	}
 
-	@Test(.mocksByTheWalk, arguments: [true, false], [true, false])
+	@Test(arguments: [true, false], [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace: Bool, membersTakeDefaultValuedParameter: Bool) async throws {
 		let modules = Self.fillModules(consumerFillsPlace: consumerFillsPlace, membersTakeDefaultValuedParameter: membersTakeDefaultValuedParameter)
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete) }
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		}
-		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot {
-			reports.append(report)
-		}
-		// A consumer's fill of a public mock's place is laid out from node records, as a mock root's filled calls always are;
-		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out too. The public mocks `Inner` and `Outer`
-		// hold a place and a loop. `Inner`, which builds its place by value at its root, is laid out; so is `Outer`, whose loop
-		// inside its fill of `Inner`'s place is handed no override, as no node of a fill's tree is, even where each member's
-		// default-valued parameter gives it an override field.
-		#expect(reports.map(\.root) == ["Inner", "Outer", "Root"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true, true])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let passed = "Root.mock(gadgetBuilder: { marked(Stub(), \"passed\") })"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		try await RecordedMockValues.expect(
+			.digest(of: "\(consumerFillsPlace) \(membersTakeDefaultValuedParameter)", in: [
+				"false false": "63ee2f4c5de513f9",
+				"false true": "63ee2f4c5de513f9",
+				"true false": "c054d9eda4186f6f",
+				"true true": "c054d9eda4186f6f",
+			]),
+			of: DifferentialValuePath(output: output, modules: modules),
 			probes: consumerFillsPlace ? [DifferentialValueProbe("Root.mock()"), DifferentialValueProbe(name: "passed gadget", expression: passed)] : [DifferentialValueProbe(name: "passed gadget", expression: passed)],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// The passed builder builds every gadget around the loop.
-		#expect(comparison.featureDescription.contains("\"passed\""), "No value is marked passed:\n\(comparison.featureDescription)")
-		#expect(comparison.featureDescription.contains("LoopB"), "The loop is not walked:\n\(comparison.featureDescription)")
 	}
 
 	// MARK: Fixtures

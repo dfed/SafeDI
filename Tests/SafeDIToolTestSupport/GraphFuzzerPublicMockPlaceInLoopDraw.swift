@@ -31,7 +31,9 @@
 /// round on.
 ///
 /// A `Motor` may require the `Leaf` itself, and then the place holds the `Oak` (`2`) that `Home`’s mock builds. While the mock
-/// counted the `Label` that the place holds as what `Motor` requires, it built the `Oak` after the call that needs it.
+/// counted the `Label` that the place holds as what `Motor` requires, it built the `Oak` after the call that needs it. What
+/// `Motor` requires hides nothing from `Gauge`, which holds the `Label` a test sets there too. While the mock counted it
+/// among what `Kiosk` needs, `Gauge` held nothing. 2.4.6 offers no such entry where the loop is `Sendable`.
 ///
 /// Every type’s name starts with `K<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
@@ -84,6 +86,11 @@ enum GraphFuzzerPublicMockPlaceInLoopDraw {
 		let isReversed: Bool
 		/// Whether `Motor` requires the `Leaf` in place of reading the `Label`.
 		let motorRequiresLeaf: Bool
+
+		/// Whether `Gauge` reads the `Label` that a test sets while `Motor`, which fills the place beside it, requires the `Leaf`.
+		var handsLabelBesideMotorThatRequiresLeaf: Bool {
+			motorRequiresLeaf && hasGauge && ownRead != .leaf
+		}
 
 		var typePrefix: String {
 			"K\(seed)_"
@@ -197,11 +204,13 @@ enum GraphFuzzerPublicMockPlaceInLoopDraw {
 		}
 		let expectedGauge = !draw.hasGauge ? "" : draw.ownRead == .leaf ? "0" : "1"
 		let nothing = probe("nothing", arguments: "", expectedRound: (draw.motorRequiresLeaf ? "2" : "0") + (draw.hasGauge ? "0" : ""))
-		// The plain name goes to the `Leaf` where `Kiosk` receives it, or where only a `Shelf` reads the label beneath `Kiosk`. A graph
-		// with a `Motor` that requires the `Leaf` sets none.
-		let override = draw.ownRead == .leaf || (draw.shelf != .absent && !draw.hasGauge) ? "leaf_\(prefix)Label" : "leaf"
-		return draw.motorRequiresLeaf ? [nothing] : [
-			probe("set", arguments: "safeDIOverrides: .init(\(override): \(prefix)SetLabel())", expectedRound: "1" + expectedGauge),
+		// No type reads the `Label` where `Kiosk` receives the `Leaf`, or without a `Gauge`, if `Motor` requires the `Leaf`.
+		guard !draw.motorRequiresLeaf || draw.handsLabelBesideMotorThatRequiresLeaf else { return [nothing] }
+		// The plain name goes to the `Leaf` where `Kiosk` or `Motor` requires it, or where only a `Shelf` reads the label beneath
+		// `Kiosk`.
+		let override = draw.ownRead == .leaf || draw.motorRequiresLeaf || (draw.shelf != .absent && !draw.hasGauge) ? "leaf_\(prefix)Label" : "leaf"
+		return [
+			probe("set", arguments: "safeDIOverrides: .init(\(override): \(prefix)SetLabel())", expectedRound: (draw.motorRequiresLeaf ? "2" : "1") + expectedGauge),
 			nothing,
 		]
 	}

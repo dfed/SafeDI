@@ -1206,6 +1206,22 @@ struct SafeDIToolReleaseAcceptanceTests {
 		}
 	}
 
+	/// The planted fault: a tool whose process a signal ends, over a graph of one module and one split into several.
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.base, .crossModuleFilled])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func run_reportsATrap_whenASignalEndsTheToolsProcess(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let tool = try SafeDIToolBaseComparisonTests.script("kill -ILL $$", filesToDelete: &filesToDelete)
+		let release = GraphFuzzerRelease(name: "a tool that crashes", tool: .executable(tool), runtimeSource: nil)
+		let run = try await GraphFuzzerReleaseAcceptance.run(release, over: corpus.fixture(forSeed: 0), filesToDelete: &filesToDelete)
+		#expect(run == GraphFuzzerReleaseRun(outcome: .trapped(description: "The tool crashed: signal 4 ended its process.")))
+	}
+
 	/// The planted fault: a graph listed as trapping that this tree builds. Its values are compared all the same, and the
 	/// problem the long run fails with names it.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))

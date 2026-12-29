@@ -137,7 +137,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Outer.__safeDI_ServiceCarrier<any Service> {
 		            .init(service: { DefaultService() })
 		        }
 		        func __safeDI_outer() -> Outer {

@@ -143,7 +143,7 @@ struct SafeDIToolSeamFillReadsLibraryValueTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_serviceBuilder() -> Page.__safeDI_ServiceCarrier<any Service> {
+		        func __safeDI_serviceBuilder() -> __safeDI_Feature_Page.__safeDI_ServiceCarrier<any Service> {
 		            .init(service: { __safeDI_service() })
 		        }
 		        func __safeDI_service() -> LiveService {

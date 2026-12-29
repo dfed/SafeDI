@@ -652,7 +652,7 @@ extension SeamSignature.Hole.CycleReentryDeclaration: BinarySchemaMember {
 				BinaryLayoutField("calledSeamType", \.calledSeamType),
 				BinaryLayoutField("placeIsInFurtherSendableFunction", \.placeIsInFurtherSendableFunction),
 			],
-			unwrittenProperties: [],
+			unwrittenProperties: ["isReadFromRecord"],
 		)
 	}
 
@@ -695,6 +695,7 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: BinarySchemaMember {
 				BinaryLayoutField("pathPlace", \.pathPlace),
 				BinaryLayoutField("callingType", \.callingType),
 				BinaryLayoutField("callProperty", \.callProperty),
+				BinaryLayoutField("canBeDeclaredBeforeCall", \.canBeDeclaredBeforeCall),
 				BinaryLayoutField("calledSeam", \.calledSeam),
 				BinaryLayoutField("reenteredPlace", \.reenteredPlace),
 				BinaryLayoutField("reenteredSeamModule", \.reenteredSeamModule),
@@ -712,6 +713,7 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: BinarySchemaMember {
 			pathPlace: reader.read(),
 			callingType: reader.read(),
 			callProperty: reader.read(),
+			canBeDeclaredBeforeCall: reader.read(),
 			calledSeam: reader.read(),
 			reenteredPlace: reader.read(),
 			reenteredSeamModule: reader.read(),
@@ -726,6 +728,7 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: BinarySchemaMember {
 		writer.write(pathPlace)
 		writer.write(callingType)
 		writer.write(callProperty)
+		writer.write(canBeDeclaredBeforeCall)
 		writer.write(calledSeam)
 		writer.write(reenteredPlace)
 		writer.write(reenteredSeamModule)
@@ -1287,6 +1290,7 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 		.structure(
 			fields: [
 				BinaryLayoutField("key", \.key),
+				BinaryLayoutField("moduleNameOfSeamTypeAlias", \.moduleNameOfSeamTypeAlias),
 				BinaryLayoutField("typeName", \.typeName),
 				BinaryLayoutField("rootTypeName", \.rootTypeName),
 				BinaryLayoutField("builderLabel", \.builderLabel),
@@ -1294,13 +1298,14 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 				BinaryLayoutField("describesActor", \.describesActor),
 				BinaryLayoutField("takesValuesPositionally", \.takesValuesPositionally),
 			],
-			unwrittenProperties: ["labelsWithheld"],
+			unwrittenProperties: ["seamTypeAliasName", "labelsWithheld"],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
 		try self.init(
 			key: reader.read(),
+			moduleNameOfSeamTypeAlias: reader.read() as String?,
 			typeName: reader.read(),
 			rootTypeName: reader.read() as String?,
 			builderLabel: reader.read(),
@@ -1312,6 +1317,7 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(key)
+		writer.write(moduleNameOfSeamTypeAlias)
 		writer.write(typeName)
 		writer.write(rootTypeName)
 		writer.write(builderLabel)

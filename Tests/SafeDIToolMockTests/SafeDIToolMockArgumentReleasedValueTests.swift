@@ -46,7 +46,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 
 	/// `Leaf` is built beneath `Plain`, which an `Instantiator` builds, and beneath `Shared`, which a `SendableInstantiator` builds. An
 	/// override at either place changes only that place.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsEachPlacesOverride_whenOneTypeIsBuiltByAPlainAndByASendableBuilder() async throws {
 		try await expectReleasedValues(
@@ -88,7 +88,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `Leaf` receives `theme` only if available and builds itself again, and its mock is called without a theme and with one.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsTheOverrideRoundTheLoop_whenTheMockedTypeReceivesItOnlyIfAvailable() async throws {
 		try await expectReleasedValues(
@@ -119,7 +119,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `Leaf` requires `theme` and receives `style` only if available, and builds itself again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsBothOverridesRoundTheLoop_whenTheMockedTypeRequiresOneAndReceivesTheOtherOnlyIfAvailable() async throws {
 		try await expectReleasedValues(
@@ -158,7 +158,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `Leaf` receives `token` only if available, and its own child requires it as a builder.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNil_whenAChildOfTheReaderRequiresTheLabelInAnotherForm() async throws {
 		try await expectReleasedValues(
@@ -185,7 +185,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	/// `Root` requires `token` as a builder and `source`, whose `Leaf` receives `token` only if available; `Holder` builds `Source`
 	/// again. The `Leaf` of the required `source` holds the override, and the one beneath `Holder`, which `Root`’s builder hides
 	/// `token` from, holds `nil`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsTheOverrideToTheRequiredSourceOnly_whenTheMockedTypeRequiresTheLabelInAnotherForm() async throws {
 		try await expectReleasedValues(
@@ -224,7 +224,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 
 	/// `Holder` requires `token` as a builder, which hides the mock’s `token` from the `Leaf` beneath it. The `Leaf` of the `source`
 	/// that `Root` requires holds the override.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsTheOverrideOnlyWhereNoRequiredReceiveHidesIt_whenATypeBeneathTheMockedOneRequiresAnotherForm() async throws {
 		try await expectReleasedValues(
@@ -262,7 +262,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `A` builds `Leaf`, which receives `token` only if available, and `B`, which requires `token` as a builder and builds `A` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsTheOverrideOnEveryLap_whenARequiredReceiveInAnotherFormIsAboveTheReaderFromTheSecondLapOn() async throws {
 		try await expectReleasedValues(
@@ -318,7 +318,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 	}
 
 	/// `Root` requires twenty labels as builders, in one order and its reverse, and `Leaf` receives each only if available.
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNilForEveryLabel_whenTheMockedTypeRequiresTwentyLabelsInAnotherForm(reversed: Bool) async throws {
 		try await expectReleasedValues(
@@ -336,7 +336,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 
 	/// Of each layer’s two types, the left requires the layer’s token by value, which hides its builder from the `Reader` beneath,
 	/// and the right requires nothing. `Leaf` makes the mock hold both forms of each token.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_hidesEachLabelBeneathItsOwnLayerOnly_whenEachLayerRequiresOneLabelOnOneSide() async throws {
 		try await expectReleasedValues(
@@ -392,7 +392,7 @@ struct SafeDIToolMockArgumentReleasedValueTests: ~Copyable {
 
 	/// `Feature0` receives `mark`, each feature builds the next, and the last declares `mark` and builds `Feature0` again. The loop is
 	/// deeper than the stack of a test’s thread holds recursion for.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachLapItsOwnValue_whenLoopRunsThroughTwoHundredTypes() async throws {
 		try await expectReleasedValues(

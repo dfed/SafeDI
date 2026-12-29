@@ -765,7 +765,7 @@ extension DependencyTreeGenerator {
 	/// children require one another) and `validateMockRootScopeForCycles` (mock graph after `@Received` promotion).
 	///
 	/// Rejected:
-	/// - A cycle closed by a receive (`closingReceive` is not `nil`) of a property that is no instantiator, whatever its
+	/// - A cycle closed by a receive (`closesByReceive`) of a property that is no instantiator, whatever its
 	///   hops: the property received is still being built → `.constantDependencyCycleDetected`. A receive of an
 	///   instantiator still being built is accepted: its builder function wraps itself again for its tree (see
 	///   `ScopeGenerator.ReceivedBuilderLoops`), and `childrenRequiringEachOther` rejects a loop through it with a
@@ -789,7 +789,7 @@ extension DependencyTreeGenerator {
 		declaredProperty: Property,
 		declarationLocation: Dependency.DeclarationLocation?,
 		directParent: TypeDescription,
-		closingReceive: CycleClosingReceive?,
+		closesByReceive: Bool,
 		lazilyInstantiatedProperties: @autoclosure () -> [Property],
 	) throws {
 		if let error = invalidCycle(
@@ -797,7 +797,7 @@ extension DependencyTreeGenerator {
 			declaredProperty: declaredProperty,
 			declarationLocation: declarationLocation,
 			directParent: directParent,
-			closingReceive: closingReceive,
+			closesByReceive: closesByReceive,
 			lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
 		) {
 			throw error
@@ -810,7 +810,7 @@ extension DependencyTreeGenerator {
 		declaredProperty: Property,
 		declarationLocation: Dependency.DeclarationLocation?,
 		directParent: TypeDescription,
-		closingReceive: CycleClosingReceive?,
+		closesByReceive: Bool,
 		lazilyInstantiatedProperties: @autoclosure () -> [Property],
 	) -> DependencyTreeGeneratorError? {
 		// A receive of an instantiator that is still being built reads a wrapper the instantiator's builder function makes
@@ -818,15 +818,15 @@ extension DependencyTreeGenerator {
 		// `childrenRequiringEachOther` rejects where a property that is not an instantiator is on it. The property received
 		// is a form of the entry it repeats, so a receive of anything else receives a constant (a lazily instantiated
 		// property is validated as the constant it stands for).
-		if closingReceive != nil, let closedOnEntry = propertiesInCycle.last, ScopeGenerator.isBuilder(closedOnEntry) {
+		if closesByReceive, let closedOnEntry = propertiesInCycle.last, ScopeGenerator.isBuilder(closedOnEntry) {
 			nil
-		} else if closingReceive != nil || propertiesInCycle.allSatisfy(\.propertyType.isConstant) {
+		} else if closesByReceive || propertiesInCycle.allSatisfy(\.propertyType.isConstant) {
 			invalidCycleError(
 				propertiesInCycle: propertiesInCycle,
 				declaredProperty: declaredProperty,
 				declarationLocation: declarationLocation,
 				directParent: directParent,
-				closingReceive: closingReceive,
+				closesByReceive: closesByReceive,
 				lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
 			)
 		} else {
@@ -840,13 +840,13 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - propertiesInCycle: See `throwIfInvalidCycle`.
 	///   - declaredProperty: See `throwIfInvalidCycle`.
-	///   - closingReceive: The receive that closes the cycle, or `nil` when an instantiation closes it.
+	///   - closesByReceive: Whether a receive closes the cycle, and no instantiation.
 	func invalidCycleError(
 		propertiesInCycle: [Property],
 		declaredProperty: Property,
 		declarationLocation: Dependency.DeclarationLocation?,
 		directParent: TypeDescription,
-		closingReceive: CycleClosingReceive?,
+		closesByReceive: Bool,
 		lazilyInstantiatedProperties: [Property],
 	) -> DependencyTreeGeneratorError {
 		let cycle = DependencyTreeGeneratorError.DependencyCycle(
@@ -859,7 +859,7 @@ extension DependencyTreeGenerator {
 			},
 			lazilyInstantiatedProperties: lazilyInstantiatedProperties,
 		)
-		if closingReceive == nil {
+		if !closesByReceive {
 			// The walk lists the closing property first, then the stack up to the entry it repeats, which is the closing
 			// property again: the hops, outermost first, are the stack's entries.
 			return .constantDependencyCycleDetected(cycle, closingDependency: .instantiated(hops: propertiesInCycle.reversed().dropLast()))
@@ -1003,40 +1003,36 @@ extension DependencyTreeGenerator {
 		return false
 	}
 
-	/// The receive that closes a cycle: a dependency that receives a property in the cycle that is still being built.
-	struct CycleClosingReceive {}
-
-	/// The receive by which `dependency` of `scope` closes a cycle through the property it is fulfilled by
-	/// (`dependency.source.fulfillingProperty ?? dependency.property`), which is still being built, or `nil` when
-	/// `dependency` does not receive that property. Production's walk of received properties counts a required
+	/// Whether `dependency` of `scope` closes a cycle by receiving the property it is fulfilled by
+	/// (`dependency.source.fulfillingProperty ?? dependency.property`), which is still being built. Production's walk of received properties counts a required
 	/// alias the same way, since `Scope.requiredReceivedProperties` lists its fulfilling property unless `scope`
 	/// instantiates or is forwarded it.
-	static func closingReceive(of dependency: Dependency, in scope: Scope) -> CycleClosingReceive? {
-		closingReceive(of: dependency, creating: { scope.createdProperties.contains($0) })
+	static func closesByReceiving(of dependency: Dependency, in scope: Scope) -> Bool {
+		closesByReceiving(of: dependency, creating: { scope.createdProperties.contains($0) })
 	}
 
-	/// `closingReceive(of:in:)` for a dependency of a record's type, `instantiable`, which creates the properties
+	/// `closesByReceiving(of:in:)` for a dependency of a record's type, `instantiable`, which creates the properties
 	/// `Scope.createdProperties(of:)` lists.
-	static func closingReceive(of dependency: Dependency, declaredBy instantiable: Instantiable) -> CycleClosingReceive? {
-		closingReceive(of: dependency, creating: { Scope.createdProperties(of: instantiable).contains($0) })
+	static func closesByReceiving(of dependency: Dependency, declaredBy instantiable: Instantiable) -> Bool {
+		closesByReceiving(of: dependency, creating: { Scope.createdProperties(of: instantiable).contains($0) })
 	}
 
-	/// `closingReceive(of:in:)`, where `creates` says whether the dependency's scope creates a property.
-	private static func closingReceive(of dependency: Dependency, creating creates: (Property) -> Bool) -> CycleClosingReceive? {
+	/// `closesByReceiving(of:in:)`, where `creates` says whether the dependency's scope creates a property.
+	private static func closesByReceiving(of dependency: Dependency, creating creates: (Property) -> Bool) -> Bool {
 		switch dependency.source {
 		case .received:
-			CycleClosingReceive()
+			true
 		case let .aliased(fulfillingProperty, _, _):
 			// An alias receives its fulfilling property, unless its scope creates the property, which the alias then
 			// refers to, so the dependency that creates it is what closes the cycle. An `onlyIfAvailable` alias closes
 			// no cycle (`Dependency.canCloseDependencyCycle`).
 			if creates(fulfillingProperty) {
-				nil
+				false
 			} else {
-				CycleClosingReceive()
+				true
 			}
 		case .instantiated, .forwarded:
-			nil
+			false
 		}
 	}
 
@@ -1053,7 +1049,7 @@ extension DependencyTreeGenerator {
 	///     where it builds no scope of it.
 	///   - receivedForms: The forms of `fulfillingProperty`, as cycle validation sees them, that a stack entry matches,
 	///     the first the property itself.
-	///   - closesByReceive: Whether `dependency` closes a cycle by receiving (see `closingReceive(of:in:)`).
+	///   - closesByReceive: Whether `dependency` closes a cycle by receiving (see `closesByReceiving(of:in:)`).
 	///   - propertyStack: The properties of `scope` and of the scopes it is built inside, innermost first, as cycle
 	///     validation sees them.
 	///   - concreteTypeOfEntry: The concrete type of the scope built for the entry at an index of `propertyStack`.

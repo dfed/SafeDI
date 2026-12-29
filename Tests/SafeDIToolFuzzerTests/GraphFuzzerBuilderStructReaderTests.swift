@@ -178,6 +178,20 @@ struct GraphFuzzerBuilderStructReaderTests {
 	}
 
 	@Test
+	func holeOutputFeatures_readsFillOfPassedUpBuilderPassedToItsSeam_whenLevelsNameSeamsByTheirAliases() {
+		let levelsNamingAliases = Self.passedUpBuildersFillCallingItsSeam
+			.replacingOccurrences(of: "-> HoleRelay.", with: "-> __safeDI_FuzzFeature_HoleRelay.")
+			.replacingOccurrences(of: "-> HoleSeam.", with: "-> __safeDI_FuzzFeature_HoleSeam.")
+
+		#expect(levelsNamingAliases != Self.passedUpBuildersFillCallingItsSeam)
+		#expect(GraphFuzzerFeature.holeOutputFeatures(generatedFiles: [
+			"FuzzApp/Root+SafeDI.swift": levelsNamingAliases,
+			"FuzzFeature/HoleRelay+SafeDI.swift": "public typealias __safeDI_FuzzFeature_HoleRelay = HoleRelay\n",
+			"FuzzFeature/HoleSeam+SafeDI.swift": "public typealias __safeDI_FuzzFeature_HoleSeam = HoleSeam\n",
+		]) == [.fill, .fillPassedToItsSeam, .fillOfPassedUpBuilderPassedToItsSeam])
+	}
+
+	@Test
 	func holeOutputFeatures_readsOnlyFill_whenPassedUpBuildersFillCallsOnlyTheSeamPassingItUp() {
 		let fillCallingPassingSeam = Self.passedUpBuildersFillCallingItsSeam.replacingOccurrences(of: "return HoleSeam(", with: "return HoleRelay(")
 

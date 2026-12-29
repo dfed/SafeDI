@@ -47,9 +47,9 @@ extension TypeBodies {
 			}
 		}
 		guard !omissions.isEmpty else { return [:] }
-		let reached = typesReached(from: roots)
+		let firstRootByBody = firstRootsAbove()
 		var callers = [[Caller]](repeating: [], count: bodies.count)
-		for (index, body) in bodies.enumerated() where reached.contains(index) {
+		for (index, body) in bodies.enumerated() where firstRootByBody[index] != nil {
 			for call in body.calls {
 				callers[Int(call.body)].append((index, call.spot))
 			}
@@ -67,20 +67,19 @@ extension TypeBodies {
 		}
 		guard !providersByRead.isEmpty else { return [:] }
 		let positionsByRootBody = Dictionary(grouping: roots.indices, by: { roots[$0] })
-		let callerBodies = callers.map { $0.map(\.body) }
-		let bodiesARootIsAbove = Array(Set(providersByRead.values.flatMap(\.bodiesARootIsAbove)))
-		let rootsAbove = ElementsAbove(bodies: bodiesARootIsAbove, ownElements: positionsByRootBody, callers: { callerBodies[$0] })
-		// An error names the root above a provider only where the root itself takes the value from its callers, so any other is
-		// reported for the first of the roots above.
-		let firstRootAbove = bodiesARootIsAbove.reduce(into: [Int: [Int]]()) { firstRootAbove, body in
-			firstRootAbove[body] = rootsAbove[body].min().map { [$0] }
-		}
 		var steps = 0
 		var omissionsByRoot = [Int: [ScopeGenerator.SeamTierOmission]]()
 		for omission in omissions {
 			guard let providers = providersByRead[omission.read] else { continue }
 			for provided in providers.provided(toCall: omission.body) {
-				let positions = provided.provider.declaringType == nil ? rootsAbove[provided.bodyARootIsAbove].sorted() : firstRootAbove[provided.bodyARootIsAbove, default: []]
+				// An error names the root above a provider only where the root is a library type that takes the value from its
+				// callers. Nothing in the module calls the body of such a root, so no other root stands above it. Any other error
+				// is reported for the first of the roots above.
+				let positions = if provided.provider.declaringType == nil {
+					positionsByRootBody[provided.bodyARootIsAbove, default: []]
+				} else {
+					firstRootByBody[provided.bodyARootIsAbove].map { [$0] } ?? []
+				}
 				steps += 1 + positions.count
 				for position in positions {
 					omissionsByRoot[position, default: []].append(ScopeGenerator.SeamTierOmission(
@@ -148,10 +147,6 @@ extension TypeBodies {
 		/// The positions among `referred` of each call's values.
 		let referredAbove: ElementsAbove
 
-		var bodiesARootIsAbove: [Int] {
-			readable.values.map(\.bodyARootIsAbove) + referred.map(\.bodyARootIsAbove)
-		}
-
 		func provided(toCall call: Int) -> [ProvidedValue] {
 			providersAbove[call].sorted().compactMap { readable[$0] } + referredAbove[call].sorted().map { referred[$0] }
 		}
@@ -177,6 +172,7 @@ extension TypeBodies {
 				var positionsAbove = Set<Int>()
 				for body in component {
 					elements.formUnion(ownElements[body, default: []])
+					steps += ownElements[body, default: []].count
 					for caller in callers(body) where !component.contains(caller) {
 						positionsAbove.insert(positionByBody[caller, default: 0])
 					}
@@ -277,8 +273,7 @@ extension TypeBodies {
 		let referred = unreadableProviders.isEmpty ? (values: [], above: ElementsAbove()) : referredValues(
 			ofProviders: unreadableProviders,
 			toCalls: calls,
-			providersAbove: providersAbove,
-			providersOfBody: providersOfBody,
+			providersOfBody: providersOfBody.mapValues { $0.filter { unreadableProviders[$0] != nil } },
 			callersThatPassOn: callersThatPassOn,
 			callers: callers,
 			isOwnFile: isOwnFile,
@@ -301,7 +296,6 @@ extension TypeBodies {
 	private func referredValues(
 		ofProviders providers: [Int: OmittedValueProvider],
 		toCalls calls: [Int],
-		providersAbove: ElementsAbove,
 		providersOfBody: [Int: [Int]],
 		callersThatPassOn: [Int: [Int]],
 		callers: [[Caller]],
@@ -317,6 +311,7 @@ extension TypeBodies {
 		// Above the providers.
 		var places = [Caller]()
 		var placesOfBody = [Int: [Int]]()
+		var otherCallersOfBody = [Int: [Int]]()
 		var visited = Set(providers.keys)
 		var toVisit = providers.keys.sorted()
 		while let body = toVisit.popLast() {
@@ -325,12 +320,15 @@ extension TypeBodies {
 				if isOwnType(caller.body) {
 					placesOfBody[body, default: []].append(places.count)
 					places.append(caller)
-				} else if visited.insert(caller.body).inserted {
-					toVisit.append(caller.body)
+				} else {
+					otherCallersOfBody[body, default: []].append(caller.body)
+					if visited.insert(caller.body).inserted {
+						toVisit.append(caller.body)
+					}
 				}
 			}
 		}
-		let placesAbove = ElementsAbove(bodies: providers.keys.sorted(), ownElements: placesOfBody, callers: { callers[$0].map(\.body).filter { !isOwnType($0) } })
+		let placesAbove = ElementsAbove(bodies: providers.keys.sorted(), ownElements: placesOfBody, callers: { otherCallersOfBody[$0, default: []] })
 		var values = [ProvidedValue]()
 		var valuesOfProvider = [Int: Range<Int>]()
 		for (body, provider) in providers {
@@ -340,13 +338,23 @@ extension TypeBodies {
 			}
 			valuesOfProvider[body] = firstValue..<values.count
 		}
-		// Between the calls and the providers.
+		// Between the calls and the providers. The values of a provider stand under a key of its own, below zero, so each body
+		// that it builds takes them as it takes those of a caller, without a copy.
+		func keyOfValues(ofProvider provider: Int) -> Int {
+			-1 - provider
+		}
+		let providersAbove = ElementsAbove(bodies: calls, ownElements: providersOfBody, callers: { callersThatPassOn[$0, default: []] })
 		var valuesOfBody = [Int: [Int]]()
+		for (provider, values) in valuesOfProvider {
+			valuesOfBody[keyOfValues(ofProvider: provider)] = Array(values)
+		}
+		var takenFrom = [Int: [Int]]()
 		visited = Set(calls)
 		toVisit = calls
 		while let body = toVisit.popLast() {
 			for provider in Set(providersOfBody[body, default: []]) {
-				valuesOfBody[body, default: []] += valuesOfProvider[provider, default: 0..<0]
+				steps += 1
+				takenFrom[body, default: []].append(keyOfValues(ofProvider: provider))
 			}
 			let passersOn = Set(callersThatPassOn[body, default: []])
 			for caller in callers[body] where passersOn.contains(caller.body) {
@@ -357,31 +365,43 @@ extension TypeBodies {
 						valuesOfBody[body, default: []].append(values.count)
 						values.append(ProvidedValue(provider: provider, referenceLocation: locationOfCall(caller), bodyARootIsAbove: providerBody))
 					}
-				} else if visited.insert(caller.body).inserted {
-					toVisit.append(caller.body)
+				} else {
+					takenFrom[body, default: []].append(caller.body)
+					if visited.insert(caller.body).inserted {
+						toVisit.append(caller.body)
+					}
 				}
 			}
 		}
 		steps += values.count
 		GenerationWork.record(steps, by: .judgingValuesTiersOmit)
-		return (values, ElementsAbove(bodies: calls, ownElements: valuesOfBody, callers: { callersThatPassOn[$0, default: []].filter { !isOwnType($0) } }))
+		return (values, ElementsAbove(bodies: calls, ownElements: valuesOfBody, callers: { takenFrom[$0, default: []] }))
 	}
 
-	/// The bodies of types that the roots whose bodies are `rootBodies` build outside every library's place, their own included.
-	private func typesReached(from rootBodies: [Int]) -> Set<Int> {
-		var reached = Set(rootBodies)
-		var toVisit = rootBodies
+	/// The position of the first root above each body of a type that some root builds outside every library's place, the roots'
+	/// own bodies included. Each body is visited once, from the first root that leads to it.
+	private func firstRootsAbove() -> [Int: Int] {
+		var firstRootByBody = [Int: Int]()
+		var toVisit = [Int]()
 		var steps = 0
-		while let body = toVisit.popLast() {
-			for call in bodies[body].calls {
-				steps += 1
-				if case .type = bodies[Int(call.body)].kind, reached.insert(Int(call.body)).inserted {
-					toVisit.append(Int(call.body))
+		func visit(_ body: Int, from root: Int) {
+			guard firstRootByBody[body] == nil else { return }
+			firstRootByBody[body] = root
+			toVisit.append(body)
+		}
+		for (root, rootBody) in roots.enumerated() {
+			visit(rootBody, from: root)
+			while let body = toVisit.popLast() {
+				for call in bodies[body].calls {
+					steps += 1
+					if case .type = bodies[Int(call.body)].kind {
+						visit(Int(call.body), from: root)
+					}
 				}
 			}
 		}
 		GenerationWork.record(steps, by: .judgingValuesTiersOmit)
-		return reached
+		return firstRootByBody
 	}
 }
 
