@@ -215,9 +215,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces, .listingLabelsOutOfReach])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.joiningWhatSeamSitesReach, .presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces, .listingLabelsOutOfReach])
 		// `Home` calls each room, on a path that declares all the rooms, and the fill of each room’s place can be handed none of
 		// them, places times places, as in 2.4.6.
+		// A word for every 64 fills, at each call.
+		#expect(work.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [284, 564, 1_608])
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
 		#expect(work.map { $0[.listingLabelsOutOfReach, default: 0] } == [840, 3_280, 12_960])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [840, 3_280, 12_960])

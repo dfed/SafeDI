@@ -2535,6 +2535,25 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The fill reads the instance of the lazy `Log` its call is forwarded, never the root’s, so the order is the same as for
+	/// a `Log` that is forwarded itself.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverridesInReleasedOrder_whenFillReadsInstanceOfLazyValueItsCallIsForwarded(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillsReadInstanceOfLazyValueCallIsForwarded,
+			order: order,
+			printed: #"""
+			LoopedRoot true true
+			PlainRoot true true
+			SendableRoot true true
+			SendableLazyRoot true true
+			StartedRoot true true
+			SentRoot true true
+			"""#,
+		)
+	}
+
 	/// No configuration reaches what a fill builds, so its own function’s default is what it gets, though its hand-written mock
 	/// declares another.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
@@ -2588,6 +2607,72 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			    rack: Rack 6
 			      door: TestDoor 7
 			"""#,
+		)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsMocksOwnLazyValueToEachRound_whenCalledTypeIsBuiltAgainBeneathTheCall(reversed: Bool) async throws {
+		// `api` is a place of the called type itself, which is built again beneath the call.
+		let properties = ["@Instantiated let log: LazilyInstantiated<Log>", "@Instantiated let feed: Feed"]
+		let parameters = ["log: LazilyInstantiated<Log>", "feed: Feed"]
+		try await expectReleasedValues(
+			of: [
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+					"""
+					public protocol Api: AnyObject {}
+					public protocol Spare: AnyObject {}
+					@Instantiable
+					public final class Archive: Instantiable {
+					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: .public)
+					public final class Feed: Instantiable {
+					    init(api: any Api, spare: any Spare, archive: Archive) { self.api = api; self.spare = spare; self.archive = archive }
+					    @Instantiated public let api: any Api
+					    @Instantiated public let spare: any Spare
+					    @Instantiated public let archive: Archive
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+					"""
+					import Kit
+					@Instantiable
+					public final class Log: Instantiable { public init() {} }
+					@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+					public final class LiveApi: Api, Instantiable {
+					    public init(log: Log) { self.log = log }
+					    @Received public let log: Log
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Spare).self])
+					public final class LiveSpare: Spare, Instantiable {
+					    public init() {}
+					}
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(\((reversed ? parameters.reversed() : parameters).joined(separator: ", "))) { self.log = log; self.feed = feed }
+					    \((reversed ? properties.reversed() : properties).joined(separator: "\n    "))
+					}
+					""",
+				], dependencies: ["Kit"]),
+			],
+			showing: """
+			let home = Home.mock()
+			let log = home.log.instance
+			@MainActor func show(_ way: String, _ feed: Feed) { print("\\(way): \\((feed.api as! LiveApi).log === log)") }
+			let archived = home.feed.archive.feedBuilder.instantiate()
+			show("feed", home.feed)
+			show("archive", archived)
+			show("archive, archive", archived.archive.feedBuilder.instantiate())
+			""",
+			printed: """
+			feed: true
+			archive: true
+			archive, archive: true
+			""",
+			filesToDelete: &filesToDelete,
 		)
 	}
 

@@ -1772,7 +1772,8 @@ actor ScopeGenerator: Sendable {
 			lazilyInstantiatedPropertyByInstanceBesideForwardedProperty: lazilyInstantiatedPropertyByInstanceBesideForwardedProperty,
 			publicMockWrapperParameterByInstance: instantiable.generateMock == .public
 				? Self.publicMockWrapperParameters(
-					replacing: flatReceivedProperties + onlyIfAvailableReceivedProperties,
+					replacing: flatReceivedProperties,
+					replacingOnlyIfAvailable: onlyIfAvailableReceivedProperties,
 					lazilyInstantiatedReceivedProperties: lazilyInstantiatedReceivedProperties,
 					besideForwardedProperties: lazilyInstantiatedPropertiesBesideForwardedProperties,
 					receivedProperties: receivedProperties,
@@ -1799,7 +1800,8 @@ actor ScopeGenerator: Sendable {
 	/// names the instance apart beside a forwarded property of its label; and where its tree receives the value only if
 	/// available and also by value, since an optional wrapper offers no instance.
 	static func publicMockWrapperParameters(
-		replacing parameters: [Property],
+		replacing requiredParameters: [Property],
+		replacingOnlyIfAvailable onlyIfAvailableParameters: [Property],
 		lazilyInstantiatedReceivedProperties: [Property],
 		besideForwardedProperties: Set<Property>,
 		receivedProperties: Set<Property>,
@@ -1810,13 +1812,15 @@ actor ScopeGenerator: Sendable {
 			wrappersByInstance[wrapper.asValidatedForDependencyCycles.asUnwrappedProperty, default: []].insert(wrapper.asUnwrappedProperty)
 		}
 		var wrapperByParameter = [Property: Property]()
-		for parameter in parameters {
+		// `fulfilledByDependencyNamed` can name a type that isn’t optional for a receive only if available, whose parameter is.
+		let parameters = requiredParameters.map { (property: $0, isOptional: $0.typeDescription.isOptional) } + onlyIfAvailableParameters.map { (property: $0, isOptional: true) }
+		for (parameter, isOptional) in parameters {
 			let instance = parameter.asUnwrappedProperty
 			guard let wrappers = wrappersByInstance[instance],
 			      wrappers.count == 1,
 			      let wrapper = wrappers.first
 			else { continue }
-			if parameter.typeDescription.isOptional {
+			if isOptional {
 				guard !receivedProperties.contains(instance), !receivedProperties.contains(instance.asOptionalProperty) else { continue }
 				wrapperByParameter[parameter] = wrapper.asOptionalProperty
 			} else {

@@ -76,6 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 		])
@@ -108,6 +109,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
+			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
 			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 		])
@@ -318,6 +320,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingValuesOfLaterRounds: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.joiningWhatSeamSitesReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -334,6 +337,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingLabelsReceivedInCycles: Unit(of: .world, asserting: .noInteraction),
 		.seedingRootReadArrivals: Unit(of: .world, asserting: .noInteraction),
 		.workingOutMockParameters: Unit(of: .world, asserting: .noInteraction),
+		.listingRowsOfMockParameters: Unit(of: .world, asserting: .noInteraction),
 		// Only `query needs` lists a root's built nodes, one list per queried root; `generate` reads them only for a module that
 		// holds a wrong erased instantiator, once for all its mock roots, which SafeDIToolMockErasedInstantiatorInFillTests counts.
 		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
@@ -385,6 +389,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
 		.passingOptionalReads: Unit(of: .world, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
+		.mergingLabelsOfLoopBodies: Unit(of: .world, asserting: .noInteraction),
+		.readingMentionedDeclarations: Unit(of: .module, asserting: .flatInRoots),
 		.findingEntriesOfGroupsJoinedByTwins: Unit(of: .world, asserting: .noInteraction),
 		.makingStatesInsideFills: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamRouteChildren: Unit(of: .seam, asserting: .noInteraction),

@@ -188,6 +188,18 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheApp_whenLedgersLabelIsKeyword(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseLedgersLabelIsKeyword(isLedgerSendable: true), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorWouldShareLedgerWhoseLabelIsKeyword(reversed: Bool) async throws {
+		try await expectSwiftRefusesLedger(in: Self.appWhoseLedgersLabelIsKeyword(isLedgerSendable: false), naming: "default", reversed: reversed)
+	}
+
 	/// `Pin` is `Sendable`, so its author answers for the ledger in it.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -888,6 +900,20 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 			openedValues: "Root()",
+		)
+	}
+
+	/// The actor `Sheet` keeps the app’s `Pin`, which reads the root’s ledger under a label that is a keyword of Swift.
+	private static func appWhoseLedgersLabelIsKeyword(isLedgerSendable: Bool) -> LibraryOwnTreeApp {
+		let app = app(.heldByActor, isLedgerSendable: isLedgerSendable, isRootOnMainActor: false)
+		return LibraryOwnTreeApp(
+			name: "ledger-labeled-with-keyword",
+			text: app.text.replacingOccurrences(of: "ledger", with: "`default`"),
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: app.openedValues,
 		)
 	}
 

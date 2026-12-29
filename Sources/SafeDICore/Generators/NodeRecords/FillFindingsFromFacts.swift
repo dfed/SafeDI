@@ -84,8 +84,11 @@ enum FillFindingsFromFacts {
 		case declined
 	}
 
-	/// The report of `world`'s fills,
-	/// telling a world that finds nothing from one that declines, in one judgement.
+	/// The report of `world`'s fills, telling a world that finds nothing from one that declines, in one judgement. It finds
+	/// nothing where an erased instantiator of the world may not forward the properties of the type it builds, whose error is
+	/// thrown before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`), checked seeing through no other
+	/// module. A fill's place is not read: the root's walk threw its error, seeing through its hole's modules, before its
+	/// records were made (`DependencyTreeGenerator.erasedInstantiatorForwardedPropertiesMismatchAtHole`).
 	static func report(in world: TypeFactsGraph, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Report {
 		guard unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames).isEmpty else { return .findings(nil) }
 		var routes: Routes?

@@ -164,8 +164,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.spellingAnswersMadeAgain,
 			.validatingMockRootChildrenRequiringEachOther,
 			.walkingCycleFunctionBodies,
+			.mergingLabelsOfLoopBodies,
+			.readingMentionedDeclarations,
 			.walkingMockRootCycleSubtrees,
 			.workingOutMockParameters,
+			.listingRowsOfMockParameters,
 			.writingLoopsOfRoot,
 			.walkingBackFromPlacesBeneath,
 		])

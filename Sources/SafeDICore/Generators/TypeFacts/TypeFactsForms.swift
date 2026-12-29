@@ -183,40 +183,29 @@ struct TypeFactsForms {
 		// In node order, so that no dictionary's order reaches the numbers.
 		let groups = nodesByIdentity.values.filter { $0.count > 1 }.sorted { $0[0] < $1[0] }
 		guard !groups.isEmpty || graph.holdsReenteredFill else { return graph.componentByNode }
-		let componentByNode = ScopeGenerator.stronglyConnectedComponents(of: nodes.indices.map { Set(graph.targets(from: $0)) })
-		// Which of the nodes that share an identity each component reaches, itself included.
-		var columnByNode = [Int: Int]()
-		for node in groups.joined() {
-			columnByNode[node] = columnByNode.count
-		}
-		let wordCount = (columnByNode.count + 63) / 64
-		var nodesByComponent = [[Int]](repeating: [], count: (componentByNode.max() ?? -1) + 1)
-		for (node, component) in componentByNode.enumerated() {
-			nodesByComponent[component].append(node)
-		}
-		var reached = [UInt64](repeating: 0, count: nodesByComponent.count * wordCount)
-		for (component, members) in nodesByComponent.enumerated() {
-			for member in members {
-				if let column = columnByNode[member] {
-					reached[component * wordCount + column / 64] |= 1 << UInt64(column % 64)
-				}
-				for target in graph.targets(from: member) where componentByNode[target] != component {
-					GenerationWork.record(wordCount, by: .numberingFormsOfPublicMocks)
-					for word in 0..<wordCount {
-						reached[component * wordCount + word] |= reached[componentByNode[target] * wordCount + word]
-					}
-				}
+		// One declaration of a type leads to what another one leads to, so one leads to another wherever the graph that holds
+		// each identity once has a cycle through it. Asking that takes one walk, whatever the number of declarations.
+		var identityByNode = Array(nodes.indices)
+		for group in groups {
+			for node in group {
+				identityByNode[node] = group[0]
 			}
 		}
-		func reaches(_ source: Int, _ target: Int) -> Bool {
-			columnByNode[target].map { reached[componentByNode[source] * wordCount + $0 / 64] & 1 << UInt64($0 % 64) != 0 } ?? false
-		}
+		var targetsByIdentity = [Set<Int>](repeating: [], count: nodes.count)
 		var arrows = nodes.indices.map { Set(graph.targets(from: $0)) }
-		for group in groups {
-			for source in group {
-				for target in group where source != target && reaches(source, target) {
-					arrows[target].insert(source)
-				}
+		for (node, targets) in arrows.enumerated() {
+			GenerationWork.record(1 + targets.count, by: .numberingFormsOfPublicMocks)
+			targetsByIdentity[identityByNode[node]].formUnion(targets.lazy.map { identityByNode[$0] })
+		}
+		let componentByIdentity = ScopeGenerator.stronglyConnectedComponents(of: targetsByIdentity)
+		var identityCountByComponent = [Int: Int]()
+		for (node, identity) in identityByNode.enumerated() where node == identity {
+			identityCountByComponent[componentByIdentity[identity], default: 0] += 1
+		}
+		for group in groups where identityCountByComponent[componentByIdentity[group[0]], default: 0] > 1 || targetsByIdentity[group[0]].contains(group[0]) {
+			for (node, next) in zip(group, group.dropFirst()) {
+				arrows[node].insert(next)
+				arrows[next].insert(node)
 			}
 		}
 		return ScopeGenerator.stronglyConnectedComponents(of: arrows).map(Int32.init)

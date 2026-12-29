@@ -2541,7 +2541,7 @@ struct TypeFactsGraph: Sendable {
 		// The rows the world holds itself, where each node's row is, and what it holds of each edge whatever the module serves.
 		count += storage.fields.edgeRows.ownElementCount + 2 * storage.fields.edgeRows.addressByNode.count + TypeFactsEdgeFlags.elementCount * edgeFacts.count
 		count += 11 * bindings.count + bindingOffsets.count
-		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
+		count += cycleIDs.count + twins.count + storage.fields.edgeStarts.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
 		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + 3 * fillHandedMemos.count + readIDs.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count

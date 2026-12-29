@@ -987,9 +987,176 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 	}
 
+	/// `Feed`’s mock builds `Feed` again beneath the call, and so does what fills `spare`, where only `Home`’s lazy wrapper of
+	/// the `Log` that `LiveApi` reads is at hand. `Home`’s mock takes both builders, whichever way the module learns of
+	/// `Feed`’s mock: its stored plan lists `api` by the shortest way alone.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_requiresBuildersOfCalledMock_whenItBuildsItselfAgainAndOnlyOneFillReadsLazyValue(integration: MultiModuleIntegration) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+					"""
+					public protocol Api: AnyObject {}
+					public protocol Spare: AnyObject {}
+					@Instantiable
+					public final class Archive: Instantiable {
+					    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+					    @Instantiated public let feedBuilder: Instantiator<Feed>
+					}
+					@Instantiable(generateMock: .public)
+					public final class Feed: Instantiable {
+					    init(api: any Api, spare: any Spare, archive: Archive) { self.api = api; self.spare = spare; self.archive = archive }
+					    @Instantiated public let api: any Api
+					    @Instantiated public let spare: any Spare
+					    @Instantiated public let archive: Archive
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+					"""
+					import Kit
+					@Instantiable
+					public final class Log: Instantiable { public init() {} }
+					@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+					public final class LiveApi: Api, Instantiable {
+					    public init(log: Log) { self.log = log }
+					    @Received public let log: Log
+					}
+					@Instantiable(fulfillingAdditionalTypes: [(any Spare).self])
+					public final class LiveSpare: Spare, Instantiable {
+					    public init(innerBuilder: Instantiator<Feed>) { self.innerBuilder = innerBuilder }
+					    @Instantiated public let innerBuilder: Instantiator<Feed>
+					}
+					""",
+					"""
+					import Kit
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
+					    @Instantiated let log: LazilyInstantiated<Log>
+					    @Instantiated let feed: Feed
+					}
+					""",
+				], dependencies: ["Kit"]),
+			],
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		let fileName = switch integration {
+		case .moduleInfo:
+			"App.swift"
+		case .swiftPackagePlugin:
+			"Home+SafeDIMock.swift"
+		}
+		let generatedFile = try #require(output.modules["App"]?.generatedFiles[fileName])
+		#expect(generatedFile == generatedFileHeader + """
+		#if canImport(Kit)
+		import Kit
+		#endif
+
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            log: (() -> Log)? = nil,
+		            feed: Feed.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                log: log,
+		                feed: feed
+		            )
+		        }
+
+		        var log: (() -> Log)? { __safeDI_storage.log }
+		        var feed: Feed.SafeDIOverrides { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                log: (() -> Log)?,
+		                feed: Feed.SafeDIOverrides
+		            ) {
+		                self.log = log
+		                self.feed = feed
+		            }
+
+		            let log: (() -> Log)?
+		            let feed: Feed.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiBuilder: @escaping () -> any Api,
+		        spareBuilder: @escaping () -> any Spare,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let __safeDI_apiBuilder = apiBuilder
+		        let __safeDI_spareBuilder = spareBuilder
+		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
+		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
+		        }
+		        let log = LazilyInstantiated<Log> {
+		            __safeDI_log(safeDIBuilder: safeDIOverrides.log)
+		        }
+		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIOverrides) -> Feed {
+		            _ = Feed.__safeDI_Feed_mock_BDF6B466085E250F.self\(integration.seamCallComment(type: "Feed", declaringModule: "Kit"))
+		            return Feed.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiBuilder), spareBuilder: .init(__safeDI_noScope: __safeDI_spareBuilder), safeDIOverrides: safeDIOverrides)
+		        }
+		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
+		        return Home(log: log, feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// Each `Archive` builds the called type again, so the called mock’s file holds a level more for it. The levels are read once
+	/// for the module, however many of its mocks make the call.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
+	mutating func generate_readsLevelsOfCalledMockOnceForModule_whenManyMocksCallTypeThatIsBuiltAgain() async throws {
+		var stepsFound = [Int]()
+		for (archives, homes) in [(4, 1), (8, 1), (16, 1), (4, 8)] {
+			let modules = Self.modules(
+				feature: [
+					"public protocol Api {}",
+					"public protocol Spare {}",
+					Self.publicMockType(named: "Feed", declarations: ["@Instantiated public let api: any Api", "@Instantiated public let spare: any Spare"] + (0..<archives).map { "@Instantiated public let archive\($0): Archive\($0)" }),
+				] + (0..<archives).map { seamFixtureType(named: "Archive\($0)", isFinalClass: true, declarations: ["@Instantiated public let feedBuilder: Instantiator<Feed>"]) },
+				middle: ["public enum Unused {}"],
+				app: [
+					seamFixtureType(named: "Log", isFinalClass: true, declarations: []),
+					Self.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received public let log: Log"]),
+					Self.fulfillingType(named: "LiveSpare", fulfilling: "Spare", declarations: ["@Instantiated public let innerBuilder: Instantiator<Feed>"]),
+				] + (0..<homes).map { """
+				@Instantiable(generateMock: true)
+				public final class Home\($0): Instantiable {
+				    public init(log: LazilyInstantiated<Log>, feed: Feed) { self.log = log; self.feed = feed }
+				    @Instantiated let log: LazilyInstantiated<Log>
+				    @Instantiated let feed: Feed
+				}
+				""" },
+			)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			stepsFound.append(work.recorded.filter { $0.step == .findingFulfillersOfPlaces }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(stepsFound[1] > stepsFound[0])
+		#expect(stepsFound[2] - stepsFound[1] == 2 * (stepsFound[1] - stepsFound[0]))
+		#expect(stepsFound[3] == stepsFound[0])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async {
 		// `Vault`'s mock builds each `Guide` for the one before it, and the `Shelf` that leads to the place for the last.
 		var stepsFound = [Int]()
 		for count in [4, 8, 12] {
@@ -1012,7 +1179,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
-			await #expect(throws: (any Error).self) {
+			await assertThrowsError(containing: "error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`") {
 				try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
@@ -1049,6 +1216,38 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		// What `Keeper` instantiates, read to find that it closes no cycle.
 		#expect(stepsFound == [1, 1, 1])
+	}
+
+	/// Each `Panel` receives the `Pen` that its mock then builds, which leads to a chain of types with a place at its end.
+	/// `Keeper`, which fills the place of `Shelf`, opens every `Panel` again, which closes a cycle through each, so the tree of
+	/// each mock is walked, with the types that all of them share. The count grows with the mocks times the types, two steps
+	/// for each pair, and with the square of the mocks, since each walk reads what `Keeper` opens. `growth-debt.md` lists it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksTypesThatCalledMocksShareForEachMock_whenFillClosesCycle() async throws {
+		var stepsFound = [[Int]]()
+		for (mocks, types) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
+			let panels = (0..<mocks).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>", "@Received public let pen: Pen"]) }
+			let links = (0..<types).map { index in
+				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: [index + 1 < types ? "@Instantiated public let link\(index + 1): Link\(index + 1)" : "@Instantiated public let lid: any Lid"])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					"public protocol Lid {}",
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+					seamFixtureType(named: "Pen", isFinalClass: true, declarations: ["@Instantiated public let link0: Link0"]),
+				] + panels + links,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Cork", fulfilling: "Lid", declarations: []),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let pen: Pen"] + (0..<mocks).map { "@Instantiated public let panel\($0)Builder: Instantiator<Panel\($0)>" }),
+					Self.mockedRoot(declarations: (0..<mocks).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+				],
+			)
+			try await stepsFound.append([mocks, types, placeWaysFound(in: modules, throwsError: false)])
+		}
+		#expect(stepsFound == [[4, 4, 131], [8, 4, 351], [4, 8, 167], [8, 8, 419], [16, 16, 1_475]])
 	}
 
 	/// Each `Root` reports the cycle that `Keeper` closes in the tree of `Vault`, whose way is searched for once.
@@ -1148,6 +1347,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			let lamps = (0..<count).map { index in
 				seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: index > 0 ? ["@Received public let lamp\(index - 1): Lamp\(index - 1)"] : [])
 			}
+			// macro-check: rejected on purpose, since only a mock that takes too little has the scopes built several times
 			let desk = """
 			@Instantiable
 			public final class Desk: Instantiable {
@@ -1938,7 +2138,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 	/// what the mocks report, and not with that times the mocks.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async throws {
+	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async {
 		var fillTreesRead = [Int]()
 		for mocks in [2, 4, 8] {
 			let work = GenerationWorkTotals()
@@ -1959,7 +2159,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 				] + outerMocks,
 				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable")] + roots,
 			)
-			await #expect(throws: (any Error).self) {
+			await assertThrowsError(containing: "error: `LiveGadget` receives `tag: Tag`, which `Outer0` declares outside the `@Sendable` function that builds `service: any Service`") {
 				try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}

@@ -1516,7 +1516,8 @@ extension DependencyTreeGenerator {
 	///   `SendableLazilyInstantiated` value: the called mock binds the value by value, so no level of the re-entered call
 	///   holds the wrapper the twin hands that fill.
 	/// - **A value held lazily that a fill building the called type again does not read.** A hole type of a re-entered
-	///   called type is passed up when a fill of one of its places below the called type's root reads, beside the place's
+	///   called type is passed up when a fill of one of its places below the called type's root, or of the root where a level
+	///   builds the called type again, reads, beside the place's
 	///   fields, by value or only if available, a value that a declaration of the module's mock trees holds in a
 	///   `LazilyInstantiated` or `SendableLazilyInstantiated` (`lazilyHeldValues`, by label and instance type), and a fill of
 	///   the called type that builds it again reads no form of that label. The levels below the root take the value from
@@ -1562,11 +1563,14 @@ extension DependencyTreeGenerator {
 				}
 			}
 			let fillsBuildingCalledTypeAgain = fills.filter { $0.calledType == calledType && buildsCalledTypeAgain($0.calledTypesInTree) }
+			let holeTypesOfRootLevelBuiltAgain = fillsBuildingCalledTypeAgain.isEmpty ? [] : holeTypesOfRootLevelBuiltAgain(byLevelsOf: publicMockCalls[calledType]?.calledBuilders.scopeEnums ?? [], ofMock: calledType)
 			for fill in fills where fill.calledType == calledType && !fillsBuildingCalledTypeAgain.isEmpty {
 				let readsLazyValue = !fill.lazyValuesReadBesideFieldsByWay.allSatisfy(\.isEmpty)
 				// A place below the called type's root, whose level takes the value from the root level function: its site path
-				// holds the property of a level between.
-				let readsLazilyHeldValueAFillBuildingCalledTypeAgainDoesNot = fill.hole.sitePath.count > 1 && fill.receivedBesideFieldsByWay.contains { received in
+				// holds the property of a level between. A place of the called type itself takes the value where the call is made,
+				// unless a level beneath the call builds the type again. The place is listed by its shortest way, so the enums tell.
+				let isBelowRootLevel = fill.hole.sitePath.count > 1 || holeTypesOfRootLevelBuiltAgain.contains(fill.hole.holeType)
+				let readsLazilyHeldValueAFillBuildingCalledTypeAgainDoesNot = isBelowRootLevel && fill.receivedBesideFieldsByWay.contains { received in
 					received.contains { value in
 						lazilyHeldValues.contains(value.asUnwrappedProperty) && fillsBuildingCalledTypeAgain.contains { !$0.received.contains { $0.label == value.label } }
 					}
@@ -1595,6 +1599,26 @@ extension DependencyTreeGenerator {
 			guard passesUpMore else { break }
 		}
 		return passedUp
+	}
+
+	/// The hole types whose root level of the public mock of `calledType` a level of `scopeEnums` leads back to: where the
+	/// mock's tree builds the type again. One step for each case, once for a called type whose fills build it again.
+	private static func holeTypesOfRootLevelBuiltAgain(byLevelsOf scopeEnums: [SeamSignature.ScopeEnum], ofMock calledType: TypeDescription) -> Set<SeamSignature.HoleType> {
+		var holeTypes = Set<SeamSignature.HoleType>()
+		for scopeEnum in scopeEnums {
+			GenerationWork.record(scopeEnum.cases.count, by: .findingFulfillersOfPlaces)
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .nested(level, _, _):
+					if level.describedType == nil, level.seamType == calledType {
+						holeTypes.insert(level.holeType)
+					}
+				case .fill, .inner, .place:
+					continue
+				}
+			}
+		}
+		return holeTypes
 	}
 
 	/// The properties under which a fill's tree receives the builders the calls of `publicMockCalls` pass up when the places

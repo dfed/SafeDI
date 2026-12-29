@@ -34,37 +34,31 @@ struct PublicMockParameterFacts {
 	}
 
 	init(facts: MockParameterFacts, context: PublicMockContext) {
-		// Each receiver once: its label's ID, and above it the ID of its module, or of no module.
-		var receiverKeys = TypeFactsInterner<Int64>()
-		var labelIDs = TypeFactsInterner<String>()
-		var moduleIDs = TypeFactsInterner<String>()
-		var columnsByLabel = [String: [(column: Int32, moduleName: String?)]]()
-		let ownReceivers = facts.graph.nodes.map { node -> [Int32] in
+		// Each receiver once, a label and the module of the type that receives it, numbered in the order the graph lists them.
+		var receiverIDs = TypeFactsInterner<ScopeGenerator.ReceiverModules.Receiver>()
+		let receiversByNode = facts.graph.nodes.map { node -> [Int32] in
 			// A mock root's own type is of the module that generates the mock, which every tier admits.
 			guard node.property != nil, node.key.leaf == .none else { return [] }
 			let moduleName = context.moduleNameByType[node.scope.instantiable.concreteInstantiable]
-			var labels = [String]()
+			var receivers = [Int32]()
 			for dependency in node.scope.instantiable.dependencies {
 				switch dependency.source {
 				case .received:
-					labels.append(dependency.property.label)
+					receivers.append(receiverIDs.id(of: .init(label: dependency.property.label, moduleName: moduleName)))
 				case let .aliased(fulfillingProperty, _, _):
-					labels.append(fulfillingProperty.label)
+					receivers.append(receiverIDs.id(of: .init(label: fulfillingProperty.label, moduleName: moduleName)))
 				case .instantiated, .forwarded:
 					break
 				}
 			}
-			let moduleID = moduleName.map { Int64(moduleIDs.id(of: $0)) + 1 } ?? 0
-			return labels.map { label in
-				let (id, isNew) = receiverKeys.insertingID(of: moduleID << 32 | Int64(labelIDs.id(of: label)))
-				if isNew {
-					columnsByLabel[label, default: []].append((id, moduleName))
-				}
-				return id
-			}
+			return receivers
 		}
+		let columns = ScopeGenerator.ReceiverModules.Columns(receivers: receiverIDs.values)
 		let states = MockParameterStates(targets: facts.children.map { children in children.built.map { Int32($0.node) } })
-		receivers = ScopeGenerator.ReceiverModules.Table(columnsByLabel: columnsByLabel, rows: states.folded(columnCount: receiverKeys.values.count, ownReceivers))
+		receivers = ScopeGenerator.ReceiverModules.Table(
+			columns: columns,
+			rows: states.folded(columnCount: receiverIDs.values.count, receiversByNode.map { receivers in receivers.map { columns.columnByReceiver[Int($0)] } }),
+		)
 
 		// A call's fills are built right after it, before its children.
 		let nodes = facts.graph.nodes
@@ -75,13 +69,8 @@ struct PublicMockParameterFacts {
 		let ownItems = nodes.map { node -> [Int32] in
 			guard let call = node.scope.publicMockCall else { return [] }
 			var ownItems = [Int32]()
-			for parameter in call.omittedParameters {
-				switch parameter.role {
-				case let .received(property, _):
-					ownItems.append(items.id(of: .omits(property)))
-				case .forwarded, .constructionDefault, .overrides, .optionalBuilder:
-					break
-				}
+			for case let .received(property, _) in call.omittedParameters.lazy.map(\.role) {
+				ownItems.append(items.id(of: .omits(property)))
 			}
 			for parameter in call.passedParameters where parameter.isBuiltWhenNil && parameter.dependency.source == .received(onlyIfAvailable: true) {
 				ownItems.append(items.id(of: .buildsWhenNil(parameter.dependency.property.asUnwrappedProperty, wrapper: parameter.builtWrapper)))

@@ -83,6 +83,19 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(Self.room(of: street)).window != nil", filesToDelete: &files)
 	}
 
+	/// The library `Town` alone gives the `Window` of its `Room` the value `nil`, since its `Pane` needs a `Seal` that only the app
+	/// makes. Its module also declares the root `Demo`, whose `Alley` leads to a required place beneath a fulfiller’s own level, so
+	/// `Town` asks for the `Seal` instead. An app that works out `Town`’s initializer from its module’s files calls it as that
+	/// module writes it.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsInitializerThatLibraryWrites_whenRootOfItsModuleReachesRequiredPlaceBeneathFulfillersLevel(integration: MultiModuleIntegration, reversed: Bool) async throws {
+		let app = Self.appWithRootBesideLibraryType()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), integration: integration, probe: "((\(Self.room(of: "Root().town.street")).window as? Pane)?.seal as? AppSeal) != nil", filesToDelete: &files)
+	}
+
 	// MARK: Apps
 
 	/// Where the required place stands that SafeDI 2.4.6 gave `nil`: the `Vent` of the `Room` itself, or that of a `Stall`, which
@@ -117,7 +130,6 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	private static func app(_ place: RequiredPlace, paneReadsLamp: Bool = true, stallIsReachedStraight: Bool = false) -> LibraryOwnTreeApp {
 		let street = "@Instantiated public let street: Street"
 		let alley = "@Instantiated public let alley: Alley"
-		let vent = "@Instantiated public let vent: any Vent"
 		let hasAlley = place != .inTheSameRoom
 		let hasTown = place == .filledByLibraryBetween || place == .beneathThePlaceThatLibraryFills
 		let hasModuleOfAlley = hasTown || place == .beneathThePlaceInModuleOfItsOwn
@@ -131,7 +143,22 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		case .besideInTheApp: [street, alley]
 		case .beneathThePlaceThatLibraryFills, .filledByLibraryBetween: ["@Instantiated public let town: Town"]
 		}
-		var modules: [(name: String, declarations: [String])] = [
+		var modules = modulesOfRooms(roomHoldsVent: !hasAlley)
+		if hasModuleOfAlley {
+			modules.append(("Alleys", [alleyType]))
+		}
+		modules.append(("Streets", [type("Street", isLibraryType: true, ["@Instantiated public let block: Block"])] + (hasAlley && !hasModuleOfAlley ? [alleyType] : [])))
+		if hasTown {
+			modules.append(("Towns", [isPaneInTown ? pane : duct, type("Town", isLibraryType: true, isPaneInTown ? [street] : [alley, street])]))
+		}
+		modules.append(("App", (place == .filledByLibraryBetween || place == .calledByNobody ? [] : [duct]) + (isPaneInTown ? [] : [pane]) + [type("Root", isRoot: true, propertiesOfRoot)]))
+		return ownTreeApp(name: "required-place-passed-nil-\(place.rawValue)", modules: modules)
+	}
+
+	/// The modules beneath the `Alley` and the `Street`.
+	private static func modulesOfRooms(roomHoldsVent: Bool) -> [(name: String, declarations: [String])] {
+		let vent = "@Instantiated public let vent: any Vent"
+		return [
 			("Plans", [
 				["Window", "Home", "Den", "Vent", "Shelter", "Nook"].map { "public protocol \($0): Sendable {}" }.joined(separator: "\n"),
 				type("Lamp", []),
@@ -143,22 +170,35 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 				type("Shed", isLibraryType: true, fulfilling: "Shelter", ["@Instantiated public let nook: any Nook"]),
 			]),
 			("Rooms", [
-				type("Room", isLibraryType: true, fulfilling: "Den", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"] + (hasAlley ? [] : [vent])),
+				type("Room", isLibraryType: true, fulfilling: "Den", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"] + (roomHoldsVent ? [vent] : [])),
 				type("Stall", isLibraryType: true, fulfilling: "Nook", [vent]),
 			]),
 		]
-		if hasModuleOfAlley {
-			modules.append(("Alleys", [alleyType]))
-		}
-		modules.append(("Streets", [type("Street", isLibraryType: true, ["@Instantiated public let block: Block"])] + (hasAlley && !hasModuleOfAlley ? [alleyType] : [])))
-		if hasTown {
-			modules.append(("Towns", [isPaneInTown ? pane : duct, type("Town", isLibraryType: true, isPaneInTown ? [street] : [alley, street])]))
-		}
-		modules.append(("App", (place == .filledByLibraryBetween || place == .calledByNobody ? [] : [duct]) + (isPaneInTown ? [] : [pane]) + [type("Root", isRoot: true, propertiesOfRoot)]))
+	}
+
+	private static func appWithRootBesideLibraryType() -> LibraryOwnTreeApp {
+		ownTreeApp(name: "root-beside-library-type", modules: modulesOfRooms(roomHoldsVent: false) + [
+			("Alleys", [type("Alley", isLibraryType: true, ["@Instantiated public let yard: Yard"])]),
+			("Streets", [type("Street", isLibraryType: true, ["@Instantiated public let block: Block"])]),
+			("Towns", [
+				"public protocol Seal: Sendable {}",
+				type("Pane", fulfilling: "Window", ["@Instantiated public let seal: any Seal"]),
+				type("Duct", fulfilling: "Vent", []),
+				type("Town", isLibraryType: true, ["@Instantiated public let street: Street"]),
+				type("Demo", isRoot: true, ["@Instantiated public let alley: Alley"]),
+			]),
+			("App", [
+				type("AppSeal", fulfilling: "Seal", []),
+				type("Root", isRoot: true, ["@Instantiated public let town: Town"]),
+			]),
+		])
+	}
+
+	private static func ownTreeApp(name: String, modules: [(name: String, declarations: [String])]) -> LibraryOwnTreeApp {
 		let text = modules.enumerated().flatMap { index, module in
 			["// module: \(module.name) package: Town"] + modules.prefix(index).map { "import \($0.name)" } + module.declarations
 		}.joined(separator: "\n")
-		return LibraryOwnTreeApp(name: "required-place-passed-nil-\(place.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, fulfilling type: String? = nil, _ declarations: [String]) -> String {

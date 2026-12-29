@@ -5266,6 +5266,197 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// Roots that each build a `Log` and, through a builder, a public mock that is forwarded a lazy one. The type that fills
+	/// the mock’s place reads the instance of the wrapper the mock was forwarded. `PlainRoot`’s fill and call are plain. The
+	/// others have a loop or a `Sendable` builder in the fill, a `Sendable` place, or a `Sendable` call that is forwarded a
+	/// plain or a `Sendable` wrapper.
+	static let fillsReadInstanceOfLazyValueCallIsForwarded = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable
+			public final class Log: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+
+			public protocol Shading {
+			    var log: Log { get }
+			}
+
+			public protocol PlainShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class PlainLamp: Instantiable {
+			    init(shade: any PlainShading) { self.shade = shade }
+			    @Instantiated(fulfilledByType: "PlainShade") public let shade: any PlainShading
+			}
+
+			public protocol LoopedShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LoopedLamp: Instantiable {
+			    init(shade: any LoopedShading) { self.shade = shade }
+			    @Instantiated(fulfilledByType: "LoopedShade") public let shade: any LoopedShading
+			}
+
+			public protocol StartedShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class StartedLamp: Instantiable {
+			    init(shade: any StartedShading) { self.shade = shade }
+			    @Instantiated(fulfilledByType: "StartedShade") public let shade: any StartedShading
+			}
+
+			public protocol SentShading: Shading {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class SentLamp: Instantiable {
+			    init(shadeBuilder: SendableErasedInstantiator<(), any SentShading>) { self.shadeBuilder = shadeBuilder }
+			    @Instantiated(fulfilledByType: "SentShade") public let shadeBuilder: SendableErasedInstantiator<(), any SentShading>
+			}
+			"""#),
+			Module(name: "Homes", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class PlainHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: PlainLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: PlainLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class LoopedHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: LoopedLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: LoopedLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class StartedHouse: Instantiable {
+			    init(log: LazilyInstantiated<Log>, lamp: StartedLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: LazilyInstantiated<Log>
+			    @Instantiated public let lamp: StartedLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class SendableHouse: Instantiable {
+			    init(log: SendableLazilyInstantiated<Log>, lamp: PlainLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: SendableLazilyInstantiated<Log>
+			    @Instantiated public let lamp: PlainLamp
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class SentHouse: Instantiable {
+			    init(log: SendableLazilyInstantiated<Log>, lamp: SentLamp) { self.log = log; self.lamp = lamp }
+			    @Forwarded public let log: SendableLazilyInstantiated<Log>
+			    @Instantiated public let lamp: SentLamp
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Homes"], types: #"""
+			import Homes
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [(any PlainShading).self])
+			public final class PlainShade: Instantiable, PlainShading, @unchecked Sendable {
+			    public init(log: Log) { self.log = log }
+			    @Received public let log: Log
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any LoopedShading).self])
+			public final class LoopedShade: Instantiable, LoopedShading, @unchecked Sendable {
+			    public init(log: Log, ringBuilder: Instantiator<Ring>) { self.log = log; self.ringBuilder = ringBuilder }
+			    @Received public let log: Log
+			    @Instantiated let ringBuilder: Instantiator<Ring>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any StartedShading).self])
+			public final class StartedShade: Instantiable, StartedShading, @unchecked Sendable {
+			    public init(log: Log, bulbBuilder: SendableInstantiator<Bulb>) { self.log = log; self.bulbBuilder = bulbBuilder }
+			    @Received public let log: Log
+			    @Instantiated let bulbBuilder: SendableInstantiator<Bulb>
+			}
+
+			@Instantiable
+			public final class Bulb: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any SentShading).self])
+			public final class SentShade: Instantiable, SentShading, @unchecked Sendable {
+			    public init(log: Log) { self.log = log }
+			    @Received public let log: Log
+			}
+
+			@Instantiable
+			public final class Ring: Instantiable {
+			    public init(ringBuilder: Instantiator<Ring>) { self.ringBuilder = ringBuilder }
+			    @Instantiated let ringBuilder: Instantiator<Ring>
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class PlainRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<PlainHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<PlainHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class LoopedRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<LoopedHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<LoopedHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class StartedRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<StartedHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<StartedHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class SendableLazyRoot: Instantiable {
+			    public init(houseBuilder: SendableInstantiator<SendableHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: SendableInstantiator<SendableHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class SentRoot: Instantiable {
+			    public init(houseBuilder: Instantiator<SentHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: Instantiator<SentHouse>
+			    @Instantiated public let log: Log
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class SendableRoot: Instantiable {
+			    public init(houseBuilder: SendableInstantiator<PlainHouse>, log: Log) { self.houseBuilder = houseBuilder; self.log = log }
+			    @Instantiated public let houseBuilder: SendableInstantiator<PlainHouse>
+			    @Instantiated public let log: Log
+			}
+			"""#),
+		],
+		program: { order in #"""
+		let log = Log()
+		let forwarded = Log()
+		func report(_ root: Any, log rootsLog: Log, shade: any Shading) {
+			print(type(of: root), rootsLog === log, shade.log === forwarded)
+		}
+		let looped = LoopedRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		report(looped, log: looped.log, shade: looped.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let plain = PlainRoot.mock(safeDIOverrides: .init(log: { log }, houseBuilder: .init()))
+		report(plain, log: plain.log, shade: plain.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let sendable = SendableRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: { .init() }", "log: { log }"))))
+		report(sendable, log: sendable.log, shade: sendable.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let sendableLazy = SendableLazyRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: { .init() }", "log: { log }"))))
+		report(sendableLazy, log: sendableLazy.log, shade: sendableLazy.houseBuilder.instantiate(SendableLazilyInstantiated { forwarded }).lamp.shade)
+		let started = StartedRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		report(started, log: started.log, shade: started.houseBuilder.instantiate(LazilyInstantiated { forwarded }).lamp.shade)
+		let sent = SentRoot.mock(safeDIOverrides: .init(\#(order.arranged("houseBuilder: .init()", "log: { log }"))))
+		report(sent, log: sent.log, shade: sent.houseBuilder.instantiate(SendableLazilyInstantiated { forwarded }).lamp.shadeBuilder.instantiate())
+		"""# },
+	)
+
 	/// A type whose hand-written mock returns another type than the places ask for, so that mocks build it with
 	/// `instantiate()`: in the fills of a library type and of a public mock, beneath a fill, and beside them. The default of
 	/// its mock’s `name` stands in its configuration alone, which reaches nothing that a fill builds.

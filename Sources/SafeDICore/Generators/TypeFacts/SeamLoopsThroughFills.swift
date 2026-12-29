@@ -1464,8 +1464,9 @@ struct SeamLoopsThroughFills {
 				if let hole {
 					filledPlaces.append((Step(source: source, target: beneath), call: declaration, hole: hole, filled: target))
 				}
-				if node.scope.seamCall != nil {
-					// A library type that fills a place has a level of its own for what its places are filled with.
+				if node.scope.seamCall != nil || node.scope.publicMockCall != nil {
+					// A library type that fills a place has a level of its own for what its places are filled with, and so has a type
+					// that another module’s public mock builds.
 					let callingType = (hole == nil ? world.graph.nodes[Int(declaration)] : node).scope.instantiable.concreteInstantiable
 					if let property = hole?.property ?? node.property {
 						callingProperties[target, default: []].insert(CallingProperty(type: callingType, property: property))

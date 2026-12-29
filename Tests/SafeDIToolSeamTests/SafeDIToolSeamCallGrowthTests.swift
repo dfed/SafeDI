@@ -77,6 +77,20 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(addedByPlaces[0] == addedByPlaces[1])
 	}
 
+	/// An app run as the SwiftPM plugin runs it works out the initializer of `Kit`’s library type `Shelf` from `Kit`’s files. The
+	/// roots of `Kit` decide it too, so the types beneath them are listed: as many for each of 8, 16 and 32 roots, over the runs of
+	/// both modules.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsAsManyTypesForEachRootBesideLibraryType_whenAppWorksOutItsInitializer() async throws {
+		var work = [Int]()
+		for rootCount in [8, 16, 32] {
+			try await work.append(countedWork(of: Self.rootsBesideLibraryType(rootCount), integration: .swiftPackagePlugin)[.listingTypesBeneathLibraryTypes, default: 0])
+		}
+		let growth: [Int] = [work[1] - work[0], work[2] - work[1]]
+		#expect(growth == [80, 160])
+	}
+
 	/// The keys of the fills around a declaration are met once for each fill of a call, not once for each of its places, so
 	/// twice the ways to one place, or twice the places whose fills build one type, are twice the work.
 	@Test(arguments: PlacesOfOneCall.allCases)
@@ -1201,14 +1215,47 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	private static func rootsBesideLibraryType(_ rootCount: Int) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: ["""
+			@Instantiable(generateDependencyTree: true)
+			public final class Shelf: Instantiable {
+			    public init() {}
+			}
+			\((0..<rootCount).map { number in
+				"""
+				@Instantiable(isRoot: true)
+				public final class Demo\(number): Instantiable {
+				    public init(part\(number): Part\(number)) { self.part\(number) = part\(number) }
+				    @Instantiated let part\(number): Part\(number)
+				}
+				@Instantiable
+				public final class Part\(number): Instantiable {
+				    public init() {}
+				}
+				"""
+			}.joined(separator: "\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["""
+			import Kit
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(shelf: Shelf) { self.shelf = shelf }
+			    @Instantiated let shelf: Shelf
+			}
+			"""], dependencies: ["Kit"]),
+		]
+	}
+
 	/// The elements each counted step of `generate` counts over `modules`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func countedWork(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
+	private mutating func countedWork(of modules: [ModuleFixture], integration: MultiModuleIntegration = .moduleInfo) async throws -> [GenerationWork.Step: Int] {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 		}
 		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
 	}

@@ -513,11 +513,8 @@ public struct InstantiableMacro: MemberMacro {
 //								   let memberAcessExpression = MemberAccessExprSyntax(infixOperatorExpression.leftOperand),
 //								   DeclReferenceExprSyntax(memberAcessExpression.base)?.baseName.text == TokenSyntax.keyword(.`self`).text,
 //								   let property = propertyLabelToPropertyMap[memberAcessExpression.declName.baseName.text]
-								let splitStatement = statement.item.trimmed.description.split { $0 == "." || $0 == " " }
-								if splitStatement.count > 2,
-								   splitStatement[0] == "self",
-								   splitStatement[2] == "=",
-								   let property = propertyLabelToPropertyMap[String(splitStatement[1]).spelledAsIdentifier]
+								if let label = Self.labelAssignedOnSelf(by: statement),
+								   let property = propertyLabelToPropertyMap[label]
 								{
 									existingPropertyAssignment[property] = statement
 								} else {
@@ -1356,6 +1353,17 @@ public struct InstantiableMacro: MemberMacro {
 		} else {
 			throw InstantiableError.decoratingIncompatibleType
 		}
+	}
+
+	/// The label of the property that `statement` assigns on `self`, as generated code spells it, or `nil` where it assigns
+	/// none. A label in backticks may hold dots and spaces.
+	private static func labelAssignedOnSelf(by statement: CodeBlockItemSyntax) -> String? {
+		let code = statement.item.trimmed.description
+		guard code.hasPrefix("self.") else { return nil }
+		let target = String(code.dropFirst("self.".count))
+		let label = target.nameAtStartOfAccess
+		guard target[label.endIndex...].drop(while: { $0 == " " }).hasPrefix("= ") else { return nil }
+		return String(label).spelledAsIdentifier
 	}
 
 	/// Diagnoses initializer/mock signatures that SafeDI's mock override

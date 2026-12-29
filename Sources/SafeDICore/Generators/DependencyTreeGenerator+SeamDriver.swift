@@ -105,17 +105,18 @@ extension DependencyTreeGenerator {
 		let foreignModulesByName = seamsByModuleName.map { moduleName, seamsByType in
 			ReachedForeignModule(moduleName: moduleName, seams: seamsByType.map { (order: TypeDescription.SpellingOrderKey($0.key), type: $0.key, seam: $0.value) }.sorted { $0.order < $1.order }.map { (type: $0.type, seam: $0.seam) })
 		}
-		func foreignModules(reachedFrom roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable], seenBy moduleName: String?) -> [ReachedForeignModule] {
+		func foreignModules(amongTypesReached typesReached: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable], seenBy moduleName: String?) -> [ReachedForeignModule] {
 			let foreignSeams = moduleName.map { seams.foreignDeclarations(seenByModuleNamed: $0).seams } ?? seams.foreignSeams
 			// A reached key is looked up through the map, so a seam reached as one of its additional types counts,
 			// and a key the map does not hold – a type the module cannot see – reaches nothing.
-			let reachedModuleNames = Set(Self.typesReachable(fromRoots: roots, in: instantiables).compactMap { instantiables[$0].flatMap { foreignSeams[$0.concreteInstantiable]?.declaringModule.moduleName } }).subtracting([moduleName].compactMap(\.self))
+			let reachedModuleNames = Set(typesReached.compactMap { instantiables[$0].flatMap { foreignSeams[$0.concreteInstantiable]?.declaringModule.moduleName } }).subtracting([moduleName].compactMap(\.self))
 			return foreignModulesByName.filter { reachedModuleNames.contains($0.moduleName) }.sorted { $0.moduleName < $1.moduleName }
 		}
 		var computedModules = Set<String>()
-		var expandedModules = Set<String>()
+		// The types that each module's roots and library types reach among the declarations it sees, listed on its first visit.
+		var typesReachedByModuleName = [String: Set<TypeDescription>]()
 		var visibleDeclarationsByModuleName = [String: SeamResolution.VisibleDeclarations]()
-		var modulesToCompute = Array(foreignModules(reachedFrom: reachableTypeDescriptions, in: typeDescriptionToFulfillingInstantiableMap, seenBy: nil).reversed())
+		var modulesToCompute = Array(foreignModules(amongTypesReached: Self.typesReachable(fromRoots: reachableTypeDescriptions, in: typeDescriptionToFulfillingInstantiableMap), in: typeDescriptionToFulfillingInstantiableMap, seenBy: nil).reversed())
 		// The stored signatures of the modules this module's trees reach are decoded side by side, each once, before the
 		// loop reads them: decoding is most of reading a module info file, and the loop runs one module at a time.
 		let modulesWithStoredSignatures = modulesToCompute.compactMap { module in
@@ -172,8 +173,14 @@ extension DependencyTreeGenerator {
 			}
 			// A module's reached modules are pushed above it on its first visit only; on its second it is computed
 			// with the signatures found by then, so the loop ends whatever the module infos claim to reach.
-			if expandedModules.insert(module.moduleName).inserted {
-				let dependencies = foreignModules(reachedFrom: Set(module.seams.map(\.type)), in: visible.instantiables, seenBy: module.moduleName)
+			let typesReached: Set<TypeDescription>
+			if let typesListed = typesReachedByModuleName[module.moduleName] {
+				typesReached = typesListed
+			} else {
+				typesReached = Self.typesReachable(fromRoots: Self.roots(among: visible.instantiables).union(module.seams.map(\.type)), in: visible.instantiables)
+				GenerationWork.record(typesReached.count, by: .listingTypesBeneathLibraryTypes)
+				typesReachedByModuleName[module.moduleName] = typesReached
+				let dependencies = foreignModules(amongTypesReached: typesReached, in: visible.instantiables, seenBy: module.moduleName)
 					.filter { !computedModules.contains($0.moduleName) }
 				if !dependencies.isEmpty {
 					modulesToCompute.append(contentsOf: dependencies.reversed())
@@ -188,7 +195,7 @@ extension DependencyTreeGenerator {
 			GenerationLayerObservation.record(.seamSignatures(ofModule: module.moduleName, inCallersView: false), inRunOf: seams.currentModule.moduleName)
 			let computation = try await Self.seamSignatures(
 				forSeams: Set(module.seams.map(\.type)),
-				construction: .foreignModule,
+				construction: .foreignModule(typesReached: typesReached),
 				in: visible.instantiables,
 				plainTypeDeclarations: visible.plainTypeDeclarations,
 				fixedSignatures: seamRoots.compactMapValues(\.self),
@@ -706,8 +713,9 @@ extension DependencyTreeGenerator {
 		/// This module's own seams, once the validated world's walks have passed.
 		case ownSeams(ValidationPassed)
 		/// Another module's seams, which read the declarations alone: exempt, since that module's own run validated
-		/// them, and bounded by the passes a component may take.
-		case foreignModule
+		/// them, and bounded by the passes a component may take. `typesReached` are the types that the module's roots and
+		/// library types reach.
+		case foreignModule(typesReached: Set<TypeDescription>)
 	}
 
 	/// A receive in a seam's tree, as `seamRoot(of:rootScope:generator:)` sees it: the property the tree receives
@@ -942,10 +950,15 @@ extension DependencyTreeGenerator {
 				reachedSeamTypes: reachedSeamTypes,
 			))
 		}
-		// A run of the module itself reads the library types that its roots reach too, whose calls share the scopes of these.
+		// The module's roots call library types too, whose calls share the scopes of these. A caller that computes the signatures
+		// itself reads those roots' as well, or it would call another initializer than the module's own run writes.
 		let calledFixedSignatures: [ScopeGenerator.SeamRoot?] = switch construction {
-		case .ownSeams: Array(fixedSignatures.values)
-		case .foreignModule: Set(plans.flatMap(\.reachedSeamTypes)).map { fixedSignatures[$0] }
+		case .ownSeams:
+			Array(fixedSignatures.values)
+		case let .foreignModule(typesReached):
+			typesReached.map { type in
+				instantiables[type].flatMap { fixedSignatures[$0.concreteInstantiable] }
+			}
 		}
 		let leavesNoPlaceNil = knownToLeaveNoPlaceNil || Self.leavesNoPlaceNil(calling: calledFixedSignatures)
 		let context = SeamComponentContext(
@@ -1987,6 +2000,11 @@ extension DependencyTreeGenerator {
 		case .internal, .fileprivate, .private, nil:
 			.internal
 		}
+	}
+
+	/// The concrete types among `instantiables` that are roots, whichever module declares them.
+	static func roots(among instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+		Set(instantiables.values.lazy.filter(\.isRoot).map(\.concreteInstantiable))
 	}
 
 	/// The types the trees rooted at `roots` reach among `instantiables`, each seam's included: a seam's signature is

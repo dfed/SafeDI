@@ -980,7 +980,7 @@ extension TypeFactsGraph {
 		while let declaration = pending.popLast() {
 			work += 1
 			for fillEdge in reentryFillEdges(of: declaration) where ownKeys.contains(fillEdge.key) {
-				for uncarried in fillEdge.hole.uncarriedDeclarations {
+				for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 					work += 1
 					hidings[fillEdge.key, default: .init()].calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
 				}

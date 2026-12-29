@@ -97,6 +97,10 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 		case publicMocksOverTypesThatReceiveValues
 		/// Mocked types that each build one chain of as many shared types, whose end builds a public mock and what the mock omits.
 		case mocksOverChainThatProvidesOmittedValue
+		/// One public mock of as many types that each leave a builder of a label of their own to its callers.
+		case publicMockOfTypesThatLeaveBuilders
+		/// One mocked type that calls as many public mocks, each with a place that a type of the module fills.
+		case mockThatFillsManyPublicMocks
 
 		/// The steps that grow by more than twice where the shape doubles, with their work at each size.
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -109,14 +113,14 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .mocksOverTypesThatCallPublicMock:
 				[.settlingReadsOfMock: [46, 141, 481]]
 			case .loopThatDeclaresLabelOfManyValues:
-				[.settlingReadsOfMock: [765, 5_030, 36_060], .workingOutMockParameters: [515, 1_230, 3_260]]
+				[.listingRowsOfMockParameters: [35, 120, 440], .settlingReadsOfMock: [765, 5_030, 36_060], .workingOutMockParameters: [515, 1_230, 3_260]]
 			case .separateLoops:
 				[:]
 			case .chainOfMocksOverSharedType:
 				[.settlingReadsOfMock: [148, 668, 2_833], .workingOutMockParameters: [342, 842, 2_292]]
 			case .chainOfPublicMocksWithValues:
 				// Each mock asks which modules receive the values it takes, once for each parameter its `mock()` spells.
-				[.settlingReadsOfMock: [85, 670, 5_340], .workingOutMockParameters: [191, 461, 1_226]]
+				[.settlingReadsOfMock: [85, 670, 5_340], .workingOutMockParameters: [188, 458, 1_223]]
 			case .chainOfPublicMocksReceivingOmittedValue:
 				[.settlingReadsOfMock: [122, 387, 1_367]]
 			case .mocksThatReadOneLabelAsTypesOfTheirOwn:
@@ -128,6 +132,10 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 			case .publicMocksOverTypesThatReceiveValues:
 				[:]
 			case .mocksOverChainThatProvidesOmittedValue:
+				[:]
+			case .publicMockOfTypesThatLeaveBuilders:
+				[:]
+			case .mockThatFillsManyPublicMocks:
 				[:]
 			}
 		}
@@ -265,6 +273,29 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 					}
 					"""] + numbers.map { Self.type("Page\($0)", .mock, [("@Instantiated", "link", "Link0")]) }, importing: ["Kit"]),
 				]
+			case .publicMockOfTypesThatLeaveBuilders:
+				return [Self.module(
+					"App",
+					["public protocol Lamp {}"]
+						+ numbers.map { Self.type("Room\($0)", .plain, [("@Instantiated", "lamp\($0)Builder", "ErasedInstantiator<(), any Lamp>")]) }
+						+ [Self.type("Home", .publicMock, numbers.map { ("@Instantiated", "room\($0)", "Room\($0)") })],
+				)]
+			case .mockThatFillsManyPublicMocks:
+				return [
+					Self.module("Kit", numbers.map { "public protocol Labeled\($0) {}\n\n" + Self.type("Shelf\($0)", .publicMock, [("@Instantiated", "label\($0)", "any Labeled\($0)")]).replacingOccurrences(of: "public init(", with: "init(") }),
+					Self.module(
+						"App",
+						numbers.flatMap { number in
+							[
+								Self.type("Leaf\(number)", .plain, []),
+								Self.type("Tag\(number)", .plain, [("@Instantiated", "leaf\(number)Builder", "Instantiator<Leaf\(number)>")])
+									.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Labeled\(number).self])\n")
+									.replacingOccurrences(of: ": Instantiable {", with: ": Instantiable, Labeled\(number) {"),
+							]
+						} + [Self.type("Home", .mock, numbers.map { ("@Instantiated", "shelf\($0)", "Shelf\($0)") })],
+						importing: ["Kit"],
+					),
+				]
 			}
 		}
 
@@ -323,6 +354,6 @@ struct SafeDIToolMockGrowthInHeldWorkTests: ~Copyable {
 	/// The steps that only mocks take.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static var stepsOfMocks: [GenerationWork.Step] {
-		[.workingOutMockParameters, .findingReceivesHandedOnInLoops, .passingOptionalReads, .findingInlinePlacesOfMockTypes, .settlingReadsOfMock, .judgingPublicMockTierOmissionsFromPlaces]
+		[.workingOutMockParameters, .listingRowsOfMockParameters, .findingReceivesHandedOnInLoops, .passingOptionalReads, .findingInlinePlacesOfMockTypes, .settlingReadsOfMock, .judgingPublicMockTierOmissionsFromPlaces]
 	}
 }

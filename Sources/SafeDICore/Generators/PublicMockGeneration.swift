@@ -855,6 +855,8 @@ extension ScopeGenerator {
 		}
 
 		// The received dependencies the mock builds and those received only if available, each `T? = nil`, by name.
+		// Item 249 of the 2.4.8 list: the mock offers one also where another type under its label hides it from every reader,
+		// or from those in later rounds of a loop, so that a test can pass a value no application could hold there.
 		var promotedParameterNames = [Property: String]()
 		var optionalReceivedParameters = [PublicMockParameter]()
 		for (property, parameterName) in publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(leadingParameters.map(\.name))) {

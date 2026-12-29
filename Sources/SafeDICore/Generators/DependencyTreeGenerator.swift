@@ -1225,12 +1225,7 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// A collection of `@Instantiable`-decorated types that are at the roots of their respective dependency trees.
-	lazy var rootInstantiables: Set<TypeDescription> = Set(
-		typeDescriptionToFulfillingInstantiableMap
-			.values
-			.filter(\.isRoot)
-			.map(\.concreteInstantiable),
-	)
+	lazy var rootInstantiables: Set<TypeDescription> = Self.roots(among: typeDescriptionToFulfillingInstantiableMap)
 
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath

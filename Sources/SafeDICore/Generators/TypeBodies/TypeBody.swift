@@ -659,22 +659,7 @@ struct TypeBody: Sendable {
 		/// The properties of each type that start after their siblings: in a library's own tree, as its signature's values were
 		/// listed (`ScopeGenerator.SeamRoot.propertiesStartingLast`), and in a public mock's, as the module's declarations say
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
-		private(set) var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
-		/// The properties of each type through which a public mock builds its mocked type again. The mocked type hands its places
-		/// what `mock()` binds before its tree (`labelsHandedByMockedType`), which a later round reads from the type the way
-		/// goes through, where that one declares the label.
-		private(set) var propertiesLeadingBackToMockedType = [TypeDescription: Set<Property>]()
-		/// The labels that a public mock's mocked type hands its places; empty where nothing builds that type again.
-		private(set) var labelsHandedByMockedType = Set<String>()
-
-		/// Sets the properties of a public mock's types that start after their siblings, and those that lead back to the mocked type.
-		mutating func start(_ properties: (startingLast: [TypeDescription: [Property: SiblingOrder.Start]], leadingBackToRoot: [TypeDescription: Set<Property>])) {
-			propertiesStartingLast = properties.startingLast
-			propertiesLeadingBackToMockedType = properties.leadingBackToRoot
-			guard !properties.leadingBackToRoot.isEmpty else { return }
-			labelsHandedByMockedType = (labelsHandedByLabel[nil] ?? [:]).values.reduce(into: []) { $0.formUnion($1) }
-		}
-
+		var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
 		/// The libraries of other modules whose levels the library's own hold (`takesNothingToRead(_:of:)`).
 		var librariesOfOtherModules = Set<TypeDescription>()
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
@@ -776,6 +761,73 @@ struct TypeBody: Sendable {
 			while let level = levelsLeft.popLast() {
 				guard levels.insert(level).inserted else { continue }
 				levelsLeft += holders[level] ?? []
+			}
+			return levels
+		}
+
+		/// What each case on the ways that the library’s plain levels lead to places binds, for
+		/// `levels(readingFromAbove:among:)` to ask of each label: the cases of the plain levels, and those of the libraries
+		/// that they lead through, plain and `Sendable`. The work is the cases and the values they take.
+		func casesOnWaysToPlaces() -> [CaseOnWay] {
+			var cases = [CaseOnWay]()
+			var steps = 0
+			for scopeEnum in scopeEnums where !scopeEnum.key.isSendable || scopeEnum.key.seamType != type {
+				for enumCase in scopeEnum.cases {
+					let labels = (enumCase.values?.labelsBoundLater ?? []).union(enumCase.values?.fields.map(\.property.label) ?? [])
+					steps += 1 + labels.count
+					// A level of a library that the signature doesn’t hold counts as reading from above.
+					cases.append(CaseOnWay(level: scopeEnum.key, levelsHeld: enumCase.levelsHeld.filter { enumsByKey[$0] != nil }, labels: labels))
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			return cases
+		}
+
+		/// A case on the ways to a library’s places, by what `levels(readingFromAbove:among:)` asks of it.
+		struct CaseOnWay {
+			let level: SeamSignature.ScopeEnum.Key
+			/// The levels that the case leads through, in turn: those of the libraries that hand on its last. None for a place.
+			let levelsHeld: [SeamSignature.ScopeEnum.Key]
+			/// The labels whose values the case takes or its type binds later.
+			let labels: Set<String>
+		}
+
+		/// Whether what the library hands on in `level`, which the libraries of the level lead to in turn, reads a value from
+		/// above it, by the levels that do (`levels(readingFromAbove:among:)`). A type of a library on the way that declares the
+		/// value on every way through hides the one above.
+		func isRead(through level: Level, among levelsReading: Set<SeamSignature.ScopeEnum.Key>) -> Bool {
+			level.keys.allSatisfy { levelsReading.contains($0) || enumsByKey[$0] == nil }
+		}
+
+		/// The levels that lead to a place on some way whose types declare no value `label`, those of the libraries on the way
+		/// included, so that what fills the place reads the one that stands above the level. The work is the `cases` and the
+		/// levels they hold.
+		static func levels(readingFromAbove label: String, among cases: [CaseOnWay]) -> Set<SeamSignature.ScopeEnum.Key> {
+			var casesByLevelHeld = [SeamSignature.ScopeEnum.Key: [Int]]()
+			// How many of the levels that each case holds aren’t known to lead to a place yet.
+			var levelsLeft = cases.map(\.levelsHeld.count)
+			var pending = [SeamSignature.ScopeEnum.Key]()
+			var steps = 0
+			for (index, enumCase) in cases.enumerated() where !enumCase.labels.contains(label) {
+				steps += enumCase.levelsHeld.count
+				if enumCase.levelsHeld.isEmpty {
+					pending.append(enumCase.level)
+				} else {
+					for level in enumCase.levelsHeld {
+						casesByLevelHeld[level, default: []].append(index)
+					}
+				}
+			}
+			GenerationWork.record(cases.count + steps, by: .answeringReadsFromAbove)
+			var levels = Set<SeamSignature.ScopeEnum.Key>()
+			while let level = pending.popLast() {
+				guard levels.insert(level).inserted else { continue }
+				for index in casesByLevelHeld[level] ?? [] {
+					levelsLeft[index] -= 1
+					if levelsLeft[index] == 0 {
+						pending.append(cases[index].level)
+					}
+				}
 			}
 			return levels
 		}
@@ -1381,11 +1433,11 @@ struct TypeBody: Sendable {
 
 	/// The names a mock's root binds among `forwarded` that neither its own code nor what it builds reads. The mocked type's own
 	/// initializer reads each label that it receives, which no read of the body says. Only a mock with an override that a type
-	/// reads if available may have such names. The work grows with the root's reads, what its calls hand and its type's
-	/// dependencies.
+	/// reads if available, or with a lazy wrapper around a value it takes, may have such names. The work grows with the root's
+	/// reads, what its calls hand and its type's dependencies.
 	/// - Parameter isHanded: Whether a call hands the type it builds what answers a row, which a `@Sendable` function may not be.
 	func namesOfValuesUnread(where isHanded: (_ row: Int, _ call: Call) -> Bool) -> Set<String> {
-		guard offersOverridesOfOnlyIfAvailable else { return [] }
+		guard offersOverridesOfOnlyIfAvailable || wrapsValueInLazyWrapper else { return [] }
 		let labelsReceived = Set(scope.instantiable.dependencies.compactMap { dependency -> String? in
 			switch dependency.source {
 			case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
@@ -1414,6 +1466,13 @@ struct TypeBody: Sendable {
 		}
 		GenerationWork.record(reads.count + calls.reduce(0) { $0 + $1.answers.count } + namesOfValues.count + scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
 		return Set(namesOfValues).subtracting(read)
+	}
+
+	/// Whether `mock()` wraps a value that it takes for a type that receives it lazily, which it binds under a name apart.
+	private var wrapsValueInLazyWrapper: Bool {
+		zip(forwarded, namesOfValues).contains { value, name in
+			name != value.label && value.asLazilyInstantiatedInstanceProperty != nil
+		}
 	}
 
 	/// The name the body binds the value `forwarded` holds at `position` under.

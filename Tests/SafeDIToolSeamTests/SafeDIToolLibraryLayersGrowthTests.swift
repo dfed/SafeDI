@@ -390,6 +390,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_024, 10_756, 32_188],
 			.listingFieldsOfEveryWay: [52, 136, 400],
+			.joiningWhatSeamSitesReach: [820, 3_272, 9_804],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
@@ -399,6 +400,53 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				#expect((counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0])), "\(step.rawValue): \(counts)")
 			}
 		}
+	}
+
+	/// The pages of a library stand in a loop. Each opens a library type of its own, and what fills that library's place opens the next
+	/// two pages. The code grows by as much with each page, and yet each further page nearly doubles these two steps
+	/// (`growth-debt.md`, item 254 of the 2.4.8 list).
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_staysWithinLimitsOfItsWork_whenEachPageOfALoopOpensALibraryFilledByTheNextTwo(reversed: Bool) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		var codeBytes = [Int]()
+		for pages in [8, 10, 12, 14] {
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: (0..<pages).flatMap { ["public protocol Stock\($0): AnyObject {}", seamFixtureType(named: "Screen\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let stock\($0): any Stock\($0)"])] },
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: (0..<pages).flatMap { page in
+					let nextTwo = [(page + 1) % pages, (page + 2) % pages].map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" }
+					return [
+						"import Feature\n\n" + seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page): Screen\(page)"]),
+						"import Feature\n\n" + LibraryAppType("Depot\(page)", .fulfilling("Stock\(page)"), nextTwo).source(reversed: reversed, isInOneModule: false, isSendable: false),
+					]
+				} + ["import Feature\n\n" + seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])],
+				dependencies: ["Feature"],
+			)
+			let totals = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let output = try await GenerationWork.$observer.withValue(totals.observer) {
+				// The checks of a world’s report walk every way through it, which takes minutes at 14 pages.
+				try await executeSafeDIToolMultiModuleTest(modules: [library, app], integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+			}
+			work.append(totals.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount })
+			try codeBytes.append(#require(output.modules["App"]).generatedFiles.values.map(\.utf8.count).reduce(0, +))
+		}
+		// These are upper limits, today’s counts. A change may lower them and never raise them.
+		for (step, limits) in [
+			(GenerationWork.Step.holdingWorldFacts, [52_417, 190_991, 674_151, 2_301_525]),
+			(.indexingFormsAnswered, [8_146, 31_978, 117_166, 408_906]),
+		] {
+			let counts = work.map { $0[step, default: 0] }
+			#expect(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(step.rawValue) \(counts)")
+		}
+		#expect(codeBytes[3] - codeBytes[2] <= codeBytes[1] - codeBytes[0] + 200, "\(codeBytes)")
 	}
 
 	// MARK: Private
@@ -485,7 +533,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .joiningWhatSeamSitesReach, .comparingFormsOfSeamWays, .listingPlacesInTrees, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 

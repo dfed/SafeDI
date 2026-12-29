@@ -1726,8 +1726,11 @@ struct SeamSiteWalk {
 	private static func joiningIntoCallers(_ ownWords: [UInt64], wordCount: Int, of tree: TypeFactsTree, callers: TypeFactsTreeColumn<[VariantID]>) -> [UInt64] {
 		var words = ownWords
 		var pending = Array(tree.variants)
+		var wordsJoined = 0
+		defer { GenerationWork.record(wordsJoined, by: .joiningWhatSeamSitesReach) }
 		while let variant = pending.popLast() {
 			let firstWord = tree.variants.position(of: Int(variant)) * wordCount
+			wordsJoined += callers[Int(variant)].count * wordCount
 			for caller in callers[Int(variant)] {
 				let callersFirstWord = tree.variants.position(of: Int(caller)) * wordCount
 				var changed = false

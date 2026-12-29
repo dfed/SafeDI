@@ -1126,6 +1126,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure").
 		// `Hub` is in a loop and `Opener` builds it outside every `@Sendable` function, so the value stays lazy and the
 		// compiler reports the capture, as it does for a production root of the same tree.
+		// Release 2.4.6 refused both with an error of its own, so neither builds on any version, and there is no refusal by
+		// SafeDI left to test. `Opener` holding a `SendableLazilyInstantiated<Leaf>` is the way out on each.
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)

@@ -44,7 +44,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	// MARK: Tests
 
 	/// `A`, which the mocked `Root` holds, builds `Root` again.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenTheMockedTypeIsBuiltAgainInItsLoop() async throws {
 		try await expectReleasedValues(
@@ -72,7 +72,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 
 	/// `Theme`, a value of the root and a lazy value of `Mid`, builds `A` again. An override given for the value holds for the
 	/// lazy ones beneath it, on every lap.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenRootHoldsTheValueALazyValueInALoopDeclaresAgain() async throws {
 		try await expectReleasedValues(
@@ -182,7 +182,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Ring` and `Ball` build each other, and `Ring` and the root each hold a `Leaf`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenALoopOfTwoBuildersHoldsATypeOutsideIt() async throws {
 		try await expectReleasedValues(
@@ -215,7 +215,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 
 	/// `homeBuilder` builds a `Home` in one loop and a `Den` in another. An override given for one loop holds on each of its
 	/// laps, and not in the other loop.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenTwoLoopsCloseOnOneLabelOfTwoTypes() async throws {
 		try await expectReleasedValues(
@@ -313,7 +313,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Room` builds `Home` again by the label the root uses and by another.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenATypeInTheLoopBuildsAnotherByTwoLabels() async throws {
 		try await expectReleasedValues(
@@ -343,7 +343,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// Each of twenty types builds the next, the last the first again, and their names sort the other way.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenTwentyMembersOfALoopAreNamedInReverseOrder() async throws {
 		try await expectReleasedValues(
@@ -425,7 +425,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// The root builds `Home` and `Room`, which build each other, `Room` by a label of its own.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenRootAlsoBuildsTheLoopsSecondType() async throws {
 		try await expectReleasedValues(
@@ -466,7 +466,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Room` builds `Home` again as `otherHomeBuilder`, where the root says `homeBuilder`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenTheLoopBuildsItsFirstTypeByAnotherLabel() async throws {
 		try await expectReleasedValues(
@@ -497,7 +497,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Home` holds `Hall`, which builds `Room`, which builds `Home` again. An override given for `Home` holds on every lap.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenAConstantStandsBetweenTheTypesOfALoop() async throws {
 		try await expectReleasedValues(
@@ -549,7 +549,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// The last of three links builds three homes, each in a loop with its own room.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenThreeTypesBeneathAChainAreEachBuiltAgainInALoopOfTheirOwn() async throws {
 		try await expectReleasedValues(
@@ -599,7 +599,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Screen` builds itself again by a `SendableInstantiator`, and holds a `Leaf` with a chain of links beneath it.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenAChainIsHeldInsideAndOutsideASendableSelfBuilder() async throws {
 		try await expectReleasedValues(
@@ -646,7 +646,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Preview`, which a `SendableInstantiator` builds, declares `editor` again as a `SendableLazilyInstantiated`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReleasedValues_whenSendableLazyValueClosesTheLoop() async throws {
 		try await expectReleasedValues(
@@ -688,7 +688,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 	}
 
 	/// `Screen` forwards `gizmo: Gizmo`, and `Settings`, which its mock builds, receives `gizmo` as a builder of `Widget`.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheTypeItsReaderNames_whenTheMockedTypeForwardsAnotherTypeUnderThatName() async throws {
 		try await expectReleasedValues(
@@ -716,7 +716,7 @@ struct SafeDIToolMockLoopOrderReleasedValueTests: ~Copyable {
 
 	/// Each of seven types builds the next three, and `T4` builds them by `SendableInstantiator`s. The route closes a loop on
 	/// `T4` and one on `T2`, which `T4`’s builders run through.
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsEachTypeOnTheRoute_whenOneOfSevenTypesInALoopBuildsBySendableBuilders() async throws {
 		try await expectReleasedValues(
