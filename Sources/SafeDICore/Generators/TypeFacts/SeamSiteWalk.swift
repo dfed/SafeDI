@@ -910,6 +910,16 @@ struct SeamSiteWalk {
 		}
 		/// By the node of the scope: every site beneath it has the same route down to it.
 		var aboveLoops = [Int: AboveLoop]()
+		/// Those labels that `answers` leaves to the seam’s caller though a loop through a library type’s place binds them anew. The
+		/// loop comes back to a type on the walk’s route above the value, or to the one right beneath it, which fills that place.
+		func labelsReboundByLoops(of answers: SeamSignature.Places.RouteAnswers, reentryMemo: inout SeamCycleReentryMemo) -> Set<String> {
+			guard let lastPosition = answers.labelsHandedOnByCalls.compactMap({ answers.nearest[$0]?.position }).max(), let root = walk.route.first else { return [] }
+			GenerationWork.record(lastPosition, by: .findingValuesOfLaterRounds)
+			return walk.route.prefix(lastPosition + 2).dropFirst().reduce(into: []) { labels, step in
+				let loops = reentryMemo.loopsThroughFills(comingBackTo: world.declaration(of: step.level.variant), from: world.declaration(of: root.level.variant), in: world)
+				labels.formUnion(loops?.labelsBoundOnLoops.intersection(answers.labelsHandedOnByCalls) ?? [])
+			}
+		}
 		while let event = walk.next() {
 			switch event {
 			case let .call(call):
@@ -1011,7 +1021,14 @@ struct SeamSiteWalk {
 				// The walk reaches the sites in one order both times.
 				let siteRead = firstReading.dropFirst(sites.count).first.flatMap(\.self) ?? route.map { (route: SeamSignature.Places.Route) in
 					var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
-					let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
+					func readAnswers(withLabelsReboundByLoops labels: Set<String>) -> SeamSignature.Places.RouteAnswers {
+						SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, positionsOfLaterRounds: positionsOfLaterRounds, fillEntriesOpenedByClosingCalls: fillEntriesOpened, labelsReboundByLoops: labels)
+					}
+					var answers = readAnswers(withLabelsReboundByLoops: [])
+					let labelsRebound = labelsReboundByLoops(of: answers, reentryMemo: &reentryMemo)
+					if !labelsRebound.isEmpty {
+						answers = readAnswers(withLabelsReboundByLoops: labelsRebound)
+					}
 					lazy var positionByLevel: [Int: Int] = route.lastPositionByLevel
 					var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 					for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
