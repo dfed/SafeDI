@@ -335,6 +335,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringHiddenValuesOfFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.makingDeclarationsHiddenFromFills: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingFieldsOfEveryWay: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingPropertiesOfScopes: Unit(of: .record, asserting: .noInteraction),
 		.listingPlacesInTrees: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
