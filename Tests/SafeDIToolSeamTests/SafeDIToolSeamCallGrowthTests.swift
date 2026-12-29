@@ -217,7 +217,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for rooms in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
-		#expect(work == [850, 2_978, 11_074])
+		#expect(work == [444, 1_532, 5_628])
 	}
 
 	/// `Room` builds N library types, and what fills the place beneath each builds `Room` again, so each call enters the fill of
@@ -234,7 +234,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// 16 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_692, 26_412, 170_076])
 		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_376, 19_588, 126_956])
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_504, 20_484, 133_356])
 	}
 
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
@@ -301,7 +301,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let calledLibraryWork = try await countedWork(of: Array(modules.prefix(1)))
 			try await work.append(countedWork(of: modules).merging(calledLibraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
 		}
-		#expect(work == [346, 682, 366, 702, 742, 1_414])
+		#expect(work == [332, 652, 352, 672, 712, 1_352])
 		#expect((work[3] - work[2]).isAtMost(1, times: work[1] - work[0]))
 	}
 

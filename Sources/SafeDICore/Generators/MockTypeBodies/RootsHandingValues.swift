@@ -40,7 +40,9 @@ struct RootsHandingValues {
 		var ownRoot = [PositionSet](repeating: empty, count: module.bodies.count)
 		for (position, root) in roots.enumerated() {
 			ownRoot[root].insert(position)
-			for closure in closuresOfPlainValuesByRoot[root, default: []] {
+			let closures = closuresOfPlainValuesByRoot[root, default: []]
+			GenerationWork.record(1 + closures.count, by: .findingMockValuesAnsweredApart)
+			for closure in closures {
 				mocksMakingClosure[closure, default: empty].insert(position)
 			}
 			let scope = module.bodies[root].scope

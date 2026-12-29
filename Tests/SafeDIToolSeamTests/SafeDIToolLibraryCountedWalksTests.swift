@@ -73,9 +73,9 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLevelsMadeAnewInProportionToTypes_whenLoopPassesLevelsAlong() async throws {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
-		// Four more cellars add 304, 880 and 3,184: a straight line in the cellars, and the square of the halls, since the house opens
-		// the loop at each of them.
-		#expect(steps == [[866, 2_446, 8_294], [1_170, 3_326, 11_478], [1_778, 5_086, 17_846]])
+		// The last eight cellars add 480, 1,088 and 3,342, twice as much as the four before them or a little more. What the halls add
+		// grows with their square, since the house opens the loop at each of them.
+		#expect(steps == [[808, 1_908, 5_904], [1_014, 2_452, 7_582], [1_494, 3_540, 10_924]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads
@@ -99,7 +99,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for typeCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Self.modules(of: Self.ring(typeCount: typeCount, isTitleOutside: false)).dropLast()))
 		}
-		#expect(steps == [706, 946, 1_426])
+		#expect(steps == [608, 788, 1_148])
 	}
 
 	/// A function of the loop takes a value of every window’s builder from above, whose labels its own body has too. A search for a

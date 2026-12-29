@@ -217,11 +217,23 @@ public struct GenerationWork: Sendable {
 		/// Listing the fields that a place carries on any way to it (`SeamSignature.Hole.fieldsOfEveryWay`): each field, each time
 		/// a reader asks for the list, which is made anew.
 		case listingFieldsOfEveryWay
+		/// Making the list of the properties that a scope generates (`ConstructionScope.propertiesToGenerate`): each property,
+		/// each time a reader asks for the list.
+		case listingPropertiesOfScopes
 		/// Listing the places in the trees of the types that a seam's scopes build (`SeamPlaceTrees.placesByScope(of:)`): each
 		/// scope that a scope builds, and each place that a scope's list is joined from. A scope that adds no place shares the
 		/// list of what it builds, and a loop's scopes share one. Also each property of the types that a fill of a mock's call
 		/// builds, read once for the places the mock takes builders for (`MockParameterFills`).
 		case listingPlacesInTrees
+		/// Making the declarations that a seam's own places can't be handed (`SeamSiteWalk.ownSites`): each one, and each once more
+		/// with every other list of the places in its tree. The ways to the places share them, so it grows with what the
+		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
+		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
+		case makingDeclarationsPlacesLack
+		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it
+		/// (`PropertiesByLabel`): each declaration such a call tells of, and those of its label under another type. It grows with
+		/// what the calls tell of, not with that times what the calls before them told of.
+		case comparingDeclarationsOfPresentingCalls
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -367,6 +379,10 @@ public struct GenerationWork: Sendable {
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
 		/// each module once.
 		case resolvingWhatAPublicMocksModuleSees
+		/// Listing the library types and public mocks that a module sees, under the SwiftPM plugin’s target graph
+		/// (`SeamResolution.foreignDeclarations(seenByModuleNamed:)`): each that the module or one it depends on declares, a few
+		/// times per module. Those of modules it doesn’t depend on aren’t read.
+		case listingLibraryTypesAModuleSees
 		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
@@ -507,7 +523,8 @@ public struct GenerationWork: Sendable {
 		case bindingTypeBodies
 		/// Finding which builds every way to a library's open places goes through (`BuildsOnEveryWayToPlaces`): each declaration of the
 		/// library's own tree and each way between two of them, once for the order its code builds in and once for each world
-		/// that publishes its places.
+		/// that publishes its places. Finding which places can read a label from above (`PlacesReadingFromAbove`) counts too:
+		/// each declaration, and each way for every 64 labels that come through it.
 		case findingBuildsOnEveryWayToPlaces
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
 		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,

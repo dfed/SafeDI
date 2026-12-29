@@ -244,7 +244,82 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		)
 	}
 
+	/// Three library types, each in a module of its own, open one another without an end. The first binds `third` to a value and
+	/// the second to a builder, so the window’s place is told of `third` twice. SafeDI works such types out in turn, in the
+	/// order of their names, until none tells anything new.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLoopOfThreeModules_whateverItsTypesAreNamed(reversed: Bool) async throws {
+		let orders = [["A", "B", "C"], ["A", "C", "B"], ["B", "A", "C"], ["B", "C", "A"], ["C", "A", "B"], ["C", "B", "A"]]
+		var refused = [String]()
+		for screens in orders {
+			for openings in orders {
+				let app = Self.loopOfThreeModules(screens: screens, openings: openings)
+				var files = [URL]()
+				defer { filesToDelete += files }
+				do {
+					_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				} catch {
+					refused.append("\(screens.joined()) \(openings.joined()): \(error)")
+				}
+			}
+		}
+		#expect(refused == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLoopOfThreeModulesTheValuesOfOneModule_whenOneLabelIsValueAndBuilder(reversed: Bool) async throws {
+		let app = Self.loopOfThreeModules(screens: ["C", "B", "A"], openings: ["A", "B", "C"])
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	// MARK: Libraries
+
+	/// - Parameter screens: What the names of the three library types begin with, in the order of their modules.
+	/// - Parameter openings: What the names of the protocols they fulfill begin with.
+	private static func loopOfThreeModules(screens: [String], openings: [String]) -> LibraryOwnTreeApp {
+		func screen(_ index: Int, _ declarations: [String]) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type("\(screens[index])Screen", isLibraryType: true, conformance: "\(openings[index])Opening", fulfilling: "\(openings[index])Opening", declarations)
+		}
+		func builder(_ label: String, of index: Int) -> String {
+			"@Instantiated(fulfilledByType: \"\(screens[index])Screen\") let \(label): ErasedInstantiator<(), any \(openings[index])Opening>"
+		}
+		return LibraryOwnTreeApp(name: "three-modules-\((screens + openings).joined())", text: """
+		// module: Shapes package: shop
+		public protocol AOpening: AnyObject, Sendable {}
+		public protocol BOpening: AnyObject, Sendable {}
+		public protocol COpening: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		// module: Feature1 package: shop
+		import Shapes
+		\(screen(0, [builder("second", of: 1), "@Instantiated let third: any \(openings[2])Opening"]))
+		// module: Feature2 package: shop
+		import Shapes
+		import Feature1
+		\(screen(1, ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", builder("third", of: 2)]))
+		// module: Feature3 package: shop
+		import Shapes
+		import Feature1
+		import Feature2
+		\(screen(2, [builder("first", of: 0)]))
+		// module: App package: shop
+		import Shapes
+		import Feature1
+		import Feature2
+		import Feature3
+		\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, [builder("first", of: 0)]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	enum MakerOfLamp: String, CaseIterable {
 		case root = "Root"

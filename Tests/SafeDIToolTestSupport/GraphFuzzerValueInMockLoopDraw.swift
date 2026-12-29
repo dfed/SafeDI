@@ -33,10 +33,9 @@ import Foundation
 /// `mark` set. They end with the number of default values that ran. Each round holds what the first does, and a type that
 /// instantiates `mark` only if available hides it from the types beneath.
 ///
-/// SafeDI 2.4.6 reads the same, with three exceptions. `Glance` gets the value that `mock()` takes for `Ring` although `Panel`,
-/// which stands between them, declares its own; an app gives both the same value. Where no function is thread-safe and `Panel`
-/// alone declares `mark`, `Panel` and the types beneath it get `nil` for the value that a test sets. And 2.4.6’s own code for
-/// some graphs that hold a `Glance` doesn’t compile.
+/// SafeDI 2.4.6 reads the same, with two exceptions. `Glance` gets the value that `mock()` takes for `Ring` although `Panel`,
+/// which stands between them, declares its own; an app gives both the same value. And 2.4.6’s own code for some graphs that hold
+/// a `Glance` doesn’t compile.
 ///
 /// Every type’s name starts with `R<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
@@ -94,10 +93,10 @@ enum GraphFuzzerValueInMockLoopDraw {
 		/// Whether every type’s declaration order is reversed.
 		let isReversed: Bool
 
-		/// Whether `Panel` and the types beneath it get `nil` for a value that a test sets. They do where `Panel` declares the
-		/// value, which it can’t build, and a thread-safe function makes `Panel`.
+		/// Whether `Panel` and the types beneath it get `nil` for a value that a test sets. They do once `Panel` declares the
+		/// value, which it can’t build, but where `Hall` declares it too and no function of the loop is thread-safe.
 		var panelHidesValue: Bool {
-			panelDeclaresValue && (entryEdge.isThreadSafe || isLoopThreadSafe)
+			panelDeclaresValue && (source != .hall || entryEdge.isThreadSafe || isLoopThreadSafe)
 		}
 
 		/// Whether a thread-safe loop that a plain wrapper enters holds a value that a test sets both above `Panel` and in it.

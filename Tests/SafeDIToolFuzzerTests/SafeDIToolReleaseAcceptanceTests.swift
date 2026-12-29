@@ -963,6 +963,18 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func details_nameTheRelease_whereTheComparatorSaysKnownRight() {
+		let difference = DifferentialValueDifference(probe: "App()", path: ["page", "window"], feature: "Pane", knownRight: "nil")
+		let verdict = GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, details: difference.description)
+		#expect(verdict.details(namingRelease: "2.4.6") == """
+		probe `App()` at page > window:
+		  feature:     Pane
+		  2.4.6:       nil
+		""")
+	}
+
+	@Test
 	func listedSeed_accountsForItsBreak_onlyWhenTheDetailsHaveTheExpectedDigest() {
 		let details = "probe `App()` at page > window:\n  feature:     Pane(route: \"hall\")\n  known right: Pane(route: \"house\")"
 		let accepted = GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, details: details)
@@ -1576,7 +1588,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			report.append(line)
 			let listedSeed = listedSeedBySeed[seed]
 			if verdict.verdictClass.isBreak || verdict.verdictClass == .valuesNotCompared {
-				for detailLine in verdict.details.split(separator: "\n") {
+				for detailLine in verdict.details(namingRelease: configuration.release.name).split(separator: "\n") {
 					report.append("    \(detailLine)")
 				}
 				report.append("digest \(seed) \(verdict.detailsDigest)")
@@ -1585,7 +1597,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				} else {
 					let failure = "failure \(seed) \(verdict.verdictClass.rawValue) \(verdict.details.split(separator: "\n").first ?? "")"
 					report.append(failure)
-					Issue.record(Comment(rawValue: "Seed \(seed) of the \(configuration.corpus.rawValue) corpus's release acceptance against \(configuration.release.name): class \(verdict.verdictClass.rawValue)\n\(verdict.details)"))
+					Issue.record(Comment(rawValue: "Seed \(seed) of the \(configuration.corpus.rawValue) corpus's release acceptance against \(configuration.release.name): class \(verdict.verdictClass.rawValue)\n\(verdict.details(namingRelease: configuration.release.name))"))
 				}
 			} else if let listedSeed {
 				report.append("stale \(seed) \(listedSeed.verdictClass.rawValue) \(listedSeed.reason)")

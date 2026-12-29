@@ -51,7 +51,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
 		// builds again is read once from its declarations, one for each kind of place of a type. The labels that a `Sendable` level takes
 		// are read once too, about a twentieth of the first count at each size.
-		#expect(steps == [[4_698, 3_092], [11_022, 7_054], [30_486, 19_034]])
+		#expect(steps == [[5_054, 3_136], [11_790, 7_158], [32_462, 19_306]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
@@ -64,7 +64,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
 		}
 		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
-		#expect(steps == [[3_642, 2_330], [9_810, 5_714], [30_594, 17_282]])
+		#expect(steps == [[3_952, 1_854], [10_544, 4_966], [32_560, 15_990]])
 	}
 
 	/// Every type of the loop but the last declares a place of one kind, and the last makes more and more values before it leads back.
@@ -94,7 +94,97 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		#expect(steps == [[2_176], [8_448], [33_280]])
 	}
 
+	/// What the types on a way to a place bind is told with each way. The places beneath one level share those declarations, and
+	/// the second reading, which such a loop needs, takes the first one's. Made for each way in each reading, they were most of
+	/// what `generate` held in memory.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_sharesTheDeclarationsThatWaysTellOf_whenEachTypeOfTheLoopLeadsToManyKindsOfPlace() async throws {
+		var declarationsMade = [Int]()
+		for (typeCount, kindCount) in [(4, 2), (8, 2), (16, 2), (8, 4), (8, 8), (16, 8)] {
+			try await declarationsMade += steps([.makingDeclarationsPlacesLack], in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: kindCount))
+		}
+		// The ways tell of 654, 1,278, 3,678, 2,724, 6,120 and 15,720 in both readings together. Twice the types make three times as
+		// many, as they do of what the ways tell, since each type is a way in with levels of its own; four times the kinds of place
+		// make three times as many, where the ways tell of five times as many.
+		#expect(declarationsMade == [166, 322, 922, 466, 946, 1_546])
+	}
+
+	/// Every screen of a library holds a toolbar whose menu, which the library fills, opens every screen again. Each call that leads
+	/// back to a screen tells of what stands above its place, and of that the first of each property is kept. A declaration is
+	/// compared with those of its own label alone; compared with all that were kept, 16 screens took ten times as many steps.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesWhatCallsTellOfOnlyWithinALabel_whenEveryScreensToolbarOpensEveryScreen() async throws {
+		var steps = [Int]()
+		for screenCount in [4, 8, 16] {
+			try await steps += self.steps([.comparingDeclarationsOfPresentingCalls], in: Self.screensThatShareAToolbar(screenCount))
+		}
+		// One for each declaration that a call tells of, whose number grows with the screens read, the calls that lead back to each
+		// and what stands above them.
+		#expect(steps == [396, 2_296, 15_216])
+	}
+
+	/// In the same library, each screen is read three times, and each reading calls all the others. The call of a screen is kept
+	/// until that screen is read again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesTheCallOfAScreenOnceForEachReadingOfIt_whenEveryScreensToolbarOpensEveryScreen() async throws {
+		var steps = [Int]()
+		for screenCount in [4, 8, 16] {
+			try await steps += self.steps([.findingPlacesOfCalledLevels], in: Self.screensThatShareAToolbar(screenCount))
+		}
+		// Made again for every reading, the calls took 1,618, 17,278 and 217,462.
+		#expect(steps == [556, 3_188, 20_836])
+	}
+
+	/// Each screen of a library's tour opens the next and a menu that opens the first again, so the way to the call in the Nth screen
+	/// leads through the N screens before it. A place is told once of what each screen declares, whichever calls lead through it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsWhatAScreenDeclaresOnceForEachPlace_whenEveryScreenOfATourLeadsBackToTheFirst() async throws {
+		var steps = [[Int]]()
+		for screenCount in [4, 8, 16] {
+			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls, .presentingPassedUpPlaces], in: Self.tour(ofScreens: screenCount)))
+		}
+		// Each of the N places compares what the N calls tell of the up to N screens above them.
+		#expect(steps == [[2_522, 16_564], [15_486, 94_552], [117_446, 614_560]])
+	}
+
 	// MARK: Apps
+
+	/// The last screen opens a frame of another library, whose place the first screen fills.
+	private static func tour(ofScreens screenCount: Int) -> LibraryOwnTreeApp {
+		let screens = (0..<screenCount).map { index -> String in
+			let isFirst = index == 0
+			let way = index < screenCount - 1 ? "@Instantiated let next: SendableInstantiator<Screen\(index + 1)>" : "@Instantiated let frame: SendableInstantiator<Frame>"
+			let declarations = ["@Instantiated let banner: any Banner", way, "@Instantiated let menu: SendableInstantiator<Menu>"]
+			return type.type("Screen\(index)", conformance: isFirst ? "Content" : nil, fulfilling: isFirst ? "Content" : nil, declarations)
+		}
+		return LibraryOwnTreeApp(name: "tour-of-screens", text: """
+		// module: Frames package: shop
+		public protocol Content: Sendable {}
+		\(type.type("Frame", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Screen0\") let content: SendableErasedInstantiator<(), any Content>"]))
+		// module: Tours package: shop
+		import Frames
+		public protocol Banner: Sendable {}
+		\(["Tour", "Menu"].map { type.type($0, isLibraryType: true, ["@Instantiated let screen0: SendableInstantiator<Screen0>"]) }.joined(separator: "\n"))
+		\(screens.joined(separator: "\n"))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func screensThatShareAToolbar(_ screenCount: Int) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "screens-that-share-a-toolbar", text: """
+		// module: Toolbars package: shop
+		public protocol MenuContent: Sendable {}
+		\(type.type("Toolbar", isLibraryType: true, ["@Instantiated let menu: any MenuContent"]))
+		// module: Screens package: shop
+		import Toolbars
+		public protocol Banner: Sendable {}
+		\((0..<screenCount).map { type.type("Screen\($0)", isLibraryType: true, ["@Instantiated let toolbar: Toolbar", "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]) }.joined(separator: "\n"))
+		\(type.type("Menu", conformance: "MenuContent", fulfilling: "MenuContent", (0..<screenCount).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	private static let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 
@@ -171,15 +261,16 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		try await steps([.findingValuesMadeAnew, .findingValuesOfLaterRounds], in: app)
 	}
 
+	/// How often each of `steps` is counted while the app's modules are generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func steps(_ kinds: [GenerationWork.Step], in app: LibraryOwnTreeApp) async throws -> [Int] {
+	private mutating func steps(_ steps: [GenerationWork.Step], in app: LibraryOwnTreeApp) async throws -> [Int] {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(work.observer) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
-		return kinds.map { step in
+		return steps.map { step in
 			work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 		}
 	}

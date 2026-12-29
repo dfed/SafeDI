@@ -110,11 +110,12 @@ extension SeamSignature.Hole {
 	static func joining(telling ways: [(hole: Self, labelsTold: Set<String>?)]) -> Self? {
 		guard var joined = ways.first?.hole else { return nil }
 		guard ways.count > 1 else { return joined }
-		let (firstFacts, firstIndexByLabel) = joined.factsByLabel()
+		var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
+		let (firstFacts, firstIndexByLabel) = joined.factsByLabel(sharing: &listsOfOne)
 		var known = Dictionary(firstFacts.map { ($0.label, KnownFacts(first: $0)) }, uniquingKeysWith: { first, _ in first })
 		var factsOfOtherWays = [FactsOfOtherWay]()
 		for (way, labelsTold) in ways.dropFirst() {
-			let (factsOfWay, indexByLabelOfWay) = way.factsByLabel(ofLabels: labelsTold)
+			let (factsOfWay, indexByLabelOfWay) = way.factsByLabel(ofLabels: labelsTold, sharing: &listsOfOne)
 			GenerationWork.record(factsOfWay.count, by: .comparingFormsOfSeamWays)
 			for facts in factsOfWay where known[facts.label, default: KnownFacts(first: FactsOfOtherWay(label: facts.label))].insert(facts) {
 				factsOfOtherWays.append(facts)
@@ -785,8 +786,10 @@ extension SeamSignature.Hole {
 	}
 
 	/// What the hole's own lists hold of each label, or of each of `labels` where some are given, in the order the lists
-	/// first hold it, with the index of each label's facts.
-	private func factsByLabel(ofLabels labels: Set<String>? = nil) -> (facts: [FactsOfOtherWay], indexByLabel: [String: Int]) {
+	/// first hold it, with the index of each label's facts. `listsOfOne` holds, by its identity, the list of each declaration
+	/// that stands alone under its label, as nearly all do: the ways that tell of one declaration share its list. The caller
+	/// holds the declarations as long.
+	private func factsByLabel(ofLabels labels: Set<String>? = nil, sharing listsOfOne: inout [ObjectIdentifier: [UncarriedDeclaration]]) -> (facts: [FactsOfOtherWay], indexByLabel: [String: Int]) {
 		var facts = [FactsOfOtherWay]()
 		facts.reserveCapacity(fields.count + uncarriedDeclarations.count)
 		var indexByLabel = [String: Int](minimumCapacity: fields.count + uncarriedDeclarations.count)
@@ -803,7 +806,13 @@ extension SeamSignature.Hole {
 			facts[index(of: field.property.label)].fields.append(field)
 		}
 		for declaration in uncarriedDeclarations where labels?.contains(declaration.property.label) != false {
-			facts[index(of: declaration.property.label)].uncarriedDeclarations.append(declaration)
+			let index = index(of: declaration.property.label)
+			if facts[index].uncarriedDeclarations.isEmpty {
+				facts[index].uncarriedDeclarations = listsOfOne[declaration.identity] ?? [declaration]
+				listsOfOne[declaration.identity] = facts[index].uncarriedDeclarations
+			} else {
+				facts[index].uncarriedDeclarations.append(declaration)
+			}
 		}
 		for declaration in cycleReentryDeclarations where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].cycleReentryDeclarations.append(declaration)

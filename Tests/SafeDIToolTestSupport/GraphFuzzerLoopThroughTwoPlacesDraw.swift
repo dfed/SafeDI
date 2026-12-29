@@ -43,8 +43,10 @@ import Foundation
 /// - Trees: `Root()`.
 ///
 /// Cells not drawn, each with its reason:
-/// - A `Bolt` that declares its window before its room, with a `Room` that opens its `Attic` through an instantiator and a `Pole`
-///   that holds an `Attic`: SafeDI refuses most of these, and builds each with the bolt’s room declared first.
+/// - A `Bolt` with a window, a `Room` that opens its `Attic` through an instantiator and a `Pole` that holds an `Attic`: where the
+///   window is optional, SafeDI refuses these in either order of `Bolt`’s properties (`outcomes_areRejected…` tests both). Where
+///   it’s required, SafeDI refuses most that declare the window before the room, and builds those that declare the room first,
+///   which are drawn.
 /// - A plain builder for `Porch`: the loop then has no `@Sendable` function on that way, and any level reaches it.
 /// - A value that a round makes: `GraphFuzzerLoopValueMadeLateDraw` and `GraphFuzzerLampMadeOnLoopDraw` draw those.
 /// - Mocks: `GraphFuzzerLoopOfTwoDoorsDraw` draws them for a loop with two ways back.
@@ -78,14 +80,15 @@ enum GraphFuzzerLoopThroughTwoPlacesDraw {
 		let boltHasWindow = random.percentChance(50)
 		let declaresBoltsWindowFirst = random.percentChance(50)
 		let opensAtticWithBuilder = random.percentChance(50)
+		let requiresWindow = random.percentChance(50)
 		return Draw(
 			seed: seed,
-			requiresWindow: random.percentChance(50),
+			requiresWindow: requiresWindow,
 			boltHasWindow: boltHasWindow,
 			declaresBoltsWindowFirst: declaresBoltsWindowFirst,
 			declaresAtticsWindowFirst: random.percentChance(50),
 			declaresGateFirst: random.percentChance(50),
-			poleHoldsAttic: !(boltHasWindow && declaresBoltsWindowFirst && opensAtticWithBuilder) && random.percentChance(50),
+			poleHoldsAttic: !(boltHasWindow && (declaresBoltsWindowFirst || !requiresWindow) && opensAtticWithBuilder) && random.percentChance(50),
 			opensRoomWithBuilder: random.percentChance(50),
 			opensAtticWithBuilder: opensAtticWithBuilder,
 			opensBoltWithBuilder: random.percentChance(50),
