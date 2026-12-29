@@ -395,6 +395,11 @@ public struct SeamSignature: Sendable {
 				let values: Values
 			}
 
+			/// What tells the field's shared values from those of one made apart from it, equal or not.
+			var identity: ObjectIdentifier {
+				ObjectIdentifier(storage)
+			}
+
 			private let storage: Storage
 
 			public init(from decoder: any Decoder) throws {
