@@ -28,7 +28,7 @@
 ///
 /// A function takes the value as before where:
 /// - the value stands in a lazy wrapper, which names its type wherever it is made;
-/// - the capture would read another value, under another name or in a loop of builders, or belongs to an `actor`;
+/// - the capture would read another value, under another name or in a loop of builders;
 /// - it would be written more often than the root has functions, since the functions it would be declared in are written more than
 ///   once themselves, whose number could double with each library beneath another, or it would be declared in itself.
 struct ValuesReadWhereBound {
@@ -135,7 +135,7 @@ private struct SearchForValuesReadWhereBound {
 			let row = reads.functions[function].firstRow + position
 			let taken = reads.rows[row]
 			let name = reads.value(of: held).property.label
-			guard taken.isParameter, !taken.form.contains(.isLazy), !taken.takesMaker, !taken.isReadByClosureForActor, !taken.isSentToActor, !taken.isCapturedByActor,
+			guard taken.isParameter, !taken.form.contains(.isLazy), !taken.takesMaker,
 			      !body.ownNames.contains(name)
 			else { continue }
 			namesOfRows[row] = name

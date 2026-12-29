@@ -141,11 +141,8 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 				.type("Root", [.instantiated("hut")]),
 			])
 		})
-		for step in [GenerationWork.Step.settlingReadsOfRoot, .writingFunctionLines] {
-			let counts = work.map { $0[step, default: 0] }
-			#expect(counts[0] > 0)
-			#expect(counts[1] <= 4 * counts[0] && counts[2] <= 4 * counts[1], "\(step) \(counts)")
-		}
+		#expect(work.map { $0[.settlingReadsOfRoot, default: 0] } == [393, 699, 1_293])
+		#expect(work.map { $0[.writingFunctionLines, default: 0] } == [419, 887, 1_835])
 	}
 
 	/// `Shed` is handed the lamp by its caller, so every function in the row takes it, which one look at the calls finds.
@@ -236,6 +233,13 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 				.type("Shed", [.instantiated("lamp", "Palette.Lamp"), .instantiated("porch"), .instantiated("door")]),
 				.type("Root", [.instantiated("hut"), .instantiated("shed")]),
 			]),
+			App("an actor of a library between the two", lampConforms: ", Sendable", types: [
+				.passage,
+				.libraryActor("Vault", [.instantiated("door")]),
+				.type("Hut", [.instantiated("lamp", "Palette.Lamp"), .instantiated("vault")]),
+				.type("Shed", [.instantiated("lamp", "Palette.Lamp"), .instantiated("vault"), .instantiated("door")]),
+				.type("Root", [.instantiated("hut"), .instantiated("shed")]),
+			]),
 			App("a value of the root’s beside it", types: [
 				.fill("Passage", of: "Hall", [.received("lamp", "Palette.Lamp"), .received("sign", "Sign")]),
 				.type("Sign", []),
@@ -292,6 +296,8 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 		/// The protocol of the library’s place that the type fills.
 		let place: String?
 		let properties: [Property]
+		/// Whether the type is an `actor` whose tree a library generates.
+		var isLibraryActor = false
 
 		static let passage = fill("Passage", of: "Hall", [.received("lamp", "Palette.Lamp")])
 
@@ -303,16 +309,20 @@ struct SafeDIToolLibraryValueReadWhereBoundTests: ~Copyable {
 			TypeOfApp(name: name, place: nil, properties: properties)
 		}
 
+		static func libraryActor(_ name: String, _ properties: [Property]) -> TypeOfApp {
+			TypeOfApp(name: name, place: nil, properties: properties, isLibraryActor: true)
+		}
+
 		/// A type that makes the lamp and opens the library’s door.
 		static func room(_ name: String) -> TypeOfApp {
 			type(name, [.instantiated("lamp", "Palette.Lamp"), .instantiated("door")])
 		}
 
 		var source: String {
-			let attribute = name == "Root" ? "(isRoot: true)" : place.map { "(fulfillingAdditionalTypes: [(any \($0)).self])" } ?? ""
+			let attribute = name == "Root" ? "(isRoot: true)" : isLibraryActor ? "(generateDependencyTree: true)" : place.map { "(fulfillingAdditionalTypes: [(any \($0)).self])" } ?? ""
 			return """
 			@Instantiable\(attribute)
-			public final class \(name): Instantiable\(place.map { ", \($0)" } ?? "") {
+			public \(isLibraryActor ? "actor" : "final class") \(name): Instantiable\(place.map { ", \($0)" } ?? "") {
 				public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
 				\(properties.map { "\($0.attribute) public let \($0.label): \($0.type)" }.joined(separator: "\n\t"))
 			}
