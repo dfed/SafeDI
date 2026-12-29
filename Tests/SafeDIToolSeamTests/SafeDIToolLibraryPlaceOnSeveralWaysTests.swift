@@ -47,7 +47,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.lampApp(maker: app.maker, windowIsOptional: app.windowIsOptional, paneReadsLamp: true).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Door` declares between where `House` instantiates `yard: Yard` and where `Door` instantiates it again. Inline, the `Yard` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s \(app.windowIsOptional ? "`window: (any Window)?` (`window` of `windowOptionalBuilder`)" : "`window: any Window` (`window` of `windowBuilder`)") the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Door` declares between where `House` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s \(app.windowIsOptional ? "`window: (any Window)?` (`window` of `windowOptionalBuilder`)" : "`window: any Window` (`window` of `windowBuilder`)") the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 11 : 12):2: note: `Door` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -280,7 +280,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let waysAround = [
 			(outer: "House", property: "room: Room", inner: "Attic", builtAgain: "Room"),
 			(outer: "House", property: "roomBuilder: Instantiator<Room>", inner: "Attic", builtAgain: "Room"),
-			(outer: "Room", property: "attic: Attic", inner: "Door", builtAgain: "Attic"),
+			(outer: "Room", property: "attic: Attic", inner: "Passage", builtAgain: "Attic"),
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			waysAround.filter { !reversed || $0.property != "roomBuilder: Instantiator<Room>" }.map { wayAround in

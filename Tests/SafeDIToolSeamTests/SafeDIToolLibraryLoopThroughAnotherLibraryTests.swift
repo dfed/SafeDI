@@ -124,14 +124,15 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenFillReadsTheValueThatTheWayRoundMakesAnew(loop: Loop, reversed: Bool) async {
 		let modules = loop.app.modules(reversed: reversed)
 		let maker = loop.makerOfLamp == .passage ? "Passage" : "Door"
-		// The loop comes back to the first of its types that `House` builds.
-		let (label, type) = loop.entry == .room ? ("room", "Room") : ("passage", "Passage")
+		// The loop comes back to the first of its types that `House` builds. `Passage` builds each further `Room`, and `Door`’s place each
+		// further `Passage`.
+		let (label, type, typeBuildingItAgain) = loop.entry == .room ? ("room", "Room", "Passage") : ("passage", "Passage", "Door")
 		// Reversed, the lamp is the last of its maker’s properties.
 		let propertiesBeforeLamp = reversed ? (loop.holderOfWindow == .roomAndPassage ? 2 : 1) : 0
 		let lineOfLamp = (loop.makerOfLamp == .passage ? 6 : 10) + propertiesBeforeLamp
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: \(loop.paneReads == .lampIfAvailable ? "Lamp?" : "Lamp")`, which `\(maker)` declares between where `House` instantiates `\(label): \(type)` and where `Door` instantiates it again. Inline, the `\(type)` built again receives `\(maker)`’s `lamp0`, but SafeDI hands the builder for \(loop.ownerOfFirstWindow)’s \(loop.spelledWindow) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: \(loop.paneReads == .lampIfAvailable ? "Lamp?" : "Lamp")`, which `\(maker)` declares between where `House` instantiates `\(label): \(type)` and where `\(typeBuildingItAgain)` instantiates it again. Inline, the `\(type)` built again receives `\(maker)`’s `lamp0`, but SafeDI hands the builder for \(loop.ownerOfFirstWindow)’s \(loop.spelledWindow) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
 			\(maker == "Passage" ? fixtures["Houses"]!["Houses.swift"] : fixtures["Doors"]!["Doors.swift"]):\(lineOfLamp):2: note: `\(maker)` declares `lamp0: Lamp` here.
 			"""
 		}) {
@@ -163,7 +164,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		let loop = Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .attic)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: Lamp`, which `Passage` declares between where `\(reversed ? "House" : "Passage")` instantiates `room: Room` and where `Door` instantiates it again. Inline, the `Room` built again receives `Passage`’s `lamp0`, but SafeDI hands the builder for `Attic`’s \(loop.spelledWindow) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Doors` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp0: Lamp`, which `Passage` declares between where `\(reversed ? "House" : "Passage")` instantiates `room: Room` and where `Passage` instantiates it again. Inline, the `Room` built again receives `Passage`’s `lamp0`, but SafeDI hands the builder for `Attic`’s \(loop.spelledWindow) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Doors` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 7 : 6):2: note: `Passage` declares `lamp0: Lamp` here.
 			"""
 		}) {
@@ -531,7 +532,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 					("Shed", ["window: any Window", "doorBuilder: Instantiator<Door>"]),
 					("House", ["yard: Yard"]),
 				],
-				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Door` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle.",
+				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Passage` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle.",
 			),
 			TwoLoops(
 				testDescription: "the same with windows built only if available",
@@ -543,7 +544,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 					("Shed", ["window: (any Window)?", "doorBuilder: Instantiator<Door>"]),
 					("House", ["yard: Yard"]),
 				],
-				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Door` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle.",
+				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Passage` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle.",
 			),
 			TwoLoops(
 				testDescription: "the same with lazy windows",
@@ -555,7 +556,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 					("Shed", ["window: LazilyInstantiated<any Window>", "doorBuilder: Instantiator<Door>"]),
 					("House", ["yard: Yard"]),
 				],
-				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Door` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: LazilyInstantiated<any Window>` (`window` of `windowBuilder`) the same values at every level of that cycle.",
+				expectedWayRound: "`Door` declares between where `Yard` instantiates `shed: Shed` and where `Passage` instantiates it again. Inline, the `Shed` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s `window: LazilyInstantiated<any Window>` (`window` of `windowBuilder`) the same values at every level of that cycle.",
 			),
 			TwoLoops(
 				testDescription: "a loop of Porch inside the one through Door",
@@ -579,7 +580,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 					("Yard", ["porchBuilder: Instantiator<Porch>", "window: any Window"]),
 					("House", ["attic: Attic"]),
 				],
-				expectedWayRound: "`Door` declares between where `House` instantiates `attic: Attic` and where `Door` instantiates it again. Inline, the `Attic` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Yard`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle.",
+				expectedWayRound: "`Door` declares between where `House` instantiates `attic: Attic` and where `Passage` instantiates it again. Inline, the `Attic` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Yard`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle.",
 			),
 			TwoLoops(
 				testDescription: "the lamp made by a type of the library",
