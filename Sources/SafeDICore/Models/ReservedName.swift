@@ -88,6 +88,12 @@ public enum ReservedName: Hashable, Sendable {
 	public static let mockConfigurationLeftOutName = "__safeDI_leftOut"
 	/// Whether a configuration is the one that stands for being left out.
 	public static let mockConfigurationIsLeftOutPropertyName = "__safeDI_isLeftOut"
+	/// Whether a value that a public mock's configuration holds is the default that its type declares.
+	public static let mockConfigurationIsDefaultFunctionName = "__safeDI_isDefault"
+	/// A public mock's configuration with each value that it holds as a closure evaluated.
+	public static let mockConfigurationEvaluatedPropertyName = "__safeDI_evaluated"
+	/// What a builder that a public mock makes is called with, where it decides at each call which builder makes the instance.
+	public static let mockForwardedValuesName = "__safeDI_forwarded"
 	/// Makes a public mock's overrides without those of the values that its `mock()` is passed itself.
 	public static let mockOverridesLeavingOutFunctionName = "__safeDI_leavingOut"
 	/// Whether another module's public mock that a mock builds inline stands above the type a function of the mock builds.
