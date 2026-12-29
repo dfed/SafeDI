@@ -334,8 +334,9 @@ extension TypeBodies {
 	/// that builds it could not give the value: the nearest declaration above gives a label in one form only, while a mock
 	/// root holds every form its types ask for.
 	///
-	/// What a test sets reaches every reader beneath, until a type between builds the label itself, always or only if
-	/// available, or forwards it, or a test sets a nearer value. The one exception is a type that requires the label from above in another form: it decides that form for all it builds,
+	/// What a test sets reaches every reader beneath, until a type between builds the label itself or forwards it, or a test
+	/// sets a nearer value. Past a type that builds the label only if available, `leaveOutOverridesOfDeclaredValues()` decides.
+	/// The one exception is a type that requires the label from above in another form: it decides that form for all it builds,
 	/// also where a test sets an override, but for three values. One is what the type declares itself under the label, as a
 	/// rename that keeps its label does: that declaration is the nearest to what the type builds. Another is an override that
 	/// the type hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round.

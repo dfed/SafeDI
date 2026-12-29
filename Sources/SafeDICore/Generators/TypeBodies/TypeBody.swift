@@ -57,7 +57,7 @@ struct TypeBody: Sendable {
 		var loopEnteredThroughOwnProperty: Int?
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes or makes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app.
-		/// An override does, since a test sets it for each value of its label and type that the mock doesn’t build.
+		/// An override may, where it has a name apart from the label (`TypeBodies.leaveOutOverridesOfDeclaredValues()`).
 		var passesUnprovided = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
