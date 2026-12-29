@@ -847,24 +847,27 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 	/// A later round enters the first library’s fill from a `@Sendable` function, so what each window reads outside it is asked
 	/// of every fill around the window.
-	@Test(arguments: [(everyPassageHasWindow: false, work: [760, 1_036, 1_588]), (everyPassageHasWindow: true, work: [1_044, 1_788, 3_760])])
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenFillsNest(app: (everyPassageHasWindow: Bool, work: [Int])) async throws {
-		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: app.everyPassageHasWindow)
+	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithTheFillsAroundThePlace_whenInnermostFillHasTheWindow() async throws {
+		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: false)
 
-		// 114 more for each fill around one window, a straight line. With a window per fill it’s a square, 19n² + 265n + 424,
-		// where a straight line from the first two sizes would end at 3,304. 74 of the 265 ask in which rounds the level of a window lacks
-		// one of the builders that the loop makes, once for each builder.
-		// Those are upper limits. A call that enters a fill again now asks of each label of a level whether a level beneath hides it,
-		// so around one window each fill adds 168. The builders of the loop are asked for as well, each along the loop: 2n² + 174n + 416.
-		if app.everyPassageHasWindow {
-			#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
-		} else {
-			withKnownIssue("Whether a level beneath hides a label is asked again for each level above it.") {
-				#expect(zip(workByFillCount, app.work).allSatisfy { $0 <= $1 }, "\(workByFillCount) should be at most \(app.work)")
-			}
-			#expect(workByFillCount == [772, 1_144, 1_936])
+		// 2n² + 174n + 416. A call that enters a fill again asks of each label of a level whether a level beneath hides it, and the
+		// builders that the loop makes are asked for along the loop, once for each.
+		withKnownIssue("Whether a level beneath hides a label is asked again for each level above it, where 138 steps for each fill would do.") {
+			#expect(workByFillCount == [760, 1_036, 1_588])
 		}
+		#expect(workByFillCount == [772, 1_144, 1_936])
+	}
+
+	/// Every window is asked of each fill around it, so with a window in each fill the work grows with the square of the fills:
+	/// 19n² + 265n + 424 steps for n fills.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsDeclarationsOutsideLaterRoundsInWorkThatGrowsWithPlacesTimesFillsAroundThem_whenEachFillHasAWindow() async throws {
+		let workByFillCount = try await workOfNestedFills(of: .findingValuesOfLaterRounds, everyPassageHasWindow: true)
+
+		#expect(workByFillCount == [1_030, 1_788, 3_760])
 	}
 
 	/// What the calls inside the fills around a window hide from it is asked of each of those fills, and the fills of the calls

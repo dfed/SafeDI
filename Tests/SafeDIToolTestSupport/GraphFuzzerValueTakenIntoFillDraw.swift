@@ -25,9 +25,9 @@ import Foundation
 ///
 /// `Kit`’s seam `House` opens an `Attic` and a `Cellar` through `Sendable` builders, and each has the place `light`, itself or
 /// in a `Shelf` it holds. `Feature`’s `Lamp` fills that place, has the place `shade`, and opens a `Hall` that holds a `House`
-/// again. The seam `Shop` builds the first `House`. `App` fills `shade` with `Shade`, a reader of the nearest `Lock`: the attic
-/// makes one, and the hall may. A cellar’s shade reads the lock that stands at its house’s call. Every type’s name starts with
-/// `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
+/// again. The seam `Shop` builds the first `House`, itself or in a `Hall` of its own. `App` fills `shade` with `Shade`, a
+/// reader of the nearest `Lock`: the attic makes one, and the hall may. A cellar’s shade reads the lock that stands at its
+/// house’s call. Every type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
 /// What each probe reads: whether each shade of three rounds holds the lock that a walk from the root last met, the rounds
 /// going on through the attic, through the cellar or through each in turn.
@@ -37,12 +37,18 @@ import Foundation
 /// - Whether a `Shelf` holds the place: drawn.
 /// - Whether `Hall` makes a lock, and how the lamp opens the hall: drawn. A hall without a lock is opened by a plain builder, since
 ///   a `Sendable` one takes no lock along.
+/// - Whether `Hall` holds its house or a builder of it: drawn.
+/// - What `Shop` opens the loop with: drawn, the house, or a hall that it holds or opens through a `Sendable` builder. Such a hall
+///   makes no lock, and a `Shelf` holds the place.
 /// - Whether `Shade` requires its lock, which `Root` then makes too: drawn.
 /// - Integrations: both are drawn.
 /// - Trees: `Root()`.
 ///
 /// Cells not drawn, each with its reason:
 /// - A hall that a `Sendable` builder opens without a lock: SafeDI refuses it, as `SafeDIToolLibraryValueTakenIntoFillTests` reads.
+/// - A hall that makes a lock after its builder of a house: SafeDI refuses it, since the builder can’t take the lock along.
+/// - A hall of the shop’s own that makes a lock, or without a shelf, or opened by a plain builder: SafeDI refuses it, since the
+///   function that builds the shop’s hall is handed no level that holds the lock.
 /// - A lock behind a wrapper: a probe compares locks, and a builder makes a new one at each call. The tests named above read which
 ///   wrappers are taken along.
 /// - A lock that isn’t `Sendable`: the compiler refuses to capture it, also where one module declares every type.
@@ -53,6 +59,13 @@ import Foundation
 enum GraphFuzzerValueTakenIntoFillDraw {
 	/// "TakenIn!" in ASCII.
 	static let randomSeedMask: UInt64 = 0x54616B656E496E21
+
+	/// What `Shop` declares, which the first round of the loop starts at.
+	enum Start: CaseIterable {
+		case house
+		case hall
+		case sendableHallBuilder
+	}
 
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
@@ -67,6 +80,9 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		let declaresHallsLockFirst: Bool
 		let opensHallWithSendableBuilder: Bool
 		let requiresLock: Bool
+		/// Whether `Hall` opens its house through a builder, rather than holding it.
+		let hallOpensHouseWithBuilder: Bool
+		let start: Start
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 	}
@@ -75,17 +91,26 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let opensCellarFirst = random.percentChance(50)
 		let hallMakesLock = random.percentChance(50)
+		let declaresAtticsLockFirst = random.percentChance(50)
+		let declaresPlaceFirst = random.percentChance(50)
+		let hasShelf = random.percentChance(50)
+		let declaresHallsLockFirst = random.percentChance(50)
+		let opensHallWithSendableBuilder = hallMakesLock && random.percentChance(50)
+		let requiresLock = random.percentChance(50)
+		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
 		return Draw(
 			seed: seed,
 			opensCellarFirst: opensCellarFirst,
-			declaresAtticsLockFirst: random.percentChance(50),
-			declaresPlaceFirst: random.percentChance(50),
-			hasShelf: random.percentChance(50),
+			declaresAtticsLockFirst: declaresAtticsLockFirst,
+			declaresPlaceFirst: declaresPlaceFirst,
+			hasShelf: hasShelf,
 			hallMakesLock: hallMakesLock,
-			declaresHallsLockFirst: random.percentChance(50),
-			opensHallWithSendableBuilder: hallMakesLock && random.percentChance(50),
-			requiresLock: random.percentChance(50),
-			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			declaresHallsLockFirst: declaresHallsLockFirst,
+			opensHallWithSendableBuilder: opensHallWithSendableBuilder,
+			requiresLock: requiresLock,
+			hallOpensHouseWithBuilder: (!hallMakesLock || declaresHallsLockFirst) && random.percentChance(50),
+			start: hasShelf && !hallMakesLock ? random.element(of: Start.allCases) : .house,
+			integration: integration,
 		)
 	}
 
@@ -126,6 +151,12 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		let light = instantiated("light", "any \(prefix)Light")
 		let place = draw.hasShelf ? instantiated("shelf", "\(prefix)Shelf") : light
 		let house = instantiated("house", "\(prefix)House")
+		let houseOfHall = draw.hallOpensHouseWithBuilder ? instantiated("houseBuilder", "Instantiator<\(prefix)House>") : house
+		let start = switch draw.start {
+		case .house: house
+		case .hall: instantiated("hall", "\(prefix)Hall")
+		case .sendableHallBuilder: instantiated("hallBuilder", "SendableInstantiator<\(prefix)Hall>")
+		}
 		let kit = [
 			"public protocol \(prefix)Light: Sendable {}\n",
 			declaration(of: "Lock"),
@@ -142,8 +173,8 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 				instantiated("shade", "any \(prefix)Shading"),
 				instantiated("hallBuilder", "\(draw.opensHallWithSendableBuilder ? "SendableInstantiator" : "Instantiator")<\(prefix)Hall>"),
 			], asDeclared: draw.declaresPlaceFirst)),
-			declaration(of: "Hall", draw.hallMakesLock ? ordered([lock, house], asDeclared: draw.declaresHallsLockFirst) : [house]),
-			declaration(of: "Shop", macro: library, [house]),
+			declaration(of: "Hall", draw.hallMakesLock ? ordered([lock, houseOfHall], asDeclared: draw.declaresHallsLockFirst) : [houseOfHall]),
+			declaration(of: "Shop", macro: library, [start]),
 		]
 		let app = [
 			declaration(of: "Shade", fulfilling: "Shading", [
@@ -170,6 +201,12 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 	static func probePaths(of draw: Draw, isOneModule: Bool = false) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = typePrefix(of: draw, isOneModule: isOneModule)
 		let light = "\(draw.hasShelf ? "shelf." : "")light as! \(prefix)Lamp"
+		let houseOfHall = draw.hallOpensHouseWithBuilder ? "houseBuilder.instantiate()" : "house"
+		let firstHouse = switch draw.start {
+		case .house: "house"
+		case .hall: "hall.\(houseOfHall)"
+		case .sendableHallBuilder: "hallBuilder.instantiate().\(houseOfHall)"
+		}
 		return [
 			(name: "the attic", entersAttic: "true"),
 			(name: "the cellar", entersAttic: "false"),
@@ -177,14 +214,14 @@ enum GraphFuzzerValueTakenIntoFillDraw {
 		].map { way in
 			let statements = [
 				"var right = 0",
-				"var house = root.shop.house",
+				"var house = root.shop.\(firstHouse)",
 				"var nearest: \(prefix)Lock? = \(draw.requiresLock ? "root.lock" : "nil")",
 				"for round in 0..<3 { let attic = house.atticBuilder.instantiate(); let upper = attic.\(light); let lower = house.cellarBuilder.instantiate().\(light)",
 				"if (upper.shade as! \(prefix)Shade).lock === attic.lock { right += 1 }",
 				"if (lower.shade as! \(prefix)Shade).lock === nearest { right += 1 }",
 				"let hall = (\(way.entersAttic) ? upper : lower).hallBuilder.instantiate()",
 				draw.hallMakesLock ? "nearest = hall.lock" : "if \(way.entersAttic) { nearest = attic.lock }",
-				"house = hall.house }",
+				"house = hall.\(houseOfHall) }",
 				"return \"\\(right) of 6\"",
 			]
 			return GraphFuzzerTemplateDraw.ProbePath(
