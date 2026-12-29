@@ -50,6 +50,8 @@ enum SourceRule: String, CaseIterable {
 	/// `__safeDI_` in a literal: `ReservedName` spells the prefix of generated builder functions, so a name cannot be
 	/// generated without being reserved.
 	case builderFunctionNamePrefix
+	/// `sending` in a literal of the generators: `HolderOfValue` alone decides whether generated code gives a value away.
+	case sendingSpelled
 	/// A string literal of one backtick: the identifier-spelling extensions alone add and remove backticks, so a name
 	/// joined with other text keeps the spelling of a keyword or a raw identifier.
 	case backtick
@@ -154,6 +156,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/")
 		case .builderFunctionNamePrefix:
 			path.hasPrefix("Sources/") && path != "Sources/SafeDICore/Models/ReservedName.swift"
+		case .sendingSpelled:
+			path.hasPrefix("Sources/SafeDICore/Generators/") && path != "Sources/SafeDICore/Generators/HolderOfValue.swift"
 		case .backtick:
 			path.hasPrefix("Sources/") && path != "Sources/SafeDICore/Extensions/IdentifierSpellingExtensions.swift"
 		case .apostrophe:
@@ -637,6 +641,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	override func visit(_ node: StringSegmentSyntax) -> SyntaxVisitorContinueKind {
 		if node.content.text.contains(Self.builderFunctionNamePrefix) {
 			record(.builderFunctionNamePrefix, at: node.content, Self.builderFunctionNamePrefixMessage)
+		}
+		if node.content.text.split(whereSeparator: { !$0.isLetter }).contains("sending") {
+			record(.sendingSpelled, at: node.content, "only `HolderOfValue` spells `sending`, by whether generated code holds the value alone")
 		}
 		if Self.containsStraightApostrophe(node) {
 			record(.apostrophe, at: node.content, "the text SafeDI emits spells an apostrophe ’, never '")

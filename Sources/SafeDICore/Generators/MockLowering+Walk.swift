@@ -275,7 +275,7 @@ extension MockLowering {
 		init(of instantiable: Instantiable, usesMockInitializer: Bool) {
 			arguments = (usesMockInitializer ? instantiable.mockInitializer : instantiable.initializer)?.arguments ?? []
 			dependencies = instantiable.dependencies
-			sendsArguments = instantiable.declarationType == .actorType && !usesMockInitializer
+			holderOfArguments = HolderOfValue(ofArgumentsBuilding: instantiable, usesMockInitializer: usesMockInitializer)
 			isolation = MockBuilderIsolation.attributes(of: instantiable)
 		}
 
@@ -299,16 +299,16 @@ extension MockLowering {
 					// safedi-source-rule: allow parameterWithoutEscapingNames — the initializer’s argument spells `@escaping` itself, as a name of a function type needs.
 					.asFunctionParameter(amongTypesDeclaredEscaping: [])
 					.asSource
-				return sendsArguments ? "sending \(parameter)" : parameter
+				return holderOfArguments.spelling(parameter)
 			}.joined(separator: ", ")
 		}
 
 		private let arguments: [Initializer.Argument]
 		private let dependencies: [Dependency]
-		/// Whether the closure hands each value to an actor's initializer, which takes it into the actor's isolation: Swift 6
+		/// Who holds what the closure is handed. An actor’s initializer takes it into the actor’s isolation, and Swift 6
 		/// lets a closure send only a parameter declared `sending`, so an override written as `{ worker in Store(worker: worker) }`
 		/// compiles only so. Each value the mock hands it is a local nothing else holds.
-		private let sendsArguments: Bool
+		private let holderOfArguments: HolderOfValue
 		/// The type's `mockAttributes`, which the builder's closure type spells.
 		private let isolation: String
 	}

@@ -758,7 +758,7 @@ actor ScopeGenerator: Sendable {
 			// An actor keeps the level: `sending` has Swift check, where the caller writes the member, that the level holds
 			// nothing the caller still reaches and that isn’t `Sendable`. Swift 6.2.3 lets an actor take what a closure returns
 			// without it, with no diagnostic. The mocks’ levels don’t say so (`declaresLevelsWithoutScope`).
-			let returnType = (enumCase.isLevelSentToActor && !declaresLevelsWithoutScope && !isLet ? .attributed(levelType, specifiers: ["sending"], attributes: []) : levelType).asSource
+			let returnType = (declaresLevelsWithoutScope ? .someoneElse : HolderOfValue(ofLevelReturnedBy: enumCase, isStored: isLet)).spelling(levelType).asSource
 			if carrierName != nil {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.

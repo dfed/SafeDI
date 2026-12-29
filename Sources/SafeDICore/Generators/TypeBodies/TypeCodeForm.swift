@@ -55,6 +55,9 @@ protocol TypeCodeForm {
 	/// Whether the function of an `actor` that a loop of types builds again may read a level that isn’t `Sendable` before the
 	/// closure of a wrapper that needs it.
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool { get }
+	/// Whether the root’s function takes places’ builders and constructs the root’s type itself, as a public mock’s does, and
+	/// doesn’t call `self.init`. Swift 6.2 checks what an `actor`’s initializer is handed only where another function calls it.
+	var constructsTypeOfRoot: Bool { get }
 	/// What says that no test set the override of what `call` builds; `nil` where the form has no such override.
 	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String?
 	/// What the body of the index `body` hands on of the value of the number `value`, which its loop keeps
@@ -83,6 +86,10 @@ extension TypeCodeForm {
 
 	var readsPlainLevelsBeforeWrappersOfActorsInLoops: Bool {
 		true
+	}
+
+	var constructsTypeOfRoot: Bool {
+		false
 	}
 
 	func conditionOfUnsetOverride(at _: TypeCodeCall) -> String? {
