@@ -843,7 +843,12 @@ struct TypeBodies: Sendable {
 
 	/// The index among the values of the level `keys` ends in, of the library `library`.
 	private mutating func index(ofLevel level: TypeBody.Level, of library: TypeDescription) -> Int32 {
-		index(of: TypeBody.ReadValue(level: level, type: libraries[library]?.type(of: level, sharing: &typesOfHeldLevels[library, default: TypesOfHeldLevels()]) ?? level.keys[0].seamType))
+		let count = values.count
+		let index = index(of: TypeBody.ReadValue(level: level, type: libraries[library]?.type(of: level, sharing: &typesOfHeldLevels[library, default: TypesOfHeldLevels()]) ?? level.keys[0].seamType))
+		if values.count > count, level.keys.count > 1 {
+			GenerationWork.record(1, by: .makingLevelsHoldingOthers)
+		}
+		return index
 	}
 
 	/// How a level among the values is spelled.
@@ -2519,25 +2524,42 @@ struct TypeBodies: Sendable {
 				guard !isReturnedByClosure else { break }
 				libraries[library]?.read(bodies[index].scope.calledBuilders?.scopeEnums ?? [], ofCalledLibrary: key.seamType)
 				let position = Int(made.spot)
-				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
+				let handsSendableLevel = level.keys[level.keys.count - 1].isSendable
+				// The called function asks for a level that isn't its own where it hands that one on unchanged (below), so no member of
+				// this function's level returns it.
+				let isHandedOnUnchanged = if case let .level(calledKey) = bodies[body].kind, !handsSendableLevel {
+					!level.keys.starts(with: [calledKey] + bodies[body].levelsHeldAtPlaces)
+				} else {
+					false
+				}
+				let kept: [SeamSignature.ScopeEnum.Key]? = if handsSendableLevel {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
-					made.within.isEmpty && bodies[body].placeBuilder < 0 ? bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count) : nil
+					if !made.within.isEmpty || bodies[body].placeBuilder >= 0 {
+						nil
+					} else if isHandedOnUnchanged {
+						[]
+					} else {
+						bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
+					}
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
 				guard var held = kept else { break }
-				if held.contains(key), !key.isSendable {
-					// A fill that calls its library again would ask for one level more in each round, so no level holds itself. The
-					// place's closure captures the level that the function is handed, which holds what the next round needs of it.
+				// A level that holds others is made here alone, and only where the library's own levels lead to it, or around an own level
+				// of the library that these show nothing around. So a library has only so many of them, however its types open one
+				// another. Made around the loop once more, any other would hold what the level handed to the function returns anyway.
+				let isHeldLevelOfLibrary = held.count == 1 && held[0].seamType == library && libraries[library]?.levelsHeldByOthers.contains(held[0]) == false
+				let isLevelOfLibrary = held.isEmpty || !key.isSendable && held[0] != key && isHeldLevelOfLibrary || libraries[library]?.levelsHolding.contains([key] + held) == true
+				if isHandedOnUnchanged || !isLevelOfLibrary, !key.isSendable {
+					// The place's closure captures the level that the function is handed, which holds what the next round needs of it.
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)
 					break
 				}
-				// A level of the `Sendable` family holds a plain one only where the library hands on such a level, and none holds
-				// itself. Elsewhere the function reads what it needs of a plain level from a closure.
-				let levelsHeldInSendable = unsettled[index].isHandedToLibraryCall ? libraries[library]?.levelsReturned : libraries[library]?.levelsHolding
-				if held.contains(key) || key.isSendable && !held.isEmpty && levelsHeldInSendable?.contains([key] + held) != true {
+				// A level of the `Sendable` family holds a plain one only where the library hands on such a level. Elsewhere the function
+				// reads what it needs of a plain level from a closure.
+				if key.isSendable, !isLevelOfLibrary || unsettled[index].isHandedToLibraryCall && libraries[library]?.levelsReturned.contains([key] + held) != true {
 					held = []
 				}
 				if !held.isEmpty {
@@ -2622,8 +2644,8 @@ struct TypeBodies: Sendable {
 		// handed on.
 		//
 		// A lack of a level isn’t known to go unnoticed. It could where three library types stand in each other’s trees and a place
-		// of the innermost one leads back to the middle one: a level that holds the called library already goes on unchanged
-		// there (`held.contains(key)`), while one that looks alike gets longer.
+		// of the innermost one leads back to the middle one: a level that would become none of the library’s goes on unchanged
+		// there (`isLevelOfLibrary`), while one that looks alike gets longer.
 		//
 		// What tells two levels apart is only worked out for a body that asks for two around one innermost level. Reading the levels
 		// that each library publishes costs their keys, which in a chain of libraries are as many as the square of its length.
