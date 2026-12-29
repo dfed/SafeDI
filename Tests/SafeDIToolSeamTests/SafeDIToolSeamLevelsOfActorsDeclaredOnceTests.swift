@@ -156,6 +156,7 @@ struct SafeDIToolSeamLevelsOfActorsDeclaredOnceTests: ~Copyable {
 
 		#if canImport(Home)
 		import Home
+		import class Home.User
 		#endif
 		#if canImport(Town)
 		import Town

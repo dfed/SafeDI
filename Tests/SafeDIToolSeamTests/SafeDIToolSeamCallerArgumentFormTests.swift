@@ -50,6 +50,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.feature, app: Self.app(rootToken: "Token"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -92,6 +93,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.feature, app: Self.app(rootToken: "LazilyInstantiated<Token>"), expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -135,6 +137,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.feature, app: Self.app(rootToken: "Token"), integration: .swiftPackagePlugin, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -190,6 +193,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -247,6 +251,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -314,6 +319,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -385,6 +391,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -435,6 +442,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -475,6 +483,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "LazilyInstantiated<Token>"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -518,6 +527,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "SendableLazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -559,6 +569,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token", reads: "@Received(onlyIfAvailable: true) let token: Token?"), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -617,6 +628,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Session
 		#endif
 
 		extension Root {
@@ -662,6 +674,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.wingFeature(deskToken: "LazilyInstantiated<Token>"), app: Self.wingApp(rootToken: "Token"), integration: .swiftPackagePlugin, comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -711,6 +724,8 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: feature, app: app, comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Other
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -755,6 +770,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.lazyShelfFeature, app: Self.wrapperReadingApp(rootDeclarations: ["@Instantiated let token: Token", "@Instantiated let office: Office"]), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {
@@ -795,6 +811,7 @@ struct SafeDIToolSeamCallerArgumentFormTests: ~Copyable {
 		try await expectApp(feature: Self.lazyShelfFeature, app: Self.wrapperReadingApp(rootDeclarations: ["@Instantiated let office: Office", "@Instantiated let token: Token"]), comparedWith: .inline, expected: """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Token
 		#endif
 
 		extension Root {

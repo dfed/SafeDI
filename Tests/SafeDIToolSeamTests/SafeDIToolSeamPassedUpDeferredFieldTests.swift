@@ -595,6 +595,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -1284,6 +1285,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -1513,6 +1515,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -1831,6 +1834,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -2087,6 +2091,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -2357,6 +2362,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -2600,6 +2606,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -2864,6 +2871,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -3109,6 +3117,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -3357,6 +3366,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -3632,6 +3642,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -3867,6 +3878,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -4083,6 +4095,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -4301,6 +4314,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -4630,6 +4644,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Token
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -4914,6 +4929,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -5170,6 +5186,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -5943,6 +5960,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -6171,6 +6189,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -6398,6 +6417,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -6900,6 +6920,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -7178,6 +7199,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -7456,6 +7478,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -8291,6 +8314,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -9524,6 +9548,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -9776,6 +9801,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.ChainToken
 		#endif
 		#if canImport(Feature)
 		import Feature

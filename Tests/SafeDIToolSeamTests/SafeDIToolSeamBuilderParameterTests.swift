@@ -97,6 +97,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 
 			extension Root {
@@ -398,6 +399,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -870,6 +872,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -1154,6 +1157,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -1252,6 +1257,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Theme
 			#endif
 
 			extension Root {
@@ -1336,6 +1342,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 
 			extension Root {
@@ -1379,6 +1386,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -1648,6 +1656,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Logger
 			#endif
 
 			extension Root {
@@ -2054,6 +2063,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2184,6 +2194,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"Mid.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Shell {
@@ -2250,6 +2261,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
+			import class Feature.Theme
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2350,6 +2363,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 			#if canImport(Mid)
 			import Mid
@@ -2542,6 +2556,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 		#if canImport(Mid)
 		import Mid
@@ -2599,6 +2614,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -2659,6 +2675,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
+		import class Feature.Session
 		#endif
 
 		extension Root {
@@ -2814,6 +2832,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Mid"]?.generatedFiles, ["Mid.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Shell {
@@ -2878,6 +2897,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Cache
 		#endif
 		#if canImport(Mid)
 		import Mid
@@ -2933,6 +2953,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -3024,6 +3045,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -3135,6 +3157,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -3655,6 +3678,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -3949,6 +3973,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Analytics
 		#endif
 
 		extension Root {
@@ -4885,6 +4910,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + (holeIsConstant ? """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {
@@ -4916,6 +4942,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		""" : """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {
@@ -4981,6 +5008,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Analytics
 		#endif
 
 		extension Root {
@@ -5221,6 +5249,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Count
 		#endif
 
 		extension Root {
@@ -5465,6 +5494,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Same"]?.generatedFiles, ["Same.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Session
 		#endif
 
 		extension Root {
@@ -5487,6 +5517,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		expectGeneratedFiles(output.modules["Other"]?.generatedFiles, ["Other.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Badge
 		#endif
 
 		extension Root {
@@ -5888,6 +5919,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Analytics
 			#endif
 
 			extension Root {
@@ -6258,6 +6290,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import class Feature.Session
 			#endif
 
 			extension Root {
@@ -6296,6 +6329,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			"App.swift": generatedFileHeader + """
 			#if canImport(Feature)
 			import Feature
+			import struct Feature.Analytics
 			#endif
 
 			extension Root {

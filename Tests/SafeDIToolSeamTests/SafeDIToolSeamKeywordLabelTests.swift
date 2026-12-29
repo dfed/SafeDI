@@ -282,6 +282,7 @@ struct SafeDIToolSeamKeywordLabelTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import struct Feature.Name
 		#endif
 
 		extension Root {

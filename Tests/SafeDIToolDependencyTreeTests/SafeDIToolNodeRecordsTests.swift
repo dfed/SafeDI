@@ -2713,6 +2713,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Base)
 		import Base
+		import class Base.X1
 		#endif
 		#if canImport(Feature)
 		import Feature
@@ -3903,6 +3904,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {

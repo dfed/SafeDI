@@ -2174,6 +2174,8 @@ The files SafeDI generates import the modules that your files declaring `@Instan
 
 An added import spells an access level, chosen as described below, when another file of your module imports that module below `public`, even a file with no SafeDI content. It is `@_implementationOnly` when another file’s import of that module is. SafeDI adds no import when your module declares a type of the same name that other files can see, since that is the type the generated code finds.
 
+Where generated code hands a value of another module’s type to a type with `generateDependencyTree: true`, the file can also import the value’s type by itself, as `import class Alerts.Notification` beside `import Alerts`. The name then means that type, though another module the file imports, such as Foundation, has a `Notification` too.
+
 If a generated file does not compile, or warns:
 
 - **A missing import.** Where SafeDI knows no module for a declaration, as under the [Xcode project plugin](#limits-of-the-xcode-project-plugin) and for a file read through `additionalDirectoriesToInclude`, it adds no import. List the module in [`additionalImportedModules`](#safediconfiguration), or import it in one of your files that declare SafeDI content.

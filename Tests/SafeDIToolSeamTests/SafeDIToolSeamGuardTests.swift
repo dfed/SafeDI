@@ -101,6 +101,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -192,6 +193,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -274,6 +276,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -429,6 +432,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -516,6 +520,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -594,6 +599,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -670,6 +676,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -746,6 +753,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 		#expect(variant.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -823,6 +831,7 @@ struct SafeDIToolSeamGuardTests: ~Copyable {
 	private static let baseAppOutput = generatedFileHeader + """
 	#if canImport(Feature)
 	import Feature
+	import class Feature.Logger
 	#endif
 
 	extension Root {

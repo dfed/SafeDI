@@ -53,6 +53,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -128,6 +129,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -204,6 +206,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -358,6 +361,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -434,6 +438,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -509,6 +514,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
+		import class Core.Tag
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -587,6 +593,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -629,6 +637,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -672,6 +682,8 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Token
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -719,6 +731,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feat)
 		import Feat
+		import class Feat.Mark
 		#endif
 		#if canImport(SafeDI)
 		import SafeDI
@@ -877,6 +890,7 @@ struct SafeDIToolSeamFillReadOnSomeRoutesTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Base)
 		import Base
+		import class Base.V1
 		#endif
 		#if canImport(Feature)
 		import Feature

@@ -186,6 +186,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -298,6 +299,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -525,6 +527,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -981,6 +984,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#endif
 		#if canImport(Middle)
 		import Middle
+		import class Middle.Tag
 		#endif
 
 		nonisolated func __safeDI_level_Inner_854002DF73AFAA3C<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
@@ -1245,6 +1249,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
 		#endif
 
 		extension Root {
@@ -1375,6 +1380,8 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Tag
 		#endif
 
 		extension Root {
@@ -1619,6 +1626,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Mark
 		#endif
 
 		extension Root {
@@ -1766,6 +1774,7 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.HoleAnalytics
 		#endif
 
 		extension Root {
@@ -1898,6 +1907,8 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.Logger
+		import class Feature.Tag
 		#endif
 
 		extension Root {

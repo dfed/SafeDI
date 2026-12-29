@@ -61,6 +61,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -114,6 +115,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -182,6 +184,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension FirstRoot {
@@ -268,6 +271,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -318,6 +322,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -393,6 +398,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -469,6 +475,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -548,6 +555,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {
@@ -637,6 +645,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		#endif
 		#if canImport(Seam)
 		import Seam
+		import class Seam.Model
 		#endif
 
 		extension Root {

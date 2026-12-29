@@ -111,6 +111,7 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
+		import class Feature.detailBuilder_Values
 		#endif
 
 		extension Root {
