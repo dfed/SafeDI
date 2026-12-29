@@ -396,6 +396,10 @@ struct TypeBody: Sendable {
 		var isInLoop = false
 		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
 		var valuesHidden = [Int32]()
+		/// Those of `valuesHidden` that the call builds, for the label the caller binds after it.
+		var valuesBuilt = [Int32]()
+		/// Those of `valuesHidden` that the caller declares itself and binds after the call, and that the call doesn't build.
+		var valuesBoundLater = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -915,7 +919,8 @@ struct TypeBody: Sendable {
 					} else {
 						false
 					}
-					guard isPlace || !levelsHeld.isEmpty, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
+					// A builder that is called with a value leads to no level that the library's own code could read.
+					guard isPlace && !enumCase.isHandedValueByInstantiator || !levelsHeld.isEmpty, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum) else { return nil }
 					return (position, levelsHeld)
 				}
 			}

@@ -42,15 +42,15 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: ["5", "6"], [false, true])
+	@Test(arguments: ["5", "6"], variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderSetLampOnly_whenAnotherTypeRequiresItLazily(swiftLanguageMode: String, reversed: Bool) async throws {
+	mutating func mock_handsReaderSetLampOnly_whenAnotherTypeRequiresItLazily(swiftLanguageMode: String, variant: Variant) async throws {
 		let printed = try await output(
 			ofTypes: [
 				("Shed", ["@Instantiated lamp: Lamp", "@Instantiated nook: Nook"]),
 				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook", "@Instantiated shed: Shed"]),
 			],
-			reversed: reversed,
+			variant: variant,
 			swiftLanguageMode: swiftLanguageMode,
 			running: """
 			let mine = Lamp()
@@ -68,9 +68,9 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 	}
 
 	/// The first `Hall` gets what the test sets, and one that `Nook` opens again gets the lamp that `Nook` instantiates.
-	@Test(arguments: [false, true])
+	@Test(arguments: variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderSetLampOnly_whenLoopBuildsReaderAgain(reversed: Bool) async throws {
+	mutating func mock_handsReaderSetLampOnly_whenLoopBuildsReaderAgain(variant: Variant) async throws {
 		let printed = try await output(
 			ofTypes: [
 				("Hall", ["@Instantiated deskBuilder: Instantiator<Desk>"]),
@@ -78,7 +78,7 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 				("Shed", ["@Instantiated lamp: LazilyInstantiated<Lamp>", "@Instantiated hallBuilder: Instantiator<Hall>"]),
 				("Porch", ["@Instantiated room: Room", "@Instantiated hall: Hall"]),
 			],
-			reversed: reversed,
+			variant: variant,
 			running: """
 			let mine = Lamp()
 			for porch in [Porch.mock(), Porch.mock(safeDIOverrides: .init(lamp: { mine }))] {
@@ -97,9 +97,9 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 	}
 
 	/// Whatever a test sets of the lamp counts: its builder, a default-valued parameter, or what builds its bulb’s wire.
-	@Test(arguments: [false, true])
+	@Test(arguments: variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderSetLampOnly_whenTestSetsPartOfLampsConfiguration(reversed: Bool) async throws {
+	mutating func mock_handsReaderSetLampOnly_whenTestSetsPartOfLampsConfiguration(variant: Variant) async throws {
 		let printed = try await output(
 			ofTypes: [
 				("Wire", []),
@@ -114,7 +114,7 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 				public let watts: Int
 			}
 			""",
-			reversed: reversed,
+			variant: variant,
 			running: """
 			let mine = Lamp(bulb: Bulb(wire: Wire()))
 			let wire = Wire()
@@ -143,9 +143,9 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 	}
 
 	/// `Lamp` isn’t `Sendable`, so the mock compiles only if neither the builder’s function nor the `actor` is handed it.
-	@Test(arguments: [false, true])
+	@Test(arguments: variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_givesReaderNil_whenSendableBuilderOrActorBuildsIt(reversed: Bool) async throws {
+	mutating func mock_givesReaderNil_whenSendableBuilderOrActorBuildsIt(variant: Variant) async throws {
 		let printed = try await output(
 			ofTypes: [
 				("Vault", ["@Instantiated nookBuilder: SendableInstantiator<Nook>"]),
@@ -159,7 +159,7 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 				public nonisolated let hasLamp: Bool
 			}
 			""",
-			reversed: reversed,
+			variant: variant,
 			running: """
 			let mine = Lamp()
 			let porch = Porch.mock(safeDIOverrides: .init(lamp: { mine }))
@@ -170,15 +170,79 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		#expect(printed == "true false false false\n")
 	}
 
+	/// The parameter stands for a wrapper from above the mocked type, which gives the reader `nil` in an app too. Where a test
+	/// also sets the entry, the reader gets the lamp that `Room` gets, which is the parameter’s, as in SafeDI 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_givesReaderNilAsAppDoes_whenPassedWrapperAlone(reversed: Bool) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"]),
+				("House", ["@Forwarded lamp: LazilyInstantiated<Lamp>?", "@Instantiated porch: Porch"]),
+			],
+			otherDeclarations: """
+			@Instantiable(isRoot: true)
+			public final class Street: Instantiable {
+				public init(houseBuilder: Instantiator<House>) { self.houseBuilder = houseBuilder }
+				@Instantiated let houseBuilder: Instantiator<House>
+			}
+			""",
+			variant: Variant(isPublic: true, isReversed: reversed),
+			running: """
+			let mine = Lamp()
+			let other = Lamp()
+			for porch in [
+				Street().houseBuilder.instantiate(LazilyInstantiated { mine }).porch,
+				Porch.mock(lamp: LazilyInstantiated { mine }),
+				Porch.mock(lamp: LazilyInstantiated { mine }, safeDIOverrides: .init(lamp: { other })),
+			] {
+				print(porch.room.lamp?.instance === mine, porch.nook.lamp != nil, porch.nook.lamp === porch.room.lamp?.instance)
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		true false false
+		true false false
+		true true true
+
+		""")
+	}
+
+	/// `Street`’s mock takes the lamp from the test and passes it to the mock of `Porch` it calls.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsReaderSetLampOnly_whenMockThatCallsItIsGivenLamp(reversed: Bool) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"]),
+				("PorchStreet", ["@Instantiated porch: Porch"]),
+			],
+			variant: Variant(isPublic: true, isReversed: reversed),
+			running: """
+			let mine = Lamp()
+			for street in [PorchStreet.mock(), PorchStreet.mock(safeDIOverrides: .init(lamp: { mine }))] {
+				print(street.porch.room.lamp?.instance === mine, street.porch.nook.lamp != nil, street.porch.nook.lamp === mine)
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		false false false
+		true true true
+
+		""")
+	}
+
 	/// More mocks make a lamp, and each builds more types that build the next, down to the reader.
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_answersReadersInWorkThatGrowsWithTheTypes_whenMocksMakeLazyLampForTypesBeneath() async throws {
+	mutating func generate_answersReadersInWorkThatGrowsWithTheTypes_whenMocksMakeLazyLampForTypesBeneath(isPublic: Bool) async throws {
 		var steps = [Int]()
 		for count in [10, 20, 40] {
 			let types = (0..<count).map { ("Hall\(100 + $0)", [$0 + 1 < count ? "@Instantiated next: Hall\(101 + $0)" : "@Instantiated nook: Nook"]) }
 				+ (0..<count).map { ("Porch\(100 + $0)", ["@Instantiated room: Room", "@Instantiated hall: Hall100"]) }
-			let files = Self.fixtureFiles(ofTypes: types, reversed: false)
+			let files = Self.fixtureFiles(ofTypes: types, variant: Variant(isPublic: isPublic, isReversed: false))
 			let workTotals = GenerationWorkTotals()
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolTest(
@@ -198,14 +262,27 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 
 	// MARK: Private
 
+	/// How a fixture declares its mocks, and whether every type declares its properties in reverse.
+	struct Variant {
+		let isPublic: Bool
+		let isReversed: Bool
+	}
+
+	private static let variants = [
+		Variant(isPublic: false, isReversed: false),
+		Variant(isPublic: false, isReversed: true),
+		Variant(isPublic: true, isReversed: false),
+		Variant(isPublic: true, isReversed: true),
+	]
+
 	private typealias DeclaredType = (name: String, properties: [String])
 
 	private var filesToDelete: [URL]
 
 	/// What `running` prints, or `nil` where compile verification is off.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func output(ofTypes types: [DeclaredType], otherDeclarations: String = "", reversed: Bool, swiftLanguageMode: String = "6", running: String) async throws -> String? {
-		var fixtureFiles = Self.fixtureFiles(ofTypes: types, declaresLamp: !otherDeclarations.contains("class Lamp:"), reversed: reversed)
+	private mutating func output(ofTypes types: [DeclaredType], otherDeclarations: String = "", variant: Variant, swiftLanguageMode: String = "6", running: String) async throws -> String? {
+		var fixtureFiles = Self.fixtureFiles(ofTypes: types, declaresLamp: !otherDeclarations.contains("class Lamp:"), variant: variant)
 		if !otherDeclarations.isEmpty {
 			fixtureFiles["Other.swift"] = "import SafeDI\n\n\(otherDeclarations)\n"
 		}
@@ -225,13 +302,13 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 
 	/// `types` beside `Lamp`, where `declaresLamp`, `Room`, which requires it lazily, and `Nook`, which reads it. A type whose name starts with `Porch`
 	/// has a mock.
-	private static func fixtureFiles(ofTypes types: [DeclaredType], declaresLamp: Bool = true, reversed: Bool) -> [String: String] {
+	private static func fixtureFiles(ofTypes types: [DeclaredType], declaresLamp: Bool = true, variant: Variant) -> [String: String] {
 		let types: [DeclaredType] = (declaresLamp ? [("Lamp", [])] : []) + [
 			("Room", ["@Received lamp: LazilyInstantiated<Lamp>?"]),
 			("Nook", ["@Received(onlyIfAvailable: true) lamp: Lamp?"]),
 		] + types
 		return Dictionary(uniqueKeysWithValues: types.map { type in
-			let members = (reversed ? type.properties.reversed() : type.properties).map { property in
+			let members = (variant.isReversed ? type.properties.reversed() : type.properties).map { property in
 				let parts = property.split(separator: "@", maxSplits: 1)[0].components(separatedBy: ": ")
 				let typeName = parts[parts.count - 1]
 				let labelAndAttribute = parts.dropLast().joined(separator: ": ")
@@ -241,7 +318,7 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 			return ("\(type.name).swift", """
 			import SafeDI
 
-			@Instantiable\(type.name.hasPrefix("Porch") ? "(generateMock: true)" : "")
+			@Instantiable\(type.name.hasPrefix("Porch") ? "(generateMock: \(variant.isPublic ? ".public" : "true"))" : "")
 			public final class \(type.name): Instantiable {
 				public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 			\(members.map { "\t\tself.\($0.label) = \($0.label)\n" }.joined())\t}
