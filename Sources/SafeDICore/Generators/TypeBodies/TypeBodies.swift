@@ -34,8 +34,8 @@ struct TypeBodies: Sendable {
 	///   an actor calls it once.
 	/// - Throws: What an initializer's arguments throw, and an error for a library's place that is left unfilled though the
 	///   module may hold a type for it (`PlaceWithoutFillError`).
-	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue] = [:], buildersOfFillPlaces: [Property: BuildersOfFillPlace] = [:], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations) throws {
-		try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: [], leavingEmpty: [])
+	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue] = [:], buildersOfFillPlaces: [Property: BuildersOfFillPlace] = [:], placesOfInlineMocks: Set<SeamSignature.HoleType> = [], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations) throws {
+		try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, placesOfInlineMocks: placesOfInlineMocks, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: [], leavingEmpty: [])
 		// A type of a loop hands on the levels it is handed itself, and only some ways into the loop hand it each of them. The
 		// bodies are then made once more, with the types of the loop making the levels they are handed none of, or reading the
 		// `Sendable` one where a place that fills another library's hands no plain one.
@@ -44,12 +44,12 @@ struct TypeBodies: Sendable {
 		if !levelsLacking.isEmpty || !levelsInManyOrders.isEmpty {
 			// Each order of the library types on a loop would be a parameter of the loop's functions. The types of the loop are handed
 			// the innermost level alone then, and form the levels around it themselves.
-			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: [], formingInLoops: levelsInManyOrders)
+			try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, placesOfInlineMocks: placesOfInlineMocks, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: [], formingInLoops: levelsInManyOrders)
 			// A level that no type made, as it would leave out a value, and that no way into the loop hands either would be an empty
 			// one, with `nil` for every place beneath it. The bodies are then made a last time, with the types making those levels.
 			let levelsLeftEmpty = levelsLacking.isEmpty ? [] : levelsNotMade.intersection(levelsLackingAtRoots.lazy.map { $0.keys[$0.keys.count - 1] })
 			if !levelsLeftEmpty.isEmpty {
-				try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty, formingInLoops: levelsInManyOrders)
+				try self.init(of: declarations, boundByRoots: boundByRoots, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, placesOfInlineMocks: placesOfInlineMocks, declaredTypeNames: declaredTypeNames, instantiables: instantiables, mentionedDeclarations: mentionedDeclarations, givenLevelsLacking: levelsLacking, leavingEmpty: levelsLeftEmpty, formingInLoops: levelsInManyOrders)
 			}
 			if !levelsLacking.isEmpty {
 				findLevelsBehindValuesOfOtherModules()
@@ -63,7 +63,7 @@ struct TypeBodies: Sendable {
 	/// the bodies read before in vain, name one of its library's. It makes one that leaves out a value only of `levelsLeftEmpty`,
 	/// which no way into the loop hands on. Each type of a loop is handed a level of `levelsFormedInLoops` alone, and forms the
 	/// levels around it itself.
-	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, givenLevelsLacking levelsLacking: Set<TypeBody.Level>, leavingEmpty levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>, formingInLoops levelsFormedInLoops: Set<SeamSignature.ScopeEnum.Key> = []) throws {
+	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], placesOfInlineMocks: Set<SeamSignature.HoleType>, declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], mentionedDeclarations: @escaping @Sendable () -> TypeAccessProof.MentionedDeclarations, givenLevelsLacking levelsLacking: Set<TypeBody.Level>, leavingEmpty levelsLeftEmpty: Set<SeamSignature.ScopeEnum.Key>, formingInLoops levelsFormedInLoops: Set<SeamSignature.ScopeEnum.Key> = []) throws {
 		self.levelsLeftEmpty = levelsLeftEmpty
 		isMadeAgainWhereRootLacksLevel = levelsLacking.isEmpty && levelsLeftEmpty.isEmpty && levelsFormedInLoops.isEmpty
 		self.instantiables = instantiables
@@ -96,7 +96,7 @@ struct TypeBodies: Sendable {
 		// The first root's bodies come first.
 		pending.reverse()
 		while let next = pending.popLast() {
-			try bind(next.body, as: next.declaration, in: declarations, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, pending: &pending)
+			try bind(next.body, as: next.declaration, in: declarations, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, placesOfInlineMocks: placesOfInlineMocks, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		readLevelsThroughWidestCalls(in: declarations)
 		settleReads(forMockGeneration: declarations.forMockGeneration)
@@ -891,7 +891,7 @@ struct TypeBodies: Sendable {
 		return children
 	}
 
-	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
+	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], placesOfInlineMocks: Set<SeamSignature.HoleType>, declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
 		switch bodies[index].kind {
 		case .type, .placeBuilder:
 			// What a level's function takes for what its places hold (`placeBuilder`) builds nothing itself, so none is bound.
@@ -979,7 +979,9 @@ struct TypeBodies: Sendable {
 			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
 				// The root's overrides may hold what nothing builds.
 				body.declaresUnprovidedValue = true
-				body.items.append(TypeBody.Item(property: property, kind: .alias(of: property, read: Int32(body.reads.count), isErased: false, reference: nil), dependency: dependency, loop: -1))
+				var item = TypeBody.Item(property: property, kind: .alias(of: property, read: Int32(body.reads.count), isErased: false, reference: nil), dependency: dependency, loop: -1)
+				item.mayBeBuiltByMock = body.isBuiltInFill && placesOfInlineMocks.contains(SeamSignature.HoleType(instantiatedType: instantiable.dependencies[Int(dependency)].asInstantiatedType.spelledCanonically, builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically))
+				body.items.append(item)
 				body.reads.append(read(property, onlyIfAvailable: true, isUnprovided: true, isInSendableFunction: body.isSendable, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
@@ -1890,7 +1892,7 @@ struct TypeBodies: Sendable {
 			bindings.contains { binding in
 				switch binding {
 				case let .item(item):
-					item != spot && Self.isUnprovided(bodies[index].items[Int(item)]) && Self.form(of: values[Int(value)], givenBy: bodies[index].items[Int(item)].property) != nil
+					item != spot && Self.hidesNoDeclaration(bodies[index].items[Int(item)]) && Self.form(of: values[Int(value)], givenBy: bodies[index].items[Int(item)].property) != nil
 				case .forwarded:
 					false
 				}
@@ -3232,7 +3234,7 @@ struct TypeBodies: Sendable {
 				}
 				// What nothing in the module builds hides nothing from a read made only if available. A type that needs the label
 				// from above gets the `nil` of the type that builds it, bound before it.
-				if index != spot, Self.isUnprovided(item), !isRequired || index > spot {
+				if index != spot, Self.hidesNoDeclaration(item), !isRequired || index > spot {
 					continue
 				}
 				guard let form = Self.form(of: value, givenBy: item.boundProperty) else { continue }
@@ -3264,6 +3266,13 @@ struct TypeBodies: Sendable {
 		} else {
 			false
 		}
+	}
+
+	/// Whether a read made only if available goes past `item`, which nothing in the module builds. The builder that a mock
+	/// takes for the place of a public mock built inline makes a value, which the types beneath it read as they would the one
+	/// that a finished app builds there.
+	private static func hidesNoDeclaration(_ item: TypeBody.Item) -> Bool {
+		isUnprovided(item) && !item.mayBeBuiltByMock
 	}
 
 	/// Whether a read of a body of `kind` finds the body's items.

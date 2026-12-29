@@ -294,6 +294,9 @@ struct TypeBody: Sendable {
 		/// Whether the item is a value a mock builds for the types beneath it, one of which hands it to a place, or one a type
 		/// builds for itself only if available: `property` may be optional, as the type declares it, and the value never is.
 		var isNeverNil = false
+		/// Whether a mock may build what nothing in the module builds here with a builder that `mock()` takes
+		/// (`MockInlinePlaces`), which then hides every declaration further out.
+		var mayBeBuiltByMock = false
 
 		/// The property as the body binds it.
 		var boundProperty: Property {
