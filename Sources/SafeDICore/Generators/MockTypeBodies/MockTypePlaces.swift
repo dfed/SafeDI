@@ -423,7 +423,7 @@ struct MockTypePlaces: Sendable {
 	}
 
 	/// What a path closes on: the property a call builds, as cycle validation reads it, and the type.
-	private struct Identity: Hashable {
+	struct Identity: Hashable {
 		init(of call: TypeBody.Call, in body: TypeBody, module: TypeBodies) {
 			property = body.items[Int(call.spot)].property.asValidatedForDependencyCycles
 			instantiatedType = body.items[Int(call.spot)].property.typeDescription.asInstantiatedType
