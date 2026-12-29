@@ -261,15 +261,15 @@ extension SeamSiteWalk {
 		}.sorted { $0.order.lexicographicallyPrecedes($1.order) }.map(\.reentry)
 		// By call and place, what the types on the way to the place are forwarded.
 		var forwardedByPlace = [ForwardedToPlace: [SeamSignature.Hole.UncarriedDeclaration]]()
-		/// What the types from the one a call builds, `calledType`, to `hole`, a place of that call, are forwarded, but for what
+		/// What the types from the one that `call` builds to `hole`, a place of that call, are forwarded, but for what
 		/// `hole` tells of itself: a type leaves out what it’s forwarded where a `@Sendable` function stands before its place.
-		/// Without `calledType`, what the types beneath the one that the call builds are.
-		func valuesForwarded(leadingTo hole: SeamSignature.Hole, ofCallOf calledType: Instantiable?) -> [SeamSignature.Hole.UncarriedDeclaration] {
-			let key = ForwardedToPlace(calledType: calledType?.concreteInstantiable, hole: hole.identity)
+		/// Without `call`, what the types beneath the one that the call builds are.
+		func valuesForwarded(leadingTo hole: SeamSignature.Hole, ofCallOf call: DeclarationID?) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			let key = ForwardedToPlace(call: call, hole: hole.identity)
 			if let known = forwardedByPlace[key] {
 				return known
 			} else {
-				let typesToPlace = [calledType].compactMap(\.self) + hole.typesToOwner.compactMap { instantiables[$0.type] }
+				let typesToPlace = [call.map { world.graph.nodes[Int($0)].scope.instantiable }].compactMap(\.self) + hole.typesToOwner.compactMap { instantiables[$0.type] }
 				GenerationWork.record(typesToPlace.count, by: .gatheringHiddenValuesOfFills)
 				var forwarded = typesToPlace.flatMap { Self.forwardedDeclarations(of: $0, countedBy: .gatheringHiddenValuesOfFills) }
 				if !forwarded.isEmpty {
@@ -358,9 +358,9 @@ extension SeamSiteWalk {
 			private var pathsAdded = Set<Int>()
 
 			/// Adds `hole`, a place that a call passes the fill for, with what the types on the way to it are forwarded.
-			mutating func add(_ hole: SeamSignature.Hole, forwarded: [SeamSignature.Hole.UncarriedDeclaration]) {
+			mutating func add(_ hole: SeamSignature.Hole, forwarded: @autoclosure () -> [SeamSignature.Hole.UncarriedDeclaration]) {
 				if holesAdded.insert(hole.identity).inserted {
-					holes.append((hole, forwarded))
+					holes.append((hole, forwarded()))
 				}
 			}
 
@@ -386,7 +386,7 @@ extension SeamSiteWalk {
 					return reusedEdge >= edgeOffset && reusedEdge < edgeOffset + Int32(world.edgeFacts(from: declaration).count)
 				}), let pathHole = walk.filledHole(ofEdge: reentry.route[fillPosition].level) else { continue }
 				if let reenteredHole {
-					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(reenteredHole, forwarded: valuesForwarded(leadingTo: reenteredHole, ofCallOf: world.graph.nodes[Int(reentry.call)].scope.instantiable))
+					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(reenteredHole, forwarded: valuesForwarded(leadingTo: reenteredHole, ofCallOf: reentry.call))
 				}
 				guard let callProperty else { continue }
 				guard let path = pathByFillPosition[fillPosition] ?? path(of: reentry, under: callProperty, fromFillAt: fillPosition, filling: pathHole) else { return nil }
@@ -650,9 +650,9 @@ extension SeamSiteWalk {
 		return passingUp
 	}
 
-	/// A place of a call, by the type that the call builds, or of any call.
+	/// A place of a call, or of any call that takes it.
 	private struct ForwardedToPlace: Hashable {
-		let calledType: TypeDescription?
+		let call: DeclarationID?
 		let hole: ObjectIdentifier
 	}
 
