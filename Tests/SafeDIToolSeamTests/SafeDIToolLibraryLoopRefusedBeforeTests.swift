@@ -72,7 +72,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` builds above `Porch`’s call of `Attic`, but `Porch` passes the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Attic`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Porch` fills the builder itself.
 				\(fixtures["Feature2"]!.compilerPath(of: "Feature2.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature2", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
 				"""
-			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself:
+			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself, .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound:
 				"""
 				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `\(type)`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `\(type)`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `\(type)`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
 				\(fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")):\(Self.line(of: "public let lamp: Lamp?", in: moduleName, of: modules)):2: note: `\(type)` receives `lamp: Lamp?` here.
@@ -121,7 +121,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[210, 258, 354], [246, 294, 390], [318, 366, 462]]),
+		(Loop.hallBehindYard, [[225, 273, 369], [261, 309, 405], [333, 381, 477]]),
 		(.roomLeadingBackToItself, [[126, 126, 126], [210, 210, 210], [378, 378, 378]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -320,6 +320,10 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		/// No ring, but the first feature opens itself again, and what fills its place passes a place up. SafeDI 2.4.6 wrote code
 		/// that doesn’t compile here too.
 		case featureOpeningItself
+		/// The second feature of a ring reads the lamp and hands it on, and the last one, which opens the first again, doesn’t.
+		case ringEndingInFeatureWithoutLamp
+		/// The same, and the last feature opens the second again too.
+		case ringWithinRingOnWayRound
 
 		var featureWithWindow: (type: String, moduleName: String) {
 			switch self {
@@ -327,6 +331,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			case .ringWithinRing: ("Attic", "Feature3")
 			case .ringsOpenedAtTwoFeatures: ("Loft", "Feature4")
 			case .ringWithPlacePassedUp, .featureOpeningItself: ("Study", "Feature3")
+			case .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound: ("Den", "Feature2")
 			}
 		}
 
@@ -377,6 +382,16 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 						("Feature3", base, [feature("Study", "Stair", [lampIfAvailable, window])]),
 					],
 					porch: opening("Den", "gate", "ErasedInstantiator<(), any Way>"),
+					paneReadsLampIfAvailable: false,
+				)
+			case .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound: appModules(
+					joining: [
+						("Feature1", base, [feature("Study", "Stair", [opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
+						("Feature2", base, [feature("Den", "Way", [lampIfAvailable, window, opening("Attic", "down", "ErasedInstantiator<(), any Gate>")])]),
+						("Feature3", base, [feature("Attic", "Gate", [opening("Study", "back", "ErasedInstantiator<(), any Stair>")] + (self == .ringWithinRingOnWayRound ? [opening("Den", "up", "ErasedInstantiator<(), any Way>")] : []))]),
+					],
+					declarationsOfBase: [type("Lodge", "generateDependencyTree: true", holding: [opening("Study", "outside", "ErasedInstantiator<(), any Stair>")])],
+					porch: "@Instantiated public let gate: Lodge",
 					paneReadsLampIfAvailable: false,
 				)
 			}
