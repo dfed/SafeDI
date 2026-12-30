@@ -387,7 +387,30 @@ enum SeamDeclarationGraph {
 					}
 				}
 			}
-			// A reuse of an enclosing call's fill is an edge of a level that exists only where the type has a fill of its own too.
+			// A type whose fills all pass an enclosing call's by name needs a level too where a `@Sendable` function builds it and plain
+			// code makes the enclosing call: the function can't read the level that the call was handed. Without one of its own, the
+			// place would be `nil` from that round on, and whether a type has only such fills depends on nothing but what the
+			// properties of the types around it are called.
+			if fillsOfFulfillers.contains(where: { !$0.fills.isEmpty && !(types[$0.node].map(typesFilledAgain.contains) ?? true) }) {
+				let isBuiltInPlainCode = Self.nodesBuilt(from: [entry], successors: successors) { !SeamDeclarationGraph.buildsInSendableFunction($0.kind) }
+				let isBuiltInSendableFunction = Self.nodesBuilt(from: successors.flatMap { edges in
+					edges.lazy.filter { SeamDeclarationGraph.buildsInSendableFunction($0.kind) }.map(\.target)
+				}, successors: successors) { _ in true }
+				for (fills, _, _, node) in fillsOfFulfillers where isBuiltInSendableFunction[node] {
+					let passesFillOfPlainCode = fills.contains { _, fulfiller in
+						guard
+							let property = fulfiller.property,
+							let type = fulfiller.builtInstantiable?.concreteInstantiable,
+							let node = nodeIndexByDeclaration[Declaration(property: property.asValidatedForDependencyCycles, concreteType: type)]
+						else { return false }
+						return isBuiltInPlainCode[node]
+					}
+					if passesFillOfPlainCode, let type = types[node] {
+						typesFilledAgain.insert(type)
+					}
+				}
+			}
+			// A reuse of an enclosing call's fill is an edge of a level that exists only where the type has a level for its fills.
 			for (fills, call, property, node) in fillsOfFulfillers {
 				guard let type = types[node], typesFilledAgain.contains(type) else { continue }
 				add(fills.filter(\.edge.reusesEnclosingFill), of: call, for: property, from: node)
@@ -770,6 +793,21 @@ enum SeamDeclarationGraph {
 				}
 			}
 			return typesRead
+		}
+
+		/// By node, whether some way from one of `nodes` leads to it along the edges that `follows` says to go down.
+		private static func nodesBuilt(from nodes: [Int], successors: [[KindedEdge]], follows: (KindedEdge) -> Bool) -> [Bool] {
+			var isBuilt = Array(repeating: false, count: successors.count)
+			var toVisit = nodes
+			var steps = successors.count
+			while let node = toVisit.popLast() {
+				guard !isBuilt[node] else { continue }
+				isBuilt[node] = true
+				steps += successors[node].count
+				toVisit += successors[node].lazy.filter(follows).map(\.target)
+			}
+			GenerationWork.record(steps, by: .readingPlacesOfEveryHoleType)
+			return isBuilt
 		}
 
 		/// The declarations of each type that stands in a loop which no single type leads into, by each of them.
