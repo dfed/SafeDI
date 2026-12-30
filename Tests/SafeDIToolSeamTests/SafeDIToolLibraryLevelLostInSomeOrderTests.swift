@@ -87,7 +87,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenModuleOpensTypeOfLoopThroughSendableInstantiatorWithoutImportingIt(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "Joined", diagnostics: { fixtures in
-			"\(fixtures["Joined"]!["Joined.swift"]):7:2: error: SafeDI cannot hand every `Office` in `Office`’s dependency tree what the caller of `Office` builds for `window: (any Window)?`: the tree builds `Office` again beneath a type of another module, and only that module’s code can read it there. To fix this, import `Offices` in that module, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Office`’s tree builds it."
+			"\(fixtures["Joined"]!["Joined.swift"]):9:2: error: SafeDI cannot hand every `Office` in `Office`’s dependency tree what the caller of `Office` builds for `window: (any Window)?`: the tree builds `Office` again beneath a type of another module, and only that module’s code can read it there. To fix this, import `Offices` in that module, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Office`’s tree builds it."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfTwoDoors(isOfficeImportedInPantries: false).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -176,19 +176,19 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			public protocol Window: Sendable {}
 			// module: Offices package: shop
 			import Shapes
-			\(type.type("Office", isLibraryType: true, conformance: "Arch", fulfilling: "Arch", ["@Instantiated let inside: ErasedInstantiator<(), any Latch>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+			\(type.type("Office", isLibraryType: true, conformance: "Arch", fulfilling: "Arch", ["@Instantiated(fulfilledByType: \"Studio\") let inside: ErasedInstantiator<(), any Latch>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
 			// module: Studios package: shop
 			import Shapes
-			\(type.type("Studio", isLibraryType: true, conformance: "Latch", fulfilling: "Latch", ["@Instantiated let far: ErasedInstantiator<(), any Arch>"]))
+			\(type.type("Studio", isLibraryType: true, conformance: "Latch", fulfilling: "Latch", ["@Instantiated(fulfilledByType: \"Office\") let far: ErasedInstantiator<(), any Arch>"]))
 			// module: Pantries package: shop
 			import Shapes
 			\(isOfficeImportedInPantries ? "import Offices" : "")
-			\(type.type("Pantry", isLibraryType: true, conformance: "Road", fulfilling: "Road", ["@Instantiated let far: SendableErasedInstantiator<(), any Arch>"]))
+			\(type.type("Pantry", isLibraryType: true, conformance: "Road", fulfilling: "Road", ["@Instantiated(fulfilledByType: \"Office\") let far: SendableErasedInstantiator<(), any Arch>"]))
 			// module: Kitchens package: shop
 			import Shapes
 			import Offices
 			import Pantries
-			\(type.type("Kitchen", isLibraryType: true, ["@Instantiated let beneath: LazilyInstantiated<any Road>", "@Instantiated let far: ErasedInstantiator<(), any Arch>"]))
+			\(type.type("Kitchen", isLibraryType: true, ["@Instantiated let beneath: LazilyInstantiated<any Road>", "@Instantiated(fulfilledByType: \"Office\") let far: ErasedInstantiator<(), any Arch>"]))
 			// module: Joined package: shop
 			import Shapes
 			import Offices
@@ -209,6 +209,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			openReversedUntil: nil,
 			rejection: nil,
 			reversedRejection: nil,
+			dependsOnlyOnImports: true,
 		)
 	}
 
@@ -303,6 +304,20 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			let pane = type.type("Pane", conformance: "Window", fulfilling: "Window", [])
 			let arch = type.type("Arch", isLibraryType: true, ["@Instantiated let beyond: any Beyond"])
 			let typesOfLoop = (0..<lanes).map { "Lane\($0)" } + ["West"]
+			// Each module sees every one before it.
+			let rooms = """
+			// module: Rooms package: shop
+			import Shapes
+			\(type.type("Room", isLibraryType: true, conformance: "Den", fulfilling: "Den", ["@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") let window: \(window)"]))
+			"""
+			let houses = """
+			// module: Houses package: shop
+			import Shapes
+			\(house.map { type.type($0.type, isLibraryType: $0.type == "House", conformance: Self.protocols[$0.type], fulfilling: Self.protocols[$0.type], $0.properties) }.joined(separator: "\n"))
+			\(type.type("East", ["@Instantiated let other: Instantiator<\(typesOfLoop[0])>"]))
+			\((0..<lanes).map { type.type("Lane\($0)", ["@Instantiated let den: any Den", "@Instantiated let next: Instantiator<\(typesOfLoop[$0 + 1])>"]) }.joined(separator: "\n"))
+			\(type.type("West", ["@Instantiated let den: any Den", "@Instantiated let other: SendableInstantiator<East>"] + westBesideDen))
+			"""
 			return LibraryOwnTreeApp(
 				name: name,
 				text: """
@@ -312,16 +327,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 				public protocol Window: Sendable {}
 				public protocol Beyond: Sendable {}
 				\(house.contains { $0.type == "Garden" } ? arch : "")
-				// module: Rooms package: shop
-				import Shapes
-				\(type.type("Room", isLibraryType: true, conformance: "Den", fulfilling: "Den", ["@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") let window: \(window)"]))
-				// module: Houses package: shop
-				import Shapes
-				\(isRoomsImportedInHouses ? "import Rooms" : "")
-				\(house.map { type.type($0.type, isLibraryType: $0.type == "House", conformance: Self.protocols[$0.type], fulfilling: Self.protocols[$0.type], $0.properties) }.joined(separator: "\n"))
-				\(type.type("East", ["@Instantiated let other: Instantiator<\(typesOfLoop[0])>"]))
-				\((0..<lanes).map { type.type("Lane\($0)", ["@Instantiated let den: any Den", "@Instantiated let next: Instantiator<\(typesOfLoop[$0 + 1])>"]) }.joined(separator: "\n"))
-				\(type.type("West", ["@Instantiated let den: any Den", "@Instantiated let other: SendableInstantiator<East>"] + westBesideDen))
+				\(isRoomsImportedInHouses ? rooms + "\n" + houses.replacingOccurrences(of: "import Shapes", with: "import Shapes\nimport Rooms") : houses + "\n" + rooms)
 				// module: Streets package: shop
 				import Shapes
 				import Houses
