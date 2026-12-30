@@ -711,6 +711,7 @@ struct SeamCycleReentryMemo {
 		for reads in SeamValuesLeftOutOfLevels.Reads.allCases {
 			var valuesLeftOut = SeamValuesLeftOutOfLevels(scopeEnums: scopeEnums, of: seamType, bindingOnLoops: declarations, for: reads)
 			valuesLeftOut.tell(&holes)
+			guard valuesLeftOut.handsOnOptionalParameter else { break }
 		}
 	}
 

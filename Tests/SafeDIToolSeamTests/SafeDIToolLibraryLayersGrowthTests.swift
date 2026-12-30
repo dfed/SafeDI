@@ -461,8 +461,10 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.listingFieldsOfEveryWay: [52, 136, 400],
 			.joiningWhatSeamSitesReach: [356, 1_416, 4_236],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
-			// Each level holds one bit for each value that the loops bind, 64 of them in one step.
-			.findingValuesLeftOutOfLevels: [3_136, 6_552, 17_944],
+			// Each level is asked of the values that it leaves out, or that a level above it does.
+			.findingValuesLeftOutOfLevels: [2_376, 4_920, 10_800],
+			// The labels are settled again for every 64 declarations of the loops.
+			.settlingLabelsOfLevels: [360, 748, 1_660],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }

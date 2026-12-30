@@ -120,11 +120,12 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 
 	// MARK: Growth
 
-	/// Each of the ways makes a value of its own, and the loop comes round through each. 64 values take one step together.
+	/// Each of the ways makes a value of its own, and the loop comes round through each.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesLeftOutInProportionToWays_whenEachWayMakesValueOfItsOwn() async {
 		var steps = [Int]()
+		var labels = [Int]()
 		for ways in [8, 16, 32, 64] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -134,8 +135,13 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 				try? await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesLeftOutOfLevels ? $0 + $1.elementCount : $0 })
+			labels.append(work.recorded.reduce(0) { $1.step == .settlingLabelsOfLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [5_110, 8_990, 17_100, 33_250])
+		#expect(steps == [5_058, 8_858, 16_838, 32_728])
+		#expect(labels == [520, 520, 680, 930])
+		// Twice the ways take no more than twice the steps.
+		#expect(steps[3] - steps[2] <= 2 * (steps[2] - steps[1]))
+		#expect(labels[3] - labels[2] <= 2 * (labels[2] - labels[1]))
 	}
 
 	// MARK: Loop

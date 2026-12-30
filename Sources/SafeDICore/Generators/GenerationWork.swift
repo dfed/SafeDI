@@ -144,9 +144,12 @@ public struct GenerationWork: Sendable {
 		/// (`SeamLoopsThroughFills.typesLosing(_:onLoopsOf:leadingTo:levels:)`).
 		case findingValuesOfLaterRounds
 		/// Finding which values of a seam's loops the levels of some round leave out (`SeamValuesLeftOutOfLevels`): the steps of
-		/// the seam's tree and what its types bind once, then each step between two levels once for every 64 declarations on the
-		/// loops, and again where a loop brings its level a further value.
+		/// the seam's tree and what its types bind once, then each step between two levels once for every 64 declarations among
+		/// which one of the two levels leaves a value out, and again where a loop brings its level a further value.
 		case findingValuesLeftOutOfLevels
+		/// Settling labels while those values are found: each label that a type or a step between two levels binds or hands on, once,
+		/// and again for every 64 declarations among which the level above leaves a value out, or those values where they are fewer.
+		case settlingLabelsOfLevels
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
