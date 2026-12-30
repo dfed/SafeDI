@@ -75,7 +75,7 @@ struct RootReads {
 		}
 
 		/// Whether every call hands the instance of the wrapper it finds, which something around the call has read already
-		/// (`takeInstancesReadAlready()`).
+		/// (`takeInstancesReadAlready(in:)`).
 		var takesInstance = false
 
 		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it, or a closure that an
@@ -303,7 +303,7 @@ struct RootReads {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
 		answerRows()
-		if takeInstancesReadAlready() {
+		if takeInstancesReadAlready(in: module) {
 			for function in functions where !function.takesRowsAsShared {
 				for row in bodies[function.body].rows.indices {
 					rows[function.firstRow + row].form = []
@@ -673,18 +673,31 @@ struct RootReads {
 	/// Marks the rows that take the instance of a plain `LazilyInstantiated`, which their `@Sendable` functions could not
 	/// capture, where that makes no value earlier: the type each call is made for reads the instance itself, or takes it as
 	/// such a row does, or the type the function builds reads it. As in 2.4.6. Says whether it marked one.
-	private mutating func takeInstancesReadAlready() -> Bool {
-		var isAnyRowMarked = false
+	///
+	/// Only a type of a loop takes it, and only of a value that the loop makes again in a `SendableLazilyInstantiated`, whose
+	/// constraint shows that the instance is `Sendable`. A capture of any other instance would hide that two threads may share
+	/// it: the Swift 5 language mode says nothing about that, where it warns about the captured wrapper.
+	private mutating func takeInstancesReadAlready(in module: TypeBodies) -> Bool {
+		var candidates = [(row: Int, value: ValueOfLoop)]()
 		for function in functions where !function.takesRowsAsShared {
-			for row in bodies[function.body].rows.indices {
+			let body = bodies[function.body]
+			for (row, held) in body.rows.enumerated() {
 				let index = function.firstRow + row
 				guard rows[index].isCaptured,
 				      rows[index].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy, .isNotSendableWrapper]),
 				      !rows[index].form.contains(.mayBeNil)
 				else { continue }
-				rows[index].takesInstance = true
-				isAnyRowMarked = true
+				// Where the loop has a `Sendable` builder, a plain function calls into it and is not in it itself.
+				let bodyInLoop = module.sendableCopy(of: body).map { bodies[$0] } ?? body
+				candidates.append((index, ValueOfLoop(loop: bodyInLoop.loopOfCalls, label: values[Int(held.value)].property.label)))
 			}
+		}
+		guard !candidates.isEmpty else { return false }
+		let valuesMadeAgain = valuesLoopsMakeAgainInSendableWrappers()
+		var isAnyRowMarked = false
+		for candidate in candidates where valuesMadeAgain.contains(candidate.value) {
+			rows[candidate.row].takesInstance = true
+			isAnyRowMarked = true
 		}
 		guard isAnyRowMarked else { return false }
 		findRowsUnlikeOthersOfTheirLabel()
@@ -698,6 +711,35 @@ struct RootReads {
 			return true
 		}
 		return rows.contains(where: \.takesInstance)
+	}
+
+	/// A value that types of a loop of calls read.
+	private struct ValueOfLoop: Hashable {
+		/// The loop's first body (`TypeBody.loopOfCalls`).
+		let loop: Int32
+		let label: String
+	}
+
+	/// The values that a type of a loop hands the loop in a `SendableLazilyInstantiated` of its own.
+	private mutating func valuesLoopsMakeAgainInSendableWrappers() -> Set<ValueOfLoop> {
+		var made = Set<ValueOfLoop>()
+		for (caller, function) in functions.enumerated() where bodies[function.body].isInLoopOfCalls {
+			let body = bodies[function.body]
+			for call in body.calls {
+				let called = bodies[Int(call.body)]
+				guard called.loopOfCalls == body.loopOfCalls else { continue }
+				rowSteps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					if case .row = answer {
+						continue
+					}
+					let form = form(of: answer, given: call.forms[row], in: caller)
+					guard form.isSuperset(of: [.exists, .isLazy]), !form.contains(.isNotSendableWrapper) else { continue }
+					made.insert(ValueOfLoop(loop: body.loopOfCalls, label: values[Int(called.rows[row].value)].property.label))
+				}
+			}
+		}
+		return made
 	}
 
 	/// Whether what `answer` finds in the function `caller` is an instance there, or a wrapper whose instance the function's
@@ -791,7 +833,8 @@ struct RootReads {
 			for call in body.calls {
 				let firstRow = call.isInPlace ? nil : functions[self.function(ofBody: call.body)].firstRow
 				for (row, answer) in call.answers.enumerated() {
-					let isCapturedBeneath = firstRow.map { rows[$0 + row].isCaptured && rows[$0 + row].form.contains(.isLazy) } ?? bodies[Int(call.body)].rows[row].isCaptured
+					// What takes the instance would capture the wrapper: a value that a loop takes so is outside it still captured.
+					let isCapturedBeneath = firstRow.map { rows[$0 + row].isCaptured && (rows[$0 + row].form.contains(.isLazy) || rows[$0 + row].takesInstance) } ?? bodies[Int(call.body)].rows[row].isCaptured
 					let isWrapper = values[Int(bodies[Int(call.body)].rows[row].value)].property.propertyType.isNonSendableWrapper
 					let form = form(of: answer, given: call.forms[row], in: caller)
 					if call.isInSendableFunction, isWrapper, form.contains(.exists) {
