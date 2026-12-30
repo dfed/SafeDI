@@ -21,11 +21,14 @@
 /// The draw of a mock whose dependency loop builds an actor. `Root` builds `Cache` through a builder. `Cache` holds a
 /// `SendableInstantiator` of `Feed`, which builds itself again, and a `Banner`, which holds the actor `Router`, through which
 /// the loop comes back to `Cache`: by a builder of the actor's own, or by one of a `Table` that the actor holds. Now and then
-/// `Banner` also builds `Helper`, an extension whose `instantiate()` and `mock()` declare a default each.
+/// `Banner` also builds `Helper`, an extension whose `instantiate()` and `mock()` declare a default each. In half the graphs
+/// `Root` also builds the actor `Watch`, whose plain builder makes a `Porch`, which builds `Gate`, and `Gate` and `Post`
+/// build each other: a loop that an actor opens through a type in no loop.
 ///
-/// The probes walk three rounds of the loop and read the mark of each round's `Feed`, that of the `Feed` it builds, and the
-/// default that `Helper` was built with. The first sets nothing, the second overrides `Feed` in `Cache`'s configuration,
-/// which every round must hold. SafeDI 2.4.6 reads the same in every graph drawn.
+/// The probes walk three rounds of the loop and read the mark of each round's `Feed`, that of the `Feed` it builds, the
+/// default that `Helper` was built with, and that of the first two rounds of `Gate`. The first sets nothing, the second
+/// overrides `Feed` in `Cache`'s configuration, which every round must hold. SafeDI 2.4.6 reads the same in every graph drawn
+/// that it compiles: Swift refuses its internal mock of a `Root` that builds a `Watch`.
 ///
 /// Which call of the loop the overrides leave out, and so which type's configuration has to be `Sendable`, follows the order
 /// of the types' names. So each of the five types gets a letter in front of its name, and `Cache` the last one in half the
@@ -70,6 +73,8 @@ enum GraphFuzzerActorInMockLoopDraw {
 		let isReversed: Bool
 		/// Whether `Cache` also builds a `Hint`, which `Banner` receives only if available.
 		let bannerReadsHint: Bool
+		/// Whether `Root` also builds a `Watch`, an actor that opens a loop of its own through a `Porch`.
+		let rootBuildsWatch: Bool
 
 		var typePrefix: String {
 			"J\(seed)_"
@@ -130,6 +135,7 @@ enum GraphFuzzerActorInMockLoopDraw {
 			letters: letters,
 			isReversed: random.percentChance(50),
 			bannerReadsHint: random.percentChance(50),
+			rootBuildsWatch: random.percentChance(50),
 		)
 	}
 
@@ -152,7 +158,7 @@ enum GraphFuzzerActorInMockLoopDraw {
 		}
 		let wayBack = (label: "cacheBuilder", type: draw.typeOfWayBack)
 		var declarations = [
-			type("\(prefix)Root", attribute: "@Instantiable(generateMock: \(draw.rootMockIsPublic ? ".public" : "true"))", [("cacheBuilder", "Instantiator<\(draw.cache)>")]),
+			type("\(prefix)Root", attribute: "@Instantiable(generateMock: \(draw.rootMockIsPublic ? ".public" : "true"))", [("cacheBuilder", "Instantiator<\(draw.cache)>")] + (draw.rootBuildsWatch ? [("watch", "\(prefix)Watch")] : [])),
 			type(draw.cache, [("feedBuilder", "SendableInstantiator<\(draw.feed)>"), ("banner", draw.banner)] + (draw.bannerReadsHint ? [("hint", "\(prefix)Hint")] : [])),
 			"""
 			@Instantiable
@@ -177,6 +183,47 @@ enum GraphFuzzerActorInMockLoopDraw {
 		]
 		if draw.hasTable {
 			declarations.append(type(draw.table, [wayBack]))
+		}
+		if draw.rootBuildsWatch {
+			declarations += [
+				// A probe can't read what isn't `Sendable` from an actor, so the actor hands its builder to a `Step`.
+				"""
+				public final class \(prefix)Step: @unchecked Sendable {
+				    public init(_ builder: Instantiator<\(prefix)Porch>) {
+				        self.builder = builder
+				    }
+
+				    public let builder: Instantiator<\(prefix)Porch>
+				}
+
+				@Instantiable
+				public actor \(prefix)Watch: Instantiable {
+				    public init(porchBuilder: Instantiator<\(prefix)Porch>) {
+				        self.porchBuilder = porchBuilder
+				        step = \(prefix)Step(porchBuilder)
+				    }
+
+				    @Instantiated public let porchBuilder: Instantiator<\(prefix)Porch>
+				    public nonisolated let step: \(prefix)Step
+				}
+
+				""",
+				type("\(prefix)Porch", [("gate", "\(prefix)Gate")]),
+				"""
+				@Instantiable
+				public final class \(prefix)Gate: Instantiable, @unchecked Sendable {
+				    public init(postBuilder: Instantiator<\(prefix)Post>, bars: Int = 7) {
+				        self.postBuilder = postBuilder
+				        self.bars = bars
+				    }
+
+				    @Instantiated public let postBuilder: Instantiator<\(prefix)Post>
+				    public let bars: Int
+				}
+
+				""",
+				type("\(prefix)Post", [("gateBuilder", "Instantiator<\(prefix)Gate>")]),
+			]
 		}
 		if draw.bannerReadsHint {
 			declarations.append(type("\(prefix)Hint", []))
@@ -216,15 +263,28 @@ enum GraphFuzzerActorInMockLoopDraw {
 	/// The probes of `draw`'s graph.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let rounds = 0..<3
-		func probe(_ name: String, arguments: String, mark: String) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
-			let statements = ["let root = \(draw.typePrefix)Root.mock(\(arguments))"] + rounds.flatMap { round in
-				[
-					"let cache\(round) = \(round == 0 ? "root" : "cache\(round - 1).banner.router\(draw.hasTable ? ".table" : "")").cacheBuilder.instantiate()",
-					"let feed\(round) = cache\(round).feedBuilder.instantiate()",
-					"let word\(round): String = feed\(round).mark + \" \" + feed\(round).feedBuilder.instantiate().mark" + (draw.buildsHelper ? " + \" \" + String(cache\(round).banner.helper.tries)" : "") + (draw.bannerReadsHint ? " + (cache\(round).banner.hint === cache\(round).hint ? \" hint\" : \" other\")" : ""),
-				]
+		func statements(ofRound round: Int) -> [String] {
+			let holder = round == 0 ? "root" : "cache\(round - 1).banner.router\(draw.hasTable ? ".table" : "")"
+			var words = ["feed\(round).mark", "feed\(round).feedBuilder.instantiate().mark"]
+			if draw.buildsHelper {
+				words.append("String(cache\(round).banner.helper.tries)")
 			}
-			let word = "\(mark) \(mark)" + (draw.buildsHelper ? " 5" : "") + (draw.bannerReadsHint ? " hint" : "")
+			if draw.bannerReadsHint {
+				words.append("(cache\(round).banner.hint === cache\(round).hint ? \"hint\" : \"other\")")
+			}
+			if draw.rootBuildsWatch {
+				words += ["String(gate\(round).bars)", "String(gate\(round).postBuilder.instantiate().gateBuilder.instantiate().bars)"]
+			}
+			return [
+				"let cache\(round) = \(holder).cacheBuilder.instantiate()",
+				"let feed\(round) = cache\(round).feedBuilder.instantiate()",
+			] + (draw.rootBuildsWatch ? ["let gate\(round) = root.watch.step.builder.instantiate().gate"] : []) + [
+				"let word\(round): String = [\(words.joined(separator: ", "))].joined(separator: \" \")",
+			]
+		}
+		func probe(_ name: String, arguments: String, mark: String) -> GraphFuzzerNilMockArgumentsDraw.ProbePath {
+			let statements = ["let root = \(draw.typePrefix)Root.mock(\(arguments))"] + rounds.flatMap { statements(ofRound: $0) }
+			let word = "\(mark) \(mark)" + (draw.buildsHelper ? " 5" : "") + (draw.bannerReadsHint ? " hint" : "") + (draw.rootBuildsWatch ? " 7 7" : "")
 			return .init(
 				name: name,
 				expression: "{ () -> String in \(statements.joined(separator: "; ")); return [\(rounds.map { "word\($0)" }.joined(separator: ", "))].joined(separator: \" \") }()",
