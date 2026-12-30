@@ -459,7 +459,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
-			.joiningWhatSeamSitesReach: [820, 3_272, 9_804],
+			.joiningWhatSeamSitesReach: [356, 1_416, 4_236],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
 		]
 		for step in GenerationWork.Step.allCases {
@@ -570,7 +570,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		// The labels that a site reads are joined 64 at a time, so each site takes one more step for every 64 lamps.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
-			.joiningWhatSeamSitesReach: [1_598, 6_140, 18_042],
+			.joiningWhatSeamSitesReach: [464, 1_696, 4_848],
 		])
 	}
 
@@ -792,7 +792,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .joiningWhatSeamSitesReach, .comparingFormsOfSeamWays, .listingPlacesInTrees, .makingDeclarationsPlacesLack, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .makingDeclarationsPlacesLack, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 
