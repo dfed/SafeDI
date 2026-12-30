@@ -1,0 +1,666 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// A name the code of a root invents, beside the labels the app's types give their values.
+
+import Foundation
+
+/// What the bodies of one module do with the values that they are handed, without how it is spelled.
+struct BodySteps: Codable, Sendable {
+	enum Answer: Codable, Sendable {
+		case item(Int), made(Int), forwarded(Int), field(Int), row(Int), handed(Int, Int), level(Int), nothing, notBoundYet
+	}
+
+	enum Kind: Codable, Equatable, Sendable {
+		case type, libraryCall, level, placeBuilder
+	}
+
+	struct Dependency: Codable, Sendable {
+		enum Source: Codable, Equatable, Sendable { case instantiated, received, forwarded }
+		let label: String
+		let key: String
+		/// The key of what is received, which a rename’s own key differs from.
+		let from: String
+		let type: String
+		let source: Source
+		let isBuilder: Bool
+	}
+
+	struct Item: Codable, Sendable {
+		enum Kind: Codable, Sendable { case built(body: Int, call: Int), alias(read: Int), unavailable, place(use: Int), other }
+		let kind: Kind
+		let dependency: Int
+	}
+
+	struct Read: Codable, Sendable { let answer: Answer, dependency: Int }
+	struct Call: Codable, Sendable { let spot: Int, body: Int, answers: [Answer] }
+	struct Step: Codable, Sendable { let position: Int }
+	enum Member: Codable, Sendable { case read([Int]), made(part: Int, outer: [String]) }
+	struct Use: Codable, Sendable {
+		let answer: Answer
+		let way: [Int]
+		let member: Int?
+		let levelsHeldByMember: Int
+		let made: [[Member]]?
+		let madeAround: [String]?
+		let heldInMade: Int
+		let madeAroundMember: [String]?
+		let fields: [Int]
+		let fillersMember: Int?
+		let fillersMemberTakesValues: Bool
+		let isFunction: Bool
+	}
+
+	struct Body: Codable, Sendable {
+		let kind: Kind
+		let type: String
+		let dependencies: [Dependency]
+		let forwardedLabels: [String]
+		let forwardedDependencies: [Int]
+		let items: [Item]
+		let reads: [Read]
+		let calls: [Call]
+		let uses: [Use]
+		let rows: Int
+		let placeBuilder: Int
+		let arguments: [Argument]
+		let builders: [Builder]
+		let positionByBuilder: [String: Int]
+	}
+
+	struct Argument: Codable, Sendable { let label: String, read: Int? }
+	struct Builder: Codable, Sendable { let key: String, spot: Int }
+
+	var bodies = [Body]()
+	/// The body of each root, by its type.
+	var roots = [String: Int]()
+	/// The levels that each case of a level holds, by the level.
+	var enums = [String: [[String]]]()
+}
+
+extension BodySteps {
+	static func key(_ property: Property) -> (key: String, isBuilder: Bool) {
+		let isBuilder = property.propertyType.isAnyInstantiator
+		return ("\(property.label)|\(isBuilder ? "b" : "")\(core(property.typeDescription))", isBuilder)
+	}
+
+	static func core(_ type: TypeDescription) -> String {
+		type.unwrapped.asInstantiatedType.unwrapped.asInstantiatedType.withoutAny.asSource
+	}
+
+	init(of module: TypeBodies) {
+		func answer(_ answer: TypeBody.Answer) -> Answer {
+			switch answer {
+			case let .item(item): .item(Int(item))
+			case let .made(item): .made(Int(item))
+			case let .forwarded(position): .forwarded(Int(position))
+			case let .field(_, field): .field(Int(field))
+			case let .row(row): .row(Int(row))
+			case let .handed(call, row): .handed(Int(call), Int(row))
+			case let .level(use): .level(Int(use))
+			case .nothing: .nothing
+			case .notBoundYet: .notBoundYet
+			}
+		}
+		func add(_ scopeEnum: SeamSignature.ScopeEnum) {
+			enums[scopeEnum.key.spelling] = scopeEnum.cases.map { $0.levelsHeld.map(\.spelling) }
+		}
+		for library in module.libraries.values {
+			for scopeEnum in library.enumsByKey.values { add(scopeEnum) }
+		}
+		var seen = Set<String>()
+		for body in module.bodies {
+			if let builders = body.scope.calledBuilders, seen.insert(body.scope.instantiable.concreteInstantiable.asSource).inserted {
+				for scopeEnum in builders.enumsByKey.values { add(scopeEnum) }
+			}
+			for use in body.levelUses {
+				for step in use.way + [use.member, use.memberOfFillersLevel].compactMap(\.self) { add(step.scopeEnum) }
+				for part in use.made?.parts ?? [] { add(part.scopeEnum) }
+			}
+			let kind: Kind = switch body.kind {
+			case .type: .type
+			case .libraryCall: .libraryCall
+			case .level: .level
+			case .placeBuilder: .placeBuilder
+			}
+			bodies.append(Body(
+				kind: kind,
+				type: body.scope.instantiable.concreteInstantiable.asSource,
+				dependencies: body.scope.instantiable.dependencies.map { dependency in
+					let (own, isBuilder) = Self.key(dependency.property)
+					let (from, source): (String, Dependency.Source) = switch dependency.source {
+					case .instantiated: (own, .instantiated)
+					case .received: (own, .received)
+					case let .aliased(fulfilling, _, _): (Self.key(fulfilling).key, .received)
+					case .forwarded: (own, .forwarded)
+					}
+					return Dependency(label: dependency.property.label, key: own, from: from, type: Self.core(dependency.property.typeDescription), source: source, isBuilder: isBuilder)
+				},
+				forwardedLabels: body.forwarded.map(\.label),
+				forwardedDependencies: body.forwardedDependencies.map(Int.init),
+				items: body.items.map { item in
+					let kind: Item.Kind = switch item.kind {
+					case let .built(body, call, _): .built(body: Int(body), call: Int(call))
+					case let .alias(_, read, _, _): .alias(read: Int(read))
+					case .unavailable: .unavailable
+					case let .place(use): .place(use: Int(use))
+					case .evaluated, .keptByLoop: .other
+					}
+					return Item(kind: kind, dependency: Int(item.dependency))
+				},
+				reads: body.reads.map { Read(answer: answer($0.answer), dependency: Int($0.dependency)) },
+				calls: body.calls.map { Call(spot: Int($0.spot), body: Int($0.body), answers: $0.answers.map(answer)) },
+				uses: body.levelUses.map { use in
+					Use(
+						answer: answer(use.answer),
+						way: use.way.map(\.position),
+						member: use.member?.position,
+						levelsHeldByMember: (use.member ?? use.memberOfFillersLevel).map { $0.scopeEnum.cases[$0.position].levelsHeld.count } ?? 0,
+						made: use.made?.parts.map { part in
+							part.members.map { member in
+								switch member {
+								case let .read(way): .read(way.map(\.position))
+								case let .made(part, outer): .made(part: part, outer: outer.map(\.spelling))
+								}
+							}
+						},
+						madeAround: use.levelMadeAround?.keys.map(\.spelling),
+						heldInMade: use.levelsHeldInMade,
+						madeAroundMember: use.levelMadeAroundMember?.keys.map(\.spelling),
+						fields: use.fields.map(Int.init),
+						fillersMember: use.memberOfFillersLevel?.position,
+						fillersMemberTakesValues: use.memberOfFillersLevel.map { !($0.scopeEnum.cases[$0.position].values?.fields.isEmpty ?? true) } ?? false,
+						isFunction: use.valuesOfFunction > 0 || use.callsWithForwarded || use.structOfForwarded != nil,
+					)
+				},
+				rows: body.rows.count,
+				placeBuilder: Int(body.placeBuilder),
+				arguments: body.arguments.map { argument in
+					switch argument {
+					case let .read(label, read), let .levelWithoutScope(label, read): Argument(label: label, read: Int(read))
+					case let .bound(label, _): Argument(label: label, read: nil)
+					}
+				},
+				builders: body.builderArguments.map { Builder(key: $0.enumKey.spelling, spot: Int($0.spot)) },
+				positionByBuilder: Dictionary(uniqueKeysWithValues: body.positionByBuilder.map { ($0.spelling, Int($1)) }),
+			))
+		}
+		for root in module.roots where bodies[root].isRootOfLibrary(in: module.bodies[root]) {
+			roots[bodies[root].type] = root
+		}
+	}
+}
+
+private extension BodySteps.Body {
+	func isRootOfLibrary(in body: TypeBody) -> Bool {
+		body.isRoot
+	}
+}
+
+/// Follows every value of an app through the bodies of its modules, round after round, until each state was met before.
+struct LoopValueWalk {
+	struct Stop: Error { let reason: String, isWrong: Bool }
+
+	indirect enum Value {
+		case none
+		case cell(frame: Int, item: Int)
+		case token(Int)
+		case level(Level)
+
+		var isNone: Bool {
+			if case .none = self { true } else { false }
+		}
+	}
+
+	enum Level {
+		case formed(Context)
+		case around(String, Value)
+		case made(record: Int, body: Int, use: Int, part: Int, from: Value)
+	}
+
+	final class Context {
+		let record: Int, body: Int
+		var rows: [Value], forwarded: [Value] = []
+		var frame: Frame?
+		var owner: (context: Context, call: Int)?
+		var spot = -1
+		var fields = [Value]()
+		var handed = [Int: [Value]]()
+		init(record: Int, body: Int, rows: [Value]) {
+			self.record = record; self.body = body; self.rows = rows
+		}
+
+		func copy() -> Context {
+			let copy = Context(record: record, body: body, rows: rows)
+			copy.forwarded = forwarded; copy.frame = frame; copy.owner = owner; copy.spot = spot; copy.fields = fields; copy.handed = handed
+			return copy
+		}
+	}
+
+	final class Frame {
+		let id: Int
+		var items: [Value?]
+		var fills = [Int: Context]()
+		var given: [String: Value]
+		init(id: Int, count: Int, given: [String: Value]) {
+			self.id = id; items = Array(repeating: nil, count: count); self.given = given
+		}
+	}
+
+	private enum Found { case value(Value), fill(Context) }
+
+	let records: [BodySteps]
+	let typesBuilt: Set<String>
+	let limit: Int
+	private(set) var steps = 0
+	private(set) var states = 0
+	private var identifiers = 0
+	private var rootByType = [String: (record: Int, body: Int)]()
+	private var queue = [(context: Context, given: [String: Value], way: String)]()
+	private var seen = Set<[Int]>()
+	private var frames = [Int: (context: Context, declared: [String: Value])]()
+
+	init(records: [BodySteps], typesBuilt: Set<String>, limit: Int) {
+		self.records = records
+		self.typesBuilt = typesBuilt
+		self.limit = limit
+		for (index, record) in records.enumerated().dropFirst() {
+			for (type, body) in record.roots { rootByType[type] = (index, body) }
+		}
+	}
+
+	private func body(_ context: Context) -> BodySteps.Body {
+		records[context.record].bodies[context.body]
+	}
+
+	private mutating func identifier() -> Int {
+		identifiers += 1
+		return identifiers
+	}
+
+	private mutating func step() throws {
+		steps += 1
+		if steps > limit { throw Stop(reason: "limit", isWrong: false) }
+	}
+
+	/// Whether every value that the root of the index `root` among the first record’s bodies leads to is the nearest one.
+	mutating func follow(root: Int) throws {
+		try open(Context(record: 0, body: root, rows: [Value](repeating: .none, count: records[0].bodies[root].rows)), forwarded: nil, given: [:], way: records[0].bodies[root].type)
+		while let next = queue.popLast() {
+			let item = body(next.context).items[next.context.spot]
+			guard case let .built(called, call) = item.kind else { throw Stop(reason: "opens no body", isWrong: false) }
+			let rows = try answers(call, in: next.context)
+			guard seen.insert(fingerprint(record: next.context.record, body: called, rows: rows, given: next.given)).inserted else { continue }
+			states += 1
+			try open(Context(record: next.context.record, body: called, rows: rows), forwarded: nil, given: next.given, way: next.way)
+		}
+	}
+
+	private mutating func answers(_ call: Int, in context: Context) throws -> [Value] {
+		try body(context).calls[call].answers.map { try value($0, in: context) }
+	}
+
+	private mutating func open(_ context: Context, forwarded: [Value]?, given: [String: Value], way: String) throws {
+		try step()
+		let body = body(context)
+		context.forwarded = forwarded ?? body.forwardedLabels.map { _ in .token(identifier()) }
+		switch body.kind {
+		case .type: break
+		case .libraryCall:
+			let frame = Frame(id: identifier(), count: body.items.count, given: given)
+			context.frame = frame
+			guard let root = rootByType[body.type] else { throw Stop(reason: "no record of \(body.type)", isWrong: false) }
+			let called = records[root.record].bodies[root.body]
+			var valueByLabel = [String: Value]()
+			for argument in body.arguments {
+				let label = called.forwardedLabels.contains(argument.label) || !argument.label.hasPrefix("__safeDI_") ? argument.label : String(argument.label.dropFirst("__safeDI_".count))
+				guard valueByLabel[label] == nil else { throw Stop(reason: "two arguments \(label) of \(body.type)", isWrong: false) }
+				if let read = argument.read {
+					valueByLabel[label] = try value(body.reads[read].answer, in: context)
+				} else if let position = body.forwardedLabels.firstIndex(of: argument.label) {
+					valueByLabel[label] = context.forwarded[position]
+				} else {
+					throw Stop(reason: "bound argument of a call", isWrong: false)
+				}
+			}
+			var handed = called.forwardedLabels.map { valueByLabel[$0] ?? .none }
+			let known = Set(called.forwardedLabels)
+			for label in valueByLabel.keys where !known.contains(label) { throw Stop(reason: "unknown argument \(label) of \(body.type)", isWrong: false) }
+			for builder in body.builders {
+				guard let position = called.positionByBuilder[builder.key] else { throw Stop(reason: "unknown builder of \(body.type)", isWrong: false) }
+				let held = context.copy()
+				held.spot = builder.spot
+				let found: Found = switch body.items[builder.spot].kind {
+				case let .place(use): try read(use, in: held)
+				case .built, .alias, .unavailable, .other: try member(at: builder.spot, of: held)
+				}
+				switch found {
+				case let .value(value): handed[position] = value
+				case .fill: throw Stop(reason: "a fill for a builder", isWrong: false)
+				}
+			}
+			let next = Context(record: root.record, body: root.body, rows: [Value](repeating: .none, count: called.rows))
+			try open(next, forwarded: handed, given: given, way: way)
+			return
+		case .level, .placeBuilder: throw Stop(reason: "opens a level", isWrong: false)
+		}
+		let frame = Frame(id: identifier(), count: body.items.count, given: given)
+		context.frame = frame
+		var itemByDependency = [Int: Int](), readByDependency = [Int: Int]()
+		for (index, item) in body.items.enumerated() { itemByDependency[item.dependency] = index }
+		for argument in body.arguments {
+			if let read = argument.read { readByDependency[body.reads[read].dependency] = read }
+		}
+		var values = [Value]()
+		for (index, dependency) in body.dependencies.enumerated() {
+			try step()
+			if let item = itemByDependency[index] {
+				try values.append(value(ofItem: item, in: context))
+			} else if let position = body.forwardedDependencies.firstIndex(of: index) {
+				values.append(context.forwarded[position])
+			} else if let read = readByDependency[index] {
+				try values.append(value(body.reads[read].answer, in: context))
+			} else if let position = body.forwardedLabels.firstIndex(of: dependency.label) {
+				values.append(context.forwarded[position])
+			} else {
+				throw Stop(reason: "no value for \(body.type).\(dependency.label)", isWrong: false)
+			}
+		}
+		var declared = given
+		for (index, dependency) in body.dependencies.enumerated() where dependency.source != .received { declared[dependency.key] = values[index] }
+		for (index, dependency) in body.dependencies.enumerated() {
+			switch dependency.source {
+			case .received:
+				let isBesideDeclaration = dependency.from != dependency.key && body.dependencies.contains { $0.source != .received && $0.key == dependency.from }
+				let expected = (isBesideDeclaration ? declared : given)[dependency.from] ?? .none
+				if !Self.isSame(values[index], expected), dependency.isBuilder, case let .cell(frame, item) = values[index], case let .cell(nearestFrame, nearestItem) = expected,
+				   let given = frames[nearestFrame], let actual = frames[frame], try builtType(item, in: actual.context) == builtType(nearestItem, in: given.context)
+				{
+					// One builder is as good as another where what it builds is right beneath the nearest one.
+					queue.append((opened(item, in: actual.context), given.declared, "\(way).\(dependency.label)^"))
+				} else if !Self.isSame(values[index], expected) {
+					throw Stop(reason: "\(way): \(body.type).\(dependency.label) is \(Self.text(values[index])), nearest \(Self.text(expected))", isWrong: true)
+				}
+				if dependency.from != dependency.key { declared[dependency.key] = values[index] }
+			case .instantiated:
+				if values[index].isNone, typesBuilt.contains(dependency.type) {
+					throw Stop(reason: "\(way): \(body.type).\(dependency.label) is empty", isWrong: true)
+				}
+			case .forwarded: break
+			}
+		}
+		frames[frame.id] = (context, declared)
+		for (index, dependency) in body.dependencies.enumerated() where dependency.source == .instantiated {
+			guard !values[index].isNone, let item = itemByDependency[index] else { continue }
+			var beneath = declared
+			if !dependency.isBuilder {
+				beneath[dependency.key] = given[dependency.key]
+				for renamed in body.dependencies where renamed.source == .received && renamed.from == dependency.key && renamed.key != renamed.from {
+					beneath[renamed.key] = given[renamed.key]
+				}
+			}
+			queue.append((opened(item, in: context), beneath, "\(way).\(dependency.label)"))
+		}
+	}
+
+	/// What opens the item `item` of the type that `context` is of.
+	private func opened(_ item: Int, in context: Context) -> Context {
+		if let fill = context.frame?.fills[item] { return fill }
+		let opened = context.copy()
+		opened.spot = item
+		return opened
+	}
+
+	private func builtType(_ item: Int, in context: Context) throws -> String {
+		let opened = opened(item, in: context)
+		guard case let .built(built, _) = body(opened).items[opened.spot].kind else { throw Stop(reason: "a builder that builds nothing", isWrong: false) }
+		return records[opened.record].bodies[built].type
+	}
+
+	private static func isSame(_ one: Value, _ other: Value) -> Bool {
+		switch (one, other) {
+		case (.none, .none): true
+		case let (.cell(frame, item), .cell(otherFrame, otherItem)): frame == otherFrame && item == otherItem
+		case let (.token(one), .token(other)): one == other
+		case (.none, _), (.cell, _), (.token, _), (.level, _): false
+		}
+	}
+
+	private static func text(_ value: Value) -> String {
+		switch value {
+		case .none: "nil"
+		case let .cell(frame, item): "\(frame).\(item)"
+		case let .token(token): "t\(token)"
+		case .level: "a level"
+		}
+	}
+
+	private mutating func value(ofItem item: Int, in context: Context) throws -> Value {
+		guard let frame = context.frame else { throw Stop(reason: "an item outside a type", isWrong: false) }
+		if let value = frame.items[item] { return value }
+		try step()
+		let body = body(context)
+		let value: Value
+		switch body.items[item].kind {
+		case .built: value = .cell(frame: frame.id, item: item)
+		case let .alias(read): value = try self.value(body.reads[read].answer, in: context)
+		case .unavailable: value = .none
+		case let .place(use):
+			switch try read(use, in: context) {
+			case .value(.none): value = .none
+			case let .fill(fill):
+				frame.fills[item] = fill
+				value = .cell(frame: frame.id, item: item)
+			case .value: throw Stop(reason: "a level in a place", isWrong: false)
+			}
+		case .other: throw Stop(reason: "an item of a mock", isWrong: false)
+		}
+		frame.items[item] = value
+		return value
+	}
+
+	private mutating func value(_ answer: BodySteps.Answer, in context: Context) throws -> Value {
+		try step()
+		switch answer {
+		case let .item(item), let .made(item): return try value(ofItem: item, in: context)
+		case let .forwarded(position): return context.forwarded[position]
+		case let .field(field):
+			guard context.fields.indices.contains(field) else { throw Stop(reason: "no field", isWrong: false) }
+			return context.fields[field]
+		case let .row(row): return context.rows[row]
+		case let .handed(call, row):
+			guard let handed = context.handed[call] else { throw Stop(reason: "nothing handed", isWrong: false) }
+			return handed[row]
+		case let .level(use):
+			switch try read(use, in: context) {
+			case let .value(value): return value
+			case .fill: throw Stop(reason: "a fill as a level", isWrong: false)
+			}
+		case .nothing: return .none
+		case .notBoundYet: throw Stop(reason: "not bound yet", isWrong: false)
+		}
+	}
+
+	/// What the use of the index `use` of a level reads.
+	private mutating func read(_ index: Int, in context: Context) throws -> Found {
+		try step()
+		let body = body(context)
+		let use = body.uses[index]
+		guard !use.isFunction, !use.fillersMemberTakesValues else { throw Stop(reason: "a function of a level", isWrong: false) }
+		let found = try value(use.answer, in: context)
+		var read: Found
+		func made(of value: Value) -> Value {
+			use.made == nil || value.isNone ? value : .level(.made(record: context.record, body: context.body, use: index, part: 0, from: value))
+		}
+		let level: Value
+		if let keys = use.madeAround {
+			let held = try found.isNone ? .none : made(of: follow(use.way, from: found))
+			level = Self.around(held.isNone ? keys : keys.dropLast(use.heldInMade), held)
+		} else {
+			level = try follow(use.way, from: found)
+		}
+		if let position = use.member {
+			let fields: [Value] = try body.kind == .type || body.kind == .libraryCall ? use.fields.map { try value(body.reads[$0].answer, in: context) } : context.fields
+			read = try member(position, of: level, handing: fields)
+		} else {
+			read = .value(level)
+		}
+		if use.made != nil, use.madeAround == nil {
+			guard case let .value(value) = read else { throw Stop(reason: "a level made of a fill", isWrong: false) }
+			read = .value(made(of: value))
+		}
+		if let position = use.fillersMember {
+			guard case let .value(value) = read else { throw Stop(reason: "a member of a fill", isWrong: false) }
+			read = try member(position, of: value, handing: [])
+		}
+		if let keys = use.madeAroundMember {
+			guard case let .value(value) = read else { throw Stop(reason: "a level around a fill", isWrong: false) }
+			read = .value(Self.around(value.isNone ? keys : keys.dropLast(use.levelsHeldByMember), value))
+		}
+		return read
+	}
+
+	private static func around(_ keys: [String], _ value: Value) -> Value {
+		keys.reversed().reduce(value) { .level(.around($1, $0)) }
+	}
+
+	private mutating func follow(_ way: [Int], from level: Value) throws -> Value {
+		var level = level
+		for position in way {
+			guard case let .value(next) = try member(position, of: level, handing: []) else { throw Stop(reason: "a way through a fill", isWrong: false) }
+			level = next
+		}
+		return level
+	}
+
+	/// What the member at `position` of `level` returns where it is handed `fields`.
+	private mutating func member(_ position: Int, of level: Value, handing fields: [Value]) throws -> Found {
+		try step()
+		switch level {
+		case .none: return .value(.none)
+		case .cell, .token: throw Stop(reason: "a member of no level", isWrong: false)
+		case let .level(.formed(context)):
+			let opened = context.copy()
+			opened.spot = position
+			opened.fields = fields
+			return try member(at: position, of: opened)
+		case let .level(.around(key, value)):
+			guard let held = records.lazy.compactMap({ $0.enums[key] }).first, held.indices.contains(position) else { throw Stop(reason: "an unknown level", isWrong: false) }
+			return .value(Self.around(held[position], value))
+		case let .level(.made(record, body, use, part, from)):
+			guard let parts = records[record].bodies[body].uses[use].made else { throw Stop(reason: "no parts", isWrong: false) }
+			switch parts[part][position] {
+			case let .read(way): return try .value(follow(way, from: from))
+			case let .made(part, outer): return .value(Self.around(outer, .level(.made(record: record, body: body, use: use, part: part, from: from))))
+			}
+		}
+	}
+
+	private mutating func member(at position: Int, of context: Context) throws -> Found {
+		let body = body(context)
+		guard body.items.indices.contains(position) else { return .value(.none) }
+		switch body.items[position].kind {
+		case let .built(built, call):
+			return switch records[context.record].bodies[built].kind {
+			case .level, .placeBuilder: try .value(levelCalled(by: call, in: context))
+			case .type, .libraryCall: .fill(context)
+			}
+		case .unavailable: return .value(.none)
+		case let .place(use): return try read(use, in: context)
+		case .alias, .other: throw Stop(reason: "a level's member of another kind", isWrong: false)
+		}
+	}
+
+	private mutating func levelCalled(by index: Int, in context: Context) throws -> Value {
+		try step()
+		let call = body(context).calls[index]
+		let called = records[context.record].bodies[call.body]
+		let rows = try answers(index, in: context)
+		switch called.kind {
+		case .placeBuilder:
+			guard let owner = context.owner else { throw Stop(reason: "no closure", isWrong: false) }
+			let inside = owner.context.copy()
+			inside.handed[owner.call] = rows
+			let calls = body(inside).calls
+			guard calls.indices.contains(owner.call + 1), calls[owner.call + 1].spot == calls[owner.call].spot else { throw Stop(reason: "no later call", isWrong: false) }
+			return try levelCalled(by: owner.call + 1, in: inside)
+		case .level:
+			let level = Context(record: context.record, body: call.body, rows: rows)
+			if called.placeBuilder >= 0 { level.owner = (context, index) }
+			return .level(.formed(level))
+		case .type, .libraryCall: throw Stop(reason: "a level that is a type", isWrong: false)
+		}
+	}
+
+	private mutating func fingerprint(record: Int, body: Int, rows: [Value], given: [String: Value]) -> [Int] {
+		var print = [record, body], numbers = [Int: Int](), names = [Int: Int]()
+		func add(_ value: Value) {
+			switch value {
+			case .none: print.append(-1)
+			case let .cell(frame, item): print += [-2, numbers[frame, default: 0]]; if numbers[frame] == nil { numbers[frame] = numbers.count + 1; print.append(numbers.count) }; print.append(item)
+			case let .token(token): print.append(-3); if names[token] == nil { names[token] = names.count + 1 }; print.append(names[token] ?? 0)
+			case let .level(level):
+				switch level {
+				case let .formed(context): print.append(-4); add(context)
+				case let .around(key, value): print += [-5, key.utf8.reduce(5381) { ($0 &* 33) &+ Int($1) }]; add(value)
+				case let .made(record, body, use, part, from): print += [-6, record, body, use, part]; add(from)
+				}
+			}
+		}
+		func add(_ context: Context) {
+			print += [context.record, context.body, context.spot]
+			context.rows.forEach(add); context.fields.forEach(add); context.forwarded.forEach(add)
+			for call in context.handed.keys.sorted() { print += [-7, call]; context.handed[call]?.forEach(add) }
+			if let frame = context.frame { print += [-9]; add(.cell(frame: frame.id, item: -1)) }
+			if let owner = context.owner { print += [-8, owner.call]; add(owner.context) }
+		}
+		rows.forEach(add)
+		for key in given.keys.sorted() { print.append(key.utf8.reduce(5381) { ($0 &* 33) &+ Int($1) }); add(given[key] ?? .none) }
+		steps += print.count
+		return print
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// Trial: whether every value of the app’s root `root` is right.
+	func trialWalk(_ bodies: TypeBodies, roots: [Int]) -> [Bool] {
+		let environment = ProcessInfo.processInfo.environment
+		guard let folder = environment["TRIALDIR"] else { return roots.map { _ in false } }
+		let own = BodySteps(of: bodies)
+		let name = seams.currentModule.moduleName ?? "app"
+		try? JSONEncoder().encode(own).write(to: URL(fileURLWithPath: "\(folder)/\(name).json"))
+		guard !roots.isEmpty else { return [] }
+		var records = [own]
+		for file in ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted() where file != "\(name).json" && file.hasSuffix(".json") {
+			if let data = FileManager.default.contents(atPath: "\(folder)/\(file)"), let record = try? JSONDecoder().decode(BodySteps.self, from: data) { records.append(record) }
+		}
+		let typesBuilt = Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.core))
+		return roots.map { root in
+			var walk = LoopValueWalk(records: records, typesBuilt: typesBuilt, limit: 1_000_000)
+			var text = "right"
+			var isRight = true
+			do { try walk.follow(root: bodies.roots[root]) } catch let stop as LoopValueWalk.Stop { isRight = false; text = (stop.isWrong ? "WRONG " : "STOP ") + stop.reason } catch { isRight = false }
+			let line = "\(name) root \(root) states \(walk.states) steps \(walk.steps) \(text)\n"
+			let log = "\(folder)/log"
+			try? ((FileManager.default.contents(atPath: log) ?? Data()) + Data(line.utf8)).write(to: URL(fileURLWithPath: log))
+			return isRight
+		}
+	}
+}

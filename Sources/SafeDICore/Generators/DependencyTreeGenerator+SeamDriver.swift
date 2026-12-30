@@ -532,8 +532,12 @@ extension DependencyTreeGenerator {
 		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap, mentionedDeclarations: { self.mentionedDeclarations() })
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
+		let judgedByWalk = roots.indices.filter { index in
+			index < rootScopesToGenerate.rootScopes.count && (ProcessInfo.processInfo.environment["TRIALALL"] != nil || judgements[index]?.findings.allSatisfy(\.isOfLoopRule) == true)
+		}
+		let cleared = Set(zip(judgedByWalk, trialWalk(bodies, roots: judgedByWalk)).filter(\.1).map(\.0))
 		for (index, root) in roots.enumerated() {
-			guard let recorded = judgements[index] else { continue }
+			guard let recorded = judgements[index], !cleared.contains(index) else { continue }
 			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
 			refused.insert(index)
 		}
@@ -3643,4 +3647,13 @@ public struct SkippedConfirmingPass: Sendable {
 	/// What the confirming pass found: no signature when it threw (`confirmingPassThrew`).
 	public let confirmed: StoredSeamSignature
 	public let confirmingPassThrew: Bool
+}
+
+extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
+	var isOfLoopRule: Bool {
+		switch kind {
+		case .declarationBoundOnCycleReentry, .leftNilOnCycleReentry, .declarationBoundOnPathToReenteringCall, .fieldOfReenteringPlace: true
+		case .fieldNotReadable, .fieldHeldOnlyOptionally, .fieldHeldOnSomeWaysOnly, .declarationHiddenByField, .sendableWrapperReadBesidePlainMemo, .declarationBoundAfterSite, .receivesInstantiatorBuildingSite, .closesCycleInSeamTree, .fieldFormsDifferBetweenPlaces, .parameterReceivedInAnotherForm, .publicMockHandsOptionalWrapperOfRequiredValue, .placeInsideFillOfCaseOfBothRootEnums: false
+		}
+	}
 }
