@@ -208,7 +208,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.lampAboveCallOfKeep.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
 			"""
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Hall` in module `Doors` or a module it lists among its SafeDI dependencies, so `Door` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or move `Passage` and the types it instantiates to module `Doors` or a module that `Doors` lists among its SafeDI dependencies, so `Door` fills the builder itself.
 			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 6 : 5):2: note: `Gate` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -409,7 +409,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			: ("\(place) `Gate` (`gateBuilder`), which instantiates `Shed` again", "that call passes")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `gateBuilder: Instantiator<Gate>?`, which \(calls), but \(pass) the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. Declare `@Received(onlyIfAvailable: true) let gateBuilder: Instantiator<Gate>?` on `Shed`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Post` in module `Porches` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `gateBuilder: Instantiator<Gate>?`, which \(calls), but \(pass) the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. Declare `@Received(onlyIfAvailable: true) let gateBuilder: Instantiator<Gate>?` on `Shed`, so SafeDI hands it to the builder, or move the type that fulfills `Post`, and the types it instantiates, to module `Porches` or a module that `Porches` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 7 : 6):2: note: `Room` declares `gateBuilder: Instantiator<Gate>` here.
 			"""
 		}) {

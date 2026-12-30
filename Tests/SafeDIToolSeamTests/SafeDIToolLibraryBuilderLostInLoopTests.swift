@@ -51,7 +51,7 @@ struct SafeDIToolLibraryBuilderLostInLoopTests: ~Copyable {
 		case .valueOutsideSendableBuilder:
 			"`House` declares between where `Barn` instantiates `glow: any Glow` and where `Barn` instantiates it again. Inline, the `Glower` built again receives `House`’s `cup`, but SafeDI hands the builder for `Glower`’s `tint: any Tint` (`tint` of `tintSendableBuilder`) the same values at every level of that cycle. Move `RealTint` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies."
 		case .builder, .sendableBuilder, .builderOfAnotherType, .atticItself, .deskOfAttic:
-			"`House` declares between the builder for `Barn`’s `glow: any Glow` (`glow` of `glowBuilder`) and the call by which `Lamp` instantiates `Barn` again (`barnBuilder`), but that call passes the builder on as module `Feature` fills it, which cannot hand it `House`’s values. Declare `@Received(onlyIfAvailable: true) let \(label): \(type)?` on `Barn`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Glow` in module `Kit` or a module it lists among its SafeDI dependencies."
+			"`House` declares between the builder for `Barn`’s `glow: any Glow` (`glow` of `glowBuilder`) and the call by which `Lamp` instantiates `Barn` again (`barnBuilder`), but that call passes the builder on as module `Feature` fills it, which cannot hand it `House`’s values. Declare `@Received(onlyIfAvailable: true) let \(label): \(type)?` on `Barn`, so SafeDI hands it to the builder, or move the type that fulfills `Glow`, and the types it instantiates, to module `Kit` or a module that `Kit` lists among its SafeDI dependencies."
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
