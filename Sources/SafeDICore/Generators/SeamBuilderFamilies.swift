@@ -1314,7 +1314,7 @@ extension DependencyTreeGenerator {
 	/// Every place and every call that passes a builder up in the tree `generator` roots, in the order the generated code
 	/// reaches them: a seam call's fills are declared before the call. A fill's `@Sendable` function counts as one on the
 	/// call's step, whose case for the builder filled leads to what the fill builds, which carries the called seam's root
-	/// enum (`filledRootKey(of:in:)`).
+	/// enum (`filledRootKeys(of:in:)`).
 	/// - Parameter reenteredFillsByKey: The fills a call inside a fill can re-enter (`emittingFillsByKey(inTreeRootedAt:)`):
 	///   a call that re-enters one takes the called seam's struct from a member of its own case.
 	/// - Parameter fulfillersHaveLevels: Whether a call that fills a place has a level of its own that its fills' places are on
@@ -1389,34 +1389,38 @@ extension DependencyTreeGenerator {
 				if child.node.fillHole != nil {
 					// A fill of the call this frame is: the call's step becomes its case for the builder filled, on which the fill's
 					// `@Sendable` function counts. The filled place's path in the inner seam's tree has no case of this seam's.
-					guard let callStep = frame.steps.last, let innerKey = filledRootKey(of: child.node, in: frame.generator) else { continue }
+					guard let callStep = frame.steps.last else { continue }
 					// A place inside a fill that builds its type in a `@Sendable` builder function of the type's own carries no inner
 					// scope, a value bound outside that function.
 					let fulfillerBuildsInSendableFunction = child.node.children.first?.buildsInSendableFunction ?? false
-					let fillIsSendable = frame.generator.buildsInSendableFunction(ofFill: child.node)
 					let pathOfFill = child.node.fillHole?.pathBeforePropertyInItsFill ?? []
 					let siteNode = sites.node(along: pathOfFill, from: frame.siteNode)
-					let isInSendableFunction = frame.isInSendableFunction || fillIsSendable
 					let isBeneathFulfillersLevel = frame.isBeneathFulfillersLevel || frame.stepOfFulfillersLevel != nil
-					guard enters(child.node, isInSendableFunction: isInSendableFunction, isInsideFill: true, isBeneathFulfillersLevel: isBeneathFulfillersLevel, siteNode: siteNode) else { continue }
 					// A call that fills a place keeps the enclosing call's step, which leads to its own level.
 					let stepsAbove = frame.stepOfFulfillersLevel == nil ? frame.steps.dropLast() : frame.steps[...]
 					let stepOfCall = frame.stepOfFulfillersLevel ?? callStep
-					frames.append(PlacesAndCallsFrame(
-						generator: child.node,
-						orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
-						nextPosition: 0,
-						path: frame.path + pathOfFill,
-						steps: stepsAbove + [stepOfCall.filling(
-							SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: !fulfillerBuildsInSendableFunction),
-							inSendableFunction: fillIsSendable,
-						)],
-						isInSendableFunction: isInSendableFunction,
-						isInsideFill: true,
-						type: nil,
-						isBeneathFulfillersLevel: isBeneathFulfillersLevel,
-						siteNode: siteNode,
-					))
+					let innerKeys = filledRootKeys(of: child.node, in: frame.generator)
+					// The frame pushed last is walked first.
+					for innerKey in innerKeys.reversed() {
+						let fillIsSendable = buildsInSendableFunction(ofFill: child.node, filling: innerKey, among: innerKeys, in: frame.generator)
+						let isInSendableFunction = frame.isInSendableFunction || fillIsSendable
+						guard enters(child.node, isInSendableFunction: isInSendableFunction, isInsideFill: true, isBeneathFulfillersLevel: isBeneathFulfillersLevel, siteNode: siteNode) else { continue }
+						frames.append(PlacesAndCallsFrame(
+							generator: child.node,
+							orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
+							nextPosition: 0,
+							path: frame.path + pathOfFill,
+							steps: stepsAbove + [stepOfCall.filling(
+								SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: !fulfillerBuildsInSendableFunction),
+								inSendableFunction: fillIsSendable,
+							)],
+							isInSendableFunction: isInSendableFunction,
+							isInsideFill: true,
+							type: nil,
+							isBeneathFulfillersLevel: isBeneathFulfillersLevel,
+							siteNode: siteNode,
+						))
+					}
 				} else if frame.generator.fillHole != nil {
 					// What a fill builds: the type the call's case for the builder filled holds the enum of. Its builder function, a
 					// `Sendable` wrapper's, counts on the call's step too.
