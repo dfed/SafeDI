@@ -825,9 +825,14 @@ private struct LevelsRecordReader {
 		let member = level.members[position]
 		let builder = record.builders[reachedLevel.opening.builder]
 		let way = adding(position, ofLevelAt: index, in: reached, to: wayToLevel)
-		let fields = fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
-		let forms = forms(in: adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel))
 		let notHanded = builder.enumKey.isSendable ? place.notHandedBySendableBuilder : place.notHandedByPlainBuilder
+		var fields = fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
+		var forms = forms(in: adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel))
+		if !notHanded.labelsNotOnWay.isEmpty {
+			let labelsNotOnWay = Set(notHanded.labelsNotOnWay)
+			fields.removeAll { labelsNotOnWay.contains($0.property.label) }
+			forms.removeAll { labelsNotOnWay.contains($0.label) }
+		}
 		let labelsReplaced = notHanded.labelsReplaced
 		GenerationWork.record(1 + forms.count + way.passedUpRoute.count + way.declaredPath.count, by: .readingLevelsRecords)
 		let stack = way.stack.reversed().flatMap { entry in
@@ -845,10 +850,11 @@ private struct LevelsRecordReader {
 		labelsNotHanded.formUnion(wrapperHiddenByLabel.keys)
 		let labelsUncarried = notHanded.labelsBoundAbove.isEmpty ? labelsNotHanded : labelsNotHanded.union(notHanded.labelsBoundAbove)
 		let declaredSitePath = way.declaredPath.dropLast() + [SeamSignature.Hole.DeclaredProperty(property: place.property, declaringType: place.ownerType, declarationLocation: place.declarationLocation)]
+		let notWithheld = Set(notHanded.declarationsNotWithheld)
 		let declarationsBound = if notHanded.bindsWhatItsWayDeclares {
-			declarationsBound(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType), besidesThoseOf: fields)
+			declarationsBound(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType), besidesThoseOf: fields, notWithheld: notWithheld)
 		} else {
-			DeclarationsBound(ofSharedLabels: [:], notBound: Set(notHanded.declarationsNotBound))
+			DeclarationsBound(ofSharedLabels: [:], notBound: Set(notHanded.declarationsNotBound), notWithheld: notWithheld)
 		}
 		var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		uncarriedDeclarations.reserveCapacity(labelsUncarried.count)
@@ -906,11 +912,13 @@ private struct LevelsRecordReader {
 		let ofSharedLabels: [String: [Int]]
 		/// The declarations that the ways do not bind.
 		let notBound: Set<LevelsRecord.DeclarationNotHanded>
+		/// The declarations that the ways do not withhold.
+		let notWithheld: Set<LevelsRecord.DeclarationNotHanded>
 	}
 
 	/// Of the declarations that `types` make, the types on the way to a place, those of labels that other types declare too, without
 	/// what the place carries in `fields`. A label that one type alone declares has no other to be told from.
-	private func declarationsBound(byTypes types: [TypeDescription], besidesThoseOf fields: [Field]) -> DeclarationsBound {
+	private func declarationsBound(byTypes types: [TypeDescription], besidesThoseOf fields: [Field], notWithheld: Set<LevelsRecord.DeclarationNotHanded>) -> DeclarationsBound {
 		GenerationWork.record(types.count, by: .readingLevelsRecords)
 		let onWay = types.flatMap { declarationsOfSharedLabelsByType[$0] ?? [] }.sorted()
 		var ofSharedLabels = [String: [Int]]()
@@ -922,7 +930,7 @@ private struct LevelsRecordReader {
 				ofSharedLabels[declaration.property.label, default: []].append(index)
 			}
 		}
-		return DeclarationsBound(ofSharedLabels: ofSharedLabels, notBound: [])
+		return DeclarationsBound(ofSharedLabels: ofSharedLabels, notBound: [], notWithheld: notWithheld)
 	}
 
 	/// The indices of the declarations of `label` that `declarationsBound` holds.
@@ -946,7 +954,7 @@ private struct LevelsRecordReader {
 		} else if declarations.isEmpty {
 			uncarried.append(SeamSignature.Hole.UncarriedDeclaration(LevelsRecord.DeclarationNotHanded(property: Property(label: label, typeDescription: .void(.tuple)), declaringType: place.ownerType), isBoundFromCallersArgument: false))
 		} else {
-			for index in declarations {
+			for index in declarations where declarationsBound.notWithheld.isEmpty || !declarationsBound.notWithheld.contains(record.declarationsNotHanded[index]) {
 				uncarried.append(uncarriedDeclarations[index])
 			}
 		}

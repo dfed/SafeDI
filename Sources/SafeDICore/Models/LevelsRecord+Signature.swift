@@ -136,44 +136,26 @@ extension LevelsRecord {
 		return Self(
 			builders: builders,
 			levels: levels.map { level in
-				Level(
-					key: level.key,
-					moduleName: level.moduleName,
-					moduleNameOfSeamTypeAlias: level.moduleNameOfSeamTypeAlias,
-					typeName: level.typeName,
-					rootTypeName: level.rootTypeName,
-					builderLabel: level.builderLabel,
-					describesActor: level.describesActor,
-					takesValuesPositionally: level.takesValuesPositionally,
-					labelsWithheld: level.labelsWithheld,
-					members: level.members.map { member in
-						guard case let .place(place?) = member.kind else { return member }
-						let caseKey = level.fillCaseKey(of: member)
-						func notHanded(isSendable: Bool) -> Place.NotHanded {
-							let place = BuiltPlace(caseKey: caseKey, isSendable: isSendable)
-							guard let labels = remaining[place], let labelsOfPlace = labelsNotHanded[place] else { return .none }
-							let declarationsBound = declarationsBound(at: labelsOfPlace)
-							return Place.NotHanded(
-								labelsWithheld: labels.withheld.sorted(),
-								labelsReplaced: labels.replaced.sorted(),
-								labelsBoundAbove: labelsOfPlace.boundAbove.sorted(),
-								wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(),
-								boundFromCallersArgument: labelsOfPlace.boundFromCallersArgument.sorted(),
-								bindsWhatItsWayDeclares: declarationsBound.areThoseOfItsWay,
-								declarationsNotBound: declarationsBound.notBound,
-							)
-						}
-						return Member(
-							name: member.name,
-							property: member.property,
-							kind: .place(place.listing(notHandedByPlainBuilder: notHanded(isSendable: false), notHandedBySendableBuilder: notHanded(isSendable: true))),
-							values: member.values,
-							memberValuesTypeName: member.memberValuesTypeName,
-							fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
-							isLevelSentToActor: member.isLevelSentToActor,
+				level.mappingPlaces { member, place in
+					let caseKey = level.fillCaseKey(of: member)
+					func notHanded(isSendable: Bool) -> Place.NotHanded {
+						let place = BuiltPlace(caseKey: caseKey, isSendable: isSendable)
+						guard let labels = remaining[place], let labelsOfPlace = labelsNotHanded[place] else { return .none }
+						let declarationsBound = declarationsBound(at: labelsOfPlace)
+						return Place.NotHanded(
+							labelsWithheld: labels.withheld.sorted(),
+							labelsReplaced: labels.replaced.sorted(),
+							labelsBoundAbove: labelsOfPlace.boundAbove.sorted(),
+							wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(),
+							boundFromCallersArgument: labelsOfPlace.boundFromCallersArgument.sorted(),
+							bindsWhatItsWayDeclares: declarationsBound.areThoseOfItsWay,
+							declarationsNotBound: declarationsBound.notBound,
+							labelsNotOnWay: [],
+							declarationsNotWithheld: [],
 						)
-					},
-				)
+					}
+					return place.listing(notHandedByPlainBuilder: notHanded(isSendable: false), notHandedBySendableBuilder: notHanded(isSendable: true))
+				}
 			},
 			declarationsNotHanded: declarationsNotHanded,
 		)
@@ -333,11 +315,21 @@ extension StoredPublicMockPlan {
 	/// The plan with the record its module's file holds of it, or `nil` where a module that read the record would take a place for
 	/// another than this plan, which its module's run computed, says it is. The record says once what a level hands on, for every
 	/// way through the level, so it can't tell some ways apart, as those of the plain and of the `@Sendable` builder through one
-	/// level that binds a value outside the `@Sendable` function. The file then holds no plan of the mock, and a module that calls
-	/// it computes the plan, as one that is given the source does: both write the same code.
+	/// level that binds a value outside the `@Sendable` function. Where the lists of a place can tell what its levels say wrongly of it,
+	/// as in a loop that several mocks enter, each at its own type, the record gets them; otherwise the file holds no plan of the mock,
+	/// and a module that calls it computes the plan, as one that is given the source does: both write the same code.
 	func holdingRecordForFile() -> Self? {
-		let record = levelsRecord
-		guard saysOneThingOfEachPlace(in: record) || readsBack(record) else { return nil }
+		var record = levelsRecord
+		if !saysOneThingOfEachPlace(in: record) {
+			// Listing a label as withheld withholds each declaration of it, so the reading after tells which of them no way withholds.
+			let correctionCount = 2
+			for attempt in 0...correctionCount {
+				guard let corrections = corrections(of: record) else { return nil }
+				guard !corrections.isEmpty else { break }
+				guard attempt < correctionCount else { return nil }
+				record = record.listing(corrections)
+			}
+		}
 		return Self(
 			mockedType: mockedType,
 			parameters: parameters,
@@ -363,17 +355,27 @@ extension StoredPublicMockPlan {
 			&& Set(GenerationWork.taking(holes, by: .readingLevelsRecords).lazy.map(\.fillCaseKey)).count == holes.count
 	}
 
-	/// Whether a module that reads `record` takes the plan's places in the plan's order, each handed what the plan says. The values
-	/// are compared a place at a time, and no farther than to the first that differs: reading them back is a third of the work of a
-	/// mock whose plan the record can't hold, as one of a ring that is entered at each of its types.
-	private func readsBack(_ record: LevelsRecord) -> Bool {
+	/// What `record` has to say otherwise of each place for a module that reads it to take the plan's places in the plan's order, each
+	/// handed what the plan says: none where it reads the plan back, and `nil` where the record can't say it. The values are compared
+	/// a place at a time, and no farther than to the first of which it can't: reading them back is a third of the work of a mock whose
+	/// plan the record can't hold.
+	private func corrections(of record: LevelsRecord) -> [LevelsRecord.BuiltPlace: Correction]? {
 		let waysInFile = record.placesHandedToCallers().holes
 		let ways = positions(ofPlacesInFile: waysInFile).map { holes[$0] }
 		let places = ways.map(\.builtPlace).uniqued()
-		guard waysInFile.map(\.builtPlace).uniqued() == places else { return false }
+		guard waysInFile.map(\.builtPlace).uniqued() == places else { return nil }
 		let waysByPlaceInFile = Dictionary(grouping: waysInFile, by: \.builtPlace)
 		let waysByPlace = Dictionary(grouping: ways, by: \.builtPlace)
-		return places.allSatisfy { Self.values(on: waysByPlaceInFile[$0, default: []]) == Self.values(on: waysByPlace[$0, default: []]) }
+		var corrections = [LevelsRecord.BuiltPlace: Correction]()
+		for place in places {
+			let inFile = Self.values(on: waysByPlaceInFile[place, default: []])
+			let inPlan = Self.values(on: waysByPlace[place, default: []])
+			if inFile != inPlan {
+				guard let correction = inFile.correction(toSay: inPlan) else { return nil }
+				corrections[place] = correction
+			}
+		}
+		return corrections
 	}
 
 	/// What a caller reads of the values a place is handed on `ways`, all those of one builder to it.
@@ -402,6 +404,25 @@ extension StoredPublicMockPlan {
 			return asReadByFill
 		}
 
+		/// What a record of which these values are read has to list for `values` to be read of it, or `nil` where they hand the place
+		/// other values, or differ in what no list tells.
+		func correction(toSay values: Self) -> Correction? {
+			let labelsSaid = values.labelsSaid
+			GenerationWork.record(fields.count + declarationsNotHanded.count, by: .readingLevelsRecords)
+			let correction = Correction(
+				labelsNotOnWay: self.labelsSaid.subtracting(labelsSaid),
+				declarationsNotWithheld: declarationsNotHanded.subtracting(values.declarationsNotHanded).filter { labelsSaid.contains($0.property.label) },
+				labelsWithheld: Set(values.declarationsNotHanded.subtracting(declarationsNotHanded).lazy.map(\.property.label)),
+			)
+			let correctsFields = values.fields.isSubset(of: fields) && fields.subtracting(values.fields).allSatisfy { correction.labelsNotOnWay.contains($0.label) }
+			return correctsFields && !correction.isEmpty ? correction : nil
+		}
+
+		/// The labels under which some way hands the place a value or binds one that it does not hand.
+		private var labelsSaid: Set<String> {
+			Set(fields.lazy.map(\.label)).union(declarationsNotHanded.lazy.map(\.property.label))
+		}
+
 		mutating func add(_ place: SeamSignature.Hole) {
 			let fieldsOfEveryWay = place.fieldsOfEveryWay
 			let uncarriedDeclarations = place.uncarriedDeclarationsOfEveryWay
@@ -419,6 +440,18 @@ extension StoredPublicMockPlan {
 				wrappersHidden.formUnion(way.declarationsHiddenByFields.lazy.map(\.property).filter { $0.asLazilyInstantiatedInstanceProperty != nil })
 			}
 			isLeftNil = isLeftNil || place.declarationLeavingNil != nil
+		}
+	}
+
+	/// What a record's place lists besides what it says, so that a module reads of it what the ways of a mock's plan to it hand on
+	/// and withhold (`LevelsRecord.Place.NotHanded`).
+	fileprivate struct Correction {
+		let labelsNotOnWay: Set<String>
+		let declarationsNotWithheld: Set<LevelsRecord.DeclarationNotHanded>
+		let labelsWithheld: Set<String>
+
+		var isEmpty: Bool {
+			labelsNotOnWay.isEmpty && declarationsNotWithheld.isEmpty && labelsWithheld.isEmpty
 		}
 	}
 
@@ -463,6 +496,38 @@ extension SeamSignature.Hole {
 }
 
 extension LevelsRecord {
+	/// The record with what each place of `corrections` has to list besides.
+	fileprivate func listing(_ corrections: [BuiltPlace: StoredPublicMockPlan.Correction]) -> Self {
+		Self(
+			builders: builders,
+			levels: levels.map { level in
+				level.mappingPlaces { member, place in
+					let caseKey = level.fillCaseKey(of: member)
+					func listing(_ notHanded: Place.NotHanded, isSendable: Bool) -> Place.NotHanded {
+						if let correction = corrections[BuiltPlace(caseKey: caseKey, isSendable: isSendable)] {
+							let declarationsNotWithheld = correction.declarationsNotWithheld.union(notHanded.declarationsNotWithheld)
+							return Place.NotHanded(
+								labelsWithheld: correction.labelsWithheld.union(notHanded.labelsWithheld).sorted(),
+								labelsReplaced: notHanded.labelsReplaced,
+								labelsBoundAbove: notHanded.labelsBoundAbove,
+								wrappersHiddenByFields: notHanded.wrappersHiddenByFields,
+								boundFromCallersArgument: notHanded.boundFromCallersArgument,
+								bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
+								declarationsNotBound: notHanded.declarationsNotBound,
+								labelsNotOnWay: correction.labelsNotOnWay.union(notHanded.labelsNotOnWay).sorted(),
+								declarationsNotWithheld: declarationsNotWithheld.isEmpty ? [] : declarationsNotHanded.filter { declarationsNotWithheld.contains($0) },
+							)
+						} else {
+							return notHanded
+						}
+					}
+					return place.listing(notHandedByPlainBuilder: listing(place.notHandedByPlainBuilder, isSendable: false), notHandedBySendableBuilder: listing(place.notHandedBySendableBuilder, isSendable: true))
+				}
+			},
+			declarationsNotHanded: declarationsNotHanded,
+		)
+	}
+
 	/// The property that the record's levels hand on under each label, or `nil` where they hand on two under one label, as a
 	/// value and its optional, or where two declarations of one label are withheld.
 	fileprivate var propertyByLabel: [String: Property]? {
@@ -514,7 +579,7 @@ extension LevelsRecord.Place {
 	}
 
 	/// The place with the labels nothing else of the record says.
-	fileprivate func listing(notHandedByPlainBuilder: NotHanded, notHandedBySendableBuilder: NotHanded) -> Self {
+	func listing(notHandedByPlainBuilder: NotHanded, notHandedBySendableBuilder: NotHanded) -> Self {
 		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, notHandedByPlainBuilder: notHandedByPlainBuilder, notHandedBySendableBuilder: notHandedBySendableBuilder)
 	}
 }
@@ -523,5 +588,34 @@ extension SeamSignature.Hole.Field {
 	/// The field as a parameter of the builder function of `type`.
 	fileprivate func taken(byFunctionOf type: TypeDescription) -> Self {
 		Self(property: property, access: access, accessCause: accessCause, declaringType: declaringType, declarationLocation: declarationLocation, isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable, parameterTakingType: type, deferral: deferral, bindsMemo: bindsMemo, isSeamParameter: isSeamParameter, isBoundByPublicMockRoot: isBoundByPublicMockRoot, seamParameterOrigin: seamParameterOrigin)
+	}
+}
+
+extension LevelsRecord.Level {
+	/// The level with what `mappedPlace` makes of each place among its members.
+	func mappingPlaces(_ mappedPlace: (LevelsRecord.Member, LevelsRecord.Place) -> LevelsRecord.Place) -> Self {
+		Self(
+			key: key,
+			moduleName: moduleName,
+			moduleNameOfSeamTypeAlias: moduleNameOfSeamTypeAlias,
+			typeName: typeName,
+			rootTypeName: rootTypeName,
+			builderLabel: builderLabel,
+			describesActor: describesActor,
+			takesValuesPositionally: takesValuesPositionally,
+			labelsWithheld: labelsWithheld,
+			members: members.map { member in
+				guard case let .place(place?) = member.kind else { return member }
+				return LevelsRecord.Member(
+					name: member.name,
+					property: member.property,
+					kind: .place(mappedPlace(member, place)),
+					values: member.values,
+					memberValuesTypeName: member.memberValuesTypeName,
+					fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
+					isLevelSentToActor: member.isLevelSentToActor,
+				)
+			},
+		)
 	}
 }
