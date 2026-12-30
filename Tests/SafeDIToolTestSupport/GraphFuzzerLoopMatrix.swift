@@ -1404,8 +1404,24 @@ extension GraphFuzzerLoopMatrixSource {
 		entryCalls(generatedFiles: generatedFiles, seed: seed).flatMap { call in call.labelsWithoutSamples.map { "\(call.callee)(\($0):)" } }
 	}
 
-	/// Each entry of `generatedFiles` with the probes that call it.
-	private func entryCalls(generatedFiles: [String: String], seed: UInt64) -> [(callee: String, labels: [String], probes: [DifferentialValueProbe], labelsWithoutSamples: [String])] {
+	/// The property that the builder of a place is declared for in `generatedFiles`, `Row.badge`, by the name of the probe that
+	/// supplies the builder and the place's name, `__safeDI_badgeBuilder > rowBuilder > badge`, or `nil` where the generated
+	/// code has no such place. Two places of one property are places of one builder that a module above declares once.
+	func declaredProperties(generatedFiles: [String: String], seed: UInt64) -> GraphFuzzerReleaseRule.DeclaredProperty {
+		let declarations = entryDeclarations(generatedFiles: generatedFiles, seed: seed)
+		let entryByProbeName = Dictionary(declarations.entries.filter(\.takesBuilderForEachPlace).compactMap { entry in
+			var places = BuilderPlaces(builderTypes: declarations.builderTypes, samples: declarations.samples)
+			return places.probe(of: entry).map { ($0.name, entry) }
+		}, uniquingKeysWith: { first, _ in first })
+		return { probe, place in
+			entryByProbeName[probe].flatMap { entry in
+				BuilderPlaces(builderTypes: declarations.builderTypes, samples: declarations.samples).declaredProperty(ofPlace: place.components(separatedBy: " > "), of: entry)
+			}
+		}
+	}
+
+	/// The entries that `generatedFiles` declare, with the builder and override types their parameters name.
+	private func entryDeclarations(generatedFiles: [String: String], seed: UInt64) -> (entries: [Entry], builderTypes: [String: BuilderType], overrideTypes: [String: [Entry.Parameter]], samples: Samples) {
 		let samples = Samples(source: self, typeNamePrefix: GraphFuzzerFixture.typeNamePrefix(forSeed: seed))
 		let typeNames = Set((types.map(\.name) + initializerParameters.keys).map { samples.typeNamePrefix + $0 })
 		var entries = [Entry]()
@@ -1424,6 +1440,12 @@ extension GraphFuzzerLoopMatrixSource {
 				builderTypes[alias + name.dropFirst(typeName.count)] = builderType
 			}
 		}
+		return (entries, builderTypes, overrideTypes, samples)
+	}
+
+	/// Each entry of `generatedFiles` with the probes that call it.
+	private func entryCalls(generatedFiles: [String: String], seed: UInt64) -> [(callee: String, labels: [String], probes: [DifferentialValueProbe], labelsWithoutSamples: [String])] {
+		let (entries, builderTypes, overrideTypes, samples) = entryDeclarations(generatedFiles: generatedFiles, seed: seed)
 		return entries.map { entry in
 			let labels = entry.parameters.map(\.label)
 			if entry.takesBuilderForEachPlace {
@@ -1643,6 +1665,22 @@ extension GraphFuzzerLoopMatrixSource {
 				name: "\(entry.callee)(\(names.joined(separator: ", ")))",
 				expression: "{ \(functions.map { "\($0); " }.joined())return \(entry.callee)(\(arguments.joined(separator: ", "))) }()",
 			)
+		}
+
+		/// The property that the builder at `place`, the labels that lead to it from a parameter of `entry`, is declared for: the
+		/// scope that declares the builder, which generated code names for the type whose property it is, and its label there.
+		/// `nil` where the generated code declares no such place.
+		func declaredProperty(ofPlace place: [String], of entry: Entry) -> String? {
+			guard let parameter = entry.parameters.first(where: { $0.label == place.first }) else { return nil }
+			var type = resolved(parameter.type.trimmedDescription, spelledBeneath: String(entry.callee.prefix { $0 != "." }), building: BuilderType.builtTypePlaceholder)
+			var property: String?
+			for label in place.dropFirst() {
+				guard let (name, builtType) = Self.split(type), let builderType = builderTypes[name], let member = builderType.members.first(where: { $0.label == label }) else { return nil }
+				let scope = name.split(separator: ".").last { $0 != BuilderType.name }
+				property = scope.map { "\($0).\(label)" }
+				type = resolved(member.returnType, spelledBeneath: builderType.extendedTypeName, building: builtType)
+			}
+			return property
 		}
 
 		private let builderTypes: [String: BuilderType]
