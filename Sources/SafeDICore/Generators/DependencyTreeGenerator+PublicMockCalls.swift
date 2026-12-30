@@ -279,8 +279,8 @@ extension DependencyTreeGenerator {
 	/// that they call: what the trees of the mocks built here reach before they reach a call, and, of the tree of a call, what
 	/// it receives, which the mock that calls it can build, and what fills its places, which its own module does not see. The
 	/// called mock's module may build a type beneath inline and leave open what only that type's module sees, so the walk goes
-	/// on within calls only from a type that every other module calls (`typesEveryOtherModuleCalls`) to the next one. And those
-	/// in a loop that leads through several modules (`typesInLoopsThroughModules(in:)`).
+	/// on within calls only to a type of the called mock's own module, which it builds inline, and to one that every other module
+	/// calls (`typesEveryOtherModuleCalls`). And those in a loop that leads through several modules (`typesInLoopsThroughModules(in:)`).
 	private func typesCalledDirectly(
 		among calledTypes: Set<TypeDescription>,
 		typesEveryOtherModuleCalls: Set<TypeDescription>,
@@ -343,10 +343,16 @@ extension DependencyTreeGenerator {
 				GenerationWork.record(1 + scope.instantiable.dependencies.count + scope.propertiesToGenerate.count, by: .findingPublicMocksCalled)
 				buildWhatIsReceived(by: scope)
 				for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
-					if typesEveryOtherModuleCalls.contains(childScope.instantiable.concreteInstantiable),
+					if !calledTypes.contains(childScope.instantiable.concreteInstantiable),
 					   let moduleName = scope.instantiable.moduleName,
-					   let childModuleName = childScope.instantiable.moduleName,
-					   seams.declaration(of: childScope.instantiable.concreteInstantiable, inModuleNamed: childModuleName, isSeenByModuleNamed: moduleName, keeping: &moduleNamesSeen)
+					   childScope.instantiable.moduleName == moduleName
+					{
+						// The called mock builds a type of its own module inline, and what it sees beneath is what the type's module sees.
+						scopesInCalls.append(childScope)
+					} else if typesEveryOtherModuleCalls.contains(childScope.instantiable.concreteInstantiable),
+					          let moduleName = scope.instantiable.moduleName,
+					          let childModuleName = childScope.instantiable.moduleName,
+					          seams.declaration(of: childScope.instantiable.concreteInstantiable, inModuleNamed: childModuleName, isSeenByModuleNamed: moduleName, keeping: &moduleNamesSeen)
 					{
 						scopesInCalls.append(childScope)
 					} else {
