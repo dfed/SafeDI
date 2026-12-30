@@ -24,7 +24,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Library types whose work or generated code grows faster than the app, each a line of `Documentation/Design/growth-debt.md`.
-/// The limits are today’s counts at three sizes, each twice the one before, so none can start to grow faster unseen.
+/// The limits are today’s counts at three sizes, each twice the one before unless a test says otherwise, so none can start to grow
+/// faster unseen.
 struct SafeDIToolLibraryListedGrowthTests: ~Copyable {
 	// MARK: Initialization
 
@@ -82,6 +83,18 @@ struct SafeDIToolLibraryListedGrowthTests: ~Copyable {
 			8: Limits(codeBytes: 27_957, steps: [.comparingFormsOfSeamWays: 5_108]),
 			16: Limits(codeBytes: 41_500, steps: [.comparingFormsOfSeamWays: 13_524]),
 			32: Limits(codeBytes: 78_636, steps: [.comparingFormsOfSeamWays: 41_876]),
+		])
+	}
+
+	/// `Home` and a shared `Menu` both open every screen, and the `Menu` opens `Home` too. The work more than doubles with each
+	/// screen, as in 2.4.6, so these sizes are one screen apart.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsNoFasterThanListed_whenHomeAndSharedMenuBothOpenEveryScreen() async throws {
+		try await expectGrowth(of: Self.screensOpenedByHomeAndMenu, limits: [
+			4: Limits(codeBytes: 119_176, steps: [.presentingPassedUpPlaces: 8_194, .comparingFormsOfSeamWays: 11_552, .gatheringHiddenValuesOfFills: 8_036]),
+			5: Limits(codeBytes: 197_654, steps: [.presentingPassedUpPlaces: 157_168, .comparingFormsOfSeamWays: 72_486, .gatheringHiddenValuesOfFills: 59_922]),
+			6: Limits(codeBytes: 305_665, steps: [.presentingPassedUpPlaces: 5_122_568, .comparingFormsOfSeamWays: 509_712, .gatheringHiddenValuesOfFills: 505_206]),
 		])
 	}
 
@@ -178,6 +191,28 @@ struct SafeDIToolLibraryListedGrowthTests: ~Copyable {
 					"@Instantiated let porch: SendableInstantiator<Porch>",
 				]),
 				Loops.type("House", isLibraryType: true, ["@Instantiated let hall: Hall", "@Instantiated let passage: Passage"] + (0..<count).map { "@Instantiated let hall\($0): Hall" }),
+			]),
+		]
+	}
+
+	private static func screensOpenedByHomeAndMenu(_ count: Int) -> [ModuleFixture] {
+		let screenModules = (0..<count).map { "Screens\($0)" }
+		let screenBuilders = (0..<count).map { "@Instantiated(fulfilledByType: \"Screen\($0)\") let screen\($0)Builder: ErasedInstantiator<(), any Screening\($0)>" }
+		return [
+			module("Base", ["public protocol Homing: Sendable {}", "public protocol Banner: Sendable {}", Loops.type("Lamp", [])]
+				+ (0..<count).map { "public protocol Screening\($0): Sendable {}" }),
+			module("Shared", dependencies: ["Base"], [Loops.type("Menu", screenBuilders + ["@Instantiated(fulfilledByType: \"Home\") let homeBuilder: ErasedInstantiator<(), any Homing>"])]),
+		] + (0..<count).map { screen in
+			module(screenModules[screen], dependencies: ["Base", "Shared"], [
+				Loops.type("Screen\(screen)", isLibraryType: true, conformance: "Screening\(screen)", [
+					"@Instantiated let menu: Menu",
+					"@Received(onlyIfAvailable: true) let lamp: Lamp?",
+				] + (screen == 0 ? ["@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"] : [])),
+			])
+		} + [
+			module("Start", dependencies: ["Base"], [Loops.type("Home", isLibraryType: true, conformance: "Homing", screenBuilders + ["@Instantiated let lamp: Lamp"])]),
+			module("Joined", dependencies: ["Base", "Shared"] + screenModules + ["Start"], [
+				Loops.type("Entry", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Home\") let home: any Homing"]),
 			]),
 		]
 	}
