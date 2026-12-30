@@ -530,7 +530,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 				523, 525, 537, 544, 548, 549, 553, 554, 561, 562, 563, 564,
 			]),
 			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				76, 89, 92, 93, 101, 103, 108, 111, 175, 383, 437, 450, 464, 471, 473,
+				76, 89, 92, 93, 101, 103, 108, 111, 383, 437, 450, 464, 471, 473,
+			]),
+			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderIsHandedNilAsInTheAppReason, seeds: [
+				175,
 			]),
 			awaitingDecision(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				22, 25, 26, 89,
@@ -743,6 +746,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// finished app, whose fills read every label the libraries declare, holds the same objects on both in both property
 	/// orders.
 	static let placeIsHandedOtherValuesReason = "a place’s builder is handed other values than by 2.4.6, which no app can read"
+	/// From the eighth step of a loop on, a public mock hands a builder that the test writes `nil` for a value the library
+	/// reads only if available, where 2.4.6 hands it the value above. With the type that fills the place in the same module,
+	/// the finished app builds on both releases and has `nil` there, in both property orders.
+	static let suppliedBuilderIsHandedNilAsInTheAppReason = "a mock hands a builder it is given `nil` for a value the finished app has as `nil` there, where 2.4.6 hands it one"
 	/// In a later round of a loop, or beneath a type that builds the value again, 2.4.6 hands what an app fills a library’s
 	/// place with the app’s value of a label or an earlier round’s. This tree hands it the nearest one, as both do where one
 	/// module holds all the types: 2.4.6’s defect, which this tree fixed.
