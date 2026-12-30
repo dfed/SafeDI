@@ -55,6 +55,21 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}
 	}
 
+	/// Three rooms of what fills `Door`’s place each make a lamp and open the `Door` again behind a `Sendable` builder, so
+	/// `Passage` enters its place again beneath each of three lamps. The error names the room that `Passage` declares first,
+	/// however many of the ways back SafeDI follows.
+	@Test(arguments: [["Attic", "Cellar", "Porch"], ["Attic", "Porch", "Cellar"], ["Cellar", "Attic", "Porch"], ["Cellar", "Porch", "Attic"], ["Porch", "Attic", "Cellar"], ["Porch", "Cellar", "Attic"]])
+	mutating func generate_namesTheRoomDeclaredFirst_whenThreeRoomsMakeTheValueBeforeTheFillIsEnteredAgain(rooms: [String]) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `\(rooms[0])` declares between where `Door` instantiates `hall: any Hall` and where `Door` instantiates it again. Inline, the `Passage` built again receives `\(rooms[0])`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(["Attic": 20, "Cellar": 26, "Porch": 32][rooms[0]]!):2: note: `\(rooms[0])` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampRoomsApp(rooms: rooms).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: MakerOfOlderLamp.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsPlace_whenHouseLeadsToThePlaceBesideTheLoopAndTheFillReadsNothing(maker: MakerOfOlderLamp, reversed: Bool) async throws {
@@ -498,6 +513,27 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"] + (maker == .root ? [lamp] : [])))
 		"""
 		return LibraryOwnTreeApp(name: "place-beside-loop-\(maker.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func lampRoomsApp(rooms: [String]) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Doors package: Port
+		public protocol Hall: Sendable {}
+		\(type("Door", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: Sendable {}
+		\(type("Lamp", "", []))
+		\(type("Passage", "fulfillingAdditionalTypes: [(any Hall).self]", conformance: "Hall", ["@Instantiated public let window: any Window"] + rooms.map { "@Instantiated public let \($0.lowercased()): \($0)" }))
+		\(rooms.sorted().map { type($0, "", ["@Instantiated public let doorBuilder: SendableInstantiator<Door>", "@Instantiated public let lamp: Lamp"]) }.joined(separator: "\n"))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let door: Door"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "lamp-rooms", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	enum HoldsWindow: String, CaseIterable, CustomTestStringConvertible {

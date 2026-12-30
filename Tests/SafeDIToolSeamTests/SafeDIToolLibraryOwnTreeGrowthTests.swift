@@ -120,7 +120,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.chainOfLibraryTypesEndingInAPlace(length)]))
 		}
 		#expect(work.map { $0[.listingTypesBeneathLibraryTypes, default: 0] } == [93, 249, 753])
-		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [256, 1_024, 4_096])
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [200, 784, 3_104])
 		// Each library type’s levels are looked through once: N(N + 1) / 2 cases, as many as their signatures list together.
 		#expect(work.map { $0[.lookingForFulfillersLevels, default: 0] } == [36, 136, 528])
 		// What the chain writes grows with its square too: each library type declares a level for every one beneath it.
@@ -222,7 +222,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// them, places times places, as in 2.4.6.
 		// A word for every 64 fills, at each call.
 		#expect(work.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [284, 564, 1_608])
-		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
+		// The levels on the path to each call are counted beside what they declare.
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [920, 3_440, 13_280])
 		#expect(work.map { $0[.listingLabelsOutOfReach, default: 0] } == [840, 3_280, 12_960])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [840, 3_280, 12_960])
 		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [1_004, 3_604, 13_604])
@@ -329,7 +330,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: modules).merging(workOfLoop, uniquingKeysWith: -))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [106, 170, 298])
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [84, 132, 228])
 		// A loop of 12 types or more binds more labels than the site has frames, so what each frame binds is gathered once for
 		// all its loops. That adds nine steps for each type in place of eight: 292, 364 and 652 at 24, 32 and 64 types.
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [.findingValuesMadeAnew])
