@@ -101,6 +101,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 		(editorDeclares: ["header", "contentBuilder", "listBuilder"], headerReceives: "contentBuilder", builderLine: 8),
 		(editorDeclares: ["contentBuilder", "header", "listBuilder"], headerReceives: "contentBuilder", builderLine: 8),
 		(editorDeclares: ["contentBuilder", "header", "listBuilder", "pen"], headerReceives: "pen", builderLine: 8),
+		(editorDeclares: ["contentBuilder", "header", "listBuilder"], headerReceives: "bodyBuilder", builderLine: 8),
 	])
 	mutating func generate_namesNoOrder_whenASiblingReceivesTheContent(editorDeclares: [String], headerReceives: String, builderLine: Int) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -293,10 +294,11 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 	}
 
 	/// `Editor` with a property for each label, in this order, and the `Header` and `Pen` among them. A header receives what
-	/// `headerReceives` names, the content’s builder or the pen, and the pen receives the content’s builder.
+	/// `headerReceives` names, the content’s builder, that one as `bodyBuilder` or the pen, and the pen receives the content’s builder.
 	private static func editor(declaring labels: [String], isContentThreadSafe: Bool, headerReceives: String?) -> String {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		let contentBuilder = "@Received let contentBuilder: ErasedInstantiator<(), any Content>"
+		let contentBuilderByAnotherName = "@Received(fulfilledByDependencyNamed: \"contentBuilder\", ofType: ErasedInstantiator<(), any Content>.self) let bodyBuilder: ErasedInstantiator<(), any Content>"
 		let properties = labels.map { label in
 			switch label {
 			case "listBuilder": builder(label, of: "List")
@@ -307,7 +309,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 			}
 		}
 		return ([type.type("Editor", isLibraryType: true, conformance: "Screen", properties)]
-			+ (labels.contains("header") ? [type.type("Header", [headerReceives == "pen" ? "@Received let pen: Pen" : contentBuilder])] : [])
+			+ (labels.contains("header") ? [type.type("Header", [headerReceives == "pen" ? "@Received let pen: Pen" : headerReceives == "bodyBuilder" ? contentBuilderByAnotherName : contentBuilder])] : [])
 			+ (labels.contains("pen") ? [type.type("Pen", [contentBuilder])] : [])).joined(separator: "\n")
 	}
 

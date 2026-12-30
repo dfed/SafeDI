@@ -256,6 +256,30 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 		)
 	}
 
+	/// Four library modules open one another in a ring: `Workshop`, `Attic` with a window, `Pantry` and `Loft`, which opens the next
+	/// `Workshop`. `Pantry` also opens an `Attic` through a `Sendable` builder, whose windows a later round takes. `Street`’s code
+	/// makes them where a `Pantry` hands them on, around what its own level returns, so no `Workshop` on the ring takes a closure
+	/// for them from the entrance.
+	@Test(arguments: ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let window: any Window"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenLibrariesOfRingOpenOneTypeInTwoForms(window: String, reversed: Bool) async throws {
+		let app = Self.ring(window: window)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		let code = output.modules["Streets"]?.generatedFiles.values.joined() ?? ""
+		let parameterNames = code.matches(of: #/func __safeDI_stairBuilder\((.*)\) -> Workshop \{/#).map { $0.1.matches(of: #/(?:^|, )(\w+): /#).map(\.1) }
+		#expect(parameterNames == [["up", "up_above"]])
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	/// Each `Room` fills the `Den` of the one before, all inside `House`. The search for the member of `Gate`’s own level looks at
 	/// the last two of the levels that such a level spells at most, however many rooms stand in one another.
 	@Test
@@ -412,6 +436,56 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 			"""
 			return LibraryOwnTreeApp(name: "fill-opens-the-loop-again-\(rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
+	}
+
+	// MARK: Ring
+
+	private static func ring(window: String) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		func builder(_ name: String, of type: String, asSendable isSendable: Bool = false, returning protocolName: String) -> String {
+			"@Instantiated(fulfilledByType: \"\(type)\") let \(name): \(isSendable ? "SendableErasedInstantiator" : "ErasedInstantiator")<(), any \(protocolName)>"
+		}
+		let text = """
+		// module: Plans package: town
+		public protocol Stair: Sendable {}
+		public protocol Latch: Sendable {}
+		public protocol Arch: Sendable {}
+		public protocol Door: Sendable {}
+		public protocol Window: Sendable {}
+		// module: Workshops package: town
+		import Plans
+		\(type.type("Workshop", isLibraryType: true, conformance: "Stair", fulfilling: "Stair", [builder("latchBuilder", of: "Attic", returning: "Latch")]))
+		// module: Attics package: town
+		import Plans
+		\(type.type("Attic", isLibraryType: true, conformance: "Latch", fulfilling: "Latch", [window, builder("archBuilder", of: "Pantry", returning: "Arch")]))
+		// module: Pantries package: town
+		import Plans
+		\(type.type("Pantry", isLibraryType: true, conformance: "Arch", fulfilling: "Arch", [
+			builder("doorBuilder", of: "Loft", returning: "Door"),
+			builder("latchBuilder", of: "Attic", asSendable: true, returning: "Latch"),
+		]))
+		// module: Lofts package: town
+		import Attics
+		import Plans
+		\(type.type("Loft", isLibraryType: true, conformance: "Door", fulfilling: "Door", [builder("stairBuilder", of: "Workshop", returning: "Stair")]))
+		// module: Streets package: town
+		import Attics
+		import Lofts
+		import Pantries
+		import Plans
+		import Workshops
+		\(type.type("Street", isLibraryType: true, [builder("stairBuilder", of: "Workshop", returning: "Stair")]))
+		// module: App package: town
+		import Attics
+		import Lofts
+		import Pantries
+		import Plans
+		import Streets
+		import Workshops
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+		\(type.type("Root", isRoot: true, ["@Instantiated let street: Street"]))
+		"""
+		return LibraryOwnTreeApp(name: "ring-that-opens-one-type-in-two-forms", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
 	}
 
 	// MARK: Private
