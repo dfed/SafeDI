@@ -26,8 +26,6 @@ struct MockValuesHiddenInLoops {
 	fileprivate var isHiddenByBody = [Int: [Int32: Bool]]()
 	/// The values that some function of the mock asks the places entered for.
 	fileprivate(set) var valuesAskedFor = Set<Int32>()
-	/// The values of `valuesAskedFor` that a type of the mock declares above the loop, so that an app hands them on too.
-	fileprivate var valuesDeclaredAbove = Set<Int32>()
 	/// By body: the rows that lead only to functions that hide what the rows hold, so no function of the mock takes them.
 	fileprivate(set) var rowsLeftOut = [Int: [Int]]()
 
@@ -40,12 +38,10 @@ struct MockValuesHiddenInLoops {
 	/// The values that `call` hides from what it builds where the mock asks the places entered for them, and those of them that
 	/// stay hidden where the loop comes back to a place entered before.
 	///
-	/// A caller that binds the label itself, after the call, hides a value in an app for good, and so does a call that builds
-	/// the value. A value that no type above the loop declares comes from a test alone: 2.4.6 hands it on again at the place
-	/// entered before, unless the call builds it.
+	/// A caller that declares the label itself hides a value for good, as in an app (`TypeBody.Call.valuesHiddenForGood`).
 	func valuesHidden(by call: TypeBody.Call) -> (all: [Int32], forGood: [Int32]) {
 		let hidden = call.valuesHidden.filter(valuesAskedFor.contains)
-		return (hidden, hidden.filter { call.valuesBuilt.contains($0) || call.valuesBoundLater.contains($0) && valuesDeclaredAbove.contains($0) })
+		return (hidden, hidden.filter(call.valuesHiddenForGood.contains))
 	}
 }
 
@@ -53,9 +49,10 @@ struct MockValuesHiddenInLoops {
 ///
 /// SafeDI 2.4.6 wrote a mock out in one of two ways, and which readers get a value differs between them:
 ///
-/// - A mock in which each property gives its value to a reader always or never had one function per property. A loop came back
-///   to the function of a property that is also built from outside the loop, whatever stood between.
-/// - Any other mock had its tree written out, and a loop came back to a place with what was hidden there.
+/// - An ordinary mock in which each property gives its value to a reader always or never had one function per property. A loop
+///   came back to the function of a property that is also built from outside the loop, whatever stood between.
+/// - Any other mock, and every public one, had its tree written out, and a loop came back to a place with what was hidden
+///   there.
 ///
 /// Made once per module. The work grows with the dependencies of the module's types, where a loop keeps a value.
 struct MockValuesKeptByLoops: Sendable {
@@ -108,11 +105,12 @@ struct MockValuesKeptByLoops: Sendable {
 		GenerationWork.record(reads.functions.count, by: .findingLoopsOfMock)
 		guard !bodiesByValue.isEmpty else { return hidden }
 		let ways = Ways(of: reads, in: module)
-		let numbersHiddenByNeed = bodiesByValue.keys.sorted().filter { valuesHiddenByNeed[Int($0)] }
+		// The values a public mock hides go by the way alone.
+		let isOfPublicMock = module.bodies[reads.functions[0].body].isPublicMock
+		let numbersHiddenByNeed = isOfPublicMock ? [] : bodiesByValue.keys.sorted().filter { valuesHiddenByNeed[Int($0)] }
 		let answers = numbersHiddenByNeed.map { answersByProperty(of: $0, on: ways, in: module) }
 		let isReading = ways.nodes.map { !$0.bodies.isDisjoint(with: bodiesReceivingOnlyIfAvailable) }
-		let haveOneFunctionPerProperty = ways.haveOneFunctionPerProperty(answering: answers, isReading: isReading)
-		lazy var entriesOfLoops = EntriesOfLoops(ofMockWriting: reads, in: module)
+		let haveOneFunctionPerProperty = !isOfPublicMock && ways.haveOneFunctionPerProperty(answering: answers, isReading: isReading)
 		let answersByNumber = zip(numbersHiddenByNeed, answers).reduce(into: [:]) { $0[$1.0] = $1.1 }
 		for (number, bodies) in bodiesByValue.sorted(by: { $0.key < $1.key }) {
 			let hiddenByProperty = haveOneFunctionPerProperty ? answersByNumber[number].flatMap { isHiddenByProperty(number, answering: $0, on: ways, in: module) } : nil
@@ -124,69 +122,9 @@ struct MockValuesKeptByLoops: Sendable {
 					hidden.valuesAskedFor.insert(number)
 				}
 			}
-			if hidden.valuesAskedFor.contains(number), isDeclaredAboveLoop(number, enteredBy: entriesOfLoops, in: module) {
-				hidden.valuesDeclaredAbove.insert(number)
-			}
 		}
 		hidden.rowsLeftOut = rowsLeftOut(hiding: hidden, of: reads, in: module)
 		return hidden
-	}
-
-	/// What the loops of one mock are entered with, and by which calls. Made once for a mock; the work grows with the rows and
-	/// the calls of the functions it writes.
-	private struct EntriesOfLoops {
-		init(ofMockWriting reads: RootReads, in module: TypeBodies) {
-			var steps = 0
-			for function in reads.functions {
-				let body = module.bodies[function.body]
-				steps += body.rows.count + body.calls.count
-				for (row, value) in body.rows.enumerated() where value.isEnteredWithLoop {
-					rowsByValue[value.value, default: []].append(RowOfBody(body: function.body, row: row))
-				}
-				for (index, call) in body.calls.enumerated() {
-					callersByBody[call.body, default: []].append((function.body, index))
-				}
-			}
-			GenerationWork.record(steps, by: .findingLoopsOfMock)
-		}
-
-		private(set) var rowsByValue = [Int32: [RowOfBody]]()
-		private(set) var callersByBody = [Int32: [(caller: Int, call: Int)]]()
-	}
-
-	/// Whether a type of the mock whose loops `entries` enter declares the value of the number `number` above the loop that
-	/// keeps it: the loop is entered with what that type binds, or a mock is forwarded.
-	///
-	/// The work grows with the calls that hand the value on.
-	private func isDeclaredAboveLoop(_ number: Int32, enteredBy entries: EntriesOfLoops, in module: TypeBodies) -> Bool {
-		var pending = entries.rowsByValue[module.numbersOfValuesKept[Int(number)].value, default: []]
-		var steps = pending.count
-		defer { GenerationWork.record(steps, by: .findingLoopsOfMock) }
-		var isFollowed = Set(pending)
-		while let row = pending.popLast() {
-			for (caller, call) in entries.callersByBody[Int32(row.body), default: []] {
-				steps += 1
-				let answer = module.bodies[caller].calls[call].answers[row.row]
-				switch answer {
-				case let .row(above):
-					let rowAbove = RowOfBody(body: caller, row: Int(above))
-					if isFollowed.insert(rowAbove).inserted {
-						pending.append(rowAbove)
-					}
-				case .nothing, .notBoundYet:
-					break
-				case .item, .made, .forwarded, .field, .handed, .level:
-					// What a mock offers as an override alone is no declaration of an app's.
-					switch module.bodies[caller].origin(of: answer) {
-					case .overrideOfOnlyIfAvailable, .takenForInstantiatingType:
-						break
-					case .declaredByType, .declaredByTypeBehindOverride, .declaredByTypeBesideOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath, nil:
-						return true
-					}
-				}
-			}
-		}
-		return false
 	}
 
 	/// The rows of the values that loops keep which lead to no function that hands the value on, by body. A function that took

@@ -2894,10 +2894,13 @@ struct TypeBodies: Sendable {
 
 	/// Hands what a mock root builds before an item it also takes a parameter for that parameter, where a type beneath reads
 	/// the item's value only if available: the caller passes in what production builds above the mocked type, which such a
-	/// type reads. So does what the mocked type instantiates. A type the root builds for one above it, which itself reads the
-	/// value, still gets `nil`: production builds the two side by side, and binds the item later.
+	/// type reads. So does what the mocked type instantiates.
 	///
-	/// The work grows with what each such root's own calls hand, and with the reads of the types it calls.
+	/// Two kinds of what the root builds for types beneath still get `nil`: what itself reads the value, and what the item
+	/// needs. Production builds the two side by side, and binds the item later.
+	///
+	/// The work grows with what each such root's own calls hand, with the reads of the types it calls, and, for each item whose
+	/// value a type beneath reads so, with the root's items.
 	private mutating func readParametersOfItemsBoundLater() {
 		var steps = 0
 		for root in roots where !bodies[root].parametersOfItems.isEmpty {
@@ -2909,6 +2912,8 @@ struct TypeBodies: Sendable {
 				}
 			}
 			let dependencies = bodies[root].scope.instantiable.dependencies
+			lazy var itemsNeededByItem = itemsNeededByItem(ofRoot: root)
+			var itemsNeededByParameter = [Int: Set<Int32>]()
 			for (position, call) in bodies[root].calls.enumerated() {
 				let called = bodies[Int(call.body)]
 				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
@@ -2931,6 +2936,11 @@ struct TypeBodies: Sendable {
 						guard bodies[root].forwarded[parameter] != ownParameter,
 						      let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter])
 						else { continue }
+						if !isInstantiatedByType {
+							let itemsNeeded = itemsNeededByParameter[parameter] ?? itemsNeeded(byItemOf: bodies[root].forwarded[parameter], ofRoot: root, needing: itemsNeededByItem)
+							itemsNeededByParameter[parameter] = itemsNeeded
+							guard !itemsNeeded.contains(call.spot) else { continue }
+						}
 						bodies[root].calls[position].answers[row] = .forwarded(Int32(parameter))
 						bodies[root].calls[position].forms[row] = form
 						break
@@ -2939,6 +2949,42 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The item of the body `root` that it takes `parameter` for, and every item that this one can't be built without.
+	private func itemsNeeded(byItemOf parameter: Property, ofRoot root: Int, needing itemsNeededByItem: [[Int32]]) -> Set<Int32> {
+		let items = bodies[root].items
+		var pending = items.indices.filter { ScopeGenerator.publicMockParameterProperty(of: items[$0].property) == parameter }.map(Int32.init)
+		var steps = items.count
+		var needed = Set(pending)
+		while let item = pending.popLast() {
+			steps += itemsNeededByItem[Int(item)].count
+			pending.append(contentsOf: itemsNeededByItem[Int(item)].filter { needed.insert($0).inserted })
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return needed
+	}
+
+	/// By item of the body `root`: the items that it can't be built without. The last entry holds what the root's own
+	/// initializer takes.
+	private func itemsNeededByItem(ofRoot root: Int) -> [[Int32]] {
+		var itemsNeeded = [[Int32]](repeating: [], count: bodies[root].items.count + 1)
+		var steps = bodies[root].reads.count
+		for read in bodies[root].reads where read.isRequired {
+			if case let .item(item) = read.answer {
+				itemsNeeded[Int(read.spot)].append(item)
+			}
+		}
+		for call in bodies[root].calls {
+			steps += call.answers.count
+			for (row, answer) in zip(bodies[Int(call.body)].rows, call.answers) where row.isRequired {
+				if case let .item(item) = answer {
+					itemsNeeded[Int(call.spot)].append(item)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return itemsNeeded
 	}
 
 	/// Marks each value that a type instantiates and nothing in the module builds, where some type declares a lazy wrapper of

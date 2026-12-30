@@ -400,10 +400,9 @@ struct TypeBody: Sendable {
 		var isInLoop = false
 		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
 		var valuesHidden = [Int32]()
-		/// Those of `valuesHidden` that the call builds, for the label the caller binds after it.
-		var valuesBuilt = [Int32]()
-		/// Those of `valuesHidden` that the caller declares itself and binds after the call, and that the call doesn't build.
-		var valuesBoundLater = [Int32]()
+		/// Those of `valuesHidden` that stay hidden where the loop comes back to a place entered before, as in an app: the caller
+		/// declares the label itself, and binds it after the call or with what the call builds.
+		var valuesHiddenForGood = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
