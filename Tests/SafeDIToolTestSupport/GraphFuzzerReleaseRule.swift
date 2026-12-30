@@ -53,6 +53,7 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	/// - Parameters:
 	///   - differences: The comparison's, with those it leaves out beside samples of different places.
 	///   - probes: Every probe the comparison ran.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func explaining(
 		_ differences: [DifferentialValueDifference],
 		among rules: Set<GraphFuzzerReleaseRule>,
@@ -73,6 +74,7 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	}
 
 	/// The graph of `fixture` with the properties SafeDI reads of each type in reverse order. Each stands on a line of its own.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func fixture(reversingPropertiesOf fixture: GraphFuzzerFixture) -> GraphFuzzerFixture {
 		GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map { content in
 			var lines = content.components(separatedBy: "\n")
@@ -94,6 +96,7 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 
 	// MARK: Private
 
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private func explains(_ difference: DifferentialValueDifference) -> Bool {
 		switch self {
 		case .builderIsHandedAnotherValueToo:
@@ -106,6 +109,7 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	/// What a difference says of a path that has no such node.
 	private static let absent = "(absent)"
 
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private static func isCalledByGeneratedCodeAlone(probe: String) -> Bool {
 		probe.contains(#/^[\w.]+?(\.__safeDI_mock\(|\(__safeDI_)/#)
 	}
