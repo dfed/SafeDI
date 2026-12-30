@@ -182,8 +182,8 @@ private struct WaysToOwnersOfPlaces {
 		let hole: SeamSignature.Hole?
 		let opensSendableFunction: Bool
 		/// Whether the `@Sendable` function around the place that the edge fills captures the level that a call hands the place. It
-		/// doesn’t where the place is itself in no such function: the one that opens around it is there for another place, which the
-		/// same function fills. Nor does it where the place is a `Sendable` builder: the level is made inside that builder’s function,
+		/// doesn’t where the place is itself in no such function and the same function fills another place of the call, which is: that
+		/// one is handed the `Sendable` level. Nor does it where the place is a `Sendable` builder: the level is made inside that builder’s function,
 		/// which reads nothing bound outside it.
 		let fillCapturesLevelOfCall: Bool
 		/// Whether the edge is a call of a library type that stands above its caller on every way from the root.
@@ -205,6 +205,7 @@ private struct WaysToOwnersOfPlaces {
 		var parents = [DeclarationID: [DeclarationID]]()
 		var toVisit = [root]
 		var positionsOfSendableFills = Set<Int>()
+		/// The places in no `@Sendable` function whose call fills another place by the same function, one that is in such a function.
 		var positionsOfPlainPlaces = Set<Int>()
 		var edgesRead = 0
 		while let declaration = toVisit.popLast() {
@@ -212,12 +213,16 @@ private struct WaysToOwnersOfPlaces {
 			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
 			edgesRead += targets.count
 			let typeIndex = typeIndices[declaration, default: 0]
+			var plainPlaces = [(position: Int, target: DeclarationID)]()
+			var targetsOfSendablePlaces = Set<DeclarationID>()
 			for (index, target) in targets.enumerated() {
 				let node = world.graph.nodes[Int(target)]
 				if node.key.isFill, let fill = Self.fill(ofEdge: edgeOffset + index, among: world.fills), fill.buildsInSendableFunction {
 					positionsOfSendableFills.insert(edgeOffset + index)
-					if !fill.holeIsSendable {
-						positionsOfPlainPlaces.insert(edgeOffset + index)
+					if fill.holeIsSendable {
+						targetsOfSendablePlaces.insert(target)
+					} else {
+						plainPlaces.append((edgeOffset + index, target))
 					}
 				}
 				let targetType = type(of: target)
@@ -233,6 +238,9 @@ private struct WaysToOwnersOfPlaces {
 				if node.key.leaf == .none {
 					parents[target, default: []].append(declaration)
 				}
+			}
+			for place in plainPlaces where targetsOfSendablePlaces.contains(place.target) {
+				positionsOfPlainPlaces.insert(place.position)
 			}
 		}
 		guard !positionsOfSendableFills.isEmpty else {
