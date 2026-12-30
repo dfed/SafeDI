@@ -199,6 +199,39 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Ring(moduleCount: 3, lampModule: 2, isEntryBeneath: true, entryBuilder: firstBuilder, firstBuilder: firstBuilder, isLampReceived: true, isLampReceivedByEntry: true), reversed: reversed)
 	}
 
+	/// `C1` opens `C2` in a `@Sendable` function, which can’t read the level that `House`’s plain call of `C1` was handed. `House`
+	/// and the last module call `C1` by the same name, so nothing but that function tells the two calls apart.
+	@Test(arguments: [(2, false), (2, true), (3, false), (3, true)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInEveryRound_whenPlainAndSendableCodeOpenRingByOneName(ring: (moduleCount: Int, isRequired: Bool), reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Ring(moduleCount: ring.moduleCount, lampModule: 1, isRequired: ring.isRequired, isEntryBeneath: true, firstBuilder: "SendableErased"), reversed: reversed)
+	}
+
+	@Test(arguments: ["past", "other"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInEveryRound_whenTypeBesideSendableRingOpensItAgain(nameInStudy: String, reversed: Bool) async throws {
+		// What `Study` calls its builder decides nothing: SafeDI takes two calls of one name for one.
+		try await expectSameValuesAsOneModule(Self.ringOpenedAgainBesideIt(nameInStudy: nameInStudy), reversed: reversed)
+	}
+
+	/// Finding what plain code and what `@Sendable` functions build reads each declaration and each edge once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsDeclarationsInProportionToRing_whenPlainAndSendableCodeOpenItByOneName() async throws {
+		var steps = [Int]()
+		for moduleCount in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let app = Ring(moduleCount: moduleCount, lampModule: 1, isEntryBeneath: true, firstBuilder: "SendableErased").app
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [0, 0, 0])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -278,6 +311,61 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
 		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// `Study` opens the `Vault` that has the place, `Vault` opens `Kitchen`, and `Kitchen` opens `Garage`, which opens `Kitchen`
+	/// again through a `Sendable` builder. `Garage`’s `Salon` opens `Vault` again too, by the name `past`.
+	private static func ringOpenedAgainBesideIt(nameInStudy: String) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		return LibraryOwnTreeApp(name: "ring-opened-again-beside-it", text: """
+		// module: Base package: shop
+		public protocol Aisle: AnyObject, Sendable { var up: ErasedInstantiator<(), any Threshold> { get } }
+		public protocol Threshold: AnyObject, Sendable { var beyond: ErasedInstantiator<(), any Portal> { get } }
+		public protocol Portal: AnyObject, Sendable { var aside: any Door { get }; var again: SendableErasedInstantiator<(), any Threshold> { get } }
+		public protocol Door: AnyObject, Sendable { var past: ErasedInstantiator<(), any Aisle> { get } }
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		// module: Salons package: shop
+		import Base
+		\(type.type("Salon", isLibraryType: true, conformance: "Door", fulfilling: "(any Door)", ["@Instantiated(fulfilledByType: \"Vault\") let past: ErasedInstantiator<(), any Aisle>"]))
+		// module: Vaults package: shop
+		import Base
+		\(type.type("Vault", isLibraryType: true, conformance: "Aisle", fulfilling: "(any Aisle)", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let lamp: Lamp", "@Instantiated(fulfilledByType: \"Kitchen\") let up: ErasedInstantiator<(), any Threshold>"]))
+		// module: Garages package: shop
+		import Base
+		\(type.type("Garage", isLibraryType: true, conformance: "Portal", fulfilling: "(any Portal)", ["@Instantiated let aside: any Door", "@Instantiated(fulfilledByType: \"Kitchen\") let again: SendableErasedInstantiator<(), any Threshold>"]))
+		// module: Kitchens package: shop
+		import Base
+		\(type.type("Kitchen", isLibraryType: true, conformance: "Threshold", fulfilling: "(any Threshold)", ["@Instantiated(fulfilledByType: \"Garage\") let beyond: ErasedInstantiator<(), any Portal>"]))
+		// module: Studies package: shop
+		import Base
+		\(type.type("Study", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Vault\") let \(nameInStudy): ErasedInstantiator<(), any Aisle>"]))
+		// module: Top package: shop
+		import Base
+		import Salons
+		import Vaults
+		import Garages
+		import Kitchens
+		import Studies
+		\(type.type("House", isLibraryType: true, ["@Instantiated let study: Study"]))
+		// module: App package: shop
+		import Base
+		import Salons
+		import Vaults
+		import Garages
+		import Kitchens
+		import Studies
+		import Top
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", ["@Received let lamp: Lamp"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: """
+		{
+			let first = Root().house.study.\(nameInStudy).instantiate()
+			let behindSendable = first.up.instantiate().beyond.instantiate().again.instantiate().beyond.instantiate().aside.past.instantiate()
+			let later = behindSendable.up.instantiate().beyond.instantiate().aside.past.instantiate()
+			return [first, behindSendable, later, later.up.instantiate().beyond.instantiate().again.instantiate().beyond.instantiate().aside.past.instantiate()] as [any Sendable]
+		}()
+		""", dependsOnlyOnImports: true)
 	}
 
 	private struct Ring {
