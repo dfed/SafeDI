@@ -55,9 +55,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
 		// with the layers squared.
 		// The pass that finds the scopes met on several routes follows each scope the walk made once, so it grows as they do.
-		// The walk keeps the forms that it compares, each content once, so they grow as the comparisons do.
 		// Each type’s list holds the places of every layer beneath it, which grow with the layers.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays, .keepingFormsOfSeamWays, .listingPlacesInTrees])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays, .listingPlacesInTrees])
 		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] <= $0[.findingSeamWays, default: 0] })
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
