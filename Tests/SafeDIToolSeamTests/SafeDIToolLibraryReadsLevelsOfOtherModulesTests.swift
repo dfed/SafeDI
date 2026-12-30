@@ -73,9 +73,9 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 	/// found last comes first in the order of the properties, or wells of three depths have ways of three lengths open at once.
 	@Test(arguments: [(atticSteps: 2, wells: []), (atticSteps: 4, wells: [0, 2, 4])], [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenWaysOfSeveralLengthsLeadToItsLevels(app: (atticSteps: Int, wells: [Int]), reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Streets"]!["Streets.swift"]):\(app.wells.isEmpty ? 27 : 56):2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: (any Window)?`: the tree builds `Room` again beneath a type of another module, and only that module’s code can read it there. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
+			\(fixtures["App"]!["App.swift"]):5:1: error: SafeDI cannot hand every `Room` in `Street`’s dependency tree what the caller of `Street` builds for `window: (any Window)?`: the tree builds `Room` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street`’s tree builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfGate(isStreetInHouses: false, atticSteps: app.atticSteps, wells: app.wells).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

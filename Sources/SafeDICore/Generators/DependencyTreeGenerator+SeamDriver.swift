@@ -962,13 +962,24 @@ extension DependencyTreeGenerator {
 		// Asked once a place may be left `nil`, since it reads library types that no tree of the module reaches.
 		var leavesNoPlaceNil: Bool?
 		var modulesAsked = Set<String>()
+		// Only what a loop builds again can be left empty there, and only by a module that writes a part of the loop.
+		var typesBuiltInLoopsByModule = [String: Set<TypeDescription>]()
 		var places = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (library, hole, location) in fills {
 			guard let foreignSeam = foreignSeams[library], let moduleName = foreignSeam.declaringModule.moduleName else { continue }
-			if holeTypesByLibrary[library] == nil, modulesAsked.insert(moduleName).inserted {
+			if holeTypesByLibrary[library] == nil, !modulesAsked.contains(moduleName) {
 				let visible = try foreignSeam.visibleDeclarations()
 				let libraries = Set(foreignSeams.compactMap { $1.declaringModule.moduleName == moduleName ? $0 : nil })
-				if Self.reachesLoop(fromRoots: libraries, in: visible.instantiables) {
+				let typesBuiltInLoops = if let types = typesBuiltInLoopsByModule[moduleName] {
+					types
+				} else if Self.onlyPassesPlacesOn(libraries, calling: foreignSeamRoots, of: foreignSeams, in: visible.instantiables) {
+					Set<TypeDescription>()
+				} else {
+					Self.typesBuiltInLoops(fromRoots: libraries, in: visible.instantiables)
+				}
+				typesBuiltInLoopsByModule[moduleName] = typesBuiltInLoops
+				if typesBuiltInLoops.contains(hole.ownerType) {
+					modulesAsked.insert(moduleName)
 					try await holeTypesByLibrary.merge(holeTypesEmptyInLaterRounds(ofModule: foreignSeam.declaringModule, declaring: libraries, seeing: visible, calling: foreignSeamRoots)) { stored, _ in stored }
 				}
 			}
@@ -1009,19 +1020,49 @@ extension DependencyTreeGenerator {
 	/// Whether a type that the trees rooted at `roots` build may be built again beneath itself in the module that declares one of
 	/// them: it is where `instantiables`, what this module sees, hold such a loop, and nothing is known where they lack a type.
 	private static func mayReachLoop(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Bool {
-		typesReachable(fromRoots: roots, in: instantiables).contains { instantiables[$0] == nil } || reachesLoop(fromRoots: roots, in: instantiables)
+		typesReachable(fromRoots: roots, in: instantiables).contains { instantiables[$0] == nil } || !typesInLoops(fromRoots: roots, in: instantiables).isEmpty
 	}
 
-	/// Whether a type that the trees rooted at `roots` build is built again beneath itself.
-	private static func reachesLoop(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Bool {
+	/// Whether the module that declares `libraries` fills no place of another module’s library type and closes no loop, as its own
+	/// types build them: then each place that it leaves open is one that it hands on as it gets it.
+	private static func onlyPassesPlacesOn(_ libraries: Set<TypeDescription>, calling foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], of foreignSeams: [TypeDescription: SeamResolution.ForeignSeam], in instantiables: [TypeDescription: Instantiable]) -> Bool {
+		var typesBuiltByType = [TypeDescription: [TypeDescription]]()
+		var typesToVisit = Array(libraries)
+		while let type = typesToVisit.popLast() {
+			guard typesBuiltByType[type] == nil else { continue }
+			if !libraries.contains(type), foreignSeams[type] != nil {
+				guard let holes = foreignSeamRoots[type]??.signature.holes else { return false }
+				GenerationWork.record(holes.count, by: .listingTypesBeneathLibraryTypes)
+				guard holes.allSatisfy({ instantiables[$0.instantiatedType] == nil }) else { return false }
+				typesBuiltByType[type] = []
+			} else {
+				let types = (instantiables[type]?.dependencies ?? []).compactMap { $0.isInstantiated ? instantiables[$0.asInstantiatedType]?.concreteInstantiable : nil }
+				typesBuiltByType[type] = types
+				typesToVisit += types
+			}
+		}
+		GenerationWork.record(typesBuiltByType.count, by: .listingTypesBeneathLibraryTypes)
+		return !stronglyConnectedComponents(of: Array(typesBuiltByType.keys)) { typesBuiltByType[$0] ?? [] }.contains { component in
+			component.count > 1 || component.contains { typesBuiltByType[$0]?.contains($0) == true }
+		}
+	}
+
+	/// The types that the trees rooted at `roots` build again: those that lead back to themselves, and all beneath them.
+	private static func typesBuiltInLoops(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+		let typesInLoops = typesInLoops(fromRoots: roots, in: instantiables)
+		return typesInLoops.isEmpty ? [] : Set(typesReachable(fromRoots: typesInLoops, in: instantiables).lazy.compactMap { instantiables[$0]?.concreteInstantiable })
+	}
+
+	/// The types that the trees rooted at `roots` build again beneath themselves.
+	private static func typesInLoops(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
 		func typesBuilt(by type: TypeDescription) -> [TypeDescription] {
 			(instantiables[type]?.dependencies ?? []).compactMap { $0.isInstantiated ? instantiables[$0.asInstantiatedType]?.concreteInstantiable : nil }
 		}
-		let types = typesReachable(fromRoots: roots, in: instantiables)
+		let types = Set(typesReachable(fromRoots: roots, in: instantiables).lazy.compactMap { instantiables[$0]?.concreteInstantiable })
 		GenerationWork.record(types.count, by: .listingTypesBeneathLibraryTypes)
-		return stronglyConnectedComponents(of: Array(types), edges: typesBuilt).contains { component in
+		return Set(stronglyConnectedComponents(of: Array(types), edges: typesBuilt).lazy.filter { component in
 			component.count > 1 || component.contains { typesBuilt(by: $0).contains($0) }
-		}
+		}.joined())
 	}
 
 	/// The hole types of the places that a later round of a loop finds empty, by the library type of `module` whose tree holds the
