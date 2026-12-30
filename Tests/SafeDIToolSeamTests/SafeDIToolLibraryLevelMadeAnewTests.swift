@@ -254,15 +254,12 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	}
 
 	/// `Room`, which `Gate`’s `@Sendable` function builds, holds an `Attic`. The way from `Room`’s `Sendable` level to `Attic`’s
-	/// plain one leads through `Pole`, which hands its window on to its `Attic`, and `Room` has none. A `Pole` that builds its `Attic`
-	/// first takes nothing on that way, but whether an app builds doesn’t depend on the order of the properties.
+	/// plain one leads through `Pole`, which hands its window on to its `Attic`, and `Room` has none. So whoever opens the loop
+	/// hands `Attic`’s plain level on, whichever of its properties `Pole` builds first.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsLeftNilOnCycleReentry_whenTheWayToTheLaterRoundCanTakeWindowOfAnotherType(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot call the builders for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Attic`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) everywhere: a cycle builds `Attic` again inside a `@Sendable` function, which cannot read them, so its value, `Pane`, would be `nil` there. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Loop.takingWindowOfPole().app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenTheWayToTheLaterRoundCanTakeWindowOfAnotherType(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.takingWindowOfPole().app, reversed: reversed)
 	}
 
 	/// No app loses a window that it doesn’t fill.
@@ -325,6 +322,14 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenCellarBeneathSendableFunctionOpensTheLadderAgain(reversed: Bool) async throws {
 		try await compareWithOneModule(Loop.throughAtticAndCellar(hasHall: false), reversed: reversed)
+	}
+
+	/// `Pole`, which stands on no way to a window that `House`’s levels hold, builds a `Room` inside the `@Sendable` function of `Ladder`.
+	/// `Pole` has no plain level of its own and hands on the one it is handed, whichever of its properties it declares first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenTypeWithoutLevelBeneathSendableFunctionOpensTheRoomAgain(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.throughAtticAndPole, reversed: reversed)
 	}
 
 	/// A `Hall` beside the `Attic` gives `Ladder` a plain level of its own, which leads to the `Hall` and to no `Room`. The `Sendable`
@@ -618,7 +623,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [2_612, 3_976, 7_088])
+		#expect(steps == [2_626, 3_990, 7_102])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -1821,6 +1826,33 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
 			"""
 			return LibraryOwnTreeApp(name: "through-attic-and-cellar", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
+
+		/// `Room` leads to `Ladder` through the place of `Stair`. `Ladder` opens a `Room` lazily and an `Attic` in a `@Sendable` function, and
+		/// the `Attic` leads through the place of `Gate` to `Pole`, which opens both again.
+		static var throughAtticAndPole: LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let text = """
+			// module: Porches package: shop
+			public protocol Post: Sendable {}
+			public protocol Rail: Sendable {}
+			\(type.type("Gate", isLibraryType: true, ["@Instantiated let post: any Post"]))
+			\(type.type("Stair", isLibraryType: true, ["@Instantiated let rail: any Rail"]))
+			// module: Houses package: shop
+			import Porches
+			public protocol Window: Sendable {}
+			\(type.type("Room", [window, "@Instantiated let stair: Instantiator<Stair>"]))
+			\(type.type("Attic", ["@Instantiated let gate: Instantiator<Gate>"]))
+			\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let attic: SendableInstantiator<Attic>", "@Instantiated let room: Instantiator<Room>"]))
+			\(type.type("Ladder", conformance: "Rail", fulfilling: "Rail", ["@Instantiated let room: LazilyInstantiated<Room>", "@Instantiated let attic: SendableInstantiator<Attic>"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let room: Instantiator<Room>"]))
+			// module: App package: shop
+			import Houses
+			import Porches
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			"""
+			return LibraryOwnTreeApp(name: "through-attic-and-pole", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		}
 
 		private static let window = "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"

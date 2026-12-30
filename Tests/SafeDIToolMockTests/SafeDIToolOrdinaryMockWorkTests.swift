@@ -436,6 +436,29 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type builds an actor that opens a loop through a chain of types in no loop, so which types build what an
+	/// actor is sent is asked down that chain. More mocks add chains, and more types make each longer.
+	@Test(arguments: [(mocks: [5, 10, 20], types: [4, 4, 4]), (mocks: [2, 2, 2], types: [10, 20, 40])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesInWorkThatGrowsWithTheTypes_whenActorsOpenLoopsThroughTypesInNoLoop(mocks: [Int], types: [Int]) async throws {
+		var steps = [Int]()
+		for (mockCount, typeCount) in zip(mocks, types) {
+			let types = (0..<mockCount).flatMap { mock in
+				[
+					Self.type("Hall\(mock)", ["@Instantiated clerk: Clerk\(mock)"], hasMock: true),
+					Self.type("Clerk\(mock)", ["@Instantiated stepBuilder: Instantiator<Step\(mock)_0>"]).replacingOccurrences(of: "public final class", with: "public actor"),
+					Self.type("Pair\(mock)", ["@Instantiated sideBuilder: Instantiator<Side\(mock)>"]),
+					Self.type("Side\(mock)", ["@Instantiated pairBuilder: Instantiator<Pair\(mock)>"]),
+				] + (0..<typeCount).map { step in
+					Self.type("Step\(mock)_\(step)", ["@Instantiated next: \(step + 1 < typeCount ? "Step\(mock)_\(step + 1)" : "Pair\(mock)")"])
+				}
+			}
+			try await steps.append(cost(ofFiles: ["Clerks.swift": Self.file(types)]).work[.findingPlacesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// A public mock’s loop builds one type through many others, and that type builds many readers of the value `mock()` takes:
 	/// what a later round hands on is asked once of each caller, not once for each reader.
 	@Test

@@ -655,8 +655,8 @@ enum GraphFuzzerRemedies {
 				}
 			} else if SeamFillRemedy.isSeamFillError(message) {
 				// "`R` receives `x: X`, which … Declare `@Received let x: X` on `S`, so SafeDI hands it to the builder, or
-				// declare an @Instantiable type that fulfills `P` in module `M` …": the remedies beside the one that fulfills the
-				// hole in the seam's module, which the oracle does not judge.
+				// move `R` to module `M` …": the remedies beside the one that lets the seam's module fill the hole, which the
+				// oracle does not judge.
 				let remedies = SeamFillRemedy.remedies(statedIn: message, notes: notes)
 				guard !remedies.isEmpty else { return nil }
 				self = .seamFill(remedies)

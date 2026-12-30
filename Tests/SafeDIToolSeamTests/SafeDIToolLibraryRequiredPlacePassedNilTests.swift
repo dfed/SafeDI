@@ -50,7 +50,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		let moduleOfPane = place.isPaneInLibraryTown ? "Towns" : "App"
 		await assertThrowsMultiModuleError(inModule: moduleOfPane, diagnostics: { fixtures in
 			"""
-			\(fixtures[moduleOfPane]!.compilerPath(of: "\(moduleOfPane).swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: moduleOfPane, of: modules)):2: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures[moduleOfPane]!.compilerPath(of: "\(moduleOfPane).swift")):\(Self.line(of: "@Received public let lamp: Lamp", in: moduleOfPane, of: modules)):2: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Houses"]!.compilerPath(of: "Houses.swift")):\(Self.line(of: "@Instantiated public let lamp: Lamp", in: "Houses", of: modules)):2: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {

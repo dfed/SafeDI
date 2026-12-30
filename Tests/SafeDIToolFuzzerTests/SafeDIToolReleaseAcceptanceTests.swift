@@ -265,7 +265,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let loopMatrixOpenDefects: [ListedSeed] = {
 		let defectsByReason: [[ListedSeed]] = [
 			openDefects(.valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				76, 78, 79, 87, 88, 93, 97, 99, 106, 617,
+				76, 78, 87, 88, 99,
 			]),
 			openDefects(.valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				674, 675,
@@ -346,7 +346,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				572, 619, 649, 658,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				216, 1_052, 1_057, 1_196, 1_206, 1_309, 1_403, 1_411, 2_429, 2_572, 2_877, 3_049,
+				216, 1_052, 1_057, 1_196, 1_206, 1_403, 2_429, 2_572,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				414, 454, 482, 483, 492, 511, 533, 537,
@@ -392,7 +392,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				483, 504, 512, 524, 562, 585, 588, 645,
 			]),
 			openDefects(.crossModuleManual, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				322, 371,
+				322,
 			]),
 			openDefects(.crossModuleManual, .valuesDiffer, reason: ignoresSuppliedBuilderReason, seeds: [
 				634,
@@ -462,7 +462,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				885, 892, 936,
 			]),
 			openDefects(.crossModuleLandings, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				57, 280, 331, 404,
+				280, 404,
 			]),
 			openDefects(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				108, 175, 180, 195, 696, 709, 854, 856, 908, 924, 929, 950,
@@ -535,18 +535,15 @@ struct SafeDIToolReleaseAcceptanceTests {
 			awaitingDecision(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				22, 25, 26, 89,
 			]),
-			exemptions(.seam, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
-				627, 967,
-			]),
 			exemptions(.loopMatrix, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
-				6, 15, 16, 103, 104, 109,
+				15, 16, 109,
 			]),
 			exemptions(.crossModuleTypes, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
 				247, 2_052,
 			]),
 			exemptions(.crossModuleAbove, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
 				60, 196, 198, 200, 203, 204, 207, 221, 224, 225, 226, 227, 230, 232, 236, 237, 695, 727, 747, 824, 878,
-				897, 907, 914, 944, 976, 983, 1_073, 1_120, 1_132, 1_235, 1_260, 1_273, 1_283, 1_316, 1_319, 1_332,
+				897, 907, 914, 944, 976, 983, 1_073, 1_120, 1_132, 1_235, 1_260, 1_273, 1_283, 1_319, 1_332,
 				1_355, 1_404, 1_475, 1_547, 1_575, 1_630, 2_384, 2_389, 2_400, 2_402, 2_407, 2_409, 2_414, 2_416, 2_422,
 				2_426, 2_437, 2_444, 2_446, 2_453, 2_456, 2_458, 2_463, 2_722, 2_804, 2_858,
 			]),
@@ -735,6 +732,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	static let valueIsMadeAnewInEachRoundReason = "a value that a loop makes is made anew in each round, where 2.4.6 hands on another round’s"
 	/// Every object is the same, and only a lazily instantiated one, or one an initializer for generated code takes as a
 	/// closure, is created later than by 2.4.6, at its first read. More lazy is what the wrapper promises.
+	/// A graph that differs in nothing but such lazy instances needs no entry (`differsOnlyInLaterLazyInstances`). In these
+	/// 2.4.6 also builds objects that nothing ever holds, or a lazy value’s own objects or a closure’s come later with it.
 	static let lazyValueCreatedLaterReason = "values equal, and only a lazy value is created later than by 2.4.6"
 	/// Where a caller passes both builders of a place, code that is itself `Sendable` calls the `Sendable` one and all other
 	/// code the plain one, where 2.4.6 calls the `Sendable` one from both.
@@ -1186,6 +1185,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let difference = DifferentialValueDifference(probe: "S0_Root0()", path: ["S0_Root0", "t1"], feature: "<2> S0_T1", knownRight: "nil")
 		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [difference])))
 		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, details: difference.description))
+	}
+
+	@Test
+	func verdict_reportsValuesAgree_whenLazyInstancesAreOnlyCreatedLater() {
+		let difference = DifferentialValueDifference(probe: "S0_Root0()", path: ["creation order"], feature: "creation order: <2> <3> <1>", knownRight: "creation order: <3> <2> <1>")
+		let compared = GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, rootProbeCount: 1)
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(compared, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [difference], differsOnlyInLaterLazyInstances: true)))
+		#expect(verdict == compared)
 	}
 
 	@Test

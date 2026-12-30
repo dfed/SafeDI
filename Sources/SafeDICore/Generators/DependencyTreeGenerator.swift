@@ -58,6 +58,8 @@ public actor DependencyTreeGenerator {
 	///     around although nothing provides it: `validatePropertiesAreFulfillable` reports no such dependency as
 	///     unfulfillable. Only `query graph` passes any, to read what the other receives of a graph mid-edit are handed
 	///     (`receivedValueSupplies()`); `generate` passes none, and reports every one.
+	///   - ownsRoots: Whether the declarations' `isRoot` types are roots of this generator's trees. A generator made to work
+	///     out only what another module's library types ask for has none.
 	///   - adviceTrial: What a generator that only tries an error’s advice does with places left `nil`
 	///     (`namingPlacesLeftNilByAdvice(of:)`), and `nil` for any other, which generates code.
 	///   - storedSeamSignaturesByModuleName: The signatures of modules whose library types this one’s trees can call, which
@@ -77,9 +79,11 @@ public actor DependencyTreeGenerator {
 		viewPlainTypeDeclarations: [PlainTypeDeclaration] = [],
 		viewDeclaringModules: [TypeDescription: ViewDeclaringModule] = [:],
 		unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation> = [],
+		ownsRoots: Bool = true,
 		adviceTrial: AdviceTrial? = nil,
 		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
 	) {
+		self.ownsRoots = ownsRoots
 		self.adviceTrial = adviceTrial
 		self.storedSeamSignaturesByModuleName = storedSeamSignaturesByModuleName
 		self.unreadImports = unreadImports
@@ -614,6 +618,7 @@ public actor DependencyTreeGenerator {
 	/// Where each received dependency and alias is declared that the trees are built around although nothing provides
 	/// it. Empty but for `query graph`'s generator of a graph whose only errors are such dependencies.
 	let unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation>
+	private let ownsRoots: Bool
 	/// See `init`.
 	let adviceTrial: AdviceTrial?
 	/// See `init`.
@@ -1295,7 +1300,7 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// A collection of `@Instantiable`-decorated types that are at the roots of their respective dependency trees.
-	lazy var rootInstantiables: Set<TypeDescription> = Self.roots(among: typeDescriptionToFulfillingInstantiableMap)
+	lazy var rootInstantiables: Set<TypeDescription> = ownsRoots ? Self.roots(among: typeDescriptionToFulfillingInstantiableMap) : []
 
 	/// A collection of `@Instantiable`-decorated types that are instantiated by at least one other
 	/// `@Instantiable`-decorated type or do not explicitly receive dependencies, including those reached only beneath

@@ -372,8 +372,11 @@ extension SeamSiteWalk {
 		struct SourcesOfHidden {
 			private(set) var holes = [(hole: SeamSignature.Hole, forwarded: [SeamSignature.Hole.UncarriedDeclaration])]()
 			private(set) var paths = [Int]()
+			/// The paths to calls that pass the fill for a place of another library type than the one it fills.
+			private(set) var pathsToOtherPlaces = [Int]()
 			private var holesAdded = Set<ObjectIdentifier>()
 			private var pathsAdded = Set<Int>()
+			private var pathsToOtherPlacesAdded = Set<Int>()
 
 			/// Adds `hole`, a place that a call passes the fill for, with what the types on the way to it are forwarded.
 			mutating func add(_ hole: SeamSignature.Hole, forwarded: @autoclosure () -> [SeamSignature.Hole.UncarriedDeclaration]) {
@@ -385,6 +388,12 @@ extension SeamSiteWalk {
 			mutating func add(pathAt path: Int) {
 				if pathsAdded.insert(path).inserted {
 					paths.append(path)
+				}
+			}
+
+			mutating func add(pathToOtherPlaceAt path: Int) {
+				if pathsToOtherPlacesAdded.insert(path).inserted {
+					pathsToOtherPlaces.append(path)
 				}
 			}
 		}
@@ -409,7 +418,11 @@ extension SeamSiteWalk {
 				guard let callProperty else { continue }
 				guard let path = pathByFillPosition[fillPosition] ?? path(of: reentry, under: callProperty, fromFillAt: fillPosition, filling: pathHole) else { return nil }
 				pathByFillPosition[fillPosition] = path
-				sourcesByFill[reusedFill, default: SourcesOfHidden()].add(pathAt: path)
+				if let reenteredHole, let filledHole = walk.place(ofFill: reusedFill), filledHole.scopeSeamType != reenteredHole.scopeSeamType {
+					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(pathToOtherPlaceAt: path)
+				} else {
+					sourcesByFill[reusedFill, default: SourcesOfHidden()].add(pathAt: path)
+				}
 			}
 		}
 		// Fills with the same sources share what is hidden from them: one fill inside each of the others, and of what the paths
@@ -426,14 +439,15 @@ extension SeamSiteWalk {
 			} else {
 				let position: Int
 				if let sources = sourcesByFill[fill] {
-					let key = sources.paths + [-1] + sources.holes.map { Int(bitPattern: $0.hole.identity) }
+					let pathsKey = sources.paths + [-1] + sources.pathsToOtherPlaces
+					let key = pathsKey + [-1] + sources.holes.map { Int(bitPattern: $0.hole.identity) }
 					if let known = hiddenBySources[key] {
 						position = known
 					} else {
 						position = hiddenFromFills.count
 						hiddenBySources[key] = position
-						var hidden = hiddenOnPathsByPaths[sources.paths] ?? hiddenOnPaths(sources.paths.map { paths[$0] })
-						hiddenOnPathsByPaths[sources.paths] = hidden
+						var hidden = hiddenOnPathsByPaths[pathsKey] ?? hiddenOnPaths(sources.paths.map { (paths[$0], true) } + sources.pathsToOtherPlaces.map { (paths[$0], false) })
+						hiddenOnPathsByPaths[pathsKey] = hidden
 						for (hole, forwarded) in sources.holes {
 							GenerationWork.record(hole.uncarriedDeclarations.count + hole.fields.count, by: .gatheringHiddenValuesOfFills)
 							for declaration in hole.uncarriedDeclarations {
@@ -464,12 +478,16 @@ extension SeamSiteWalk {
 			}
 		}
 		/// What the calls at the ends of `paths` hide from the fills they enter again, but for what the holes they pass them for
-		/// leave uncarried.
-		func hiddenOnPaths(_ paths: [PathToReenteringCall]) -> DependencyTreeGenerator.FillReentryHidings {
+		/// leave uncarried. Each path comes with whether its call passes them for the place they fill.
+		func hiddenOnPaths(_ paths: [(path: PathToReenteringCall, leadsToOwnPlace: Bool)]) -> DependencyTreeGenerator.FillReentryHidings {
 			var hidden = DependencyTreeGenerator.FillReentryHidings()
-			GenerationWork.record(paths.reduce(0) { $0 + $1.declarations.count + $1.forwardedToPlaces.count + $1.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
-			for path in paths {
-				if let callingType = path.callingType {
+			GenerationWork.record(paths.reduce(0) { $0 + $1.path.declarations.count + $1.path.forwardedToPlaces.count + $1.path.hole.fields.count }, by: .gatheringHiddenValuesOfFills)
+			for (path, leadsToOwnPlace) in paths {
+				if !leadsToOwnPlace {
+					for declaration in path.declarations {
+						hidden.declarationsOnPathsToOtherPlaces[declaration.property.label, default: []].append(declaration)
+					}
+				} else if let callingType = path.callingType {
 					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
 					for declaration in path.declarations {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call, canBeDeclaredBeforeCall: false))

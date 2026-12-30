@@ -84,7 +84,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoModulesTypesTests: ~Copyable {
 		// A library type hands the builder on itself. Otherwise the type above it does.
 		let (caller, owner, values) = ways.yardIsLibraryType ? ("Yard", "builds where it calls `Room`", "`Yard`’s values") : ("Region", "builds above `Region`’s call of `Room`", "that value")
 		#expect(try await messages(ofRunning: ways.app.modules(reversed: reversed)) == [
-			"error: `Pane` receives `item: \(item)?`, which `Yard` \(owner), but `\(caller)` passes the builder for `Room`’s `window: \(window)` (`window` of `\(builder)`) on from its own caller, which cannot hand it \(values). Declare `@Received(onlyIfAvailable: true) let item: \(item)?` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `\(caller)s` or a module it lists among its SafeDI dependencies, so `\(caller)` fills the builder itself.",
+			"error: `Pane` receives `item: \(item)?`, which `Yard` \(owner), but `\(caller)` passes the builder for `Room`’s `window: \(window)` (`window` of `\(builder)`) on from its own caller, which cannot hand it \(values). Declare `@Received(onlyIfAvailable: true) let item: \(item)?` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `\(caller)s` or a module that `\(caller)s` lists among its SafeDI dependencies, so `\(caller)` fills the builder itself.",
 			"note: `Yard` declares `item: \(item)` here.",
 		])
 	}

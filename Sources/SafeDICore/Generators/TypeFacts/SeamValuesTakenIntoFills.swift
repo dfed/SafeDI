@@ -159,7 +159,7 @@ struct SeamValuesTakenIntoFills {
 						edge.opensSendableFunction ? .lost : .inFunctionUncapturable
 					case .inFunction, .takenAlong:
 						if edge.opensSendableFunction {
-							state.closesLoop && !edge.fillsPlainPlace ? .takenAlong : .lost
+							state.closesLoop && edge.fillCapturesLevelOfCall ? .takenAlong : .lost
 						} else {
 							state.value
 						}
@@ -181,9 +181,11 @@ private struct WaysToOwnersOfPlaces {
 		/// The place that the edge fills, `nil` for what the type builds itself.
 		let hole: SeamSignature.Hole?
 		let opensSendableFunction: Bool
-		/// Whether the place that the edge fills is itself in no `@Sendable` function: one that opens around it is there for another
-		/// place, which the same function fills, so the place’s own way doesn’t capture the level that a call hands it.
-		let fillsPlainPlace: Bool
+		/// Whether the `@Sendable` function around the place that the edge fills captures the level that a call hands the place. It
+		/// doesn’t where the place is itself in no such function: the one that opens around it is there for another place, which the
+		/// same function fills. Nor does it where the place is a `Sendable` builder: the level is made inside that builder’s function,
+		/// which reads nothing bound outside it.
+		let fillCapturesLevelOfCall: Bool
 		/// Whether the edge is a call of a library type that stands above its caller on every way from the root.
 		let closesLoop: Bool
 		let buildPosition: Int32
@@ -258,13 +260,14 @@ private struct WaysToOwnersOfPlaces {
 				let (target, facts) = edge
 				let node = world.graph.nodes[Int(target)]
 				guard node.key.leaf == .none, leading.contains(target), let typeIndex = typeIndices[declaration], let targetIndex = typeIndices[target] else { return nil }
+				// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
+				let hole = node.key.isFill ? scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil
 				return Edge(
 					position: edgeOffset + index,
 					target: target,
-					// The scope’s fill edges follow its property edges (`SeamSiteWalk.filledHole(ofEdge:)`).
-					hole: node.key.isFill ? scope.hole(ofFillBeforeLast: targets.count - 1 - index) : nil,
+					hole: hole,
 					opensSendableFunction: facts.opens.opensSendableFunction || positionsOfSendableFills.contains(edgeOffset + index),
-					fillsPlainPlace: positionsOfPlainPlaces.contains(edgeOffset + index),
+					fillCapturesLevelOfCall: hole.map { !$0.property.propertyType.isSendable && !positionsOfPlainPlaces.contains(edgeOffset + index) } ?? false,
 					closesLoop: node.scope.seamCall != nil && tree.dominates(targetIndex, typeIndex),
 					buildPosition: facts.buildPosition,
 					loop: facts.loop,
