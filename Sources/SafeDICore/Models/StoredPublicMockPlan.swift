@@ -81,6 +81,19 @@ public struct StoredPublicMockPlan: Sendable {
 		parameters.filter { $0.access >= tier }.map { $0.atTier(tier) }
 	}
 
+	/// The types that the mock doesn't build: those of its places and of the parameters that a dependency in its tree receives.
+	/// Its caller builds each that it can.
+	var typesLeftOpen: Set<TypeDescription> {
+		(parameters + noTierParameters).reduce(into: Set(holes.map(\.instantiatedType))) { types, parameter in
+			switch parameter.role {
+			case let .received(property, _):
+				types.insert(property.typeDescription.asInstantiatedType)
+			case .forwarded, .constructionDefault, .overrides, .optionalBuilder:
+				break
+			}
+		}
+	}
+
 	/// `receivers`, by the label of the dependency each receives.
 	var receiversByLabel: [String: [Receiver]] {
 		Dictionary(grouping: receivers) { $0.dependency.property.label }

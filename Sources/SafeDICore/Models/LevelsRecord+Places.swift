@@ -860,7 +860,7 @@ private struct LevelsRecordReader {
 		let declaredSitePath = way.declaredPath.dropLast() + [SeamSignature.Hole.DeclaredProperty(property: place.property, declaringType: place.ownerType, declarationLocation: place.declarationLocation)]
 		let notWithheld = Set(notHanded.declarationsNotWithheld)
 		let declarationsBound = if notHanded.bindsWhatItsWayDeclares {
-			declarationsBound(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType), besidesThoseOf: fields, notWithheld: notWithheld)
+			declarationsBound(byTypes: (way.passedUpRoute + declaredSitePath).compactMap(\.declaringType) + notHanded.typesOffItsWay, besidesThoseOf: fields, notWithheld: notWithheld)
 		} else {
 			DeclarationsBound(ofSharedLabels: [:], notBound: Set(notHanded.declarationsNotBound), notWithheld: notWithheld)
 		}

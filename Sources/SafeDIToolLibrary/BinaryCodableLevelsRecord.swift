@@ -297,6 +297,7 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 				BinaryLayoutField("wrappersHiddenByFields", absentWhenEmpty: \.wrappersHiddenByFields),
 				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
 				BinaryLayoutField("bindsWhatItsWayDeclares", \.bindsWhatItsWayDeclares),
+				BinaryLayoutField("typesOffItsWay", absentWhenEmpty: \.typesOffItsWay),
 				BinaryLayoutField("declarationsNotBound", absentWhenEmpty: \.declarationsNotBound),
 				BinaryLayoutField("labelsNotOnWay", absentWhenEmpty: \.labelsNotOnWay),
 				BinaryLayoutField("declarationsNotWithheld", absentWhenEmpty: \.declarationsNotWithheld),
@@ -314,6 +315,7 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 			wrappersHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			bindsWhatItsWayDeclares: fieldFlags.next(),
+			typesOffItsWay: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			declarationsNotBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			labelsNotOnWay: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			declarationsNotWithheld: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
@@ -331,6 +333,7 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 		writer.writeAbsentWhenEmpty(wrappersHiddenByFields, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
 		fieldFlags.append(bindsWhatItsWayDeclares)
+		writer.writeAbsentWhenEmpty(typesOffItsWay, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(declarationsNotBound, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(labelsNotOnWay, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(declarationsNotWithheld, flaggedIn: &fieldFlags)

@@ -487,6 +487,78 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	/// `Page` opens each pane itself and through `Side`, which it builds first, so the plan is told of the longer way first and the file
+	/// of the shorter. The place in a pane lies beneath the builders that both declare, and `Side` lacks the `side` that `Page` hands
+	/// on: the file names `Side` beside the types on its own way. With no plan stored, `App` worked the mock out again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlan_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
+		let paneBuilders = (0..<3).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
+
+			\(Self.type("Side", properties: paneBuilders))
+
+			\((0..<3).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
+	}
+
+	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
+	/// `Cart`’s place through its plain builder too. The lists that correct that place hold for the mock’s own builder: read back by
+	/// the kind of the builder that opens the level, they seemed to say nothing, and `Upper`’s file left `Hall`’s plan out.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlans_whenAnotherLibrarysCircleOpensItsLevelByAnotherKindOfBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Token", properties: []))
+			"""]),
+			ModuleFixture(name: "Lower", packageName: "shop", swiftFileContentByFilePath: ["Lower.swift": """
+			import Base
+			import SafeDI
+
+			\(Self.type("Cart", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let detailBuilder: SendableInstantiator<Search>", "@Instantiated public let gate: any Gate"]))
+
+			\(Self.type("Search", properties: ["@Instantiated public let token: Token", "@Instantiated public let helpBuilder: Instantiator<Shelf>"]))
+
+			\(Self.type("Shelf", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let listBuilder: Instantiator<Cart>"]))
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Base
+			import Lower
+			import SafeDI
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let token: Token", "@Instantiated public let detailBuilder: SendableInstantiator<Door>"]))
+
+			\(Self.type("Door", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let helpBuilder: SendableInstantiator<Stair>", "@Instantiated public let next: Cart"]))
+
+			\(Self.type("Stair", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let listBuilder: SendableInstantiator<Hall>", "@Received(onlyIfAvailable: true) public let token: Token?"]))
+			"""], dependencies: ["Base", "Lower"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Upper"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Hall", "Stair"])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_generatesOnce_whenItReadsThePlansOfMocksThatOpenNineDoors() async throws {
@@ -672,6 +744,126 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		        let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
 		        return Home(page: page)
 		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Middle` lists `Halls`, but not `Bottom`, which `Halls` lists, so `Screen`’s plan leaves `Lamp` open. `Top` lists `Bottom`, but not
+	/// `Halls`: only `Screen`’s plan tells it that its own mock builds `Lamp`, whose public mock the parameter’s default calls.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_callsMockOfATypeThatTheCalledMocksPlanLeavesOpen_whenModuleOfTheTypeBetweenIsNotListed() async throws {
+		let integration = MultiModuleIntegration.moduleInfo
+		let modules = [
+			ModuleFixture(name: "Bottom", packageName: "shop", swiftFileContentByFilePath: ["Bottom.swift": """
+			import SafeDI
+
+			\(Self.type("Lamp", attribute: "(generateMock: .public)", initializerAccess: "", properties: []))
+			"""]),
+			ModuleFixture(name: "Halls", packageName: "shop", swiftFileContentByFilePath: ["Halls.swift": """
+			import Bottom
+			import SafeDI
+
+			\(Self.type("Hall", properties: ["@Instantiated public let lamp: Lamp"]))
+			"""], dependencies: ["Bottom"]),
+			ModuleFixture(name: "Middle", packageName: "shop", swiftFileContentByFilePath: ["Middle.swift": """
+			import Halls
+			import SafeDI
+
+			\(Self.type("Screen", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Halls"]),
+			ModuleFixture(name: "Top", packageName: "shop", swiftFileContentByFilePath: ["Top.swift": """
+			import Bottom
+			import Middle
+			import SafeDI
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let screen: Screen"]))
+			"""], dependencies: ["Bottom", "Middle"]),
+		]
+		let count = GenerationWorkCount(of: [.generatingAgainWithoutStoredBlocks])
+		let output = try await GenerationWork.$observer.withValue(count.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesToDelete)
+		}
+		#expect(count.elementCount == 0)
+		#expect(output.modules["Top"]?.generatedFiles["Top.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Bottom)
+		import Bottom
+		#endif
+		#if canImport(Halls)
+		import Halls
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Page {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        public var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    public static func mock(
+		        lampBuilder: (() -> Lamp)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        Page.__safeDI_mock(lampBuilder: lampBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        lampBuilder __safeDI_lampBuilder: (() -> Lamp)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        func __safeDI_lampBuilder_() -> Screen.SafeDIMockScope_Lamp.__safeDI_Builder<Lamp> {
+		            .init(hall: { _ in __safeDI_hall() })
+		        }
+		        func __safeDI_hall() -> Screen.SafeDIMockScope_Lamp.Hall_Scope.__safeDI_Builder<Lamp> {
+		            .init(lamp: { _ in __safeDI_lamp() })
+		        }
+		        func __safeDI_lamp() -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_CBF29CE484222325.self\(integration.seamCallComment(type: "Lamp", declaringModule: "Bottom"))
+		            return Lamp.__safeDI_mock()
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_344F5DB539193CDB.self\(integration.seamCallComment(type: "Screen", declaringModule: "Middle"))
+		            return Screen.__safeDI_mock(lampBuilder: __safeDI_lampBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_lampBuilder_(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Page(screen: screen)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_mock_60E552021D3999A9 {}
 		}
 		#endif
 		""")
@@ -1677,6 +1869,7 @@ extension LevelsRecord {
 				wrappersHiddenByFields: notHanded.wrappersHiddenByFields,
 				boundFromCallersArgument: notHanded.boundFromCallersArgument,
 				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
+				typesOffItsWay: notHanded.typesOffItsWay,
 				declarationsNotBound: notHanded.declarationsNotBound,
 				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
 				declarationsNotWithheld: notHanded.declarationsNotWithheld,
