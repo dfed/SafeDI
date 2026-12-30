@@ -1113,6 +1113,43 @@ struct SafeDIToolReleaseAcceptanceTests {
 		))
 	}
 
+	/// 2.4.6 hands a library's initializer the builder of a place in the form its first reader asks for; this tree takes the
+	/// other form too where a second reader asks for that one.
+	@Test(arguments: [("panelSendableBuilder", "panelBuilder"), ("panelBuilder", "panelSendableBuilder")])
+	func classify_comparesTheInitializersWithSamplesOfOneName_whenCurrentTakesTheOtherFormOfABuilderToo(olderLabel: String, addedLabel: String) {
+		let olderProbe = DifferentialValueProbe(name: "S0_Root0(lamp: a sample, \(olderLabel): each place)", expression: #"S0_Root0(lamp: sample("lamp"), \#(olderLabel): builder0("\#(olderLabel)"))"#)
+		let currentName = "S0_Root0(lamp: a sample, \(addedLabel): each place, \(olderLabel): each place)"
+		let currentProbe = DifferentialValueProbe(name: currentName, expression: #"S0_Root0(lamp: sample("lamp"), \#(addedLabel): builder0("\#(addedLabel)"), \#(olderLabel): builder1("\#(olderLabel)"))"#)
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(generatedFiles: ["Old.swift": ""]), current: .cleanRun()) { generatedFiles in
+			[generatedFiles["Old.swift"] == nil ? currentProbe : olderProbe]
+		}
+		#expect(classification == .comparesValues(
+			GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, rootProbeCount: 1),
+			probes: [DifferentialValueProbe(
+				name: currentName,
+				expression: #"S0_Root0(lamp: sample("lamp"), \#(addedLabel): builder0("\#(olderLabel)"), \#(olderLabel): builder1("\#(olderLabel)"))"#,
+				knownRightExpression: olderProbe.expression,
+			)],
+		))
+	}
+
+	@Test(arguments: [
+		"S0_Root0(lampBuilder: each place, panelBuilder: each place)",
+		"S0_Root0(lamp: a sample, panelBuilder: each place)",
+		"S0_Root1(panelBuilder: each place, panelSendableBuilder: each place)",
+	])
+	func classify_reportsValuesNotCompared_whenOnlyTheOlderReleasesInitializerIsCalledAndNoParameterIsLost(currentName: String) {
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(generatedFiles: ["Old.swift": ""]), current: .cleanRun()) { generatedFiles in
+			[DifferentialValueProbe("S0_Root0()"), DifferentialValueProbe(generatedFiles["Old.swift"] == nil ? currentName : "S0_Root0(panelBuilder: each place)")]
+		}
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(
+			verdictClass: .valuesNotCompared,
+			rootProbeCount: 1,
+			skippedProbeCounts: [.onlyCurrentGenerates: 1, .onlyOlderReleaseGenerates: 1],
+			details: "Only the older release’s generated code offers what these probes call, though no parameter of it is lost, and no probe of this tree’s generated code is compared with them:\nS0_Root0(panelBuilder: each place)",
+		)))
+	}
+
 	/// A probe that only the older release's code gets hides whatever it compared, so it is no skip where this tree offers
 	/// the same entry.
 	@Test

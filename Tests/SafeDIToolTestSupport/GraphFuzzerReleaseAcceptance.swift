@@ -448,9 +448,11 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 /// Why a probe of one release's generated code was not compared: the other release generated no such probe, or nothing can
 /// be handed to the mock it would call.
 enum GraphFuzzerReleaseProbeSkip: String, CaseIterable, Comparable, Sendable {
-	/// Only this tree generates the probe, such as a mock whose parameters all gained defaults.
+	/// Only this tree generates the probe, such as a mock whose parameters all gained defaults. One that takes a builder in
+	/// a second form is compared all the same (`GraphFuzzerReleaseAcceptance.pairsAcrossBuilderForms(older:current:)`).
 	case onlyCurrentGenerates = "only-current"
-	/// Only the older release generates the probe.
+	/// Only the older release generates the probe, which calls a parameter this tree lost (`lostParameters`): where none is
+	/// lost, the values count as not compared.
 	case onlyOlderReleaseGenerates = "only-older-release"
 	/// A mock this tree generates requires a parameter of a type without a sample (`GraphFuzzerSampleValues`).
 	case requiresParameterWithoutSample = "no-sample"
@@ -672,21 +674,26 @@ enum GraphFuzzerReleaseAcceptance {
 			let currentProbes = try probes(generatedFiles)
 			let olderProbes = try probes(olderGeneratedFiles)
 			let olderExpressionByName = Dictionary(olderProbes.map { ($0.name, $0.expression) }, uniquingKeysWith: { first, _ in first })
-			let olderProbeNames = Set(olderExpressionByName.keys)
 			let currentProbeNames = Set(currentProbes.map(\.name))
+			let pairsAcrossBuilderForms = pairsAcrossBuilderForms(
+				older: olderProbes.filter { !currentProbeNames.contains($0.name) },
+				current: currentProbes.filter { olderExpressionByName[$0.name] == nil },
+			)
+			let onlyCurrentProbeNames = currentProbeNames.subtracting(olderExpressionByName.keys).subtracting(pairsAcrossBuilderForms.map(\.probe.name))
+			let onlyOlderProbeNames = Set(olderExpressionByName.keys).subtracting(currentProbeNames).subtracting(pairsAcrossBuilderForms.map(\.olderName))
 			// A probe's name says what it calls and with what; the two releases may spell the arguments' types otherwise.
 			let comparedProbes = currentProbes.compactMap { probe in
 				olderExpressionByName[probe.name].map { olderExpression in
 					olderExpression == probe.expression ? probe : DifferentialValueProbe(name: probe.name, expression: probe.expression, knownRightExpression: olderExpression)
 				}
-			}
+			} + pairsAcrossBuilderForms.map(\.probe)
 			let currentProbeNamesByEntry = probeNamesByEntry(generatedFiles)
 			for skip in GraphFuzzerReleaseProbeSkip.allCases {
 				let count = switch skip {
 				case .onlyCurrentGenerates:
-					currentProbeNames.subtracting(olderProbeNames).count
+					onlyCurrentProbeNames.count
 				case .onlyOlderReleaseGenerates:
-					olderProbeNames.subtracting(currentProbeNames).count
+					onlyOlderProbeNames.count
 				case .requiresParameterWithoutSample:
 					currentProbeNamesByEntry.values.count(where: \.isEmpty)
 				}
@@ -702,8 +709,70 @@ enum GraphFuzzerReleaseAcceptance {
 			guard lostProbeNames.isEmpty else {
 				return .decided(valuesNotCompared(verdict, because: "Nothing writes these probes for this tree’s generated code, which offers what they call as the older release does. The probes’ writer knows no value for a type as this tree spells it:\n\(lostProbeNames.sorted().joined(separator: "\n"))"))
 			}
+			guard onlyOlderProbeNames.isEmpty || !lostParameters.isEmpty else {
+				return .decided(valuesNotCompared(verdict, because: "Only the older release’s generated code offers what these probes call, though no parameter of it is lost, and no probe of this tree’s generated code is compared with them:\n\(onlyOlderProbeNames.sorted().joined(separator: "\n"))"))
+			}
 			return .comparesValues(verdict, probes: comparedProbes)
 		}
+	}
+
+	/// The probes of one entry whose labels alone tell the releases apart: this tree's takes a builder in a second form too,
+	/// `panelBuilder` beside `panelSendableBuilder`, where the older release's takes one of the two. Each compares the older
+	/// release's call with this tree's, whose two forms build samples of one name, the older one's.
+	private static func pairsAcrossBuilderForms(older olderProbes: [DifferentialValueProbe], current currentProbes: [DifferentialValueProbe]) -> [(olderName: String, probe: DifferentialValueProbe)] {
+		olderProbes.compactMap { olderProbe in
+			let olderCall = ProbeCall(probeName: olderProbe.name)
+			let olderLabels = Set(olderCall.arguments.map(\.label))
+			for currentProbe in currentProbes {
+				let currentCall = ProbeCall(probeName: currentProbe.name)
+				let addedLabels = currentCall.arguments.map(\.label).filter { !olderLabels.contains($0) }
+				let olderLabelByAddedLabel = Dictionary(addedLabels.compactMap { label in otherBuilderForm(of: label).map { (label, $0) } }, uniquingKeysWith: { first, _ in first })
+				guard currentCall.callee == olderCall.callee,
+				      olderLabelByAddedLabel.count == addedLabels.count,
+				      olderLabelByAddedLabel.values.allSatisfy(olderLabels.contains),
+				      currentCall.arguments.filter({ olderLabelByAddedLabel[$0.label] == nil }).map(\.text) == olderCall.arguments.map(\.text)
+				else {
+					continue
+				}
+				let expression = olderLabelByAddedLabel.reduce(currentProbe.expression) { expression, labels in
+					expression.replacingOccurrences(of: "\"\(labels.key)\"", with: "\"\(labels.value)\"")
+				}
+				return (olderProbe.name, DifferentialValueProbe(name: currentProbe.name, expression: expression, knownRightExpression: olderProbe.expression, followedLabels: currentProbe.followedLabels))
+			}
+			return nil
+		}
+	}
+
+	/// `panelSendableBuilder` for `panelBuilder` and the reverse, or `nil` where `label` names no builder.
+	private static func otherBuilderForm(of label: String) -> String? {
+		let sendableSuffix = "SendableBuilder"
+		let plainSuffix = "Builder"
+		if label.hasSuffix(sendableSuffix) {
+			return label.dropLast(sendableSuffix.count) + plainSuffix
+		} else {
+			return label.hasSuffix(plainSuffix) ? label.dropLast(plainSuffix.count) + sendableSuffix : nil
+		}
+	}
+
+	/// What a probe calls and with what, as its name spells them: `Root(panelBuilder: each place)`.
+	private struct ProbeCall {
+		init(probeName: String) {
+			callee = String(probeName.prefix { $0 != "(" })
+			var texts = [""]
+			var depth = 0
+			for character in probeName.dropFirst(callee.count + 1).dropLast() {
+				if character == ",", depth == 0 {
+					texts.append("")
+				} else {
+					depth += "([{".contains(character) ? 1 : ")]}".contains(character) ? -1 : 0
+					texts[texts.count - 1].append(character)
+				}
+			}
+			arguments = texts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map { (label: String($0.prefix { $0 != ":" }), text: $0) }
+		}
+
+		let callee: String
+		let arguments: [(label: String, text: String)]
 	}
 
 	/// Completes a verdict that compared values with the comparison's result: B when no probe differs, F when one does,
