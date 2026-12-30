@@ -80,6 +80,32 @@ struct SafeDIToolLibraryHandedMemoGrowthTests: ~Copyable {
 		#expect(labels == [88, 184, 376])
 	}
 
+	/// Each library of a chain fills both places of the one before with types that leave two more places open, so twice as many
+	/// ways lead to the app's fills with each library. A level that the ways pass through hands the same on whichever way led to
+	/// it, so the app's work grows with the libraries alone.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_passesEachLevelOfLibrariesOnce_whenEachLibraryOfChainFillsTwoPlaces() async throws {
+		let countedSteps = [GenerationWork.Step.findingFunctionsOfCarriedLevels, .foldingFillSendability, .findingMemosHandedToFills]
+		var steps = [[Int]]()
+		for libraries in [4, 6, 8] {
+			let modules = Self.appAboveChain(libraries: libraries)
+			// What the libraries take isn’t counted: the code of a library of the chain itself has a function for each way.
+			var stepsOfModules = [[Int]]()
+			for modules in [modules, Array(modules.dropLast())] {
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+				stepsOfModules.append(countedSteps.map { step in work.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 } })
+			}
+			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
+		}
+		#expect(steps == [[26, 18, 134], [42, 34, 206], [58, 50, 278]])
+	}
+
 	// MARK: Shapes
 
 	/// A library whose `House` makes `lamps` lamps and `ways` halls, each of which makes a title and opens the same `Room`
@@ -128,6 +154,46 @@ struct SafeDIToolLibraryHandedMemoGrowthTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: services.map { "import Shapes\n\n" + $0 } + [
 				"import Screens\nimport Shapes\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let frame: Frame"]),
 			], dependencies: ["Shapes", "Screens"]),
+		]
+	}
+
+	/// A type that fulfills `place`, a protocol of another module.
+	private static func typeFulfilling(_ place: String, named name: String, declarations: [String]) -> String {
+		"@Instantiable(fulfillingAdditionalTypes: [(any \(place)).self])" + seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: ", \(place)").dropFirst("@Instantiable".count)
+	}
+
+	/// An app that holds the last of `libraries` libraries, and fills both its places with types that read `token`. Each library
+	/// holds the one before it and fills both its places, and a type of its own receives `token`, which the app makes.
+	private static func appAboveChain(libraries: Int) -> [ModuleFixture] {
+		func places(ofLibrary library: Int) -> [String] {
+			["@Instantiated let first: any First\(library)", "@Instantiated let second: any Second\(library)"]
+		}
+		let shapes = ModuleFixture(name: "Shapes", packageName: "Shop", swiftFileContent: [
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+		])
+		let chain = (0..<libraries).map { library in
+			let imports = "import Shapes\n" + (0..<library).map { "import Chain\($0)\n" }.joined() + "\n"
+			let fills = library == 0 ? [] : ["First", "Second"].map { place in
+				imports + typeFulfilling("\(place)\(library - 1)", named: "\(place)Of\(library)", declarations: places(ofLibrary: library))
+			}
+			return ModuleFixture(name: "Chain\(library)", packageName: "Shop", swiftFileContent: [
+				"public protocol First\(library): AnyObject {}\npublic protocol Second\(library): AnyObject {}",
+				imports + seamFixtureType(named: "Reader\(library)", isFinalClass: true, declarations: ["@Received let token: Token"]),
+				imports + seamFixtureType(
+					named: "Library\(library)",
+					isSeam: true,
+					isFinalClass: true,
+					declarations: ["@Instantiated let reader: Reader\(library)"] + (library == 0 ? places(ofLibrary: 0) : ["@Instantiated let library: Library\(library - 1)"]),
+				),
+			] + fills, dependencies: ["Shapes"] + (0..<library).map { "Chain\($0)" })
+		}
+		let imports = "import Shapes\n" + (0..<libraries).map { "import Chain\($0)\n" }.joined() + "\n"
+		return [shapes] + chain + [
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["First", "Second"].map { place in
+				imports + typeFulfilling("\(place)\(libraries - 1)", named: "\(place)End", declarations: ["@Received let token: Token"])
+			} + [
+				imports + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let library: Library\(libraries - 1)"]),
+			], dependencies: ["Shapes"] + (0..<libraries).map { "Chain\($0)" }),
 		]
 	}
 

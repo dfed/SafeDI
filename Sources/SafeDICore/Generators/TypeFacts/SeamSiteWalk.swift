@@ -598,6 +598,29 @@ struct SeamSiteWalk {
 		return reused.isEmpty ? nil : reused
 	}
 
+	/// Whether anything beneath `fill`, which `step` enters, differs for being beneath it, besides the labels that reach it: a call
+	/// that enters it again, beneath it or beneath another fill of its call. What that other fill declares hides labels from this
+	/// one's places in the round it opens, so an error about them names this fill's place too. `reachedByCaller` gives what the
+	/// calls of the step's caller reach (`reachedBeneathCalls(of:)`), and is asked only where nothing beneath the fill itself tells.
+	func isToldOfBeneathItsCall(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, reachedByCaller: () -> ReachedBeneathCalls) -> Bool {
+		// The world holds no fill for the step, so nothing says what enters it again. Every fill of the tree has a bit.
+		guard fill >= 0, let fillBit = reach.bitByFill[world.takenFill(world.fills[Int(fill)])] else { return true }
+		if reach.contains(fillBit, beneath: step.callee) {
+			return true
+		} else if let bit = reach.bitByCycle[world.cycle(of: world.declaration(of: step.callee))],
+		          world.calls(of: step.callee).contains(where: { $0 >= 0 && tree.variants.contains($0) && reach.contains(bit, beneath: $0) })
+		{
+			return true
+		} else {
+			return reachedByCaller().contains(fillBit)
+		}
+	}
+
+	/// What the calls of `variant` reach, its fills' among them.
+	func reachedBeneathCalls(of variant: VariantID) -> ReachedBeneathCalls {
+		ReachedBeneathCalls(callees: world.calls(of: variant).filter { $0 >= 0 && tree.variants.contains($0) }, in: reach)
+	}
+
 	/// The innermost fill on `route` that builds the same as `fill`, one of the world's fills, with its position.
 	private static func lastFill(on route: [SeamSiteWalkStep], buildingTheSameAs fill: Int32, firstFillBuildingTheSame: TypeFactsTreeColumn<Int32>) -> (position: Int, fill: Int32)? {
 		for (position, step) in route.enumerated().reversed() {
@@ -1660,7 +1683,7 @@ struct SeamSiteWalk {
 	/// Of each variant, by bit, the cycle identities that recur in the world (held by two nodes, or by a node on a cycle)
 	/// and the fills its fill edges pass, of every declaration its subtree reaches: what a key keeps of the route
 	/// above (`key(of:fillEdge:above:)`). One fold per world over the edges some route builds in line and the fill edges.
-	private struct ReachSets {
+	fileprivate struct ReachSets {
 		/// Each recurring cycle identity's bit.
 		let bitByCycle: [CycleID: Int]
 		/// Each passed fill's bit, after the cycles'.
@@ -1684,9 +1707,28 @@ struct SeamSiteWalk {
 			Self.contains(bit, at: variants.position(of: Int(variant)) * wordCount, of: wordsOutsideFills)
 		}
 
-		private static func contains(_ bit: Int, at firstWord: Int, of words: [UInt64]) -> Bool {
+		fileprivate static func contains(_ bit: Int, at firstWord: Int, of words: [UInt64]) -> Bool {
 			words[firstWord + bit / 64] & (1 << UInt64(bit % 64)) != 0
 		}
+	}
+
+	/// The loops and fills that come again beneath any of the calls one variant makes (`ReachSets`).
+	struct ReachedBeneathCalls {
+		fileprivate init(callees: [VariantID], in reach: ReachSets) {
+			words = callees.reduce(into: [UInt64](repeating: 0, count: reach.wordCount)) { words, callee in
+				let firstWord = reach.variants.position(of: Int(callee)) * reach.wordCount
+				for word in words.indices {
+					words[word] |= reach.words[firstWord + word]
+				}
+			}
+			GenerationWork.record(callees.count * reach.wordCount, by: .joiningWhatSeamSitesReach)
+		}
+
+		fileprivate func contains(_ bit: Int) -> Bool {
+			ReachSets.contains(bit, at: 0, of: words)
+		}
+
+		private let words: [UInt64]
 	}
 
 	let world: TypeFactsGraph
@@ -1971,31 +2013,34 @@ struct SeamSiteWalk {
 	}
 
 	/// `ownWords`, `wordCount` for each variant of `tree`, with those of every variant a variant reaches joined into its own,
-	/// up `callers`.
+	/// up `callers`. The variants of a loop reach one another, so they have the same words, which are joined once for the loop:
+	/// joining them variant by variant went round the loop again for each word that another of its variants brought.
 	private static func joiningIntoCallers(_ ownWords: [UInt64], wordCount: Int, of tree: TypeFactsTree, callers: TypeFactsTreeColumn<[VariantID]>) -> [UInt64] {
-		var words = ownWords
-		var pending = Array(tree.variants)
-		var wordsJoined = 0
-		defer { GenerationWork.record(wordsJoined, by: .joiningWhatSeamSitesReach) }
-		while let variant = pending.popLast() {
-			let firstWord = tree.variants.position(of: Int(variant)) * wordCount
-			wordsJoined += callers[Int(variant)].count * wordCount
-			for caller in callers[Int(variant)] {
-				let callersFirstWord = tree.variants.position(of: Int(caller)) * wordCount
-				var changed = false
+		let callersByPosition = tree.variants.map { variant in
+			Set(callers[Int(variant)].map { tree.variants.position(of: Int($0)) })
+		}
+		let loopByPosition = ScopeGenerator.stronglyConnectedComponents(of: callersByPosition)
+		var positionsByLoop = [[Int]](repeating: [], count: (loopByPosition.max() ?? -1) + 1)
+		for (position, loop) in loopByPosition.enumerated() {
+			positionsByLoop[loop].append(position)
+		}
+		var wordsByLoop = [UInt64](repeating: 0, count: positionsByLoop.count * wordCount)
+		// A loop is numbered after every loop that calls it, so the last one has all its words before they go to its callers.
+		for (loop, positions) in positionsByLoop.enumerated().reversed() {
+			for position in positions {
 				for word in 0..<wordCount {
-					let joined = words[callersFirstWord + word] | words[firstWord + word]
-					if joined != words[callersFirstWord + word] {
-						words[callersFirstWord + word] = joined
-						changed = true
-					}
+					wordsByLoop[loop * wordCount + word] |= ownWords[position * wordCount + word]
 				}
-				if changed {
-					pending.append(caller)
+			}
+			let loopsCalling = Set(positions.flatMap { callersByPosition[$0].map { loopByPosition[$0] } }).subtracting([loop])
+			for loopCalling in loopsCalling {
+				for word in 0..<wordCount {
+					wordsByLoop[loopCalling * wordCount + word] |= wordsByLoop[loop * wordCount + word]
 				}
 			}
 		}
-		return words
+		GenerationWork.record(tree.variants.reduce(0) { $0 + callers[Int($1)].count } * wordCount, by: .joiningWhatSeamSitesReach)
+		return loopByPosition.flatMap { wordsByLoop[($0 * wordCount)..<(($0 + 1) * wordCount)] }
 	}
 
 	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call. With it, whether the

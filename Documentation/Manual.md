@@ -1136,6 +1136,36 @@ let feature = ExportFeature(exportService: exportService, uploaderBuilder: {
 
 Swift doesn’t check a builder you write by hand for an actor in the seam’s tree, whichever module declares the actor, so don’t share unprotected objects with it: the actor and your code could change them at the same time. The same goes for a builder you pass to an actor’s generated `mock()`: don’t let it return an unprotected object that your test goes on using. And where an actor holds a class you mark `@unchecked Sendable`, Swift takes your word for everything that stands beneath that class, the objects your app puts in its holes included: protect them yourself, or make them `Sendable`.
 
+### One module per screen
+
+Screens that open one another can each be a seam in a module of its own. Declare the builder of every screen, the first one’s included, as an `@Instantiated` property of one type that sees them all, and let each screen receive the builders of the screens it opens:
+
+```swift
+// In module Settings, which does not see `ProfileScreen`. Profile’s `ProfileScreen` receives `settingsBuilder` alike.
+@Instantiable(generateDependencyTree: true)
+public final class SettingsScreen: Instantiable, Screen {
+    public init(profileBuilder: ErasedInstantiator<(), any Screen>) {
+        self.profileBuilder = profileBuilder
+    }
+
+    @Received let profileBuilder: ErasedInstantiator<(), any Screen>
+}
+
+// In module Navigation, which sees every screen.
+@Instantiable(generateDependencyTree: true)
+public final class Navigator: Instantiable {
+    public init(settingsBuilder: ErasedInstantiator<(), any Screen>, profileBuilder: ErasedInstantiator<(), any Screen>) {
+        self.settingsBuilder = settingsBuilder
+        self.profileBuilder = profileBuilder
+    }
+
+    @Instantiated(fulfilledByType: "SettingsScreen") let settingsBuilder: ErasedInstantiator<(), any Screen>
+    @Instantiated(fulfilledByType: "ProfileScreen") let profileBuilder: ErasedInstantiator<(), any Screen>
+}
+```
+
+Do not also instantiate these builders on the screens. The generated code of each module that sees the screens would then hold the tree beneath each of them, so the code would grow much faster than the count of screens. Where screens also lead back to each other in a long loop, SafeDI can take minutes from about fifteen screens on. Screens that receive the builders have neither problem, however they open each other.
+
 ## Mock generation
 
 SafeDI can automatically generate `mock()` methods for `@Instantiable` types, drastically simplifying testing and SwiftUI previews.

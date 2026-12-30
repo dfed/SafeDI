@@ -182,15 +182,14 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		// `Home` hands each list the lists bound before it, so the steps that list what a place is handed grow with the pairs of
 		// lists, as they do with the calls above, and are held to the exact counts. So does the form of every label `Home`
-		// declares, which the walk of the ways to the places holds on the way to each list, and each place says of every list
-		// bound on the way to it that a caller can’t read it.
-		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .presentingPassedUpPlaces, .makingDeclarationsPlacesLack, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		// declares, which the walk of the ways to the places holds on the way to each list.
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .presentingPassedUpPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [362, 1_178, 4_154])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [374, 1_206, 4_214])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
-		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [82, 210, 658])
+		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [58, 98, 178])
 	}
 
 	/// Each place of `Row` that `Home`’s module fills gives `Row`’s level in `Home`’s tree one member at the place of the list.
