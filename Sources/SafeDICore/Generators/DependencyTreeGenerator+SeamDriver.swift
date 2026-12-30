@@ -2166,22 +2166,30 @@ extension DependencyTreeGenerator {
 			let holdsLoopThroughFill = reading.world.map { world in
 				reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true
 			} ?? false
-			if holdsLoopThroughFill {
-				reading.siteWalk?.sitesRead = .keepsFirstReading
-			}
-			try readHoles(of: &reading)
-			shapeBuilders(of: &reading)
-			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
-			// from the builders. The places are read once more, and only where such a loop has a step without a level of its own.
 			if holdsLoopThroughFill, let world = reading.world {
-				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable, in: world.world)
-				if reading.siteWalk?.reentryMemo.canTellOfLoops() == true {
-					// The second reading makes both anew, and holding them meanwhile held what each way tells of twice.
-					reading.holes = []
-					reading.shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
-					try readHoles(of: &reading)
-					shapeBuilders(of: &reading)
+				// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
+				// from the builders. The places are read with the levels that the reading before this one found, and once more only
+				// where the builders show others, or where no reading came before and such a loop has a step without a level of its own.
+				func canTell(ofLevelsIn scopeEnums: [SeamSignature.ScopeEnum]) -> Bool {
+					reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: scopeEnums, of: reading.seam.concreteInstantiable, in: world.world)
+					return reading.siteWalk?.reentryMemo.canTellOfLoops() == true
 				}
+				let scopeEnumsBefore = (knownSeamRoots[reading.seam.concreteInstantiable] ?? nil)?.signature.scopeEnums ?? []
+				let startsFromLevelsBefore = !scopeEnumsBefore.isEmpty && canTell(ofLevelsIn: scopeEnumsBefore)
+				if !startsFromLevelsBefore {
+					reading.siteWalk?.reentryMemo.levelsOfSteps = nil
+				}
+				reading.siteWalk?.sitesRead = .keepsFirstReading
+				try readHoles(of: &reading)
+				shapeBuilders(of: &reading)
+				let foundLevelsBefore = startsFromLevelsBefore && reading.shapedBuilders.scopeEnums == scopeEnumsBefore
+				if !foundLevelsBefore, canTell(ofLevelsIn: reading.shapedBuilders.scopeEnums) || startsFromLevelsBefore {
+					try readHoles(of: &reading)
+					reading.shapedBuilders.hold(placesToldMore: reading.holes)
+				}
+			} else {
+				try readHoles(of: &reading)
+				shapeBuilders(of: &reading)
 			}
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)

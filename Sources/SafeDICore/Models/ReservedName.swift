@@ -257,7 +257,7 @@ public enum ReservedName: Hashable, Sendable {
 	static func seamTypeAliasName(ofSeamType seamType: TypeDescription, inModuleNamed moduleName: String) -> String {
 		let names = [moduleName] + seamType.strippingGenerics.asSource.spelledWithoutBackticks.split(separator: ".").map(String.init)
 		let spelledNames = names.map { name in
-			let spelledName = name.split(separator: "_", omittingEmptySubsequences: false).joined(separator: "_0")
+			let spelledName = name.split(separator: "_", omittingEmptySubsequences: false).map(String.init).joined(separator: "_0")
 			return spelledName.hasPrefix("0") ? "_1\(spelledName.dropFirst())" : spelledName
 		}
 		return "\(builderFunctionNamePrefix)\(spelledNames.joined(separator: "_"))".spelledAsIdentifier

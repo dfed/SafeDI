@@ -35,7 +35,7 @@ SafeDI is a compile-time dependency injection framework for Swift. Macros (`@Ins
 | `SafeDICore` | Models (`TypeDescription`, `Property`, `Instantiable`, `Dependency`), visitors (`FileVisitor`, `InstantiableVisitor`), generators (`DependencyTreeGenerator`, `TypeFactsGraph`, `NodeRecords`) |
 | `SafeDIMacros` | The macro implementations, compiled with the SafeDICore files they use; see `Sources/SafeDIMacros/CLAUDE.md` |
 | `SafeDIToolLibrary` | The CLI's `scan`, `generate`, `query` and `dump` subcommands |
-| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s root command. The commands live in a library because test targets must depend on a library |
+| `SafeDITool` | The executable, which only runs `SafeDIToolLibrary`'s `generate` or its root command. The commands live in a library because test targets must depend on a library |
 | Plugins (`SafeDIGenerator`) | SPM build tool plugin that wires the tool into the build |
 
 ### Code generation flow

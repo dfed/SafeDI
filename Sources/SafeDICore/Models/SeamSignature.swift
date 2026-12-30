@@ -1445,6 +1445,20 @@ public struct SeamSignature: Sendable {
 			storage = Storage(fields)
 		}
 
+		/// Puts the place in the case and gives it the names that `place`, the same one told of less, got when the builders were
+		/// shaped, with one copy of its fields.
+		mutating func takeShape(of place: Self) {
+			var fields = storage.fields
+			fields.enumPlace = place.enumPlace
+			fields.scopeTypeName = place.scopeTypeName
+			fields.builderLabel = place.builderLabel
+			fields.narrowerTierBuilderLabels = place.narrowerTierBuilderLabels
+			fields.internalName = place.internalName
+			fields.isSendable = place.isSendable
+			fields.wrapperFunctionName = place.wrapperFunctionName
+			storage = Storage(fields)
+		}
+
 		/// What the places one builder builds are given of it.
 		struct BuilderNames {
 			let label: String

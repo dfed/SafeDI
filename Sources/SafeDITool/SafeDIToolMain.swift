@@ -27,7 +27,16 @@
 	enum SafeDIToolMain {
 		static func main() async {
 			await SafeDITool.runningAsExecutable {
-				await SafeDIToolCommandLine.rootCommand.main()
+				guard let generate = Generate(spelledPlainly: Array(CommandLine.arguments.dropFirst())) else {
+					await SafeDIToolCommandLine.rootCommand.main()
+					return
+				}
+				// As `AsyncParsableCommand.main` runs the command it parses.
+				do {
+					try await generate.run()
+				} catch {
+					SafeDIToolCommandLine.rootCommand.exit(withError: error)
+				}
 			}
 		}
 	}

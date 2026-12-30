@@ -2916,13 +2916,9 @@ struct TypeFactsGraph: Sendable {
 		// One node above the roots, last, which leads to each: a node none but itself dominates is beneath it.
 		let aboveRoots = nodes.count
 		let dominatorTree = DominatorTree(immediateDominators: dominators.enumerated().map { $1 == $0 ? aboveRoots : $1 } + [aboveRoots], root: aboveRoots)
-		/// A type as one tree builds it.
-		struct TypeInTree: Hashable {
-			let tree: Int32
-			let type: Int32
-		}
-		func typeInTree(builtBy node: Int) -> TypeInTree {
-			TypeInTree(tree: nodes[node].key.tree, type: builtTypes[node])
+		/// A type as one tree builds it: the tree and the type.
+		func typeInTree(builtBy node: Int) -> NumberPair {
+			NumberPair(nodes[node].key.tree, builtTypes[node])
 		}
 		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
 		// closes at the other. In a mock that calls another module's public mock, a type the call takes in a fill is one node with
@@ -2972,7 +2968,7 @@ struct TypeFactsGraph: Sendable {
 		let reachesHoleClosingApart = isClosingApart.contains(true) ? reachingHoles(along: zip(leftPredecessors, predecessorsClosingApart).map { $0 + $1 }) : reachesHoleAlongLeftEdges
 		// By the parent's type and the child's property, the latest start that some declaration's edge asks for.
 		struct TypeProperty: Hashable {
-			let type: TypeInTree
+			let type: NumberPair
 			let property: Int32
 		}
 		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(roots: graph.rootNodes, sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
@@ -3035,7 +3031,7 @@ struct TypeFactsGraph: Sendable {
 			}
 			// Builders that lead to places only through fills, where no place can read the values of the places beside the builders.
 			struct BuildersBesidePlaces {
-				let type: TypeInTree
+				let type: NumberPair
 				let builders: [Int]
 				let labelsOfPlaces: [String]
 			}
