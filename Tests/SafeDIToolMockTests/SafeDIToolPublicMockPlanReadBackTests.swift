@@ -1320,39 +1320,160 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(count.elementCount == 0)
 	}
 
-	/// The check that a file's record says what the plan does stops at the first place that differs, wherever it is: `Stand` opens
-	/// a row of four stalls, in a plain and in a `@Sendable` function, and the record is one of a `Stand` whose first or last stall
-	/// makes a `lamp` more.
+	/// Each library has three screens that open one another in a circle, each with a public mock, a value and a place of its own, and
+	/// the first holds the next library's. What a level of the circle says holds on some way round it, so a mock that enters the
+	/// circle elsewhere has its record say which of it doesn't: a library that stored no plan left every module above to work out
+	/// each mock beneath. The harness compares what every module writes with the plans and without them.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlans_whenThreeMocksOfEachLibraryOpenOneAnother(sharesLabels: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: 3, sharesLabels: sharesLabels), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect((0..<3).map { output.modules["Floor\($0)"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) } == (0..<3).map { floor in (0..<3).map { "Screen\(floor)x\($0)" } })
+	}
+
+	/// The libraries as above: each one reads the plans of the next alone, and works out no mock beneath it again. Such a plan holds a
+	/// place for each library beneath, with what the libraries between declare, so that the added work grows more than fourfold for
+	/// twice the libraries; it grew sevenfold when no plan was stored.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func holdingRecordForFile_holdsNone_whenTheRecordDiffersAtTheFirstOrTheLastPlace() async throws {
-		let plan = try await planOfStand(stallWithLamp: nil)
+	mutating func generate_growsWithTheLibraries_whenThreeMocksOfEachOpenOneAnother() async throws {
+		var work = [Int]()
+		for count in [2, 4, 8] {
+			try await work.append(workReadingRecords(in: Self.chainOfCircles(count: count, sharesLabels: true)))
+		}
+		#expect(work[2] - work[1] < 6 * (work[1] - work[0]), "\(work)")
+	}
+
+	/// The check that a file's record says what the plan does stops at the first place of which it says less, wherever it is: `Stand`
+	/// opens a row of four stalls, in a plain and in a `@Sendable` function, and the plan is one of a `Stand` whose first or last
+	/// stall makes a `lamp` more than the record knows of.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_holdsNone_whenTheRecordLacksAValueOfTheFirstOrTheLastPlace() async throws {
+		let record = try await planOfStand(stallWithLamp: nil).recordInFile
 		var work = [Int]()
 		for stallWithLamp in [nil, 0, 3] {
 			let count = GenerationWorkCount(of: [.readingLevelsRecords])
-			let otherPlan = try await planOfStand(stallWithLamp: stallWithLamp)
+			let plan = try await planOfStand(stallWithLamp: stallWithLamp)
 			let planWithRecord = GenerationWork.$observer.withValue(count.observer) {
-				StoredPublicMockPlan(
-					mockedType: plan.mockedType,
-					parameters: plan.parameters,
-					noTierParameters: plan.noTierParameters,
-					tiers: plan.tiers,
-					guardTypeName: plan.guardTypeName,
-					holes: plan.holes,
-					builders: plan.builders,
-					scopeEnums: plan.scopeEnums,
-					receivers: plan.receivers,
-					typesDeclaredEscaping: plan.typesDeclaredEscaping,
-					recordInFile: otherPlan.recordInFile,
-				).holdingRecordForFile()
+				Self.plan(plan, holding: record).holdingRecordForFile()
 			}
 			#expect((planWithRecord != nil) == (stallWithLamp == nil), "stall \(String(describing: stallWithLamp))")
 			work.append(count.elementCount)
 		}
-		#expect(work == [288, 196, 280])
+		#expect(work == [232, 198, 243])
+	}
+
+	/// A record that says a value isn't on the way to a place, which the plan hands it, is refused as any other that says less than
+	/// the plan does.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_holdsNone_whenTheRecordSaysThatAValueThePlaceIsHandedIsNotOnItsWay() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfCircles(count: 1, sharesLabels: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let moduleInfoFile = try #require(output.modules["Floor0"]?.moduleInfoFile)
+		for plan in try moduleInfoFile.publicMockPlans.decoded {
+			let record = try #require(plan.recordInFile)
+			#expect(Self.plan(plan, holding: record).holdingRecordForFile() != nil)
+			#expect(Self.plan(plan, holding: record.sayingThatNoPlaceHas("token")).holdingRecordForFile()?.mockedType == nil)
+		}
+	}
+
+	/// A plan that differs from its record in one place, which has only one way, is refused: a module that read the record would
+	/// write another mock than the plan's own module.
+	@Test(arguments: PlantedFault.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_holdsNone_whenThePlanDiffersFromItsRecordInOnePlace(fault: PlantedFault) async throws {
+		let plan = try await planOfFirstRoom()
+		let record = try #require(plan.recordInFile)
+		#expect(Self.plan(plan, holding: record).holdingRecordForFile() != nil)
+		let holes = try fault.planted(in: plan.holes)
+		#expect(holes != plan.holes)
+		#expect(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile()?.mockedType == nil)
+	}
+
+	/// A plan that withholds one declaration less than its record, here for another one twice, is stored with that declaration listed
+	/// (`LevelsRecord.Place.NotHanded.declarationsNotWithheld`): what a module then reads withholds it no more.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_listsADeclaration_whenThePlanWithholdsOneLessThanItsRecord() async throws {
+		let plan = try await planOfFirstRoom()
+		let record = try #require(plan.recordInFile)
+		var holes = plan.holes
+		let last = holes.count - 1
+		let declarations = holes[last].uncarriedDeclarations
+		let declarationLeftOut = try #require(declarations.last)
+		holes[last].uncarriedDeclarations = declarations.dropLast() + declarations.prefix(1)
+		let planInFile = try #require(Self.plan(plan, holding: record, holes: holes).holdingRecordForFile())
+		let declarationsRead = try #require(planInFile.levelsRecord.placesHandedToCallers().holes.last).uncarriedDeclarations
+		#expect(Set(declarationsRead.map(\.property)) == Set(declarations.map(\.property)).subtracting([declarationLeftOut.property]))
+	}
+
+	/// The order of the places is no fault: the module that writes the file takes the file's order for its own code
+	/// (`orderingPlacesAsItsModulesFile()`), whatever order it found them in.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func orderingPlacesAsItsModulesFile_givesTheFilesOrder_whenThePlanListsItsPlacesBackwards() async throws {
+		let plan = try await planOfFirstRoom()
+		let record = try #require(plan.recordInFile)
+		let backwards = Self.plan(plan, holding: record, holes: plan.holes.reversed())
+		#expect(plan.holes.count == 3)
+		#expect(backwards.holdingRecordForFile() != nil)
+		#expect(backwards.orderingPlacesAsItsModulesFile().holes == plan.holes)
 	}
 
 	// MARK: Private
+
+	enum PlantedFault: CaseIterable, Sendable {
+		case missingPlace
+		case valuesOfTwoPlacesSwapped
+		case valueMissing
+		case valueOfAnotherType
+		case declarationOfAnotherType
+
+		func planted(in holes: [SeamSignature.Hole]) throws -> [SeamSignature.Hole] {
+			var holes = holes
+			let last = holes.count - 1
+			switch self {
+			case .missingPlace:
+				holes.removeLast()
+			case .valuesOfTwoPlacesSwapped:
+				let first = holes[0]
+				holes[0].fields = holes[last].fields
+				holes[0].uncarriedDeclarations = holes[last].uncarriedDeclarations
+				holes[last].fields = first.fields
+				holes[last].uncarriedDeclarations = first.uncarriedDeclarations
+			case .valueMissing:
+				holes[last].fields.removeLast()
+			case .valueOfAnotherType:
+				let field = try #require(holes[last].fields.first)
+				holes[last].fields[0] = SeamSignature.Hole.Field(
+					property: Property(label: field.property.label, typeDescription: .simple(name: "Stranger", generics: [])),
+					access: field.access,
+					declaringType: field.declaringType,
+					declarationLocation: field.declarationLocation,
+				)
+			case .declarationOfAnotherType:
+				let declaration = try #require(holes[last].uncarriedDeclarations.last)
+				holes[last].uncarriedDeclarations[holes[last].uncarriedDeclarations.count - 1] = SeamSignature.Hole.UncarriedDeclaration(
+					property: declaration.property,
+					declaringType: .simple(name: "Stranger", generics: []),
+					declarationLocation: declaration.declarationLocation,
+					builtAfter: declaration.builtAfter,
+					reason: declaration.reason,
+				)
+			}
+			return holes
+		}
+	}
+
+	/// The plan that `Floor0`'s file holds of the mock of `Room0`, which leads to a place in each of three libraries.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func planOfFirstRoom() async throws -> StoredPublicMockPlan {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.chainOfMocks(count: 3, fillLeadsBack: false, opensNextThroughAHall: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let moduleInfoFile = try #require(output.modules["Floor0"]?.moduleInfoFile)
+		let plans = try moduleInfoFile.publicMockPlans.decoded
+		return try #require(plans.first { $0.mockedType.asSource == "Room0" })
+	}
 
 	/// The plan that the module's file holds of `Stand.mock()`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1383,6 +1504,23 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 	}
 
 	private var filesToDelete: [URL]
+
+	/// `plan` as if its module's file held `record` of it.
+	private static func plan(_ plan: StoredPublicMockPlan, holding record: LevelsRecord?, holes: [SeamSignature.Hole]? = nil) -> StoredPublicMockPlan {
+		StoredPublicMockPlan(
+			mockedType: plan.mockedType,
+			parameters: plan.parameters,
+			noTierParameters: plan.noTierParameters,
+			tiers: plan.tiers,
+			guardTypeName: plan.guardTypeName,
+			holes: holes ?? plan.holes,
+			builders: plan.builders,
+			scopeEnums: plan.scopeEnums,
+			receivers: plan.receivers,
+			typesDeclaredEscaping: plan.typesDeclaredEscaping,
+			recordInFile: record,
+		)
+	}
 
 	/// `Kit` with the loop of `Page`, which has a public mock, and `Panel`, and `App`, whose mocked `Home` holds a `Page` and
 	/// fills its `Gate` with `Motor`.
@@ -1448,6 +1586,44 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		return [base] + floors + [app]
 	}
 
+	/// Libraries `Floor0` and on, each with three screens that open one another in a circle, and `App`, which fills their places. The
+	/// first screen of each holds the next library's first.
+	private static func chainOfCircles(count: Int, sharesLabels: Bool) -> [ModuleFixture] {
+		let base = ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+		import SafeDI
+
+		public protocol Gate: AnyObject, Sendable {}
+
+		\(type("Token", properties: []))
+		"""])
+		let floors = (0..<count).reversed().map { floor in
+			let holdsNext = floor + 1 < count
+			let labelSuffix = sharesLabels ? "" : "OfFloor\(floor)"
+			return ModuleFixture(name: "Floor\(floor)", packageName: "shop", swiftFileContentByFilePath: ["Floor\(floor).swift": """
+			import Base
+			\(holdsNext ? "import Floor\(floor + 1)\n" : "")import SafeDI
+
+			\((0..<3).map { screen in
+				type("Screen\(floor)x\(screen)", attribute: "(generateMock: .public)", initializerAccess: "", properties: [
+					"@Instantiated public let gate: any Gate",
+					"@Instantiated public let token: Token",
+					"@Instantiated public let screen\((screen + 1) % 3)\(labelSuffix)Builder: Instantiator<Screen\(floor)x\((screen + 1) % 3)>",
+				] + (holdsNext && screen == 0 ? ["@Instantiated public let next\(labelSuffix): Screen\(floor + 1)x0"] : []))
+			}.joined(separator: "\n\n"))
+			"""], dependencies: ["Base"] + (floor + 1..<count).map { "Floor\($0)" })
+		}
+		let app = ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+		import Base
+		import Floor0
+		import SafeDI
+
+		\(type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: ["@Received(onlyIfAvailable: true) public let token: Token?"]))
+
+		\(type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let screen: Screen0x0"]))
+		"""], dependencies: ["Base"] + (0..<count).map { "Floor\($0)" })
+		return [base] + floors + [app]
+	}
+
 	/// Three modules whose screens open each other in a ring, in which `Cart` leads straight back to `Home` too, beneath an app that sees all.
 	/// `Search` makes a `basket`, or `Home` does and `Search` receives it only if available.
 	private static func ringOfScreens(homeMakesBasket: Bool = false, homeReceivesBasket: Bool = false, asLibraryTypes: Bool = false) -> [ModuleFixture] {
@@ -1487,6 +1663,34 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		\(properties.map { "    \($0)" }.joined(separator: "\n"))
 		}
 		"""
+	}
+}
+
+extension LevelsRecord {
+	/// The record with `label` among those that no way to any of its places binds.
+	fileprivate func sayingThatNoPlaceHas(_ label: String) -> Self {
+		func saying(_ notHanded: Place.NotHanded) -> Place.NotHanded {
+			Place.NotHanded(
+				labelsWithheld: notHanded.labelsWithheld,
+				labelsReplaced: notHanded.labelsReplaced,
+				labelsBoundAbove: notHanded.labelsBoundAbove,
+				wrappersHiddenByFields: notHanded.wrappersHiddenByFields,
+				boundFromCallersArgument: notHanded.boundFromCallersArgument,
+				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
+				declarationsNotBound: notHanded.declarationsNotBound,
+				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
+				declarationsNotWithheld: notHanded.declarationsNotWithheld,
+			)
+		}
+		return Self(
+			builders: builders,
+			levels: levels.map { level in
+				level.mappingPlaces { _, place in
+					place.listing(notHandedByPlainBuilder: saying(place.notHandedByPlainBuilder), notHandedBySendableBuilder: saying(place.notHandedBySendableBuilder))
+				}
+			},
+			declarationsNotHanded: declarationsNotHanded,
+		)
 	}
 }
 
