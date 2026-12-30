@@ -52,6 +52,12 @@ struct SeamValuesLeftOutOfLevels {
 			labelsOnLoops[labelNumber].bits[number / 64, default: 0] |= 1 << UInt64(number % 64)
 			labelByDeclaration.append(labelNumber)
 		}
+		if reads == .requiringValue {
+			for label in labelsOnLoops.indices {
+				let number = Self.numberOfEarlierValue(of: label, besides: declarations.count)
+				labelsOnLoops[label].bits[number / 64, default: 0] |= 1 << UInt64(number % 64)
+			}
+		}
 		var levels = [SeamSignature.ScopeEnum]()
 		var positionByKey = [SeamSignature.ScopeEnum.Key: Int]()
 		for level in scopeEnums where level.key.seamType == seamType && positionByKey[level.key] == nil {
@@ -67,10 +73,18 @@ struct SeamValuesLeftOutOfLevels {
 		}
 		let levelsOnlyDeclared = Self.levelsOnlyDeclared(among: levels, besidePlainOnesWith: stepsOfPlainLevels, positionByKey: positionByKey, work: &work)
 		let levelsTakenAlone = Self.levelsTakenAlone(among: levels, positionByKey: positionByKey, work: &work)
+		let isHandedOnAround = reads == .requiringValue ? Self.levelsHandedOnAround(among: levels, of: seamType, bindingOnLoops: declarationsOnLoops, work: &work) : []
 		for (position, level) in levels.enumerated() where !levelsOnlyDeclared[position] {
 			let type = level.key.describedType ?? seamType
 			let stepsReadFromPlainLevel = levelsTakenAlone[position] ? [] : stepsOfPlainLevels[position]
 			changesOfTypes[position] = change(by: handings(ofBinding: declarationsOnLoops.boundByType[type, default: []], handingOn: []))
+			if reads == .requiringValue, isHandedOnAround[position] {
+				valuesHeldByLevel[position] = labelsOnLoops.indices.reduce(into: [:]) { values, label in
+					let number = Self.numberOfEarlierValue(of: label, besides: declarations.count)
+					values[number / 64, default: 0] |= 1 << UInt64(number % 64)
+				}
+				work += labelsOnLoops.count
+			}
 			for enumCase in level.cases {
 				guard let property = enumCase.property, !Self.isReadFromPlainLevel(enumCase, of: type, with: stepsReadFromPlainLevel) else { continue }
 				let label = numberByLabel[property.label]
@@ -92,6 +106,26 @@ struct SeamValuesLeftOutOfLevels {
 					continue
 				}
 			}
+		}
+	}
+
+	/// Whether each of `levels` may be handed on around a loop: one that comes back to its type by a step for which some level of the
+	/// type taking it has no case. A function that takes such a level holds the values of the round that opened it. Every other
+	/// level is opened in the round that reads it.
+	private static func levelsHandedOnAround(among levels: [SeamSignature.ScopeEnum], of seamType: TypeDescription, bindingOnLoops declarationsOnLoops: SeamLoopsThroughFills.DeclarationsOnLoops, work: inout Int) -> [Bool] {
+		var stepsByTypeOfPlace = [SeamSignature.HoleType: [TypeDescription: Set<SeamLevelsOfSteps.Step>]]()
+		for level in levels {
+			let type = level.key.describedType ?? seamType
+			let steps = Set(level.cases.compactMap { step(of: $0, from: type)?.inAnyFunction })
+			let stepsOfOthers = stepsByTypeOfPlace[level.key.holeType]?[type]
+			stepsByTypeOfPlace[level.key.holeType, default: [:]][type] = stepsOfOthers?.intersection(steps) ?? steps
+			work += level.cases.count
+		}
+		return levels.map { level in
+			let stepsBuildingAgain = declarationsOnLoops.stepsBuildingAgainByType[level.key.describedType ?? seamType, default: []]
+			work += stepsBuildingAgain.count
+			let stepsByType = stepsByTypeOfPlace[level.key.holeType, default: [:]]
+			return !stepsBuildingAgain.allSatisfy { stepsByType[$0.type]?.contains($0.inAnyFunction) == true }
 		}
 	}
 
@@ -196,7 +230,7 @@ struct SeamValuesLeftOutOfLevels {
 		var numbersByPlace = [SeamLevelsOfSteps.DeclaredPlace: [Int]]()
 		var labelsByPlace = [SeamLevelsOfSteps.DeclaredPlace: Set<String>]()
 		for (place, values) in valuesLeftOutByPlace() {
-			let numbers = Self.numbers(in: values)
+			let numbers = Self.numbers(in: values).filter { $0 < declarations.count }
 			work += values.count + numbers.count
 			numbersByPlace[place] = numbers
 			labelsByPlace[place] = Set(numbers.map { declarations[$0].property.label })
@@ -268,7 +302,7 @@ struct SeamValuesLeftOutOfLevels {
 		}
 		while let turn = waiting.popFirst() {
 			let level = levelsInOrder[turn]
-			let valuesAbove = valuesByLevel[level]
+			let valuesAbove = valuesByLevel[level].merging(valuesHeldByLevel[level, default: [:]], uniquingKeysWith: |)
 			let valuesOfType = apply(changesOfTypes[level], to: valuesAbove)
 			work += 1 + stepsByLevel[level].count
 			for step in stepsByLevel[level] {
@@ -298,7 +332,14 @@ struct SeamValuesLeftOutOfLevels {
 	/// its own values where these are fewer.
 	private mutating func apply(_ change: Change, to values: [Int: UInt64]) -> [Int: UInt64] {
 		var changed = change.leftOut
-		work += changed.count
+		work += changed.count + change.leftToCaller.count
+		for label in change.leftToCaller {
+			let number = Self.numberOfEarlierValue(of: label, besides: declarations.count)
+			if values[number / 64, default: 0] & (1 << UInt64(number % 64)) != 0 {
+				let firstDeclaration = labelsOnLoops[label].firstDeclaration
+				changed[firstDeclaration / 64, default: 0] |= 1 << UInt64(firstDeclaration % 64)
+			}
+		}
 		for (word, bits) in values {
 			var bitsLeft = bits
 			if change.settled.count <= bits.nonzeroBitCount {
@@ -308,7 +349,7 @@ struct SeamValuesLeftOutOfLevels {
 				work += 1
 				labelsSettled += change.settled.count
 			} else {
-				for number in Self.numbers(in: [word: bits]) where change.settled.contains(labelByDeclaration[number]) {
+				for number in Self.numbers(in: [word: bits]) where change.settled.contains(label(ofValue: number)) {
 					bitsLeft &= ~(1 << UInt64(number % 64))
 				}
 				work += 1
@@ -394,7 +435,8 @@ struct SeamValuesLeftOutOfLevels {
 			}
 		}
 		for label in labelsLeftToCaller.compactMap({ [numberByLabel] in numberByLabel[$0] }) {
-			change.leaveOut(labelsOnLoops[label].firstDeclaration)
+			change.leftToCaller.insert(label)
+			change.settled.remove(label)
 		}
 		for label in labelsKept.compactMap({ [numberByLabel] in numberByLabel[$0] }) {
 			change.settled.remove(label)
@@ -447,15 +489,14 @@ struct SeamValuesLeftOutOfLevels {
 		labelsSettled += handings.count
 		for (label, handing) in handings {
 			guard let labelNumber = numberByLabel[label] else { continue }
-			change.settled.insert(labelNumber)
 			switch handing {
 			case .handedOn:
-				break
+				change.settled.insert(labelNumber)
 			case let .leftOut(declaringTypes):
+				change.settled.insert(labelNumber)
 				leaveOut(label, of: declaringTypes, in: &change)
 			case .leftToCaller:
-				// A place is told of the first declaration of a label that it lacks.
-				change.leaveOut(labelsOnLoops[labelNumber].firstDeclaration)
+				change.leftToCaller.insert(labelNumber)
 			}
 		}
 		return change
@@ -469,12 +510,25 @@ struct SeamValuesLeftOutOfLevels {
 		work += declaringTypes.count
 	}
 
+	/// The number that stands for an earlier round’s value of `label` in a caller’s function. These numbers begin a word of their own
+	/// after those of the `declarationCount` declarations, so that each set of values takes as many words for any number of declarations
+	/// in one word.
+	private static func numberOfEarlierValue(of label: Int, besides declarationCount: Int) -> Int {
+		(declarationCount + 63) / 64 * 64 + label
+	}
+
+	/// The label of the value that `number` stands for.
+	private func label(ofValue number: Int) -> Int {
+		number < declarations.count ? labelByDeclaration[number] : number - Self.numberOfEarlierValue(of: 0, besides: declarations.count)
+	}
+
 	/// What becomes of the values of a label on a step.
 	private enum Handing {
 		case handedOn
 		/// These types declare it anew, and the step doesn’t hand it on.
 		case leftOut([TypeDescription])
-		/// Whatever a round has made by then, the reads that are followed find what the caller has.
+		/// The reads that are followed find what the caller’s function for the level above holds: the nearest value, unless that level
+		/// was opened in an earlier round.
 		case leftToCaller
 	}
 
@@ -487,11 +541,14 @@ struct SeamValuesLeftOutOfLevels {
 	private struct Change {
 		/// The labels that it binds or hands on.
 		var settled = Set<Int>()
+		/// The labels that it leaves to the caller’s function for the level above. A place is told of the first declaration of such a
+		/// label where that function holds an earlier round’s value.
+		var leftToCaller = Set<Int>()
 		/// The values that it binds and doesn’t hand on, as one bit for each declaration, by the word that holds it.
 		private(set) var leftOut = [Int: UInt64]()
 
 		var leavesOutAny: Bool {
-			!leftOut.isEmpty
+			!leftOut.isEmpty || !leftToCaller.isEmpty
 		}
 
 		mutating func leaveOut(_ number: Int) {
@@ -536,6 +593,8 @@ struct SeamValuesLeftOutOfLevels {
 	/// What the type of each level binds.
 	private var changesOfTypes: [Change]
 	private var stepsByLevel: [[Step]]
+	/// Of each level that is handed on around a loop, a bit for each label: what the caller’s function for it holds is an earlier value.
+	private var valuesHeldByLevel = [Int: [Int: UInt64]]()
 	private var changesOnWaysByFillStep = [FillStep: [Change]]()
 	private var work = 0
 	private var labelsSettled = 0

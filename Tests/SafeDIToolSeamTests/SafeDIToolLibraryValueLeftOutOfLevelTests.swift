@@ -102,6 +102,16 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		try await compareWithOneModule(Loop.shelfIsOfLibraryBelow, reversed: reversed)
 	}
 
+	/// `HatFill` opens the next `Room` itself, as a recipe’s row of related recipes opens the page of the next one. `Kit` makes the
+	/// level for that `Room` anew in each round and hands it to `HatFill`’s builder, so the app’s builder for `vent` holds the lamp of
+	/// the last nook. Where a `Den` stands between, the level that `HatFill` hands on is the one around, without that lamp
+	/// (`shelfReceivesLampOnlyIfAvailable`).
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenHatFillOpensRoomItself(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.hatFillOpensRoomItself, reversed: reversed)
+	}
+
 	/// `Den` opens one library type through a `Sendable` builder and the other through a plain one. Its `Sendable` level leaves out the
 	/// lamp of the way to the plain one, but its function has the plain level beside it, which holds the lamp.
 	@Test(arguments: [false, true])
@@ -144,8 +154,8 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesLeftOutOfLevels ? $0 + $1.elementCount : $0 })
 			labels.append(work.recorded.reduce(0) { $1.step == .settlingLabelsOfLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [5_050, 8_850, 16_830, 32_720])
-		#expect(labels == [520, 520, 680, 930])
+		#expect(steps == [5_575, 9_615, 18_250, 35_275])
+		#expect(labels == [580, 580, 800, 1_110])
 		// Twice the ways take no more than twice the steps.
 		#expect(steps[3] - steps[2] <= 2 * (steps[2] - steps[1]))
 		#expect(labels[3] - labels[2] <= 2 * (labels[2] - labels[1]))
@@ -164,11 +174,6 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		/// All builders are plain, `Room` opens its `Shelf` itself and through the nook, and the shelf reads the lamp only where one is
 		/// handed on, so the way without a nook hands on what the level around has.
 		case shelfReceivesLampOnlyIfAvailable
-		/// The same shelf and nook, and `HatFill` opens the next `Room` itself, as a recipe’s row of related recipes opens the page of the
-		/// next one. No level loses the lamp here, but only because every builder is plain: with a `Sendable` one
-		/// on the way it does. `SeamValuesLeftOutOfLevels` doesn’t tell the two apart, so this app, whose inlined code hands every round
-		/// its lamp, is refused too. A narrower rule may build it, and then compares it with one module.
-		case hatFillOpensRoomItself
 		/// `HatFill` opens `Loft` through a `Sendable` builder, whose function hands `Den` and the porch beneath a `Sendable` level alone,
 		/// and each of `Room`’s shelves is behind a `Sendable` builder.
 		case denIsBehindLoft
@@ -177,14 +182,14 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			switch self {
 			case .denIsBehindLoft: "Shelf"
 			case .placeIsSendableBuilder: "CapFill"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .hatFillOpensRoomItself: "Nook"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable: "Nook"
 			}
 		}
 
 		var makerModule: String {
 			switch self {
 			case .placeIsSendableBuilder: "Middle"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .hatFillOpensRoomItself, .denIsBehindLoft: "Kit"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .denIsBehindLoft: "Kit"
 			}
 		}
 
@@ -202,8 +207,6 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 				declaresBetween("`Shelf` instantiates `hat: any Hat`", "Shelf", "Room", "`Den`’s `vent: any Vent`", "ventSendableBuilder")
 			case .shelfReceivesLampOnlyIfAvailable:
 				declaresBetween("`House` instantiates `den: Instantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventBuilder")
-			case .hatFillOpensRoomItself:
-				declaresBetween("`House` instantiates `room: Instantiator<Room>`", "HatFill", "Room", "`HatFill`’s `vent: any Vent`", "ventBuilder")
 			case .denIsBehindLoft:
 				declaresBetween("`House` instantiates `den: SendableInstantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
 			}
@@ -281,20 +284,6 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 					],
 					isRemedied: isRemedied,
 					readsOnlyIfAvailable: readsOnlyIfAvailable,
-					isMock: isMock,
-				)
-			case .hatFillOpensRoomItself:
-				Self.app(
-					kit: [
-						("Room", [nook, shelfBuilder]),
-						("Nook", [lamp, shelfBuilder]),
-						("Shelf", [isRemedied ? "@Received let lamp: Lamp" : "@Received(onlyIfAvailable: true) let lamp: Lamp?", hat]),
-					],
-					middle: [
-						("HatFill", [vent, "@Instantiated let room: Instantiator<Room>"]),
-						("House", ["@Instantiated let room: Instantiator<Room>"]),
-					],
-					isRemedied: isRemedied,
 					isMock: isMock,
 				)
 			case .denIsBehindLoft:
@@ -375,6 +364,20 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			middle: [
 				("HatFill", ["@Instantiated let vent: any Vent", "@Instantiated let den: Instantiator<Den>"]),
 				("Den", ["@Instantiated let room: Room"]),
+				("House", ["@Instantiated let room: Instantiator<Room>"]),
+			],
+		)
+
+		/// `Room` opens its `Shelf` itself and through the nook that makes a lamp, and the shelf takes a lamp only if one is handed on.
+		/// What fills the shelf’s place opens the next `Room`.
+		static let hatFillOpensRoomItself = app(
+			kit: [
+				("Room", ["@Instantiated let nookBuilder: Instantiator<Nook>", "@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				("Nook", ["@Instantiated let lamp: Lamp", "@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				("Shelf", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Instantiated let hat: any Hat"]),
+			],
+			middle: [
+				("HatFill", ["@Instantiated let vent: any Vent", "@Instantiated let room: Instantiator<Room>"]),
 				("House", ["@Instantiated let room: Instantiator<Room>"]),
 			],
 		)
