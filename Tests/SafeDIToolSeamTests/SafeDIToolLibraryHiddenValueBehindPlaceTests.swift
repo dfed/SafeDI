@@ -95,7 +95,7 @@ struct SafeDIToolLibraryHiddenValueBehindPlaceTests: ~Copyable {
 			}
 			steps.append(stepsOfLibraries)
 		}
-		#expect(steps == [[160, 288, 544], [280, 504, 952], [520, 936, 1768]])
+		#expect(steps == [[160, 288, 544], [280, 504, 952], [520, 936, 1_768]])
 	}
 
 	// MARK: Apps
