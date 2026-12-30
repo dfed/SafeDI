@@ -1213,7 +1213,9 @@ struct SeamSiteWays {
 		}
 
 		/// The labels, by number, that some way to the place which `step` fills hands on and another lacks, where `step` enters a
-		/// fill inside a `@Sendable` function: anywhere else the fill reads what a type above makes itself. Read once for each fill.
+		/// fill inside a `@Sendable` function. A fill in plain code reads what the filling library type or a type beneath it makes
+		/// itself, so its ways aren't told apart, though a library type above that one can make the label too: what a reader gets
+		/// `nil` for there is not reported, as in 2.4.6. Read once for each fill.
 		private mutating func labelsSomeWayLacks(toPlaceFilledBy step: SeamSiteWalkStep) -> NumberedLabels {
 			guard case .fill = step.kind, step.isInSendableFunction else { return NumberedLabels() }
 			if let known = labelsSomeWayLacksByFillLevel[step.level] {
