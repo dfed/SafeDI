@@ -561,7 +561,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 			static func mock(unknown: S444_Unknown? = .init()) -> S444_A {}
 		}
 		"""]
-		#expect(source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock"])
+		#expect(source.probeNamesByEntry(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock(unknown:)": [], "S444_A.mock(unknown:)": ["S444_A.mock()", "S444_A.mock(unknown: nil)"]])
 		#expect(source.parametersWithoutSamples(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock(unknown:)"])
 	}
 
