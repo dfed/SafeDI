@@ -59,6 +59,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		App(place: .ofTypeHeldByActor, isLedgerSendable: false),
 		App(reader: .wrapper),
 		App(reader: .renamedWrapper),
+		App(reader: .childWithWrapper),
 		App(reader: .childInBuilder),
 		App(reader: .lazyChild),
 		App(place: .ofTypeInBuilder),
@@ -79,11 +80,12 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		App(reader: .childInBuilder, wrapper: "SendableLazilyInstantiated"),
 		App(reader: .wrapper, wrapper: "SendableLazilyInstantiated"),
 		App(reader: .renamedWrapper, wrapper: "SendableLazilyInstantiated"),
+		App(reader: .childWithWrapper, wrapper: "SendableLazilyInstantiated"),
 		App(place: .ofTypeInBuilder, wrapper: "SendableLazilyInstantiated"),
-	])
+	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesCodeSwiftCompiles_whenActorKeepsSendableWrapperOfSendableLedger(app: App) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: app.libraryApp.modules(reversed: false), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+	mutating func generate_writesCodeSwiftCompiles_whenActorKeepsSendableWrapperOfSendableLedger(app: App, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.libraryApp.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 
 		guard compileVerificationIsEnabled else { return }
 		#expect(try #require(output.compilation).failure == nil)
@@ -112,6 +114,10 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		(app: App(reader: .wrapper), lines: [
 			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable` and declare a lazy value as a `SendableLazilyInstantiated`.",
 			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { Pin(ledger: ledger) }; return object })",
+		]),
+		(app: App(reader: .childWithWrapper), lines: [
+			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable` and declare a lazy value as a `SendableLazilyInstantiated`.",
+			".init(badge: { _ in let object = __safeDI_shared(reading: { ledger }) { __safeDI_badge(ledger: ledger) }; return object })",
 		]),
 		(app: App(reader: .wrapper, wrapper: "SendableLazilyInstantiated"), lines: [
 			"// The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.",
@@ -175,6 +181,8 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			case wrapper
 			/// The same under a name of its own.
 			case renamedWrapper
+			/// The child of the `Pin`, which takes the wrapper.
+			case childWithWrapper
 		}
 
 		var place = Place.ofActor
@@ -220,6 +228,7 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 			case .own: ("@Instantiated public let ledger: Ledger", [])
 			case .wrapper: ("@Received public let ledger: \(wrapper)<Ledger>", [])
 			case .renamedWrapper: ("@Received(fulfilledByDependencyNamed: \"ledger\", ofType: \(wrapper)<Ledger>.self) public let book: \(wrapper)<Ledger>", [])
+			case .childWithWrapper: ("@Instantiated public let child: Child", [type("Child", ["@Received public let ledger: \(wrapper)<Ledger>"])])
 			}
 			let library = "@Instantiable(generateDependencyTree: true)"
 			let modules = [
