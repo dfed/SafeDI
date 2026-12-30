@@ -153,7 +153,7 @@ enum FillFindingsFromFacts {
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo()
 		func judgement(from starts: [DeclarationID], extent: JudgementExtent, declaredByFills: inout DeclaredByFillsMemo) -> Recorded? {
-			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: extent, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
+			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, extent: extent, leavesPlacesPassedUpNil: starts.allSatisfy { !world.scope(of: $0).instantiable.generatesDependencyTree }, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
 			GenerationWork.record(judged.work, by: .readingFillTrees)
 			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}
@@ -293,7 +293,20 @@ enum FillFindingsFromFacts {
 		case callsWithFindings
 	}
 
-	private static func judged(in world: some FillJudgeWorld, from starts: [DeclarationID], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, extent: JudgementExtent = .everyFinding, routes: inout Routes?, declaredByFills: inout DeclaredByFillsMemo) -> Judgement {
+	/// The sites of the places that `call` passes up.
+	private static func sitesPassedUp(by call: DeclarationID, in world: some FillJudgeWorld) -> Set<SeamSignature.Hole.Site> {
+		var sites = Set<SeamSignature.Hole.Site>()
+		for case let .passUp(hole) in world.holeArguments(of: call) {
+			sites.insert(hole.site)
+			sites.formUnion(hole.sitesOfOtherPlaces)
+		}
+		GenerationWork.record(sites.count, by: .readingFillTrees)
+		return sites
+	}
+
+	/// `leavesPlacesPassedUpNil` says that no caller above `starts` fills a place that their calls pass up, as above a root of
+	/// the app, so what a library declares for such a place waits for nothing beside it.
+	private static func judged(in world: some FillJudgeWorld, from starts: [DeclarationID], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, extent: JudgementExtent = .everyFinding, leavesPlacesPassedUpNil: Bool = false, routes: inout Routes?, declaredByFills: inout DeclaredByFillsMemo) -> Judgement {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var callsWithFindings = [DeclarationID]()
@@ -363,6 +376,8 @@ enum FillFindingsFromFacts {
 			}
 			visits.append(contentsOf: children.reversed())
 			let scope = world.scope(of: call)
+			// Made once per call, and only where a finding asks for it.
+			lazy var sitesLeftNil = leavesPlacesPassedUpNil ? sitesPassedUp(by: call, in: world) : []
 			for entries in judgements {
 				var labelsReceivedBySite = [SeamSignature.Hole.Site: Set<String>]()
 				for entry in entries where labelsReceivedBySite[entry.hole.site] == nil {
@@ -381,7 +396,7 @@ enum FillFindingsFromFacts {
 				case .everyFinding: false
 				case .firstFindingOfEachCase, .firstFinding, .callsWithFindings: true
 				}
-				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, isPublicMockCall: isPublicMockCall, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] })
+				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, isPublicMockCall: isPublicMockCall, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] ?? (sitesLeftNil.contains($0) ? [] : nil) })
 				// Only the findings of cases nested by type hold a `placeInsideFillOfCaseOfBothRootEnums`.
 				let findings = findingsOfCasesNestedByType(filledBy: scope, passing: world.holeArguments(of: call), entries: entries, labelsReceivedBySite: labelsReceivedBySite, firstPlaceBuilt: placeBuilt, callerModule: callerModule)
 					+ DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, onlyFirstOfEachCase: onlyFirstOfEachCase, seamTreeReceives: &seamTreeReceives)
@@ -1402,6 +1417,7 @@ enum FillFindingsFromFacts {
 				world.property(of: declaration).map { FillAncestor(property: $0, builtType: type(of: declaration), unnamedTypesAboveCount: declaration == source ? unnamedCount : 0) }
 			}
 		}
+		let receivedProperties = Set(closers.isEmpty ? [] : receives.map(\.property))
 		for (property, source, closedOn) in closers {
 			reads.append(.closer(.init(
 				property: property,
@@ -1409,6 +1425,7 @@ enum FillFindingsFromFacts {
 				declarationLocation: declarationLocation(of: property, declaredBy: source),
 				fillAncestors: ancestorsAbove(declaredBy: source, closing: property),
 				closedOnDeclaration: closedOn,
+				isReceivedInTree: receivedProperties.contains(property),
 			)))
 		}
 		// The fill's own scope is first: the walk has met it already wherever a scope beneath builds it again, closing or not.

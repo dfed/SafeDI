@@ -258,7 +258,7 @@ struct SafeDIToolPublicMockSharedWorldTests: ~Copyable {
 		#if DEBUG
 		extension Tracker {
 		    nonisolated public enum SafeDISendableMockScope_Title_Titling {
-		        nonisolated public struct windowBuilder_router_RoutingBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct windowBuilder_router_RoutingBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum Router_Scope {
 		            nonisolated public struct titleBuilder_Values: Sendable {}

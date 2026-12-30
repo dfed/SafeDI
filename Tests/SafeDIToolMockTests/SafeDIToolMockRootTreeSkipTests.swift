@@ -584,7 +584,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""",
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; move `DefaultService` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.",
 			"note: `Screen` instantiates `panel: Instantiator<Panel>` here.",
 		])
 	}
@@ -678,7 +678,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""" + (anotherRootReachesTheFill ? otherRoot : ""),
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Move `DefaultService` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies.",
 			"note: `Screen`’s mock builds `screenBuilder: Instantiator<Screen>`, which `Screen` receives here.",
 		])
 	}
@@ -732,7 +732,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""",
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `next: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> next -> Screen -> panel -> Panel -> service -> DefaultService -> next, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `next: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> next -> Screen -> panel -> Panel -> service -> DefaultService -> next, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or move `DefaultService` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies.",
 			"note: `Screen` instantiates `next: Instantiator<Screen>` here.",
 		])
 	}
@@ -744,8 +744,20 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let label = closing.property.prefix { $0 != ":" }
 		let messages = await errorMessagesGenerating(screenHolding: closing.property, fillHolding: closing.property)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `\(closing.builder)`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `\(closing.property)`, which `Screen`’s tree is building where it builds `service` (Screen -> \(label) -> Screen -> panel -> Panel -> service -> DefaultService -> \(label), and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `\(closing.builder)`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `\(closing.property)`, which `Screen`’s tree is building where it builds `service` (Screen -> \(label) -> Screen -> panel -> Panel -> service -> DefaultService -> \(label), and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or move `DefaultService` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies.",
 			"note: `Screen` instantiates `\(closing.property)` here.",
+		])
+	}
+
+	/// The advice would hide `screenBuilder: SendableInstantiator<Screen>` from the type that receives it, which SafeDI refuses too.
+	@Test(arguments: [(screenReceives: true, deskReceives: false), (screenReceives: false, deskReceives: true)])
+	mutating func mock_leavesOutBuilderOfPublicMocksType_whenAnotherTypeReceivesThePropertyThatFillClosesItsCycleThrough(receivers: (screenReceives: Bool, deskReceives: Bool)) async {
+		let messages = await errorMessagesGenerating(screenHolding: "screenBuilder: SendableInstantiator<Screen>", fillHolding: "screenBuilder: SendableInstantiator<Screen>", screenReceives: receivers.screenReceives, deskReceives: receivers.deskReceives)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceSendableBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: SendableInstantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Move `DefaultService` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies.",
+			receivers.screenReceives
+				? "note: `Screen`’s mock builds `screenBuilder: SendableInstantiator<Screen>`, which `Screen` receives here."
+				: "note: `Screen` instantiates `screenBuilder: SendableInstantiator<Screen>` here.",
 		])
 	}
 
@@ -832,9 +844,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			app: ([fill(service: "Service", screen: "Screen"), fill(service: "Store", screen: "Page")] + (isReversed ? roots.reversed() : roots)).joined(separator: "\n"),
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Move `DefaultService` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies.",
 			"note: `Screen`’s mock builds `screenBuilder: Instantiator<Screen>`, which `Screen` receives here.",
-			"SafeDI cannot fill the builder for `Tab`’s `store: Store` (`store` of `storeBuilder`) in `Page`’s dependency tree: `DefaultStore`, which fills it, instantiates `pageBuilder: Instantiator<Page>`, which `Page`’s tree is building where it builds `store` (Page -> pageBuilder -> Page -> tab -> Tab -> store -> DefaultStore -> pageBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Page`’s initializer builds `Page` with, and building it again would hand it other values than `Page`’s tree holds. Declare an @Instantiable type that fulfills `Store` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Tab`’s `store: Store` (`store` of `storeBuilder`) in `Page`’s dependency tree: `DefaultStore`, which fills it, instantiates `pageBuilder: Instantiator<Page>`, which `Page`’s tree is building where it builds `store` (Page -> pageBuilder -> Page -> tab -> Tab -> store -> DefaultStore -> pageBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Page`’s initializer builds `Page` with, and building it again would hand it other values than `Page`’s tree holds. Move `DefaultStore` to module `Feed` or a module that `Feed` lists among its SafeDI dependencies.",
 			"note: `Page`’s mock builds `pageBuilder: Instantiator<Page>`, which `Page` receives here.",
 		])
 	}
@@ -2858,8 +2870,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	/// The errors for the public mock of `Screen`, which holds `screenProperty` beside a `Panel` whose `Service` the app’s
-	/// `DefaultService` fills, which holds `fillProperty`.
-	private mutating func errorMessagesGenerating(screenHolding screenProperty: String, fillHolding fillProperty: String) async -> [String] {
+	/// `DefaultService` fills, which holds `fillProperty`. With `screenReceives`, `Screen` receives its property, and with
+	/// `deskReceives`, a `Desk` beneath `DefaultService` receives the fill’s.
+	private mutating func errorMessagesGenerating(screenHolding screenProperty: String, fillHolding fillProperty: String, screenReceives: Bool = false, deskReceives: Bool = false) async -> [String] {
 		func label(of property: String) -> String {
 			String(property.prefix { $0 != ":" })
 		}
@@ -2875,7 +2888,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    }
 
 			    @Instantiated let panel: Instantiator<Panel>
-			    @Instantiated let \(screenProperty)
+			    @\(screenReceives ? "Received" : "Instantiated") let \(screenProperty)
 			}
 
 			@Instantiable
@@ -2891,12 +2904,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			app: """
 			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
 			public final class DefaultService: Service, Instantiable {
+			    public init(\(fillProperty)\(deskReceives ? ", desk: Desk" : "")) {
+			        self.\(label(of: fillProperty)) = \(label(of: fillProperty))\(deskReceives ? "\n        self.desk = desk" : "")
+			    }
+
+			    @Instantiated let \(fillProperty)\(deskReceives ? "\n    @Instantiated let desk: Desk" : "")
+			}
+			\(deskReceives ? """
+
+			@Instantiable
+			public final class Desk: Instantiable {
 			    public init(\(fillProperty)) {
 			        self.\(label(of: fillProperty)) = \(label(of: fillProperty))
 			    }
 
-			    @Instantiated let \(fillProperty)
+			    @Received let \(fillProperty)
 			}
+
+			""" : "")
 
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {

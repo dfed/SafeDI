@@ -73,7 +73,7 @@ struct SafeDIToolLibraryAdviceOnSiblingPlacesTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Pane.swift"]):9:5: error: `Pane` receives `lamp: Lamp?`, which `Turnstile` declares between the builder for `Hall`’s `east: any EastGate` (`east` of `eastGateBuilder`) and the call by which `Turnstile` instantiates `Hall` again (`hallBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Turnstile`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `NorthGate` in module `Halls` or a module it lists among its SafeDI dependencies and declare an @Instantiable type that fulfills `SouthGate` in module `Halls` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Pane.swift"]):9:5: error: `Pane` receives `lamp: Lamp?`, which `Turnstile` declares between the builder for `Hall`’s `east: any EastGate` (`east` of `eastGateBuilder`) and the call by which `Turnstile` instantiates `Hall` again (`hallBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Turnstile`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Hall`, so SafeDI hands it to the builder, or move the types that fulfill `NorthGate` and `SouthGate`, and the types they instantiate, to module `Halls` or a module that `Halls` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Turnstile.swift"]):\(declaresInReverse ? 15 : 13):5: note: `Turnstile` declares `lamp: Lamp` here.
 			"""
 		}) {

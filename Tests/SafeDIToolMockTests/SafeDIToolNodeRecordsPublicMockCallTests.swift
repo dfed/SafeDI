@@ -18014,12 +18014,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableMockScope_Meter {
-		        nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable {}
+		        nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable { public init() {} }
 
 		        nonisolated public struct midBuilder_Sendable_Values: Sendable {}
 
 		        nonisolated public enum Mid_Scope {
-		            nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable {}
+		            nonisolated public struct cardBuilder_sourceBuilder_Values: Sendable { public init() {} }
 
 		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -20831,8 +20831,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            let loopBuilder = Instantiator<Loop> {
 		                __safeDI_loopBuilder(up: up_loopBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.loopBuilder))
 		            }
-		            let up_holderBuilder_Sendable = up.holderBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Sendable_Values())
 		            let up_holderBuilder = up.holderBuilder(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Values())
+		            let up_holderBuilder_Sendable = up.holderBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Sendable_Values())
 		            let holderBuilder = Instantiator<Holder> {
 		                __safeDI_holderBuilder_(up: up_holderBuilder, up_above: up_holderBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holderBuilder))
 		            }

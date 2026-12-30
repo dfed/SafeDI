@@ -1036,7 +1036,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableScope_Gadget {
-			        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable {}
+			        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -2173,9 +2173,9 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			    }
 
 			    nonisolated public enum SafeDISendableScope_Gadget {
-			        nonisolated public struct inner_defaultService_AnyServiceSendableBuilder_Values: Sendable {}
+			        nonisolated public struct inner_defaultService_AnyServiceSendableBuilder_Values: Sendable { public init() {} }
 
-			        nonisolated public struct inner_defaultService_AnyServiceSendableBuilder__Values: Sendable {}
+			        nonisolated public struct inner_defaultService_AnyServiceSendableBuilder__Values: Sendable { public init() {} }
 
 			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
@@ -2895,7 +2895,7 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 		let screenDeclarations = ["@Forwarded public let id: Int"] + (screenInstantiatesMark ? ["@Instantiated public let mark: Mark"] : []) + ["@Instantiated public let panel: Panel"]
 		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
 			"""
-			\(fixtures["Middle"]!["DefaultService.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultService`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or declare an @Instantiable type that fulfills `Service` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["DefaultService.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultService`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
 			"""
 		}) {

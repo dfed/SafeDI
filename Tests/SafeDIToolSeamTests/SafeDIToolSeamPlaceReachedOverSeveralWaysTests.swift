@@ -94,14 +94,14 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	/// `Home` builds the same `Avatar` by value in `sendable-builder-beside-plain-value-on-one-way`, so `Avatar` can’t forward a
 	/// value there, and the error doesn’t suggest it.
 	@Test(arguments: [
-		("sendable-builder-on-one-way", "Declare `@Forwarded let session: Session` on `Avatar`, so that function binds it, or declare"),
-		("sendable-builder-beside-plain-value-on-one-way", "Declare"),
+		("sendable-builder-on-one-way", "Declare `@Forwarded let session: Session` on `Avatar`, so that function binds it, or move"),
+		("sendable-builder-beside-plain-value-on-one-way", "Move"),
 	], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyOneWayLeadsThroughSendableBuilder(app: (name: String, advice: String), reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app(app.name), reversed: reversed)
 		#expect(diagnostics == """
-		App.swift:9:2: error: `LiveApi` receives `session: Session`, which `Settings` declares outside the `@Sendable` function that builds `avatarBuilder: SendableInstantiator<Avatar>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. \(app.advice) an @Instantiable type that fulfills `LiveApi` in module `Library` or a module it lists among its SafeDI dependencies.
+		App.swift:9:2: error: `LiveApi` receives `session: Session`, which `Settings` declares outside the `@Sendable` function that builds `avatarBuilder: SendableInstantiator<Avatar>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. \(app.advice) `LiveApi` to module `Library` or a module that `Library` lists among its SafeDI dependencies.
 		Library.swift:\(reversed ? 39 : 37):2: note: `Settings` declares `session: Session` here.
 		""")
 	}
@@ -114,7 +114,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyALaterWayIntoTheLoopDeclaresIt(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("value-declared-outside-sendable-builder-on-the-way-that-meets-the-loop-last"), reversed: reversed)
 		#expect(diagnostics == """
-		App.swift:9:2: error: `LiveApi` receives `session: Session?`, which `Settings` declares outside the `@Sendable` function that builds `photoBuilder: SendableInstantiator<Photo>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. Declare `@Forwarded let session: Session` on `Photo`, so that function binds it, or declare an @Instantiable type that fulfills `LiveApi` in module `Library` or a module it lists among its SafeDI dependencies.
+		App.swift:9:2: error: `LiveApi` receives `session: Session?`, which `Settings` declares outside the `@Sendable` function that builds `photoBuilder: SendableInstantiator<Photo>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. Declare `@Forwarded let session: Session` on `Photo`, so that function binds it, or move `LiveApi` to module `Library` or a module that `Library` lists among its SafeDI dependencies.
 		Library.swift:\(reversed ? 48 : 46):2: note: `Settings` declares `session: Session` here.
 		""")
 	}
@@ -124,7 +124,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsFieldFormsDiffer_whenOneWayDeclaresValueLazilyAndTheOtherLazilyAsSendable(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("lazy-value-beside-sendable-lazy-value"), reversed: reversed)
 		#expect(diagnostics == """
-		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: SendableLazilyInstantiated<Session>` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: SendableLazilyInstantiated<Session>` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or move the type that fulfills `UserService`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 		Feature.swift:\(reversed ? 36 : 35):5: note: `Settings` declares `session: SendableLazilyInstantiated<Session>` here.
 		""")
 	}
@@ -134,7 +134,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsFieldFormsDiffer_whenFillReadsOnlyIfAvailableTheValueWaysDeclareLazilyAndPlainly(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("lazy-value-beside-plain-value-read-only-if-available"), reversed: reversed)
 		#expect(diagnostics == """
-		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or move the type that fulfills `UserService`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 		Feature.swift:\(reversed ? 36 : 35):5: note: `Settings` declares `session: Session` here.
 		""")
 	}
@@ -162,7 +162,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsAdviceToDeclareValueBeforePlace_whenValueBuiltAfterPlaceBuildsPlaceAgain() async throws {
 		let diagnostics = try await diagnostics(of: Self.app("value-built-after-the-place-leads-back-to-it"), reversed: false)
 		#expect(diagnostics == """
-		App.swift:9:2: error: `LiveUploader` receives `clock: Clock`, which `Menu` builds only after `Feature`’s tree calls the builder for `Menu`’s `uploader: any Uploader` (`uploader` of `uploaderBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Uploader` in module `Library` or a module it lists among its SafeDI dependencies, or declare `clock` before `uploader` in `Menu`.
+		App.swift:9:2: error: `LiveUploader` receives `clock: Clock`, which `Menu` builds only after `Feature`’s tree calls the builder for `Menu`’s `uploader: any Uploader` (`uploader` of `uploaderBuilder`), so SafeDI does not hand it to that builder. Move `LiveUploader` to module `Library` or a module that `Library` lists among its SafeDI dependencies, or declare `clock` before `uploader` in `Menu`.
 		Library.swift:21:2: note: `Menu` declares `clock: Clock` here.
 		""")
 	}
@@ -174,9 +174,9 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsAdviceToDeclareBuilderBeforeTheFirstWay_whenTwoWaysLeadToThePlaceBeforeTheBuilderIsMade() async throws {
 		let diagnostics = try await diagnostics(of: Self.app("builder-declared-after-the-first-two-ways"), reversed: false)
 		#expect(diagnostics == """
-		App.swift:9:2: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Instantiate `menuBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies; or declare `menuBuilder` before `header` in `Screen`.
+		App.swift:9:2: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Instantiate `menuBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it; move `LiveLogger` to module `Library` or a module that `Library` lists among its SafeDI dependencies; or declare `menuBuilder` before `header` in `Screen`.
 		Library.swift:15:2: note: `Screen` declares `menuBuilder: Instantiator<Menu>` here.
-		App.swift:9:2: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree is building where it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`). Inline, `LiveLogger` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `menuBuilder`, which code generated outside module `Library` cannot refer to. Instantiate `menuBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		App.swift:9:2: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree is building where it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`). Inline, `LiveLogger` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `menuBuilder`, which code generated outside module `Library` cannot refer to. Instantiate `menuBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or move `LiveLogger` to module `Library` or a module that `Library` lists among its SafeDI dependencies.
 		Library.swift:15:2: note: `Screen` instantiates `menuBuilder: Instantiator<Menu>` here.
 		""")
 	}
@@ -206,7 +206,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		)
 		let errors = try await diagnostics(of: app, reversed: false)?.split(separator: "\n").filter { $0.contains(" builds only after ") }
 		#expect(errors == ["""
-		App.swift:8:5: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Declare `menuBuilder`, \(siblings) on one type of module `App` instead, and have `Screen` instantiate a protocol that type fulfills in their place, so that type’s tree builds them all, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		App.swift:8:5: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Declare `menuBuilder`, \(siblings) on one type of module `App` instead, and have `Screen` instantiate a protocol that type fulfills in their place, so that type’s tree builds them all, or move `LiveLogger` to module `Library` or a module that `Library` lists among its SafeDI dependencies.
 		"""])
 	}
 
@@ -525,7 +525,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsTypeIsBeingBuilt_whenOneWayOfTheCalledLibraryBuildsItAboveThePlaceThatTheTreeFills(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("called-library-type-on-another-way-built-again-beneath-its-fill"), reversed: reversed)
 		#expect(diagnostics == """
-		App.swift:10:2: error: SafeDI cannot fill the builder for `LiveApi`’s `tokens: any Tokens` (`tokens` of `tokensBuilder`) in `Screen`’s dependency tree: `LiveTokens`, which fills it, instantiates `rackBuilder: Instantiator<Rack>`, which `Screen`’s tree is building where it builds `tokens` (Screen -> panelBuilder -> Panel -> storeBuilder -> Store -> rackBuilder -> Rack -> shelfBuilder -> Shelf -> api -> LiveApi -> tokens -> LiveTokens -> rackBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Screen`’s initializer builds `Rack` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `LiveTokens` builds `Rack` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Tokens` in module `Feature` or a module it lists among its SafeDI dependencies.
+		App.swift:10:2: error: SafeDI cannot fill the builder for `LiveApi`’s `tokens: any Tokens` (`tokens` of `tokensBuilder`) in `Screen`’s dependency tree: `LiveTokens`, which fills it, instantiates `rackBuilder: Instantiator<Rack>`, which `Screen`’s tree is building where it builds `tokens` (Screen -> panelBuilder -> Panel -> storeBuilder -> Store -> rackBuilder -> Rack -> shelfBuilder -> Shelf -> api -> LiveApi -> tokens -> LiveTokens -> rackBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Screen`’s initializer builds `Rack` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `LiveTokens` builds `Rack` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or move `LiveTokens` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 		Library.swift:\(reversed ? 13 : 15):2: note: `Store` instantiates `rackBuilder: Instantiator<Rack>` here.
 		""")
 	}
@@ -537,7 +537,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsTypeIsBeingBuilt_whenOnlyAWayWithoutTheCalledLibraryBuildsItAboveTheFill(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("caller-built-again-beneath-a-fill-one-way-builds-in-its-own-tree"), reversed: reversed)
 		#expect(diagnostics == """
-		App.swift:10:2: error: SafeDI cannot fill the builder for `LiveApi`’s `tokens: any Tokens` (`tokens` of `tokensBuilder`) in `Screen`’s dependency tree: `LiveTokens`, which fills it, instantiates `panelBuilder: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `tokens` (Screen -> panelBuilder -> Panel -> cornerBuilder -> Corner -> hallBuilder -> Hall -> ledgeBuilder -> Ledge -> api -> LiveApi -> tokens -> LiveTokens -> panelBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `LiveTokens` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Tokens` in module `Feature` or a module it lists among its SafeDI dependencies.
+		App.swift:10:2: error: SafeDI cannot fill the builder for `LiveApi`’s `tokens: any Tokens` (`tokens` of `tokensBuilder`) in `Screen`’s dependency tree: `LiveTokens`, which fills it, instantiates `panelBuilder: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `tokens` (Screen -> panelBuilder -> Panel -> cornerBuilder -> Corner -> hallBuilder -> Hall -> ledgeBuilder -> Ledge -> api -> LiveApi -> tokens -> LiveTokens -> panelBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `LiveTokens` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or move `LiveTokens` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 		Feature.swift:9:2: note: `Screen` instantiates `panelBuilder: Instantiator<Panel>` here.
 		""")
 	}

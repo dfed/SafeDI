@@ -2519,7 +2519,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		let handed = declaringType == calledType ? "`\(calledType)`’s values" : "that value"
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):\(appLine):5: error: `DefaultService` receives `token: Token`, \(boundOnPath), but `\(calledType)` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it \(handed). Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Service` in module `\(calledTypeModule)` or a module it lists among its SafeDI dependencies, so `\(calledType)` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):\(appLine):5: error: `DefaultService` receives `token: Token`, \(boundOnPath), but `\(calledType)` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it \(handed). Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or move `DefaultService` to module `\(calledTypeModule)` or a module that `\(calledTypeModule)` lists among its SafeDI dependencies, so `\(calledType)` fills the builder itself.
 			\(fixtures[declaringModule]!["\(declaringModule)Types.swift"]):\(declarationLine):5: note: `\(declaringType)` declares `token: Token` here.
 			"""
 		}
@@ -2790,18 +2790,19 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		// `Book`, which declares a `token` of its own on the way to its builder of `Page`. The call of `Book` re-enters the
 		// level function of the enclosing call of `Page`, which hands the re-entered fill, and the fill of `Chapter`’s call
 		// inside it, only what the caller’s scope holds, while inline the `DefaultStore` that `Book`’s builder builds again reads
-		// `Book`’s: the mock reports the twin’s error, where it built another value than inline before.
-		let diagnostics = { (fixtures: [String: FixturePaths]) in
+		// `Book`’s: the mock reports the twin’s error, where it built another value than inline before. Only the twin’s world names
+		// the type that fills `Page`’s place.
+		func diagnostics(_ fixtures: [String: FixturePaths], moving fill: String) -> String {
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):21:5: error: `DefaultStore` receives `token: Token`, which `Book` builds where it calls `Page`, but `Book` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it `Book`’s values. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Service` in module `Mid` or a module it lists among its SafeDI dependencies, so `Book` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):21:5: error: `DefaultStore` receives `token: Token`, which `Book` builds where it calls `Page`, but `Book` passes the builder for `Page`’s `service: any Service` (`service` of `serviceBuilder`) on from its own caller, which cannot hand it `Book`’s values. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builder, or move \(fill) to module `Mid` or a module that `Mid` lists among its SafeDI dependencies, so `Book` fills the builder itself.
 			\(fixtures["Mid"]!["MidTypes.swift"]):7:5: note: `Book` declares `token: Token` here.
 			"""
 		}
 		let graph = Self.nestedCallGraph(caller: caller, pageReceivesToken: false)
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { diagnostics($0, moving: "the type that fulfills `Service`, and the types it instantiates,") }) {
 			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics) {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { diagnostics($0, moving: "`DefaultService` and the types it instantiates") }) {
 			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.twin), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
@@ -3719,7 +3720,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		// reports the twin’s error, never handing the fill the caller’s `log`.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):7:5: error: `Live` receives `log: Log`, which `F`’s dependency tree builds after `api`, since `Log` requires `other`, which carries another builder, so SafeDI does not hand it to the builder for `F`’s `api: any Api` (`api` of `apiBuilder`). Declare `log` before `api` in `F`, or declare an @Instantiable type that fulfills `Api` in module `Feat` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):7:5: error: `Live` receives `log: Log`, which `F`’s dependency tree builds after `api`, since `Log` requires `other`, which carries another builder, so SafeDI does not hand it to the builder for `F`’s `api: any Api` (`api` of `apiBuilder`). Declare `log` before `api` in `F`, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
 			\(fixtures["Feat"]!["FeatTypes.swift"]):18:5: note: `F` declares `log: Log` here.
 			"""
 		}

@@ -68,7 +68,7 @@ struct SafeDIToolLibraryLoopWithValueOfFillTests: ~Copyable {
 			try await executeSafeDIToolMultiModuleTest(modules: Loop.doorMakesLamp.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
 		let message = try "\(#require(error).underlyingError)"
-		#expect(try message[#require(message.range(of: "error: ")).lowerBound...].components(separatedBy: "\n").first == "error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `House` instantiates `porch: Porch` and where `Door` instantiates it again. Inline, the `Porch` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.")
+		#expect(try message[#require(message.range(of: "error: ")).lowerBound...].components(separatedBy: "\n").first == "error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `House` instantiates `porch: Porch` and where `Door` instantiates it again. Inline, the `Porch` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.")
 	}
 
 	// MARK: Loop

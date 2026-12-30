@@ -39,7 +39,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>?`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>?`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):16:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 			"""
 		}) {
@@ -54,7 +54,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: false)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies; or declare `hallBuilder` before `porchBuilder` in `Room`.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies; or declare `hallBuilder` before `porchBuilder` in `Room`.
 			\(fixtures["Houses"]!["Houses.swift"]):17:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 			"""
 		}) {
@@ -75,7 +75,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-public-mock", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: false)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>`, which `Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies; or declare `hallBuilder` before `porchBuilder` in `Room`.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>`, which `Room` builds only after `House`’s tree calls the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`), so SafeDI does not hand it to that builder. Instantiate `hallBuilder` on a type above `House`, and receive it on `Room` in place of its @Instantiated declaration, so that the caller’s tree builds it; move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies; or declare `hallBuilder` before `porchBuilder` in `Room`.
 			\(fixtures["Houses"]!["Houses.swift"]):17:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 			"""
 		}) {
@@ -97,7 +97,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>`, which SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`) only on some of the ways on which `House`’s tree builds `Brick`. Receive it on `Pane` with `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?`, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>`, which SafeDI hands the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`) only on some of the ways on which `House`’s tree builds `Brick`. Receive it on `Pane` with `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?`, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -113,13 +113,13 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let findings = [
 				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s \(app.windowOfBrick) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares outside the `@Sendable` function that builds `wallBuilder: SendableErasedInstantiator<(), any Wall>`, and SafeDI hands the builder for `Brick`’s \(app.windowOfBrick) only what that function binds. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 				\(fixtures["Houses"]!["Houses.swift"]):\(app.lineOfRoom):2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 				""",
 			]
 			let findingsOfRoundsBuiltAgain = [
 				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares between the builder for `Hall`’s `wall: any Wall` (`wall` of `wallBuilder`) and the call by which `Room` instantiates `Hall` again (`hallBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. \(required ? "Declare `@Received let hallBuilder: Instantiator<Hall>` on `Hall`, with `hallBuilder` declared above every `Hall`, so SafeDI hands it to the builder; receive it only if available on `Hall` and `Pane`, with `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?`; or" : "Declare `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?` on `Hall`, so SafeDI hands it to the builder, or") declare an @Instantiable type that fulfills `Wall` in module `Halls` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `hallBuilder: Instantiator<Hall>\(required ? "" : "?")`, which `Room` declares between the builder for `Hall`’s `wall: any Wall` (`wall` of `wallBuilder`) and the call by which `Room` instantiates `Hall` again (`hallBuilder`), but that call passes the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. \(required ? "Declare `@Received let hallBuilder: Instantiator<Hall>` on `Hall`, with `hallBuilder` declared above every `Hall`, so SafeDI hands it to the builder; receive it only if available on `Hall` and `Pane`, with `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?`; or" : "Declare `@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?` on `Hall`, so SafeDI hands it to the builder, or") move the type that fulfills `Wall`, and the types it instantiates, to module `Halls` or a module that `Halls` lists among its SafeDI dependencies.
 				\(fixtures["Houses"]!["Houses.swift"]):\(app.lineOfRoom):2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 				""",
 			]
@@ -170,7 +170,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: app.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Houses"]!["Houses.swift"]):21:2: error: SafeDI fills every place of the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`) with one function, which reads `hallBuilder`, but the types above those places declare it in forms one value cannot carry: `hallBuilder: Instantiator<Shed>` (`Yard`) and `hallBuilder: Instantiator<Hall>` (`Room`). Declare `hallBuilder: Instantiator<Shed>` on each, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):21:2: error: SafeDI fills every place of the builder for `Brick`’s `window: any Window` (`window` of `windowBuilder`) with one function, which reads `hallBuilder`, but the types above those places declare it in forms one value cannot carry: `hallBuilder: Instantiator<Shed>` (`Yard`) and `hallBuilder: Instantiator<Hall>` (`Room`). Declare `hallBuilder: Instantiator<Shed>` on each, or move the type that fulfills `Window`, and the types it instantiates, to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):26:2: note: `Room` declares `hallBuilder: Instantiator<Hall>` here.
 			"""
 		}) {
@@ -185,7 +185,7 @@ struct SafeDIToolLibraryBuilderBeneathCalledLibraryTests: ~Copyable {
 		let modules = LibraryOwnTreeApp(name: "builder-beneath-library", text: App.builderMadeByAnotherLibraryToo.text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
 			"""
-			\(fixtures["Houses"]!["Houses.swift"]):11:2: error: `Tile` receives `hallBuilder: Instantiator<Hall>`, which `Yard` builds where it calls `Hall`, but `Yard` passes the builder for `Hall`’s `roof: any Roof` (`roof` of `roofBuilder`) on from its own caller, which cannot hand it `Yard`’s values. Declare `@Received let hallBuilder: Instantiator<Hall>` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Roof` in module `Halls` or a module it lists among its SafeDI dependencies, so `Yard` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):11:2: error: `Tile` receives `hallBuilder: Instantiator<Hall>`, which `Yard` builds where it calls `Hall`, but `Yard` passes the builder for `Hall`’s `roof: any Roof` (`roof` of `roofBuilder`) on from its own caller, which cannot hand it `Yard`’s values. Declare `@Received let hallBuilder: Instantiator<Hall>` on `Hall`, so SafeDI hands it to the builder, or move `Tile` to module `Halls` or a module that `Halls` lists among its SafeDI dependencies, so `Yard` fills the builder itself.
 			\(fixtures["Halls"]!["Halls.swift"]):\(reversed ? 20 : 19):2: note: `Yard` declares `hallBuilder: Instantiator<Hall>` here.
 			"""
 		}) {
