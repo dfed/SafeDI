@@ -568,7 +568,7 @@ struct SeamPlaceWays {
 			GenerationWork.record(dependencies.count, by: .findingPlaceWays)
 			var built = instantiatedSteps(from: stop, inTreeOf: type).filter { !$0.isPlace }.compactMap(\.stop)
 			for dependency in dependencies {
-				guard let property = (dependency.source.isReceived ? dependency.property : dependency.source.fulfillingProperty)?.asUnwrappedProperty else { continue }
+				guard let property = Self.propertyReceived(by: dependency)?.asUnwrappedProperty else { continue }
 				let receiver = Receiver(type: stop.type, declarationLocation: dependency.declarationLocation)
 				let step = step(building: property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: nil, for: receiver, from: root, inTreeOf: type)
 				guard let next = step.stop else { continue }
@@ -581,6 +581,17 @@ struct SeamPlaceWays {
 			pending += built.reversed().filter { !visited.contains($0) }
 		}
 		return found
+	}
+
+	private static func propertyReceived(by dependency: Dependency) -> Property? {
+		switch dependency.source {
+		case .received:
+			dependency.property
+		case let .aliased(fulfillingProperty, _, _):
+			fulfillingProperty
+		case .instantiated, .forwarded:
+			nil
+		}
 	}
 
 	private func instantiable(fulfilling type: TypeDescription) -> Instantiable? {
