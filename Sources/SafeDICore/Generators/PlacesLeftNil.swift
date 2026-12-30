@@ -34,6 +34,8 @@
 /// there: SafeDI 2.4.6 gave the required place `nil` too, so the library never compiled. The same goes for a module whose fill
 /// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`), and for a module with a loop of library types
 /// that SafeDI 2.4.6 refused (`LoopsRefusedBefore`), which marks the module's library types as such a required place does.
+/// There, a place that a later round of a loop would leave `nil` with no error of a fill is an error of its own
+/// (`TypeBodies.levelsLacking(atRoot:leavesNoPlaceNil:)`).
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
