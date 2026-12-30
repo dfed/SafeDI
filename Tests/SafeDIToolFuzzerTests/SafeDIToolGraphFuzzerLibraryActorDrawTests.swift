@@ -354,8 +354,8 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	}
 
 	/// A seed of the floor for each way a `Clerk` with a place of its own holds the other library type, in each order of its
-	/// properties.
-	private static let seedsOfClerksThatWouldShareTheLedgerThroughTheirOwnPlace: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.flatMap { drawer in
+	/// properties. A clerk that holds it in a `Sendable` builder is left out: Swift takes the bell for new there, as with SafeDI 2.4.6.
+	private static let seedsOfClerksThatWouldShareTheLedgerThroughTheirOwnPlace: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.filter { $0 != .bySendableBuilder }.flatMap { drawer in
 		[false, true].compactMap { isReversed in
 			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.clerkHoldsBell && $0.isReversed[2] == isReversed }?.seed
 		}
