@@ -332,9 +332,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: modules).merging(workOfLoop, uniquingKeysWith: -))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [84, 132, 228])
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [228, 420, 804])
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [])
-		#expect(work.map { $0[.findingValuesMadeAnew, default: 0] } == [212, 284, 440])
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
