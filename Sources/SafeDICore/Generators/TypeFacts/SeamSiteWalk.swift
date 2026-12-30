@@ -1220,12 +1220,37 @@ struct SeamSiteWalk {
 					}
 				}
 				guard !ownCopies.isEmpty, let levels = places.levels(of: walk.route) else { break }
+				// Of each fill on the path, the type whose place it fills, by the position of the level that the fill opens: a fill’s
+				// step stands for two levels, and the step of what it builds, which always follows, for none.
+				lazy var typeFilledByPosition = {
+					var typeFilledByPosition = [Int: Instantiable]()
+					var levelCount = 0
+					for step in walk.route {
+						switch step.kind {
+						case .property:
+							levelCount += 1
+						case .fill:
+							typeFilledByPosition[levelCount + 1] = world.graph.nodes[Int(world.declaration(of: step.level.variant))].scope.instantiable
+							levelCount += 2
+						case .filled:
+							break
+						}
+					}
+					return typeFilledByPosition
+				}()
+				/// Whether `declaration` is what a library type hands the fill of its place of a value that it receives itself. The
+				/// value comes from above its call, so that the level that makes it, or the seam’s own parameter, tells of it. A value
+				/// that the type is forwarded is its call’s own (`isReceiveBoundAgain`, where a call presents another seam’s place).
+				func isReceivedByCalledType(_ declaration: SeamSignature.Places.Declaration, atPosition position: Int) -> Bool {
+					guard declaration.isFieldOfSeamParameter, let typeFilled = typeFilledByPosition[position] else { return false }
+					return !typeFilled.dependencies.contains { $0.isForwarded && $0.property.label == declaration.field.property.label }
+				}
 				for hole in ownCopies {
 					let reason = SeamSignature.Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam(seam: seamType, module: seamModule, place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole))
 					var boundOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
 					for (position, level) in levels.enumerated() {
 						// The seam's own forwarded properties come from its caller, which fills the builder.
-						for declaration in boundDeclarationsInDeclarationOrder(ofLevel: level, ofScopeAt: position) where !(position == 0 && declaration.isSeamParameter) {
+						for declaration in boundDeclarationsInDeclarationOrder(ofLevel: level, ofScopeAt: position) where !(position == 0 && declaration.isSeamParameter) && !isReceivedByCalledType(declaration, atPosition: position) {
 							boundOnPath.append(SeamSignature.Hole.UncarriedDeclaration(
 								property: declaration.field.property,
 								declaringType: declaration.field.declaringType,
