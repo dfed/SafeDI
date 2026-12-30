@@ -3869,9 +3869,9 @@ struct TypeBodies: Sendable {
 	/// So is the level that a library puts in the place of another one, where an `actor` of the first fills that place
 	/// (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`): nothing in the library’s own code checks it.
 	///
-	/// Of the first kind only an app that SafeDI 2.4.6 refused is checked (`ShapesOfLevels.isRefusedAlready(_:of:)`). An unsafe
-	/// app that 2.4.6 built still builds, and item 141 of the list for 2.4.8 refuses it. Of the second kind each app is: 2.4.6
-	/// gave its places a silent `nil`, so no object there shared anything.
+	/// Of the first kind only an app that SafeDI 2.4.6 refused is checked here (`ShapesOfLevels.isRefusedAlready(_:of:)`): of the
+	/// others Swift checks what the member returns as `sending`. Of the second kind each app is checked: 2.4.6 gave its places a
+	/// silent `nil`, so no object there shared anything.
 	///
 	/// A level that the `actor` reaches only through an instance of a type that declares itself `Sendable` isn’t marked: Swift
 	/// takes the author’s word for such a type, in one module too.
@@ -4678,15 +4678,17 @@ struct TypeBodies: Sendable {
 	/// (`TypeBody.Row.isReadByClosureForActor`): Swift 6.2 lets the initializer take what a closure returns, and no plain
 	/// parameter. SafeDI 2.4.6 read the level there too. The closure’s result is `sending`, and the caller reads the level
 	/// inside the closure, so Swift checks what the level is handed there: it refuses a value that isn’t `Sendable` and that the
-	/// caller keeps. Where a caller reads it from a member that doesn’t say `sending`, in a loop that leads from the actor back
-	/// through another library type (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), the closure doesn’t either
-	/// (`TypeBody.Row.isReadUncheckedForActor`), and Swift takes the level for new, as with SafeDI 2.4.6. There the function takes
-	/// the closure for any value the member is handed, a `Sendable` one too, so that the caller reads the level before the
-	/// actor’s builder and the builder keeps no value of its round.
+	/// caller keeps. In a loop that leads from the actor back through another library type
+	/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`) the function takes the closure for any value the member is
+	/// handed, a `Sendable` one too, so that the caller reads the level before the actor’s builder and the builder keeps no
+	/// value of its round. Each actor the builder makes gets the level read then, so where the values are all `Sendable` the
+	/// closure doesn’t say `sending` (`TypeBody.Row.isReadUncheckedForActor`). The app that makes the level is checked all the
+	/// same where the member says `sending`. Where it doesn’t (`DependencyTreeGenerator.markingLevelsTakenInLoops(of:libraryTypesOfLoop:)`),
+	/// the closure never does either, and Swift takes the level for new, as with SafeDI 2.4.6.
 	///
 	/// An `actor` in a loop that leads back through another library type (`actorsOpenedAgainThroughLibraries(among:countingStepsIn:)`)
 	/// takes every level so that can’t go to it as `sending`, whatever it holds: the level comes back through that library’s
-	/// carrier, which can’t say that it gives the level away. The closure’s result is plain there too. A mock’s doesn’t, for the
+	/// carrier, whose members don’t all say that they give the level away. The closure’s result is plain there too. A mock’s doesn’t, for the
 	/// reason below. Where every builder of the loop is a plain `Instantiator`, and the one that opens it too, Swift 6.2 then
 	/// reports no race: an app that fills a place only if available, with an object that shares a value that isn’t `Sendable` with
 	/// the actor, compiles, as with SafeDI 2.4.6. A level that says `sending` would stop the safe apps with the same error. Such a
@@ -4859,7 +4861,7 @@ struct TypeBodies: Sendable {
 						readUnchecked.append(taken)
 					} else if case let .level(use) = answer, !mayHoldBuilderOfTest(use, in: caller), !bodies[caller].levelUses[Int(use)].isOfLevelItself {
 						readWithValues.append(taken)
-						if let (scopeEnum, position) = bodies[caller].levelUses[Int(use)].member, scopeEnum.cases[position].isLevelOfLoopTakenByActor {
+						if let (scopeEnum, position) = bodies[caller].levelUses[Int(use)].member, scopeEnum.cases[position].isLevelOfLoopTakenByActor, !scopeEnum.cases[position].isLevelSentToActor {
 							readUnchecked.append(taken)
 						}
 					}
@@ -4885,8 +4887,8 @@ struct TypeBodies: Sendable {
 		}
 		// What a loop’s member returns that is handed any value isn’t given away either, though SafeDI knows that each value is
 		// `Sendable`. A builder’s closure that made such a level at each call would keep the values of its round alive for as long
-		// as someone keeps the builder; the function around reads the level once, before the builder. And a level that takes its
-		// values in a struct doesn’t compile: the member doesn’t say that its result is `sending`, and Swift 6.2 takes the level
+		// as someone keeps the builder; the function around reads the level once, before the builder. And where the member doesn’t
+		// say that its result is `sending`, a level that takes its values in a struct doesn’t compile: Swift 6.2 takes the level
 		// for one that holds the struct (“sending value of non-Sendable type … risks causing data races”).
 		//
 		// The function takes a closure then also where only an instance of another type takes the level: Swift 6.2 doesn’t let the
