@@ -288,19 +288,28 @@ extension TypeBodies {
 		return handed
 	}
 
-	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. A `@Sendable` closure of a mock
-	/// calls only `@Sendable` functions, so the rows of those are all that it captures. Each row is visited once, from the calls
-	/// of its body.
+	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. Each row is visited once, from
+	/// the calls of its body.
 	private func rowsTakenBySendableFunctionsAndActors(steps: inout Int) -> Set<RowOfBody> {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var rowsTaken = Set<RowOfBody>()
 		for (index, body) in bodies.enumerated() {
-			steps += body.rows.count + body.calls.count
+			steps += body.rows.count + body.reads.count + body.calls.count
 			if body.isSendable || body.scope.instantiable.declarationType == .actorType {
 				rowsTaken.formUnion(body.rows.indices.map { RowOfBody(body: index, row: $0) })
 			}
+			for read in body.reads where read.isInSendableClosure || read.isInClosureSentToActor || body.isMadeInSendableFunction(Int(read.spot)) {
+				if case let .row(row) = read.answer {
+					rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
+				}
+			}
 			for (position, call) in body.calls.enumerated() {
 				callers[Int(call.body)].append((index, position))
+				for answer in call.answers where body.captures(answer, for: call) {
+					if case let .row(row) = answer {
+						rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
+					}
+				}
 			}
 		}
 		var pending = Array(rowsTaken)

@@ -2611,17 +2611,21 @@ struct TypeBodies: Sendable {
 				} else {
 					false
 				}
-				// No member of this function's level returns one that is made inside another level of the call, or whose places the
-				// caller's closure builds.
-				guard handsSendableLevel || !bodies[body].formsLevel || made.within.isEmpty && bodies[body].placeBuilder < 0 else { break }
-				var held: [SeamSignature.ScopeEnum.Key] = if handsSendableLevel {
+				let kept: [SeamSignature.ScopeEnum.Key]? = if handsSendableLevel {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
-					isHandedOnUnchanged ? [] : bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
+					if !made.within.isEmpty || bodies[body].placeBuilder >= 0 {
+						nil
+					} else if isHandedOnUnchanged {
+						[]
+					} else {
+						bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
+					}
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
+				guard var held = kept else { break }
 				// A level that holds others is made here alone, and only where the library's own levels lead to it, or around an own level
 				// of the library that these show nothing around. So a library has only so many of them, however its types open one
 				// another. Made around the loop once more, any other would hold what the level handed to the function returns anyway.
@@ -4454,7 +4458,13 @@ struct TypeBodies: Sendable {
 			RowOfBody(body: index, row: Int(row))
 		case let .handed(call, row):
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
-		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+		case let .item(item):
+			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
+				row(answering: bodies[index].reads[Int(read)].answer, in: index)
+			} else {
+				nil
+			}
+		case .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
 		}
 	}
