@@ -51,7 +51,7 @@ struct SafeDIToolLibraryLoopEnteredPastTypeTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			house.typesOpeningYard.map { typeOpeningYard in
 				"""
-				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let mat: Mat?", in: "App", of: modules)):2: error: `RealWindow` receives `mat: Mat?`, which `Foyer` declares between where `\(typeOpeningYard)` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `RealWindow` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let mat: Mat?", in: "App", of: modules)):2: error: `RealWindow` receives `mat: Mat?`, which `Foyer` declares between where `\(typeOpeningYard)` instantiates `yard: Yard` and where `Foyer` instantiates it again. Inline, the `Yard` built again receives `Foyer`’s `mat`, but SafeDI can hand the builder for `Passage`’s `window: any Window` (`window` of `windowBuilder`) the `mat` of an earlier level of that cycle. Move `RealWindow` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
 				\(fixtures["Homes"]!.compilerPath(of: "Homes.swift")):\(Self.line(of: "public let mat: Mat", in: "Homes", of: modules)):2: note: `Foyer` declares `mat: Mat` here.
 				"""
 			}.joined(separator: "\n")

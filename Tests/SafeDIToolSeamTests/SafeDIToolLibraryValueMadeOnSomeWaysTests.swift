@@ -45,7 +45,7 @@ struct SafeDIToolLibraryValueMadeOnSomeWaysTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredInLoop_whenOneOfTwoPlainWaysMakesTheLock(lockType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares between where `Shop` instantiates `hallBuilder: Instantiator<Hall>` and where `Lamp` instantiates it again. Inline, the `Hall` built again receives `Attic`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) the same values at every level of that cycle. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares between where `Shop` instantiates `hallBuilder: Instantiator<Hall>` and where `Lamp` instantiates it again. Inline, the `Hall` built again receives `Attic`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingBuilder`) the `lock` of an earlier level of that cycle. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!["Kit.swift"]):\(reversed ? 15 : 16):2: note: `Attic` declares `lock: Lock` here.
 			"""
 		}) {
@@ -66,7 +66,7 @@ struct SafeDIToolLibraryValueMadeOnSomeWaysTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredInLoop_whenTheHallMakesTheLockBeforeASendableWay(lockType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Hall` declares between where `Cellar` instantiates `light: any Light` and where `House` instantiates it again. Inline, the `Lamp` built again receives `Hall`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Hall` declares between where `Cellar` instantiates `light: any Light` and where `House` instantiates it again. Inline, the `Lamp` built again receives `Hall`’s `lock`, but SafeDI can hand the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the `lock` of an earlier level of that cycle. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Feature.swift"]):\(reversed ? 14 : 13):2: note: `Hall` declares `lock: Lock` here.
 			"""
 		}) {

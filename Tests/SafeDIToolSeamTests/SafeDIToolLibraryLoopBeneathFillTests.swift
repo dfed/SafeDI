@@ -24,7 +24,7 @@ struct SafeDIToolLibraryLoopBeneathFillTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenPaneReadsLampThatLoopBeneathFillMakesAnew(lamp: Lamp, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: \(lamp.type)`, which `Screen` declares between where `Room` instantiates `light: any Light` and where `Room` instantiates it again. Inline, the `Lantern` built again receives `Screen`’s `lamp`, but SafeDI hands the builder for `Lantern`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare `\(lamp.read)` on `Lantern`, so each `Lantern` receives the `lamp` of its own level and hands it on, or move `Pane` to module `Shops` or a module that `Shops` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: \(lamp.type)`, which `Screen` declares between where `Room` instantiates `light: any Light` and where `Room` instantiates it again. Inline, the `Lantern` built again receives `Screen`’s `lamp`, but SafeDI can hand the builder for `Lantern`’s `window: any Window` (`window` of `windowBuilder`) the `lamp` of an earlier level of that cycle. Declare `\(lamp.read)` on `Lantern`, so each `Lantern` receives the `lamp` of its own level and hands it on, or move `Pane` to module `Shops` or a module that `Shops` lists among its SafeDI dependencies.
 			\(fixtures["Shops"]!["Shops.swift"]):\(reversed ? 18 : 17):2: note: `Screen` declares `lamp: Lamp` here.
 			"""
 		}) {

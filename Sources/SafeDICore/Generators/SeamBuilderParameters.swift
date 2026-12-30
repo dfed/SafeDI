@@ -4134,7 +4134,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				let moveRemedy = moveRemedy(of: reader, to: seamModule)
 				return [
-					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, \(declared), but SafeDI hands \(namedBuilders) the same values at every level of that cycle. \(receiveRemedy.map { "\($0), or \(moveRemedy)" } ?? moveRemedy.prefix(1).uppercased() + moveRemedy.dropFirst())."),
+					SourceDiagnostic(severity: .error, location: reader.declarationLocation, message: "`\(reader.type.asSource)` receives `\(reader.property.asSource)`, \(declared), but SafeDI can hand \(namedBuilders) the `\(declaration.property.label)` of an earlier level of that cycle. \(receiveRemedy.map { "\($0), or \(moveRemedy)" } ?? moveRemedy.prefix(1).uppercased() + moveRemedy.dropFirst())."),
 				] + (declaration.declarationLocation.map { [SourceDiagnostic(severity: .note, location: $0, message: "\(declaringType) declares `\(declaration.property.asSource)` here.")] } ?? [])
 			case let .leftNilOnCycleReentry(filledType, declarationLocation, declaration, seamModule):
 				let builtType = "`\(declaration.closedOnBuiltType.asSource)`"

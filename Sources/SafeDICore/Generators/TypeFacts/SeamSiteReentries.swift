@@ -511,7 +511,7 @@ struct SeamCycleReentryMemo {
 				let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: handing)
 				let labels = labelsOfEarlierRounds(leadingTo: place)
 				guard labels.labels.contains(label) else { return false }
-				if labels.typesHandedEarlierLevel.contains(hole.ownerType) {
+				if labels.typesHandedEarlierLevel.contains(hole.ownerType), labels.labelsHandedAnewByType[hole.ownerType]?.contains(label) != true {
 					return true
 				} else {
 					let labelsOfEarlierValues = labelsOfEarlierValuesByPlace[place] ?? loopsHandingSendableLevel.labelsOfEarlierValues(in: labels)
