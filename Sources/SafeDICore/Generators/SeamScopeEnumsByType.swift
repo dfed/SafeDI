@@ -1454,13 +1454,12 @@ extension DependencyTreeGenerator {
 			}
 			var handedUp = InnerKeysHandedUp()
 			if let calledBuilders = call.calledBuilders {
-				let passedUpSites = Set(call.passedUpHoles.map(\.site))
-				let calledEnumsByKey = calledBuilders.enumsByKey
+				let passedUpSites = calledBuilders.siteNumbers(of: Set(call.passedUpHoles.map(\.site)))
 				for builder in calledBuilders.builders {
 					let innerKey = builder.enumKey
 					let keys = handedUp.keysByHoleType[innerKey.holeType]
 					guard (innerKey.isSendable ? keys?.sendable : keys?.plain) == nil,
-					      !SeamSignature.ScopeEnum.sitesReached(from: innerKey, in: calledEnumsByKey).isDisjoint(with: passedUpSites)
+					      calledBuilders.reaches(anyOf: passedUpSites, from: innerKey, onRoutesOf: nil)
 					else { continue }
 					if keys == nil {
 						handedUp.holeTypes.append(innerKey.holeType)

@@ -2253,7 +2253,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		}
 		await expectTwinsError(feature: feature, middle: middle, app: app(buildsShed: true)) { fixtures in
 			"""
-			\(fixtures["App"]!["Hook.swift"]):10:5: error: `Hook` receives `rope: Rope`, which `Shed` declares outside the `@Sendable` function that builds `hookBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Shed`’s `hookBuilder: SendableErasedInstantiator<(), any Hanging>` (`hookBuilder` of `hook_HangingSendableBuilder`) only what that function binds. Instantiate `rope` outside `Shed` and declare `@Received let rope: Rope` on `Shed`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Hook` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Hook.swift"]):10:5: error: `Hook` receives `rope: Rope`, which `Shed` declares outside the `@Sendable` function that builds `hookBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Shed`’s `hookBuilder: SendableErasedInstantiator<(), any Hanging>` (`hookBuilder` of `hook_HangingSendableBuilder`) only what that function binds. Instantiate `rope` outside `Shed` and declare `@Received let rope: Rope` on `Shed`, so the builder’s caller reads its own, or move `Hook` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Middle"]!["Shed.swift"]):10:5: note: `Shed` declares `rope: Rope` here.
 			"""
 		}
