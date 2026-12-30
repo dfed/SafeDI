@@ -174,7 +174,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		let app = Self.valueBehindSendableInnerBuilder(isRequired: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds above `Caller`’s call of `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds above `Caller`’s call of `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill` declares `value: Value` here.
 			"""
 		}) {
@@ -194,7 +194,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let declaration = isReceivedFromCaller ? "\(fixtures["Upper"]!["Upper.swift"]):12:5: note: `Caller`" : "\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill`"
 			return """
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(declaration) declares `stamp: Stamp` here.
 			"""
 		}) {

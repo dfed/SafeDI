@@ -313,7 +313,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 			isCellarOpenedFirst: isCellarOpenedFirst,
 		))
 
-		#expect(message == "`Shade` receives `lock: Lock?`, which the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) carries from `Attic`, and that builder’s fill instantiates `House` again (`house`). Inline, `Shade` would read `Attic`’s `lock` inside that `House`, but the call passes the builder on as module `Store` fills it, whose scope there does not carry `lock`, so `Shade` would get `nil` or another value. SafeDI hands the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) only what a `@Sendable` function binds, so no value `House` receives reaches it: declare an @Instantiable type that fulfills `Lamp` in module `Feature` or a module it lists among its SafeDI dependencies.")
+		#expect(message == "`Shade` receives `lock: Lock?`, which the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) carries from `Attic`, and that builder’s fill instantiates `House` again (`house`). Inline, `Shade` would read `Attic`’s `lock` inside that `House`, but the call passes the builder on as module `Store` fills it, whose scope there does not carry `lock`, so `Shade` would get `nil` or another value. SafeDI hands the builder for `Shelf`’s `light: any Light` (`light` of `lamp_LightSendableBuilder`) only what a `@Sendable` function binds, so no value `House` receives reaches it: move the type that fulfills `Lamp`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.")
 	}
 
 	/// The cellar’s plain builder calls the function that is `@Sendable` for the attic alone, and that function can’t capture the

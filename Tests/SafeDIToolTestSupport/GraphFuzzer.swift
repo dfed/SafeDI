@@ -17593,9 +17593,9 @@ enum GraphFuzzerToolOutcome: Equatable {
 	/// `SendableInstantiator<X>` to fix."), which SafeDI lists in source order, so a file-name reversal reorders them,
 	/// and of the lists a merged fill finding prints, in name
 	/// order: the seams whose calls present its places ("which `Mid` builds where it calls `Hub` and `Hub2`, but"), the
-	/// seams a remedy names ("Declare `@Received let tag: Tag` on `Hub` and `Hub2`, so SafeDI hands it to the builders"), its
-	/// fulfil remedies ("declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its
-	/// SafeDI dependencies, so `Mid` fills the builders itself, and declare … that fulfills `Gadget` …", `boundByPassingUpSeam`),
+	/// seams a remedy names ("Declare `@Received let tag: Tag` on `Hub` and `Hub2`, so SafeDI hands it to the builders"), the
+	/// types whose fills a remedy moves ("move the types that fulfill `Api` and `Gadget`, and the types they instantiate, to
+	/// module `Middle` …", `remedyOfMovingFills`),
 	/// and, where a declaration hides a value on the paths to a call that re-enters a seam
 	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares between the builder
 	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which
@@ -17618,8 +17618,6 @@ enum GraphFuzzerToolOutcome: Equatable {
 		// and the seam whose tree holds it, where the message names them.
 		let place = "`[^`]*`’s `[^`]*`(?: \\(`[^`]*` of `[^`]*`\\))?(?: in `[^`]*`’s tree)?"
 		let separator = "(?:, and |, | and )"
-		// A remedy that fulfills one type of a merged fill finding's places.
-		let fulfillRemedy = "declare an @Instantiable type that fulfills `[^`]*` in (?:module `[^`]*`|this module) or a module it lists among its SafeDI dependencies, so `[^`]*` fills the builders? itself"
 		// A clause of a declaration that hides a value between its places and a call that re-enters a seam: a call of
 		// the seam itself, or of a seam that builds it, such as one that passes its place up.
 		let reenteringCallClause = "`[^`]*` declares between the builders? for \(place)(?:\(separator)\(place))* and the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
@@ -17632,7 +17630,7 @@ enum GraphFuzzerToolOutcome: Equatable {
 			("(?<=builder for |builders for |takes for )\(place)(?:(?:, and |, | and )\(place))+", place),
 			("(?<= calls | call of )`[^`]*`(?:\(separator)`[^`]*`)+(?=, but |, because )", backtickedItem),
 			("(?<= on )`[^`]*`(?:\(separator)`[^`]*`)+(?=, so SafeDI hands )", backtickedItem),
-			("\(fulfillRemedy)(?:\(separator)\(fulfillRemedy))+", fulfillRemedy),
+			("(?<=ove the types that fulfill )`[^`]*`(?:\(separator)`[^`]*`)+(?=, and the types they instantiate, to )", backtickedItem),
 			("(?<=, which )\(reenteringCallClause)(?:\(separator)\(reenteringCallClause))+(?=, but )", reenteringCallClause),
 			("(?<=cannot hand it |cannot hand them )`[^`]*`’s(?:\(separator)`[^`]*`’s)+(?= values)", "`[^`]*`’s"),
 			// The error about a value a fill's seam, opened again, loses (`fieldOfReenteringPlace`): the types the places carry

@@ -84,7 +84,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		let builder = ring.isRequired ? "vBuilder" : "vOptionalBuilder"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Window` receives `lamp: Lamp?`, which `C\(count)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(type)` (`value` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Window` receives `lamp: Lamp?`, which `C\(count)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(type)` (`value` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `C1`, so SafeDI hands it to the builder, or move `Window` to module `Top` or a module that `Top` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["M\(count)"]!.compilerPath(of: "M\(count).swift")):\(Self.line(of: "public let lamp: Lamp", in: "M\(count)", of: modules)):2: note: `C\(count)` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -169,7 +169,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		let lampLine = Self.line(of: "let lamp: Lamp", in: "Mids", of: modules)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
 			"""
-			\($0["App"]!["App.swift"]):\(paneLine):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds where it calls `Sash`, but `Attic` passes the builder for `Sash`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Attic`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Sash`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Mids` or a module it lists among its SafeDI dependencies, so `Attic` fills the builder itself.
+			\($0["App"]!["App.swift"]):\(paneLine):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds where it calls `Sash`, but `Attic` passes the builder for `Sash`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Attic`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Sash`, so SafeDI hands it to the builder, or move `Pane` to module `Mids` or a module that `Mids` lists among its SafeDI dependencies, so `Attic` fills the builder itself.
 			\($0["Mids"]!["Mids.swift"]):\(lampLine):2: note: `Attic` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -218,7 +218,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	private mutating func assertRefuses(_ value: String, of number: Int, declaredAt note: (module: String, line: Int), place: (type: String, builder: String), modules: [ModuleFixture], windowLine: Int, builderToChange: String = "") async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
 			"""
-			\($0["App"]!["App.swift"]):\(windowLine):2: error: `Window` receives `\(value)?`, which `C\(number)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(place.type)` (`value` of `\(place.builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let \(value)?` on `C1`\(builderToChange), so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\($0["App"]!["App.swift"]):\(windowLine):2: error: `Window` receives `\(value)?`, which `C\(number)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(place.type)` (`value` of `\(place.builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let \(value)?` on `C1`\(builderToChange), so SafeDI hands it to the builder, or move `Window` to module `Top` or a module that `Top` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\($0[note.module]!["\(note.module).swift"]):\(note.line):2: note: `C\(number)` declares `\(value)` here.
 			"""
 		}) {
