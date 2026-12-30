@@ -1119,15 +1119,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_leavesTheCaptureToTheCompiler_whenSendableBuilderPassesTheLazyWrapperItsLoopFunctionTakes() async throws {
+	mutating func mock_createsLazyValueInOneObject_whenSendableBuilderPassesTheLazyWrapperItsLoopFunctionTakes() async throws {
 		// `Opener` holds `leaf` lazily and builds `Hub` again, whose `SendableInstantiator<Reader>` makes `Reader`, whose
-		// `Inner` receives `leaf` only if available. The mock's `Hub` function takes the wrapper `Opener` holds, and the
-		// closure of `readerBuilder` captures it: a warning in the Swift 5 language mode and an error in Swift 6 (6.2:
-		// "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf?>' in a '@Sendable' closure").
-		// `Hub` is in a loop and `Opener` builds it outside every `@Sendable` function, so the value stays lazy and the
-		// compiler reports the capture, as it does for a production root of the same tree.
-		// Release 2.4.6 refused both with an error of its own, so neither builds on any version, and there is no refusal by
-		// SafeDI left to test. `Opener` holding a `SendableLazilyInstantiated<Leaf>` is the way out on each.
+		// `Inner` receives `leaf` only if available. One object creates the value, which the closure of `readerBuilder` captures
+		// in place of `Opener`’s wrapper, so the mock compiles in both language modes. Release 2.4.6 refused it.
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
@@ -1183,11 +1178,9 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			}
 			""",
 		]
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: fixture.sorted { $0.key < $1.key }.map(\.value), generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [
-			"using non-Sendable parameter 'leaf' in a context expecting a '@Sendable' closure",
-		], "Unexpected warnings \(warnings ?? [])")
+		#expect(warnings == nil || warnings == [], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	@Test
@@ -1259,10 +1252,9 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_leavesTheCaptureToTheCompiler_whenLoopBuildsSendableBuilderAboveReaderOfLazyValue() async throws {
+	mutating func mock_createsLazyValueInOneObject_whenLoopBuildsSendableBuilderAboveReaderOfLazyValue() async throws {
 		// `Label` holds `ink` lazily and builds `Shop` again, whose `SendableInstantiator<Shelf>` leads to `Crate`, which
-		// receives `ink` only if available. `Shop` is in a loop and `Label` builds it outside every `@Sendable` function,
-		// so the mock is written, as SafeDI writes the same tree of a production root.
+		// receives `ink` only if available. One object creates the value, so the mock compiles in both language modes.
 		let fixture = [
 			"Ink.swift": """
 			@Instantiable(generateMock: true)
@@ -1305,13 +1297,9 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			}
 			""",
 		]
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: fixture.sorted { $0.key < $1.key }.map(\.value), generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || Set(warnings ?? []) == [
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'ink' with non-Sendable type 'LazilyInstantiated<Ink>' in an isolated closure; this is an error in the Swift 6 language mode",
-			"using non-Sendable parameter 'ink' in a context expecting a '@Sendable' closure",
-		], "Unexpected warnings \(warnings ?? [])")
+		#expect(warnings == nil || warnings == [], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	// MARK: Private

@@ -56,7 +56,9 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	@Test(arguments: InventedLabel.all.filter { $0.kind != .fromAbove && $0.kind != .keptByLoop }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachTypeOfAMockItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
-		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock, named: label.testDescription)
+		// The override of a value whose creation a loop shares isn’t `@Sendable`, so its mock builds in Swift 5 alone.
+		let languageMode = label.kind == .sharedLazyValue ? "5" : "6"
+		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock(swiftLanguageMode: languageMode), named: label.testDescription)
 	}
 
 	@Test(arguments: InventedLabel.ofParameters, [false, true])
@@ -213,7 +215,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		let checks: [String]
 
 		/// The app with a mock of its root, which the checks are made on.
-		var builtByMock: App {
+		func builtByMock(swiftLanguageMode: String) -> App {
 			App(
 				modules: modules.map { module in
 					ModuleFixture(
@@ -222,6 +224,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 						swiftFileContent: module.swiftFileContent.map { $0.replacingOccurrences(of: "(isRoot: true)", with: "(isRoot: true, generateMock: true)") },
 						swiftFileContentByFilePath: module.swiftFileContentByFilePath.mapValues { $0.replacingOccurrences(of: "Root()", with: "Root.mock()") },
 						dependencies: module.dependencies,
+						compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 					)
 				},
 				checks: checks,

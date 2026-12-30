@@ -118,7 +118,7 @@ struct SafeDIToolSeamInnerLibraryHandsLazyValueTests: ~Copyable {
 		let modules = [
 			Self.module("Feature", [
 				Self.placeProtocol("Service"),
-				Self.type("Value"),
+				Self.type("Value").replacingOccurrences(of: ": Instantiable", with: ": Instantiable, Sendable"),
 				Self.type("Outer", isSeam: true, ["@Instantiated public let service: any Service"]),
 			]),
 			Self.module("App", [

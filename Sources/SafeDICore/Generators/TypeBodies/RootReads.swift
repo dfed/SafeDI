@@ -934,9 +934,10 @@ struct RootReads {
 				itemsSharingCreation.insert(LoopMember(function: handing.caller, item: Int(item)))
 			}
 		}
+		let rowsCaptured = rowsWhoseWrapperIsCaptured()
 		for function in functions {
 			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
-				if !function.takesRowsAsShared, rows[row].isCaptured, rows[row].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]), !rowsOfOtherValues.contains(row) {
+				if !function.takesRowsAsShared, rowsCaptured?.contains(row) ?? rows[row].isCaptured, rows[row].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]), !rowsOfOtherValues.contains(row) {
 					rows[row].sharesCreation = true
 				}
 				if rows[row].sharesCreation {
@@ -958,6 +959,73 @@ struct RootReads {
 		findFunctionsMakingSharedValues()
 		clearFormsOfRows()
 		answerRows()
+	}
+
+	/// The rows, by their index in `rows`, whose wrapper a `@Sendable` function in or beneath the row’s function captures, or
+	/// `nil` where that is each captured one (`Row.isCaptured`), since no row takes the instance of a wrapper
+	/// (`takeInstancesReadAlready(in:)`). Where a function captures only such an instance, no other thread reads the wrapper.
+	///
+	/// It follows what `TypeBodies` follows to find `TypeBody.Row.isCaptured`, but stops at a row that takes the instance. It
+	/// visits each answer of the root’s calls once.
+	private mutating func rowsWhoseWrapperIsCaptured() -> Set<Int>? {
+		guard rows.contains(where: \.takesInstance) else { return nil }
+		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
+		var captured = Set<Int>()
+		var toVisit = [(function: Int, row: Int)]()
+		func mark(_ answer: TypeBody.Answer, in function: Int) {
+			let body = bodies[functions[function].body]
+			switch answer {
+			case let .row(row):
+				if captured.insert(index(ofRow: row, in: function)).inserted {
+					toVisit.append((function, Int(row)))
+				}
+			case let .handed(call, row):
+				if captured.insert(index(ofRow: row, handedByCallAt: call, of: function)).inserted {
+					toVisit.append((self.function(ofBody: bodies[Int(body.calls[Int(call)].body)].placeBuilder), Int(row)))
+				}
+			case let .level(use):
+				let use = body.levelUses[Int(use)]
+				mark(use.answer, in: function)
+				for field in use.fields {
+					mark(body.reads[Int(field)].answer, in: function)
+				}
+			case let .item(item):
+				if case let .keptByLoop(read, _) = body.items[Int(item)].kind {
+					mark(body.reads[Int(read)].answer, in: function)
+				}
+			case .made, .forwarded, .field, .nothing, .notBoundYet:
+				break
+			}
+		}
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			let body = bodies[function.body]
+			rowSteps += body.reads.count
+			for (position, call) in body.calls.enumerated() {
+				rowSteps += call.answers.count
+				if !call.isInPlace {
+					callers[self.function(ofBody: call.body)].append((caller, position))
+				}
+				for (row, answer) in call.answers.enumerated() where body.captures(answer, for: call) || call.isInPlace && bodies[Int(call.body)].rows[row].isCaptured {
+					mark(answer, in: caller)
+				}
+			}
+			for read in body.reads where read.isInSendableClosure || body.isMadeInSendableFunction(Int(read.spot)) {
+				mark(read.answer, in: caller)
+			}
+			for item in body.items where item.property.propertyType.isSendable {
+				if case let .place(use) = item.kind {
+					mark(.level(use), in: caller)
+				}
+			}
+		}
+		while let (function, row) = toVisit.popLast() {
+			guard !rows[functions[function].firstRow + row].takesInstance else { continue }
+			for (caller, call) in callers[function] {
+				rowSteps += 1
+				mark(bodies[functions[caller].body].calls[call].answers[row], in: caller)
+			}
+		}
+		return captured
 	}
 
 	/// Whether `answer` is an item of the function `function` that makes a lazy wrapper, rather than name one.
