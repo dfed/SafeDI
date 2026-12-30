@@ -20253,9 +20253,10 @@ enum GraphFuzzerOracle {
 
 	/// The names generated code gives a hole's builders and places, which a hand-written caller spells: each label of a
 	/// parameter of a seam's generated initializer or a generated mock whose type names a scope of places (`SafeDIScope_…`,
-	/// `SafeDISendableScope_…`, or a public mock's `…MockScope_…`), as `<Type>(<label>:)`; each such
-	/// scope type an extension declares, as `<Type>.<scope>`; and each case of one, as `<Type>.<scope>.<case>`. A seam's
-	/// labels are read from the initializer only generated code calls, which every module generates, without their
+	/// `SafeDISendableScope_…`, or a public mock's `…MockScope_…`), or that takes a builder as a plain function (a label
+	/// that ends in `Builder`), as `<Type>(<label>:)`; each such scope type an extension declares, as `<Type>.<scope>`; and
+	/// each case of one, as `<Type>.<scope>.<case>`. A seam's labels are read from the initializer only generated code
+	/// calls, which every module generates, without their
 	/// `__safeDI_` prefix: they are the labels of the plain initializer a module that sets
 	/// `generatePlainDependencyTreeInitializers` generates beside it, which names the same builders. A builder struct's
 	/// members are read through the cases they are named for; a member without a case would need this reader extended.
@@ -20267,10 +20268,13 @@ enum GraphFuzzerOracle {
 			guard let match = expression.firstMatch(in: line, range: range), let capture = Range(match.range(at: 1), in: line) else { return nil }
 			return String(line[capture])
 		}
-		/// The label of `parameter`, `label: Type`, when its type names a scope of places, without a `__safeDI_` prefix.
+		/// The label of `parameter`, `label: Type`, when its type names a scope of places or when it is a builder's, whose
+		/// type is a function, without a `__safeDI_` prefix.
 		func builderLabel(of parameter: String) -> String? {
-			guard let colon = parameter.firstIndex(of: ":"), parameter[colon...].contains("Scope_") else { return nil }
-			return generatedOnlyLabel(of: parameter) ?? parameter[..<colon].trimmingCharacters(in: .whitespaces)
+			guard let colon = parameter.firstIndex(of: ":") else { return nil }
+			let label = generatedOnlyLabel(of: parameter) ?? parameter[..<colon].trimmingCharacters(in: .whitespaces)
+			let type = parameter[colon...]
+			return type.contains("Scope_") || label.hasSuffix("Builder") && type.contains("->") ? label : nil
 		}
 		var names = Set<String>()
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) {
