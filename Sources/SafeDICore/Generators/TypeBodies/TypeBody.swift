@@ -65,6 +65,10 @@ struct TypeBody: Sendable {
 		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
 		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
 		var isRenamedBesideReceive = false
+		/// Whether a type renames the value as an optional (`ofType: Lamp?.self`), where a public mock's type may forward it as
+		/// one. Such a rename names what is forwarded, and not the override that `mock()` takes in front of it
+		/// (`TypeBody.ValueOrigin.declaredByTypeBesideOverride`).
+		var isRenamedAsOptional = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -429,10 +433,9 @@ struct TypeBody: Sendable {
 		var isInLoop = false
 		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
 		var valuesHidden = [Int32]()
-		/// Those of `valuesHidden` that the call builds, for the label the caller binds after it.
-		var valuesBuilt = [Int32]()
-		/// Those of `valuesHidden` that the caller declares itself and binds after the call, and that the call doesn't build.
-		var valuesBoundLater = [Int32]()
+		/// Those of `valuesHidden` that stay hidden where the loop comes back to a place entered before, as in an app: the caller
+		/// declares the label itself, and binds it after the call or with what the call builds.
+		var valuesHiddenForGood = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -1370,6 +1373,9 @@ struct TypeBody: Sendable {
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
+	/// By item of a mock's root that makes a value: which of the values handed to the root is the override that stands before it
+	/// (`TypeBodies.valuesMadeBehindOverrides()`).
+	var overridesBeforeMadeValues = [Int32: Int32]()
 	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
 	/// and where no type reads a value only if available.
 	var loopsOfMockedType = Set<Int>()
@@ -1619,6 +1625,10 @@ struct ReadForm: OptionSet, Sendable {
 	/// The value is the instance of a lazy wrapper that a mock makes, and is there only where a test sets what makes it
 	/// (`TypeBodies.instancesThatTestsSet()`). Only what a mock’s root hands has this form, never a row.
 	static let isOnlyWhereSet = ReadForm(rawValue: 32)
+	/// The value is one that a mock makes for a type that requires it, and an override that the mock also offers for it stands
+	/// before it where a test sets one (`TypeBodies.valuesMadeBehindOverrides()`). Only what a mock’s root hands has this
+	/// form, never a row.
+	static let isBehindOverride = ReadForm(rawValue: 64)
 }
 
 extension TypeBody.ReadValue {

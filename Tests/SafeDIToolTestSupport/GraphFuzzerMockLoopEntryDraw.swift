@@ -31,10 +31,15 @@ import Foundation
 /// requires a `lamp` that is something else, a `Fan` or a builder (`OtherLamp`), and so takes the label for itself and every
 /// type beneath it.
 ///
-/// `mock()` takes the `Lamp` as an override. What a `Shed` holds follows from the way that leads to it (`holdsValue`): it gets
+/// In others that type makes a `Lamp` of its own, which needs the property that goes on in the loop (`OtherLamp.own`).
+///
+/// `mock()` takes the `Lamp` as an override, a public mock as an argument (`isPublic`). What a `Shed` holds follows from the way that leads to it (`holdsValue`): it gets
 /// the `Lamp` set unless a type on the way requires the other `lamp`. A property that a second type on the way declares alike,
-/// with the same label and type, is built as it was the first time, so what it builds holds what it held then.
-/// SafeDI 2.4.6 builds these values in every graph of the draw. An app provides one `lamp` alone, so only a mock can hold both.
+/// with the same label and type, is built as it was the first time, so what it builds holds what it held then. A type that makes its own `Lamp` hands that
+/// one to its `Shed`, and everything the loop builds from there on holds `nil`, in every round.
+/// SafeDI 2.4.6 builds these values in every graph of the draw whose other `lamp` is no `Lamp`. An app provides one `lamp`
+/// alone there, so only a mock can hold both. Where a type makes its own `Lamp`, an app holds these values, and 2.4.6’s mock
+/// gives the later rounds the value in some graphs.
 ///
 /// Every type’s name starts with `E<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges.
@@ -48,7 +53,8 @@ import Foundation
 ///   gives the later rounds the value in some graphs and not in others.
 /// - `Porch` building `Room` by value under the label of a builder that closes the loop: SafeDI 2.4.6 gives the later rounds
 ///   the value in some of these graphs and not in others.
-/// - A public mock: `GraphFuzzerPublicMockDraw`’s corpus holds loops through one.
+/// - A type that makes its own `Lamp` and goes on in the loop by value: the loop then needs the `Lamp` before the type that
+///   the `Lamp` needs.
 /// - The integrations apart: the graph is one module without a library type, which both write alike.
 enum GraphFuzzerMockLoopEntryDraw {
 	/// "LoopEntr" in ASCII.
@@ -107,9 +113,13 @@ enum GraphFuzzerMockLoopEntryDraw {
 	enum OtherLamp: String, CaseIterable, Equatable {
 		case fan
 		case builder
+		/// A `Lamp` that the type makes itself, after what the loop goes on with.
+		case own
 
 		func spelling(typePrefix: String) -> String {
 			switch self {
+			case .own:
+				"\(typePrefix)Lamp"
 			case .fan:
 				"\(typePrefix)Fan"
 			case .builder:
@@ -138,6 +148,8 @@ enum GraphFuzzerMockLoopEntryDraw {
 		let otherLampOwner: TypeName
 		/// The type of the loop that is mocked beside `Porch`.
 		let secondMock: TypeName?
+		/// Whether `Porch`’s mock is public.
+		let isPublic: Bool
 		let shedIsFirst: Bool
 		let isReversed: Bool
 
@@ -185,20 +197,42 @@ enum GraphFuzzerMockLoopEntryDraw {
 			return ways
 		}
 
-		/// Whether the `Shed` at the end of `way` holds the `Lamp` that a test sets.
-		func holdsValue(at way: [Step]) -> Bool {
+		/// What the `Shed` at the end of a way holds.
+		enum Held: String {
+			/// The `Lamp` that a test sets.
+			case set
+			/// The `Lamp` that a type makes itself.
+			case another
+			case none = "nil"
+		}
+
+		/// What the `Shed` at the end of `way` holds.
+		func held(at way: [Step]) -> Held {
+			let owner = otherLamp == nil ? nil : otherLampOwner
+			if otherLamp == .own {
+				return if (way.last?.type ?? .porch) == owner {
+					.another
+				} else {
+					way.contains { $0.type == owner } ? .none : .set
+				}
+			}
 			var isTaken = false
 			var isTakenByStep = [String: Bool]()
 			var type = TypeName.porch
 			for step in way {
-				isTaken = isTaken || otherLamp != nil && type == otherLampOwner
+				isTaken = isTaken || type == owner
 				// The label and form name the property: opened again, it is built as it was the first time.
 				let name = "\(step.label): \(step.edge.spelling(of: step.type.rawValue))"
 				isTaken = isTakenByStep[name] ?? isTaken
 				isTakenByStep[name] = isTaken
 				type = step.type
 			}
-			return !(isTaken || otherLamp != nil && type == otherLampOwner)
+			return isTaken || type == owner ? .none : .set
+		}
+
+		/// The property that `Lamp` needs, where a type makes its own.
+		var stepLampNeeds: Step? {
+			otherLamp == .own ? steps[otherLampOwner]?.first : nil
 		}
 	}
 
@@ -208,7 +242,7 @@ enum GraphFuzzerMockLoopEntryDraw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		while true {
 			let draw = candidate(seed: seed, random: &random)
-			if draw.opensEveryLoop, draw.ways.contains(where: draw.holdsValue) {
+			if draw.opensEveryLoop, draw.stepLampNeeds?.edge != .value, draw.ways.contains(where: { draw.held(at: $0) == .set }) {
 				return draw
 			}
 		}
@@ -222,15 +256,22 @@ enum GraphFuzzerMockLoopEntryDraw {
 	/// The probe of `draw`’s graph, which sets the `Lamp` and reads the `Shed` at the end of every way.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let prefix = draw.typePrefix
-		let label = draw.otherLamp == nil ? "lamp" : "lamp_\(prefix)Lamp"
+		let label = switch draw.otherLamp {
+		case .fan, .builder:
+			"lamp_\(prefix)Lamp"
+		case .own, nil:
+			"lamp"
+		}
+		let lamp = draw.stepLampNeeds.map { "\(prefix)Lamp(\($0.label): .init { fatalError() })" } ?? "\(prefix)Lamp()"
+		let arguments = draw.isPublic ? "\(label): set" : "safeDIOverrides: .init(\(label): set)"
 		let lamps = draw.ways.map { way in
 			"porch" + way.map { ".\($0.label)\($0.edge.step)" }.joined() + ".shed.lamp"
 		}
 		return [
 			.init(
 				name: "lamp",
-				expression: "{ () -> String in let set = \(prefix)Lamp(); let porch = \(prefix)Porch.mock(safeDIOverrides: .init(\(label): set)); let lamps: [\(prefix)Lamp?] = [\(lamps.joined(separator: ", "))]; return lamps.map { $0 == nil ? \"nil\" : $0 === set ? \"set\" : \"another\" }.joined(separator: \" \") }()",
-				expected: draw.ways.map { draw.holdsValue(at: $0) ? "set" : "nil" }.joined(separator: " "),
+				expression: "{ () -> String in let set = \(lamp); let porch = \(prefix)Porch.mock(\(arguments)); let lamps: [\(prefix)Lamp?] = [\(lamps.joined(separator: ", "))]; return lamps.map { $0 == nil ? \"nil\" : $0 === set ? \"set\" : \"another\" }.joined(separator: \" \") }()",
+				expected: draw.ways.map { draw.held(at: $0).rawValue }.joined(separator: " "),
 			),
 		]
 	}
@@ -283,6 +324,7 @@ enum GraphFuzzerMockLoopEntryDraw {
 			otherLamp: random.percentChance(85) ? random.element(of: OtherLamp.allCases) : nil,
 			otherLampOwner: hasSide ? .nook : random.element(of: loopTypes),
 			secondMock: random.percentChance(50) ? random.element(of: loopTypes) : nil,
+			isPublic: random.percentChance(35),
 			shedIsFirst: random.percentChance(50),
 			isReversed: random.percentChance(50),
 		)
@@ -291,9 +333,9 @@ enum GraphFuzzerMockLoopEntryDraw {
 	private static func declarations(of draw: Draw) -> [String] {
 		let prefix = draw.typePrefix
 		return [
-			declaration(of: "\(prefix)Lamp", isMocked: false, []),
-			declaration(of: "\(prefix)Fan", isMocked: false, []),
-			declaration(of: "\(prefix)Shed", isMocked: false, [("@Received(onlyIfAvailable: true)", "lamp", "\(prefix)Lamp?")]),
+			declaration(of: "\(prefix)Lamp", mock: nil, draw.stepLampNeeds.map { [("@Received", $0.label, $0.edge.spelling(of: prefix + $0.type.rawValue))] } ?? []),
+			declaration(of: "\(prefix)Fan", mock: nil, []),
+			declaration(of: "\(prefix)Shed", mock: nil, [("@Received(onlyIfAvailable: true)", "lamp", "\(prefix)Lamp?")]),
 		] + TypeName.allCases.compactMap { type in
 			draw.steps[type].map { steps in
 				var properties = steps.map { ("@Instantiated", $0.label, $0.edge.spelling(of: prefix + $0.type.rawValue)) }
@@ -301,16 +343,21 @@ enum GraphFuzzerMockLoopEntryDraw {
 					properties.insert(("@Instantiated", "shed", "\(prefix)Shed"), at: draw.shedIsFirst ? 0 : properties.count)
 				}
 				if let otherLamp = draw.otherLamp, type == draw.otherLampOwner {
-					properties.append(("@Received", "lamp", otherLamp.spelling(typePrefix: prefix)))
+					properties.append((otherLamp == .own ? "@Instantiated" : "@Received", "lamp", otherLamp.spelling(typePrefix: prefix)))
 				}
-				return declaration(of: prefix + type.rawValue, isMocked: type == .porch || type == draw.secondMock, draw.isReversed ? properties.reversed() : properties)
+				let mock: String? = if type == .porch {
+					draw.isPublic ? ".public" : "true"
+				} else {
+					type == draw.secondMock ? "true" : nil
+				}
+				return declaration(of: prefix + type.rawValue, mock: mock, draw.isReversed ? properties.reversed() : properties)
 			}
 		}
 	}
 
-	private static func declaration(of name: String, isMocked: Bool, _ properties: [(attribute: String, label: String, type: String)]) -> String {
+	private static func declaration(of name: String, mock: String?, _ properties: [(attribute: String, label: String, type: String)]) -> String {
 		"""
-		@Instantiable\(isMocked ? "(generateMock: true)" : "")
+		@Instantiable\(mock.map { "(generateMock: \($0))" } ?? "")
 		public final class \(name): Instantiable, @unchecked Sendable {
 		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 		\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))

@@ -2517,6 +2517,16 @@ struct RootCode {
 		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form.subtracting(.isOnlyWhereSet))
 	}
 
+	/// What a test sets for the value that the item `item` of the function `function` makes, and that value where no test sets one
+	/// (`ReadForm.isBehindOverride`).
+	private func valueBehindOverride(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
+		let body = module.bodies[reads.functions[function].body]
+		let property = body.items[item].property
+		guard let override = body.overridesBeforeMadeValues[Int32(item)] else { return Source() }
+		let made = Source(expression: name(ofItem: item, in: function), form: property.propertyType.isLazilyInstantiated ? [.exists, .isLazy] : .exists).value
+		return Source(expression: "\(body.name(ofForwarded: Int(override), isHandedOn: true)) ?? \(made)", form: form.subtracting(.isBehindOverride))
+	}
+
 	/// What `read`, one of the body’s own reads, finds.
 	private func source(ofRead read: TypeBody.Read, in function: Int) -> Source {
 		let source = source(of: read.answer, given: read.form, in: function)
@@ -2544,6 +2554,8 @@ struct RootCode {
 		case let .item(item):
 			if form.contains(.isOnlyWhereSet) {
 				instanceOnlyWhereSet(ofItem: Int(item), given: form, in: function)
+			} else if form.contains(.isBehindOverride) {
+				valueBehindOverride(ofItem: Int(item), given: form, in: function)
 			} else if let source = sourceOfKeptValue(at: Int(item), in: function) {
 				source
 			} else {
