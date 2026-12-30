@@ -183,6 +183,22 @@ public struct Initializer: Codable, Hashable, Sendable {
 		)
 	}
 
+	/// This initializer once it takes `property`, in place of its own argument of that label where it has one.
+	func taking(_ property: Property) -> Initializer {
+		let takesLabel = arguments.contains { $0.innerLabel == property.label }
+		return Initializer(
+			access: access,
+			isOptional: isOptional,
+			isAsync: isAsync,
+			doesThrow: doesThrow,
+			hasGenericParameter: hasGenericParameter,
+			hasGenericWhereClause: hasGenericWhereClause,
+			arguments: arguments.map { $0.innerLabel == property.label ? $0.withUpdatedTypeDescription(property.typeDescription) : $0 }
+				+ (takesLabel ? [] : [Argument(innerLabel: property.label, typeDescription: property.typeDescription)]),
+			spelledAttributes: spelledAttributes,
+		)
+	}
+
 	/// The initializer the fix-it for a type without one adds: a parameter for each of `dependencies`, which it assigns
 	/// to its property, and a placeholder assignment for each property labeled with one of `additionalPropertyLabels`.
 	/// - Parameter accessLevel: The level the initializer's access modifier sets, or `nil` for no access modifier.
