@@ -102,8 +102,9 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 		)
 	}
 
-	/// `Detail` gets the answer `Screen` gets, `nil` as in production and in 2.4.6. Where `Screen` doesn’t read `holder`, `Detail`
-	/// gets the value passed in (`SafeDIToolMockPassedNilByPlaceTests`).
+	/// `Detail` gets the answer `Screen` gets, `nil` as in production and in 2.4.6. Where `Holder` can do
+	/// without `Screen` and `Screen` doesn’t read `holder`, `Detail` gets the value passed in
+	/// (`SafeDIToolMockPassedNilByPlaceTests`).
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNilToTypeBeneathReceivedTypeThatAlsoReadsTheValuePassedIn_whenPublicMockBuildsThatValueAfterIt() async throws {
@@ -117,6 +118,30 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 			],
 			passing: "holder: Root().holder",
 			probes: ["flow.screen.holder == nil", "flow.screen.detail.holder == nil"],
+			agreeingOn: "Bool true",
+		)
+	}
+
+	/// `Holder` needs the `screen`, itself or through `Frame`, so production builds `Detail` before any `holder`, also where
+	/// `Screen` doesn’t read it.
+	@Test(arguments: ["Screen", "Frame"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNilToTypeBeneathWhatTheValuePassedInNeeds_whenPublicMockReceivesBoth(typeHolderNeeds: String, declaringPropertiesReversed: Bool) async throws {
+		func ordered(_ dependencies: [(attribute: String, label: String, type: String)]) -> [(attribute: String, label: String, type: String)] {
+			declaringPropertiesReversed ? dependencies.reversed() : dependencies
+		}
+		try await expectMockAgreesWithProduction(
+			fixture: [
+				Self.typeDeclaration("Holder", dependencies: [("@Received", typeHolderNeeds.lowercased(), typeHolderNeeds)]),
+				Self.typeDeclaration("Frame", dependencies: [("@Received", "screen", "Screen")]),
+				Self.typeDeclaration("Detail", dependencies: [("@Received(onlyIfAvailable: true)", "holder", "Holder?")]),
+				Self.typeDeclaration("Screen", dependencies: [("@Instantiated", "detail", "Detail")]),
+				Self.typeDeclaration("Panel", dependencies: ordered([("@Received", "screen", "Screen"), ("@Received", "holder", "Holder")])),
+				Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: ordered([("@Instantiated", "panel", "Panel"), ("@Instantiated", "detail", "Detail"), ("@Received", "holder", "Holder")])),
+				Self.typeDeclaration("Root", attributeArguments: "(isRoot: true)", dependencies: ordered([("@Instantiated", "screen", "Screen"), ("@Instantiated", "frame", "Frame"), ("@Instantiated", "holder", "Holder"), ("@Instantiated", "flowBuilder", "Instantiator<Flow>")])),
+			],
+			passing: "holder: Root().holder",
+			probes: ["flow.panel.screen.detail.holder == nil", "flow.detail.holder === flow.holder"],
 			agreeingOn: "Bool true",
 		)
 	}

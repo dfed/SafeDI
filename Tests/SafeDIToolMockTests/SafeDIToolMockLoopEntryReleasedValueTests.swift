@@ -26,11 +26,13 @@ import Testing
 /// Which rounds of a dependency loop get the value a test sets in `safeDIOverrides`, where the readers receive it only if
 /// available and a type of the loop needs the same label in another form. Going down from the mocked type, a reader gets the
 /// entry unless a type on the way needs the label in another form, and where the way comes back to a place it is already in,
-/// the same type under the same label in the same kind of property, everything is again as it was there.
+/// the same type under the same label in the same kind of property, everything is again as it was there. A type that declares
+/// the label itself hides the entry for good from what it builds before its own value, as in an app.
 ///
 /// Each test compiles a fixture and its generated mock with a program that prints what the readers hold, and compares the
-/// print with published SafeDI 2.4.6’s, in both Swift language modes and both orders of each type’s properties. Under
-/// `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+/// print with published SafeDI 2.4.6’s, or with an app’s where a test says that 2.4.6 differs, in both Swift language modes
+/// and both orders of each type’s properties. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes
+/// without judging.
 struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -943,11 +945,12 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// `Tray` builds a `Cup` of its own and a `Stand` that takes one only if available: an entry stands in for both, and
-	/// without one `Stand` gets nothing.
+	/// `Tray` builds a `Cup` of its own and a `Stand` that takes one only if available: `Cup` needs the `Stand`, so in an app
+	/// the `Stand` that `Tray` builds comes before any cup and gets none. The mock hands an entry to the first `Stand` alone,
+	/// where SafeDI 2.4.6 handed it to every one.
 	@Test(arguments: ["5", "6"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsEntryInEveryRound_whenTypeOfSendableLoopBuildsValueOfSameLabel(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+	mutating func mock_handsEntryInFirstRoundAlone_whenTypeOfSendableLoopBuildsValueOfSameLabel(swiftLanguageMode: String, reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Shelf", arguments: "generateMock: true", properties: [
@@ -980,7 +983,7 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 			"""#,
 			printed: """
 			nil nil nil
-			set set set
+			set nil nil
 			""",
 		)
 	}
@@ -1073,6 +1076,98 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	/// `Hall` declares a lamp of its own, which needs the builder of `Page` and so comes after it. In an app the `Page` that
+	/// this builder makes has no lamp, in no round, whatever lamp stands above the mocked type. SafeDI 2.4.6 handed the entry
+	/// on again from the second round.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNilInEveryLaterRound_whenTypeOfLoopDeclaresLabelItselfAfterReadersBuilder(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Root", arguments: "isRoot: true", properties: [
+					("@Instantiated", "pageBuilder", "Instantiator<Page>"),
+					("@Instantiated", "torch", "Torch"),
+					("@Instantiated", "screen", "Screen"),
+				]),
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "pageBuilder", "Instantiator<Page>"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "nook", "Nook"),
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "torch", "Torch"),
+					("@Instantiated", "pageBuilder", "Instantiator<Page>"),
+				]),
+				FixtureType("Torch", properties: [
+					("@Received", "pageBuilder", "Instantiator<Page>"),
+				]),
+				FixtureType("Nook", properties: [
+					("@Received(onlyIfAvailable: true)", "torch", "Torch?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func name(_ nook: Nook) -> String { nook.torch == nil ? "nil" : "set" }
+			func names(_ screen: Screen) -> String {
+				let first = screen.pageBuilder.instantiate()
+				let second = first.hallBuilder.instantiate().pageBuilder.instantiate()
+				let third = second.hallBuilder.instantiate().pageBuilder.instantiate()
+				return "\(name(first.nook)) \(name(second.nook)) \(name(third.nook))"
+			}
+			let root = Root()
+			print(names(Screen.mock(safeDIOverrides: .init(torch: root.torch))))
+			print(names(root.screen))
+			"""#,
+			printed: """
+			set nil nil
+			set nil nil
+			""",
+		)
+	}
+
+	/// 2.4.6 writes an ordinary mock with one function per property where every reader then gets one answer, and hands the
+	/// entry on through it. It wrote a public mock out by place always, so there `Hall` hides the lamp from what it builds.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNilBeneathOtherForm_whenPublicMockBuildsBothTypesOfLoop(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: [
+					("@Instantiated", "page", "Page"),
+					("@Instantiated", "hall", "Hall"),
+					("@Instantiated", "nook", "Nook"),
+				]),
+				FixtureType("Page", properties: [
+					("@Instantiated", "screenBuilder", "Instantiator<Screen>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "screenBuilder", "Instantiator<Screen>"),
+					("@Received", "shade", "LazilyInstantiated<Shade>"),
+				]),
+				FixtureType("Nook", properties: [
+					("@Received(onlyIfAvailable: true)", "shade", "Instantiator<Shade>?"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			func name(_ screen: Screen) -> String { screen.nook.shade == nil ? "nil" : "set" }
+			let screen = Screen.mock(shade_Instantiator__Shade: Instantiator { Shade() })
+			let beneathHall = screen.hall.screenBuilder.instantiate()
+			let beneathPage = screen.page.screenBuilder.instantiate()
+			print(name(screen), name(beneathHall), name(beneathPage))
+			print(name(beneathHall.hall.screenBuilder.instantiate()), name(beneathHall.page.screenBuilder.instantiate()))
+			"""#,
+			printed: """
+			set nil set
+			nil nil
+			""",
+		)
 	}
 
 	// MARK: Private

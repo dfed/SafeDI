@@ -334,12 +334,12 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
-	/// `Side` makes a `Tone` of its own after its `panel`, which leads back to `Harbor`. So the mock asks at each `Tone` that the
-	/// loop keeps whether a type above the loop declares it, as `Home` does. Each step of a longer loop adds the same work. More
-	/// values bring calls of their own, and each value is followed through the calls, so that work grows with both and no more.
+	/// `Side` makes a `Tone` of its own after its `panel`, which leads back to `Harbor`, so the loop hides each `Tone` that `Home`
+	/// forwards from what it builds there. Each step of a longer loop adds the same work. More values bring calls of their own,
+	/// and each value is followed through the calls, so that work grows with both and no more.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsValuesDeclaredAboveLoopInWorkThatGrowsWithTheLoop_whenTypeOfLoopMakesItsOwnLater(growsValues: Bool) async throws {
+	mutating func generate_hidesValuesInWorkThatGrowsWithTheLoop_whenTypeOfLoopMakesItsOwnLater(growsValues: Bool) async throws {
 		var steps = [Int]()
 		for count in [5, 10, 20] {
 			let tones = 0..<(growsValues ? count : 1)
@@ -360,6 +360,39 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				Self.type("Step\(step)", [step == stepCount - 1 ? "@Instantiated harborBuilder: Instantiator<Harbor>" : "@Instantiated step\(step + 1)Builder: Instantiator<Step\(step + 1)>"])
 			}
 			try await steps.append(cost(ofFiles: ["Home.swift": Self.file(types)]).work[.findingLoopsOfMock, default: 0])
+		}
+		#expect(steps[0] > 0)
+		if growsValues {
+			#expect(steps[2] - steps[1] <= 4 * (steps[1] - steps[0]), "\(steps)")
+		} else {
+			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		}
+	}
+
+	/// `Screen`’s public mock takes each `Tone`, which needs the `Desk` that the mock makes for it, and each `Desk` builds a
+	/// `Live` that receives the `Tone` only if available. More tones bring more labels, and each is asked against what its item
+	/// needs. Longer chains between a `Tone` and its `Desk` add the same work for each link.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksWhatPassedValuesNeedInWorkThatGrowsWithTheirNeeds_whenPublicMockTakesValuesItOtherwiseMakes(growsValues: Bool) async throws {
+		var steps = [Int]()
+		for count in [5, 10, 20] {
+			let tones = 0..<(growsValues ? count : 1)
+			let links = 0..<(growsValues ? 1 : count)
+			var types = [
+				Self.type("Screen", tones.map { "@Received tone\($0): Tone\($0)" })
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+			]
+			types += tones.flatMap { tone in
+				[
+					Self.type("Tone\(tone)", ["@Received link\(tone)x\(links.count - 1): Link\(tone)x\(links.count - 1)"]),
+					Self.type("Desk\(tone)", ["@Instantiated live\(tone): Live\(tone)"]),
+					Self.type("Live\(tone)", ["@Received(onlyIfAvailable:true) tone\(tone): Tone\(tone)?"]),
+				] + links.map { link in
+					Self.type("Link\(tone)x\(link)", [link == 0 ? "@Received desk\(tone): Desk\(tone)" : "@Received link\(tone)x\(link - 1): Link\(tone)x\(link - 1)"])
+				}
+			}
+			try await steps.append(cost(ofFiles: ["Screen.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 		}
 		#expect(steps[0] > 0)
 		if growsValues {

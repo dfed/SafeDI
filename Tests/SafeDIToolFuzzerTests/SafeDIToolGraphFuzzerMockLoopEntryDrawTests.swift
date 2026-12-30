@@ -45,6 +45,7 @@ struct SafeDIToolGraphFuzzerMockLoopEntryDrawTests {
 				#expect(draws.count { $0.entry == entry && $0.otherLamp == otherLamp } >= 10, "\(entry), the other lamp a \(otherLamp)")
 			}
 			#expect(draws.count { $0.entry == entry && $0.secondMock != nil } >= 10, "\(entry), two mocked types")
+			#expect(draws.count { $0.entry == entry && $0.isPublic } >= 10, "\(entry), a public mock")
 		}
 	}
 
@@ -59,7 +60,7 @@ struct SafeDIToolGraphFuzzerMockLoopEntryDrawTests {
 	func draw_keepsTheValueFromALaterRound_atLeastAsOftenAsTheFloor() {
 		let draws = Self.seeds.map(FuzzerDraw.draw(seed:))
 		for entry in FuzzerDraw.Entry.allCases {
-			#expect(draws.count { draw in draw.entry == entry && draw.ways.contains { !draw.holdsValue(at: $0) } } >= 10, "\(entry)")
+			#expect(draws.count { draw in draw.entry == entry && draw.ways.contains { draw.held(at: $0) == .none } } >= 10, "\(entry)")
 		}
 	}
 
@@ -89,5 +90,5 @@ struct SafeDIToolGraphFuzzerMockLoopEntryDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<200)
+	private static let seeds = Array(UInt64(0)..<240)
 }

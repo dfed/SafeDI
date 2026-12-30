@@ -6515,11 +6515,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	}
 
 	/// A rename only if available in a type built again through a lazy cycle, whose fulfilling label the mock root binds
-	/// and a sibling built after the cycle's call declares again: no type above declares the label, so the value
-	/// comes from a test alone, and the call comes back to the `v4` entered first, whose rename reads it as 2.4.6 hands it on
-	/// (area seed A-7).
+	/// and a sibling built after the cycle's call declares again: an app has no `v3` yet where `T2` builds its `v4`, so the
+	/// rename in it reads `nil` in every later round. 2.4.6 handed the entry on again (area seed A-7).
 	@Test
-	mutating func mock_handsEntryToRenameInEveryRound_whenLaterSiblingInLoopDeclaresLabelItRenames() async throws {
+	mutating func mock_handsEntryToRenameInFirstRoundAlone_whenLaterSiblingInLoopDeclaresLabelItRenames() async throws {
 		let fixture = [
 			"Root.swift": """
 			@Instantiable(isRoot: true, generateMock: true)
@@ -6617,7 +6616,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(yv3, v2Builder) } else { T4(yv3: yv3, v2Builder: v2Builder) }
 		        }
 		        func __safeDI_v2Builder(v3_above: T3?, __safeDI_entered: __safeDI_Entered<T2.SafeDIMockConfiguration>) -> T2 {
-		            let v4: T4 = __safeDI_v4(__safeDI_entered: __safeDI_entered.hiding([0]).entering(0, T4.SafeDIMockConfiguration()))
+		            let v4: T4 = __safeDI_v4(__safeDI_entered: __safeDI_entered.hiding([0, -1]).entering(0, T4.SafeDIMockConfiguration()))
 		            let v3 = if let safeDIBuilder = __safeDI_entered.configuration.v3 { safeDIBuilder(v4) } else { T3(v4: v4) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(v3, v4) } else { T2(v3: v3, v4: v4) }
 		        }
