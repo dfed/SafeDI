@@ -473,8 +473,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	}
 
 	/// The pages of a library stand in a loop. Each opens a library type of its own, and what fills that library's place opens the next
-	/// two pages. The code grows by as much with each page, and yet each further page nearly doubles these two steps
-	/// (`growth-debt.md`, item 254 of the 2.4.8 list).
+	/// two pages. The code grows by as much with each page, and so do these two steps, which once nearly doubled with each.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_staysWithinLimitsOfItsWork_whenEachPageOfALoopOpensALibraryFilledByTheNextTwo(reversed: Bool) async throws {
@@ -510,8 +509,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		// These are upper limits, today’s counts. A change may lower them and never raise them.
 		for (step, limits) in [
-			(GenerationWork.Step.holdingWorldFacts, [52_417, 190_991, 674_151, 2_301_525]),
-			(.indexingFormsAnswered, [8_146, 31_978, 117_166, 408_906]),
+			(GenerationWork.Step.holdingWorldFacts, [3_221, 3_977, 4_745, 5_517]),
+			(.indexingFormsAnswered, [46, 56, 66, 76]),
 		] {
 			let counts = work.map { $0[step, default: 0] }
 			#expect(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(step.rawValue) \(counts)")
