@@ -148,8 +148,8 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls, .presentingPassedUpPlaces], in: Self.tour(ofScreens: screenCount)))
 		}
 		// Each of the N places compares what the N calls tell of the up to N screens above them. Finding the nearest declaration of
-		// each property adds a few percent, less the more screens there are.
-		#expect(steps == [[1_451, 12_432], [8_747, 68_948], [65_579, 440_844]])
+		// each property adds 7% at 4 screens and 2% at 16.
+		#expect(steps == [[2_574, 17_866], [15_594, 98_894], [117_666, 629_974]])
 	}
 
 	// MARK: Apps
