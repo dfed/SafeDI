@@ -1634,10 +1634,11 @@ public struct Generate: AsyncParsableCommand {
 	/// The imports of each module under the target graph that has a place of a type listed under the name of a module
 	/// without files to read (`fulfillingAdditionalTypes: [(any Kit.Badge).self]` where a place is spelled `Badge`), and of
 	/// the modules beneath it, by module name: they tell whether the list may mean that place
-	/// (`DeclaredTypeNames.moduleMayMean(_:declaredInOneOfModulesNamed:writtenInModuleNamed:reading:)`). The imports that the
-	/// run holds are those of several modules together, without the files that hold nothing SafeDI reads, so the files are
-	/// read again. Few projects have such a list, and no other pays for a read. Each file is read once. `log` learns the
-	/// bytes read, which a run the skip admits records.
+	/// (`DeclaredTypeNames.moduleMayMean(_:declaredInOneOfModulesNamed:writtenInModuleNamed:reading:)`). Imports of modules
+	/// that no such list names can be missing, as they tell nothing. The imports that the run holds are those of several
+	/// modules together, without the files that hold nothing SafeDI reads, so the files are read again, once each. Few
+	/// projects have such a list, and no other pays for a read. `log` learns the bytes read, which a run the skip admits
+	/// records.
 	private func importStatementsOfModulesWithClaimedPlaces(
 		instantiables: [Instantiable],
 		typeDescriptionToFulfillingInstantiableMap: [TypeDescription: Instantiable],
@@ -1647,13 +1648,13 @@ public struct Generate: AsyncParsableCommand {
 		conditionalCompilation evaluator: ConditionalCompilationEvaluator,
 		log: GenerateSkip.OwnFilesReadLog?,
 	) async -> [String: [ImportStatement]] {
-		let claimedTypes = Set(typeDescriptionToFulfillingInstantiableMap.compactMap { type, instantiable in
-			if type != instantiable.concreteInstantiable, let name = type.outermostTypeName, !targetGraphModuleNames.contains(name.spelledWithoutBackticks) {
-				type.droppingOutermostType
-			} else {
-				nil
-			}
-		})
+		var claimedTypes = Set<TypeDescription>()
+		var claimedModuleNames = Set<String>()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type != instantiable.concreteInstantiable {
+			guard let claimedType = type.droppingOutermostType, let name = type.outermostTypeName?.spelledWithoutBackticks, !targetGraphModuleNames.contains(name) else { continue }
+			claimedTypes.insert(claimedType)
+			claimedModuleNames.insert(name)
+		}
 		guard !claimedTypes.isEmpty else { return [:] }
 		var moduleNames = Set(instantiables.compactMap { instantiable in
 			instantiable.dependencies.contains { claimedTypes.contains($0.asInstantiatedType) } ? instantiable.moduleName : nil
@@ -1666,9 +1667,13 @@ public struct Generate: AsyncParsableCommand {
 		}
 		var importStatementsByModuleName = [String: [ImportStatement]]()
 		for moduleName in moduleNames {
-			let filesAndRead = await ownFiles(at: membership.filePaths(ofModuleNamed: moduleName).map { comparisonFilePaths.projectFilePath(of: $0).path }, conditionalCompilation: evaluator)
-			importStatementsByModuleName[moduleName] = filesAndRead.importStatements
-			await log?.record(filesAndRead.read)
+			let importStatementsAndRead = await importStatements(
+				ofModulesNamed: claimedModuleNames,
+				inFilesAt: membership.filePaths(ofModuleNamed: moduleName).map { comparisonFilePaths.projectFilePath(of: $0).path },
+				conditionalCompilation: evaluator,
+			)
+			importStatementsByModuleName[moduleName] = importStatementsAndRead.importStatements
+			await log?.record(importStatementsAndRead.read)
 		}
 		return importStatementsByModuleName
 	}
