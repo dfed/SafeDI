@@ -27,7 +27,7 @@ struct SharedLazyValueTests {
 	func init_createsNothing() {
 		let creations = Counter()
 		_ = __safeDI_SharedLazyValue { BuiltProduct(countedBy: creations) }
-		#expect(creations.isEmpty)
+		#expect(creations.number == 0)
 	}
 
 	@Test
@@ -46,7 +46,7 @@ struct SharedLazyValueTests {
 		let instances = Instances()
 		onThreads(16) { _ in instances.append(systemUnderTest.instance) }
 		#expect(instances.areOneObject)
-		#expect(creations.count == 1)
+		#expect(creations.number == 1)
 	}
 
 	@Test
@@ -169,7 +169,7 @@ struct SharedLazyValueTests {
 	}
 
 	private final class Counter: @unchecked Sendable {
-		var count: Int {
+		var number: Int {
 			lock.withLock { value }
 		}
 
