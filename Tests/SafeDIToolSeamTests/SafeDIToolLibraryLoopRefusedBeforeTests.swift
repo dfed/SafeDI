@@ -160,8 +160,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[342, 486, 774], [378, 522, 810], [450, 594, 882]]),
-		(.roomLeadingBackToItself, [[141, 141, 141], [225, 225, 225], [393, 393, 393]]),
+		(Loop.hallBehindYard, [[450, 594, 882], [486, 630, 918], [558, 702, 990]]),
+		(.roomLeadingBackToItself, [[180, 180, 180], [264, 264, 264], [432, 432, 432]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypesAndLabels_whenLoopLeadsThroughManyTypes(loop: Loop, expectedSteps: [[Int]]) async throws {
@@ -187,7 +187,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// The steps grow with the loops, however many types they are entered at: twice the features take no more than twice the steps,
 	/// and those that a larger module takes anyway.
-	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [507, 888, 1_650]), (.ringOpenedAtEveryFeature, [630, 1_254, 2_502]), (.homeWithTabs, [441, 930, 1_998])])
+	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_005, 1_725, 3_165]), (.ringOpenedAtEveryFeature, [930, 1_842, 3_666]), (.homeWithTabs, [810, 1_593, 3_249])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithFeatures_whenLoopIsEnteredAtManyOfThem(manyFeatures: ManyFeatures, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
@@ -204,6 +204,31 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
 		#expect(steps == expectedSteps)
+	}
+
+	/// The same for an app that builds, where each feature has a window and a single one reads the lamp: the first feature asked
+	/// settles the loop, however many others lack the lamp.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForLoopsRefusedBeforeInLineWithFeatures_whenAppBuildsAndEachFeatureHasWindow() async throws {
+		var steps = [Int]()
+		for featureCount in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let features = Self.modulesOfManyFeatures(
+				eachOpening: (1...featureCount).map { [$0 % featureCount + 1] },
+				openedAt: Array(1...featureCount),
+				featuresWithWindow: Set(1...featureCount),
+				featuresReadingLamp: [2],
+				paneReadsLampIfAvailable: true,
+			)
+			try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(named: "\(featureCount) windows", of: features).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [207, 391, 759])
 	}
 
 	// MARK: Apps
@@ -499,8 +524,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 					paneReadsLampIfAvailable: false,
 				)
 			case .ringOpenedAtFiveFeatures: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: [[2], [3], [4], [5], [6], [7], [1]], openedAt: [1, 4, 5, 6, 7])
-			case .ringOfNineWithinRingOnWayRound: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: (2...11).map { [$0] } + [[1, 2, 3]], openedAt: [1], featureWithWindow: 6)
-			case .ringTwoLevelsDown: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: (2...8).map { [$0] } + [[1, 2, 3]], openedAt: [1], featureWithWindow: 4, featureMakingLamp: 2)
+			case .ringOfNineWithinRingOnWayRound: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: (2...11).map { [$0] } + [[1, 2, 3]], openedAt: [1], featuresWithWindow: [6])
+			case .ringTwoLevelsDown: SafeDIToolLibraryLoopRefusedBeforeTests.modulesOfManyFeatures(eachOpening: (2...8).map { [$0] } + [[1, 2, 3]], openedAt: [1], featuresWithWindow: [4], featureMakingLamp: 2)
 			case .homeWithTabs: ManyFeatures.homeWithTabs.modules(tabCount: 3)
 			}
 		}
@@ -573,13 +598,14 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
-	/// The modules of features that open one another by number. One of them reads the lamp and holds the window.
-	private static func modulesOfManyFeatures(eachOpening featuresOpened: [[Int]], openedAt firstFeatures: [Int], featureWithWindow: Int = 2, featureMakingLamp: Int? = nil) -> [Module] {
+	/// The modules of features that open one another by number. Those that hold a window read the lamp
+	/// unless told otherwise.
+	private static func modulesOfManyFeatures(eachOpening featuresOpened: [[Int]], openedAt firstFeatures: [Int], featuresWithWindow: Set<Int> = [2], featuresReadingLamp: Set<Int>? = nil, featureMakingLamp: Int? = nil, paneReadsLampIfAvailable: Bool = false) -> [Module] {
 		func opening(_ feature: Int) -> String {
 			Self.opening("Study\(feature)", "study\(feature)Builder", "ErasedInstantiator<(), any Stair\(feature)>")
 		}
 		let features: [Module] = featuresOpened.enumerated().map { index, featuresOpened in
-			let declarations = (index + 1 == featureWithWindow ? [lampIfAvailable, window] : []) + (index + 1 == featureMakingLamp ? [lamp] : []) + featuresOpened.map(opening)
+			let declarations = ((featuresReadingLamp ?? featuresWithWindow).contains(index + 1) ? [lampIfAvailable] : []) + (featuresWithWindow.contains(index + 1) ? [window] : []) + (index + 1 == featureMakingLamp ? [lamp] : []) + featuresOpened.map(opening)
 			return ("Feature\(index + 1)", ["Base"], [feature("Study\(index + 1)", "Stair\(index + 1)", declarations)])
 		}
 		return appModules(
@@ -588,7 +614,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 				type("Lodge", "generateDependencyTree: true", holding: firstFeatures.map(opening)),
 			],
 			porch: "@Instantiated public let gate: Lodge",
-			paneReadsLampIfAvailable: false,
+			paneReadsLampIfAvailable: paneReadsLampIfAvailable,
 		)
 	}
 

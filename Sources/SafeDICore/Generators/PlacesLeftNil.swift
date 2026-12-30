@@ -595,6 +595,7 @@ enum LoopsRefusedBefore {
 				visitedStepCount += 1 + builtByType[type].count + fillsByType[type].count
 				return builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] == loops[type] }
 			})
+			visitedStepCount += parts.visitedStepCount
 			var sourceByLabelByPart = [Int: [String: Source]]()
 			var partsByType = [Set<Int>](repeating: [], count: types.count)
 			for (type, fills) in fillsByType.enumerated() {
@@ -673,6 +674,7 @@ enum LoopsRefusedBefore {
 			}
 			guard !stepsToAsk.isEmpty, let start = nodeByType[typeAsked] else { return ([], []) }
 			let waysRound = WaysRound(from: start, along: targets)
+			visitedStepCount += waysRound.stepCount + stepsToAsk.count
 			let areTaken = waysRound.take(stepsToAsk.map { ($0.source, $0.target) })
 			return (
 				zip(stepsToAsk, areTaken).reduce(into: []) { labels, step in
@@ -685,9 +687,10 @@ enum LoopsRefusedBefore {
 		}
 
 		/// The loop of each type, where nothing leads to or from the types given.
-		func loops(without typesLeftOut: Set<Int>) -> [Int] {
+		mutating func loops(without typesLeftOut: Set<Int>) -> [Int] {
 			ScopeGenerator.stronglyConnectedComponents(of: types.indices.map { type in
-				typesLeftOut.contains(type) ? [] : builtByType[type].union(fillsByType[type].map(\.target)).subtracting(typesLeftOut)
+				visitedStepCount += 1 + builtByType[type].count + fillsByType[type].count
+				return typesLeftOut.contains(type) ? [] : builtByType[type].union(fillsByType[type].map(\.target)).subtracting(typesLeftOut)
 			})
 		}
 
@@ -793,6 +796,8 @@ private struct LoopParts {
 			}
 		}
 		let neighborsInOrder = neighbors.map { $0.sorted() }
+		// The walk and the look back each take a step for each type and neighbor.
+		visitedStepCount = 2 * neighborsInOrder.reduce(0) { $0 + 1 + $1.count }
 		numbers = [Int](repeating: -1, count: neighbors.count)
 		partsAbove = numbers
 		var typesInOrder = [(type: Int, parent: Int)]()
@@ -832,6 +837,7 @@ private struct LoopParts {
 		partsAbove[numbers[type] > numbers[target] ? type : target]
 	}
 
+	let visitedStepCount: Int
 	/// The place of each type in the order in which a walk meets them.
 	private var numbers: [Int]
 	/// The part of the step by which the walk came to each type.
@@ -855,6 +861,8 @@ private struct WaysRound {
 				sources[target].append(type)
 			}
 		}
+		// Each type and step is met on the way there, on the way back and by the walk that takes the steps.
+		stepCount = 3 * targets.reduce(0) { $0 + 1 + $1.count }
 		typeBefore = ImmediateDominators.find(from: start, successors: targets, target: \.self)
 		typesAfter = DominatorTree(immediateDominators: ImmediateDominators.find(from: end, successors: sources, target: \.self), root: end)
 	}
@@ -901,6 +909,8 @@ private struct WaysRound {
 		return areTaken
 	}
 
+	/// How many steps the walks of the loop take, but for those asked about.
+	let stepCount: Int
 	private let start: Int
 	private let end: Int
 	/// The last type that every way to each type passes.

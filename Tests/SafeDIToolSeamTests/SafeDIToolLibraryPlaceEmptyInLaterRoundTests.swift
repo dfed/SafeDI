@@ -72,7 +72,7 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsApp_whenEarlierVersionBuiltItWithThePlaceEmptyInLaterRounds(reversed: Bool) async throws {
-		try await executeSafeDIToolMultiModuleTest(modules: Self.appBuiltBefore.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await executeSafeDIToolMultiModuleTest(modules: Self.appBuiltBefore().modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: [false, true])
@@ -88,21 +88,44 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		try await compareWithOneModule(Self.app(fillingWindowIn: .joined), reversed: reversed)
 	}
 
-	/// The library’s module is asked once, however many of its places the app fills.
-	@Test
+	/// Where the app reads the library’s sources, it works the library’s module out once, however many of its places it fills. It never
+	/// does where the library’s file names the places.
+	@Test(arguments: [(MultiModuleIntegration.swiftPackagePlugin, [100, 128, 184]), (.moduleInfo, [0, 0, 0])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_asksLibrarysModuleOnce_whenAppFillsManyPlaces() async throws {
+	mutating func generate_asksLibrarysModuleOnceAtMost_whenAppFillsManyPlaces(integration: MultiModuleIntegration, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
 		for doorCount in [4, 8, 16] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
 			_ = try await GenerationWork.$observerOfAskedModules.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: Self.app(fillingWindowIn: nil, doorCount: doorCount).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(fillingWindowIn: nil, doorCount: doorCount).modules(reversed: false), integration: integration, compileVerification: .skipped, filesToDelete: &files)
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .listingTypesBeneathLibraryTypes ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [100, 128, 184])
+		#expect(steps == expectedSteps)
+	}
+
+	/// The app fills a place that each of many modules passes up. SafeDI 2.4.6 built it, so none of those modules is asked what its
+	/// types lead to: what filling the place adds grows with the modules.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksNoLibrarysModule_whenEarlierVersionBuiltAppThatFillsPlaceOfManyModules() async throws {
+		var steps = [Int]()
+		for streetCount in [4, 8, 16] {
+			var stepsByFilling = [Int]()
+			for fillsPlace in [false, true] {
+				let work = GenerationWorkTotals()
+				var files = [URL]()
+				defer { filesToDelete += files }
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.appBuiltBefore(fillsPlace: fillsPlace, streetCount: streetCount).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+				stepsByFilling.append(work.recorded.reduce(0) { $1.step == .listingTypesBeneathLibraryTypes ? $0 + $1.elementCount : $0 })
+			}
+			steps.append(stepsByFilling[1] - stepsByFilling[0])
+		}
+		#expect(steps == [10, 14, 22])
 	}
 
 	// MARK: Apps
@@ -230,7 +253,33 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 
 	/// `Day` and `Event`, screens of two modules, open each other, and `Day` opens `Event` with a `Sendable` instantiator. `Frame`, a
 	/// library type beneath both, opens the first `Day`, and `Planner` holds a `Frame`. The app fills `Day`’s place for a `Skin`.
-	private static var appBuiltBefore: LibraryOwnTreeApp {
+	/// - Parameter streetCount: How many modules pass the place up, each with a `Street` that holds the one before it.
+	private static func appBuiltBefore(fillsPlace: Bool = true, streetCount: Int = 0) -> LibraryOwnTreeApp {
+		let streets = 0..<streetCount
+		let modulesOfStreets = streets.map { index in
+			let below = index == 0 ? "Planner" : "Street\(index - 1)"
+			return """
+			// module: Streets\(index) package: shop
+			import Base
+			import Days
+			import Events
+			import Joined
+			\(streets.prefix(index).map { "import Streets\($0)\n" }.joined())import SafeDI
+			@Instantiable(generateDependencyTree: true)
+			public final class Street\(index): Instantiable, @unchecked Sendable {
+			    public init(below: \(below)) { self.below = below }
+			    @Instantiated public let below: \(below)
+			}
+
+			"""
+		}.joined()
+		let skin = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Skin).self])
+		public final class DarkSkin: Instantiable, Skin, @unchecked Sendable {
+		    public init() {}
+		}
+		"""
+		let library = streets.last.map { "Street\($0)" } ?? "Planner"
 		var app = LibraryOwnTreeApp(name: "place-empty-in-later-round-before", text: """
 		// module: Base package: shop
 		import SafeDI
@@ -269,20 +318,17 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		    public init(frame: Frame) { self.frame = frame }
 		    @Instantiated public let frame: Frame
 		}
-		// module: App package: shop
+		\(modulesOfStreets)// module: App package: shop
 		import Base
 		import Days
 		import Events
 		import Joined
-		import SafeDI
-		@Instantiable(fulfillingAdditionalTypes: [(any Skin).self])
-		public final class DarkSkin: Instantiable, Skin, @unchecked Sendable {
-		    public init() {}
-		}
+		\(streets.map { "import Streets\($0)\n" }.joined())import SafeDI
+		\(fillsPlace ? skin : "")
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
-		    public init(library: Planner) { self.library = library }
-		    @Instantiated public let library: Planner
+		    public init(library: \(library)) { self.library = library }
+		    @Instantiated public let library: \(library)
 		}
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		app.dependsOnlyOnImports = true

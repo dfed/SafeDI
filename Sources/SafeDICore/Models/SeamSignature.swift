@@ -1889,9 +1889,10 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false, holeTypesEmptyInLaterRounds: [HoleType]? = nil) {
 		self.seamType = seamType
 		self.isOfModuleWithRequiredPlaceBeneathFulfillersLevel = isOfModuleWithRequiredPlaceBeneathFulfillersLevel
+		self.holeTypesEmptyInLaterRounds = holeTypesEmptyInLaterRounds
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1928,6 +1929,11 @@ public struct SeamSignature: Sendable {
 	/// error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither the call shape nor the guard
 	/// covers it.
 	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
+	/// The hole types of the places built only if available that a later round of a loop finds empty, whatever a caller builds for
+	/// them, in the order of `holes`: a module that fills such a place is told so instead of working out this module’s code once
+	/// more. Known once the module's own run has made its code, so `nil` in a signature that another module’s run worked out. A
+	/// caller only reads it to report the place, so neither the call shape nor the guard covers it.
+	public internal(set) var holeTypesEmptyInLaterRounds: [HoleType]?
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
 	/// more than one set.
 	struct SitesBefore {
@@ -3112,6 +3118,7 @@ extension SeamSignature: Codable {
 			scopeEnums: container.decode([ScopeEnum].self, forKey: .scopeEnums),
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
 			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: container.decode(Bool.self, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
+			holeTypesEmptyInLaterRounds: container.decodeIfPresent([HoleType].self, forKey: .holeTypesEmptyInLaterRounds),
 		)
 	}
 
@@ -3126,6 +3133,7 @@ extension SeamSignature: Codable {
 		try container.encode(scopeEnums, forKey: .scopeEnums)
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
 		try container.encode(isOfModuleWithRequiredPlaceBeneathFulfillersLevel, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
+		try container.encodeIfPresent(holeTypesEmptyInLaterRounds, forKey: .holeTypesEmptyInLaterRounds)
 	}
 
 	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
@@ -3139,6 +3147,7 @@ extension SeamSignature: Codable {
 		case scopeEnums
 		case typesDeclaredEscaping
 		case isOfModuleWithRequiredPlaceBeneathFulfillersLevel
+		case holeTypesEmptyInLaterRounds
 	}
 }
 
