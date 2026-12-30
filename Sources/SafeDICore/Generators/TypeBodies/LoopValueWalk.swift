@@ -220,8 +220,8 @@ struct LoopValueWalk {
 
 	indirect enum Value {
 		case none
-		case cell(frame: Int, item: Int)
-		case token(Int)
+		/// One value of its own, and the family of properties that can name it.
+		case cell(Int, family: Int)
 		case level(Level)
 
 		var isNone: Bool {
@@ -275,7 +275,10 @@ struct LoopValueWalk {
 	private var rootByType = [String: (record: Int, body: Int)]()
 	private var queue = [(context: Context, given: [String: Value], way: String)]()
 	private var seen = Set<[Int]>()
-	private var frames = [Int: (context: Context, declared: [String: Value])]()
+	private var numberByStructure = [[Int]: Int]()
+	private var cellByBuilder = [[Int]: Int]()
+	private var numberByName = [String: Int]()
+	private let familyByKey: [String: Int]
 
 	init(records: [BodySteps], typesBuilt: Set<String>, limit: Int) {
 		self.records = records
@@ -284,6 +287,27 @@ struct LoopValueWalk {
 		for (index, record) in records.enumerated().dropFirst() {
 			for (type, body) in record.roots { rootByType[type] = (index, body) }
 		}
+		// The properties that a rename joins are one family: a value of one of them can stand where another is asked for.
+		var parents = [String: String]()
+		func top(_ key: String) -> String {
+			var key = key
+			while let parent = parents[key], parent != key { key = parent }
+			return key
+		}
+		for body in records.lazy.flatMap(\.bodies) {
+			for dependency in body.dependencies {
+				let (one, other) = (top(dependency.key), top(dependency.from))
+				parents[one] = min(one, other)
+				parents[other] = min(one, other)
+			}
+		}
+		var numberByTop = [String: Int]()
+		familyByKey = Dictionary(uniqueKeysWithValues: parents.keys.sorted().map { key in
+			let top = top(key)
+			let number = numberByTop[top, default: numberByTop.count]
+			numberByTop[top] = number
+			return (key, number)
+		})
 	}
 
 	private func body(_ context: Context) -> BodySteps.Body {
@@ -307,7 +331,7 @@ struct LoopValueWalk {
 			let item = body(next.context).items[next.context.spot]
 			guard case let .built(called, call) = item.kind else { throw Stop(reason: "opens no body", isWrong: false) }
 			let rows = try answers(call, in: next.context)
-			guard seen.insert(fingerprint(record: next.context.record, body: called, rows: rows, given: next.given)).inserted else { continue }
+			guard isNew(record: next.context.record, body: called, rows: rows, given: next.given) else { continue }
 			states += 1
 			try open(Context(record: next.context.record, body: called, rows: rows), forwarded: nil, given: next.given, way: next.way)
 		}
@@ -320,12 +344,16 @@ struct LoopValueWalk {
 	private mutating func open(_ context: Context, forwarded: [Value]?, given: [String: Value], way: String) throws {
 		try step()
 		let body = body(context)
-		context.forwarded = forwarded ?? body.forwardedLabels.map { _ in .token(identifier()) }
+		context.forwarded = forwarded ?? body.forwardedLabels.indices.map { position in
+			let family = body.forwardedDependencies.indices.contains(position) ? familyByKey[body.dependencies[body.forwardedDependencies[position]].key] : nil
+			return .cell(identifier(), family: family ?? -1)
+		}
 		switch body.kind {
 		case .type: break
 		case .libraryCall:
 			let frame = Frame(id: identifier(), count: body.items.count, given: given)
 			context.frame = frame
+			for item in body.items.indices { _ = try? value(ofItem: item, in: context) }
 			guard let root = rootByType[body.type] else { throw Stop(reason: "no record of \(body.type)", isWrong: false) }
 			let called = records[root.record].bodies[root.body]
 			var valueByLabel = [String: Value]()
@@ -390,12 +418,7 @@ struct LoopValueWalk {
 			case .received:
 				let isBesideDeclaration = dependency.from != dependency.key && body.dependencies.contains { $0.source != .received && $0.key == dependency.from }
 				let expected = (isBesideDeclaration ? declared : given)[dependency.from] ?? .none
-				if !Self.isSame(values[index], expected), dependency.isBuilder, case let .cell(frame, item) = values[index], case let .cell(nearestFrame, nearestItem) = expected,
-				   let given = frames[nearestFrame], let actual = frames[frame], try builtType(item, in: actual.context) == builtType(nearestItem, in: given.context)
-				{
-					// One builder is as good as another where what it builds is right beneath the nearest one.
-					queue.append((opened(item, in: actual.context), given.declared, "\(way).\(dependency.label)^"))
-				} else if !Self.isSame(values[index], expected) {
+				if !Self.isSame(values[index], expected) {
 					throw Stop(reason: "\(way): \(body.type).\(dependency.label) is \(Self.text(values[index])), nearest \(Self.text(expected))", isWrong: true)
 				}
 				if dependency.from != dependency.key { declared[dependency.key] = values[index] }
@@ -406,7 +429,6 @@ struct LoopValueWalk {
 			case .forwarded: break
 			}
 		}
-		frames[frame.id] = (context, declared)
 		for (index, dependency) in body.dependencies.enumerated() where dependency.source == .instantiated {
 			guard !values[index].isNone, let item = itemByDependency[index] else { continue }
 			var beneath = declared
@@ -428,26 +450,55 @@ struct LoopValueWalk {
 		return opened
 	}
 
-	private func builtType(_ item: Int, in context: Context) throws -> String {
+	/// The value that the item `item` of the type of `context` makes. Two builders of one body that are handed the same values
+	/// build the same, so they count as one.
+	private mutating func cell(ofItem item: Int, in context: Context) throws -> Value {
+		let body = body(context)
+		guard body.dependencies.indices.contains(body.items[item].dependency) else { return .cell(identifier(), family: -1) }
+		let dependency = body.dependencies[body.items[item].dependency]
+		let family = familyByKey[dependency.key] ?? -1
+		guard dependency.isBuilder else { return .cell(identifier(), family: family) }
 		let opened = opened(item, in: context)
-		guard case let .built(built, _) = body(opened).items[opened.spot].kind else { throw Stop(reason: "a builder that builds nothing", isWrong: false) }
-		return records[opened.record].bodies[built].type
+		guard case let .built(built, call) = self.body(opened).items[opened.spot].kind else { throw Stop(reason: "a builder that builds nothing", isWrong: false) }
+		let builtBody = records[opened.record].bodies[built]
+		var values = try answers(call, in: opened)
+		var handed = [family, opened.record, built]
+		if builtBody.items.isEmpty, builtBody.kind == .type {
+			// Two modules each have a body of their own for a type that makes nothing: what it reads is all that tells them apart.
+			var valueByDependency = [Value](repeating: .none, count: builtBody.dependencies.count)
+			for read in builtBody.reads where valueByDependency.indices.contains(read.dependency) {
+				guard case let .row(row) = read.answer else { continue }
+				valueByDependency[read.dependency] = values[row]
+			}
+			if builtBody.reads.allSatisfy({ read in if case .row = read.answer { true } else { false } }) {
+				values = valueByDependency
+				handed = [family, -1, number(of: builtBody.type)]
+			}
+		}
+		for value in values {
+			switch value {
+			case .none: handed.append(-1)
+			case let .cell(cell, _): handed.append(cell)
+			case .level: return .cell(identifier(), family: family)
+			}
+		}
+		let cell = cellByBuilder[handed] ?? identifier()
+		cellByBuilder[handed] = cell
+		return .cell(cell, family: family)
 	}
 
 	private static func isSame(_ one: Value, _ other: Value) -> Bool {
 		switch (one, other) {
 		case (.none, .none): true
-		case let (.cell(frame, item), .cell(otherFrame, otherItem)): frame == otherFrame && item == otherItem
-		case let (.token(one), .token(other)): one == other
-		case (.none, _), (.cell, _), (.token, _), (.level, _): false
+		case let (.cell(one, _), .cell(other, _)): one == other
+		case (.none, _), (.cell, _), (.level, _): false
 		}
 	}
 
 	private static func text(_ value: Value) -> String {
 		switch value {
 		case .none: "nil"
-		case let .cell(frame, item): "\(frame).\(item)"
-		case let .token(token): "t\(token)"
+		case let .cell(cell, _): "\(cell)"
 		case .level: "a level"
 		}
 	}
@@ -459,7 +510,7 @@ struct LoopValueWalk {
 		let body = body(context)
 		let value: Value
 		switch body.items[item].kind {
-		case .built: value = .cell(frame: frame.id, item: item)
+		case .built: value = try cell(ofItem: item, in: context)
 		case let .alias(read): value = try self.value(body.reads[read].answer, in: context)
 		case .unavailable: value = .none
 		case let .place(use):
@@ -467,7 +518,7 @@ struct LoopValueWalk {
 			case .value(.none): value = .none
 			case let .fill(fill):
 				frame.fills[item] = fill
-				value = .cell(frame: frame.id, item: item)
+				value = try cell(ofItem: item, in: context)
 			case .value: throw Stop(reason: "a level in a place", isWrong: false)
 			}
 		case .other: throw Stop(reason: "an item of a mock", isWrong: false)
@@ -555,7 +606,7 @@ struct LoopValueWalk {
 		try step()
 		switch level {
 		case .none: return .value(.none)
-		case .cell, .token: throw Stop(reason: "a member of no level", isWrong: false)
+		case .cell: throw Stop(reason: "a member of no level", isWrong: false)
 		case let .level(.formed(context)):
 			let opened = context.copy()
 			opened.spot = position
@@ -609,32 +660,88 @@ struct LoopValueWalk {
 		}
 	}
 
-	private mutating func fingerprint(record: Int, body: Int, rows: [Value], given: [String: Value]) -> [Int] {
-		var print = [record, body], numbers = [Int: Int](), names = [Int: Int]()
+	private mutating func number(of name: String) -> Int {
+		if let number = numberByName[name] { return number }
+		numberByName[name] = numberByName.count
+		return numberByName.count - 1
+	}
+
+	/// Whether the body called with `rows` where `given` is declared can show anything that no state before it showed.
+	///
+	/// Whether a value is the nearest one of its family depends on what the levels hold (the structure) and on which of that family’s
+	/// values are the same, never on the values of another family. So a state is new only where the structure is, or where a family’s
+	/// values stand in it as they never did before. Rounds that mix older values of many families add up and don’t multiply.
+	private mutating func isNew(record: Int, body: Int, rows: [Value], given: [String: Value]) -> Bool {
+		var structure = [record, body], cells = [Int: [Int]]()
 		func add(_ value: Value) {
 			switch value {
-			case .none: print.append(-1)
-			case let .cell(frame, item): print += [-2, numbers[frame, default: 0]]; if numbers[frame] == nil { numbers[frame] = numbers.count + 1; print.append(numbers.count) }; print.append(item)
-			case let .token(token): print.append(-3); if names[token] == nil { names[token] = names.count + 1 }; print.append(names[token] ?? 0)
+			case .none: structure.append(-1)
+			case let .cell(cell, family):
+				structure += [-2, family]
+				cells[family, default: []].append(cell)
 			case let .level(level):
 				switch level {
-				case let .formed(context): print.append(-4); add(context)
-				case let .around(key, value): print += [-5, key.utf8.reduce(5381) { ($0 &* 33) &+ Int($1) }]; add(value)
-				case let .made(record, body, use, part, from): print += [-6, record, body, use, part]; add(from)
+				case let .formed(context): structure.append(-4); add(context)
+				case let .around(key, value): structure += [-5, number(of: key)]; add(value)
+				case let .made(record, body, use, part, from): structure += [-6, record, body, use, part]; add(from)
 				}
 			}
 		}
 		func add(_ context: Context) {
-			print += [context.record, context.body, context.spot]
+			structure += [context.record, context.body, context.spot]
 			context.rows.forEach(add); context.fields.forEach(add); context.forwarded.forEach(add)
-			for call in context.handed.keys.sorted() { print += [-7, call]; context.handed[call]?.forEach(add) }
-			if let frame = context.frame { print += [-9]; add(.cell(frame: frame.id, item: -1)) }
-			if let owner = context.owner { print += [-8, owner.call]; add(owner.context) }
+			for call in context.handed.keys.sorted() { structure += [-7, call]; context.handed[call]?.forEach(add) }
+			if let frame = context.frame {
+				structure.append(-9)
+				for case let .cell(cell, family)? in frame.items { cells[family, default: []].append(cell) }
+			}
+			if let owner = context.owner {
+				structure += [-8, owner.context.record, owner.context.body, owner.call]
+				addWhatIsReadLater(of: owner.context, after: owner.call)
+			}
+		}
+		/// A level’s place builder calls the level that its owner forms next, and reads of the owner only what that call hands over.
+		func addWhatIsReadLater(of owner: Context, after index: Int) {
+			let calls = self.body(owner).calls
+			guard calls.indices.contains(index + 1), calls[index + 1].spot == calls[index].spot else { structure.append(-10); return }
+			for answer in calls[index + 1].answers {
+				if case let .handed(call, row) = answer, call == index {
+					structure += [-11, row]
+				} else if case let .level(use) = answer, case let .handed(call, row) = self.body(owner).uses[use].answer, call == index {
+					structure += [-12, use, row]
+					owner.fields.forEach(add)
+				} else if let value = try? value(answer, in: owner) {
+					add(value)
+				} else {
+					structure.append(-13)
+					add(owner)
+				}
+			}
+			// The call after that one is reached the same way.
+			addWhatIsReadLater(of: owner, after: index + 1)
 		}
 		rows.forEach(add)
-		for key in given.keys.sorted() { print.append(key.utf8.reduce(5381) { ($0 &* 33) &+ Int($1) }); add(given[key] ?? .none) }
-		steps += print.count
-		return print
+		steps += structure.count
+		if ProcessInfo.processInfo.environment["TRIALSHOW"] != nil { FileHandle.standardError.write(Data("S \(records[record].bodies[body].type) \(structure.count) \(structure.prefix(400))\n".utf8)) }
+		let shape = numberByStructure[structure] ?? numberByStructure.count
+		numberByStructure[structure] = shape
+		for (key, value) in given.sorted(by: { $0.key < $1.key }) {
+			guard case let .cell(cell, family) = value else { continue }
+			cells[family, default: []] += [-1 - number(of: key), cell]
+		}
+		var isNew = seen.insert([shape]).inserted
+		for (family, cells) in cells {
+			steps += cells.count
+			var numbers = [Int: Int]()
+			let print = [shape, family] + cells.map { cell in
+				guard cell >= 0 else { return cell }
+				let number = numbers[cell, default: numbers.count]
+				numbers[cell] = number
+				return number
+			}
+			if seen.insert(print).inserted { isNew = true }
+		}
+		return isNew
 	}
 }
 
