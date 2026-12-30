@@ -189,7 +189,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [362, 1_178, 4_154])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
-		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [82, 210, 658])
+		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [58, 98, 178])
 	}
 
 	/// Each place of `Row` that `Home`’s module fills gives `Row`’s level in `Home`’s tree one member at the place of the list.

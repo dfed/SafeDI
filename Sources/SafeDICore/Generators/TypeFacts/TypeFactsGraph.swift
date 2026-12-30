@@ -1634,7 +1634,15 @@ struct TypeFactsGraph: Sendable {
 					return VariantBinding(answer: Self.nilOfAFillField, declaration: Int32(node))
 				}
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
-				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
+				// An instantiator of a fill keys as one that a type on the way declares, since a body beneath takes either through
+				// the same parameter. Keyed apart, a screen that many others lead back to had a variant for each mix of builders
+				// from its own type and from a type farther up, twice as many with each further screen.
+				let keyText = if field.property.propertyType.isAnyInstantiator {
+					"\(read.channel.name) \(formsText(of: field.property))"
+				} else {
+					text
+				}
+				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: keyText, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
 			}
 			let child = graph.nodes[Int(edgeTargets[edge])]
 			// A child answers its own label's read as the declaration being built, by the property it is built as; any

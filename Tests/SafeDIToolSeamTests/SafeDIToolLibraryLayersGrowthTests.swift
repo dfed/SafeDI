@@ -324,15 +324,47 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		let lines = work.map { $0[.writingFunctionLines, default: 0] }
 		#expect(lines == [156, 724, 3_020, 12_228])
+		// These two steps grow in a straight line with the lines, but the chain's first lines take none of them. At four libraries
+		// that fixed part weighs more than the margin, so they are compared from six on, and held to the exact counts at every size.
+		let countsWithFixedPart: [GenerationWork.Step: [Int]] = [
+			.makingLevelsHoldingOthers: [76, 436, 1_948, 8_068],
+			.answeringReadsFromAbove: [229, 1_225, 5_389, 22_225],
+		]
+		for (step, counts) in countsWithFixedPart {
+			#expect(work.map { $0[step, default: 0] } == counts)
+		}
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
-			let counts = work.map { $0[step, default: 0] }
+			let sizes = (countsWithFixedPart[step] == nil ? 0 : 1)..<work.count
+			let counts = work[sizes].map { $0[step, default: 0] }
+			let lines = lines[sizes]
 			return zip(zip(counts.dropFirst(), counts), zip(lines.dropFirst(), lines)).contains { counts, lines in counts.0 * lines.1 * 10 > counts.1 * lines.0 * 11 }
 		}
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.bindingTypeBodies: [496, 2_004, 8_824, 41_260],
 			.comparingLibraryLevels: [117, 641, 2_821, 11_625],
-			.findingFunctionsOfCarriedLevels: [252, 1_992, 9_780, 41_760],
 		])
+	}
+
+	/// An app above that chain, whose types fill the last library’s two places, writes each level once, however many ways lead
+	/// through it. All steps are held together, so that a step that follows each way shows, whichever it is.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLibrariesOfAChain_whenAppFillsTheLastOnesTwoPlaces() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for libraries in [4, 6, 8, 10] {
+			let chain = chainOfLibraries(libraries)
+			let imports = (0..<libraries).map { "import Lib\($0)\n" }.joined()
+			let types = (0..<2).map { LibraryAppType("Fill\(libraries)x\($0)", .fulfilling("Place\(libraries - 1)x\($0)"), []).source(reversed: false, isInOneModule: false, isSendable: false) }
+				+ [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let library: Library\(libraries - 1)"])]
+			let app = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: types.map { imports + "\n" + $0 }, dependencies: chain.map(\.name))
+			try await work.append(countedWork(of: chain + [app]).merging(countedWork(of: chain)) { $0 - $1 })
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return counts[3] - counts[2] > counts[1] - counts[0]
+		}
+		#expect(stepsThatGrowFaster == [])
+		#expect(work.map { $0.values.reduce(0, +) } == [729, 1_143, 1_557, 1_971])
 	}
 
 	/// `count` modules. Each holds a library type that builds the one of the module before, and two types that fill the places of
@@ -427,7 +459,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.findingSeamWays: [190, 428, 1_048],
 			.findingValuesOfLaterRounds: [4_088, 11_168, 34_160],
 			.listingFieldsOfEveryWay: [52, 136, 400],
-			.joiningWhatSeamSitesReach: [820, 3_272, 9_804],
+			.joiningWhatSeamSitesReach: [356, 1_416, 4_236],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
 		]
 		for step in GenerationWork.Step.allCases {
@@ -538,7 +570,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		// The labels that a site reads are joined 64 at a time, so each site takes one more step for every 64 lamps.
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
-			.joiningWhatSeamSitesReach: [1_598, 6_140, 18_042],
+			.joiningWhatSeamSitesReach: [464, 1_696, 4_848],
 		])
 	}
 
@@ -760,7 +792,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
-			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .joiningWhatSeamSitesReach, .comparingFormsOfSeamWays, .listingPlacesInTrees, .makingDeclarationsPlacesLack, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+			[.collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingValuesOfLaterRounds, .findingSeamWays, .comparingFormsOfSeamWays, .listingPlacesInTrees, .makingDeclarationsPlacesLack, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 
