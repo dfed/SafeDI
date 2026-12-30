@@ -76,7 +76,7 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 				("Hall", ["@Instantiated deskBuilder: Instantiator<Desk>"]),
 				("Desk", ["@Received(onlyIfAvailable: true) lamp: Lamp?", "@Instantiated shed: Shed"]),
 				("Shed", ["@Instantiated lamp: LazilyInstantiated<Lamp>", "@Instantiated hallBuilder: Instantiator<Hall>"]),
-				("Porch", ["@Instantiated room: Room", "@Instantiated hall: Hall"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated hall: Hall", "@Instantiated otherHall: Hall"]),
 			],
 			variant: variant,
 			running: """
@@ -96,6 +96,67 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		""")
 	}
 
+	/// `Yard` leads into the loop through two properties, and `PorchOfHall` through its own beside that of `Gate`. SafeDI 2.4.6
+	/// gives a reader behind `Gate` alone `nil`, except in a public mock.
+	@Test(arguments: variants)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderOnLoopSetLamp_whenTypesOutsideLoopLeadToItThroughTwoProperties(variant: Variant) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Hall", ["@Instantiated deskBuilder: Instantiator<Desk>"]),
+				("Desk", ["@Received(onlyIfAvailable: true) lamp: Lamp?", "@Instantiated shed: Shed"]),
+				("Shed", ["@Instantiated hallBuilder: Instantiator<Hall>"]),
+				("Gate", ["@Instantiated hall: Hall"]),
+				("Yard", ["@Instantiated hall: Hall", "@Instantiated otherHall: Hall"]),
+				("PorchOfGate", ["@Instantiated room: Room", "@Instantiated gate: Gate"]),
+				("PorchOfYard", ["@Instantiated room: Room", "@Instantiated yard: Yard"]),
+				("PorchOfHall", ["@Instantiated room: Room", "@Instantiated gate: Gate", "@Instantiated hall: Hall"]),
+			],
+			variant: variant,
+			running: """
+			let mine = Lamp()
+			let ofGate = PorchOfGate.mock(safeDIOverrides: .init(lamp: { mine }))
+			let ofYard = PorchOfYard.mock(safeDIOverrides: .init(lamp: { mine }))
+			let ofHall = PorchOfHall.mock(safeDIOverrides: .init(lamp: { mine }))
+			for hall in [ofGate.gate.hall, ofYard.yard.hall, ofYard.yard.otherHall, ofHall.gate.hall, ofHall.hall] {
+				print(hall.deskBuilder.instantiate().lamp === mine)
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		\(variant.isPublic)
+		true
+		true
+		true
+		true
+
+		""")
+	}
+
+	/// `Shed`, which makes a lamp for a `Nook`, is built only by the other mock, so `Porch`’s reader gets `nil` as on SafeDI 2.4.6,
+	/// except in a public mock.
+	@Test(arguments: variants)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesReaderNil_whenOnlyAnotherMockBuildsTypeThatMakesLampForIt(variant: Variant) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Shed", ["@Instantiated lamp: Lamp", "@Instantiated nook: Nook"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"]),
+				("PorchWithShed", ["@Instantiated room: Room", "@Instantiated nook: Nook", "@Instantiated shed: Shed"]),
+			],
+			variant: variant,
+			running: """
+			let mine = Lamp()
+			let porch = Porch.mock(safeDIOverrides: .init(lamp: { mine }))
+			let porchWithShed = PorchWithShed.mock(safeDIOverrides: .init(lamp: { mine }))
+			print(porch.room.lamp?.instance === mine, porch.nook.lamp === mine, porch.nook.lamp != nil, porchWithShed.nook.lamp === mine)
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == "true \(variant.isPublic) \(variant.isPublic) true\n")
+	}
+
 	/// Whatever a test sets of the lamp counts: its builder, a default-valued parameter, or what builds its bulb’s wire.
 	@Test(arguments: variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -104,7 +165,8 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 			ofTypes: [
 				("Wire", []),
 				("Bulb", ["@Instantiated wire: Wire"]),
-				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"]),
+				("Shed", ["@Instantiated lamp: Lamp", "@Instantiated nook: Nook"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook", "@Instantiated shed: Shed"]),
 			],
 			otherDeclarations: """
 			@Instantiable
@@ -149,7 +211,8 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		let printed = try await output(
 			ofTypes: [
 				("Vault", ["@Instantiated nookBuilder: SendableInstantiator<Nook>"]),
-				("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook", "@Instantiated nookBuilder: SendableInstantiator<Nook>", "@Instantiated vault: Vault", "@Instantiated guardhouse: Guardhouse"]),
+				("Shed", ["@Instantiated lamp: Lamp", "@Instantiated nook: Nook"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated shed: Shed", "@Instantiated nook: Nook", "@Instantiated nookBuilder: SendableInstantiator<Nook>", "@Instantiated vault: Vault", "@Instantiated guardhouse: Guardhouse"]),
 			],
 			otherDeclarations: """
 			@Instantiable
