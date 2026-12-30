@@ -763,6 +763,8 @@ extension DependencyTreeGenerator {
 		let pathDeclarations: [LevelOnPath]
 		/// Whether what each level of the path declares is handed on by the library type whose place the path fills there.
 		let areLevelsHandedOn: [Bool]
+		/// Whether a fill takes what its place carries at each level of the path, though its function is `@Sendable`, and hands it on.
+		let areFieldsOfPlacesHandedOn: [Bool]
 		/// What the call hands the type it builds as arguments of its own, each with reason `.other`.
 		let forwardedToCall: [SeamSignature.Hole.UncarriedDeclaration]
 		/// Whether the call is beneath a place that the module leaves `nil`, so that nothing makes it.
@@ -809,6 +811,8 @@ extension DependencyTreeGenerator {
 			let child: SeamSignature.Places.ChildFacts?
 			/// Whether a library type whose place the path fills receives it, so that its value comes from further out.
 			let isReceivedByLibraryType: Bool
+			/// Whether the place that the path fills there carries it on every way to it.
+			let isCarriedByPlace: Bool
 		}
 
 		/// What the place that a call leads to is told of one level of the path (`NearestDeclarationsOnPath`).
@@ -884,7 +888,7 @@ extension DependencyTreeGenerator {
 			}
 			var work = 0
 			for level in path.indices {
-				let wayOn = path[level].levelIndex.map { WayOn(level: $0, isLevelHandedOn: call.areLevelsHandedOn[level], isLast: level == path.count - 1) }
+				let wayOn = path[level].levelIndex.map { WayOn(level: $0, isLevelHandedOn: call.areLevelsHandedOn[level], areFieldsOfPlaceHandedOn: call.areFieldsOfPlacesHandedOn[level], isLast: level == path.count - 1) }
 				if level < kept {
 					levelsRead[level].levelOnPath = path[level]
 				} else {
@@ -892,6 +896,7 @@ extension DependencyTreeGenerator {
 					append(path[level])
 				}
 				levelsRead[level].isLevelHandedOn = call.areLevelsHandedOn[level]
+				levelsRead[level].areFieldsOfPlaceHandedOn = call.areFieldsOfPlacesHandedOn[level]
 				levelsRead[level].isLast = level == path.count - 1
 				if wayOn == nil || wayOn != levelsRead[level].wayOn {
 					levelsRead[level].wayOn = wayOn
@@ -925,7 +930,9 @@ extension DependencyTreeGenerator {
 		/// Whether the library type whose place the path fills there hands on `nearest`, or its own level does.
 		func isHandedOn(_ nearest: CallPassingUpPlaces.NearestDeclaration) -> Bool {
 			let read = levelsRead[nearest.level]
-			return read.isLevelHandedOn || (!read.isLast && read.levelOnPath.handsOnDeclaration(at: nearest.index))
+			return read.isLevelHandedOn
+				|| (read.areFieldsOfPlaceHandedOn && read.levelOnPath.kinds[nearest.index].isCarriedByPlace)
+				|| (!read.isLast && read.levelOnPath.handsOnDeclaration(at: nearest.index))
 		}
 
 		/// Whether the way on from `level` hands on nothing that the level declares.
@@ -943,6 +950,7 @@ extension DependencyTreeGenerator {
 		private struct WayOn: Hashable {
 			let level: Int
 			let isLevelHandedOn: Bool
+			let areFieldsOfPlaceHandedOn: Bool
 			let isLast: Bool
 		}
 
@@ -957,6 +965,7 @@ extension DependencyTreeGenerator {
 		private struct LevelRead {
 			var levelOnPath: CallPassingUpPlaces.LevelOnPath
 			var isLevelHandedOn = false
+			var areFieldsOfPlaceHandedOn = false
 			var isLast = false
 			var wayOn: WayOn?
 			var numberOfWayOn: Int?
