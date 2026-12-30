@@ -847,6 +847,9 @@ public struct GenerationWork: Sendable {
 		/// two such levels are made at one place, each item and each row a call hands over of the bodies beneath, once however
 		/// many ways lead to them.
 		case orderingLevelsOfLazyValues
+		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
+		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
+		case findingLibraryLevelsReachedAgain
 	}
 
 	/// The step that did the work.

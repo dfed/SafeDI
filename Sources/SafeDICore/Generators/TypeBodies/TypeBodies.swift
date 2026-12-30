@@ -1378,25 +1378,31 @@ struct TypeBodies: Sendable {
 					}
 					held.insert(index)
 				}
-				let fields = enumCase.values?.fields ?? []
-				steps += 1 + fields.count
-				labelsHandedInLibrarysWrappers.formUnion(fields.filter { Self.handedWrapper(of: $0, inCallOf: calledType) == .ofLibrarysValue }.map(\.property.label))
+				steps += 1 + (enumCase.values?.fields.count ?? 0)
 			}
 			arrows.append(held)
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		var levelsByComponent = [[LibraryLevel]](repeating: [], count: components.count)
+		let areReachedAgain = Self.levelsReachedAgain(of: arrows, in: components)
+		for (index, level) in levels.enumerated() {
+			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
+				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: areReachedAgain[index]) == .ofLibrarysValue {
+					labelsHandedInLibrarysWrappers.insert(field.property.label)
+				}
+			}
+		}
+		var levelsByComponent = [[(level: LibraryLevel, isReachedAgain: Bool)]](repeating: [], count: components.count)
 		for (index, component) in components.enumerated() {
-			levelsByComponent[component].append(levels[index])
+			levelsByComponent[component].append((levels[index], areReachedAgain[index]))
 		}
 		var groupByLevel = [LibraryLevel: Int]()
 		// A component comes after each one it leads to.
 		for levels in levelsByComponent where !levels.isEmpty {
 			var factsByLevel = [LibraryLevel: LibraryLevelFacts]()
 			var loopParametersByLevel = [LibraryLevel: [Set<TypeBody.LoopParameter>]]()
-			for level in levels {
+			for (level, isReachedAgain) in levels {
 				var loopParameters = [Set<TypeBody.LoopParameter>]()
-				factsByLevel[level] = facts(of: level, in: calledBuilders, library: library, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
+				factsByLevel[level] = facts(of: level, isReachedAgain: isReachedAgain, in: calledBuilders, library: library, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
 				if loopParameters.contains(where: { !$0.isEmpty }) {
 					loopParametersByLevel[level] = loopParameters
 				}
@@ -1424,7 +1430,7 @@ struct TypeBodies: Sendable {
 					}
 				}
 			}
-			for level in levels {
+			for (level, _) in levels {
 				groupByLevel[level] = index
 			}
 		}
@@ -1448,7 +1454,7 @@ struct TypeBodies: Sendable {
 
 	/// The facts of `level` as a call that passes `calledBuilders` reaches it, and what the call adds to the parameters of each of its cases
 	/// (`TypeBody.Member.loopParameters`). A level it holds that has no group yet leads back to it.
-	private func facts(of level: LibraryLevel, in calledBuilders: CalledBuilders, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
+	private func facts(of level: LibraryLevel, isReachedAgain: Bool, in calledBuilders: CalledBuilders, library: TypeDescription?, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
 		guard let scopeEnum = places.enumsByKey[level.key] else { return nil }
 		let calledType = places.reach.calledType
 		let innermostHoleType = (level.levelsHeldAtPlaces.last ?? level.key).holeType
@@ -1484,7 +1490,7 @@ struct TypeBodies: Sendable {
 					steps += fields.count
 					for field in fields {
 						if labelsHandedInLibrarysWrappers.contains(field.property.label) {
-							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType) {
+							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType, isReachedAgain: isReachedAgain) {
 								labelsPassingWrappers.insert(field.property.label)
 							} else {
 								labelsTakingWrappers.insert(field.property.label)
@@ -1507,7 +1513,7 @@ struct TypeBodies: Sendable {
 					isHeldInInstantiator: enumCase.isHeldInInstantiator,
 					carrierUse: calledBuilders.carrierUse(ofEnum: scopeEnum, fields: fields),
 					fields: fields.map { field in
-						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
+						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: isReachedAgain), isBoundByPublicMockRoot: field.isBoundByPublicMockRoot)
 					},
 					labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers),
 					loopParameters: valuesLoopsTake,
@@ -1521,8 +1527,27 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whose value the lazy wrapper is made around that a library hands as `field`, or `nil` where it hands the value itself.
-	private static func handedWrapper(of field: SeamSignature.Hole.Field, inCallOf calledType: TypeDescription) -> TypeBody.HandedWrapper? {
-		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
+	///
+	/// The called type hands on what its caller hands it, which in a later round of a loop in the library is the value of the
+	/// library's type that opens it again.
+	private static func handedWrapper(of field: SeamSignature.Hole.Field, inCallOf calledType: TypeDescription, isReachedAgain: Bool) -> TypeBody.HandedWrapper? {
+		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType && !isReachedAgain ? .ofCallersValue : .ofLibrarysValue }
+	}
+
+	/// Whether the library reaches each level more than once: the level is on a loop of the levels that `arrows` lead to, or
+	/// beneath one. Each arrow is followed at most once.
+	private static func levelsReachedAgain(of arrows: [Set<Int>], in components: [Int]) -> [Bool] {
+		var steps = arrows.reduce(0) { $0 + $1.count }
+		var areReachedAgain = arrows.map { _ in false }
+		var toVisit = arrows.indices.flatMap { index in arrows[index].filter { components[$0] == components[index] } }
+		while let index = toVisit.popLast() {
+			guard !areReachedAgain[index] else { continue }
+			areReachedAgain[index] = true
+			steps += arrows[index].count
+			toVisit += arrows[index]
+		}
+		GenerationWork.record(steps, by: .findingLibraryLevelsReachedAgain)
+		return areReachedAgain
 	}
 
 	/// The labels some type of `declarations` receives, and those one receives as a lazy wrapper: a look at each dependency, once
@@ -3653,9 +3678,9 @@ struct TypeBodies: Sendable {
 	/// wrapper another library makes around its value further out: where the place is the called library's own and holds
 	/// what that library's caller hands it, and where a library declares the value as a `LazilyInstantiated`, so that a
 	/// `@Sendable` function which would capture that declaration is refused.
-	private static func passesWrappers(_ field: SeamSignature.Hole.Field, ofPlaceIn level: SeamSignature.ScopeEnum.Key, inCallOf calledType: TypeDescription) -> Bool {
+	private static func passesWrappers(_ field: SeamSignature.Hole.Field, ofPlaceIn level: SeamSignature.ScopeEnum.Key, inCallOf calledType: TypeDescription, isReachedAgain: Bool) -> Bool {
 		if let origin = field.seamParameterOrigin {
-			level.seamType == calledType && origin.seamType == calledType
+			!isReachedAgain && level.seamType == calledType && origin.seamType == calledType
 		} else {
 			field.property.propertyType.isLazilyInstantiated && field.property.propertyType.isNonSendableWrapper
 		}

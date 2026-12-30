@@ -1213,10 +1213,11 @@ struct TypeBody: Sendable {
 
 	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
 	enum HandedWrapper: Sendable {
-		/// The call whose level this is hands it, so the call's own callers declare it.
+		/// The call whose level this is hands it, in the only round there is, so the call's own callers declare it.
 		case ofCallersValue
-		/// A library beneath the one the call calls is handed it, by the call another library makes, so no declaration
-		/// the call's own callers bind need be it.
+		/// A library beneath the one the call calls is handed it, by the call another library makes, or a type of the called
+		/// library hands it on where a loop opens the called type again, so no declaration the call's own callers bind need be
+		/// it.
 		case ofLibrarysValue
 	}
 

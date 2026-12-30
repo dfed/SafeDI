@@ -448,6 +448,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.sharingMarksOfOneFunction: Unit(of: .module, asserting: .zeroWithoutSeams),
 		.findingValuesTakenIntoFills: Unit(of: .world, asserting: .zeroWithoutSeams),
 		.orderingLevelsOfLazyValues: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.findingLibraryLevelsReachedAgain: Unit(of: .module, asserting: .zeroWithoutSeams),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		// Each mock follows the calls of the functions it writes.
