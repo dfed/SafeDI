@@ -90,13 +90,13 @@ extension SeamSiteWalk {
 		// By list of declarations, what the levels with it declare, once for each type they are of, or, of a fill's entry, for
 		// each type whose place it fills: each call beneath one type leaves it by a level of its own with the type's one list.
 		// The type builds the same declarations wherever the tree builds it, so the calls beneath it share them.
-		var declaredByList = [Int: [(type: TypeDescription?, typeFilled: TypeDescription?, isRoot: Bool, level: DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath)]]()
+		var declaredByList = [Int: [(type: TypeDescription?, typeFilled: TypeDescription?, fieldsOfPlace: [Property: TypeDescription], isRoot: Bool, level: DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath)]]()
 		var numberOfLevels = 0
-		func declarations(boundByLevel level: Int, of variant: VariantID?, filling callFilled: VariantID?, isRoot: Bool) -> DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath {
+		func declarations(boundByLevel level: Int, of variant: VariantID?, filling callFilled: VariantID?, whosePlaceCarries fieldsOfPlace: [Property: TypeDescription], isRoot: Bool) -> DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath {
 			let list = places.places.levels[level].declarationList
 			let type = variant.map { instantiable(of: $0).concreteInstantiable }
 			let typeFilled = callFilled.map { instantiable(of: $0).concreteInstantiable }
-			if let declared = declaredByList[list]?.first(where: { $0.type == type && $0.typeFilled == typeFilled && $0.isRoot == isRoot }) {
+			if let declared = declaredByList[list]?.first(where: { $0.type == type && $0.typeFilled == typeFilled && $0.isRoot == isRoot && $0.fieldsOfPlace == fieldsOfPlace }) {
 				return declared.level
 			} else {
 				let levelDeclarations = places.places.declarationLists[list]
@@ -132,13 +132,34 @@ extension SeamSiteWalk {
 					kinds.append(.init(
 						child: declaration.child,
 						isReceivedByLibraryType: declaration.isFieldOfSeamParameter && !declaration.isForwarded && !isForwardedToLevelType,
+						isCarriedByPlace: fieldsOfPlace[declaration.field.property] == declaration.field.declaringType,
 					))
 				}
 				GenerationWork.record(declarations.count, by: .listingDeclarationsOnTheWayToCalls)
 				let level = DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath(declarations: declarations, kinds: kinds, number: numberOfLevels)
 				numberOfLevels += 1
-				declaredByList[list, default: []].append((type, typeFilled, isRoot, level))
+				declaredByList[list, default: []].append((type, typeFilled, fieldsOfPlace, isRoot, level))
 				return level
+			}
+		}
+		// Every call beneath a fill asks for what the fill's place carries.
+		var fieldsCarriedByEdge = [SeamPlacesLevelID: [Property: TypeDescription]]()
+		/// The fields that the place filled at `level` carries on every way to it, each with the type that declares it.
+		func fieldsCarried(byPlaceFilledAt level: SeamPlacesLevelID) -> [Property: TypeDescription] {
+			if let fields = fieldsCarriedByEdge[level] {
+				return fields
+			} else {
+				var fields = [Property: TypeDescription]()
+				// A place that builders of both kinds lead to can carry a value beneath one kind alone.
+				if let hole = walk.filledHole(ofEdge: level), hole.waysFromOtherRoot.isEmpty {
+					let labels = hole.labelsCarriedOnEveryWay
+					GenerationWork.record(hole.fields.count, by: .listingDeclarationsOnTheWayToCalls)
+					for field in hole.fields where labels.contains(field.property.label) {
+						fields[field.property] = field.declaringType
+					}
+				}
+				fieldsCarriedByEdge[level] = fields
+				return fields
 			}
 		}
 		/// What the levels `route`'s steps leave declare, by level, root first, as `declarationsBound(by:…)` gives them, each
@@ -150,6 +171,7 @@ extension SeamSiteWalk {
 			var variantByLevelPosition = [Int: VariantID]()
 			// The call whose place each fill's entry fills.
 			var callFilledByLevelPosition = [Int: VariantID]()
+			var fieldsOfPlaceByLevelPosition = [Int: [Property: TypeDescription]]()
 			var levelPosition = 0
 			for step in route {
 				switch step.kind {
@@ -159,13 +181,14 @@ extension SeamSiteWalk {
 				case .fill:
 					variantByLevelPosition[levelPosition] = step.level.variant
 					callFilledByLevelPosition[levelPosition + 1] = step.level.variant
+					fieldsOfPlaceByLevelPosition[levelPosition + 1] = fieldsCarried(byPlaceFilledAt: step.level)
 					levelPosition += 2
 				case .filled:
 					break
 				}
 			}
 			return levels.enumerated().map { position, level in
-				var levelOnPath = declarations(boundByLevel: level, of: variantByLevelPosition[position], filling: callFilledByLevelPosition[position], isRoot: startsAtRoot && position == 0)
+				var levelOnPath = declarations(boundByLevel: level, of: variantByLevelPosition[position], filling: callFilledByLevelPosition[position], whosePlaceCarries: fieldsOfPlaceByLevelPosition[position, default: [:]], isRoot: startsAtRoot && position == 0)
 				levelOnPath.level = places.places.levels[level]
 				levelOnPath.levelIndex = level
 				return levelOnPath
@@ -488,9 +511,9 @@ extension SeamSiteWalk {
 						hidden.declarationsOnPathsToOtherPlaces[declaration.property.label, default: []].append(declaration)
 					}
 				} else if let callingType = path.callingType {
-					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
+					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam, isMadeByFill: false)
 					for declaration in path.declarations {
-						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call, canBeDeclaredBeforeCall: false))
+						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, isReceived: false, call: call, canBeDeclaredBeforeCall: false))
 					}
 				}
 				for declaration in path.forwardedToPlaces {
@@ -647,6 +670,9 @@ extension SeamSiteWalk {
 			// fill, up to the next `@Sendable` function. A level hands on each of its type’s values, those that the type declares
 			// after the place too.
 			var areLevelsHandedOn = [Bool]()
+			// A fill whose function is `@Sendable` gets no such level, but takes what its place carries, and hands that on.
+			var areFieldsOfPlacesHandedOn = [Bool]()
+			var isBeforeFurtherSendableFunction = false
 			if isPublicMockCall {
 				GenerationWork.record(met.route.count, by: .presentingPassedUpPlaces)
 			}
@@ -656,14 +682,18 @@ extension SeamSiteWalk {
 				case .property:
 					// Each type on the way to a mock's call hands the next one what it declares, but not the called mock.
 					areLevelsHandedOn.append(isPublicMockCall && !areLevelsHandedOn.isEmpty && !isBeforeSendableFunction)
+					areFieldsOfPlacesHandedOn.append(false)
 				case .fill:
 					areLevelsHandedOn += [!isBeforeSendableFunction, !isBeforeSendableFunction]
+					areFieldsOfPlacesHandedOn += [!isPublicMockCall && !isBeforeFurtherSendableFunction, false]
 				case .filled:
-					break
+					// The function of a place that is itself a `Sendable` builder is called later, with no value of the place’s.
+					isBeforeFurtherSendableFunction = isBeforeSendableFunction || walk.filledHole(ofEdge: step.level)?.property.propertyType.isSendable != false
 				}
 				isBeforeSendableFunction = isBeforeSendableFunction || step.opensSendableFunction
 			}
 			areLevelsHandedOn.reverse()
+			areFieldsOfPlacesHandedOn.reverse()
 
 			let forwardedToCall = forwardedDeclarations(of: node.scope.instantiable, countedBy: .listingDeclarationsOnTheWayToCalls)
 
@@ -676,6 +706,7 @@ extension SeamSiteWalk {
 				route: route,
 				pathDeclarations: pathDeclarations,
 				areLevelsHandedOn: areLevelsHandedOn,
+				areFieldsOfPlacesHandedOn: areFieldsOfPlacesHandedOn,
 				forwardedToCall: forwardedToCall,
 				isBeneathPlaceLeftNil: !casesLeftNil.isEmpty && met.route.contains(where: isLeftNil),
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
