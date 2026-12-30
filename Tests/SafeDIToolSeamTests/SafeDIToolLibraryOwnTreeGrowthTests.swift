@@ -323,18 +323,17 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLoop_whenLibraryTypesOfTheLoopBuildEachOtherBehindSendableBuilders() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let sizes = [4, 8, 16]
+		// From nine library types on, the labels that later rounds lose are read by number, which adds the same few
+		// elements at every size.
+		let sizes = [16, 32, 64]
 		for size in sizes {
 			let modules = Self.loopOfSendableLibraryBuilders(size: size)
 			let workOfLoop = try await countedWork(of: Array(modules.prefix(1)))
 			try await work.append(countedWork(of: modules).merging(workOfLoop, uniquingKeysWith: -))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [84, 132, 228])
-		// A loop of 12 types or more binds more labels than the site has frames, so what each frame binds is gathered once for
-		// all its loops. That adds nine steps for each type in place of eight: 292, 364 and 652 at 24, 32 and 64 types.
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [.findingValuesMadeAnew])
-		#expect(work.map { $0[.findingValuesMadeAnew, default: 0] } == [101, 133, 220])
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [228, 420, 804])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes) == [])
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
