@@ -253,6 +253,10 @@ extension Scope {
 /// where it left the builder out of the call (`LevelsMadeWithoutPlaceBefore`). It left it out as well where the way from the
 /// place leads back to the first type. Such a module didn’t compile. A first type that only fills a place itself doesn’t count:
 /// there SafeDI 2.4.6 gave the second type’s place `nil`, and the module compiled.
+///
+/// Nor did it build a module with a fill inside another one of the same place, where each needs a level of its own: it made one
+/// level for both (`Steps.fillTakenForOneAroundBefore()`). SafeDI knows a fill by the place it fills too, and makes no level for the
+/// inner one, so a place that needs it can’t be filled.
 enum LoopsRefusedBefore {
 	/// Whether a tree of `roots` holds such a loop or fills such a place.
 	/// - Parameters:
@@ -265,7 +269,8 @@ enum LoopsRefusedBefore {
 		guard steps.fillsByType.contains(where: { !$0.isEmpty }) else { return false }
 		let loops = steps.loops(without: [])
 		let isWithoutPlace = steps.fillWithoutPlaceBefore(loops: loops)
-		return isWithoutPlace || steps.typeReadsLabelOfWayRound(loops: loops)
+		let isTakenForAnother = !isWithoutPlace && steps.fillTakenForOneAroundBefore()
+		return isWithoutPlace || isTakenForAnother || steps.typeReadsLabelOfWayRound(loops: loops)
 	}
 
 	/// The types that a module's trees build, with the steps between them. A library type leads only to what fills its places.
@@ -286,17 +291,6 @@ enum LoopsRefusedBefore {
 				case .constant, .instantiator, .erasedInstantiator, .lazilyInstantiated, .sendableLazilyInstantiated: false
 				}
 			}
-		}
-
-		/// A place of the tree of the library type that holds it, whichever library types pass it up.
-		private struct PlaceOfTree: Hashable {
-			init(of hole: SeamSignature.Hole) {
-				typeHoldingPlace = hole.scopeSeamType
-				holeType = hole.holeType
-			}
-
-			let typeHoldingPlace: TypeDescription
-			let holeType: SeamSignature.HoleType
 		}
 
 		init(from roots: [Instantiable], in instantiables: [TypeDescription: Instantiable], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) {
@@ -333,6 +327,9 @@ enum LoopsRefusedBefore {
 				let built = typesBuilt(by: root)
 				typesBuiltByRoots.formUnion(built.all)
 				typesOpenedInSendableFunctionsByRoots.formUnion(built.inSendableFunctions)
+				if let signature = (seamRoots[root.concreteInstantiable] ?? nil)?.signature {
+					signaturesOfRoots.append(signature)
+				}
 			}
 			var type = 0
 			while type < types.count {
@@ -376,6 +373,48 @@ enum LoopsRefusedBefore {
 					let holder = indexByType[fillsByType[type][index].hole.scopeSeamType]
 					fillsByType[type][index].typeHoldingPlace = holder == type ? nil : holder
 				}
+			}
+		}
+
+		/// Whether SafeDI 2.4.6 took a fill inside another one for the other. Both fill one place of a library type: the outer one for a
+		/// call of that type, the inner one for a type that passes the place up from a call of its own and stands inside a fill of the
+		/// first call. SafeDI 2.4.6 made one level for both, so the module didn’t compile where the two need levels of their own: where
+		/// the inner type passes the place up through a fill of its own, or where the module’s own library types pass up a place beneath
+		/// what fills this one.
+		mutating func fillTakenForOneAroundBefore() -> Bool {
+			let typesPassingUp = types.indices.filter { type in fillsByType[type].contains { $0.typeHoldingPlace != nil } }
+			guard !typesPassingUp.isEmpty else { return false }
+			var placesFilledWithPlaceBeneath = Set<SeamSignature.PlaceOfLibraryType>()
+			for signature in signaturesOfRoots {
+				let placesOfOthers = signature.placesOfOthersBefore()
+				visitedStepCount += placesOfOthers.visitedCaseCount
+				placesFilledWithPlaceBeneath.formUnion(placesOfOthers.filledWithPlaceBeneath)
+			}
+			// The library types whose place each type passes up so.
+			var typesAroundByType = [Set<Int>](repeating: [], count: types.count)
+			for type in typesPassingUp {
+				guard let placesOfOthers = signatureByLibraryType[type]?.placesOfOthersBefore() else { continue }
+				visitedStepCount += placesOfOthers.visitedCaseCount + fillsByType[type].count
+				typesAroundByType[type] = Set(fillsByType[type].compactMap { fill in
+					let place = SeamSignature.PlaceOfLibraryType(of: fill.hole)
+					let needsLevelOfItsOwn = placesOfOthers.passedUpThroughFills.contains(place)
+						|| placesOfOthers.passedUp.contains(place) && placesFilledWithPlaceBeneath.contains(place)
+					return needsLevelOfItsOwn ? fill.typeHoldingPlace : nil
+				})
+			}
+			guard typesAroundByType.contains(where: { !$0.isEmpty }) else { return false }
+			let targets = types.indices.map { type in
+				visitedStepCount += 1 + builtByType[type].count + fillsByType[type].count + typesAroundByType[type].count
+				return builtByType[type].union(fillsByType[type].map(\.target))
+			}
+			// The type leads to the one whose place it passes up, so it stands inside that one where a loop holds both.
+			let loops = ScopeGenerator.stronglyConnectedComponents(of: types.indices.map { targets[$0].union(typesAroundByType[$0]) })
+			// Where every way to the other type passes this one, no call of the other type stands around it.
+			let outside = types.count
+			let typesAbove = ImmediateDominators.find(from: outside, successors: targets.map { $0.sorted() } + [typesBuiltByRoots.sorted()], target: \.self)
+			let tree = DominatorTree(immediateDominators: typesAbove, root: outside)
+			return typesAroundByType.enumerated().contains { type, typesAround in
+				typesAround.contains { loops[$0] == loops[type] && typesAbove[$0] != ImmediateDominators.unreached && !tree.dominates(type, $0) }
 			}
 		}
 
@@ -712,12 +751,12 @@ enum LoopsRefusedBefore {
 		private mutating func typesMetFirst(byLoops loops: [Int]) -> (all: Set<Int>, libraryTypes: Set<Int>, holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]) {
 			var typesToVisit = Array(typesBuiltByRoots)
 			var holeTypesPassedUp = [Int: Set<SeamSignature.HoleType>]()
-			var placesFilledFromOutside = [Int: Set<PlaceOfTree>]()
+			var placesFilledFromOutside = [Int: Set<SeamSignature.PlaceOfLibraryType>]()
 			for type in types.indices {
 				visitedStepCount += builtByType[type].count + fillsByType[type].count
 				typesToVisit += builtByType[type].filter { loops[$0] != loops[type] }
 				for fill in fillsByType[type] where loops[fill.target] != loops[type] {
-					placesFilledFromOutside[loops[fill.target], default: []].insert(PlaceOfTree(of: fill.hole))
+					placesFilledFromOutside[loops[fill.target], default: []].insert(SeamSignature.PlaceOfLibraryType(of: fill.hole))
 					if let typeHoldingPlace = fill.typeHoldingPlace, loops[typeHoldingPlace] == loops[fill.target] {
 						holeTypesPassedUp[typeHoldingPlace, default: []].insert(fill.hole.holeType)
 					} else {
@@ -728,7 +767,7 @@ enum LoopsRefusedBefore {
 			for type in types.indices {
 				guard let places = placesFilledFromOutside[loops[type]] else { continue }
 				visitedStepCount += fillsByType[type].count
-				for fill in fillsByType[type] where loops[fill.target] == loops[type] && places.contains(PlaceOfTree(of: fill.hole)) {
+				for fill in fillsByType[type] where loops[fill.target] == loops[type] && places.contains(SeamSignature.PlaceOfLibraryType(of: fill.hole)) {
 					holeTypesPassedUp[type, default: []].insert(fill.hole.holeType)
 				}
 			}
@@ -800,6 +839,8 @@ enum LoopsRefusedBefore {
 		private var typesOpenedInSendableFunctionsByRoots = Set<Int>()
 		private var openedInSendableFunctionsByType = [Set<Int>]()
 		private var signatureByLibraryType = [Int: SeamSignature]()
+		/// The signatures of the module’s own library types.
+		private var signaturesOfRoots = [SeamSignature]()
 		/// The library types with a place that they take a plain builder for and nothing here fills.
 		private var typesPassingUpPlainPlace = Set<Int>()
 		private(set) var visitedStepCount = 0
