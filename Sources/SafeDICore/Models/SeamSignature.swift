@@ -3839,6 +3839,21 @@ public struct SeamResolution: Sendable {
 		public fileprivate(set) var publicMocks: [TypeDescription: ForeignPublicMock]
 	}
 
+	/// Whether the run of `module` saw the public mock of `type`, which `declaringModule` declares. `moduleNamesSeen` keeps the
+	/// names of the modules that each module asked about sees, which are found by a walk of the target graph.
+	func publicMock(of type: TypeDescription, declaredBy declaringModule: ModuleIdentity, isSeenBy module: ModuleIdentity, keeping moduleNamesSeen: inout [String: Set<String>]) -> Bool {
+		guard let moduleName = module.moduleName, let declaringModuleName = declaringModule.moduleName else { return false }
+		if moduleName == declaringModuleName {
+			return true
+		} else if let foreignDeclarationsSeenByModule {
+			return foreignDeclarationsSeenByModule[moduleName]?.publicMocks[type] != nil
+		} else {
+			let namesSeen = moduleNamesSeen[moduleName] ?? GenerationWork.taking(moduleNamesSeenByModule?(moduleName) ?? [], by: .findingPublicMocksCalled)
+			moduleNamesSeen[moduleName] = namesSeen
+			return namesSeen.contains(declaringModuleName)
+		}
+	}
+
 	/// The seams and public mocks a nested computation of the signatures of `moduleName`'s seams and public mocks reads,
 	/// which are those that module's own run read: from the views under a build system that runs `generate` once per
 	/// module, and under the target graph from the global maps, of the modules it depends on alone.

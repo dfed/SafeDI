@@ -614,7 +614,7 @@ extension DependencyTreeGenerator {
 		var typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: [:], declarationsOnOtherWays: &declarationsOnOtherWays)
 		// Every type built inline, the types whose public mocks the trees call among them, with this module's fills.
 		let inlineTypeDescriptionToScopeMap = typeDescriptionToScopeMap
-		var publicMockCalls = try await publicMockCalls(in: typeDescriptionToScopeMap, foreignPublicMockPlans: &foreignPublicMockPlans)
+		var publicMockCalls = try await publicMockCalls(in: typeDescriptionToScopeMap, mockRootTypeNames: additionalMocksToGenerate.union(laterMockRootTypeNames), foreignPublicMockPlans: &foreignPublicMockPlans)
 		// The scopes with holes serve only the public mocks that are mock roots here (`MockScopes.forMockRoot(_:)`): where the
 		// run names the module's own files, a public mock declared in them or listed, and otherwise every public mock. A
 		// module that only sees other modules' public mocks builds no second map, which was a whole module's freeze and
