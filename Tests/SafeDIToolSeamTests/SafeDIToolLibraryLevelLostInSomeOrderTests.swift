@@ -66,6 +66,21 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// `Room` opens a `Shelf` itself and through a `Nook` that a `@Sendable` function builds, and what fills the shelf’s `hat` opens
+	/// `Den`, which holds a `Room` again. The function reads no level that a round makes. SafeDI once made one there where the nook’s
+	/// builder stands first, and what the shelf or the nook makes was left out of it: the filler of `Den`’s `vent` read the app’s
+	/// first lamp in every later round. Where neither makes a value the error still says the same in both orders.
+	@Test(arguments: LampMaker.allCases, [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenLoopLeadsThroughSendableFunctionToPlaceThatIsAlsoOpenedOutside(lampMaker: LampMaker, isNookFirst: Bool) async {
+		let modules = Self.modulesOfShelfOnTwoWays(lampMaker: lampMaker, isNookFirst: isNookFirst, nookBuilder: "SendableInstantiator<Nook>", denBuilder: "SendableInstantiator<Den>")
+
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"\(fixtures["Middle"]!["Den.swift"]):10:5: error: SafeDI cannot hand every `Den` in `House`’s dependency tree what the caller of `House` builds for `vent: any Vent`: the tree builds `Den` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Vent` in module `Middle` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What the error above advises.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -144,6 +159,43 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	}
 
 	// MARK: Tree
+
+	/// Which type of the library’s module makes the lamp that the app’s type reads.
+	enum LampMaker: CaseIterable {
+		case shelf
+		case nook
+		case nothing
+	}
+
+	/// `Room` opens a `Shelf` itself and through a `Nook`. What fills the shelf’s `hat` opens `Den`, which holds a `Room` again and has
+	/// a `vent` that only the app fills.
+	private static func modulesOfShelfOnTwoWays(lampMaker: LampMaker, isNookFirst: Bool, nookBuilder: String, denBuilder: String) -> [ModuleFixture] {
+		func type(_ name: String, _ declarations: [String], isSeam: Bool = false, conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations, conformances: conformances + ", @unchecked Sendable")
+		}
+		let rooms = ["@Instantiated public let nookBuilder: \(nookBuilder)", "@Instantiated public let shelfBuilder: Instantiator<Shelf>"]
+		let hat = "@Instantiated public let hat: any Hat"
+		let shelfBuilder = "@Instantiated public let shelfBuilder: Instantiator<Shelf>"
+		let (nook, shelf) = switch lampMaker {
+		case .shelf: ([shelfBuilder], ["@Instantiated public let lamp: Lamp", hat])
+		case .nook: (["@Instantiated public let lamp: Lamp", shelfBuilder], ["@Received public let lamp: Lamp", hat])
+		case .nothing: ([shelfBuilder], [hat])
+		}
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+				"public protocol Hat: AnyObject, Sendable {}\npublic protocol Vent: AnyObject, Sendable {}",
+				type("Lamp", []),
+				type("Room", isNookFirst ? rooms : rooms.reversed(), isSeam: true),
+				type("Nook", nook),
+				type("Shelf", shelf),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
+				type("House", ["@Instantiated public let denBuilder: \(denBuilder)"], isSeam: true),
+				type("Den", ["@Instantiated public let vent: any Vent", "@Instantiated public let room: Room"]),
+				type("HatFill", ["@Instantiated public let denBuilder: Instantiator<Den>"], conformances: ", Hat").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Hat).self])\n"),
+			].map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
+		]
+	}
 
 	/// The app, by what `House` and the types only it builds declare.
 	struct Tree: CustomTestStringConvertible {
