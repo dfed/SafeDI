@@ -442,9 +442,10 @@ extension Dependency {
 
 	/// Whether the dependency is `@Instantiated` with `fulfilledByType`.
 	var namesFulfillingType: Bool {
-		if case .instantiated(.some, _) = source {
-			true
-		} else {
+		switch source {
+		case let .instantiated(fulfillingTypeDescription, _):
+			fulfillingTypeDescription != nil
+		case .aliased, .forwarded, .received:
 			false
 		}
 	}

@@ -773,13 +773,16 @@ struct SeamSiteWays {
 			if let known = labelsBoundAnewByScope[visit.scope] {
 				return known
 			} else {
-				var lists = Set<Int?>()
+				var lists = Set<Int>()
 				var labelsBound: Set<Int32>?
 				for child in children {
-					// A step without a level binds nothing.
-					let list = places.levels(of: [child.step.step(after: visit.step)])?.first.map { places.places.levels[$0].declarationList }
+					guard let level = places.levels(of: [child.step.step(after: visit.step)])?.first else {
+						labelsBound = []
+						break
+					}
+					let list = places.places.levels[level].declarationList
 					guard lists.insert(list).inserted else { continue }
-					let labelsOfList = Set((list.map { declarations(ofList: $0) } ?? []).filter { !$0.isCycleParameter && !$0.hides }.map(\.label))
+					let labelsOfList = Set(declarations(ofList: list).filter { !$0.isCycleParameter && !$0.hides }.map(\.label))
 					labelsBound = labelsBound?.intersection(labelsOfList) ?? labelsOfList
 				}
 				labelsBoundAnewByScope[visit.scope] = labelsBound

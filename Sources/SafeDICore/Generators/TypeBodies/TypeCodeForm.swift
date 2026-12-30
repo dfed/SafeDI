@@ -58,8 +58,11 @@ protocol TypeCodeForm {
 	/// Whether the root’s function takes places’ builders and constructs the root’s type itself, as a public mock’s does, and
 	/// doesn’t call `self.init`. Swift 6.2 checks what an `actor`’s initializer is handed only where another function calls it.
 	var constructsTypeOfRoot: Bool { get }
-	/// The mock’s form, which knows what a test sets and which values the mock’s loops hide; `nil` in production.
-	var mockForm: MockTypeCodeForm? { get }
+	/// What says that no test set the override of what `call` builds; `nil` where the form has no such override.
+	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String?
+	/// What the body of the index `body` hands on of the value of the number `value`, which its loop keeps
+	/// (`TypeBodies.valuesKeptByLoops(_:)`).
+	func valueHandedOn(_ value: Int32, fromBody body: Int) -> ValueHandedOnInLoop
 }
 
 /// What a function in a loop hands readers outside the loop of a value that the loop keeps.
@@ -87,6 +90,14 @@ extension TypeCodeForm {
 
 	var constructsTypeOfRoot: Bool {
 		false
+	}
+
+	func conditionOfUnsetOverride(at _: TypeCodeCall) -> String? {
+		nil
+	}
+
+	func valueHandedOn(_: Int32, fromBody _: Int) -> ValueHandedOnInLoop {
+		.asEntered
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
@@ -148,8 +159,6 @@ struct TypeConstruction {
 
 /// A production root's form: nothing is added, and each type is constructed as it is.
 struct ProductionTypeCodeForm: TypeCodeForm {
-	let mockForm: MockTypeCodeForm? = nil
-
 	func parameters(ofBody _: Int) -> [Property] {
 		[]
 	}
