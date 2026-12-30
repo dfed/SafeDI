@@ -421,6 +421,43 @@ struct SafeDIToolLoopMatrixTests {
 		])
 	}
 
+	/// Another module's code names a library's type by the alias that the library's module declares.
+	@Test
+	func probes_buildAnotherLibrarysBuilderTypeAtEachPlace_whenACarrierNamesItByItsTypesAlias() throws {
+		let source = try source(ofLine: "shape=two reader=b")
+		#expect(source.probes(generatedFiles: ["S7_Root+SafeDI.swift": """
+		extension S7_A {
+			public final class __safeDI_PartCarrier<__safeDI_Built> {
+				public let part: () -> __safeDI_Built
+			}
+		}
+		public typealias __safeDI_Library_S7_0A = S7_A
+
+		extension S7_Root {
+			public enum Scope {
+				public struct __safeDI_Builder<__safeDI_Built> {
+					public let leaf: () -> __safeDI_Built
+				}
+			}
+
+			public final class __safeDI_LeafCarrier<__safeDI_Built> {
+				public let mid: __safeDI_Library_S7_0A.__safeDI_PartCarrier<Scope.__safeDI_Builder<__safeDI_Built>>
+			}
+
+			internal init(
+				__safeDI_leaf: __safeDI_LeafCarrier<S7_Leaf>
+			) {
+				fatalError()
+			}
+		}
+		"""], seed: 7) == [
+			DifferentialValueProbe(
+				name: "S7_Root(__safeDI_leaf: each place)",
+				expression: "{ @Sendable func builder2(_ place: String) -> S7_Root.Scope.__safeDI_Builder<S7_Leaf> { .init(leaf: { differentialValue(differentialValueSample(S7_Leaf(), named: place + \" > leaf\"), handed: []) }) }; @Sendable func builder1(_ place: String) -> __safeDI_Library_S7_0A.__safeDI_PartCarrier<S7_Root.Scope.__safeDI_Builder<S7_Leaf>> { .init(part: { builder2(place + \" > part\") }) }; @Sendable func builder0(_ place: String) -> S7_Root.__safeDI_LeafCarrier<S7_Leaf> { .init(mid: builder1(place + \" > mid\")) }; return S7_Root(__safeDI_leaf: builder0(\"__safeDI_leaf\")) }()",
+			),
+		])
+	}
+
 	@Test
 	func probes_callNoEntryThatRequiresAValueNoSampleStandsFor() throws {
 		let source = try source(ofLine: "shape=two reader=b")

@@ -90,7 +90,7 @@ struct SeamSiteWays {
 		let parent: Int
 		let step: SeamSiteWalkStep?
 		/// The form each label reaches the scope in, before the scope binds anything itself.
-		let forms: [LabelForm]
+		let forms: FormsByLabel
 		/// The fills the route enters that something beneath them tells of, by number, or what of them the scope's calls into fills
 		/// again tell (`FillsOnRoute`).
 		let fills: Int32
@@ -152,97 +152,134 @@ struct SeamSiteWays {
 	/// The number that stands for nothing.
 	private static let none: Int32 = -1
 
-	/// A label, by number, and the form it reaches a scope in.
-	private struct LabelForm: Hashable {
-		let label: Int32
-		var form: Form
-
-		/// Calls `body` with each label that `forms` holds in another form than `first`, or with each label of `forms` where
-		/// `tellsEveryLabel`, and with `nil` for each label that only `first` holds. Both stand in the order of their labels.
-		static func forEachDifference(of forms: [LabelForm], from first: [LabelForm], tellsEveryLabel: Bool, _ body: (Int32, Form?) -> Void) {
-			var position = 0
-			for labelForm in forms {
-				while position < first.count, first[position].label < labelForm.label {
-					body(first[position].label, nil)
-					position += 1
-				}
-				if position < first.count, first[position].label == labelForm.label {
-					if tellsEveryLabel || first[position].form != labelForm.form {
-						body(labelForm.label, labelForm.form)
-					}
-					position += 1
-				} else {
-					body(labelForm.label, labelForm.form)
-				}
-			}
-			for missing in first[position...] {
-				body(missing.label, nil)
-			}
-		}
-	}
-
-	/// The forms of the labels at one scope while its levels bind them.
-	private struct LabelForms {
-		/// - Parameter above: In the order of the labels.
-		init(_ above: [LabelForm]) {
-			forms = above
-			orderedCount = above.count
-		}
+	/// The forms that the labels reach a scope in, by the labels' numbers, in blocks of equally many numbers. A scope binds few of
+	/// the labels that reach it, so the visits beneath a visit share its blocks but for those that hold what lies between. Were
+	/// each visit to hold a list of its own, screens that all lead back to the hub that opens them would keep a list of all the
+	/// labels for each pair of screens.
+	private struct FormsByLabel: Hashable {
+		/// How many labels have a form.
+		private(set) var count = 0
 
 		/// The form of `label`, or `nil` where it doesn't reach the scope.
 		subscript(label: Int32) -> Form? {
-			mutating get {
-				position(of: label).map { forms[$0].form }
+			get {
+				let (block, position) = Int(label).quotientAndRemainder(dividingBy: Block.size)
+				return block < blocks.count ? blocks[block][position] : nil
 			}
 			set {
+				// A block is copied where another visit holds it, so one is written to only where the form changes.
 				guard let newValue else { return }
-				if let position = position(of: label) {
-					forms[position].form = newValue
-				} else {
-					addedPositions[label] = forms.count
-					forms.append(LabelForm(label: label, form: newValue))
+				let form = self[label]
+				guard form != newValue else { return }
+				let (block, position) = Int(label).quotientAndRemainder(dividingBy: Block.size)
+				while blocks.count <= block {
+					blocks.append(Block())
 				}
+				if form == nil {
+					count += 1
+				}
+				blocks[block][position] = newValue
 			}
 		}
 
 		mutating func enterSendableFunction(_ function: Int32) {
-			for position in forms.indices {
-				forms[position].form.sendableFunction = function
-				forms[position].form.isInFunctionBeneathReentry = true
-			}
-		}
-
-		/// In the order of the labels.
-		func inOrderOfLabels() -> [LabelForm] {
-			addedPositions.isEmpty ? forms : forms.sorted { $0.label < $1.label }
-		}
-
-		private var forms: [LabelForm]
-		/// How many of `forms`, from the first, stand in the order of their labels. The others follow as they were added.
-		private let orderedCount: Int
-		private var addedPositions = [Int32: Int]()
-		/// Where the next look-up starts: a list's labels mostly follow one another.
-		private var expectedPosition = 0
-
-		private mutating func position(of label: Int32) -> Int? {
-			if expectedPosition < orderedCount, forms[expectedPosition].label == label {
-				expectedPosition += 1
-				return expectedPosition - 1
-			}
-			var candidates = 0..<orderedCount
-			while !candidates.isEmpty {
-				let middle = candidates.lowerBound + candidates.count / 2
-				if forms[middle].label == label {
-					expectedPosition = middle + 1
-					return middle
-				} else if forms[middle].label < label {
-					candidates = middle + 1..<candidates.upperBound
-				} else {
-					candidates = candidates.lowerBound..<middle
+			for block in blocks.indices {
+				for position in blocks[block].positions {
+					guard var form = blocks[block][position], form.sendableFunction != function || !form.isInFunctionBeneathReentry else { continue }
+					form.sendableFunction = function
+					form.isInFunctionBeneathReentry = true
+					blocks[block][position] = form
 				}
 			}
-			return addedPositions[label]
 		}
+
+		/// Takes the blocks that differ from those of `others` from `known` where it has equal ones, and adds the rest to it. The
+		/// visits of a scope beneath many others write the same blocks, each on its own route.
+		mutating func shareBlocks(unlike others: Self, among known: inout Set<Block>) {
+			for block in blocks.indices where block >= others.blocks.count || !blocks[block].sharesStorage(with: others.blocks[block]) {
+				let (isNew, shared) = known.insert(blocks[block])
+				if isNew {
+					GenerationWork.record(blocks[block].formCount, by: .keepingFormsOfSeamWays)
+				} else {
+					blocks[block] = shared
+				}
+			}
+		}
+
+		/// Calls `body` with each label that has another form here than in `first`, or with each label here where
+		/// `tellsEveryLabel`, and with `nil` for each label that only `first` holds, in the order of the labels.
+		func forEachDifference(from first: Self, tellsEveryLabel: Bool, _ body: (Int32, Form?) -> Void) {
+			let empty = Block()
+			for index in 0..<max(blocks.count, first.blocks.count) {
+				let block = index < blocks.count ? blocks[index] : empty
+				let firstBlock = index < first.blocks.count ? first.blocks[index] : empty
+				// Two that share the block are equal without a look at its labels.
+				guard tellsEveryLabel || block != firstBlock else { continue }
+				for position in 0..<Block.size {
+					let form = block[position]
+					if form != firstBlock[position] || tellsEveryLabel && form != nil {
+						body(Int32(index * Block.size + position), form)
+					}
+				}
+			}
+		}
+
+		/// The forms of as many labels as stand in a row.
+		struct Block: Hashable {
+			static let size = 32
+
+			var positions: Range<Int> {
+				forms.indices
+			}
+
+			/// How many of the labels have a form.
+			var formCount: Int {
+				forms.count { $0 != nil }
+			}
+
+			subscript(position: Int) -> Form? {
+				get {
+					forms.isEmpty ? nil : forms[position]
+				}
+				set {
+					if forms.isEmpty {
+						forms = Array(repeating: nil, count: Self.size)
+					}
+					digest ^= Self.digest(of: forms[position], at: position) ^ Self.digest(of: newValue, at: position)
+					forms[position] = newValue
+				}
+			}
+
+			/// Whether the block and `other` hold one buffer, so that neither has to be read to tell that they are equal.
+			func sharesStorage(with other: Self) -> Bool {
+				forms.withUnsafeBufferPointer { own in other.forms.withUnsafeBufferPointer { own.baseAddress == $0.baseAddress } }
+			}
+
+			static func == (first: Self, second: Self) -> Bool {
+				first.digest == second.digest && first.forms == second.forms
+			}
+
+			func hash(into hasher: inout Hasher) {
+				hasher.combine(digest)
+			}
+
+			/// Empty where none of the labels has a form.
+			private var forms = [Form?]()
+			/// What the forms make together, kept up with each that changes: a visit changes few of a block’s forms, and to hash them
+			/// all for each visit would cost more than to find them.
+			private var digest: UInt64 = 0
+
+			private static func digest(of form: Form?, at position: Int) -> UInt64 {
+				guard let form else { return 0 }
+				let functions = UInt64(UInt32(bitPattern: form.sendableFunction)) << 1 | (form.isInFunctionBeneathReentry ? 1 : 0)
+				let product = (UInt64(UInt32(bitPattern: form.origin)) << 6 | UInt64(position)).multipliedFullWidth(by: 0x9E3779B97F4A7C15)
+				let other = (functions ^ product.high ^ product.low).multipliedFullWidth(by: 0xD6E8FEB86659FD93)
+				return other.high ^ other.low
+			}
+		}
+
+		/// By the labels' numbers.
+		private var blocks = [Block]()
 	}
 
 	/// What of a declaration a scope's levels bind a label by, read off the scope's list once: a scope has a level for each
@@ -251,7 +288,6 @@ struct SeamSiteWays {
 		init(_ declaration: SeamSignature.Places.Declaration, label: Int32) {
 			self.label = label
 			isBoundBeforeNextProperty = declaration.isBoundBeforeNextProperty
-			child = declaration.child
 			positionOutsideLoops = declaration.child.flatMap { $0.loop == nil ? $0.position : nil }
 			isForBuildingSite = declaration.reason == .instantiatorBuildingSite
 			isCycleParameter = declaration.isCycleParameter
@@ -263,13 +299,14 @@ struct SeamSiteWays {
 		/// Whether it is a fill's field that hides a declaration.
 		let hides: Bool
 
-		/// How `level` binds it before its next property.
-		func placement(in level: SeamSignature.Places.Level) -> SeamSignature.Places.ChildFacts.Placement {
+		/// How `level` binds it before its next property. `child` is the declaration's child, which few levels need: held here, it would
+		/// be counted with each read of the list.
+		func placement(in level: SeamSignature.Places.Level, child: @autoclosure () -> SeamSignature.Places.ChildFacts?) -> SeamSignature.Places.ChildFacts.Placement {
 			// As the child places itself, told without a look at the child: most stand before the next property and in no loop.
 			if let positionOutsideLoops, let next = level.nextPosition, positionOutsideLoops < next {
 				return .bound
 			}
-			let placement = if let child, let next = level.nextPosition {
+			let placement = if let next = level.nextPosition, let child = child() {
 				child.placement(before: next, of: level)
 			} else {
 				isBoundBeforeNextProperty ? SeamSignature.Places.ChildFacts.Placement.bound : .laterAsDeclared
@@ -278,7 +315,6 @@ struct SeamSiteWays {
 		}
 
 		private let isBoundBeforeNextProperty: Bool
-		private let child: SeamSignature.Places.ChildFacts?
 		/// The child's position among its scope's children, where it is in no loop of builders.
 		private let positionOutsideLoops: Int?
 		private let isForBuildingSite: Bool
@@ -394,7 +430,7 @@ struct SeamSiteWays {
 			// Of two visits, no third asks what the second told.
 			let isAskedAgain = ways.visitCountByScope[visit.scope] > 2
 			var labels = Set<String>()
-			LabelForm.forEachDifference(of: visit.forms, from: first.forms, tellsEveryLabel: false) { label, form in
+			visit.forms.forEachDifference(from: first.forms, tellsEveryLabel: false) { label, form in
 				if !isAskedAgain || laterForms.insert(ToldForm(label: label, form: form)).inserted {
 					labels.insert(ways.labels[Int(label)])
 				}
@@ -516,6 +552,8 @@ struct SeamSiteWays {
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private var loopsComingBack = [DeclarationID: LoopsComingBack?]()
 		private var origins = Numbered<Origin>()
+		/// The blocks that the visits' forms share, each content once.
+		private var blocksOfForms = Set<FormsByLabel.Block>()
 		/// The number of the origin of each declaration that hides none, by the number it has there (`Origin.declaration`).
 		private var originByDeclaration: [Int32]
 		private(set) var labels = Numbered<String>()
@@ -623,7 +661,7 @@ struct SeamSiteWays {
 				} else {
 					let root = graph.scopes[scope]
 					let builtLoopTypes = cycleOfLoop(built: root.key).map { cyclesOnRoutes.adding($0, to: CyclesOnRoutes.none) } ?? CyclesOnRoutes.none
-					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: [], fills: SeamSiteWays.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
+					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: FormsByLabel(), fills: SeamSiteWays.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
 				}
 				routesByScope[scope] = []
 				isVisited[scope] = true
@@ -647,7 +685,7 @@ struct SeamSiteWays {
 			let variant: VariantID
 			let fillEdge: Int32
 			let isInSendableFunction: Bool
-			let forms: [LabelForm]
+			let forms: FormsByLabel
 			let typesOfLoopsThroughFills: Set<Int32>
 		}
 
@@ -733,7 +771,7 @@ struct SeamSiteWays {
 			let children = childrenThatOnlyPassOnWhatOthersDo(of: scope, in: &walk)
 			guard !children.isEmpty else { return [] }
 			var labelsUnlike = Set<Int32>()
-			LabelForm.forEachDifference(of: later.forms, from: first.forms, tellsEveryLabel: false) { label, _ in labelsUnlike.insert(label) }
+			later.forms.forEachDifference(from: first.forms, tellsEveryLabel: false) { label, _ in labelsUnlike.insert(label) }
 			GenerationWork.record(later.forms.count + children.count, by: .comparingFormsOfSeamWays)
 			guard labelsUnlike.isSubset(of: labelsBoundAnew(onTheWayTo: children, from: later)),
 			      cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove(scopeOf: visit)) == cycleParameterLabelsTaken(byScopeOf: firstVisit, beneath: declarationsAbove(scopeOf: firstVisit))
@@ -839,7 +877,7 @@ struct SeamSiteWays {
 				bring(.fills(visit.fills), &self)
 			}
 			if !isAloneInFills {
-				LabelForm.forEachDifference(of: visit.forms, from: first.forms, tellsEveryLabel: hasOtherFills) { label, form in
+				visit.forms.forEachDifference(from: first.forms, tellsEveryLabel: hasOtherFills) { label, form in
 					bring(.label(label, form: form, fills: visit.fills), &self)
 				}
 			}
@@ -949,7 +987,7 @@ struct SeamSiteWays {
 				brought.append(broughtUnlike(firstVisit, by: candidate.visit, isAloneInFills: isAloneInFills, notIn: broughtBefore))
 				var countAlone = 0
 				if isAloneInFills {
-					LabelForm.forEachDifference(of: candidate.visit.forms, from: firstVisit.forms, tellsEveryLabel: true) { _, _ in countAlone += 1 }
+					candidate.visit.forms.forEachDifference(from: firstVisit.forms, tellsEveryLabel: true) { _, _ in countAlone += 1 }
 				}
 				countsBroughtAlone.append(countAlone)
 			}
@@ -1009,7 +1047,7 @@ struct SeamSiteWays {
 			if fillsTold == nil, case let .fill(fill, _) = step.kind, isToldOfBeneathItsCall(fill, along: child.step, in: walk) {
 				fills = fillsOnRoutes.number(of: .entered(above: fills, last: fill))
 			}
-			let forms: [LabelForm]
+			let forms: FormsByLabel
 			var typesOfLoopsThroughFills = parent.typesOfLoopsThroughFills
 			if !leadsToSharedScope.indices.contains(scope) || leadsToSharedScope[scope] {
 				let declarationsAbove = declarationsAbove(scopeOf: route.parent)
@@ -1019,7 +1057,7 @@ struct SeamSiteWays {
 				}
 				GenerationWork.record(forms.count + 1 + declarationsAbove.count + typesOfLoopsThroughFills.count, by: .comparingFormsOfSeamWays)
 			} else {
-				forms = []
+				forms = FormsByLabel()
 			}
 			let loopType = fillsTold == nil ? cycleOfLoop(built: child.key) : nil
 			let goesRoundNoLoop = (parent.goesRoundNoLoop || fillsTold != nil) && !(loopType.map { cyclesOnRoutes.contains($0, on: parent.builtLoopTypes) } ?? false)
@@ -1100,8 +1138,8 @@ struct SeamSiteWays {
 		/// The forms the labels reach the scope of `variant` in after `step`, given those they reach the scope of `visit` in, which
 		/// the step leaves: what that scope binds, then what a cycle that closes on the scope of `variant` hands on.
 		/// `declarationsAbove` are those above the scope of `visit` (`declarationsAbove(scopeOf:)`).
-		private mutating func formsHandedOn(by variant: VariantID, after step: SeamSiteWalkStep, fromScopeOf visit: Int, beneath declarationsAbove: [DeclarationID?]) -> [LabelForm] {
-			var forms = LabelForms(visits[visit].forms)
+		private mutating func formsHandedOn(by variant: VariantID, after step: SeamSiteWalkStep, fromScopeOf visit: Int, beneath declarationsAbove: [DeclarationID?]) -> FormsByLabel {
+			var forms = visits[visit].forms
 			if let levels = places.levels(of: [step]) {
 				let labelsTaken = cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove)
 				for (position, level) in levels.enumerated() {
@@ -1111,13 +1149,12 @@ struct SeamSiteWays {
 					}
 					let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
 					let listed = declarations(ofList: bindingLevel.declarationList)
-					// Each is read where it stands: a copy would cost more than all that is read of it.
 					for index in listed.indices {
 						let label = listed[index].label
 						if listed[index].isCycleParameter, position == 0, !bindingLevel.isMadeSendableByClosingCall, let labelsTaken, !labelsTaken.contains(labels.values[Int(label)]) {
 							continue
 						}
-						let declaration = (firstDeclaration + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + listed[index].placement(in: bindingLevel).rawValue
+						let declaration = (firstDeclaration + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + listed[index].placement(in: bindingLevel, child: places.places.declarationLists[bindingLevel.declarationList][index].child).rawValue
 						if listed[index].hides, let hidden = forms[label] {
 							forms[label] = Form(origin: origins.number(of: Origin(declaration: Int32(declaration), hiddenDeclaration: origins.values[Int(hidden.origin)].declaration)))
 						} else {
@@ -1155,7 +1192,8 @@ struct SeamSiteWays {
 					}
 				}
 			}
-			return forms.inOrderOfLabels()
+			forms.shareBlocks(unlike: visits[visit].forms, among: &blocksOfForms)
+			return forms
 		}
 
 		/// The labels the function of the scope of `visit` takes as cycle parameters at its place beneath `declarationsAbove`, or

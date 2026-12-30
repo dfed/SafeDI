@@ -540,6 +540,327 @@ extension GraphFuzzerCrossModuleFormerTests {
 	@Instantiated#bikeBuilder#Instantiator<Bike>
 	@Instantiated#wheel#Wheel
 	@Instantiated#van#LazilyInstantiated<Van>
+	@Instantiated#leaf#LazilyInstantiated<Leaf>
+	@Instantiated#looper#Looper
+	@Received#loopBuilder#Instantiator<Loop>
+	@Instantiated#kiwi#Shared
+	@Instantiated#apple#Shared
+	@Instantiated#zebra#Shared
+	@Instantiated#mango#Shared
+	@Instantiated#cedar#Shared
+	@Instantiated#quail#Shared
+	@Instantiated#birch#Shared
+	@Instantiated#ostrich#Shared
+	@Instantiated#yak#Shared
+	@Instantiated#lemon#Shared
+	@Instantiated#fig#Shared
+	@Instantiated#walnut#Shared
+	@Instantiated#heron#Shared
+	@Instantiated#date#Shared
+	@Instantiated#umbra#Shared
+	@Instantiated#newt#Shared
+	@Instantiated#panda#Shared
+	@Instantiated#raven#Shared
+	@Instantiated#grape#Shared
+	@Instantiated#toucan#Shared
+	@Instantiated#firstShared#SendableInstantiator<Shared>
+	@Instantiated#secondShared#SendableLazilyInstantiated<Shared>
+	@Instantiated#firstShared#SendableLazilyInstantiated<Shared>
+	@Instantiated#secondShared#SendableInstantiator<Shared>
+	@Instantiated#secondShared#Instantiator<Shared>
+	@Instantiated#firstShared#Instantiator<Shared>
+	@Received#screenBuilder#Instantiator<Screen>
+	@Instantiated#screenBuilder_received#Instantiator<Other>
+	@Instantiated#screenBuilder_received#Instantiator<Flow>
+	@Instantiated#tail#Tail
+	@Received(fulfilledByDependencyNamed: "session", ofType: Session.self)#screenBuilder_received#Session
+	@Instantiated#midBuilder#Instantiator<Mid>
+	@Instantiated#theme#LazilyInstantiated<Theme>
+	@Instantiated#homeBuilder#Instantiator<Den>
+	@Instantiated#roomBuilder#Instantiator<Room>
+	@Instantiated#caveBuilder#Instantiator<Cave>
+	@Instantiated#membertBuilder#Instantiator<Membert>
+	@Instantiated#membersBuilder#Instantiator<Members>
+	@Instantiated#memberrBuilder#Instantiator<Memberr>
+	@Instantiated#memberqBuilder#Instantiator<Memberq>
+	@Instantiated#memberpBuilder#Instantiator<Memberp>
+	@Instantiated#memberoBuilder#Instantiator<Membero>
+	@Instantiated#membernBuilder#Instantiator<Membern>
+	@Instantiated#membermBuilder#Instantiator<Memberm>
+	@Instantiated#memberlBuilder#Instantiator<Memberl>
+	@Instantiated#memberkBuilder#Instantiator<Memberk>
+	@Instantiated#memberjBuilder#Instantiator<Memberj>
+	@Instantiated#memberiBuilder#Instantiator<Memberi>
+	@Instantiated#memberhBuilder#Instantiator<Memberh>
+	@Instantiated#membergBuilder#Instantiator<Memberg>
+	@Instantiated#memberfBuilder#Instantiator<Memberf>
+	@Instantiated#membereBuilder#Instantiator<Membere>
+	@Instantiated#memberdBuilder#Instantiator<Memberd>
+	@Instantiated#membercBuilder#Instantiator<Memberc>
+	@Instantiated#memberbBuilder#Instantiator<Memberb>
+	@Instantiated#memberaBuilder#Instantiator<Membera>
+	@Forwarded#id#String
+	@Received#id#String
+	@Received(onlyIfAvailable: true)#id#String?
+	@Instantiated#link0#Link0
+	@Instantiated#link9#Link9
+	@Instantiated#link10#Link10
+	@Instantiated#link11#Link11
+	@Instantiated#link12#Link12
+	@Instantiated#link13#Link13
+	@Instantiated#link14#Link14
+	@Instantiated#link15#Link15
+	@Instantiated#child#LazilyInstantiated<Child>
+	@Forwarded#value#Zeta
+	@Received#panel#ZetaPanel
+	@Instantiated#workerBuilder#SendableInstantiator<ZetaWorker>
+	@Received#value#LazilyInstantiated<Zeta>
+	@Received#value#Zeta
+	@Forwarded#value#Alpha
+	@Received#panel#AlphaPanel
+	@Instantiated#workerBuilder#SendableInstantiator<AlphaWorker>
+	@Received#value#LazilyInstantiated<Alpha>
+	@Received#value#Alpha
+	@Received#token#SendableLazilyInstantiated<Token>
+	@Received#token#LazilyInstantiated<Token>
+	@Received#clock#Clock
+	@Received#clock#LazilyInstantiated<Clock>
+	@Received#clock#SendableLazilyInstantiated<Clock>
+	@Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true)#anyShareApi#AnyShareApi
+	@Instantiated#shareApi#ShareApi
+	@Instantiated#shareTicker#ShareTicker
+	@Instantiated#icon#Icon
+	@Instantiated#viewModel#FirstChild
+	@Instantiated#viewModel#SecondChild
+	@Instantiated#repository#FirstRepository
+	@Instantiated#repository#SecondRepository
+	@Instantiated#holeBuilder#Instantiator<Hole>
+	@Received#holeBuilder#Instantiator<Hole>.Builder#@escaping Instantiator<Hole>.Builder
+	@Instantiated#member00Builder#Instantiator<Member00>
+	@Instantiated#member01Builder#Instantiator<Member01>
+	@Instantiated#member02Builder#Instantiator<Member02>
+	@Instantiated#member03Builder#Instantiator<Member03>
+	@Instantiated#member04Builder#Instantiator<Member04>
+	@Instantiated#member05Builder#Instantiator<Member05>
+	@Instantiated#member06Builder#Instantiator<Member06>
+	@Instantiated#member07Builder#Instantiator<Member07>
+	@Instantiated#member08Builder#Instantiator<Member08>
+	@Instantiated#member09Builder#Instantiator<Member09>
+	@Instantiated#member10Builder#Instantiator<Member10>
+	@Instantiated#member11Builder#Instantiator<Member11>
+	@Instantiated#member12Builder#Instantiator<Member12>
+	@Instantiated#member13Builder#Instantiator<Member13>
+	@Instantiated#member14Builder#Instantiator<Member14>
+	@Instantiated#member15Builder#Instantiator<Member15>
+	@Instantiated#member16Builder#Instantiator<Member16>
+	@Instantiated#member17Builder#Instantiator<Member17>
+	@Instantiated#member18Builder#Instantiator<Member18>
+	@Instantiated#member19Builder#Instantiator<Member19>
+	@Instantiated#member20Builder#Instantiator<Member20>
+	@Instantiated#badgeBuilder#Instantiator<Badge>
+	@Instantiated#shelfBuilder#SendableInstantiator<Shelf>
+	@Instantiated#shelf#Shelf
+	@Instantiated#session#SendableLazilyInstantiated<Session>
+	@Instantiated#feedBuilder#Instantiator<Feed>
+	@Instantiated#inbox#Inbox
+	@Instantiated#outbox#Outbox
+	@Instantiated#deskBuilder#SendableInstantiator<Desk>
+	@Instantiated#shelfBuilder#Instantiator<Shelf>
+	@Instantiated#desk#LazilyInstantiated<Desk>
+	@Received(onlyIfAvailable: true)#session#SendableLazilyInstantiated<Session>?
+	@Instantiated#reader#LazilyInstantiated<Reader>
+	@Instantiated#listBuilder#Instantiator<List>
+	@Received#helper#Helper
+	@Received(fulfilledByDependencyNamed: "service", ofType: Service.self, onlyIfAvailable: true)#renamedService#Service?
+	@Instantiated#relay#Relay
+	@Received(fulfilledByDependencyNamed: "renamedService", ofType: Service?.self, onlyIfAvailable: true)#renamedAgain#Service?
+	@Instantiated#store#LazilyInstantiated<Store>
+	@Instantiated#avatar#SendableLazilyInstantiated<Avatar>
+	@Forwarded#hub#Hub?
+	@Received#lazyShelf#LazilyInstantiated<Shelf>
+	@Received(onlyIfAvailable: true)#lazyShelf#LazilyInstantiated<Shelf>?
+	@Received(onlyIfAvailable: true)#hub#Hub?
+	@Received#pageBuilder#Instantiator<Page>
+	@Received#hub#Hub
+	@Instantiated#lazyShelf#LazilyInstantiated<Shelf>
+	@Instantiated#host#Host
+	@Instantiated#session#LazilyInstantiated<Session>
+	@Received(onlyIfAvailable: true)#holder#Holder?
+	@Instantiated#holderBuilder#Instantiator<Holder>
+	@Received(onlyIfAvailable: true)#items#Instantiator<Value>?
+	@Received#pageBuilderAlias#Instantiator<Page>?
+	@Received#items#LazilyInstantiated<Value>
+	@Received(onlyIfAvailable: true)#token#Badge?
+	@Received#holder#Holder
+	@Received(fulfilledByDependencyNamed: "session", ofType: LazilyInstantiated<Session>.self, onlyIfAvailable: true)#renamedSession#LazilyInstantiated<Session>?
+	@Instantiated#rootBuilder#Instantiator<Root>
+	@Received#peer#Peer
+	@Instantiated(onlyIfAvailable: true)#token#Token?
+	@Received#node#Other
+	@Instantiated#service#ServiceProtocol
+	@Instantiated(fulfilledByType: "ConcreteService")#serviceBuilder#ErasedInstantiator<(), ServiceProtocol>
+	@Received(fulfilledByDependencyNamed: "tag", ofType: Tag.self, onlyIfAvailable: true)#renamedTag#Tag?
+	@Instantiated#thirdBuilder#Instantiator<Third>
+	@Received(onlyIfAvailable: true)#t3#T3x1?
+	@Received(onlyIfAvailable: true)#t3#T3x2?
+	@Instantiated#t2Builder#Instantiator<T2x3>
+	@Instantiated#t8Builder#Instantiator<T8x3>
+	@Received(onlyIfAvailable: true)#t3#T3x3?
+	@Received(onlyIfAvailable: true)#t3#T3x4?
+	@Instantiated#t3Builder#Instantiator<T3x5>
+	@Instantiated#t4Builder#Instantiator<T4x5>
+	@Instantiated#t2Builder#Instantiator<T2x5>
+	@Instantiated#t8Builder#Instantiator<T8x5>
+	@Received#t2Builder#Instantiator<T2x5>
+	@Received(onlyIfAvailable: true)#t3#T3x5?
+	@Received#t8Builder#Instantiator<T8x5>
+	@Instantiated#t3Builder#Instantiator<T3x6>
+	@Instantiated#t4Builder#Instantiator<T4x6>
+	@Instantiated#t2Builder#Instantiator<T2x6>
+	@Instantiated#t8Builder#Instantiator<T8x6>
+	@Received#t2Builder#Instantiator<T2x6>
+	@Received(onlyIfAvailable: true)#t3#T3x6?
+	@Received#t8Builder#Instantiator<T8x6>
+	@Instantiated#t3Builder#Instantiator<T3x7>
+	@Instantiated#t4Builder#Instantiator<T4x7>
+	@Instantiated#t2Builder#Instantiator<T2x7>
+	@Instantiated#t8Builder#Instantiator<T8x7>
+	@Received#t2Builder#Instantiator<T2x7>
+	@Received(onlyIfAvailable: true)#t3#T3x7?
+	@Received#t8Builder#Instantiator<T8x7>
+	@Instantiated#t3Builder#Instantiator<T3x8>
+	@Instantiated#t4Builder#Instantiator<T4x8>
+	@Instantiated#t2Builder#Instantiator<T2x8>
+	@Instantiated#t8Builder#Instantiator<T8x8>
+	@Received#t2Builder#Instantiator<T2x8>
+	@Received(onlyIfAvailable: true)#t3#T3x8?
+	@Received#t8Builder#Instantiator<T8x8>
+	@Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true)#aliasedSession#Session?
+	@Received(onlyIfAvailable: true)#logger#Logger?
+	@Instantiated#t5#T5
+	@Received(onlyIfAvailable: true)#t3Builder#Instantiator<T3>?
+	@Instantiated#x#LazilyInstantiated<X>
+	@Instantiated#entry0#Entry0
+	@Instantiated#zeta#Zeta
+	@Instantiated#early#Early
+	@Received(onlyIfAvailable: true)#alpha#Alpha?
+	@Received(onlyIfAvailable: true)#zeta#Zeta?
+	@Instantiated#screen0Builder#Instantiator<Screen0>
+	@Instantiated#screen1Builder#Instantiator<Screen1>
+	@Instantiated#model#Model
+	@Instantiated#screen2Builder#Instantiator<Screen2>
+	@Instantiated#screen3Builder#Instantiator<Screen3>
+	@Instantiated#pane2#Pane2
+	@Received#model#Model
+	@Instantiated#screen4Builder#Instantiator<Screen4>
+	@Received(fulfilledByDependencyNamed: "zeta", ofType: Zeta.self)#renamedZeta#Zeta
+	@Instantiated#third#Third
+	@Instantiated#midA#MidA
+	@Instantiated#midB#MidB
+	@Instantiated#editor#Editor
+	@Instantiated#previewBuilder#SendableInstantiator<Preview>
+	@Instantiated#editor#SendableLazilyInstantiated<Editor>
+	@Instantiated#status#Status
+	@Received#editor#Editor
+	@Instantiated#ringBuilder#Instantiator<Ring>
+	@Instantiated#ballBuilder#Instantiator<Ball>
+	@Instantiated#otherHomeBuilder#Instantiator<Home>
+	@Instantiated#hall#Hall
+	@Instantiated#na1#A1
+	@Instantiated#nb1#B1
+	@Instantiated#sa1#Instantiator<A1>
+	@Instantiated#na2#A2
+	@Instantiated#nb2#B2
+	@Instantiated#sb1#Instantiator<B1>
+	@Instantiated#sa2#Instantiator<A2>
+	@Instantiated#sb2#Instantiator<B2>
+	@Instantiated#service0#Service0
+	@Instantiated#service1#Service1
+	@Instantiated#service2#Service2
+	@Instantiated#service3#Service3
+	@Instantiated#service4#Service4
+	@Instantiated#service5#Service5
+	@Instantiated#service6#Service6
+	@Instantiated#service7#Service7
+	@Received#service0#Service0
+	@Received#service1#Service1
+	@Received#service2#Service2
+	@Received#service3#Service3
+	@Received#service4#Service4
+	@Instantiated#screen5Builder#Instantiator<Screen5>
+	@Received#service5#Service5
+	@Instantiated#screen6Builder#Instantiator<Screen6>
+	@Received#service6#Service6
+	@Instantiated#screen7Builder#Instantiator<Screen7>
+	@Received#service7#Service7
+	@Instantiated#service8#Service8
+	@Instantiated#service9#Service9
+	@Instantiated#service10#Service10
+	@Instantiated#service11#Service11
+	@Instantiated#service12#Service12
+	@Instantiated#service13#Service13
+	@Instantiated#service14#Service14
+	@Instantiated#service15#Service15
+	@Instantiated#screen8Builder#Instantiator<Screen8>
+	@Received#service8#Service8
+	@Instantiated#screen9Builder#Instantiator<Screen9>
+	@Received#service9#Service9
+	@Instantiated#screen10Builder#Instantiator<Screen10>
+	@Received#service10#Service10
+	@Instantiated#screen11Builder#Instantiator<Screen11>
+	@Received#service11#Service11
+	@Instantiated#screen12Builder#Instantiator<Screen12>
+	@Received#service12#Service12
+	@Instantiated#screen13Builder#Instantiator<Screen13>
+	@Received#service13#Service13
+	@Instantiated#screen14Builder#Instantiator<Screen14>
+	@Received#service14#Service14
+	@Instantiated#screen15Builder#Instantiator<Screen15>
+	@Received#service15#Service15
+	@Instantiated#mockedStore#MockedStore
+	@Instantiated#counter#Counter
+	@Received(onlyIfAvailable: true)#panelBuilder#SendableInstantiator<Panel>?
+	@Forwarded#card#SendableLazilyInstantiated<Card>
+	@Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true)#anyPanelBuilder#SendableErasedInstantiator<(), AnyPanel>
+	@Instantiated#panelBuilder#SendableInstantiator<Panel>
+	@Instantiated#cardBuilder#SendableInstantiator<Card>
+	@Received(onlyIfAvailable: true)#card#Card?
+	@Received#badgeBuilder#SendableInstantiator<Badge>
+	@Instantiated#extra#SendableInstantiator<Hub>
+	@Instantiated#badgeBuilder#SendableInstantiator<Badge>
+	@Instantiated#c2#T2
+	@Instantiated#c3Builder#Instantiator<T3>
+	@Instantiated#c5#T5
+	@Received#y#Y
+	@Forwarded#y#X
+	@Received(fulfilledByDependencyNamed: "y", ofType: X.self, onlyIfAvailable: true)#y2#X?
+	@Received(fulfilledByDependencyNamed: "hidden", ofType: HiddenLeaf.self, onlyIfAvailable: true)#hiddenAlias#HiddenLeaf?
+	@Received(onlyIfAvailable: true)#hidden#HiddenOther?
+	@Instantiated#hiddenChild#HiddenChild
+	@Instantiated#hidden#HiddenLeaf
+	@Received#hiddenPromoted#HiddenPromoted
+	@Instantiated#leaf#HiddenLeaf
+	@Received#analytics#Analytics
+	@Received#analytics#LazilyInstantiated<Analytics>
+	@Instantiated(fulfilledByType: "Concrete", erasedToConcreteExistential: true)#service#AnyService
+	@Instantiated(fulfilledByType: "Holder", erasedToConcreteExistential: true)#holder#AnyService
+	@Instantiated(fulfilledByType: "Named", erasedToConcreteExistential: true)#serviceBuilder#ErasedInstantiator<String, AnyService>
+	@Instantiated(fulfilledByType: "Holder", erasedToConcreteExistential: true)#holderBuilder#ErasedInstantiator<(), AnyService>
+	@Instantiated(fulfilledByType: "Concrete")#plainBuilder#ErasedInstantiator<(), any Service>
+	@Instantiated#b#B
+	@Instantiated#userService#any UserService
+	@Instantiated#profileBuilder#SendableInstantiator<SendableProfile>
+	@Instantiated#userService#LazilyInstantiated<any UserService>
+	@Instantiated#settings#Settings
+	@Instantiated#workerBuilder#SendableInstantiator<SendableWorker>
+	@Instantiated#gadgetBuilder#Instantiator<Gadget>
+	@Instantiated#ledger#Ledger
+	@Instantiated#account#Account
+	@Instantiated#profileBuilder#Instantiator<Profile>
+	@Instantiated#screenCBuilder#Instantiator<ScreenC>
+	@Received#screenCBuilder#Instantiator<ScreenC>
+	@Instantiated#flowA#Flow
+	@Instantiated#flowB#Flow
 	"""
 
 	/// The declarations the apps hold, one a line, numbered from 0: `M~module~imports~sees`, which begins a module;
@@ -603,7 +924,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~generateMock: .public~G3~Instantiable~public~0
 	C~generateMock: .public~G4~Instantiable~public~0
 	C~~Live~Api, Instantiable, Sendable~public~1,5
-	S~@Instantiable^public final class Part: Instantiable, Sendable {^    public init() {^        Part.made += 1^    }^^    nonisolated(unsafe) public static var made = 0^}
+	S~@Instantiable^public final class Part: Instantiable, Sendable {^    public init() {^        Part.made += 1^        serial = Part.made^    }^^    public let serial: Int^^    nonisolated(unsafe) public static var made = 0^}
 	C~generateMock: true~Root~Instantiable~public~3,6,7,8,9,10
 	C~generateMock: .public~G5~Instantiable~public~0
 	C~generateMock: .public~G6~Instantiable~public~0
@@ -1074,7 +1395,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	S~@Instantiable^public final class T4: Instantiable, Marked {^    public init(t3Builder: Instantiator<T3>) { self.t3Builder = t3Builder }^    @Instantiated public let t3Builder: Instantiator<T3>^    public var marker = ""^}
 	S~@Instantiable(generateMock: true)^public final class Root: Instantiable, Marked {^    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {^        self.session = session^        self.t3Builder = t3Builder^    }^    @Instantiated public let session: LazilyInstantiated<Session>^    @Instantiated public let t3Builder: Instantiator<T3>^    public var marker = ""^}
 	R~nonisolated(unsafe) public var sessionsBuilt = 0
-	S~@Instantiable^public final class Session: Instantiable, Marked {^    public init() { sessionsBuilt += 1 }^    public var marker = ""^}
+	S~@Instantiable^public final class Session: Instantiable, Marked {^    public init() {^        sessionsBuilt += 1^        serial = sessionsBuilt^    }^^    public let serial: Int^    public var marker = ""^}
 	S~@Instantiable^public final class T0: Instantiable, Marked {^    public init(session: LazilyInstantiated<Session>, t3Builder: Instantiator<T3>) {^        self.session = session^        self.t3Builder = t3Builder^    }^    @Instantiated public let session: LazilyInstantiated<Session>^    @Instantiated public let t3Builder: Instantiator<T3>^    public var marker = ""^}
 	S~@Instantiable^public final class T3: Instantiable, Marked {^    public init(session: Session, t0Builder: Instantiator<T0>) {^        self.session = session^        self.t0Builder = t0Builder^    }^    @Received public let session: Session^    @Instantiated public let t0Builder: Instantiator<T0>^    public var marker = ""^}
 	S~@Instantiable(generateMock: true)^public final class ShareHolder: Instantiable, Marked {^    public init(anyShareApi: AnyShareApi) {^        self.anyShareApi = anyShareApi^    }^    @Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true) public let anyShareApi: AnyShareApi^    public var marker = ""^}
@@ -1119,18 +1440,17 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~generateMock: true~Screen~Instantiable~public~110,111,105,112
 	C~~Theme~Instantiable~public~
 	R~public enum DefaultCount {^    nonisolated(unsafe) public static var value = 0^}
-	R~public final class Stamp: Sendable {^    public init() {^        DefaultCount.value += 1^    }^}
+	R~public final class Stamp: Sendable {^    public init() {^        DefaultCount.value += 1^        serial = DefaultCount.value^    }^^    public let serial: Int^}
 	C~isRoot: true~Root~Instantiable~public~113,114
 	S~@Instantiable^public final class T0: Instantiable {^    public init(t7Builder: Instantiator<T2>, t8Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {^        self.t7Builder = t7Builder^        self.t8Builder = t8Builder^        self.stamp = stamp^    }^    @Instantiated public let t7Builder: Instantiator<T2>^    @Instantiated public let t8Builder: Instantiator<T1>^    let stamp: Stamp^}
 	S~@Instantiable^public final class T1: Instantiable {^    public init(t7Builder: Instantiator<T2>, stamp: Stamp = Stamp()) {^        self.t7Builder = t7Builder^        self.stamp = stamp^    }^    @Received public let t7Builder: Instantiator<T2>^    let stamp: Stamp^}
 	S~@Instantiable(generateMock: true)^public final class T2: Instantiable {^    public init(t8Builder: Instantiator<T1>?, t9Builder: Instantiator<T0>, stamp: Stamp = Stamp()) {^        self.t8Builder = t8Builder^        self.t9Builder = t9Builder^        self.stamp = stamp^    }^    @Received(onlyIfAvailable: true) public let t8Builder: Instantiator<T1>?^    @Instantiated public let t9Builder: Instantiator<T0>^    let stamp: Stamp^}
 	C~~A~Instantiable, Sendable~public~115
 	C~~B~Instantiable, Sendable~public~116
-	R~public final class Stamp {^    public init() {^        DefaultCount.value += 1^    }^}
+	R~public final class Stamp {^    public init() {^        DefaultCount.value += 1^        serial = DefaultCount.value^    }^^    public let serial: Int^}
 	S~@Instantiable^public final class Extra: Instantiable {^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^    let stamp: Stamp^}
 	C~~Level~Instantiable~public~117,118
 	C~generateMock: true~Root~Instantiable~public~117,118,119,120
-	R~public final class Stamp {^    public init() {^        DefaultCount.value += 1^        serial = DefaultCount.value^    }^^    public let serial: Int^}
 	S~@Instantiable(generateMock: .public)^public final class Node: Instantiable {^    public init(part: Part, stamp: Stamp = Stamp()) {^        self.part = part^        self.stamp = stamp^    }^^    @Instantiated public let part: Part^    public let stamp: Stamp^}
 	S~@Instantiable^public final class Part: Instantiable {^    public init(nodeBuilder: Instantiator<Node>, stamp: Stamp = Stamp()) {^        self.nodeBuilder = nodeBuilder^        self.stamp = stamp^    }^^    @Received public let nodeBuilder: Instantiator<Node>^    public let stamp: Stamp^}
 	C~isRoot: true~Root~Instantiable~public~121
@@ -2768,7 +3088,7 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~generateMock: .public~D~Instantiable~~92
 	C~~Leaf~Instantiable~public~489
 	C~~Other~Instantiable~~38
-	S~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public final class LiveApi: Api, Instantiable {^    public init() {^        Self.created += 1^    }^^    nonisolated(unsafe) static var created = 0^}
+	S~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public final class LiveApi: Api, Instantiable {^    public init() {^        Self.created += 1^        serial = Self.created^    }^^    public let serial: Int^^    nonisolated(unsafe) static var created = 0^}
 	R~@Instantiable(generateMock: true)^public struct Panel: Instantiable {^    public init(screenD: D) {^        self.screenD = screenD^    }^^    @Instantiated public let screenD: D^}
 	R~@Instantiable(generateMock: true)^public struct Screen: Instantiable {^    public init(screenD: D) {^        self.screenD = screenD^    }^^    @Instantiated public let screenD: D^}
 	C~generateMock: .public~Cache~Instantiable~~159,78
@@ -2875,6 +3195,955 @@ extension GraphFuzzerCrossModuleFormerTests {
 	C~~Van~Instantiable, @unchecked Sendable~public~513,514
 	C~~Bike~Instantiable, @unchecked Sendable~public~515
 	S~@Instantiable^public final class Wheel: Instantiable, Sendable {^    public init(size: Int = 3) {^        self.size = size^    }^^    public let size: Int^}
+	M~App~SafeDI~
+	C~~Shared~Instantiable~public~516
+	C~~Loop~Instantiable~public~517
+	C~~Looper~Instantiable~public~518
+	C~isRoot: true~Root~Instantiable~public~519,520,521,522,523,524,525,526,527,528,529,530,531,532,533,534,535,536,537,538,364
+	C~isRoot: true~Root~Instantiable~public~538,537,536,535,534,533,532,531,530,529,528,527,526,525,524,523,522,521,520,519,364
+	C~isRoot: true~Root~Instantiable~public~539,540,364
+	C~~Shared~Instantiable, Sendable~public~92
+	C~isRoot: true~Root~Instantiable~public~541,542,364
+	C~isRoot: true~Root~Instantiable~public~539,543,364
+	C~isRoot: true~Root~Instantiable~public~544,542,364
+	C~~Other~Instantiable~public~
+	C~~Detail~Instantiable~public~545
+	C~~Step~Instantiable~public~372,104
+	C~isRoot: true~Root~Instantiable~public~372,104,546
+	C~~Tail~Instantiable~public~547
+	C~~Flow~Instantiable~public~372,104,548
+	C~isRoot: true~Shell~Instantiable~public~547
+	C~~Screen~Instantiable~public~159,549,238,18
+	C~isRoot: true~Root~Instantiable~public~372,104
+	C~~Flow~Instantiable~public~372,104,547
+	M~Middle~Feature~
+	R~@Instantiable(isRoot: true)^public struct Looping: Instantiable {^    public init(stepBuilder: Instantiator<Step>) {^        self.stepBuilder = stepBuilder^    }^^    @Instantiated public let stepBuilder: Instantiator<Step>^}
+	R~@Instantiable(isRoot: true)^public struct Plain: Instantiable {^    public init(service: Service) {^        self.service = service^    }^^    @Instantiated public let service: Service^}
+	R~@Instantiable^public struct Step: Instantiable {^    public init(tag: LazilyInstantiated<Tag>, innerBuilder: Instantiator<Inner>) {^        self.tag = tag^        self.innerBuilder = innerBuilder^    }^^    @Instantiated public let tag: LazilyInstantiated<Tag>^    @Instantiated public let innerBuilder: Instantiator<Inner>^}
+	R~@Instantiable^public struct Inner: Instantiable {^    public init(stepBuilder: Instantiator<Step>, detail: Detail, badge: Badge) {^        self.stepBuilder = stepBuilder^        self.detail = detail^        self.badge = badge^    }^^    @Instantiated public let stepBuilder: Instantiator<Step>^    @Instantiated public let detail: Detail^    @Instantiated public let badge: Badge^}
+	R~@Instantiable^public struct Detail: Instantiable {^    public init(tag: LazilyInstantiated<Tag>) {^        self.tag = tag^    }^^    @Received public let tag: LazilyInstantiated<Tag>^}
+	R~@Instantiable^public struct Badge: Instantiable {^    public init(tag: Tag) {^        self.tag = tag^    }^^    @Received public let tag: Tag^}
+	R~@Instantiable^public struct Tag: Instantiable {^    public init() {}^}
+	R~public protocol Api: Sendable {}
+	R~@Instantiable(generateMock: .public)^public struct Holder: Instantiable {^    init(api: any Api) {^        self.api = api^    }^^    @Instantiated public let api: any Api^}
+	R~@Instantiable(generateMock: true)^public struct Plain: Instantiable {^    public init(service: Service) {^        self.service = service^    }^^    @Instantiated public let service: Service^}
+	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(screen: Screen) {^        self.screen = screen^    }^^    @Instantiated public let screen: Screen^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Screen: Instantiable {^    public init(service: Service) {^        self.service = service^    }^^    @Instantiated public let service: Service^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Screen: Instantiable {^    public init(panel: Panel) {^        self.panel = panel^    }^^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Panel: Instantiable {^    public init(service: Service) {^        self.service = service^    }^^    @Instantiated public let service: Service^}
+	C~generateDependencyTree: true~Home~Instantiable~public~173,174
+	R~@Instantiable(generateDependencyTree: true)^public struct Home: Instantiable {^    public init(screen: Screen) {^        self.screen = screen^    }^^    @Instantiated public let screen: Screen^}
+	R~@Instantiable^public struct Screen: Instantiable {^    public init(api: any Api) {^        self.api = api^    }^^    @Instantiated public let api: any Api^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Home: Instantiable {^    public init(first: First) {^        self.first = first^    }^^    @Instantiated public let first: First^}
+	R~@Instantiable^public struct First: Instantiable {^    public init(secondBuilder: Instantiator<Second>) {^        self.secondBuilder = secondBuilder^    }^^    @Instantiated public let secondBuilder: Instantiator<Second>^}
+	R~@Instantiable^public struct Second: Instantiable {^    public init(firstBuilder: Instantiator<First>) {^        self.firstBuilder = firstBuilder^    }^^    @Instantiated public let firstBuilder: Instantiator<First>^}
+	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(home: Home) {^        self.home = home^    }^^    @Instantiated public let home: Home^}
+	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(screen: Screen, stepBuilder: Instantiator<Step>) {^        self.screen = screen^        self.stepBuilder = stepBuilder^    }^^    @Instantiated public let screen: Screen^    @Instantiated public let stepBuilder: Instantiator<Step>^}
+	R~@Instantiable^public struct Step: Instantiable {^    public init(detailBuilder: Instantiator<Detail>) {^        self.detailBuilder = detailBuilder^    }^^    @Instantiated public let detailBuilder: Instantiator<Detail>^}
+	R~@Instantiable^public struct Detail: Instantiable {^    public init(stepBuilder: Instantiator<Step>) {^        self.stepBuilder = stepBuilder^    }^^    @Instantiated public let stepBuilder: Instantiator<Step>^}
+	M~Feature~Library~
+	R~@Instantiable(generateDependencyTree: true)^public struct Panel: Instantiable {^    public init(service: any Service) {^        self.service = service^    }^^    @Instantiated public let service: any Service^}
+	R~@Instantiable(fulfillingAdditionalTypes: [(any Service).self])^public struct DefaultService: Instantiable, Service {^    public init() {}^}
+	C~generateMock: true~Root~Instantiable~public~112,74
+	C~~A~Instantiable~public~550
+	C~~Mid~Instantiable~public~551
+	C~~Theme~Instantiable~public~74
+	C~generateMock: true~Root~Instantiable~public~173,174
+	C~~First~Instantiable~public~320
+	C~~Second~Instantiable~public~552
+	C~~Home~Instantiable~public~553
+	C~~Room~Instantiable~public~320
+	C~~Den~Instantiable~public~554
+	C~~Cave~Instantiable~public~552
+	C~generateMock: true~Root~Instantiable~public~555
+	C~~Membert~Instantiable~public~556
+	C~~Members~Instantiable~public~557
+	C~~Memberr~Instantiable~public~558
+	C~~Memberq~Instantiable~public~559
+	C~~Memberp~Instantiable~public~560
+	C~~Membero~Instantiable~public~561
+	C~~Membern~Instantiable~public~562
+	C~~Memberm~Instantiable~public~563
+	C~~Memberl~Instantiable~public~564
+	C~~Memberk~Instantiable~public~565
+	C~~Memberj~Instantiable~public~566
+	C~~Memberi~Instantiable~public~567
+	C~~Memberh~Instantiable~public~568
+	C~~Memberg~Instantiable~public~569
+	C~~Memberf~Instantiable~public~570
+	C~~Membere~Instantiable~public~571
+	C~~Memberd~Instantiable~public~572
+	C~~Memberc~Instantiable~public~573
+	C~~Memberb~Instantiable~public~574
+	C~~Membera~Instantiable~public~555
+	C~mockAttributes: "@MainActor", generateMock: true~Detail~Instantiable~public~17
+	S~@MainActor^@Instantiable^public final class Badge: Instantiable {^    public init() {}^}
+	M~Core~SafeDI~
+	M~Feature~Core SafeDI~
+	C~generateMock: true~Screen~Instantiable~public~575,391
+	C~~Row~Instantiable~public~576
+	C~~Row~Instantiable~public~577
+	C~generateMock: .public~Panel~Instantiable~public~30
+	M~Feed~SafeDI~
+	M~App~Feed SafeDI~
+	C~generateMock: true~Root0~Instantiable~public~53,411
+	C~generateMock: true~Root1~Instantiable~public~53,411
+	C~generateMock: true~Root2~Instantiable~public~53,411
+	C~generateMock: true~Root3~Instantiable~public~53,411
+	C~generateMock: true~Root4~Instantiable~public~53,411
+	C~generateMock: true~Root5~Instantiable~public~53,411
+	C~generateMock: true~Root6~Instantiable~public~53,411
+	C~generateMock: true~Root7~Instantiable~public~53,411
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~578
+	C~~Link0~Instantiable~public~183
+	C~~Link1~Instantiable~public~180
+	C~~Link2~Instantiable~public~184
+	C~~Link3~Instantiable~public~185
+	C~~Link4~Instantiable~public~187
+	C~~Link5~Instantiable~public~188
+	C~~Link6~Instantiable~public~189
+	C~~Link7~Instantiable~public~190
+	C~~Link8~Instantiable~public~579
+	C~~Link9~Instantiable~public~580
+	C~~Link10~Instantiable~public~581
+	C~~Link11~Instantiable~public~582
+	C~~Link12~Instantiable~public~583
+	C~~Link13~Instantiable~public~584
+	C~~Link14~Instantiable~public~585
+	R~@Instantiable^public final class Link15: Instantiable {^    public init() {^    }
+	R~@Instantiable^public final class Link7: Instantiable {^    public init() {^    }
+	R~@Instantiable(generateMock: true)^public actor Screen: Instantiable {^    public init(detail: Detail, detailBuilder: SendableInstantiator<Detail>) {^        self.detail = detail^        self.detailBuilder = detailBuilder^    }^^    @Instantiated let detail: Detail^    @Instantiated let detailBuilder: SendableInstantiator<Detail>^}
+	S~@Instantiable^public final class Detail: Instantiable, Sendable {^    public init(title: String = "Detail") {^        self.title = title^    }^^    let title: String^}
+	C~generateMock: true~Screen~Instantiable~public~122,30
+	C~generateMock: true~Screen~Instantiable~public~586
+	C~generateMock: true~ZetaRoot~Instantiable~public~587,588,589
+	C~~ZetaPanel~Instantiable~public~590
+	C~~ZetaWorker~Instantiable, Sendable~public~591
+	C~~Zeta~Instantiable, Sendable~public~
+	C~generateMock: true~AlphaRoot~Instantiable~public~592,593,594
+	C~~AlphaPanel~Instantiable~public~595
+	C~~AlphaWorker~Instantiable, Sendable~public~596
+	C~~Alpha~Instantiable, Sendable~public~
+	C~generateMock: true~Screen~Instantiable~public~60,143,411,200,409
+	C~~Gauge~Instantiable~public~597
+	C~~Panel~Instantiable~public~393,598
+	C~~Worker~Instantiable, Sendable~public~16
+	C~~B~Instantiable~public~408
+	C~generateMock: true~Screen~Instantiable~public~59,411
+	C~~Worker~Instantiable~public~599
+	C~~Clock~Instantiable, Sendable~public~
+	C~generateMock: true~Screen~Instantiable~public~125,411
+	C~~Reader~Instantiable~public~600
+	C~~Worker~Instantiable~public~601
+	C~generateMock: true~A~Instantiable~public~72
+	R~@Instantiable(generateMock: true)^public struct Screen2: Instantiable {^    public init(shared: Shared, first: First2, second: Second2) {^        self.shared = shared^        self.first = first^        self.second = second^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let first: First2^    @Instantiated public let second: Second2^}
+	R~@Instantiable(generateMock: true)^public struct Screen3: Instantiable {^    public init(shared: Shared, first: First3, second: Second3) {^        self.shared = shared^        self.first = first^        self.second = second^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let first: First3^    @Instantiated public let second: Second3^}
+	R~@Instantiable^public struct First2: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Second2: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct First3: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Second3: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Chain2: Instantiable {^    public init(chain3: Chain3) {^        self.chain3 = chain3^    }^^    @Instantiated public let chain3: Chain3^}
+	R~@Instantiable^public struct Chain4: Instantiable {^    public init(chain5: Chain5) {^        self.chain5 = chain5^    }^^    @Instantiated public let chain5: Chain5^}
+	R~@Instantiable^public struct Chain5: Instantiable {^    public init(chain6: Chain6) {^        self.chain6 = chain6^    }^^    @Instantiated public let chain6: Chain6^}
+	R~@Instantiable^public struct Chain6: Instantiable {^    public init(chain7: Chain7) {^        self.chain7 = chain7^    }^^    @Instantiated public let chain7: Chain7^}
+	R~@Instantiable^public struct Chain7: Instantiable {^    public init(chain8: Chain8) {^        self.chain8 = chain8^    }^^    @Instantiated public let chain8: Chain8^}
+	R~@Instantiable^public struct Chain8: Instantiable {^    public init(chain9: Chain9) {^        self.chain9 = chain9^    }^^    @Instantiated public let chain9: Chain9^}
+	R~@Instantiable^public struct Chain9: Instantiable {^    public init(chain10: Chain10) {^        self.chain10 = chain10^    }^^    @Instantiated public let chain10: Chain10^}
+	R~@Instantiable^public struct Chain10: Instantiable {^    public init(chain11: Chain11) {^        self.chain11 = chain11^    }^^    @Instantiated public let chain11: Chain11^}
+	R~@Instantiable^public struct Chain11: Instantiable {^    public init(chain12: Chain12) {^        self.chain12 = chain12^    }^^    @Instantiated public let chain12: Chain12^}
+	R~@Instantiable^public struct Chain12: Instantiable {^    public init(chain13: Chain13) {^        self.chain13 = chain13^    }^^    @Instantiated public let chain13: Chain13^}
+	R~@Instantiable^public struct Chain13: Instantiable {^    public init(chain14: Chain14) {^        self.chain14 = chain14^    }^^    @Instantiated public let chain14: Chain14^}
+	R~@Instantiable^public struct Chain14: Instantiable {^    public init(chain15: Chain15) {^        self.chain15 = chain15^    }^^    @Instantiated public let chain15: Chain15^}
+	R~@Instantiable^public struct Chain15: Instantiable {^    public init() {}^}
+	R~@Instantiable(generateMock: true)^public struct Screen4: Instantiable {^    public init(shared: Shared, first: First4, second: Second4) {^        self.shared = shared^        self.first = first^        self.second = second^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let first: First4^    @Instantiated public let second: Second4^}
+	R~@Instantiable(generateMock: true)^public struct Screen5: Instantiable {^    public init(shared: Shared, first: First5, second: Second5) {^        self.shared = shared^        self.first = first^        self.second = second^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let first: First5^    @Instantiated public let second: Second5^}
+	R~@Instantiable(generateMock: true)^public struct Screen6: Instantiable {^    public init(shared: Shared, first: First6, second: Second6) {^        self.shared = shared^        self.first = first^        self.second = second^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let first: First6^    @Instantiated public let second: Second6^}
+	R~@Instantiable(generateMock: true)^public struct Screen7: Instantiable {^    public init(shared: Shared, first: First7, second: Second7) {^        self.shared = shared^        self.first = first^        self.second = second^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let first: First7^    @Instantiated public let second: Second7^}
+	R~@Instantiable^public struct First4: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Second4: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct First5: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Second5: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct First6: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Second6: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct First7: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Second7: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Chain3: Instantiable {^    public init() {}^}
+	M~Contracts~~
+	R~public protocol Thing {}
+	R~public struct AnyThing: Thing {^    public init(_ thing: some Thing) {^        self.thing = thing^    }^^    let thing: any Thing^}
+	M~Impl~Contracts~
+	R~@Instantiable^public struct DefaultThing: Instantiable, Thing {^    public init() {}^}
+	M~App~Contracts~
+	R~@Instantiable^public struct Chain0: Instantiable {^    public init(thing: AnyThing) {^        self.thing = thing^    }^^    @Instantiated(fulfilledByType: "DefaultThing", erasedToConcreteExistential: true) public let thing: AnyThing^}
+	R~@Instantiable(generateMock: true)^public struct AlphaScreen: Instantiable {^    public init(id: Int, theme: Theme?, session: LazilyInstantiated<Session>, store: SessionStore) {^        self.id = id^        self.theme = theme^        self.session = session^        self.store = store^    }^^    @Forwarded public let id: Int^    @Received(onlyIfAvailable: true) public let theme: Theme?^    @Received public let session: LazilyInstantiated<Session>^    @Instantiated public let store: SessionStore^}
+	R~@Instantiable^public struct Session: Instantiable {^    public init(token: String) {^        self.token = token^    }^^    @Forwarded public let token: String^}
+	R~public struct Theme {}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(session: LazilyInstantiated<Session>) {^        self.session = session^    }^^    @Instantiated public let session: LazilyInstantiated<Session>^}
+	C~~Panel~Instantiable~public~411
+	C~generateMock: true~Screen~Instantiable~public~60
+	C~generateMock: true~Home~Instantiable~public~53
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(footer: Footer, badge: Badge) {^        self.footer = footer^        self.badge = badge^    }^^    @Instantiated public let footer: Footer^    @Instantiated public let badge: Badge^}
+	R~@Instantiable^public struct Footer: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Badge: Instantiable {^    public init(footer: Footer?) {^        self.footer = footer^    }^^    @Received(onlyIfAvailable: true) public let footer: Footer?^}
+	C~~Logger~Instantiable, Sendable~public~302
+	R~@Instantiable^public struct Ticker: Instantiable, Sendable {^    public init(logger: Logger?) {^        self.logger = logger^    }^^    @Received(onlyIfAvailable: true) public let logger: Logger?^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(log: Log?, store: Store) {^        self.log = log^        self.store = store^    }^^    @Received(onlyIfAvailable: true) public let log: Log?^    @Instantiated public let store: Store^}
+	R~@Instantiable^public struct Clock: Instantiable {^    public init(log: Instantiator<Log>) {^        self.log = log^    }^^    @Received public let log: Instantiator<Log>^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(leaf: AnyLeaf) {^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: AnyLeaf^}
+	R~public struct AnyLeaf {^    public init(_ leaf: Leaf) {^        self.leaf = leaf^    }^^    let leaf: Leaf^}
+	C~generateMock: true~ShareHolderA~Instantiable~public~602
+	C~generateMock: true~ShareHolderB~Instantiable~public~602
+	S~@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])^public final class ShareService: Instantiable, ShareApi {^    public init(shareTickerBuilder: Instantiator<ShareTicker>, shareName: String = "share") {^        self.shareTickerBuilder = shareTickerBuilder^        self.shareName = shareName^    }^^    @Instantiated public let shareTickerBuilder: Instantiator<ShareTicker>^    let shareName: String^}
+	R~public struct AnyShareApi: ShareApi {^    public init(_ value: any ShareApi) {^        self.value = value^    }^^    public let value: any ShareApi^}
+	C~~ShareTicker~Instantiable~public~603
+	C~generateMock: true~TickerHolder~Instantiable~public~604
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(sign: Sign) {^        self.sign = sign^    }^^    @Instantiated public let sign: Sign^}
+	R~@Instantiable^public struct Sign: Instantiable {^    public init() {^        depth = 0^    }^^    init(depth: Int) {^        self.depth = depth^    }^^    public static func mock(depth: Int = 3) -> Sign {^        Sign(depth: depth)^    }^^    let depth: Int^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(worker: Worker) {^        self.worker = worker^    }^^    @Instantiated public let worker: Worker^}
+	R~@Instantiable^public actor Worker: Instantiable {^    public init(clock: Clock) {^        self.clock = clock^    }^^    @Instantiated let clock: Clock^}
+	R~@Instantiable^public struct Clock: Instantiable, Sendable {^    public init() {}^}
+	R~@Instantiable^public struct Panel: Instantiable, Sendable {^    public init(gauge: Gauge, label: Label) {^        self.gauge = gauge^        self.label = label^    }^^    @Instantiated public let gauge: Gauge^    @Instantiated public let label: Label^}
+	R~@Instantiable^public struct Gauge: Instantiable, Sendable {^    public init(dial: Dial) {^        self.dial = dial^    }^^    @Instantiated public let dial: Dial^}
+	R~@Instantiable^public struct Dial: Instantiable, Sendable {^    public init(size: Int = 1) {^        self.size = size^    }^^    let size: Int^}
+	R~@Instantiable^public struct Label: Instantiable, Sendable {^    public init(text: String = "") {^        self.text = text^    }^^    let text: String^}
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(panel: Panel, badge: Badge) {^        self.panel = panel^        self.badge = badge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let badge: Badge^}
+	R~@Instantiable^public struct Gauge: Instantiable {^    public init(service: ServiceA) {^        self.service = service^    }^^    @Received public let service: ServiceA^}
+	R~@Instantiable^public struct Badge: Instantiable {^    public init(service: ServiceB) {^        self.service = service^    }^^    @Received public let service: ServiceB^}
+	R~@Instantiable(generateMock: true)^public struct AlphaScreen: Instantiable {^    public init(ticker: Ticker, panel: Panel) {^        self.ticker = ticker^        self.panel = panel^    }^^    @Instantiated public let ticker: Ticker^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(ticker: Ticker, panel: Panel) {^        self.ticker = ticker^        self.panel = panel^    }^^    @Instantiated public let ticker: Ticker^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct Section: Instantiable {^    public init(ticker: Ticker) {^        self.ticker = ticker^    }^^    @Instantiated public let ticker: Ticker^}
+	R~@Instantiable^public struct Ticker: Instantiable {^    public init() {}^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(panel: Panel, extra: Extra0) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra0^}
+	R~@Instantiable^public struct Extra0: Instantiable {^    public init(gadget: Gadget0) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget0^}
+	R~public struct Gadget0 {}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(panel: Panel, extra: Extra1) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra1^}
+	R~@Instantiable^public struct Extra1: Instantiable {^    public init(gadget: Gadget1) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget1^}
+	R~@Instantiable(generateMock: true)^public struct Screen2: Instantiable {^    public init(panel: Panel, extra: Extra2) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra2^}
+	R~@Instantiable^public struct Extra2: Instantiable {^    public init(gadget: Gadget2) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget2^}
+	R~@Instantiable(generateMock: true)^public struct Screen3: Instantiable {^    public init(panel: Panel, extra: Extra3) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra3^}
+	R~@Instantiable^public struct Extra3: Instantiable {^    public init(gadget: Gadget3) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget3^}
+	R~@Instantiable^public struct Gauge: Instantiable {^    public init(gadget: Gadget) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget^}
+	R~@Instantiable(generateMock: true)^public struct Screen4: Instantiable {^    public init(panel: Panel, extra: Extra4) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra4^}
+	R~@Instantiable^public struct Extra4: Instantiable {^    public init(gadget: Gadget4) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget4^}
+	R~@Instantiable(generateMock: true)^public struct Screen5: Instantiable {^    public init(panel: Panel, extra: Extra5) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra5^}
+	R~@Instantiable^public struct Extra5: Instantiable {^    public init(gadget: Gadget5) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget5^}
+	R~@Instantiable(generateMock: true)^public struct Screen6: Instantiable {^    public init(panel: Panel, extra: Extra6) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra6^}
+	R~@Instantiable^public struct Extra6: Instantiable {^    public init(gadget: Gadget6) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget6^}
+	R~@Instantiable(generateMock: true)^public struct Screen7: Instantiable {^    public init(panel: Panel, extra: Extra7) {^        self.panel = panel^        self.extra = extra^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let extra: Extra7^}
+	R~@Instantiable^public struct Extra7: Instantiable {^    public init(gadget: Gadget7) {^        self.gadget = gadget^    }^^    @Instantiated public let gadget: Gadget7^}
+	R~@Instantiable(generateMock: true)^public struct NorthShell: Instantiable {^    public init(pane: Pane) {^        self.pane = pane^    }^^    @Instantiated public let pane: Pane^}
+	R~@Instantiable(generateMock: true)^public struct SouthShell: Instantiable {^    public init(pane: Pane) {^        self.pane = pane^    }^^    @Instantiated public let pane: Pane^}
+	R~@Instantiable^public struct Alpha: Instantiable {^    public init(betaBuilder: Instantiator<Beta>, clock: Clock) {^        self.betaBuilder = betaBuilder^        self.clock = clock^    }^^    @Received public let betaBuilder: Instantiator<Beta>^    @Instantiated public let clock: Clock^}
+	R~@Instantiable^public struct Beta: Instantiable {^    public init(alphaBuilder: Instantiator<Alpha>, ticker: Ticker) {^        self.alphaBuilder = alphaBuilder^        self.ticker = ticker^    }^^    @Received public let alphaBuilder: Instantiator<Alpha>^    @Instantiated public let ticker: Ticker^}
+	R~@Instantiable^public struct Ticker: Instantiable {^    public init(alphaBuilder: Instantiator<Alpha>) {^        self.alphaBuilder = alphaBuilder^    }^^    @Received public let alphaBuilder: Instantiator<Alpha>^}
+	R~@Instantiable^public struct Pane: Instantiable {^    public init(alphaBuilder: Instantiator<Alpha>, betaBuilder: Instantiator<Beta>) {^        self.alphaBuilder = alphaBuilder^        self.betaBuilder = betaBuilder^    }^^    @Instantiated public let alphaBuilder: Instantiator<Alpha>^    @Instantiated public let betaBuilder: Instantiator<Beta>^}
+	R~@Instantiable(generateMock: true)^public struct Other: Instantiable {^    public init(helper: Helper) {^        self.helper = helper^    }^^    @Instantiated public let helper: Helper^}
+	R~@Instantiable(generateMock: true)^public struct Dashboard: Instantiable {^    public init(detailBuilder: Instantiator<Detail>, banner: Banner) {^        self.detailBuilder = detailBuilder^        self.banner = banner^    }^^    @Instantiated public let detailBuilder: Instantiator<Detail>^    @Instantiated public let banner: Banner^}
+	R~@Instantiable(generateMock: true)^public struct Sidebar: Instantiable {^    public init(banner: Banner) {^        self.banner = banner^    }^^    @Instantiated public let banner: Banner^}
+	R~@Instantiable(generateMock: .public)^public struct Screen: Instantiable {^    public init(panel: Panel, badge: Badge) {^        self.panel = panel^        self.badge = badge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let badge: Badge^}
+	R~@Instantiable(generateMock: true)^public struct Sidebar: Instantiable {^    public init(badge: Badge) {^        self.badge = badge^    }^^    @Instantiated public let badge: Badge^}
+	C~generateMock: true~Sidebar~Instantiable~public~60
+	C~~Panel~Instantiable~public~16,59
+	C~generateMock: true~Root~Instantiable~public~53,482
+	C~generateMock: true~Sidebar~Instantiable~public~482
+	C~~Banner~Instantiable~public~605
+	C~~Icon~Instantiable~public~
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(clock: Clock) {^        self.clock = clock^    }^^    @Instantiated public let clock: Clock^}
+	R~@Instantiable(generateMock: .public)^public struct Entry: Instantiable {^    public init(panel: Panel) {^        self.panel = panel^    }^^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(clock: LazilyInstantiated<Clock>) {^        self.clock = clock^    }^^    @Instantiated public let clock: LazilyInstantiated<Clock>^}
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(panel: Panel, holder: Holder) {^        self.panel = panel^        self.holder = holder^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let holder: Holder^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(clock: LazilyInstantiated<Clock>) {^        self.clock = clock^    }^^    @Instantiated public let clock: LazilyInstantiated<Clock>^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(clock: SendableLazilyInstantiated<Clock>) {^        self.clock = clock^    }^^    @Instantiated public let clock: SendableLazilyInstantiated<Clock>^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(timer: LazilyInstantiated<Clock>) {^        self.timer = timer^    }^^    @Instantiated public let timer: LazilyInstantiated<Clock>^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(panel: Panel, badge: TopBadge) {^        self.panel = panel^        self.badge = badge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let badge: TopBadge^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(panel: Panel, badge: TopBadge) {^        self.panel = panel^        self.badge = badge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let badge: TopBadge^}
+	R~@Instantiable^public struct Section: Instantiable {^    public init(badge: Badge) {^        self.badge = badge^    }^^    @Instantiated public let badge: Badge^}
+	R~@Instantiable^public struct Badge: Instantiable {^    public init(dot: Dot) {^        self.dot = dot^    }^^    @Instantiated public let dot: Dot^}
+	R~@Instantiable^public struct Dot: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct TopBadge: Instantiable {^    public init(mark: Mark) {^        self.mark = mark^    }^^    @Instantiated public let mark: Mark^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(service: Service, panel: Panel) {^        self.service = service^        self.panel = panel^    }^^    @Instantiated public let service: Service^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(service: Service, panel: Panel) {^        self.service = service^        self.panel = panel^    }^^    @Instantiated public let service: Service^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(first: First, second: Second) {^        self.first = first^        self.second = second^    }^^    @Instantiated public let first: First^    @Instantiated public let second: Second^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(first: First, second: Second) {^        self.first = first^        self.second = second^    }^^    @Instantiated public let first: First^    @Instantiated public let second: Second^}
+	R~@Instantiable^public struct First: Instantiable {^    public init(leafBuilder: Instantiator<Leaf>) {^        self.leafBuilder = leafBuilder^    }^^    @Instantiated public let leafBuilder: Instantiator<Leaf>^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(mark: Mark) {^        self.mark = mark^    }^^    @Instantiated public let mark: Mark^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(mainSection: Section, panel: Panel) {^        self.mainSection = mainSection^        self.panel = panel^    }^^    @Instantiated public let mainSection: Section^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(mainSection: Section, panel: Panel) {^        self.mainSection = mainSection^        self.panel = panel^    }^^    @Instantiated public let mainSection: Section^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(service: Service, panel: Panel, other: Other) {^        self.service = service^        self.panel = panel^        self.other = other^    }^^    @Instantiated public let service: Service^    @Instantiated public let panel: Panel^    @Instantiated public let other: Other^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(service: Service, panel: Panel, other: Other) {^        self.service = service^        self.panel = panel^        self.other = other^    }^^    @Instantiated public let service: Service^    @Instantiated public let panel: Panel^    @Instantiated public let other: Other^}
+	R~@Instantiable^public struct Consumer: Instantiable {^    public init(extra: Extra, source: Service) {^        self.extra = extra^        self.source = source^    }^^    @Instantiated public let extra: Extra^    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self) public let source: Service^}
+	R~@Instantiable^public struct Extra: Instantiable {^    public init(dot: Dot) {^        self.dot = dot^    }^^    @Instantiated public let dot: Dot^}
+	R~@Instantiable^public struct Other: Instantiable {^    public init(hub: Hub) {^        self.hub = hub^    }^^    @Instantiated public let hub: Hub^}
+	R~@Instantiable^public struct Hub: Instantiable {^    public init(extra: Extra) {^        self.extra = extra^    }^^    @Instantiated public let extra: Extra^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(a: A, b: B) {^        self.a = a^        self.b = b^    }^^    @Instantiated public let a: A^    @Instantiated public let b: B^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(a: A, b: B) {^        self.a = a^        self.b = b^    }^^    @Instantiated public let a: A^    @Instantiated public let b: B^}
+	R~@Instantiable^public struct A: Instantiable {^    public init(token: any TokenProtocol, panel: Panel) {^        self.token = token^        self.panel = panel^    }^^    @Instantiated(fulfilledByType: "TokenImpl") public let token: any TokenProtocol^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct B: Instantiable {^    public init(token: TokenProtocol, panel: Panel) {^        self.token = token^        self.panel = panel^    }^^    @Instantiated(fulfilledByType: "TokenImpl") public let token: TokenProtocol^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(section: Section, token: any TokenProtocol) {^        self.section = section^        self.token = token^    }^^    @Instantiated public let section: Section^    @Received public let token: any TokenProtocol^}
+	R~@Instantiable^public struct Section: Instantiable {^    public init() {}^}
+	R~public protocol TokenProtocol {}
+	R~@Instantiable^public struct TokenImpl: Instantiable, TokenProtocol {^    public init() {}^}
+	R~@Instantiable(isRoot: true)^public final class Root: Instantiable {^    public init(feature0Builder: Instantiator<Feature0>) {^        self.feature0Builder = feature0Builder^    }^^    @Instantiated private let feature0Builder: Instantiator<Feature0>^}
+	R~@Instantiable(generateMock: true)^public final class Feature0: Instantiable {^    public init(feature1Builder: Instantiator<Feature1>, leaf0Builder: Instantiator<Leaf0>, leaf1Builder: Instantiator<Leaf1>) {^        self.feature1Builder = feature1Builder^        self.leaf0Builder = leaf0Builder^        self.leaf1Builder = leaf1Builder^    }^^    @Instantiated private let feature1Builder: Instantiator<Feature1>^    @Instantiated private let leaf0Builder: Instantiator<Leaf0>^    @Instantiated private let leaf1Builder: Instantiator<Leaf1>^}
+	R~@Instantiable(generateMock: true)^public final class Feature1: Instantiable {^    public init(feature2Builder: Instantiator<Feature2>, leaf0Builder: Instantiator<Leaf0>, leaf1Builder: Instantiator<Leaf1>) {^        self.feature2Builder = feature2Builder^        self.leaf0Builder = leaf0Builder^        self.leaf1Builder = leaf1Builder^    }^^    @Instantiated private let feature2Builder: Instantiator<Feature2>^    @Instantiated private let leaf0Builder: Instantiator<Leaf0>^    @Instantiated private let leaf1Builder: Instantiator<Leaf1>^}
+	R~@Instantiable(generateMock: true)^public final class Feature2: Instantiable {^    public init(leaf0Builder: Instantiator<Leaf0>, leaf1Builder: Instantiator<Leaf1>) {^        self.leaf0Builder = leaf0Builder^        self.leaf1Builder = leaf1Builder^    }^^    @Instantiated private let leaf0Builder: Instantiator<Leaf0>^    @Instantiated private let leaf1Builder: Instantiator<Leaf1>^}
+	R~@Instantiable^public final class Leaf0: Instantiable {^    public init(mark: Mark0) {^        self.mark = mark^    }^^    @Instantiated private let mark: Mark0^}
+	C~~Mark0~Instantiable~public~
+	R~@Instantiable^public final class Leaf1: Instantiable {^    public init(mark: Mark1) {^        self.mark = mark^    }^^    @Instantiated private let mark: Mark1^}
+	C~~Mark1~Instantiable~public~
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(name: LazilyInstantiated<Name>, panel: Panel) {^        self.name = name^        self.panel = panel^    }^^    @Instantiated public let name: LazilyInstantiated<Name>^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct Name: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Level3: Instantiable {^    public init(worker: any Working3) {^        self.worker = worker^    }^^    @Instantiated(fulfilledByType: "CoreWorker3") public let worker: any Working3^}
+	R~@Instantiable(generateMock: true)^public struct Screen2: Instantiable {^    public init(level1: Level1) {^        self.level1 = level1^    }^^    @Instantiated public let level1: Level1^}
+	R~@Instantiable(generateMock: true)^public struct Screen3: Instantiable {^    public init(level1: Level1) {^        self.level1 = level1^    }^^    @Instantiated public let level1: Level1^}
+	R~@Instantiable(generateMock: true)^public struct Screen4: Instantiable {^    public init(level1: Level1) {^        self.level1 = level1^    }^^    @Instantiated public let level1: Level1^}
+	R~@Instantiable(generateMock: true)^public struct Screen5: Instantiable {^    public init(level1: Level1) {^        self.level1 = level1^    }^^    @Instantiated public let level1: Level1^}
+	R~@Instantiable(generateMock: true)^public struct Screen6: Instantiable {^    public init(level1: Level1) {^        self.level1 = level1^    }^^    @Instantiated public let level1: Level1^}
+	R~@Instantiable(generateMock: true)^public struct Screen7: Instantiable {^    public init(level1: Level1) {^        self.level1 = level1^    }^^    @Instantiated public let level1: Level1^}
+	R~@Instantiable(generateMock: true)^public struct GammaScreen: Instantiable {^    public init(gaugeBuilder: SendableInstantiator<Gauge>, deck: Deck) {^        self.gaugeBuilder = gaugeBuilder^        self.deck = deck^    }^^    @Instantiated public let gaugeBuilder: SendableInstantiator<Gauge>^    @Instantiated public let deck: Deck^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(gaugeBuilder: SendableInstantiator<Gauge>) {^        self.gaugeBuilder = gaugeBuilder^    }^^    @Instantiated public let gaugeBuilder: SendableInstantiator<Gauge>^}
+	R~@Instantiable^public struct Gauge: Instantiable {^    public init(meter: Meter) {^        self.meter = meter^    }^^    @Instantiated public let meter: Meter^}
+	R~@Instantiable^public struct Meter: Instantiable {^    public init() {}^}
+	R~@Instantiable^public struct Hub: Instantiable {^    public init(panel: Panel, shown: Panel) {^        self.panel = panel^        self.shown = shown^    }^^    @Instantiated public let panel: Panel^    @Received(fulfilledByDependencyNamed: "panel", ofType: Panel.self) public let shown: Panel^}
+	C~generateMock: true~Root~Instantiable~public~482
+	C~~Icon~Instantiable~public~53
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(hub: Hub) {^        self.hub = hub^    }^^    @Instantiated public let hub: Hub^}
+	R~@Instantiable^public struct Hub: Instantiable {^    public init(panel: Panel, dock: Dock) {^        self.panel = panel^        self.dock = dock^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let dock: Dock^}
+	C~~Session~Instantiable, Sendable~public~
+	C~generateMock: true~Home~Instantiable~public~159,53
+	C~generateMock: true~Screen~Instantiable~public~173,174
+	C~~First~Instantiable~public~606
+	C~~FirstChild~Instantiable~public~
+	C~~Second~Instantiable~public~607
+	C~~SecondChild~Instantiable~public~162
+	C~~FirstChild~Instantiable~public~608
+	C~~FirstRepository~Instantiable~public~
+	C~~SecondChild~Instantiable~public~162,609
+	C~~SecondRepository~Instantiable~public~
+	R~@Instantiable(generateMock: true)^public struct AlphaScreen: Instantiable {^    public init(workerBuilder: SendableInstantiator<Worker>, panel: Panel) {^        self.workerBuilder = workerBuilder^        self.panel = panel^    }^^    @Instantiated public let workerBuilder: SendableInstantiator<Worker>^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(workerBuilder: SendableInstantiator<Worker>, panel: Panel) {^        self.workerBuilder = workerBuilder^        self.panel = panel^    }^^    @Instantiated public let workerBuilder: SendableInstantiator<Worker>^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct Worker: Instantiable, Sendable {^    public init(tile: Tile) {^        self.tile = tile^    }^^    @Instantiated public let tile: Tile^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(frame: Frame) {^        self.frame = frame^    }^^    @Instantiated public let frame: Frame^}
+	R~@Instantiable^public struct Frame: Instantiable {^    public init(tile: Tile) {^        self.tile = tile^    }^^    @Instantiated public let tile: Tile^}
+	R~@Instantiable^public struct Worker: Instantiable, Sendable {^    public init() {}^}
+	R~@Instantiable^public struct Frame: Instantiable {^    public init(workerBuilder: SendableInstantiator<Worker>) {^        self.workerBuilder = workerBuilder^    }^^    @Instantiated public let workerBuilder: SendableInstantiator<Worker>^}
+	R~@Instantiable^public struct Screen: Instantiable {^    public init(feature: SendableInstantiator<Feature>) {^        self.feature = feature^    }^^    @Instantiated public let feature: SendableInstantiator<Feature>^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(token: Token, screen: Screen) {^        self.token = token^        self.screen = screen^    }^^    @Instantiated public let token: Token^    @Instantiated public let screen: Screen^}
+	R~@Instantiable^public struct Screen: Instantiable {^    public init(feature: Feature, panel: Panel) {^        self.feature = feature^        self.panel = panel^    }^^    @Instantiated public let feature: Feature^    @Instantiated public let panel: Panel^}
+	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable, Sendable {^    public init(mark: Mark) {^        self.mark = mark^    }^^    @Instantiated public let mark: Mark^}
+	R~@Instantiable(generateMock: true)^public struct Panel: Instantiable {^    public init(token: Token, holder: Holder) {^        self.token = token^        self.holder = holder^    }^^    @Received public let token: Token^    @Instantiated public let holder: Holder^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(feature: SendableInstantiator<Feature>) {^        self.feature = feature^    }^^    @Instantiated public let feature: SendableInstantiator<Feature>^}
+	R~@Instantiable^public struct Mark: Instantiable, Sendable {^    public init() {}^}
+	R~@Instantiable^public struct Screen: Instantiable {^    public init(featureBuilder: Instantiator<Feature>, mark: Mark) {^        self.featureBuilder = featureBuilder^        self.mark = mark^    }^^    @Instantiated public let featureBuilder: Instantiator<Feature>^    @Instantiated public let mark: Mark^}
+	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(name: String, mark: Mark) {^        self.name = name^        self.mark = mark^    }^^    @Forwarded public let name: String^    @Instantiated public let mark: Mark^}
+	R~@Instantiable^public struct Screen: Instantiable {^    public init(feature: Feature, mark: Mark) {^        self.feature = feature^        self.mark = mark^    }^^    @Instantiated public let feature: Feature^    @Instantiated public let mark: Mark^}
+	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(mark: Mark, count: Int = 1) {^        self.mark = mark^        self.count = count^    }^^    @Instantiated public let mark: Mark^    let count: Int^}
+	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(mark: Mark, clock: (any Clock)?) {^        self.mark = mark^        self.clock = clock^    }^^    @Instantiated public let mark: Mark^    @Instantiated(onlyIfAvailable: true) public let clock: (any Clock)?^}
+	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(panel: Panel) {^        self.panel = panel^    }^^    @Instantiated public let panel: Panel^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(gear: Gear) {^        self.gear = gear^    }^^    @Instantiated public let gear: Gear^}
+	R~@Instantiable^public struct Gear: Instantiable {^    public init(clock: (any Clock)?) {^        self.clock = clock^    }^^    @Instantiated(onlyIfAvailable: true) public let clock: (any Clock)?^}
+	R~@Instantiable(generateMock: true)^public struct Feature: Instantiable {^    public init(childBuilder: Instantiator<Child>) {^        self.childBuilder = childBuilder^    }^^    @Instantiated public let childBuilder: Instantiator<Child>^}
+	R~@Instantiable^public struct Child: Instantiable {^    public init(featureBuilder: Instantiator<Feature>) {^        self.featureBuilder = featureBuilder^    }^^    @Instantiated public let featureBuilder: Instantiator<Feature>^}
+	R~@Instantiable^public struct Screen: Instantiable {^    public init(feature: any FeatureProtocol, mark: Mark) {^        self.feature = feature^        self.mark = mark^    }^^    @Instantiated public let feature: any FeatureProtocol^    @Instantiated public let mark: Mark^}
+	R~@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], generateMock: true)^public struct Feature: Instantiable, FeatureProtocol {^    public init(mark: Mark) {^        self.mark = mark^    }^^    @Instantiated public let mark: Mark^}
+	R~public protocol FeatureProtocol {}
+	R~@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], mockOnly: true, customMockName: "fake")^extension Feature {^    public static func fake() -> any FeatureProtocol {^        Feature(mark: Mark())^    }^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(session: LazilyInstantiated<Session>, widget: Widget) {^        self.session = session^        self.widget = widget^    }^^    @Instantiated public let session: LazilyInstantiated<Session>^    @Instantiated public let widget: Widget^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(value0: Value0, value1: Value1, page: Page) {^        self.value0 = value0^        self.value1 = value1^        self.page = page^    }^^    @Instantiated public let value0: Value0^    @Instantiated public let value1: Value1^    @Instantiated public let page: Page^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(value0: Value0, value1: Value1, page: Page) {^        self.value0 = value0^        self.value1 = value1^        self.page = page^    }^^    @Instantiated public let value0: Value0^    @Instantiated public let value1: Value1^    @Instantiated public let page: Page^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(value0: Value0, value1: Value1, value2: Value2, value3: Value3, value4: Value4, value5: Value5, value6: Value6, value7: Value7, page: Page) {^        self.value0 = value0^        self.value1 = value1^        self.value2 = value2^        self.value3 = value3^        self.value4 = value4^        self.value5 = value5^        self.value6 = value6^        self.value7 = value7^        self.page = page^    }^^    @Instantiated public let value0: Value0^    @Instantiated public let value1: Value1^    @Instantiated public let value2: Value2^    @Instantiated public let value3: Value3^    @Instantiated public let value4: Value4^    @Instantiated public let value5: Value5^    @Instantiated public let value6: Value6^    @Instantiated public let value7: Value7^    @Instantiated public let page: Page^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(value0: Value0, value1: Value1, value2: Value2, value3: Value3, value4: Value4, value5: Value5, value6: Value6, value7: Value7, page: Page) {^        self.value0 = value0^        self.value1 = value1^        self.value2 = value2^        self.value3 = value3^        self.value4 = value4^        self.value5 = value5^        self.value6 = value6^        self.value7 = value7^        self.page = page^    }^^    @Instantiated public let value0: Value0^    @Instantiated public let value1: Value1^    @Instantiated public let value2: Value2^    @Instantiated public let value3: Value3^    @Instantiated public let value4: Value4^    @Instantiated public let value5: Value5^    @Instantiated public let value6: Value6^    @Instantiated public let value7: Value7^    @Instantiated public let page: Page^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(value0: Value0, value1: Value1, value2: Value2, value3: Value3, page: Page) {^        self.value0 = value0^        self.value1 = value1^        self.value2 = value2^        self.value3 = value3^        self.page = page^    }^^    @Instantiated public let value0: Value0^    @Instantiated public let value1: Value1^    @Instantiated public let value2: Value2^    @Instantiated public let value3: Value3^    @Instantiated public let page: Page^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(value0: Value0, value1: Value1, value2: Value2, value3: Value3, page: Page) {^        self.value0 = value0^        self.value1 = value1^        self.value2 = value2^        self.value3 = value3^        self.page = page^    }^^    @Instantiated public let value0: Value0^    @Instantiated public let value1: Value1^    @Instantiated public let value2: Value2^    @Instantiated public let value3: Value3^    @Instantiated public let page: Page^}
+	R~@Instantiable(generateMock: true)^public struct Screen: Instantiable {^    public init(page: Page, session: LazilyInstantiated<Session>, clock: Clock) {^        self.page = page^        self.session = session^        self.clock = clock^    }^^    @Instantiated public let page: Page^    @Instantiated public let session: LazilyInstantiated<Session>^    @Instantiated public let clock: Clock^}
+	R~@Instantiable^public struct Page: Instantiable {^    public init(clock: Clock, session: Session?) {^        self.clock = clock^        self.session = session^    }^^    @Instantiated public let clock: Clock^    @Received(onlyIfAvailable: true) public let session: Session?^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(theme: Theme, pageBuilder: SendableInstantiator<Page>) {^        self.theme = theme^        self.pageBuilder = pageBuilder^    }^^    @Instantiated public let theme: Theme^    @Instantiated public let pageBuilder: SendableInstantiator<Page>^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(theme: Theme, pageBuilder: SendableInstantiator<Page>) {^        self.theme = theme^        self.pageBuilder = pageBuilder^    }^^    @Instantiated public let theme: Theme^    @Instantiated public let pageBuilder: SendableInstantiator<Page>^}
+	R~@Instantiable(generateMock: true)^public struct BetaScreen: Instantiable {^    public init(storeBuilder: SendableInstantiator<SessionStore>) {^        self.storeBuilder = storeBuilder^    }^^    @Instantiated public let storeBuilder: SendableInstantiator<SessionStore>^}
+	R~@Instantiable^public struct Panel: Instantiable {^    public init(storeBuilder: SendableInstantiator<SessionStore>) {^        self.storeBuilder = storeBuilder^    }^^    @Instantiated public let storeBuilder: SendableInstantiator<SessionStore>^}
+	R~@Instantiable(generateMock: true)^public struct GammaScreen: Instantiable {^    public init(storeBuilder: SendableInstantiator<SessionStore>) {^        self.storeBuilder = storeBuilder^    }^^    @Instantiated public let storeBuilder: SendableInstantiator<SessionStore>^}
+	R~@Instantiable(generateMock: true)^public struct AlphaScreen: Instantiable {^    public init(storeBuilder: SendableInstantiator<SessionStore>) {^        self.storeBuilder = storeBuilder^    }^^    @Instantiated public let storeBuilder: SendableInstantiator<SessionStore>^}
+	R~@Instantiable(generateMock: true)^public struct Screen1: Instantiable {^    public init(page: Page, box: Box) {^        self.page = page^        self.box = box^    }^^    @Instantiated public let page: Page^    @Instantiated public let box: Box^}
+	R~@Instantiable^public struct Box: Instantiable {^    public init(leaf: Leaf) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable^public struct Holder: Instantiable {^    public init(leaf: Leaf, page: Page) {^        self.leaf = leaf^        self.page = page^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated public let page: Page^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(holderBuilder: SendableInstantiator<Holder>, plain: Plain) {^        self.holderBuilder = holderBuilder^        self.plain = plain^    }^^    @Instantiated public let holderBuilder: SendableInstantiator<Holder>^    @Instantiated public let plain: Plain^}
+	R~@Instantiable(generateMock: true)^public struct Screen: Instantiable {^    public init(panel: Panel, gauge: Gauge) {^        self.panel = panel^        self.gauge = gauge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let gauge: Gauge^}
+	R~@Instantiable^public struct Holder: Instantiable, Sendable {^    public init(panel: Panel, gauge: Gauge) {^        self.panel = panel^        self.gauge = gauge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let gauge: Gauge^}
+	R~@Instantiable^public struct Plain: Instantiable {^    public init(panel: Panel, gauge: Gauge) {^        self.panel = panel^        self.gauge = gauge^    }^^    @Instantiated public let panel: Panel^    @Instantiated public let gauge: Gauge^}
+	R~@Instantiable^public struct Panel: Instantiable, Sendable {^    public init(leaf: Leaf) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable^public struct Gauge: Instantiable, Sendable {^    public init(leaf: Leaf) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable(generateMock: true)^public struct Screen0: Instantiable {^    public init(holder: Holder, leaf: Leaf, sendableHolderBuilder: SendableInstantiator<SendableHolder>) {^        self.holder = holder^        self.leaf = leaf^        self.sendableHolderBuilder = sendableHolderBuilder^    }^^    @Instantiated public let holder: Holder^    @Instantiated public let leaf: Leaf^    @Instantiated public let sendableHolderBuilder: SendableInstantiator<SendableHolder>^}
+	R~@Instantiable^public struct SendableHolder: Instantiable, Sendable {^    public init(leaf: Leaf) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Leaf^}
+	C~~Analytics~Instantiable, Sendable~public~
+	C~generateMock: .public~Screen~Instantiable, Sendable~~159,158
+	C~generateMock: .public~Root~Instantiable, Sendable~public~360,420
+	C~~Middle~Instantiable, Sendable~public~372,53
+	C~~Other~Instantiable, Sendable~public~372,53
+	R~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public struct Live: Api, Instantiable {^    public init(apiBuilder: Gadget) {^        self.apiBuilder = apiBuilder^    }^^    @Instantiated public let apiBuilder: Gadget^}
+	R~@Instantiable^public struct Gadget: Instantiable {^    public init() {}^}
+	R~public final class Hole: Instantiable, Sendable {^    public init() {}^}
+	C~generateMock: .public~Panel~Instantiable, @unchecked Sendable~~610
+	M~App~Core SafeDI~
+	C~generateMock: true~Root~Instantiable~public~94,611
+	C~~Screen~Instantiable, @unchecked Sendable~public~60
+	C~generateMock: true~Root~Instantiable~public~89,78
+	C~~T0~Instantiable~public~93,91,147
+	C~~T1~Instantiable~public~91,147,432
+	C~~T2~Instantiable~public~147,432,89
+	C~~T3~Instantiable~public~432,89,93
+	C~~T4~Instantiable~public~89,93,91
+	S~@Instantiable(generateMock: true)^public final class Parent: Instantiable, Marked {^    public init(childBuilder: Instantiator<Child>) {^        self.childBuilder = childBuilder^    }^^    @Instantiated public let childBuilder: Instantiator<Child>^    public var marker = ""^}
+	R~public struct Unused {}
+	S~@Instantiable^public final class Parent: Instantiable, Marked {^    public init(child: LazilyInstantiated<Child>) {^        self.child = child^    }^^    @Instantiated public let child: LazilyInstantiated<Child>^    public var marker = ""^}
+	C~generateMock: true~Root00~Instantiable~public~612
+	C~~Member00~Instantiable~public~613
+	C~generateMock: true~Root01~Instantiable~public~613
+	C~~Member01~Instantiable~public~614
+	C~generateMock: true~Root02~Instantiable~public~614
+	C~~Member02~Instantiable~public~615
+	C~generateMock: true~Root03~Instantiable~public~615
+	C~~Member03~Instantiable~public~616
+	C~generateMock: true~Root04~Instantiable~public~616
+	C~~Member04~Instantiable~public~617
+	C~generateMock: true~Root05~Instantiable~public~617
+	C~~Member05~Instantiable~public~618
+	C~generateMock: true~Root06~Instantiable~public~618
+	C~~Member06~Instantiable~public~619
+	C~generateMock: true~Root07~Instantiable~public~619
+	C~~Member07~Instantiable~public~620
+	C~generateMock: true~Root08~Instantiable~public~620
+	C~~Member08~Instantiable~public~621
+	C~generateMock: true~Root09~Instantiable~public~621
+	C~~Member09~Instantiable~public~622
+	C~generateMock: true~Root10~Instantiable~public~622
+	C~~Member10~Instantiable~public~623
+	C~generateMock: true~Root11~Instantiable~public~623
+	C~~Member11~Instantiable~public~624
+	C~generateMock: true~Root12~Instantiable~public~624
+	C~~Member12~Instantiable~public~625
+	C~generateMock: true~Root13~Instantiable~public~625
+	C~~Member13~Instantiable~public~626
+	C~generateMock: true~Root14~Instantiable~public~626
+	C~~Member14~Instantiable~public~627
+	C~generateMock: true~Root15~Instantiable~public~627
+	C~~Member15~Instantiable~public~628
+	C~generateMock: true~Root16~Instantiable~public~628
+	C~~Member16~Instantiable~public~629
+	C~generateMock: true~Root17~Instantiable~public~629
+	C~~Member17~Instantiable~public~630
+	C~generateMock: true~Root18~Instantiable~public~630
+	C~~Member18~Instantiable~public~631
+	C~generateMock: true~Root19~Instantiable~public~631
+	C~~Member19~Instantiable~public~632
+	C~generateMock: true~Root20~Instantiable~public~632
+	C~~Member20~Instantiable~public~612
+	C~~Badge~Instantiable, Sendable~public~
+	C~~Desk~Instantiable, @unchecked Sendable~public~633,125,634
+	C~~Feed~Instantiable, @unchecked Sendable~public~401,635,636
+	C~~Hub~Instantiable, @unchecked Sendable~public~637,638,479,639
+	C~~Inbox~Instantiable, Sendable~public~640,636
+	C~~Outbox~Instantiable, @unchecked Sendable~public~636,641
+	C~generateMock: true~Profile~Instantiable, @unchecked Sendable~public~642,34,635
+	C~~Reader~Instantiable, Sendable~public~643
+	C~~Shelf~Instantiable, @unchecked Sendable~public~644
+	C~~Store~Instantiable, @unchecked Sendable~public~636,17,644
+	C~~Detail~Instantiable~public~645,122
+	C~~Helper~Instantiable~public~597
+	C~~List~Instantiable~public~104
+	C~generateMock: true~Screen~Instantiable~public~111,19,646
+	R~public final class Token: Sendable {^    public init() {}^}
+	C~~Holder~Instantiable~public~647,648
+	C~~Relay~Instantiable~public~649
+	C~generateMock: true~Screen~Instantiable~public~50,348,648
+	C~~Avatar~Instantiable, Sendable~public~
+	C~~Feed~Instantiable, Sendable~public~34
+	C~generateMock: true~Hub~Instantiable, Sendable~public~487,638,479
+	C~~Inbox~Instantiable, @unchecked Sendable~public~636,401
+	C~~Profile~Instantiable, @unchecked Sendable~public~650,636
+	C~~Store~Instantiable, Sendable~public~651,17,125
+	C~~Card~Instantiable~public~652,464,653
+	C~~Host~Instantiable~public~60
+	C~~Hub~Instantiable~public~473,654
+	C~~Page~Instantiable~public~635,655
+	C~generateMock: true~Panel~Instantiable~public~656,657
+	C~isRoot: true~Root~Instantiable~public~658,63,464,659
+	C~~Shelf~Instantiable~public~464
+	C~~Detail~Instantiable~public~16
+	C~~Helper~Instantiable~public~598
+	C~generateMock: true~Screen~Instantiable~public~104,111,167,646
+	C~~Feed~Instantiable~public~125
+	C~generateMock: true~Hub~Instantiable~public~487,479
+	C~~Profile~Instantiable~public~125,660
+	C~~Reader~Instantiable~public~471
+	C~generateMock: true~Screen~Instantiable~public~648,50,348
+	C~~Badge~Instantiable~public~661
+	C~~First~Instantiable~public~662
+	C~~Holder~Instantiable~public~633
+	C~generateMock: true~Panel~Instantiable~public~174,173
+	C~~Second~Instantiable~public~348
+	C~~Detail~Instantiable~public~645,167
+	C~generateMock: true~Screen~Instantiable~public~111,122
+	C~generateMock: true~Host~Instantiable~public~104
+	C~~List~Instantiable~public~410
+	C~~Screen~Instantiable~public~111,19,646
+	C~generateMock: true~Page~Instantiable~public~109,663
+	C~generateMock: true~Panel~Instantiable~public~464,664,665
+	R~public final class Value: Instantiable {}
+	C~~Badge~Instantiable~public~
+	C~~Holder~Instantiable~public~666,125
+	C~~Reader~Instantiable~public~149
+	C~generateMock: true~Screen~Instantiable~public~16,667
+	C~~Gauge~Instantiable~public~
+	C~~Reader~Instantiable~public~143,668
+	C~generateMock: true~Screen~Instantiable~public~666,125
+	C~~Leaf~Instantiable~public~149,17
+	C~generateMock: true~Screen~Instantiable~public~125,92,124
+	C~~Source~Instantiable~public~123,92
+	C~generateMock: true~Root~Instantiable, @unchecked Sendable~public~669,480
+	S~@Instantiable^public final class Child: Instantiable, @unchecked Sendable {^    public init() {}^    public var marker = ""^}
+	C~generateMock: true~Host~Instantiable~public~370,670
+	C~~Node~Instantiable~public~364,671
+	C~~Loop~Instantiable~public~370
+	C~~Peer~Instantiable~public~672
+	R~public protocol ServiceProtocol {}
+	C~fulfillingAdditionalTypes: [ServiceProtocol.self]~ConcreteService~ServiceProtocol, Instantiable~public~
+	R~@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)^extension ConcreteService {^    public static func mock(name: String = "mock") -> ServiceProtocol {^        ConcreteService()^    }^}
+	C~generateMock: .public~Screen~Instantiable~public~673,674
+	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(service: any Service) {^        self.service = service^    }^^    @Instantiated public let service: any Service^}
+	R~@Instantiable^public struct Row: Instantiable {^    public init(service: any Service) {^        self.service = service^    }^^    @Instantiated public let service: any Service^}
+	R~@Instantiable^public struct Row: Instantiable {^    let size: Int^    public init(service: any Service, size: Int = 2) {^        self.size = size^        self.service = service^    }^^    @Instantiated public let service: any Service^}
+	R~@Instantiable(generateMock: .public)^public struct Holder: Instantiable {^    public init(childBuilder: SendableInstantiator<Child>) {^        self.childBuilder = childBuilder^    }^^    @Instantiated public let childBuilder: SendableInstantiator<Child>^}
+	R~@Instantiable^public struct Child: Instantiable, Sendable {^    public init(grand: Grand) {^        self.grand = grand^    }^^    @Instantiated public let grand: Grand^}
+	R~@Instantiable^public struct Grand: Instantiable, Sendable {^    public init() {}^}
+	C~generateMock: true~Root~Instantiable~public~406,53
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~173,463,675
+	C~~First~Instantiable~public~676,463,104
+	C~~Second~Instantiable~public~173,406
+	C~~Third~Instantiable~public~173,406
+	C~generateMock: true~Root20~Instantiable~public~53
+	C~generateMock: true~RootForwarding~Instantiable~public~54,53
+	C~~T2x1~Instantiable~public~66,65
+	C~generateMock: true~T3x1~Instantiable~public~68,67
+	C~~T8x1~Instantiable~public~65,66
+	C~generateMock: true~T4x1~Instantiable~public~70,677,69
+	C~~T2x2~Instantiable~public~305,304
+	C~generateMock: true~T3x2~Instantiable~public~307,306
+	C~~T8x2~Instantiable~public~304,305
+	C~generateMock: true~T4x2~Instantiable~public~309,678,308
+	C~~T2x3~Instantiable~public~311,310
+	C~generateMock: true~T3x3~Instantiable~public~679,680
+	C~~T8x3~Instantiable~public~310,311
+	C~generateMock: true~T4x3~Instantiable~public~313,681,312
+	C~~T2x4~Instantiable~public~315,314
+	C~generateMock: true~T3x4~Instantiable~public~317,316
+	C~~T8x4~Instantiable~public~314,315
+	C~generateMock: true~T4x4~Instantiable~public~319,682,318
+	C~~T2x5~Instantiable~public~683,684
+	C~generateMock: true~T3x5~Instantiable~public~685,686
+	C~~T8x5~Instantiable~public~684,683
+	C~generateMock: true~T4x5~Instantiable~public~687,688,689
+	C~~T2x6~Instantiable~public~690,691
+	C~generateMock: true~T3x6~Instantiable~public~692,693
+	C~~T8x6~Instantiable~public~691,690
+	C~generateMock: true~T4x6~Instantiable~public~694,695,696
+	C~~T2x7~Instantiable~public~697,698
+	C~generateMock: true~T3x7~Instantiable~public~699,700
+	C~~T8x7~Instantiable~public~698,697
+	C~generateMock: true~T4x7~Instantiable~public~701,702,703
+	C~~T2x8~Instantiable~public~704,705
+	C~generateMock: true~T3x8~Instantiable~public~706,707
+	C~~T8x8~Instantiable~public~705,704
+	C~generateMock: true~T4x8~Instantiable~public~708,709,710
+	C~generateMock: true~T8~Instantiable~public~432,147
+	C~~T3~Instantiable~public~91,99
+	C~~T4~Instantiable~public~101,433,102
+	C~isRoot: true~Root~Instantiable~public~372,52,147
+	C~~T3~Instantiable~public~162,711,712,89,432
+	C~~T0~Instantiable~public~372,52,147
+	C~~T4~Instantiable~public~713
+	C~~T5~Instantiable~public~147
+	C~~Logger~Instantiable~public~714
+	C~isRoot: true~Root~Instantiable~public~173,174
+	C~~First~Instantiable~public~715,30
+	C~~Second~Instantiable~public~30
+	C~~Child~Instantiable~public~71
+	C~isRoot: true~Root~Instantiable~public~716
+	C~~Entry0~Instantiable~public~445,717,718,46
+	C~~Early~Instantiable~public~719
+	C~~Ring0~Instantiable~public~720,92,45
+	C~~Leaf~Instantiable~public~719
+	C~~Ring1~Instantiable~public~46
+	C~~Alpha~Instantiable~public~
+	C~~Zeta~Instantiable~public~
+	C~isRoot: true~Root~Instantiable~public~50,721
+	C~~Screen0~Instantiable~public~722,723
+	C~~Screen1~Instantiable~public~724
+	C~~Pane2~Instantiable~public~722
+	C~~Screen2~Instantiable~public~725,722,726
+	C~~Screen3~Instantiable~public~727,49,728
+	C~~Screen4~Instantiable~public~49,727,721
+	C~~Model~Instantiable~public~
+	C~~Ring0~Instantiable~public~729,92,45
+	C~isRoot: true~Root~Instantiable~public~174,730
+	C~~Second~Instantiable~public~551,731
+	C~~Third~Instantiable~public~732
+	C~~MidA~Instantiable~public~109
+	C~~MidB~Instantiable~public~109
+	C~~Leaf~Instantiable~public~194
+	C~isRoot: true~Root~Instantiable~public~733
+	C~~Editor~Instantiable, Sendable~public~734
+	C~~Preview~Instantiable, Sendable~public~735,736
+	C~~Status~Instantiable, Sendable~public~737
+	C~~Preview~Instantiable, Sendable~public~733,736
+	C~generateMock: true~Root~Instantiable~public~738,92
+	C~~Ring~Instantiable~public~92,739
+	C~~Ball~Instantiable~public~738
+	C~~A~Instantiable~public~669
+	C~~Room~Instantiable~public~320,740
+	C~~Room~Instantiable~public~740
+	C~generateMock: true~Root~Instantiable~public~320,92
+	C~~Home~Instantiable~public~741,92
+	C~~Hall~Instantiable~public~553
+	C~generateMock: true~Root~Instantiable~public~320,553
+	R~public protocol Api0 {}
+	R~public protocol Api1 {}
+	R~public protocol Api2 {}
+	R~public protocol Api3 {}
+	R~public protocol Api4 {}
+	R~public protocol Api5 {}
+	R~public protocol Api6 {}
+	R~public protocol Api7 {}
+	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(api0: any Api0, api1: any Api1, api2: any Api2, api3: any Api3, api4: any Api4, api5: any Api5, api6: any Api6, api7: any Api7) {^        self.api0 = api0^        self.api1 = api1^        self.api2 = api2^        self.api3 = api3^        self.api4 = api4^        self.api5 = api5^        self.api6 = api6^        self.api7 = api7^    }^^    @Instantiated public let api0: any Api0^    @Instantiated public let api1: any Api1^    @Instantiated public let api2: any Api2^    @Instantiated public let api3: any Api3^    @Instantiated public let api4: any Api4^    @Instantiated public let api5: any Api5^    @Instantiated public let api6: any Api6^    @Instantiated public let api7: any Api7^}
+	R~public protocol Api8 {}
+	R~public protocol Api9 {}
+	R~public protocol Api10 {}
+	R~public protocol Api11 {}
+	R~public protocol Api12 {}
+	R~public protocol Api13 {}
+	R~public protocol Api14 {}
+	R~public protocol Api15 {}
+	R~@Instantiable(generateMock: .public)^public struct Panel: Instantiable {^    public init(api0: any Api0, api1: any Api1, api2: any Api2, api3: any Api3, api4: any Api4, api5: any Api5, api6: any Api6, api7: any Api7, api8: any Api8, api9: any Api9, api10: any Api10, api11: any Api11, api12: any Api12, api13: any Api13, api14: any Api14, api15: any Api15) {^        self.api0 = api0^        self.api1 = api1^        self.api2 = api2^        self.api3 = api3^        self.api4 = api4^        self.api5 = api5^        self.api6 = api6^        self.api7 = api7^        self.api8 = api8^        self.api9 = api9^        self.api10 = api10^        self.api11 = api11^        self.api12 = api12^        self.api13 = api13^        self.api14 = api14^        self.api15 = api15^    }^^    @Instantiated public let api0: any Api0^    @Instantiated public let api1: any Api1^    @Instantiated public let api2: any Api2^    @Instantiated public let api3: any Api3^    @Instantiated public let api4: any Api4^    @Instantiated public let api5: any Api5^    @Instantiated public let api6: any Api6^    @Instantiated public let api7: any Api7^    @Instantiated public let api8: any Api8^    @Instantiated public let api9: any Api9^    @Instantiated public let api10: any Api10^    @Instantiated public let api11: any Api11^    @Instantiated public let api12: any Api12^    @Instantiated public let api13: any Api13^    @Instantiated public let api14: any Api14^    @Instantiated public let api15: any Api15^}
+	C~~Cache~Instantiable~public~
+	C~fulfillingAdditionalTypes: [Service.self]~DefaultService~Service, Instantiable~public~453,403
+	C~~T0~Instantiable~public~406,742,743
+	C~~X~Instantiable~public~104
+	C~~A1~Instantiable~public~744,745,746
+	C~~B1~Instantiable~public~747,745,746
+	C~~A2~Instantiable~public~748,73
+	C~~B2~Instantiable~public~749,73
+	M~Feat~SafeDI~
+	R~public enum TokenStamp {^    nonisolated(unsafe) private static var lastStamp = 0^^    public static func next() -> Int {^        lastStamp += 1^        return lastStamp^    }^}
+	C~generateMock: .public~F~Instantiable~~38
+	M~App~Feat SafeDI~
+	C~fulfillingAdditionalTypes: [Api.self]~Live~Instantiable, Api~public~16
+	C~generateMock: true~Root0~Instantiable~public~167,3
+	S~@Instantiable(generateMock: true)^public final class Root1: Instantiable {^    public init(token: LazilyInstantiated<Token>, f: F) {^        self.token = token^        self.f = f^        tokenInstance = token.instance^    }^^    @Instantiated public let token: LazilyInstantiated<Token>^    @Instantiated public let f: F^    let tokenInstance: Token^}
+	C~generateMock: true~Root~Instantiable~public~578
+	C~generateMock: true~Other~Instantiable~public~578
+	S~@Instantiable^public final class Link15: Instantiable {^    public init() {^    }^^    ^}
+	S~@Instantiable^public final class Link7: Instantiable {^    public init() {^    }^^    ^}
+	S~@Instantiable^public final class Link3: Instantiable {^    public init() {^    }^^    ^}
+	C~generateMock: true~Root~Instantiable~public~750,751,752,753,754,755,756,757,721
+	C~~Screen0~Instantiable~public~758,722
+	C~~Service0~Instantiable~public~
+	C~~Screen1~Instantiable~public~759,724
+	C~~Service1~Instantiable~public~
+	C~~Screen2~Instantiable~public~760,725
+	C~~Service2~Instantiable~public~
+	C~~Screen3~Instantiable~public~761,728
+	C~~Service3~Instantiable~public~
+	C~~Screen4~Instantiable~public~762,763
+	C~~Service4~Instantiable~public~
+	C~~Screen5~Instantiable~public~764,765
+	C~~Service5~Instantiable~public~
+	C~~Screen6~Instantiable~public~766,767
+	C~~Service6~Instantiable~public~
+	C~~Screen7~Instantiable~public~768,721
+	C~~Service7~Instantiable~public~
+	C~generateMock: true~Root~Instantiable~public~750,751,752,753,754,755,756,757,769,770,771,772,773,774,775,776,721
+	C~~Screen7~Instantiable~public~768,777
+	C~~Screen8~Instantiable~public~778,779
+	C~~Service8~Instantiable~public~
+	C~~Screen9~Instantiable~public~780,781
+	C~~Service9~Instantiable~public~
+	C~~Screen10~Instantiable~public~782,783
+	C~~Service10~Instantiable~public~
+	C~~Screen11~Instantiable~public~784,785
+	C~~Service11~Instantiable~public~
+	C~~Screen12~Instantiable~public~786,787
+	C~~Service12~Instantiable~public~
+	C~~Screen13~Instantiable~public~788,789
+	C~~Service13~Instantiable~public~
+	C~~Screen14~Instantiable~public~790,791
+	C~~Service14~Instantiable~public~
+	C~~Screen15~Instantiable~public~792,721
+	C~~Service15~Instantiable~public~
+	R~@Instantiable^public struct Shared: Instantiable {^    public init(leaf: Leaf) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Leaf^}
+	S~@Instantiable^public final class Leaf: Instantiable, Marked {^    public init() {}^^    public var marker = "built"^}
+	R~@Instantiable^public actor MockedStore: Instantiable {^    public init(leafBuilder: Instantiator<Leaf>) {^        self.leafBuilder = leafBuilder^        marker = "built"^    }^^    public static func mock(leafBuilder: Instantiator<Leaf>) -> MockedStore {^        MockedStore(marker: leafBuilder.instantiate().marker)^    }^^    private init(marker: String) {^        leafBuilder = Instantiator { Leaf() }^        self.marker = marker^    }^^    @Instantiated public let leafBuilder: Instantiator<Leaf>^    public nonisolated let marker: String^}
+	C~generateMock: true~Root~Instantiable~public~34,793
+	R~public final class AnyService: Service {^    public init(_ service: some Service) {^        self.service = service^    }^^    public let service: any Service^}
+	S~@Instantiable(fulfillingAdditionalTypes: [Service.self])^public final class DefaultService: Service, Instantiable, Marked {^    public init() {}^^    public var marker = "built"^}
+	R~@Instantiable(generateMock: true)^public actor Store: Instantiable {^    public init(workerBuilder: Instantiator<Worker>, lazyLeaf: LazilyInstantiated<Leaf>, serviceBuilder: ErasedInstantiator<(), AnyService>) {^        self.workerBuilder = workerBuilder^        self.lazyLeaf = lazyLeaf^        self.serviceBuilder = serviceBuilder^    }^^    @Instantiated public let workerBuilder: Instantiator<Worker>^    @Instantiated public let lazyLeaf: LazilyInstantiated<Leaf>^    @Instantiated(fulfilledByType: "DefaultService", erasedToConcreteExistential: true) public let serviceBuilder: ErasedInstantiator<(), AnyService>^}
+	S~@Instantiable^public final class Worker: Instantiable, Marked {^    public init(leaf: Leaf) {^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Leaf^    public var marker = "built"^}
+	R~@Instantiable^public actor Counter: Instantiable {^    public init() {^        marker = "built"^    }^^    public init(marker: String) {^        self.marker = marker^    }^^    public nonisolated let marker: String^}
+	C~generateMock: true~Root~Instantiable~public~34,794,401
+	R~@Instantiable(generateMock: true)^public actor Store: Instantiable {^    public init(worker: Worker, leaf: Leaf, counter: Counter) {^        self.worker = worker^        self.leaf = leaf^        self.counter = counter^    }^^    @Instantiated let worker: Worker^    @Instantiated let leaf: Leaf^    @Received let counter: Counter^}
+	C~generateMock: true~Root~Instantiable~public~74,72
+	C~~A~Instantiable~public~115
+	C~~B~Instantiable~public~116
+	C~~Badge~Instantiable, Sendable~public~795
+	C~~Card~Instantiable, Sendable~public~796,797
+	C~generateMock: true~Hub~Instantiable, Sendable~public~798,799,800
+	C~~Panel~Instantiable, Sendable~public~161,801
+	R~public final class AnyPanel: Sendable {^    public init(_ value: Panel) {^        self.value = value^    }^    public let value: Panel^}
+	C~generateMock: true~App~Instantiable, Sendable~public~802,161
+	C~generateMock: true~Hub~Instantiable, Sendable~public~798,803
+	C~fulfillingAdditionalTypes: [P.self], generateMock: true~X~Instantiable, P, @unchecked Sendable~public~
+	C~generateMock: true~Y~Instantiable, @unchecked Sendable~public~
+	R~public protocol P {}
+	R~public protocol Q {}
+	C~generateMock: true~T1~Instantiable, @unchecked Sendable~public~804,805
+	C~generateMock: true~T2~Instantiable, @unchecked Sendable~public~806,807
+	C~generateMock: true~T3~Instantiable, @unchecked Sendable~public~808,806
+	C~generateMock: true~T5~Instantiable, @unchecked Sendable~public~809
+	R~public final class HiddenOther: Sendable {^    public init() {}^}
+	C~~HiddenLeaf~Instantiable, Sendable~public~
+	C~~HiddenChild~Instantiable, Sendable~public~810
+	C~~HiddenPromoted~Instantiable, Sendable~public~811,812
+	C~generateMock: true~HiddenScreen~Instantiable, Sendable~public~813,814
+	C~generateMock: true~OtherScreen~Instantiable, Sendable~public~815
+	S~@Instantiable^public final class Leaf: Instantiable, Sendable {^    let tagText: String^    public init(link0: Link0, tag: @autoclosure @escaping @Sendable () -> String = "tag") {^        self.link0 = link0^        self.tag = tag^        self.tagText = tag()^    }^^    @Instantiated public let link0: Link0^    let tag: @Sendable () -> String^}
+	S~@Instantiable^public final class Link0: Instantiable, Sendable {^    public init(link1: Link1, count: Int = 1) {^        self.link1 = link1^        self.count = count^    }^^    @Instantiated public let link1: Link1^    let count: Int^}
+	S~@Instantiable^public final class Link1: Instantiable, Sendable {^    public init(link2: Link2, count: Int = 1) {^        self.link2 = link2^        self.count = count^    }^^    @Instantiated public let link2: Link2^    let count: Int^}
+	S~@Instantiable^public final class Link2: Instantiable, Sendable {^    public init(link3: Link3, count: Int = 1) {^        self.link3 = link3^        self.count = count^    }^^    @Instantiated public let link3: Link3^    let count: Int^}
+	S~@Instantiable^public final class Link3: Instantiable, Sendable {^    public init(link4: Link4, count: Int = 1) {^        self.link4 = link4^        self.count = count^    }^^    @Instantiated public let link4: Link4^    let count: Int^}
+	S~@Instantiable^public final class Link4: Instantiable, Sendable {^    public init(link5: Link5, count: Int = 1) {^        self.link5 = link5^        self.count = count^    }^^    @Instantiated public let link5: Link5^    let count: Int^}
+	S~@Instantiable^public final class Link5: Instantiable, Sendable {^    public init(link6: Link6, count: Int = 1) {^        self.link6 = link6^        self.count = count^    }^^    @Instantiated public let link6: Link6^    let count: Int^}
+	S~@Instantiable^public final class Link6: Instantiable, Sendable {^    public init(link7: Link7, count: Int = 1) {^        self.link7 = link7^        self.count = count^    }^^    @Instantiated public let link7: Link7^    let count: Int^}
+	S~@Instantiable^public final class Link7: Instantiable, Sendable {^    public init(link8: Link8, count: Int = 1) {^        self.link8 = link8^        self.count = count^    }^^    @Instantiated public let link8: Link8^    let count: Int^}
+	S~@Instantiable^public final class Link8: Instantiable, Sendable {^    public init(link9: Link9, count: Int = 1) {^        self.link9 = link9^        self.count = count^    }^^    @Instantiated public let link9: Link9^    let count: Int^}
+	S~@Instantiable^public final class Link9: Instantiable, Sendable {^    public init(link10: Link10, count: Int = 1) {^        self.link10 = link10^        self.count = count^    }^^    @Instantiated public let link10: Link10^    let count: Int^}
+	S~@Instantiable^public final class Link10: Instantiable, Sendable {^    public init(link11: Link11, count: Int = 1) {^        self.link11 = link11^        self.count = count^    }^^    @Instantiated public let link11: Link11^    let count: Int^}
+	S~@Instantiable^public final class Link11: Instantiable, Sendable {^    public init(link12: Link12, count: Int = 1) {^        self.link12 = link12^        self.count = count^    }^^    @Instantiated public let link12: Link12^    let count: Int^}
+	S~@Instantiable^public final class Link12: Instantiable, Sendable {^    public init(link13: Link13, count: Int = 1) {^        self.link13 = link13^        self.count = count^    }^^    @Instantiated public let link13: Link13^    let count: Int^}
+	S~@Instantiable^public final class Link13: Instantiable, Sendable {^    public init(link14: Link14, count: Int = 1) {^        self.link14 = link14^        self.count = count^    }^^    @Instantiated public let link14: Link14^    let count: Int^}
+	S~@Instantiable^public final class Link14: Instantiable, Sendable {^    public init(link15: Link15, count: Int = 1) {^        self.link15 = link15^        self.count = count^    }^^    @Instantiated public let link15: Link15^    let count: Int^}
+	S~@Instantiable^public final class Link15: Instantiable, Sendable {^    public init(count: Int = 1) {^        self.count = count^    }^^    let count: Int^}
+	C~generateMock: true~Screen~Instantiable~public~816,51
+	C~~Home~Instantiable~public~817
+	S~@Instantiable^public final class Concrete: Instantiable, Service, Marked {^    public init(shared: Shared) {^        self.shared = shared^    }^^    @Received public let shared: Shared^    public var marker = "built"^}
+	S~@Instantiable^public final class Holder: Instantiable, Service, Marked {^    public init(leaf: Leaf, innerService: AnyService) {^        self.leaf = leaf^        self.innerService = innerService^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "Concrete", erasedToConcreteExistential: true) public let innerService: AnyService^    public var marker = "built"^}
+	S~@Instantiable^public final class Leaf: Instantiable, Marked {^    public init(shared: Shared) {^        self.shared = shared^    }^^    @Received public let shared: Shared^    public var marker = "built"^}
+	R~public protocol Service: AnyObject {}
+	R~public final class AnyService: Marked {^    public init(_ base: any Service) {^        self.base = base^    }^^    public let base: any Service^    public var marker = "erased"^}
+	S~@Instantiable^public final class Named: Instantiable, Service, Marked {^    public init(name: String, shared: Shared) {^        self.name = name^        self.shared = shared^    }^^    @Forwarded public let name: String^    @Received public let shared: Shared^    public var marker = "built"^}
+	C~generateMock: true~Root~Instantiable~public~376,818,819,820,821,822
+	S~@Instantiable^public final class Shared: Instantiable, Marked {^    public init() {}^^    public var marker = "built"^}
+	S~@Instantiable(generateMock: true)^public final class Ring0: Instantiable, Marked {^    public init(ring1Builder: Instantiator<Ring1>) {^        self.ring1Builder = ring1Builder^    }^^    @Instantiated public let ring1Builder: Instantiator<Ring1>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring1: Instantiable, Marked {^    public init(ring2Builder: Instantiator<Ring2>) {^        self.ring2Builder = ring2Builder^    }^^    @Instantiated public let ring2Builder: Instantiator<Ring2>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring2: Instantiable, Marked {^    public init(ring3Builder: Instantiator<Ring3>) {^        self.ring3Builder = ring3Builder^    }^^    @Instantiated public let ring3Builder: Instantiator<Ring3>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring3: Instantiable, Marked {^    public init(ring4Builder: Instantiator<Ring4>) {^        self.ring4Builder = ring4Builder^    }^^    @Instantiated public let ring4Builder: Instantiator<Ring4>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring4: Instantiable, Marked {^    public init(ring5Builder: Instantiator<Ring5>) {^        self.ring5Builder = ring5Builder^    }^^    @Instantiated public let ring5Builder: Instantiator<Ring5>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring5: Instantiable, Marked {^    public init(ring6Builder: Instantiator<Ring6>) {^        self.ring6Builder = ring6Builder^    }^^    @Instantiated public let ring6Builder: Instantiator<Ring6>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring6: Instantiable, Marked {^    public init(ring7Builder: Instantiator<Ring7>) {^        self.ring7Builder = ring7Builder^    }^^    @Instantiated public let ring7Builder: Instantiator<Ring7>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring7: Instantiable, Marked {^    public init(ring8Builder: Instantiator<Ring8>) {^        self.ring8Builder = ring8Builder^    }^^    @Instantiated public let ring8Builder: Instantiator<Ring8>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring8: Instantiable, Marked {^    public init(ring9Builder: Instantiator<Ring9>) {^        self.ring9Builder = ring9Builder^    }^^    @Instantiated public let ring9Builder: Instantiator<Ring9>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring9: Instantiable, Marked {^    public init(ring0Builder: Instantiator<Ring0>) {^        self.ring0Builder = ring0Builder^    }^^    @Instantiated public let ring0Builder: Instantiator<Ring0>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring10: Instantiable, Marked {^    public init(ring11Builder: Instantiator<Ring11>) {^        self.ring11Builder = ring11Builder^    }^^    @Instantiated public let ring11Builder: Instantiator<Ring11>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring11: Instantiable, Marked {^    public init(ring12Builder: Instantiator<Ring12>) {^        self.ring12Builder = ring12Builder^    }^^    @Instantiated public let ring12Builder: Instantiator<Ring12>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring12: Instantiable, Marked {^    public init(ring13Builder: Instantiator<Ring13>) {^        self.ring13Builder = ring13Builder^    }^^    @Instantiated public let ring13Builder: Instantiator<Ring13>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring13: Instantiable, Marked {^    public init(ring14Builder: Instantiator<Ring14>) {^        self.ring14Builder = ring14Builder^    }^^    @Instantiated public let ring14Builder: Instantiator<Ring14>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring14: Instantiable, Marked {^    public init(ring15Builder: Instantiator<Ring15>) {^        self.ring15Builder = ring15Builder^    }^^    @Instantiated public let ring15Builder: Instantiator<Ring15>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring15: Instantiable, Marked {^    public init(ring16Builder: Instantiator<Ring16>) {^        self.ring16Builder = ring16Builder^    }^^    @Instantiated public let ring16Builder: Instantiator<Ring16>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring16: Instantiable, Marked {^    public init(ring17Builder: Instantiator<Ring17>) {^        self.ring17Builder = ring17Builder^    }^^    @Instantiated public let ring17Builder: Instantiator<Ring17>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring17: Instantiable, Marked {^    public init(ring18Builder: Instantiator<Ring18>) {^        self.ring18Builder = ring18Builder^    }^^    @Instantiated public let ring18Builder: Instantiator<Ring18>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring18: Instantiable, Marked {^    public init(ring19Builder: Instantiator<Ring19>) {^        self.ring19Builder = ring19Builder^    }^^    @Instantiated public let ring19Builder: Instantiator<Ring19>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring19: Instantiable, Marked {^    public init(ring20Builder: Instantiator<Ring20>) {^        self.ring20Builder = ring20Builder^    }^^    @Instantiated public let ring20Builder: Instantiator<Ring20>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring20: Instantiable, Marked {^    public init(ring21Builder: Instantiator<Ring21>) {^        self.ring21Builder = ring21Builder^    }^^    @Instantiated public let ring21Builder: Instantiator<Ring21>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring21: Instantiable, Marked {^    public init(ring22Builder: Instantiator<Ring22>) {^        self.ring22Builder = ring22Builder^    }^^    @Instantiated public let ring22Builder: Instantiator<Ring22>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring22: Instantiable, Marked {^    public init(ring23Builder: Instantiator<Ring23>) {^        self.ring23Builder = ring23Builder^    }^^    @Instantiated public let ring23Builder: Instantiator<Ring23>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring23: Instantiable, Marked {^    public init(ring24Builder: Instantiator<Ring24>) {^        self.ring24Builder = ring24Builder^    }^^    @Instantiated public let ring24Builder: Instantiator<Ring24>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring24: Instantiable, Marked {^    public init(ring25Builder: Instantiator<Ring25>) {^        self.ring25Builder = ring25Builder^    }^^    @Instantiated public let ring25Builder: Instantiator<Ring25>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring25: Instantiable, Marked {^    public init(ring26Builder: Instantiator<Ring26>) {^        self.ring26Builder = ring26Builder^    }^^    @Instantiated public let ring26Builder: Instantiator<Ring26>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring26: Instantiable, Marked {^    public init(ring27Builder: Instantiator<Ring27>) {^        self.ring27Builder = ring27Builder^    }^^    @Instantiated public let ring27Builder: Instantiator<Ring27>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring27: Instantiable, Marked {^    public init(ring28Builder: Instantiator<Ring28>) {^        self.ring28Builder = ring28Builder^    }^^    @Instantiated public let ring28Builder: Instantiator<Ring28>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring28: Instantiable, Marked {^    public init(ring29Builder: Instantiator<Ring29>) {^        self.ring29Builder = ring29Builder^    }^^    @Instantiated public let ring29Builder: Instantiator<Ring29>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring29: Instantiable, Marked {^    public init(ring0Builder: Instantiator<Ring0>) {^        self.ring0Builder = ring0Builder^    }^^    @Instantiated public let ring0Builder: Instantiator<Ring0>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring9: Instantiable, Marked {^    public init(ring10Builder: Instantiator<Ring10>) {^        self.ring10Builder = ring10Builder^    }^^    @Instantiated public let ring10Builder: Instantiator<Ring10>^    public var marker = ""^}
+	S~@Instantiable(generateMock: true)^public final class Ring19: Instantiable, Marked {^    public init(ring0Builder: Instantiator<Ring0>) {^        self.ring0Builder = ring0Builder^    }^^    @Instantiated public let ring0Builder: Instantiator<Ring0>^    public var marker = ""^}
+	C~generateMock: .public~Screen~Instantiable~public~487
+	C~~Feed~Instantiable~public~472
+	C~~A~Instantiable~public~92,823
+	C~~B~Instantiable~public~123,74
+	M~Feature~SafeDI~
+	R~public protocol UserService: AnyObject {}
+	R~public protocol OtherService: AnyObject {}
+	R~public final class LiveUserService: UserService, Marked, @unchecked Sendable {^    public init() {}^^    public var marker = "built"^}
+	R~public final class LiveOtherService: OtherService, Marked {^    public init() {}^^    public var marker = "built"^}
+	S~@Instantiable^public final class Analytics: Instantiable, Marked {^    public init() {}^^    public var marker = "built"^}
+	S~@Instantiable^public final class Profile: Instantiable, Marked {^    public init(userService: any UserService) {^        self.userService = userService^    }^^    @Instantiated public let userService: any UserService^    public var marker = "built"^}
+	C~~SendableProfile~Instantiable, @unchecked Sendable~public~824
+	C~~SendableWorker~Instantiable, @unchecked Sendable~public~
+	R~/// An instantiable type no declaration SafeDI reads fulfills, which a seam therefore holds as a place.^public final class Gadget: Instantiable, Marked {^    public init() {}^^    public var marker = "built"^}
+	S~@Instantiable^public final class Settings: Instantiable, Marked {^    public init(service: any UserService) {^        self.service = service^    }^^    @Instantiated public let service: any UserService^    public var marker = "built"^}
+	S~@Instantiable^public final class Account: Instantiable, Marked {^    public init(service: any UserService) {^        self.service = service^    }^^    @Instantiated public let service: any UserService^    public var marker = "built"^}
+	S~@Instantiable^public final class Ledger: Instantiable, Marked {^    public init(service: any OtherService) {^        self.service = service^    }^^    @Instantiated public let service: any OtherService^    public var marker = "built"^}
+	S~@Instantiable^public final class Reader: Instantiable, Marked {^    public init(userService: any UserService) {^        self.userService = userService^    }^^    @Received public let userService: any UserService^    public var marker = "built"^}
+	S~@Instantiable^public final class Badge: Instantiable, Marked {^    public init(userService: any UserService, userServiceBuilder: Instantiator<Analytics>) {^        self.userService = userService^        self.userServiceBuilder = userServiceBuilder^    }^^    @Instantiated public let userService: any UserService^    @Instantiated public let userServiceBuilder: Instantiator<Analytics>^    public var marker = "built"^}
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~825
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~826,827
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~479,828
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~824,125
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~17
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~829,827
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~827,830
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~826
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~826,125
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~824,827,831
+	C~generateDependencyTree: true, generateMock: true~Service~Instantiable~public~832
+	R~public struct AnyGadget: Gadget {^    public init(_ base: any Gadget) {^        self.base = base^    }^^    let base: any Gadget^}
+	R~open class Panel: Instantiable, @unchecked Sendable {^    public typealias ForwardedProperties = String^^    public init(title: String) {^        self.title = title^    }^^    public let title: String^}
+	R~open class PairPanel: Instantiable, @unchecked Sendable {^    public typealias ForwardedProperties = (count: Int, name: String)^^    public init() {}^}
+	R~open class EmptyPanel: Instantiable, @unchecked Sendable {^    public init() {}^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(analytics: Analytics, part: SendableLazilyInstantiated<any Gadget>) {^        self.analytics = analytics^        self.part = part^    }^^    @Received public let analytics: Analytics^    @Instantiated public let part: SendableLazilyInstantiated<any Gadget>^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Gadget.self])^public struct DefaultGadget: Instantiable, Gadget {^    public init(analytics: Analytics) {^        self.analytics = analytics^    }^^    @Received public let analytics: Analytics^}
+	R~@Instantiable^public struct NamedGadget: Instantiable, Gadget {^    public init(name: String, analytics: Analytics) {^        self.name = name^        self.analytics = analytics^    }^^    @Forwarded public let name: String^    @Received public let analytics: Analytics^}
+	S~@Instantiable(fulfillingAdditionalTypes: [Panel.self], conformsElsewhere: true)^public final class DefaultPanel: Panel, @unchecked Sendable {^    public init(name: String, analytics: Analytics) {^        self.name = name^        self.analytics = analytics^        super.init(title: name)^    }^^    @Forwarded public let name: String^    @Received public let analytics: Analytics^}
+	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(analytics: Analytics, host: Host) {^        self.analytics = analytics^        self.host = host^    }^^    @Instantiated public let analytics: Analytics^    @Instantiated public let host: Host^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(analytics: Analytics, part: Instantiator<Panel>) {^        self.analytics = analytics^        self.part = part^    }^^    @Received public let analytics: Analytics^    @Instantiated public let part: Instantiator<Panel>^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(analytics: Analytics, part: ErasedInstantiator<String, AnyGadget>) {^        self.analytics = analytics^        self.part = part^    }^^    @Received public let analytics: Analytics^    @Instantiated(fulfilledByType: "NamedGadget", erasedToConcreteExistential: true) public let part: ErasedInstantiator<String, AnyGadget>^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(analytics: Analytics, part: LazilyInstantiated<any Gadget>) {^        self.analytics = analytics^        self.part = part^    }^^    @Received public let analytics: Analytics^    @Instantiated public let part: LazilyInstantiated<any Gadget>^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(analytics: Analytics, part: SendableErasedInstantiator<String, AnyGadget>) {^        self.analytics = analytics^        self.part = part^    }^^    @Received public let analytics: Analytics^    @Instantiated(fulfilledByType: "NamedGadget", erasedToConcreteExistential: true) public let part: SendableErasedInstantiator<String, AnyGadget>^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Host: Instantiable {^    public init(analytics: Analytics, part: SendableInstantiator<Panel>) {^        self.analytics = analytics^        self.part = part^    }^^    @Received public let analytics: Analytics^    @Instantiated public let part: SendableInstantiator<Panel>^}
+	C~generateDependencyTree: true~Home~Instantiable~public~230,231,833
+	C~~ScreenA~Instantiable~public~1,38,232
+	C~~ScreenB~Instantiable~public~1,38,834
+	C~~ScreenC~Instantiable~public~1,38,235
+	C~generateDependencyTree: true~Home~Instantiable~public~835,836
+	C~~A~Instantiable~public~38,346
+	C~~B~Instantiable~public~38,198
+	C~generateDependencyTree: true~Home~Instantiable~public~199,170,171
+	C~~Flow~Instantiable~public~230,231
+	C~~ScreenB~Instantiable~public~1,38,235
+	C~~Left~Instantiable~public~635
+	C~~Right~Instantiable~public~635
+	C~~Shelf~Instantiable~public~38
+	R~@Instantiable(generateMock: .public)^public struct Seam: Instantiable {^    init(api: any Api) {^        self.api = api^    }^^    @Instantiated public let api: any Api^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public struct LiveApi: Instantiable, Api {^    public init() {}^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(seam0: Seam, seam1: Seam, seam2: Seam, seam3: Seam, seam4: Seam, seam5: Seam, seam6: Seam, seam7: Seam) {^        self.seam0 = seam0^        self.seam1 = seam1^        self.seam2 = seam2^        self.seam3 = seam3^        self.seam4 = seam4^        self.seam5 = seam5^        self.seam6 = seam6^        self.seam7 = seam7^    }^^    @Instantiated public let seam0: Seam^    @Instantiated public let seam1: Seam^    @Instantiated public let seam2: Seam^    @Instantiated public let seam3: Seam^    @Instantiated public let seam4: Seam^    @Instantiated public let seam5: Seam^    @Instantiated public let seam6: Seam^    @Instantiated public let seam7: Seam^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(seam0: Seam, seam1: Seam, seam2: Seam, seam3: Seam) {^        self.seam0 = seam0^        self.seam1 = seam1^        self.seam2 = seam2^        self.seam3 = seam3^    }^^    @Instantiated public let seam0: Seam^    @Instantiated public let seam1: Seam^    @Instantiated public let seam2: Seam^    @Instantiated public let seam3: Seam^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(seam0: Seam, seam1: Seam, seam2: Seam, seam3: Seam, seam4: Seam, seam5: Seam, seam6: Seam, seam7: Seam, seam8: Seam, seam9: Seam, seam10: Seam, seam11: Seam, seam12: Seam, seam13: Seam, seam14: Seam, seam15: Seam) {^        self.seam0 = seam0^        self.seam1 = seam1^        self.seam2 = seam2^        self.seam3 = seam3^        self.seam4 = seam4^        self.seam5 = seam5^        self.seam6 = seam6^        self.seam7 = seam7^        self.seam8 = seam8^        self.seam9 = seam9^        self.seam10 = seam10^        self.seam11 = seam11^        self.seam12 = seam12^        self.seam13 = seam13^        self.seam14 = seam14^        self.seam15 = seam15^    }^^    @Instantiated public let seam0: Seam^    @Instantiated public let seam1: Seam^    @Instantiated public let seam2: Seam^    @Instantiated public let seam3: Seam^    @Instantiated public let seam4: Seam^    @Instantiated public let seam5: Seam^    @Instantiated public let seam6: Seam^    @Instantiated public let seam7: Seam^    @Instantiated public let seam8: Seam^    @Instantiated public let seam9: Seam^    @Instantiated public let seam10: Seam^    @Instantiated public let seam11: Seam^    @Instantiated public let seam12: Seam^    @Instantiated public let seam13: Seam^    @Instantiated public let seam14: Seam^    @Instantiated public let seam15: Seam^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Api.self])^public struct LiveApi: Instantiable, Api {^    public init(session: Session) {^        self.session = session^    }^^    @Received public let session: Session^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(session: Session, seam0: Seam, seam1: Seam, seam2: Seam, seam3: Seam, seam4: Seam, seam5: Seam, seam6: Seam, seam7: Seam, seam8: Seam, seam9: Seam, seam10: Seam, seam11: Seam, seam12: Seam, seam13: Seam, seam14: Seam, seam15: Seam) {^        self.session = session^        self.seam0 = seam0^        self.seam1 = seam1^        self.seam2 = seam2^        self.seam3 = seam3^        self.seam4 = seam4^        self.seam5 = seam5^        self.seam6 = seam6^        self.seam7 = seam7^        self.seam8 = seam8^        self.seam9 = seam9^        self.seam10 = seam10^        self.seam11 = seam11^        self.seam12 = seam12^        self.seam13 = seam13^        self.seam14 = seam14^        self.seam15 = seam15^    }^^    @Instantiated public let session: Session^    @Instantiated public let seam0: Seam^    @Instantiated public let seam1: Seam^    @Instantiated public let seam2: Seam^    @Instantiated public let seam3: Seam^    @Instantiated public let seam4: Seam^    @Instantiated public let seam5: Seam^    @Instantiated public let seam6: Seam^    @Instantiated public let seam7: Seam^    @Instantiated public let seam8: Seam^    @Instantiated public let seam9: Seam^    @Instantiated public let seam10: Seam^    @Instantiated public let seam11: Seam^    @Instantiated public let seam12: Seam^    @Instantiated public let seam13: Seam^    @Instantiated public let seam14: Seam^    @Instantiated public let seam15: Seam^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(session: Session, seam0: Seam, seam1: Seam, seam2: Seam, seam3: Seam) {^        self.session = session^        self.seam0 = seam0^        self.seam1 = seam1^        self.seam2 = seam2^        self.seam3 = seam3^    }^^    @Instantiated public let session: Session^    @Instantiated public let seam0: Seam^    @Instantiated public let seam1: Seam^    @Instantiated public let seam2: Seam^    @Instantiated public let seam3: Seam^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(session: Session, seam0: Seam, seam1: Seam, seam2: Seam, seam3: Seam, seam4: Seam, seam5: Seam, seam6: Seam, seam7: Seam) {^        self.session = session^        self.seam0 = seam0^        self.seam1 = seam1^        self.seam2 = seam2^        self.seam3 = seam3^        self.seam4 = seam4^        self.seam5 = seam5^        self.seam6 = seam6^        self.seam7 = seam7^    }^^    @Instantiated public let session: Session^    @Instantiated public let seam0: Seam^    @Instantiated public let seam1: Seam^    @Instantiated public let seam2: Seam^    @Instantiated public let seam3: Seam^    @Instantiated public let seam4: Seam^    @Instantiated public let seam5: Seam^    @Instantiated public let seam6: Seam^    @Instantiated public let seam7: Seam^}
+	R~public protocol Held0 {}
+	R~@Instantiable(generateMock: .public)^public struct Home0: Instantiable {^    init(held0: any Held0) {^        self.held0 = held0^    }^^    @Instantiated public let held0: any Held0^}
+	R~public protocol Held1 {}
+	R~@Instantiable(generateMock: .public)^public struct Home1: Instantiable {^    init(held1: any Held1) {^        self.held1 = held1^    }^^    @Instantiated public let held1: any Held1^}
+	R~public protocol Held2 {}
+	R~@Instantiable(generateMock: .public)^public struct Home2: Instantiable {^    init(held2: any Held2) {^        self.held2 = held2^    }^^    @Instantiated public let held2: any Held2^}
+	R~public protocol Held3 {}
+	R~@Instantiable(generateMock: .public)^public struct Home3: Instantiable {^    init(held3: any Held3) {^        self.held3 = held3^    }^^    @Instantiated public let held3: any Held3^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(home0: Home0) {^        self.home0 = home0^    }^^    @Instantiated public let home0: Home0^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held0.self])^public struct Fill0: Instantiable, Held0 {^    public init(home1: Home1) {^        self.home1 = home1^    }^^    @Instantiated public let home1: Home1^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held1.self])^public struct Fill1: Instantiable, Held1 {^    public init(home2: Home2) {^        self.home2 = home2^    }^^    @Instantiated public let home2: Home2^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held2.self])^public struct Fill2: Instantiable, Held2 {^    public init(home3: Home3) {^        self.home3 = home3^    }^^    @Instantiated public let home3: Home3^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held3.self])^public struct Fill3: Instantiable, Held3 {^    public init() {}^}
+	R~public protocol Held4 {}
+	R~@Instantiable(generateMock: .public)^public struct Home4: Instantiable {^    init(held4: any Held4) {^        self.held4 = held4^    }^^    @Instantiated public let held4: any Held4^}
+	R~public protocol Held5 {}
+	R~@Instantiable(generateMock: .public)^public struct Home5: Instantiable {^    init(held5: any Held5) {^        self.held5 = held5^    }^^    @Instantiated public let held5: any Held5^}
+	R~public protocol Held6 {}
+	R~@Instantiable(generateMock: .public)^public struct Home6: Instantiable {^    init(held6: any Held6) {^        self.held6 = held6^    }^^    @Instantiated public let held6: any Held6^}
+	R~public protocol Held7 {}
+	R~@Instantiable(generateMock: .public)^public struct Home7: Instantiable {^    init(held7: any Held7) {^        self.held7 = held7^    }^^    @Instantiated public let held7: any Held7^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held3.self])^public struct Fill3: Instantiable, Held3 {^    public init(home4: Home4) {^        self.home4 = home4^    }^^    @Instantiated public let home4: Home4^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held4.self])^public struct Fill4: Instantiable, Held4 {^    public init(home5: Home5) {^        self.home5 = home5^    }^^    @Instantiated public let home5: Home5^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held5.self])^public struct Fill5: Instantiable, Held5 {^    public init(home6: Home6) {^        self.home6 = home6^    }^^    @Instantiated public let home6: Home6^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held6.self])^public struct Fill6: Instantiable, Held6 {^    public init(home7: Home7) {^        self.home7 = home7^    }^^    @Instantiated public let home7: Home7^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Held7.self])^public struct Fill7: Instantiable, Held7 {^    public init() {}^}
+	R~@Instantiable^public struct Layer0: Instantiable {^    public init(api: any Api, first: Layer1, second: Layer1, third: Layer1) {^        self.api = api^        self.first = first^        self.second = second^        self.third = third^    }^^    @Instantiated public let api: any Api^    @Instantiated public let first: Layer1^    @Instantiated public let second: Layer1^    @Instantiated public let third: Layer1^}
+	R~@Instantiable^public struct Layer1: Instantiable {^    public init(api: any Api, first: Layer2, second: Layer2, third: Layer2) {^        self.api = api^        self.first = first^        self.second = second^        self.third = third^    }^^    @Instantiated public let api: any Api^    @Instantiated public let first: Layer2^    @Instantiated public let second: Layer2^    @Instantiated public let third: Layer2^}
+	R~@Instantiable^public struct Layer2: Instantiable {^    public init(api: any Api) {^        self.api = api^    }^^    @Instantiated public let api: any Api^}
+	R~@Instantiable(generateDependencyTree: true, generateMock: .public)^public struct Office: Instantiable {^    public init(layer0: Layer0) {^        self.layer0 = layer0^    }^^    @Instantiated public let layer0: Layer0^}
+	R~@Instantiable^public struct Layer2: Instantiable {^    public init(api: any Api, first: Layer3, second: Layer3, third: Layer3) {^        self.api = api^        self.first = first^        self.second = second^        self.third = third^    }^^    @Instantiated public let api: any Api^    @Instantiated public let first: Layer3^    @Instantiated public let second: Layer3^    @Instantiated public let third: Layer3^}
+	R~@Instantiable^public struct Layer3: Instantiable {^    public init(api: any Api, first: Layer4, second: Layer4, third: Layer4) {^        self.api = api^        self.first = first^        self.second = second^        self.third = third^    }^^    @Instantiated public let api: any Api^    @Instantiated public let first: Layer4^    @Instantiated public let second: Layer4^    @Instantiated public let third: Layer4^}
+	R~@Instantiable^public struct Layer4: Instantiable {^    public init(api: any Api, first: Layer5, second: Layer5, third: Layer5) {^        self.api = api^        self.first = first^        self.second = second^        self.third = third^    }^^    @Instantiated public let api: any Api^    @Instantiated public let first: Layer5^    @Instantiated public let second: Layer5^    @Instantiated public let third: Layer5^}
+	R~@Instantiable^public struct Layer5: Instantiable {^    public init(api: any Api) {^        self.api = api^    }^^    @Instantiated public let api: any Api^}
+	R~@Instantiable^public struct Layer3: Instantiable {^    public init(api: any Api) {^        self.api = api^    }^^    @Instantiated public let api: any Api^}
+	R~@Instantiable^public struct Tag: Instantiable, Sendable {^    public init() {}^}
+	R~@Instantiable^public struct Entry0: Instantiable, Sendable {^    public init(page0Builder: SendableInstantiator<Page0>) {^        self.page0Builder = page0Builder^    }^^    @Instantiated public let page0Builder: SendableInstantiator<Page0>^}
+	R~@Instantiable^public struct Page0: Instantiable, Sendable {^    public init(reader0: Reader0, owner0: SendableLazilyInstantiated<Owner0>, entry0: SendableLazilyInstantiated<Entry0>) {^        self.reader0 = reader0^        self.owner0 = owner0^        self.entry0 = entry0^    }^^    @Instantiated public let reader0: Reader0^    @Instantiated public let owner0: SendableLazilyInstantiated<Owner0>^    @Instantiated public let entry0: SendableLazilyInstantiated<Entry0>^}
+	R~@Instantiable^public struct Owner0: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page0Builder: SendableInstantiator<Page0>) {^        self.tag = tag^        self.page0Builder = page0Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page0Builder: SendableInstantiator<Page0>^}
+	R~@Instantiable^public struct Reader0: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable^public struct Entry1: Instantiable, Sendable {^    public init(page1Builder: SendableInstantiator<Page1>) {^        self.page1Builder = page1Builder^    }^^    @Instantiated public let page1Builder: SendableInstantiator<Page1>^}
+	R~@Instantiable^public struct Page1: Instantiable, Sendable {^    public init(reader1: Reader1, owner1: SendableLazilyInstantiated<Owner1>, entry1: SendableLazilyInstantiated<Entry1>) {^        self.reader1 = reader1^        self.owner1 = owner1^        self.entry1 = entry1^    }^^    @Instantiated public let reader1: Reader1^    @Instantiated public let owner1: SendableLazilyInstantiated<Owner1>^    @Instantiated public let entry1: SendableLazilyInstantiated<Entry1>^}
+	R~@Instantiable^public struct Owner1: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page1Builder: SendableInstantiator<Page1>) {^        self.tag = tag^        self.page1Builder = page1Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page1Builder: SendableInstantiator<Page1>^}
+	R~@Instantiable^public struct Reader1: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable^public struct Entry2: Instantiable, Sendable {^    public init(page2Builder: SendableInstantiator<Page2>) {^        self.page2Builder = page2Builder^    }^^    @Instantiated public let page2Builder: SendableInstantiator<Page2>^}
+	R~@Instantiable^public struct Page2: Instantiable, Sendable {^    public init(reader2: Reader2, owner2: SendableLazilyInstantiated<Owner2>, entry2: SendableLazilyInstantiated<Entry2>) {^        self.reader2 = reader2^        self.owner2 = owner2^        self.entry2 = entry2^    }^^    @Instantiated public let reader2: Reader2^    @Instantiated public let owner2: SendableLazilyInstantiated<Owner2>^    @Instantiated public let entry2: SendableLazilyInstantiated<Entry2>^}
+	R~@Instantiable^public struct Owner2: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page2Builder: SendableInstantiator<Page2>) {^        self.tag = tag^        self.page2Builder = page2Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page2Builder: SendableInstantiator<Page2>^}
+	R~@Instantiable^public struct Reader2: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable^public struct Entry3: Instantiable, Sendable {^    public init(page3Builder: SendableInstantiator<Page3>) {^        self.page3Builder = page3Builder^    }^^    @Instantiated public let page3Builder: SendableInstantiator<Page3>^}
+	R~@Instantiable^public struct Page3: Instantiable, Sendable {^    public init(reader3: Reader3, owner3: SendableLazilyInstantiated<Owner3>, entry3: SendableLazilyInstantiated<Entry3>) {^        self.reader3 = reader3^        self.owner3 = owner3^        self.entry3 = entry3^    }^^    @Instantiated public let reader3: Reader3^    @Instantiated public let owner3: SendableLazilyInstantiated<Owner3>^    @Instantiated public let entry3: SendableLazilyInstantiated<Entry3>^}
+	R~@Instantiable^public struct Owner3: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page3Builder: SendableInstantiator<Page3>) {^        self.tag = tag^        self.page3Builder = page3Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page3Builder: SendableInstantiator<Page3>^}
+	R~@Instantiable^public struct Reader3: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable(generateMock: .public)^public struct Hub: Instantiable, Sendable {^    init(entry0: SendableLazilyInstantiated<Entry0>, entry1: SendableLazilyInstantiated<Entry1>, entry2: SendableLazilyInstantiated<Entry2>, entry3: SendableLazilyInstantiated<Entry3>) {^        self.entry0 = entry0^        self.entry1 = entry1^        self.entry2 = entry2^        self.entry3 = entry3^    }^^    @Instantiated public let entry0: SendableLazilyInstantiated<Entry0>^    @Instantiated public let entry1: SendableLazilyInstantiated<Entry1>^    @Instantiated public let entry2: SendableLazilyInstantiated<Entry2>^    @Instantiated public let entry3: SendableLazilyInstantiated<Entry3>^}
+	R~@Instantiable^public struct Entry4: Instantiable, Sendable {^    public init(page4Builder: SendableInstantiator<Page4>) {^        self.page4Builder = page4Builder^    }^^    @Instantiated public let page4Builder: SendableInstantiator<Page4>^}
+	R~@Instantiable^public struct Page4: Instantiable, Sendable {^    public init(reader4: Reader4, owner4: SendableLazilyInstantiated<Owner4>, entry4: SendableLazilyInstantiated<Entry4>) {^        self.reader4 = reader4^        self.owner4 = owner4^        self.entry4 = entry4^    }^^    @Instantiated public let reader4: Reader4^    @Instantiated public let owner4: SendableLazilyInstantiated<Owner4>^    @Instantiated public let entry4: SendableLazilyInstantiated<Entry4>^}
+	R~@Instantiable^public struct Owner4: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page4Builder: SendableInstantiator<Page4>) {^        self.tag = tag^        self.page4Builder = page4Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page4Builder: SendableInstantiator<Page4>^}
+	R~@Instantiable^public struct Reader4: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable^public struct Entry5: Instantiable, Sendable {^    public init(page5Builder: SendableInstantiator<Page5>) {^        self.page5Builder = page5Builder^    }^^    @Instantiated public let page5Builder: SendableInstantiator<Page5>^}
+	R~@Instantiable^public struct Page5: Instantiable, Sendable {^    public init(reader5: Reader5, owner5: SendableLazilyInstantiated<Owner5>, entry5: SendableLazilyInstantiated<Entry5>) {^        self.reader5 = reader5^        self.owner5 = owner5^        self.entry5 = entry5^    }^^    @Instantiated public let reader5: Reader5^    @Instantiated public let owner5: SendableLazilyInstantiated<Owner5>^    @Instantiated public let entry5: SendableLazilyInstantiated<Entry5>^}
+	R~@Instantiable^public struct Owner5: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page5Builder: SendableInstantiator<Page5>) {^        self.tag = tag^        self.page5Builder = page5Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page5Builder: SendableInstantiator<Page5>^}
+	R~@Instantiable^public struct Reader5: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable^public struct Entry6: Instantiable, Sendable {^    public init(page6Builder: SendableInstantiator<Page6>) {^        self.page6Builder = page6Builder^    }^^    @Instantiated public let page6Builder: SendableInstantiator<Page6>^}
+	R~@Instantiable^public struct Page6: Instantiable, Sendable {^    public init(reader6: Reader6, owner6: SendableLazilyInstantiated<Owner6>, entry6: SendableLazilyInstantiated<Entry6>) {^        self.reader6 = reader6^        self.owner6 = owner6^        self.entry6 = entry6^    }^^    @Instantiated public let reader6: Reader6^    @Instantiated public let owner6: SendableLazilyInstantiated<Owner6>^    @Instantiated public let entry6: SendableLazilyInstantiated<Entry6>^}
+	R~@Instantiable^public struct Owner6: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page6Builder: SendableInstantiator<Page6>) {^        self.tag = tag^        self.page6Builder = page6Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page6Builder: SendableInstantiator<Page6>^}
+	R~@Instantiable^public struct Reader6: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable^public struct Entry7: Instantiable, Sendable {^    public init(page7Builder: SendableInstantiator<Page7>) {^        self.page7Builder = page7Builder^    }^^    @Instantiated public let page7Builder: SendableInstantiator<Page7>^}
+	R~@Instantiable^public struct Page7: Instantiable, Sendable {^    public init(reader7: Reader7, owner7: SendableLazilyInstantiated<Owner7>, entry7: SendableLazilyInstantiated<Entry7>) {^        self.reader7 = reader7^        self.owner7 = owner7^        self.entry7 = entry7^    }^^    @Instantiated public let reader7: Reader7^    @Instantiated public let owner7: SendableLazilyInstantiated<Owner7>^    @Instantiated public let entry7: SendableLazilyInstantiated<Entry7>^}
+	R~@Instantiable^public struct Owner7: Instantiable, Sendable {^    public init(tag: SendableLazilyInstantiated<Tag>, page7Builder: SendableInstantiator<Page7>) {^        self.tag = tag^        self.page7Builder = page7Builder^    }^^    @Instantiated public let tag: SendableLazilyInstantiated<Tag>^    @Instantiated public let page7Builder: SendableInstantiator<Page7>^}
+	R~@Instantiable^public struct Reader7: Instantiable, Sendable {^    public init(tag: Tag?) {^        self.tag = tag^    }^^    @Received(onlyIfAvailable: true) public let tag: Tag?^}
+	R~@Instantiable(generateMock: .public)^public struct Hub: Instantiable, Sendable {^    init(entry0: SendableLazilyInstantiated<Entry0>, entry1: SendableLazilyInstantiated<Entry1>, entry2: SendableLazilyInstantiated<Entry2>, entry3: SendableLazilyInstantiated<Entry3>, entry4: SendableLazilyInstantiated<Entry4>, entry5: SendableLazilyInstantiated<Entry5>, entry6: SendableLazilyInstantiated<Entry6>, entry7: SendableLazilyInstantiated<Entry7>) {^        self.entry0 = entry0^        self.entry1 = entry1^        self.entry2 = entry2^        self.entry3 = entry3^        self.entry4 = entry4^        self.entry5 = entry5^        self.entry6 = entry6^        self.entry7 = entry7^    }^^    @Instantiated public let entry0: SendableLazilyInstantiated<Entry0>^    @Instantiated public let entry1: SendableLazilyInstantiated<Entry1>^    @Instantiated public let entry2: SendableLazilyInstantiated<Entry2>^    @Instantiated public let entry3: SendableLazilyInstantiated<Entry3>^    @Instantiated public let entry4: SendableLazilyInstantiated<Entry4>^    @Instantiated public let entry5: SendableLazilyInstantiated<Entry5>^    @Instantiated public let entry6: SendableLazilyInstantiated<Entry6>^    @Instantiated public let entry7: SendableLazilyInstantiated<Entry7>^}
+	R~@Instantiable^public struct A: Instantiable {^    public init(mark: Mark, bBuilder: Instantiator<B>) {^        self.mark = mark^        self.bBuilder = bBuilder^    }^^    @Instantiated public let mark: Mark^    @Received public let bBuilder: Instantiator<B>^}
+	R~@Instantiable^public struct B: Instantiable {^    public init(mark: Mark, aBuilder: Instantiator<A>, widget: any Widget) {^        self.mark = mark^        self.aBuilder = aBuilder^        self.widget = widget^    }^^    @Instantiated public let mark: Mark^    @Received public let aBuilder: Instantiator<A>^    @Instantiated public let widget: any Widget^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Flow: Instantiable {^    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let bBuilder: Instantiator<B>^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Widget.self])^public struct DefaultWidget: Instantiable, Widget {^    public init(mark: Mark) {^        self.mark = mark^    }^^    @Received public let mark: Mark^}
+	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(flow: Flow) {^        self.flow = flow^    }^^    @Instantiated public let flow: Flow^}
+	R~@Instantiable^public struct A: Instantiable {^    public init(mark: Mark, bBuilder: Instantiator<B>?, widget: any Widget) {^        self.mark = mark^        self.bBuilder = bBuilder^        self.widget = widget^    }^^    @Instantiated public let mark: Mark^    @Received(onlyIfAvailable: true) public let bBuilder: Instantiator<B>?^    @Instantiated public let widget: any Widget^}
+	R~@Instantiable^public struct B: Instantiable {^    public init(aBuilder: Instantiator<A>) {^        self.aBuilder = aBuilder^    }^^    @Received public let aBuilder: Instantiator<A>^}
+	R~@Instantiable^public struct Flow: Instantiable {^    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let bBuilder: Instantiator<B>^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Hub: Instantiable {^    public init(flow: Flow, a: A) {^        self.flow = flow^        self.a = a^    }^^    @Instantiated public let flow: Flow^    @Instantiated public let a: A^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Widget.self])^public struct DefaultWidget: Instantiable, Widget {^    public init(bBuilder: Instantiator<B>?, mark: Mark) {^        self.bBuilder = bBuilder^        self.mark = mark^    }^^    @Received(onlyIfAvailable: true) public let bBuilder: Instantiator<B>?^    @Received public let mark: Mark^}
+	R~@Instantiable(isRoot: true)^public struct Root: Instantiable {^    public init(hub: Hub) {^        self.hub = hub^    }^^    @Instantiated public let hub: Hub^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(cBuilder: Instantiator<C>, widget: any Widget) {^        self.cBuilder = cBuilder^        self.widget = widget^    }^^    @Received public let cBuilder: Instantiator<C>^    @Instantiated public let widget: any Widget^}
+	R~@Instantiable^public struct A: Instantiable {^    public init(mark: Mark, leaf: Leaf, widget: any Widget) {^        self.mark = mark^        self.leaf = leaf^        self.widget = widget^    }^^    @Instantiated public let mark: Mark^    @Instantiated public let leaf: Leaf^    @Instantiated public let widget: any Widget^}
+	R~@Instantiable^public struct B: Instantiable {^    public init(aBuilder: Instantiator<A>, leaf: Leaf) {^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Received public let aBuilder: Instantiator<A>^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable^public struct C: Instantiable {^    public init(bBuilder: Instantiator<B>, id: Int) {^        self.bBuilder = bBuilder^        self.id = id^    }^^    @Received public let bBuilder: Instantiator<B>^    @Forwarded public let id: Int^}
+	R~@Instantiable(generateDependencyTree: true)^public struct Flow: Instantiable {^    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf) {^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable(fulfillingAdditionalTypes: [Widget.self])^public struct DefaultWidget: Instantiable, Widget {^    public init(cBuilder: Instantiator<C>?, mark: Mark?) {^        self.cBuilder = cBuilder^        self.mark = mark^    }^^    @Received(onlyIfAvailable: true) public let cBuilder: Instantiator<C>?^    @Received(onlyIfAvailable: true) public let mark: Mark?^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(first: Leaf, second: Leaf) {^        self.first = first^        self.second = second^    }^^    @Instantiated public let first: Leaf^    @Instantiated public let second: Leaf^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level: Int = 1, name: String = "leaf") {^        self.level = level^        self.name = name^    }^^    let level: Int^    let name: String^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init() {}^^    public static func mock(level: Int = 1) -> Leaf {^        Leaf()^    }^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(_ level: Int = 1) {^        self.level = level^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level value: Int = 1) {^        level = value^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level: @autoclosure () -> Int = 1) {^        self.level = level()^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(level: Int = 1) {^        self.level = level^    }^^    public static func mock() -> Leaf {^        Leaf()^    }^^    let level: Int^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(onDone: @escaping () -> Void = {}) {^        self.onDone = onDone^    }^^    let onDone: () -> Void^}
+	R~public struct Leaf {^    let level: Int^}
+	R~@Instantiable^extension Leaf: Instantiable {^    public static func instantiate(level: Int = 1) -> Leaf {^        Leaf(level: level)^    }^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(leafBuilder: Instantiator<Leaf>) {^        self.leafBuilder = leafBuilder^    }^^    @Instantiated public let leafBuilder: Instantiator<Leaf>^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(name: String, flag: Bool = false) {^        self.name = name^        self.flag = flag^    }^^    @Forwarded public let name: String^    let flag: Bool^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(service: AnyService) {^        self.service = service^    }^^    @Instantiated(fulfilledByType: "DefaultService", erasedToConcreteExistential: true) public let service: AnyService^}
+	R~public final class AnyService: Service {^    public init(_ service: some Service) {^        self.service = service^    }^^    let service: any Service^}
+	R~@Instantiable^public struct DefaultService: Instantiable, Service {^    public init(retries: Int = 2) {^        self.retries = retries^    }^^    let retries: Int^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(shared: Shared, leaf: Leaf) {^        self.shared = shared^        self.leaf = leaf^    }^^    @Instantiated public let shared: Shared^    @Instantiated public let leaf: Leaf^}
+	R~@Instantiable^public struct Leaf: Instantiable {^    public init(first: Int = 1, shared: Shared, second: String = "two") {^        self.first = first^        self.shared = shared^        self.second = second^    }^^    let first: Int^    @Received public let shared: Shared^    let second: String^}
+	R~@Instantiable(generateMock: true)^public struct Root: Instantiable {^    public init(worker: Worker) {^        self.worker = worker^    }^^    @Instantiated public let worker: Worker^}
+	R~@Instantiable^public actor Worker: Instantiable {^    public init(limit: Int = 4) {^        self.limit = limit^    }^^    let limit: Int^}
 	"""
 
 	/// The apps, one a line: the numbers of their declarations in `declarationTable`, in order. A line's index is its seed.
@@ -2981,605 +4250,881 @@ extension GraphFuzzerCrossModuleFormerTests {
 	64 565 566 567 568 569 570
 	64 571 572 573 574 575 576
 	64 577 578 571 579 580 581 582
-	64 571 583 584 585 586
-	64 587 588 589 590 591
-	64 592 593 594 595 596
-	64 597 598 599 600 601 602 603
-	64 604 605 606 607 608 609
-	64 610 611 612 588 613 614 591
-	64 615 616 281
-	64 617 480 481 618 619 620 621
-	64 622 623 624 625
-	64 626 627 628 629 630
-	64 631 632 633 634
-	64 635 636 637 638
-	286 459 639 290 640 641 642 480 481
-	286 459 639 290 643 644 480 481
-	286 645 459 287 646 290 647 648 649 591 291
-	286 287 650 651 290 652 653
-	286 480 514 654 655 656 290 657 658 659 660 661
-	286 480 514 654 655 656 290 657 658 662 663 664 665
-	286 666 459 667 290 668 669
-	64 670 671
-	64 128 672 673 674 675
-	64 676 677 678 679 680
-	69 32 681 72 682 683 684 685
-	69 32 681 72 686 687 688
-	64 689 690 587 691 692 693 99
-	64 694 695 696 697 698
-	286 699 32 700 290 701 702
-	286 287 288 289 290 703 704 291 292
-	286 287 705 706 707 708 290 652 709 710
-	64 711 712 713 714 715 716
-	64 711 712 717 713 718 719 720 721 716
-	64 711 712 717 722 723 713 718 719 724 725 726 727 728 729 716
-	64 711 712 713 718 730 715 716
-	731 732 733 32 734 735 736 737
-	731 738 739 733 740 741 735 737
-	742 743 744 745 746 737
-	742 32 747 748 749 750 751 746 752 737
-	69 753 754 755 756 757 758 759 760 72 761 762 705 763
-	69 753 754 755 757 764 72 765 705 763
-	69 753 754 755 756 757 758 766 72 767 768 705 763
-	69 753 754 755 756 769 757 758 770 771 72 761 772 773 705 763
-	64 774 775 776 777 778 779 780
-	64 774 775 776 777 778 779 780 781 782 783 784 785 786 787
-	64 774 775 776 777 778 779 780 781 782 783 784 785 786 787 788 789 790 791 792 793 794 795 796 797 798 799 800 801
-	64 802 803 804 805 806 807 808
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 846 847 848 849 850 851 72 852 853
-	69 32 854 855 856 857 858 72 859 860
-	69 861 862 863 864 386 865 866 72 867
-	64 868 869 870 871 872 287
-	64 868 869 870 873 874 875 876 877 871 878 879 880 881 882 872 287
-	0 32 4 39 883 6 47 48 49
-	31 32 33 50 51 52 53 54 58 59 60 61 62 884 885 886 887 888 889 890 891 892 893 35 55 56 894
+	64 571 579 583 584 585
+	64 586 587 588 589 590
+	64 591 592 593 594 595
+	64 596 597 598 599 600 601 602
+	64 603 604 605 606 607 608
+	64 609 610 611 587 612 613 590
+	64 614 615 281
+	64 616 480 481 617 618 619 620
+	64 621 622 623 624
+	64 625 626 627 628 629
+	64 630 631 632 633
+	64 634 635 636 637
+	286 459 638 290 639 640 641 480 481
+	286 459 638 290 642 643 480 481
+	286 644 459 287 645 290 646 647 648 590 291
+	286 287 649 650 290 651 652
+	286 480 514 653 654 655 290 656 657 658 659 660
+	286 480 514 653 654 655 290 656 657 661 662 663 664
+	286 665 459 666 290 667 668
+	64 669 670
+	64 128 671 672 673 674
+	64 675 676 677 678 679
+	69 32 680 72 681 682 683 684
+	69 32 680 72 685 686 687
+	64 688 689 586 690 691 692 99
+	64 693 694 695 696 697
+	286 698 32 699 290 700 701
+	286 287 288 289 290 702 703 291 292
+	286 287 704 705 706 707 290 651 708 709
+	64 710 711 712 713 714 715
+	64 710 711 716 712 717 718 719 720 715
+	64 710 711 716 721 722 712 717 718 723 724 725 726 727 728 715
+	64 710 711 712 717 729 714 715
+	730 731 732 32 733 734 735 736
+	730 737 738 732 739 740 734 736
+	741 742 743 744 745 736
+	741 32 746 747 748 749 750 745 751 736
+	69 752 753 754 755 756 757 758 759 72 760 761 704 762
+	69 752 753 754 756 763 72 764 704 762
+	69 752 753 754 755 756 757 765 72 766 767 704 762
+	69 752 753 754 755 768 756 757 769 770 72 760 771 772 704 762
+	64 773 774 775 776 777 778 779
+	64 773 774 775 776 777 778 779 780 781 782 783 784 785 786
+	64 773 774 775 776 777 778 779 780 781 782 783 784 785 786 787 788 789 790 791 792 793 794 795 796 797 798 799 800
+	64 801 802 803 804 805 806 807
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 845 846 847 848 849 850 72 851 852
+	69 32 853 854 855 856 857 72 858 859
+	69 860 861 862 863 386 864 865 72 866
+	64 867 868 869 870 871 287
+	64 867 868 869 872 873 874 875 876 870 877 878 879 880 881 871 287
+	0 32 4 39 882 6 47 48 49
+	31 32 33 50 51 52 53 54 58 59 60 61 62 883 884 885 886 887 888 889 890 891 892 35 55 56 893
+	64 65 66 894
 	64 65 66 895
-	64 65 66 896
-	64 897 421 898 899 900 81 82
-	64 897 421 898 899 900 901 902 81 82
-	64 897 421 422 423 903 899 900 81 82
-	64 897 421 422 423 903 899 900 901 902 81 82
-	64 74 75 904 80 905 81 82
+	64 896 421 897 898 899 81 82
+	64 896 421 897 898 899 900 901 81 82
+	64 896 421 422 423 902 898 899 81 82
+	64 896 421 422 423 902 898 899 900 901 81 82
+	64 74 75 903 80 904 81 82
 	64 74 75 91 80 81 82
-	286 350 97 290 906 907 81
-	64 74 75 908 80 909 82
-	64 74 75 910 80 81 82
-	64 74 75 911 80 87 82
-	64 74 75 912 80 81 82
-	64 74 75 913 77 78 914 80 81 82
+	286 350 97 290 905 906 81
+	64 74 75 907 80 908 82
+	64 74 75 909 80 81 82
+	64 74 75 910 80 87 82
+	64 74 75 911 80 81 82
+	64 74 75 912 77 78 913 80 81 82
 	64 74 75 96 80 81 82
-	64 74 75 915 80 87 82
-	64 916 917 918 919 920 921
-	64 74 922 150 81 923
-	64 105 106 107 924 925 926 927 928 929 108 109 110 111 112 930 931 932 114 115 116 117
-	64 933 934
-	64 935 936
-	64 119 937
-	64 938 939 940
-	64 941 122 942
-	64 135 136 943 138 944 945 141 946 947 144 948 949 147 950 951
-	64 135 952 953 954 955 956 957 958 959 960 961 962 963
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 166 167 168 169 170 171 172
+	64 74 75 914 80 87 82
+	64 915 916 917 918 919 920
+	64 74 921 150 81 922
+	64 105 106 107 923 924 925 926 927 928 108 109 110 111 112 929 930 931 114 115 116 117
+	64 932 933
+	64 934 935
+	64 119 936
+	64 937 938 939
+	64 940 122 941
+	64 135 136 942 138 943 944 141 945 946 144 947 948 147 949 950
+	64 135 951 952 953 954 955 956 957 958 959 960 961 962
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 166 167 168 169 170 171 172
 	64 162 163 164 165 166 167 168 169 175 176 177 178 170 171 179 180 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 166 167 168 169 175 176 177 178 170 171 179 180 172
-	64 162 163 164 165 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 170 171 179 180 985 986 987 988 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 170 171 179 180 985 986 987 988 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 166 167 168 169 175 176 177 178 170 171 179 180 172
+	64 162 163 164 165 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 170 171 179 180 984 985 986 987 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 170 171 179 180 984 985 986 987 172
 	64 162 163 164 165 166 167 168 169 175 176 170 171 179 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 166 167 168 169 175 176 170 171 179 172
-	64 162 163 164 165 166 167 168 169 175 176 177 178 977 978 170 171 179 180 985 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 166 167 168 169 175 176 177 178 977 978 170 171 179 180 985 172
-	64 162 163 164 165 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 989 990 170 171 179 180 985 986 987 988 991 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 989 990 170 171 179 180 985 986 987 988 991 172
-	64 162 173 964 965 966 967 968 969 164 970 971 972 973 974 975 976 174 166 167 168 169 175 176 177 178 170 171 179 180 181
-	64 162 173 964 965 966 967 968 969 164 970 971 972 973 974 975 976 174 166 167 168 169 170 171 181
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 166 167 168 169 175 176 170 171 179 172
+	64 162 163 164 165 166 167 168 169 175 176 177 178 976 977 170 171 179 180 984 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 166 167 168 169 175 176 177 178 976 977 170 171 179 180 984 172
+	64 162 163 164 165 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 988 989 170 171 179 180 984 985 986 987 990 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 988 989 170 171 179 180 984 985 986 987 990 172
+	64 162 173 963 964 965 966 967 968 164 969 970 971 972 973 974 975 174 166 167 168 169 175 176 177 178 170 171 179 180 181
+	64 162 173 963 964 965 966 967 968 164 969 970 971 972 973 974 975 174 166 167 168 169 170 171 181
 	64 162 173 164 165 174 166 167 168 169 170 171 181
-	64 162 173 164 165 174 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 170 171 179 180 985 986 987 988 181
-	64 162 173 964 965 966 967 968 969 164 970 971 972 973 974 975 976 174 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 170 171 179 180 985 986 987 988 181
+	64 162 173 164 165 174 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 170 171 179 180 984 985 986 987 181
+	64 162 173 963 964 965 966 967 968 164 969 970 971 972 973 974 975 174 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 170 171 179 180 984 985 986 987 181
 	64 162 173 164 165 174 166 167 168 169 175 176 170 171 179 181
-	64 162 173 164 165 174 166 167 168 169 175 176 177 178 977 978 170 171 179 180 985 181
-	64 162 173 964 965 966 967 968 969 164 970 971 972 973 974 975 976 174 166 167 168 169 175 176 170 171 179 181
-	64 162 173 964 965 966 967 968 969 164 970 971 972 973 974 975 976 174 166 167 168 169 175 176 177 178 977 978 170 171 179 180 985 181
-	64 162 173 164 165 174 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 989 990 170 171 179 180 985 986 987 988 991 181
-	64 162 173 964 965 966 967 968 969 164 970 971 972 973 974 975 976 174 166 167 168 169 175 176 177 178 977 978 979 980 981 982 983 984 989 990 170 171 179 180 985 986 987 988 991 181
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 1008 1009 172 458 1010
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 177 178 1008 1009 1011 1012 172 458 1010
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 1008 1009 1011 172 458 1010
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 177 178 977 978 1008 1009 1011 1012 1013 172 458 1010
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 1008 1009 172 458
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 1014 1015 172 458 1016 1017
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 1014 1015 1018 172 458 1016 1017 1019
-	64 992 993 994 995 996 997 998 1020 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 1014 1015 172 458 1016 1017
-	64 992 993 994 995 996 997 998 1020 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 1014 1015 1018 172 458 1016 1017 1019
-	64 162 163 164 165 1021 1022 1023 1024 1025 166 167 168 169 1026 1027 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 1021 1022 1023 1028 1029 1030 1031 1032 1033 1024 1034 1035 1036 1037 1038 1039 1040 166 167 168 169 1026 1027 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 1021 1022 1023 1028 1029 1030 1031 1032 1033 1024 1034 1035 1036 1037 1038 1039 1040 166 167 168 169 175 176 177 178 1026 1027 1041 1042 172
-	64 162 163 164 165 1021 1022 1023 1024 1025 166 167 168 169 175 176 177 178 1026 1027 1041 1042 172
-	64 162 163 164 165 1021 1022 1023 1024 1025 166 167 168 169 175 176 1026 1027 1041 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 1021 1022 1023 1028 1029 1030 1031 1032 1033 1024 1034 1035 1036 1037 1038 1039 1040 166 167 168 169 175 176 1026 1027 1041 172
-	64 162 163 964 965 966 967 968 969 164 970 971 972 973 974 975 976 1021 1022 1023 1028 1029 1030 1031 1032 1033 1024 1034 1035 1036 1037 1038 1039 1040 166 167 168 169 175 176 177 178 977 978 1026 1027 1041 1042 1043 172
-	64 162 163 164 165 1021 1022 1023 1024 1025 166 167 168 169 175 176 177 178 977 978 1026 1027 1041 1042 1043 172
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 177 178 1008 1009 1011 1012 172 458
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 1008 1009 1011 172 458
-	64 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 177 178 977 978 1008 1009 1011 1012 1013 172 458
-	64 992 993 994 995 996 997 998 1020 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 177 178 1008 1009 1011 1012 172 458
-	64 992 993 994 995 996 997 998 1020 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 1008 1009 172 458
-	64 992 993 994 995 996 997 998 1020 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 1008 1009 1011 172 458
-	64 992 993 994 995 996 997 998 1020 1000 1001 1002 1003 1004 1005 1006 1007 166 167 168 169 175 176 177 178 977 978 1008 1009 1011 1012 1013 172 458
-	64 205 206 1044 422 423 1045 1046
-	64 1047 182 183 1048 1049 187 189 272
-	64 197 182 1050 213 1051 1052 199 200 1053 1054
-	64 205 206 207 208 1055 1056 1057 1058 209 210 211 212 213
+	64 162 173 164 165 174 166 167 168 169 175 176 177 178 976 977 170 171 179 180 984 181
+	64 162 173 963 964 965 966 967 968 164 969 970 971 972 973 974 975 174 166 167 168 169 175 176 170 171 179 181
+	64 162 173 963 964 965 966 967 968 164 969 970 971 972 973 974 975 174 166 167 168 169 175 176 177 178 976 977 170 171 179 180 984 181
+	64 162 173 164 165 174 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 988 989 170 171 179 180 984 985 986 987 990 181
+	64 162 173 963 964 965 966 967 968 164 969 970 971 972 973 974 975 174 166 167 168 169 175 176 177 178 976 977 978 979 980 981 982 983 988 989 170 171 179 180 984 985 986 987 990 181
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 1007 1008 172 458 1009
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 177 178 1007 1008 1010 1011 172 458 1009
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 1007 1008 1010 172 458 1009
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 177 178 976 977 1007 1008 1010 1011 1012 172 458 1009
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 1007 1008 172 458
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 1013 1014 172 458 1015 1016
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 1013 1014 1017 172 458 1015 1016 1018
+	64 991 992 993 994 995 996 997 1019 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 1013 1014 172 458 1015 1016
+	64 991 992 993 994 995 996 997 1019 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 1013 1014 1017 172 458 1015 1016 1018
+	64 162 163 164 165 1020 1021 1022 1023 1024 166 167 168 169 1025 1026 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 1020 1021 1022 1027 1028 1029 1030 1031 1032 1023 1033 1034 1035 1036 1037 1038 1039 166 167 168 169 1025 1026 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 1020 1021 1022 1027 1028 1029 1030 1031 1032 1023 1033 1034 1035 1036 1037 1038 1039 166 167 168 169 175 176 177 178 1025 1026 1040 1041 172
+	64 162 163 164 165 1020 1021 1022 1023 1024 166 167 168 169 175 176 177 178 1025 1026 1040 1041 172
+	64 162 163 164 165 1020 1021 1022 1023 1024 166 167 168 169 175 176 1025 1026 1040 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 1020 1021 1022 1027 1028 1029 1030 1031 1032 1023 1033 1034 1035 1036 1037 1038 1039 166 167 168 169 175 176 1025 1026 1040 172
+	64 162 163 963 964 965 966 967 968 164 969 970 971 972 973 974 975 1020 1021 1022 1027 1028 1029 1030 1031 1032 1023 1033 1034 1035 1036 1037 1038 1039 166 167 168 169 175 176 177 178 976 977 1025 1026 1040 1041 1042 172
+	64 162 163 164 165 1020 1021 1022 1023 1024 166 167 168 169 175 176 177 178 976 977 1025 1026 1040 1041 1042 172
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 177 178 1007 1008 1010 1011 172 458
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 1007 1008 1010 172 458
+	64 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 177 178 976 977 1007 1008 1010 1011 1012 172 458
+	64 991 992 993 994 995 996 997 1019 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 177 178 1007 1008 1010 1011 172 458
+	64 991 992 993 994 995 996 997 1019 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 1007 1008 172 458
+	64 991 992 993 994 995 996 997 1019 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 1007 1008 1010 172 458
+	64 991 992 993 994 995 996 997 1019 999 1000 1001 1002 1003 1004 1005 1006 166 167 168 169 175 176 177 178 976 977 1007 1008 1010 1011 1012 172 458
+	64 205 206 1043 422 423 1044 1045
+	64 1046 182 183 1047 1048 187 189 272
+	64 197 182 1049 213 1050 1051 199 200 1052 1053
+	64 205 206 207 208 1054 1055 1056 1057 209 210 211 212 213
 	64 205 206 209 210 211 212 213
-	64 197 182 1059 1060 204
-	64 1061 182 199 1062 204
-	64 1063 1064 1065 1066 204
-	64 205 206 207 208 1055 1056 1057 1058 1044 422 423 1067
-	64 205 206 1044 422 423 1067
-	64 205 206 207 208 1044 422 423 1067
-	64 223 224 219 1068 221
-	64 217 218 219 1068 221
-	64 217 218 1069 1068 1070 222
-	64 1061 182 199 200 1071
-	64 205 206 1044 1072 1073 1074 1075
-	64 205 206 1044 422 1076 1077 1078
-	64 205 206 1044 422 423 1045 1079 1077 1078
-	64 205 206 1044 1072 1080 1081 1082 1074 1075 1083 1084
-	64 205 206 1044 422 423 1045 1085 1086 1087 1088 1089 1077 1078
-	64 205 206 1044 1072 1080 1081 1090 1091 1092 1093 1094 1074 1075 1083 1084 1095 1096 1097 1098
-	193 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 196 247 251 252 1099 249 250
-	64 205 206 207 208 1044 422 423 1045 1046
-	64 205 206 207 208 1055 1056 1057 1058 1044 422 423 1045 1085 1086 1087 1088 1100
-	64 205 206 1044 422 1101
-	64 197 182 213 1102 1103 199 1104 1054
+	64 197 182 1058 1059 204
+	64 1060 182 199 1061 204
+	64 1062 1063 1064 1065 204
+	64 205 206 207 208 1054 1055 1056 1057 1043 422 423 1066
+	64 205 206 1043 422 423 1066
+	64 205 206 207 208 1043 422 423 1066
+	64 223 224 219 1067 221
+	64 217 218 219 1067 221
+	64 217 218 1068 1067 1069 222
+	64 1060 182 199 200 1070
+	64 205 206 1043 1071 1072 1073 1074
+	64 205 206 1043 422 1075 1076 1077
+	64 205 206 1043 422 423 1044 1078 1076 1077
+	64 205 206 1043 1071 1079 1080 1081 1073 1074 1082 1083
+	64 205 206 1043 422 423 1044 1084 1085 1086 1087 1088 1076 1077
+	64 205 206 1043 1071 1079 1080 1089 1090 1091 1092 1093 1073 1074 1082 1083 1094 1095 1096 1097
+	193 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 196 247 251 252 1098 249 250
+	64 205 206 207 208 1043 422 423 1044 1045
+	64 205 206 207 208 1054 1055 1056 1057 1043 422 423 1044 1084 1085 1086 1087 1099
+	64 205 206 1043 422 1100
+	64 197 182 213 1101 1102 199 1103 1053
 	64 217 218 219 225 221
-	64 1105 1106 1107 1108
-	64 1109 1110 1111 187 266 199 267
-	64 197 182 1112 1113 287
-	64 197 182 199 1113 287
-	64 197 182 258 1114 199 1115
-	64 197 182 1050 213 1116 1052 199 200 1053 1054
-	64 197 182 1050 213 1117 1052 1118 200 1053 1054
-	64 197 182 1050 213 1051 1052 1118 200 1053 1054
-	64 1047 182 187 189 272
-	64 1119 1120 258 452
-	64 1121 1122 1123 1124 1125 1126
-	64 1121 1122 1127 1126
-	64 197 1128 182 1129 386
-	64 197 182 1130 266 199 267
-	64 197 182 1131 1132 840
-	64 197 182 1133 266 199 267
-	64 205 206 209 210 211 1134
-	64 205 206 207 208 209 210 211 1134
-	64 205 206 207 208 1055 1056 1057 1058 209 210 211 1134
+	64 1104 1105 1106 1107
+	64 1108 1109 1110 187 266 199 267
+	64 197 182 1111 1112 287
+	64 197 182 199 1112 287
+	64 197 182 258 1113 199 1114
+	64 197 182 1049 213 1115 1051 199 200 1052 1053
+	64 197 182 1049 213 1116 1051 1117 200 1052 1053
+	64 197 182 1049 213 1050 1051 1117 200 1052 1053
+	64 1046 182 187 189 272
+	64 1118 1119 258 452
+	64 1120 1121 1122 1123 1124 1125
+	64 1120 1121 1126 1125
+	64 197 1127 182 1128 386
+	64 197 182 1129 266 199 267
+	64 197 182 1130 1131 839
+	64 197 182 1132 266 199 267
+	64 205 206 209 210 211 1133
+	64 205 206 207 208 209 210 211 1133
+	64 205 206 207 208 1054 1055 1056 1057 209 210 211 1133
 	64 189 272 187 271 270 269 268 182 197
+	286 287 288 289 290 291 292 293 1134
 	286 287 288 289 290 291 292 293 1135
-	286 287 288 289 290 291 292 293 1136
-	286 287 650 290 293 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 1137 1138 1139
-	64 321 326 327 328 329 330 331 332 1140 1141 1142 172 1143 337
+	286 287 649 290 293 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 1136 1137 1138
+	64 321 326 327 328 329 330 331 332 1139 1140 1141 172 1142 337
 	64 321 326 327 328 329 330 331 332 341 342 344 345 346 347 172 337
-	64 1144 331 341 342 1145 1146 344 345 346 347 172
-	64 321 349 331 332 341 342 344 345 346 347 1147
-	64 350 97 351 352 1148 1149 81
-	64 350 97 351 352 1148 1149 1150 1151 1152 1153 81
-	64 97 1154 1155 1156 1157 1158 1159
-	64 97 1154 1155 1156 1160 1161 1162 1163 1164 1158 1159
-	64 97 1154 1155 1165 1166 1167 1168 1169 1170 1156 1160 1161 1162 1163 1171 1172 1173 1158 1159
-	64 41 42 43 44 1174 1175 1176 1177
-	64 41 42 43 44 45 1178 1179 1180 1174 1175 1176 1181 1182 1183 1184 1185
-	64 41 42 1186 1187 1188 1189 1190 1191 43 44 45 1178 1179 1180 1192 1193 1174 1175 1194 1195 1196 1197 1198 1199 1176 1181 1182 1183 1184 1200 1201 1202
-	64 422 423 1045 1203 205 206 207 208 1044
-	64 422 423 1045 1085 1086 1087 1088 1204 205 206 207 208 1055 1056 1057 1058 1044
-	64 422 1205 1206 1207 1208 1209 1210 1211 423 1045 1085 1086 1087 1088 1212 1213 205 206 1214 1215 1216 1217 1218 1219 207 208 1055 1056 1057 1058 1220 1221 1044
-	64 1222 1223 1224 1225 1226 1227 1228 1229 1230 1231
-	64 1222 1223 1232 1233 1224 1225 1234 1235 1226 1227 1228 1229 1236 1237 1238 1239 1230 1231 1240 1241
-	64 1222 1223 1232 1233 1242 1243 1244 1245 1224 1225 1234 1235 1246 1247 1248 1249 1226 1227 1250 1251 1252 1253 1254 1255 1228 1229 1236 1237 1238 1239 1256 1257 1230 1231 1240 1241 1258 1259 1260 1261
-	64 359 80 351 352 1148 1149 81
-	64 359 80 351 352 1148 1149 1150 1151 1152 1153 81
-	64 1262 1263 1264 1265 1266 97 1267 1268 82
-	64 1269 97 1270 1271 1272 1273 1274 1275 82
-	64 1276 97 1277 1278 1279 1280 1281 1282 82
-	64 1276 97 1277 1283 1272 1284 1285 1282 82
-	64 1269 97 1270 1286 1279 1273 1287 1275 82
-	64 1288 97 1270 1289 1279 1290 1287 1291 82
-	64 1292 97 1293 1271 1272 1284 1274 1282 82
-	64 1294 97 1270 1289 1295 1290 1287 1275 82
-	64 1296 97 1270 1297 1298 1273 1274 1275 82
-	64 1299 97 1300 1289 1272 1280 1274 1301 82
-	64 1302 97 1270 1303 1279 1304 1287 1275 82
-	64 1305 97 1277 1297 1298 1284 1306 1282 82
-	64 1296 97 1270 1289 1307 1273 1274 1282 82
-	64 1308 97 1309 1297 1279 1310 1274 1282 82
-	64 1308 97 1311 1289 1272 1312 1287 1275 82
-	64 1313 97 1270 1314 1279 1280 1274 1315 82
-	64 1316 97 1270 1289 1279 1290 1306 1282 82
-	64 1317 97 1277 1297 1272 1284 1318 1319 82
-	64 1320 97 1277 1278 1307 1280 1274 1282 82
-	64 1321 97 1270 1297 1322 1284 1323 1275 82
-	64 1308 97 1324 1297 1272 1325 1274 1275 82
-	64 1326 1327 1328 187 1329 272
-	64 1330 1331 1332 1333 187 1334 272
-	64 197 182 187 189 1335
-	64 1336 1337 1338 1339 1340 1341
-	64 197 182 384 1329 272
-	64 1342 182 1343 189 272
-	64 1047 182 187 189 1344
-	64 375 182 376 377 378 1345 391
-	64 1346 1347 182 1348 1349
-	64 1350 182 187 189 272
-	64 197 182 383 1351 386 388
-	64 409 410 1328 1352 1343 1329 272
-	64 1353 182 187 189 272
-	64 1047 1354 187 189 272
+	64 1143 331 341 342 1144 1145 344 345 346 347 172
+	64 321 349 331 332 341 342 344 345 346 347 1146
+	64 350 97 351 352 1147 1148 81
+	64 350 97 351 352 1147 1148 1149 1150 1151 1152 81
+	64 97 1153 1154 1155 1156 1157 1158
+	64 97 1153 1154 1155 1159 1160 1161 1162 1163 1157 1158
+	64 97 1153 1154 1164 1165 1166 1167 1168 1169 1155 1159 1160 1161 1162 1170 1171 1172 1157 1158
+	64 41 42 43 44 1173 1174 1175 1176
+	64 41 42 43 44 45 1177 1178 1179 1173 1174 1175 1180 1181 1182 1183 1184
+	64 41 42 1185 1186 1187 1188 1189 1190 43 44 45 1177 1178 1179 1191 1192 1173 1174 1193 1194 1195 1196 1197 1198 1175 1180 1181 1182 1183 1199 1200 1201
+	64 422 423 1044 1202 205 206 207 208 1043
+	64 422 423 1044 1084 1085 1086 1087 1203 205 206 207 208 1054 1055 1056 1057 1043
+	64 422 1204 1205 1206 1207 1208 1209 1210 423 1044 1084 1085 1086 1087 1211 1212 205 206 1213 1214 1215 1216 1217 1218 207 208 1054 1055 1056 1057 1219 1220 1043
+	64 1221 1222 1223 1224 1225 1226 1227 1228 1229 1230
+	64 1221 1222 1231 1232 1223 1224 1233 1234 1225 1226 1227 1228 1235 1236 1237 1238 1229 1230 1239 1240
+	64 1221 1222 1231 1232 1241 1242 1243 1244 1223 1224 1233 1234 1245 1246 1247 1248 1225 1226 1249 1250 1251 1252 1253 1254 1227 1228 1235 1236 1237 1238 1255 1256 1229 1230 1239 1240 1257 1258 1259 1260
+	64 359 80 351 352 1147 1148 81
+	64 359 80 351 352 1147 1148 1149 1150 1151 1152 81
+	64 1261 1262 1263 1264 1265 97 1266 1267 82
+	64 1268 97 1269 1270 1271 1272 1273 1274 82
+	64 1275 97 1276 1277 1278 1279 1280 1281 82
+	64 1275 97 1276 1282 1271 1283 1284 1281 82
+	64 1268 97 1269 1285 1278 1272 1286 1274 82
+	64 1287 97 1269 1288 1278 1289 1286 1290 82
+	64 1291 97 1292 1270 1271 1283 1273 1281 82
+	64 1293 97 1269 1288 1294 1289 1286 1274 82
+	64 1295 97 1269 1296 1297 1272 1273 1274 82
+	64 1298 97 1299 1288 1271 1279 1273 1300 82
+	64 1301 97 1269 1302 1278 1303 1286 1274 82
+	64 1304 97 1276 1296 1297 1283 1305 1281 82
+	64 1295 97 1269 1288 1306 1272 1273 1281 82
+	64 1307 97 1308 1296 1278 1309 1273 1281 82
+	64 1307 97 1310 1288 1271 1311 1286 1274 82
+	64 1312 97 1269 1313 1278 1279 1273 1314 82
+	64 1315 97 1269 1288 1278 1289 1305 1281 82
+	64 1316 97 1276 1296 1271 1283 1317 1318 82
+	64 1319 97 1276 1277 1306 1279 1273 1281 82
+	64 1320 97 1269 1296 1321 1283 1322 1274 82
+	64 1307 97 1323 1296 1271 1324 1273 1274 82
+	64 1325 1326 1327 187 1328 272
+	64 1329 1330 1331 1332 187 1333 272
+	64 197 182 187 189 1334
+	64 1335 1336 1337 1338 1339 1340
+	64 197 182 384 1328 272
+	64 1341 182 1342 189 272
+	64 1046 182 187 189 1343
+	64 375 182 376 377 378 1344 391
+	64 1345 1346 182 1347 1348
+	64 1349 182 187 189 272
+	64 197 182 383 1350 386 388
+	64 409 410 1327 1351 1342 1328 272
+	64 1352 182 187 189 272
+	64 1046 1353 187 189 272
 	64 197 182 187 189 272
-	64 375 389 1355 376 377 378 380
-	64 197 1356 1357 1358 1359 1360 1361 1362
-	64 1363 182 376 377 378 1345 1364
-	64 1365 182 417 418 199 267
+	64 375 389 1354 376 377 378 380
+	64 197 1355 1356 1357 1358 1359 1360 1361
+	64 1362 182 376 377 378 1344 1363
+	64 1364 182 417 418 199 267
 	64 258 385 393 394 395 396 386 401
 	64 258 385 393 394 386 401
-	64 197 1366 1358 1334 1361 1362
+	64 197 1365 1357 1333 1360 1361
 	64 187 189 402 394 272
 	64 187 189 402 394 403 396 272
-	64 197 182 1367 1368 272
-	64 197 182 384 385 1369 272
-	64 197 1370 1133 266 199 267
-	64 420 421 1371 384 334 335 425 426 272
+	64 197 182 1366 1367 272
+	64 197 182 384 385 1368 272
+	64 197 1369 1132 266 199 267
+	64 420 421 1370 384 334 335 425 426 272
 	64 420 421 422 423 424 384 334 335 272
-	64 420 421 1371 384 334 335 425 426 1372 1373 1374 1375 272
-	64 420 421 1371 384 334 335 272
-	64 420 421 422 423 424 384 334 335 425 426 1372 1373 1374 1375 272
-	64 420 421 422 423 1045 1085 1086 1087 1376 384 334 335 272
-	64 420 421 422 423 1045 1085 1086 1087 1376 384 334 335 425 426 1372 1373 1374 1375 272
-	64 420 421 422 423 1045 1085 1086 1087 1376 384 334 335 425 426 272
-	64 1377 1378 1379 1380 1381 97
-	64 1382 1383 1384 1385 1386 1387 458
+	64 420 421 1370 384 334 335 425 426 1371 1372 1373 1374 272
+	64 420 421 1370 384 334 335 272
+	64 420 421 422 423 424 384 334 335 425 426 1371 1372 1373 1374 272
+	64 420 421 422 423 1044 1084 1085 1086 1375 384 334 335 272
+	64 420 421 422 423 1044 1084 1085 1086 1375 384 334 335 425 426 1371 1372 1373 1374 272
+	64 420 421 422 423 1044 1084 1085 1086 1375 384 334 335 425 426 272
+	64 1376 1377 1378 1379 1380 97
+	64 1381 1382 1383 1384 1385 1386 458
 	64 197 182 258 268 385 452
-	64 1388 1389 1390 1391 1392 1393 1394 1395 1396 1397 1398 1399 1400 1401 1402 1403 1404 1405 1406 1407 1408 1409 1410 1411 1412 1413 258
-	64 258 1413 1412 1411 1410 1409 1408 1407 1406 1405 1404 1403 1402 1401 1400 1399 1398 1397 1396 1395 1394 1393 1392 1391 1390 1389 1388
-	64 433 434 435 1414 71 436
-	64 453 1415 1416 1417 455 209 210 211 1418 458
-	64 453 1415 1416 1417 1419 1420 1421 1422 455 209 210 211 1418 458
-	64 453 1415 455 209 210 211 1418 458
-	64 1423 1424 258 1425 1426 1427 1428
-	64 1382 1383 1429 1386 1387 458
-	64 1430 1431 1432 1433 386 1434
-	64 1435 1436 258 1114 199 200
-	64 438 213 1107 1437 1438
-	64 453 1415 1439 1440 1441 1442
-	64 197 182 258 1443 199 1115
-	64 1444 1445 1446 1059 1447 458
-	64 1448 1449 1450 1451 455 1452 1453 1454 1455 1456
-	64 1457 1458 1459 1460 455 1461 1453 1454 1455 1456 1462 1463 1464 1465
-	64 1466 1467 1468 1469 455 1470 1453 1454 1455 1456 1462 1463 1464 1465 1471 1472 1473 1474 1475 1476 1477 1478
-	64 1479 1379 1480 455 1481 458
-	286 465 466 467 468 290 1482 1483 1066 1484 1485 472 473
-	286 465 466 467 468 290 1482 1486 471 472 1487
-	286 465 466 467 468 290 1482 1488 471 472 473
-	64 474 1489 476 477 1490 1491 1492 1493
-	64 474 1489 476 477 1490 1494 1492 1493 1495 1496 1497 1498 1499 1500 1501 1502
-	64 474 1489 476 1503 1490 1504 1492 1505 1495 1506 1497 1507 1499 1508 1501 1509
-	64 474 1510 476 1503 1490 1494 1492 1493 1495 1496 1497 1498 1499 1500 1501 1502
-	64 474 1510 476 477 1490 1504 1492 1493 1495 1496 1497 1498 1499 1500 1501 1502
-	64 474 1510 476 477 1490 1494 1492 1505 1495 1496 1497 1498 1499 1500 1501 1502
-	64 474 1510 476 477 1490 1494 1492 1493 1495 1506 1497 1498 1499 1500 1501 1502
-	64 474 1510 476 477 1490 1494 1492 1493 1495 1496 1497 1507 1499 1500 1501 1502
-	64 474 1510 476 477 1490 1494 1492 1493 1495 1496 1497 1498 1499 1508 1501 1502
-	64 474 1510 476 477 1490 1494 1492 1493 1495 1496 1497 1498 1499 1500 1501 1509
-	64 1511 480 481 491 492 493 494 495 496 497 498
-	64 1512 1513 480 481 1514 1515 1516
-	64 1517 543 480 514 1518 1519 1520
-	64 1521 1522 480 514 1523 1524 1525 1526
-	64 1527 1528 480 514 499 500 1529
-	64 1530 543 480 514 1531
-	64 1532 1533 1534 480 514 547
-	64 542 1535 480 514 1536 521
-	64 1537 1538 1539 480 514 1540 521
-	64 1541 480 514 1542 1543 1544 521 1545
-	64 1517 1546 480 514 1547
-	64 480 514 1548 1549 1550 1551
-	64 542 1546 480 514 1552 1553
-	64 1554 1555 1556 480 514 1557 547
-	64 537 480 514 538 1558 540 1559
-	64 1560 1561 1562 480 514 1563 1564
-	64 1565 480 514 1566 1567 1568 518
-	64 1569 480 514 499 500 1570
-	64 1571 480 514 1572 1573
-	64 1574 480 514 1575 1576 1577 1578
-	64 542 1546 480 514 1579 1580
-	64 1581 543 1556 480 514 1557 1582 1583
-	64 1584 543 1556 480 514 1585 1586
-	64 1584 543 1556 480 514 1585 1587
-	64 1588 543 1589 1556 480 514 1590 547
-	64 1591 480 514 1592 500 1529
-	64 1593 480 514 499 1594 1595 500 1529
-	64 1596 1597 1598 480 514 1599 500 1529
-	64 480 514 1600 1601 521 1545
-	64 1569 480 514 499 500 1602
-	64 1569 480 514 499 500 1529
-	64 1603 1604 1605 1598 480 514 499 500 1529
-	64 1584 543 1556 480 514 1606 1587 1607
-	64 1608 549 550 1609 1610 1611 555
-	64 1612 549 550 1613 1614 1615
-	64 1616 549 550 1617 1618
-	64 1619 549 550 1611 1620
-	64 1621 549 550 1622 1623 1610 1611 555
-	64 1624 549 550 1625 1626
-	64 1624 549 550 1625 1627
-	64 1628 549 550 1629 1630
-	64 1631 1632 549 550 1629 1630
-	64 1631 1633 549 550 1629 1630
-	64 1634 1635 549 550 1636 1637
-	64 548 549 550 1638 1610 1639 1640 555
-	64 1641 549 550 1610 1611 555
-	64 1642 1643 1644
-	64 1645 1646 1647 1648 1649 1650 1651 1652 1653 1654 1655 1656 1657 1658 1659 1660 1661 1662 1663 1664 1665
-	64 1666 749 1667
-	64 1668 1669 571 579 1670
-	64 1671 559 560 561 562 563 564
-	64 1666 749 1672 1673
-	64 1666 749 571 579 1674 1675
-	64 1666 749 571 579 580 1674 1676
-	64 1677 571 579 1678 1679
-	64 1680 1681 571 572 1682
-	64 1683 1684 1685
-	64 1686 1687 1688
-	64 1689 578 1690 1691
-	64 1692 1693 1694 571 572 1695
-	64 1696 1697 1698
-	64 1699 1700 1701 1702 1703
-	64 1699 1700 1701 1704 1705 1706 1707 1703
-	64 1699 1700 1701 1704 1708 1709 1710 1711 1712 1713 1705 1706 1714 1715 1716 1717 1718 1719 1720 1703
-	64 1721 1722 1723 588 1724 590 591
-	64 1721 1722 1723 588 1725 590 591
-	64 1721 1723 588 589 590 591
-	64 597 1726 600 1727 1728 1729 603
-	64 597 1726 600 1727 1728 1729 1730
-	64 597 1726 600 1731 1728 1729 603
-	64 597 1726 600 1731 1728 1729 1730
-	64 1732 1733 1734 1735 1736
-	64 626 1737 1738 1739
-	64 626 1740 1741 1742 630
-	64 1743 1744 1745 1746
-	64 1747 104 1748 1749 1750
-	64 626 1751 1752 1753 1754
-	64 1755 1756 1757 1758 1759 1742
-	64 1760 1761 1756 1757 1758 1759 1742
-	64 1762 1763 1764
-	64 1765 1766
-	64 1755 1767 1768 1741 1742
-	64 1621 1769 1768 1741 1742
-	64 1621 1769 1768 1741 629 1770 1771
-	64 1772 1773 1754
-	64 1774 104 1748 1749 1750
-	64 1775 1733 1734 1735 1736
-	64 1776 1777 1754 1778 1779
-	286 32 1780 1781 290 46 1782 1783 49
-	286 287 650 651 290 664 653
-	286 287 705 650 1784 290 664 653
-	286 645 459 287 646 290 1785 448 1786
-	286 645 459 287 1787 290 664 1788
-	286 645 459 287 1787 290 664 1789 1790
-	286 645 459 287 1787 290 664 1791
-	286 645 459 287 646 290 1785 291
-	286 32 1792 1793 290 1794 1795
-	286 287 650 290 705 652 1796
-	286 287 1797 1798 747 1799 290 1800 1158
-	286 287 650 290 1801 1802 291
-	286 287 650 290 652 291
-	286 287 1803 1804 290 664 1805
-	286 645 459 1806 290 1807
-	286 1808 1809 1810 290 1811 1812 1813
-	286 1808 1809 1810 290 1812 1813
-	64 1814 1815 1816 1817
-	69 32 681 72 682 1818 1819
-	69 32 681 72 1820 1818
-	69 1821 1822 1823 1824 462 72 1825 1826
-	64 711 712 713 718 719 720 715 716
-	731 732 733 1827 735 737
-	731 732 733 32 1828 1829 1830 735 736 737
-	731 32 1831 733 736 1827 735 737
-	731 32 1831 733 1827 735 736 737
-	742 743 1832 1833 745 746 737
-	742 32 1834 1835 1836 746 736 737
-	742 32 591 1837 746 1838 1839
-	742 32 1840 744 1841 746 736 737
-	742 32 1842 1843 1844 746 736 737
-	742 32 1845 1846 746 736 737
-	742 32 740 1847 746 736 1848
-	731 738 739 733 1827 735 737
-	69 753 754 755 756 757 758 766 72 1849 762 705 763
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1850 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1851 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1852 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1853 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1854 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1855 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1856 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1857 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1858 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	69 32 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 824 1859 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 72 844 845
-	64 868 869 873 878 872 287
-	64 868 869 874 879 872 287
-	64 868 869 875 880 872 287
-	64 868 869 876 881 872 287
-	64 868 869 877 882 872 287
-	0 1 2 4 1860 6 8 1861 1862 1863 1864 1865 1866 1867 1868 1869 1870 1871 1872 1873 1874 1875 1876 1877 1878 1879 1880
-	286 287 1881 650 1882 290 293 295 1883 1884
-	64 868 1885 1886 1887 287 1888
-	286 459 639 290 1889
-	286 666 1890 290 664
-	286 666 1890 290 1891
-	64 1892 1893 1894
-	64 868 1885 1895 287
-	286 287 650 290 664 1137 1896
-	286 287 32 1897 290 664 291
-	286 287 32 1897 290 664 291 1898
-	286 287 650 290 664 1898
-	286 287 650 290 664
-	286 287 1899 1900 290 1794
-	64 1901 1902 1903
-	64 1904 1905
-	286 287 1881 650 1882 290 293 295 1906 291 1884
-	64 1666 749 1907 1908
-	64 1901 1909 1903 1910
-	286 651 290 1911
-	286 287 650 290 1912 1913 291
-	286 287 650 290 1912 1913 291 1898
-	286 287 1881 1914 1915 591 1916 1917 290 293 1918 1919 1920
-	286 287 650 290 664 1913 1921 1898
-	286 287 650 290 664 1913 1921
-	286 287 650 290 664 1922 1896
-	286 287 650 290 664 1894 1788
-	286 287 650 290 664 1894 1788 1898
-	286 287 650 290 664 1894 1791
-	286 287 650 290 664 1894 1791 1898
-	64 1923 274 1924 276 319
-	286 287 650 290 293 1925 1926 1927 1928 1929 1930
-	286 287 1881 1914 1931 1932 290 293 1933 1918 1919 1884
-	64 1840 1934 1833 1935 1936
-	286 287 650 290 1937 1938 1939 291 1898
-	286 287 650 290 1937 1938 1939 291
-	286 287 650 290 1940 1941 291 1898
-	286 287 650 290 1940 1941 291
-	286 287 650 290 1942 1943 291 1898
-	286 287 650 290 1942 1943 291
-	286 287 1944 1945 290 664 291
-	286 287 1944 1945 290 664 291 1898
-	286 699 1946 290 705 1947 1948
-	64 1949 1950 1951 591
-	64 1840 1934 1935 1688
-	286 287 650 290 293 1925 1952 1953 1954 1955 1956
-	286 287 650 290 664 1894 1789 1790
-	286 287 650 290 664 1894 1789 1790 1898
-	286 287 650 290 293 295 1957 1958 1959 1960 1961 1925
-	286 287 650 290 293 295 1962 1963 1687 1964
-	286 287 650 290 293 295 1925 1965 1966 1967 1968
-	286 287 1969 1970 290 293 295 1971 1972 1973 1687 1964
-	286 287 650 290 293 295 1974 1973 1687 1975
-	286 287 650 290 293 295 1976 1977 1978 1959 1960 1961 1925
-	286 287 650 290 293 295 1962 1973 1687 1964
-	286 287 650 290 293 295 1979 1973 1980 1975
-	286 287 650 290 293 295 1979 1981 1687 1975 1982
-	286 287 650 290 293 295 1979 1973 1687 1975
-	286 287 650 290 293 295 1971
-	286 287 650 290 293 295 1976 1983 1978 1959 1960 1961 1925
-	286 287 1881 1914 1931 1932 290 293 295 1984 1985 1918 1919 1884
-	286 287 650 290 293 295 1952 1963 1954 1986 1925
-	286 287 650 290 293 295 1952 1963 1954 1955 1925
-	286 287 1881 1914 1931 1932 290 293 295 1918 1919 1884
-	286 287 650 290 293 295 1987 1988 1955 1925
-	286 287 650 290 293 295 1989 1977 1978 1959 1960 1961 1925 1990 1991 1992
-	286 287 650 290 293 295 1989 1977 1978 1959 1960 1961 1925 1993 1991 1992
-	286 287 650 1994 290 1995 1996 291
-	286 287 650 290 293 295 1997 1978 1959 1960 1961 1925
-	286 287 650 290 293 295 1997 1978 1998 1999 1961 1925
-	64 2000 2001 2002 2003 2004 2005
-	64 2006 2007 2008
-	64 2009 2010 2011 2012 2013 570
-	69 2014 2015 2016 2017 82 72 2018 2019 2020
-	69 2021 2022 2023 104 462 72 2024 845
-	69 2021 2022 2023 104 462 72 2024 2025
-	69 2015 2026 72 2018 2027 2020
-	69 2015 2028 72 2018 2027 2020
-	69 2015 2026 72 2018 2029 2020
-	69 2015 2026 72 2018 2030 2020
-	69 2015 2028 72 2018 2030 2020
-	69 2015 2031 82 72 2018 2019 2020
-	69 705 2032 2033 2034 2035 72 2018 2036 2037
-	69 705 2038 2033 2034 2035 72 2018 2036 2037
-	69 705 2032 2033 2034 2035 72 2018 2039 2037
-	69 705 2032 2033 2034 2035 72 2018 2036 2040
-	69 705 2038 2033 2034 2035 72 2018 2036 2040
-	69 705 2032 2033 2034 2035 72 2018 2039 2041
-	69 705 2028 2035 72 2042 2043 2044
-	69 2045 705 2046 2047 2048 287 82 72 2049 2050 2051
-	69 2045 705 2046 2047 2052 287 82 72 2049 2050 2051
-	69 705 2053 2054 2055 2056 2057 2058
-	69 705 2047 82 72 2049 2059 2060
-	69 705 2047 82 72 2049 2059 2061
-	69 705 2028 2035 72 2062 2020
-	69 705 2028 2035 72 2062 2044
-	69 705 2028 2035 72 2062 2063
-	69 705 2064 2035 72 2065 2044
-	69 705 2064 2035 72 2065 2020
-	69 705 2066 2035 72 2018 861 2036 2067 2068 2069 386 2070
-	69 705 2066 2035 72 2018 861 2036 2067 2071 2069 386 865
-	69 705 2072 2073 923 2074 72 2075 2076 2077 2078 2079
-	69 705 2080 82 72 2065 2081 2082 2083 2084
-	69 705 2080 923 72 2065 2081 2082 2085 2086
-	64 2087 2088 2089 2090 2091
-	64 2092 2093 2088 2089 2090 2091
-	64 2092 2094 2095 2096 2088 2089 2090 2091
-	64 2092 2094 2095 2097 2098 2099 2100 2101 2088 2089 2090 2091
-	64 2102 2103
-	64 2104 480 481 1514 2105
-	64 2106 2107 2108 2109 2110 2111 2112 2113 2114 480 481 2115
-	64 480 481 226 227 228 2116 2117
-	64 2104 480 481 1514 2118 2119
-	64 2120 744 2121 2122 2123 2124
-	64 2125 2126 2127 2128 512
-	64 2129 2130 2131 2132 2133 2134 2135 2136 2137
-	64 2138 2139 2140 2141 1905
-	64 2142 2143 2144 2145 2146 2147
-	64 2148 749
-	64 2149 2150 2151 2152
-	64 222 2153 2154
-	64 2155 591
-	64 2156 2157 2158 645
-	64 2159 222 2160 2161 2162
-	64 2163 2164 1894
-	64 2165 2166 2167 116
-	64 2168 2169 2170 2171 1780
-	64 2168 2172 2171 1780
-	64 2173 97
-	64 703 2174 2175
-	64 2176 2177
-	64 703 2178 97
-	64 703 2174 2179
-	64 703 2180 2175 2181
-	64 2182 2183 2184 2185 2186
-	64 2182 2183 2187 2185 2186
-	64 2188 2189
-	64 2188 2190
-	64 2188 2191
-	64 2192 1777 97
-	64 2193 2194 2195 97
-	64 2196 2197 2198
-	286 645 459 1806 290 647 648 649 591
-	286 645 459 287 646 290 2199 2200 1786
-	286 645 459 287 646 290 2201 448 1786
-	64 2202 2203
-	64 2204 287
-	64 2205 2206 287 104
-	64 2207 2208 679
-	64 2209 2210 2211 2212 2213 2214
-	64 2215 2216 2217
-	31 32 2218 2219 2220 35 2221 2222 2223
-	69 32 666 668 2224 2225 72 2226 2227 2228
-	69 2229 2230 2231 2232 2233 72 2234 2235 2236
-	64 2237 2238 2239 2240 2241 2242
-	64 2243 744 2244 2245 591
-	64 2246 744 2244 2245 591
-	64 2243 1687 2244 2245 591
-	64 2247 2248 2249 2250 2251 2252 2253 287 1925
-	69 2254 2255 2256 2257 2258 850 2259 2260 72 2261 2262
-	69 2263 2264 2265 2266 2267 72 2268 2269 705 763 2270
-	64 2271 2132 2133 2134 2272 2135 2137 2131
-	64 2273 2274 2275 2276
-	64 2277 2278 2279 2280 2281 2282 2283
-	2284 2285 2286 2287 2288 2289
-	2284 2285 2286 2287 2288 2290
-	64 2273 2291 2275 2292
-	64 2293 2294 2295 2296
-	64 2293 2294 2297 2296
-	64 2293 2294 2298 2296
-	64 2293 2294 2299 2296
-	64 2293 2294 2300 2301 2297 2302
-	64 2303 2304 2305 2306 2307 2308
-	64 2303 2304 2305 2309 2307 2308
-	64 2310 2311 2312 2313
-	64 2314 2315 2316 2317 2318 2319 2320 2321 2322
-	64 2323 2324 2325 2326 2327
+	64 1387 1388 1389 1390 1391 1392 1393 1394 1395 1396 1397 1398 1399 1400 1401 1402 1403 1404 1405 1406 1407 1408 1409 1410 1411 1412 258
+	64 258 1412 1411 1410 1409 1408 1407 1406 1405 1404 1403 1402 1401 1400 1399 1398 1397 1396 1395 1394 1393 1392 1391 1390 1389 1388 1387
+	64 433 434 435 1413 71 436
+	64 453 1414 1415 1416 455 209 210 211 1417 458
+	64 453 1414 1415 1416 1418 1419 1420 1421 455 209 210 211 1417 458
+	64 453 1414 455 209 210 211 1417 458
+	64 1422 1423 258 1424 1425 1426 1427
+	64 1381 1382 1428 1385 1386 458
+	64 1429 1430 1431 1432 386 1433
+	64 1434 1435 258 1113 199 200
+	64 438 213 1106 1436 1437
+	64 453 1414 1438 1439 1440 1441
+	64 197 182 258 1442 199 1114
+	64 1443 1444 1445 1058 1446 458
+	64 1447 1448 1449 1450 455 1451 1452 1453 1454 1455
+	64 1456 1457 1458 1459 455 1460 1452 1453 1454 1455 1461 1462 1463 1464
+	64 1465 1466 1467 1468 455 1469 1452 1453 1454 1455 1461 1462 1463 1464 1470 1471 1472 1473 1474 1475 1476 1477
+	64 1478 1378 1479 455 1480 458
+	286 465 466 467 468 290 1481 1482 1065 1483 1484 472 473
+	286 465 466 467 468 290 1481 1485 471 472 1486
+	286 465 466 467 468 290 1481 1487 471 472 473
+	64 474 1488 476 477 1489 1490 1491 1492
+	64 474 1488 476 477 1489 1493 1491 1492 1494 1495 1496 1497 1498 1499 1500 1501
+	64 474 1488 476 1502 1489 1503 1491 1504 1494 1505 1496 1506 1498 1507 1500 1508
+	64 474 1509 476 1502 1489 1493 1491 1492 1494 1495 1496 1497 1498 1499 1500 1501
+	64 474 1509 476 477 1489 1503 1491 1492 1494 1495 1496 1497 1498 1499 1500 1501
+	64 474 1509 476 477 1489 1493 1491 1504 1494 1495 1496 1497 1498 1499 1500 1501
+	64 474 1509 476 477 1489 1493 1491 1492 1494 1505 1496 1497 1498 1499 1500 1501
+	64 474 1509 476 477 1489 1493 1491 1492 1494 1495 1496 1506 1498 1499 1500 1501
+	64 474 1509 476 477 1489 1493 1491 1492 1494 1495 1496 1497 1498 1507 1500 1501
+	64 474 1509 476 477 1489 1493 1491 1492 1494 1495 1496 1497 1498 1499 1500 1508
+	64 1510 480 481 491 492 493 494 495 496 497 498
+	64 1511 1512 480 481 1513 1514 1515
+	64 1516 543 480 514 1517 1518 1519
+	64 1520 1521 480 514 1522 1523 1524 1525
+	64 1526 1527 480 514 499 500 1528
+	64 1529 543 480 514 1530
+	64 1531 1532 1533 480 514 547
+	64 542 1534 480 514 1535 521
+	64 1536 1537 1538 480 514 1539 521
+	64 1540 480 514 1541 1542 1543 521 1544
+	64 1516 1545 480 514 1546
+	64 480 514 1547 1548 1549 1550
+	64 542 1545 480 514 1551 1552
+	64 1553 1554 1555 480 514 1556 547
+	64 537 480 514 538 1557 540 1558
+	64 1559 1560 1561 480 514 1562 1563
+	64 1564 480 514 1565 1566 1567 518
+	64 1568 480 514 499 500 1569
+	64 1570 480 514 1571 1572
+	64 1573 480 514 1574 1575 1576 1577
+	64 542 1545 480 514 1578 1579
+	64 1580 543 1555 480 514 1556 1581 1582
+	64 1583 543 1555 480 514 1584 1585
+	64 1583 543 1555 480 514 1584 1586
+	64 1587 543 1588 1555 480 514 1589 547
+	64 1590 480 514 1591 500 1528
+	64 1592 480 514 499 1593 1594 500 1528
+	64 1595 1596 1597 480 514 1598 500 1528
+	64 480 514 1599 1600 521 1544
+	64 1568 480 514 499 500 1601
+	64 1568 480 514 499 500 1528
+	64 1602 1603 1604 1597 480 514 499 500 1528
+	64 1583 543 1555 480 514 1605 1586 1606
+	64 1607 549 550 1608 1609 1610 555
+	64 1611 549 550 1612 1613 1614
+	64 1615 549 550 1616 1617
+	64 1618 549 550 1610 1619
+	64 1620 549 550 1621 1622 1609 1610 555
+	64 1623 549 550 1624 1625
+	64 1623 549 550 1624 1626
+	64 1627 549 550 1628 1629
+	64 1630 1631 549 550 1628 1629
+	64 1630 1632 549 550 1628 1629
+	64 1633 1634 549 550 1635 1636
+	64 548 549 550 1637 1609 1638 1639 555
+	64 1640 549 550 1609 1610 555
+	64 1641 1642 1643
+	64 1644 1645 1646 1647 1648 1649 1650 1651 1652 1653 1654 1655 1656 1657 1658 1659 1660 1661 1662 1663 1664
+	64 1665 748 1666
+	64 1667 1668 571 579 1669
+	64 1670 559 560 561 562 563 564
+	64 1665 748 1671 1672
+	64 1665 748 571 579 1673 1674
+	64 1665 748 571 579 580 1673 1675
+	64 1676 571 579 1677 1678
+	64 1679 1680 571 572 1681
+	64 1682 1683 1684
+	64 1685 1686 1687
+	64 1688 578 1689 1690
+	64 1691 1692 1693 571 572 1694
+	64 1695 1696 1697
+	64 1698 1699 1700 1701 1702
+	64 1698 1699 1700 1703 1704 1705 1706 1702
+	64 1698 1699 1700 1703 1707 1708 1709 1710 1711 1712 1704 1705 1713 1714 1715 1716 1717 1718 1719 1702
+	64 1720 1721 1722 587 1723 589 590
+	64 1720 1721 1722 587 1724 589 590
+	64 1720 1722 587 588 589 590
+	64 596 1725 599 1726 1727 1728 602
+	64 596 1725 599 1726 1727 1728 1729
+	64 596 1725 599 1730 1727 1728 602
+	64 596 1725 599 1730 1727 1728 1729
+	64 1731 1732 1733 1734 1735
+	64 625 1736 1737 1738
+	64 625 1739 1740 1741 629
+	64 1742 1743 1744 1745
+	64 1746 104 1747 1748 1749
+	64 625 1750 1751 1752 1753
+	64 1754 1755 1756 1757 1758 1741
+	64 1759 1760 1755 1756 1757 1758 1741
+	64 1761 1762 1763
+	64 1764 1765
+	64 1754 1766 1767 1740 1741
+	64 1620 1768 1767 1740 1741
+	64 1620 1768 1767 1740 628 1769 1770
+	64 1771 1772 1753
+	64 1773 104 1747 1748 1749
+	64 1774 1732 1733 1734 1735
+	64 1775 1776 1753 1777 1778
+	286 32 1779 1780 290 46 1781 1782 49
+	286 287 649 650 290 663 652
+	286 287 704 649 1783 290 663 652
+	286 644 459 287 645 290 1784 448 1785
+	286 644 459 287 1786 290 663 1787
+	286 644 459 287 1786 290 663 1788 1789
+	286 644 459 287 1786 290 663 1790
+	286 644 459 287 645 290 1784 291
+	286 32 1791 1792 290 1793 1794
+	286 287 649 290 704 651 1795
+	286 287 1796 1797 746 1798 290 1799 1157
+	286 287 649 290 1800 1801 291
+	286 287 649 290 651 291
+	286 287 1802 1803 290 663 1804
+	286 644 459 1805 290 1806
+	286 1807 1808 1809 290 1810 1811 1812
+	286 1807 1808 1809 290 1811 1812
+	64 1813 1814 1815 1816
+	69 32 680 72 681 1817 1818
+	69 32 680 72 1819 1817
+	69 1820 1821 1822 1823 462 72 1824 1825
+	64 710 711 712 717 718 719 714 715
+	730 731 732 1826 734 736
+	730 731 732 32 1827 1828 1829 734 735 736
+	730 32 1830 732 735 1826 734 736
+	730 32 1830 732 1826 734 735 736
+	741 742 1831 1832 744 745 736
+	741 32 1833 1834 1835 745 735 736
+	741 32 590 1836 745 1837 1838
+	741 32 1839 743 1840 745 735 736
+	741 32 1841 1842 1843 745 735 736
+	741 32 1844 1845 745 735 736
+	741 32 739 1846 745 735 1847
+	730 737 738 732 1826 734 736
+	69 752 753 754 755 756 757 765 72 1848 761 704 762
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1849 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1850 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1851 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1852 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1853 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1854 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1855 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1856 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1857 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	69 32 808 809 810 811 812 813 814 815 816 817 818 819 820 821 822 823 1858 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 72 843 844
+	64 867 868 872 877 871 287
+	64 867 868 873 878 871 287
+	64 867 868 874 879 871 287
+	64 867 868 875 880 871 287
+	64 867 868 876 881 871 287
+	0 1 2 4 1859 6 8 1860 1861 1862 1863 1864 1865 1866 1867 1868 1869 1870 1871 1872 1873 1874 1875 1876 1877 1878 1879
+	286 287 1880 649 1881 290 293 295 1882 1883
+	64 867 1884 1885 1886 287 1887
+	286 459 638 290 1888
+	286 665 1889 290 663
+	286 665 1889 290 1890
+	64 1891 1892 1893
+	64 867 1884 1894 287
+	286 287 649 290 663 1136 1895
+	286 287 32 1896 290 663 291
+	286 287 32 1896 290 663 291 1897
+	286 287 649 290 663 1897
+	286 287 649 290 663
+	286 287 1898 1899 290 1793
+	64 1900 1901 1902
+	64 1903 1904
+	286 287 1880 649 1881 290 293 295 1905 291 1883
+	64 1665 748 1906 1907
+	64 1900 1908 1902 1909
+	286 650 290 1910
+	286 287 649 290 1911 1912 291
+	286 287 649 290 1911 1912 291 1897
+	286 287 1880 1913 1914 590 1915 1916 290 293 1917 1918 1919
+	286 287 649 290 663 1912 1920 1897
+	286 287 649 290 663 1912 1920
+	286 287 649 290 663 1921 1895
+	286 287 649 290 663 1893 1787
+	286 287 649 290 663 1893 1787 1897
+	286 287 649 290 663 1893 1790
+	286 287 649 290 663 1893 1790 1897
+	64 1922 274 1923 276 319
+	286 287 649 290 293 1924 1925 1926 1927 1928 1929
+	286 287 1880 1913 1930 1931 290 293 1932 1917 1918 1883
+	64 1839 1933 1832 1934 1935
+	286 287 649 290 1936 1937 1938 291 1897
+	286 287 649 290 1936 1937 1938 291
+	286 287 649 290 1939 1940 291 1897
+	286 287 649 290 1939 1940 291
+	286 287 649 290 1941 1942 291 1897
+	286 287 649 290 1941 1942 291
+	286 287 1943 1944 290 663 291
+	286 287 1943 1944 290 663 291 1897
+	286 698 1945 290 704 1946 1947
+	64 1948 1949 1950 590
+	64 1839 1933 1934 1687
+	286 287 649 290 293 1924 1951 1952 1953 1954 1955
+	286 287 649 290 663 1893 1788 1789
+	286 287 649 290 663 1893 1788 1789 1897
+	286 287 649 290 293 295 1956 1957 1958 1959 1960 1924
+	286 287 649 290 293 295 1961 1962 1686 1963
+	286 287 649 290 293 295 1924 1964 1965 1966 1967
+	286 287 1968 1969 290 293 295 1970 1971 1972 1686 1963
+	286 287 649 290 293 295 1973 1972 1686 1974
+	286 287 649 290 293 295 1975 1976 1977 1958 1959 1960 1924
+	286 287 649 290 293 295 1961 1972 1686 1963
+	286 287 649 290 293 295 1978 1972 1979 1974
+	286 287 649 290 293 295 1978 1980 1686 1974 1981
+	286 287 649 290 293 295 1978 1972 1686 1974
+	286 287 649 290 293 295 1970
+	286 287 649 290 293 295 1975 1982 1977 1958 1959 1960 1924
+	286 287 1880 1913 1930 1931 290 293 295 1983 1984 1917 1918 1883
+	286 287 649 290 293 295 1951 1962 1953 1985 1924
+	286 287 649 290 293 295 1951 1962 1953 1954 1924
+	286 287 1880 1913 1930 1931 290 293 295 1917 1918 1883
+	286 287 649 290 293 295 1986 1987 1954 1924
+	286 287 649 290 293 295 1988 1976 1977 1958 1959 1960 1924 1989 1990 1991
+	286 287 649 290 293 295 1988 1976 1977 1958 1959 1960 1924 1992 1990 1991
+	286 287 649 1993 290 1994 1995 291
+	286 287 649 290 293 295 1996 1977 1958 1959 1960 1924
+	286 287 649 290 293 295 1996 1977 1997 1998 1960 1924
+	64 1999 2000 2001 2002 2003 2004
+	64 2005 2006 2007
+	64 2008 2009 2010 2011 2012 570
+	69 2013 2014 2015 2016 82 72 2017 2018 2019
+	69 2020 2021 2022 104 462 72 2023 844
+	69 2020 2021 2022 104 462 72 2023 2024
+	69 2014 2025 72 2017 2026 2019
+	69 2014 2027 72 2017 2026 2019
+	69 2014 2025 72 2017 2028 2019
+	69 2014 2025 72 2017 2029 2019
+	69 2014 2027 72 2017 2029 2019
+	69 2014 2030 82 72 2017 2018 2019
+	69 704 2031 2032 2033 2034 72 2017 2035 2036
+	69 704 2037 2032 2033 2034 72 2017 2035 2036
+	69 704 2031 2032 2033 2034 72 2017 2038 2036
+	69 704 2031 2032 2033 2034 72 2017 2035 2039
+	69 704 2037 2032 2033 2034 72 2017 2035 2039
+	69 704 2031 2032 2033 2034 72 2017 2038 2040
+	69 704 2027 2034 72 2041 2042 2043
+	69 2044 704 2045 2046 2047 287 82 72 2048 2049 2050
+	69 2044 704 2045 2046 2051 287 82 72 2048 2049 2050
+	69 704 2052 2053 2054 2055 2056 2057
+	69 704 2046 82 72 2048 2058 2059
+	69 704 2046 82 72 2048 2058 2060
+	69 704 2027 2034 72 2061 2019
+	69 704 2027 2034 72 2061 2043
+	69 704 2027 2034 72 2061 2062
+	69 704 2063 2034 72 2064 2043
+	69 704 2063 2034 72 2064 2019
+	69 704 2065 2034 72 2017 860 2035 2066 2067 2068 386 2069
+	69 704 2065 2034 72 2017 860 2035 2066 2070 2068 386 864
+	69 704 2071 2072 922 2073 72 2074 2075 2076 2077 2078
+	69 704 2079 82 72 2064 2080 2081 2082 2083
+	69 704 2079 922 72 2064 2080 2081 2084 2085
+	64 2086 2087 2088 2089 2090
+	64 2091 2092 2087 2088 2089 2090
+	64 2091 2093 2094 2095 2087 2088 2089 2090
+	64 2091 2093 2094 2096 2097 2098 2099 2100 2087 2088 2089 2090
+	64 2101 2102
+	64 2103 480 481 1513 2104
+	64 2105 2106 2107 2108 2109 2110 2111 2112 2113 480 481 2114
+	64 480 481 226 227 228 2115 2116
+	64 2103 480 481 1513 2117 2118
+	64 2119 743 2120 2121 2122 2123
+	64 2124 2125 2126 2127 512
+	64 2128 2129 2130 2131 2132 2133 2134 2135 2136
+	64 2137 2138 2139 2140 1904
+	64 2141 2142 2143 2144 2145 2146
+	64 2147 748
+	64 2148 2149 2150 2151
+	64 222 2152 2153
+	64 2154 590
+	64 2155 2156 2157 644
+	64 2158 222 2159 2160 2161
+	64 2162 2163 1893
+	64 2164 2165 2166 116
+	64 2167 2168 2169 2170 1779
+	64 2167 2171 2170 1779
+	64 2172 97
+	64 702 2173 2174
+	64 2175 2176
+	64 702 2177 97
+	64 702 2173 2178
+	64 702 2179 2174 2180
+	64 2181 2182 2183 2184 2185
+	64 2181 2182 2186 2184 2185
+	64 2187 2188
+	64 2187 2189
+	64 2187 2190
+	64 2191 1776 97
+	64 2192 2193 2194 97
+	64 2195 2196 2197
+	286 644 459 1805 290 646 647 648 590
+	286 644 459 287 645 290 2198 2199 1785
+	286 644 459 287 645 290 2200 448 1785
+	64 2201 2202
+	64 2203 287
+	64 2204 2205 287 104
+	64 2206 2207 678
+	64 2208 2209 2210 2211 2212 2213
+	64 2214 2215 2216
+	31 32 2217 2218 2219 35 2220 2221 2222
+	69 32 665 667 2223 2224 72 2225 2226 2227
+	69 2228 2229 2230 2231 2232 72 2233 2234 2235
+	64 2236 2237 2238 2239 2240 2241
+	64 2242 743 2243 2244 590
+	64 2245 743 2243 2244 590
+	64 2242 1686 2243 2244 590
+	64 2246 2247 2248 2249 2250 2251 2252 287 1924
+	69 2253 2254 2255 2256 2257 849 2258 2259 72 2260 2261
+	69 2262 2263 2264 2265 2266 72 2267 2268 704 762 2269
+	64 2270 2131 2132 2133 2271 2134 2136 2130
+	64 2272 2273 2274 2275
+	64 2276 2277 2278 2279 2280 2281 2282
+	2283 2284 2285 2286 2287 2288
+	2283 2284 2285 2286 2287 2289
+	64 2272 2290 2274 2291
+	64 2292 2293 2294 2295
+	64 2292 2293 2296 2295
+	64 2292 2293 2297 2295
+	64 2292 2293 2298 2295
+	64 2292 2293 2299 2300 2296 2301
+	64 2302 2303 2304 2305 2306 2307
+	64 2302 2303 2304 2308 2306 2307
+	64 2309 2310 2311 2312
+	64 2313 2314 2315 2316 2317 2318 2319 2320 2321
+	64 2322 2323 2324 2325 2326
+	2327 2328 222 2329 2330 2331
+	2327 2328 222 2329 2330 2332
+	2327 2333 2334 2276 2329 2330
+	2327 2335 2334 2276 2329 2330
+	2327 2336 2334 2276 2329 2330
+	2327 2337 2334 2276 2329 2330
+	64 644 2338 863 2339 2340 2341
+	64 644 863 2339 2340 2342 2343 2344
+	64 644 2345 2339 2340 2346
+	64 644 863 2339 2340 2347 2344
+	69 32 680 2348 681 1817 1818
+	69 32 680 2348 1819 1817
+	69 32 680 2348 681 682 683 684
+	69 32 680 2348 685 686 687
+	64 2349 2350 2351 2352 2353 2354 2355 839
+	64 2356 2357 2358 839
+	64 2359 2360 839
+	64 2359 2361 2362 839
+	64 99 2363 688 692 690 691 222
+	64 32 2364 2365
+	64 2366 2367 2368
+	69 32 2364 2365 72 858 2369
+	64 2370 2360 839 2371 2372
+	64 2370 2360 839 2351 2352 2353 2354 2355
+	2283 2285 2284 2286 2373 2289
+	2283 2285 2284 2286 2373 2288
+	2283 2374 287 2373 2289 2375
+	64 2376 2377 2378 2379
+	64 2380 2381 2382 2383 2384 2385 2386
+	64 2387 2388 2389 2390 2391 2392 2393 2394 2395 2396 2397 2398 2399 2400 2401 2402 2403 2404 2405 2406 2407
+	64 935 1720
+	64 936 2408 2409
+	2410 231 232 233 234 2411 247 248 249 250
+	2410 231 232 233 234 235 236 237 238 2411 247 251 252 1098 249 250
+	2410 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 2411 247 251 252 253 254 255 256 257 249 250
+	64 2412 2413
+	64 2412 2414
+	64 2415 1841
+	2416 287 649 2417 663 291
+	2416 287 649 2417 291 293 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313
+	2416 287 649 2417 2418 2419 2420 2421 2422 2423 2424 2425 1942 2426 2427 2428 2429 2430 2431 2432 2433 2434 2435 2436 2437 2438 2439 2440 2441 2442 1065
+	2416 287 649 2417 2418 2419 2420 2421 1942 2426 2427 2428 2429 2430 2431 2432 2433 2434 2435 2436 2437 2438 2439 2440 2441 2442 1065
+	2416 287 649 2417 2418 2419 2420 2421 2422 2423 2424 2425 1942 2426 2427 2428 2429 2430 2431 2432 2433 2443 1065
+	64 2444 2445
+	64 2446 590 1841
+	64 2447 1841
+	64 2448 2449 2450 2451 2452 2453 2454 2455
+	64 2456 1934 1839 1933 1832 2457 2458 2459 104
+	64 1687 1839 2460
+	64 2461 2462 2463
+	64 2464 2465 2466 2463
+	64 2467 743
+	64 344 345 2468 2469 341 346 342 347 2470 2471 2472 2473 172 321 322 2474 328 2475 2476 2477 2478 2479 2480 2481 2482 2483 2484 2485 2486
+	64 344 345 341 346 342 347 172 321 322 2474 328 2475 2476 2477 2478 2479 2480 2481 2482 2483 2484 2485 2486
+	64 344 345 2468 2469 2487 2488 2489 2490 341 346 342 347 2470 2471 2472 2473 2491 2492 2493 2494 2495 2496 2497 2498 172 321 322 2474 2499
+	64 344 345 2468 2469 341 346 342 347 2470 2471 2472 2473 172 321 322 2474 2499
+	64 344 345 2468 2469 2487 2488 2489 2490 341 346 342 347 2470 2471 2472 2473 2491 2492 2493 2494 2495 2496 2497 2498 172 321 322 2474 328 2475 2476 2477 2478 2479 2480 2481 2482 2483 2484 2485 2486
+	64 344 345 341 346 342 347 172 321 322 2474 2499
+	2500 2501 2502 2503 2504 2505 344 345 341 346 342 347 172 2506
+	64 2507 1119 452 258 2508 2509
+	64 205 206 181 162 173 164 165 174
+	64 197 182 2510 386
+	64 197 182 1347 388
+	64 1942 2511 2512 2513
+	64 197 182 1380 383
+	64 197 182 2514 2515 2516
+	64 1341 182 2517 189 2518
+	64 197 182 2519 1411 2520 174
+	64 197 182 2521 97 2522
+	64 2523 2524 531 2525 533 534 2526 2527
+	64 2523 2528 531 2525 533 534 2526 2527
+	64 197 182 2529 2530
+	64 197 182 2531 2532 2533
+	64 201 182 2534 2535 2536 2537
+	64 1060 182 2534 2535 2536 2537
+	64 197 2538 1333 2539 2540 1360 1361
+	64 393 394 199 267 1132 266
+	64 2541 2542 199 2543 2544
+	64 2545 2546 2547 2548 2549 1073 2550 2551 1074 2552 2553 1082 1333 2554 213
+	64 2545 2546 2547 2548 2549 1073 1333 2554 213
+	64 2545 2546 2547 2548 2549 1073 2550 2551 1074 2552 2553 1082 2555 2556 1083 2557 2558 1094 2559 2560 1095 2561 2562 1096 1333 2554 213
+	64 2563 2564 2565 2566 2567 258 2568
+	64 1427 2565 1423 2569 1424 258
+	64 2570 1105 2571 438 1106
+	64 2572 1436 213 437 2573
+	64 1950 2574 2575 1948 590 448
+	2416 459 638 2417 2576 2577 2578 2579
+	64 197 2580 2533 182 2581
+	64 197 2582 2533 182 2581
+	64 197 2580 2533 2583 2584
+	64 197 2580 2533 2583 2585
+	64 197 2582 2533 2583 2585
+	64 197 2580 2533 2583 2586
+	64 2587 2588 199 2589 2590 2591 2592 150
+	64 2593 2594 199 267 1130 839
+	64 2595 2596 2597 837 1344 2598 150
+	64 2599 2600 199 2589 437
+	64 2601 2602 199 267 2603 2604 2591 2605 2606 839
+	64 2607 2608 2609 2610 2611 2612 2613 2614
+	64 2615 2616 2617 2618 2619 2620 2621 2622
+	64 197 2623 199 267 1132 2624
+	2410 231 232 233 234 235 236 2411 247 251 2625 249 250
+	2410 231 232 233 234 235 236 2411 247 251 2625 249 250 2626 2627
+	2410 231 232 233 234 235 236 2411 247 251 2625 249 250 2626 2627 2628 2629 2630 2631
+	64 1329 2632 1330 2633 2634 2635
+	64 409 182 2636 1333 803
+	2416 459 638 2417 2637 2577 2578 2638
+	64 409 2639 2640 1328 1327 272 187
+	64 2641 2642 2643 2644 2645 2646 2647
+	64 2641 2642 2643 2644 2648 2649 2646 2650 2651
+	64 2652 2653 2654 2655 2656 388
+	64 2652 2653 2657 2655 2658
+	64 351 352 1147 1148 2659 359 80
+	64 2660 2661 2662 2663 2664 2665 82
+	64 1157 2666 2667 150
+	64 1157 2668 2669 150
+	64 1157 2668 2670 150 702
+	64 1157 2668 2671 150 2672 2673 702
+	64 1157 2668 910 150
+	64 1157 2668 2674 150 2675
+	64 1157 2676 2677 150 2678 2679
+	64 393 394 395 396 397 398 399 400 199 267 1132 266
+	64 393 394 395 396 199 267 1132 266
+	64 197 1119 385 452 258
+	64 1432 1430 2680 1433 386
+	64 2681 1378 2682 455 1451 1452 1453 1454 1455
+	64 2683 1378 2684 455 1469 1452 1453 1454 1455 1461 1462 1463 1464 1470 1471 1472 1473 1474 1475 1476 1477
+	64 2685 1378 2686 455 1460 1452 1453 1454 1455 1461 1462 1463 1464
+	64 2687 2688 386 258
+	64 2689 2690 455 1386 1441
+	64 197 2691 268 2692 452 258
+	64 197 182 2693 2692 452 258
+	64 2694 182 268 2692 452 258
+	64 1478 2695 2696 431 97
+	64 1478 1378 2697 431 97
+	64 2698 2699 2700 2701 2702 2703 80
+	64 2704 428 429 430 2705 431 80
+	2416 2641 2706 2707 2417 2708 2709 2710
+	2416 32 39 2417 2711 2712 10
+	2416 32 39 882 2417 46 49
+	2410 2713 2714 2715 2716 2717
+	64 505 2718 2719 2720 2721 2722 2723
+	64 478 480 481 2724 2725
+	64 478 480 481 2726 1528
+	64 2727 2728 2729 2730 2731 2732 2733 2734 2735 2736 2737 2738 2739 2740 2741 2742 2743 2744 2745 2746 2747 2748 2749 2750 2751 2752 2753 2754 2755 2756 2757 2758 2759 2760 2761 2762 2763 2764 2765 2766 2767 2768
+	64 2769 2770 2771 2772 2773 2774 2775 2776 2641 2777 2778
+	64 2779 2780 2781 2782 2783
+	64 2784 2785 2786 281
+	64 2787 2769 2788 2789 2790 2791 2776 2641 2792
+	64 2793 2794 2795 2796 2797 2798 2799
+	64 2800 2801 2802 2783
+	64 2803 2804 2805 2806 644
+	64 2784 2785 2807 281
+	64 2808 2809 2810 2811 2812
+	64 2813 2781 2814 667
+	64 2779 2780 2815 2816 2817 2783
+	64 222 2818 2819 2820
+	64 2821 2822 2823 2824 590
+	64 2803 2825 2804 2805 2826 644
+	64 2821 2823 2827 590
+	64 2821 2828 587 2829 2830 590
+	64 609 587 2829 2830 590
+	64 2831 2832
+	64 2833 2834 2835 2836 2338 1561
+	2416 32 1791 1792 2417 1793
+	64 2837 2838 2839 2840
+	64 287 2841
+	64 287 2204 2842
+	64 287 2204 2843
+	64 2844 2845 2846
+	286 287 649 290 2847 1924 2848 2849 2850 2851
+	2416 287 288 289 2417 291 292 293 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 2852
+	2416 287 288 289 2417 291 292 293 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 2853
+	64 2854 2855 2856 2857 2858 2859 2860 2861 2862 2863 2864 2865 2866 2867 2868 2869
+	64 2854 2855 2856 2857 2858 2859 2860 2861 2862 2863 2864 2865 2866 2867 2868 2869 2870 2871 2872 2873 2874 2875 2876 2877 2878 2879 2880 2881 2882 2883 2884 2885
+	64 2854 2855 2856 2857 2858 2859 2860 2861
+	64 2854 2855 2856 2857
+	64 2087 2088 2886 2090
+	64 2087 2887 2089 2090
+	64 2087 2088 2089 2090
+	64 2087 2088 2089 2888
+	64 2889 2890 2891 2892 2893 644 2894
+	64 2895 2896 2897 2898 274
+	64 2899 2900 2901 2902 2903 2904 2905 2906
+	64 2907 2908 2909 2910 2911 2912 2913 281 2914
+	64 2899 2900 2901 2915 2903 2904 2905 2906
+	64 2916 2917 2918 2919 2920 2921 570
+	64 2922 2923 2924 2925
+	64 2922 2923 2926 2925
+	64 2927 2928 2929 222
+	64 1687 2930
+	64 2104 2383 2931
+	64 2104 2383 2932
+	64 2933 2934 2935 2932 222
+	64 2936 2383 2932
+	64 2937 2938 2939 2940 2941 2942 2943 2944 2945
+	64 2937 2938 2939 2940 2941 2942 2943 2944 2946 2947 2948 2949 2950 2951 2952 2953 2954
+	2416 287 649 2417 293 295 296 297 298 299 300 1136 1137 2955
+	2416 287 649 2417 293 295 296 297 298 299 1136 1137 2955
+	2416 287 649 2417 293 1924 2956 2957 2958 2959 2960 2961 2962
+	2416 287 649 2417 2418 2419 2420 2421 1942 2426 2427 2428 2429 2430 2431 2432 2433 2443 1065
+	2963 2964 128 2965 2966 590 2967 2968 2969
+	64 2970 2971 2427 2428 2429 2430 2431 2432 2433 2434 2435 2436 2437 2438 2439 2440 2441 2972
+	64 2970 2971 2427 2428 2429 2430 2431 2432 2433 2973
+	64 2970 2971 2427 2428 2429 2974
+	64 2975 2976 2977 2978 2979 2980 2981 2982 2983 2984 2985 2986 2987 2988 2989 2990 2991
+	64 2992 2976 2977 2978 2979 2980 2981 2982 2983 2984 2985 2986 2987 2988 2989 2993 2991 2994 2995 2996 2997 2998 2999 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009
+	64 205 206 207 208 1054 1055 1056 1057 1219 1220 1213 1214 1215 1216 1217 1218 3010 97
+	64 205 3010 97
+	64 3011 480 514 3012 3013 287 3014 3015 3016 3017
+	64 3018 3011 480 514 3019 3020 3017
+	64 478 480 481 499 1528
+	64 505 2718 507 508 509
+	64 3021 1665 748
+	64 1690 3022 3023
+	64 3024 3025 3026 3027 3028
+	64 3029 3024 3030 3027
+	64 3031 3032 3033 3034 3035 3036 3037 3038
+	64 3039 3040 3041 3042 3043 3044
+	64 2173 3045 3046 3047 3048 3049 3050 3051 3052 3053 3054 3055 3056 3057 3058 3059 3060 3061
+	64 3062 3063 459
+	64 3064 3065 3066 480 481 3067 3068 3069 3070 3071
+	64 639 643 480 481
+	64 480 481 3072 3073 3074 3075 3076 3077 3078 3079 3080 3081
+	64 480 481 3072 3073 3082 3083 3084 3085 3086 3087 3088 3089 3090 3091 3074 3092 3093 3094 3095 3096 3097 3098 3099 3100 3101 3075 3076 3077 3078 3079 3080 3102
+	64 480 481 3072 3073 3082 3083 3084 3085 3086 3087 3088 3089 3090 3103 3074 3075 3076 3077 3078 3079 3080 3102
+	64 3104 3105 644
+	64 3106 3107 586 2123 590
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3123
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3124
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3125
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3126
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3127
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3128
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3129
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3130
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3131
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3132
+	3108 480 481 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3133
+	69 2014 3134 3135 3136 3137 2706 3138 72 3139 3140 3141 3142
+	69 2014 3134 3135 3136 3137 2706 3143 72 3139 3140 3141 3142
+	69 2014 3134 3135 3136 3137 2706 3144 72 3139 3140 3141 3142
+	69 2014 3134 3135 3136 3137 2706 3145 72 3139 3140 3141 3142
+	69 2014 3134 3135 3136 3137 2706 3146 72 3139 3140 3141 3142
+	69 2014 3134 3135 3136 3137 2706 3147 72 3139 3140 3141 3142
+	69 32 3148 3149 3150 3151 72 858 859
+	69 32 3152 749 3153 3154 72 858 859
+	69 32 3155 3156 3149 3157 3158 3159 3160 72 858 859
+	69 32 3161 72 3162 3163
+	69 32 3161 72 3162 3164
+	69 32 3161 72 3162 3165
+	69 32 3161 72 386 3166 3167
+	69 32 3161 72 386 3166 3168
+	69 32 3161 72 386 3166 3169
+	69 3170 3171 3172 3173 3174 3175 3176 3177 72 3178 3179 3180 3181 3182
+	69 3170 3171 3172 3173 3174 3175 3176 3177 3183 3184 3185 3186 3187 3188 3189 3190 72 3178 3179 3180 3181 3191 3192 3193 3194 3195
+	69 32 3196 3197 3198 3199
+	69 32 3196 3197 3200 3201 3202 3203 3199
+	69 32 3196 3197 3200 3204 3199
+	69 3205 3206 3207 3208 3209 3210 3211 3212 3213 3214 3215 3216 3217 3218 3219 3220 3221 3222
+	69 3205 3206 3207 3208 3209 3210 3211 3212 3213 3214 3215 3216 3217 3218 3219 3220 3221 3223 3224 3225 3226 3227 3228 3229 3230 3231 3232 3233 3234 3235 3236 3237 3238 3239
+	69 2073 746 3240 3241 3242 72 3243 3244
+	69 2073 746 3245 3246 3247 3248 72 3249 3250
+	69 2073 746 3251 3252 3253 3254 3255 72 3256 3244
+	64 3257 3258
+	64 2173 3259
+	64 2173 3260
+	64 2173 3261
+	64 2173 3262
+	64 2173 3263
+	64 2173 3264
+	64 2173 3265 3266
+	64 3267 3268
+	64 3269 287 3270 3271
+	64 3272 2202 3273
+	64 3274 3275
 	"""
 }

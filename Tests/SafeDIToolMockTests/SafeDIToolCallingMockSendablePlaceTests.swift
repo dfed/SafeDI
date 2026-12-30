@@ -449,7 +449,40 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		}
 	}
 
-	/// As above, but `Stocked`’s mock also calls `G`’s, whose fill `RealTool` leads back to `G` round a loop that opens `Wheel`
+	/// As above, but `Stocked`’s mock calls `F`’s beneath `Shelf`, which receives the `db` that `Stocked` instantiates.
+	@Test
+	mutating func generate_throwsBoundOutsideSendableFunction_whenTheMockThatHasTheValueCallsThePublicMockBeneathATypeThatReceivesIt() async {
+		let graph = Self.graph(
+			caller: .internal,
+			calledTypes: .seamAndPublicMock,
+			liveDeclarations: ["@Received(onlyIfAvailable: true) let db: Db?"],
+			rootDeclarations: ["@Instantiated let f: F"],
+			appDeclarations: """
+			@Instantiable(generateMock: true)
+			final class Stocked: Instantiable {
+				init(db: Db, shelf: Shelf) { self.db = db; self.shelf = shelf }
+				@Instantiated let db: Db
+				@Instantiated let shelf: Shelf
+			}
+			@Instantiable
+			final class Shelf: Instantiable {
+				init(db: Db, f: F) { self.db = db; self.f = f }
+				@Received let db: Db
+				@Instantiated let f: F
+			}
+			""",
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `Live` receives `db: Db?`, which `F`’s public mock binds from the `db` its caller passes, outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. Its caller passes no `db: Db` of its own, so the mock may build its own. Instantiate `db` above the call of `F`’s public mock, so the call passes it and the builder’s caller reads it, or move `Live` to module `Feat` or a module that `Feat` lists among its SafeDI dependencies.
+			\(fixtures["Feat"]!["FeatTypes.swift"]):17:5: note: `F` receives `db: Db` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Stocked`’s mock instantiates `db` itself, and also calls `G`’s, whose fill `RealTool` leads back to `G` round a loop that opens `Wheel`
 	/// with and without the `note` above it. The mock’s own tree can’t say what the fill hides there, so SafeDI judges it with the
 	/// module’s other mocks, and still finds nothing wrong with it.
 	@Test

@@ -71,7 +71,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.checkingForwardedPropertiesOfMockTree,
 			.collectingCycleReentriesFromFacts,
 			.collectingDeclarationsOfACycle,
-			.collectingTypesOfATree,
 			.comparingListsOfLibraryLevels,
 			.findingCallersOfVariants,
 			.findingDeclarationsHiddenByReenteringCalls,
@@ -109,6 +108,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSeamReentrySteps,
 			.findingSeamWays,
 			.findingTypesWithLevel,
+			.comparingDeclarationsOfPresentingCalls,
 			.comparingLevelsAskedFor,
 			.makingLevelsHoldingOthers,
 			.findingValuesMadeAnew,
@@ -123,6 +123,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.foldingReceivedCycleFacts,
 			.foldingReceivesBeneathOwnLabel,
 			.gatheringHiddenValuesOfFills,
+			.generatingAgainWithoutStoredBlocks,
 			.givingWorldIDs,
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
@@ -139,6 +140,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingFilledFamiliesOfCalls,
 			.keepingHiddenValuesOfPlaces,
 			.listingFieldsOfEveryWay,
+			.listingLibraryTypesAModuleSees,
 			.listingPlacesInTrees,
 			.listingPlacesLeftNil,
 			.listingPropertiesOfScopes,
@@ -382,7 +384,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		#expect(steps == [60, 116, 228, 452])
+		#expect(steps == [100, 188, 364, 716])
 	}
 
 	@Test
@@ -390,7 +392,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
 		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
 		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
-		// N screens, so what the paths declare is N² of the steps (2N² + 12N + 18).
+		// N screens. A place reads what `Frame` declares once for all paths, so that adds N and not N² (22N + 34 steps).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
@@ -401,7 +403,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [98, 242, 722, 2_450])
+		#expect(steps == [122, 210, 386, 738])
 	}
 
 	@Test
@@ -498,12 +500,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
 		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
 		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label: one look-up for
-		// each. Reading all N for each of them made it grow with N².
+		// each, and one to find which declaration of each property is the nearest. Reading all N for each of them made it grow with N².
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [20, 36, 68, 132])
+		#expect(steps == [26, 46, 86, 166])
 	}
 
 	@Test(arguments: [true, false])
@@ -545,7 +547,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// module has no function another mock could share, so no home is looked for there. Its calls are looked at twice: once for
 		// the places and once for what the module’s shared functions are asked. Those of each type that a call from outside a
 		// loop enters are looked at once more, six for each seam. The six declarations of each seam are looked
-		// at twice for its homes, once for whether each leads to a hole, beside one node that stands for the run.
+		// at once for its homes.
 		var countsBySeams = [[Int]]()
 		for seamCount in [2, 4, 8] {
 			let workLog = GenerationWorkLog(of: [.findingHomesOfMockTypes, .findingPlacesOfMockTypes])
@@ -562,7 +564,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				workLog.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 			})
 		}
-		#expect(countsBySeams == [[25, 56], [49, 112], [97, 224]])
+		#expect(countsBySeams == [[12, 56], [24, 112], [48, 224]])
 	}
 
 	// MARK: Private

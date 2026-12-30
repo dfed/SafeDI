@@ -20,7 +20,7 @@
 
 @testable import SafeDIToolTestSupport
 
-/// The whole difference from 2.4.6 each of these exempted graphs of release acceptance is accepted for, as
+/// The whole difference from 2.4.6 each of these graphs of release acceptance is exempted for, or awaits a decision for, as
 /// `GraphFuzzerReleaseVerdict.detailsDigest`. For most graphs whose root and fills an app could hold, the finished app was
 /// compared with 2.4.6 object by object in both property orders. For the others, mostly mocks, the ways to the places’
 /// builders were compared with the places’ own ways, or with the same loop written out or built as one module. The differences
@@ -31,12 +31,10 @@
 enum GraphFuzzerAcceptedDifferences {
 	static let detailsDigestsByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64: String]] = [
 		.base: [
-			786: "7f193794e4bb8d99", 836: "5243346cec519531", 3_225: "eedc6543d11dff82", 4_156: "6f39469185502939",
-			4_215: "420b14dc8d55cea1",
+			786: "7f193794e4bb8d99", 4_156: "6f39469185502939", 4_215: "420b14dc8d55cea1",
 		],
 		.baseLarge: [
-			87: "4756420cce9036da", 1_067: "59e1700e40035530", 2_356: "90950d3207f9b943", 2_935: "865834f71045f8a8",
-			4_312: "d88c6200502513e4",
+			87: "4756420cce9036da",
 		],
 		.crossModuleAbove: [
 			282: "79307f0ad4d72da1", 395: "2c9e54ec306a67b2", 399: "d35be71b97c76c6c", 404: "932875a91b315992",
@@ -133,12 +131,10 @@ enum GraphFuzzerAcceptedDifferences {
 			52: "90db77f882fac2e9",
 		],
 		.crossModuleFormerTests: [
-			3: "6ea0928a9b5a7d79", 25: "5aa9fa9324bebf70", 26: "72a776236f720125", 116: "bbab36071f5b8814",
-			144: "80d09a6124c121d1", 176: "cf7fd789ec5e603d", 177: "6b01b590c7c554f6", 499: "8d704f6c14b661de",
-			512: "5bbd962d454e08e5", 514: "4028922bb5d1623b", 535: "34e04d2a9056f409", 553: "1b0dcebabbd44add",
-			570: "627714ad2ef51bce", 572: "4110d0bfb9ff6877", 575: "134b7a78ac13ab00", 581: "100f875fef31ba0b",
-			583: "280e84c14b957fcf", 584: "58a7608f38c40b63", 586: "3026e0f53e790be7", 587: "34beefeff5bad922",
-			588: "7824446d7a7bccdf", 590: "d84c718ea35691fe", 591: "e86cd97c68be5d3c", 682: "2703ed9dc4083c05",
+			3: "6ea0928a9b5a7d79", 116: "bbab36071f5b8814",
+			553: "1b0dcebabbd44add", 570: "627714ad2ef51bce", 572: "4110d0bfb9ff6877", 575: "134b7a78ac13ab00",
+			581: "100f875fef31ba0b", 583: "280e84c14b957fcf", 584: "58a7608f38c40b63", 586: "3026e0f53e790be7",
+			587: "34beefeff5bad922", 588: "7824446d7a7bccdf", 590: "d84c718ea35691fe", 591: "e86cd97c68be5d3c",
 		],
 		.crossModuleLandings: [
 			24: "49996d298be783d9", 30: "1067834849aea8d6", 45: "3a557a4ae33b1964", 47: "a20b49afb25fb19c",

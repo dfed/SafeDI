@@ -24,7 +24,8 @@ import Testing
 /// another reads the lamp itself only if available. They are listed cell by cell rather than drawn by seed.
 ///
 /// An app gives `Reader` `nil`: an optional wrapper gives no instance. So does the mock, until a test sets how the lamp is
-/// built. `Reader` then holds the lamp of that wrapper, the same object that `Holder` reads from it.
+/// built. In a public mock, and in any other beside a `Shed`, `Reader` then holds the lamp of that wrapper, the same object that
+/// `Holder` reads from it. In an ordinary mock without a `Shed` it still gets `nil`, as on SafeDI 2.4.6.
 ///
 /// Every type’s name starts with `L<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerTemplateOracle` judges. No corpus graph changes with this draw.
@@ -41,7 +42,7 @@ import Testing
 /// Cells not listed, each with its reason:
 /// - `Reader` in a `SendableInstantiator` or beneath an `actor`: it gets `nil`, since the lamp may not be `Sendable`, which
 ///   `SafeDIToolMockSetLazyValueTests` holds with one that isn’t.
-/// - Two parents beside each other and a loop: `SafeDIToolMockSetLazyValueTests` holds a loop that comes back to `Reader`.
+/// - Two parents beside each other and a loop: `GraphFuzzerSetLazyMockValueInLoopDraw` lists the ways into one.
 /// - A lamp whose bulb is configured too, or that has a default-valued parameter: `SafeDIToolMockSetLazyValueTests` holds one
 ///   with both.
 /// - A public mock passed the lamp’s wrapper: its `Reader` gets `nil`, as in an app that forwards one, which
@@ -71,6 +72,10 @@ enum GraphFuzzerSetLazyMockValueDraw {
 
 		var typePrefix: String {
 			"L\(number)_"
+		}
+
+		var handsSetLamp: Bool {
+			isPublic || hasShed
 		}
 	}
 
@@ -159,16 +164,17 @@ enum GraphFuzzerSetLazyMockValueDraw {
 			)
 		}
 		let unset = probe("no lamp set", make: "", argument: "", isSet: "false", expected: "false false false")
+		let handed = cell.handsSetLamp ? "true true true" : "false false false"
 		guard cell.lampBuildsBulb else {
 			return [
 				unset,
-				probe("lamp set", make: "let mine = \(prefix)Lamp(); ", argument: "safeDIOverrides: .init(lamp: { mine })", isSet: "lamp === mine", expected: "true true true"),
+				probe("lamp set", make: "let mine = \(prefix)Lamp(); ", argument: "safeDIOverrides: .init(lamp: { mine })", isSet: "lamp === mine", expected: handed),
 			]
 		}
 		return [
 			unset,
-			probe("lamp set", make: "let mine = \(prefix)Lamp(bulb: \(prefix)Bulb()); ", argument: "safeDIOverrides: .init(lamp: .init({ _ in mine }))", isSet: "lamp === mine", expected: "true true true"),
-			probe("bulb set", make: "let mine = \(prefix)Bulb(); ", argument: "safeDIOverrides: .init(lamp: .init(bulb: { mine }))", isSet: "lamp?.bulb === mine", expected: "true true true"),
+			probe("lamp set", make: "let mine = \(prefix)Lamp(bulb: \(prefix)Bulb()); ", argument: "safeDIOverrides: .init(lamp: .init({ _ in mine }))", isSet: "lamp === mine", expected: handed),
+			probe("bulb set", make: "let mine = \(prefix)Bulb(); ", argument: "safeDIOverrides: .init(lamp: .init(bulb: { mine }))", isSet: "lamp?.bulb === mine", expected: handed),
 		]
 	}
 

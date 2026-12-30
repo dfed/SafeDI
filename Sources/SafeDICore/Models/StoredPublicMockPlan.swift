@@ -51,7 +51,7 @@ public struct StoredPublicMockPlan: Sendable {
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 	}
 
-	/// The record of the plan's builders as the module's file holds it, for a plan read from one, else `nil`. The places are
+	/// The record of the plan's builders as the module's file holds it, for a plan read from one or to be written to one, else `nil`. The places are
 	/// worked out from it for a caller, who needs less of them than the record says.
 	public let recordInFile: LevelsRecord?
 	/// The type whose public mock the plan is of.

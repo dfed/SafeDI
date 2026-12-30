@@ -71,7 +71,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(growsNoFasterThanTheChain)
 		}
-		// Measured: 2,778, 4,166 and 7,399 bytes.
+		// Measured: 2,650, 4,175 and 7,730 bytes.
 		#expect(bytes[2] <= 8_000)
 	}
 
@@ -145,9 +145,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// `Garage` hands each of its places every value bound before it, one by one and in order, as its `.safedi` lists them,
 		// until a place stores its position among its type’s declarations (left to the release after 2.4.7). So these two grow with the pairs of
 		// calls, and are held to the exact counts. On the way through each call the walk holds the form of every label `Garage`
-		// declares, so that step is 22 times the calls squared and 56 for each call. The place
-		// beneath each call also says of every builder bound on the way to the call that a caller can’t read it.
-		#expect(Set(stepsThatGrowFaster) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays, .presentingPassedUpPlaces])
+		// declares, so that step is 22 times the calls squared and 56 for each call.
+		#expect(Set(stepsThatGrowFaster) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == Self.lengths.map { 22 * $0 * $0 + 56 * $0 })
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [27, 61, 177])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [34, 72, 196])
@@ -182,10 +181,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		// `Home` hands each list the lists bound before it, so the steps that list what a place is handed grow with the pairs of
 		// lists, as they do with the calls above, and are held to the exact counts. So does the form of every label `Home`
-		// declares, which the walk of the ways to the places holds on the way to each list.
-		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .presentingPassedUpPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		// declares, which the walk of the ways to the places holds on the way to each list. What a caller can’t read on the way to
+		// the lists is told once for each level, so that step grows with the lists.
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
-		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [64, 128, 256])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [374, 1_206, 4_214])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
@@ -210,15 +210,15 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
-			.comparingFormsOfSeamWays: [524, 1_452, 4_652],
-			.holdingWorldFacts: [3_032, 5_152, 9_968],
+			.comparingFormsOfSeamWays: [540, 1_484, 4_716],
+			.holdingWorldFacts: [3_078, 5_230, 10_110],
 			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [32, 74, 206],
 			.answeringReadsFromAbove: [55, 113, 277],
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],
 			.listingLabelsOutOfReach: [24, 76, 276],
-			.makingDeclarationsPlacesLack: [120, 308, 972],
+			.makingDeclarationsPlacesLack: [116, 304, 968],
 			.joiningFieldsOfACase: [50, 180, 680],
 			.listingFieldsOfEveryWay: [200, 720, 2_720],
 		])
@@ -290,8 +290,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (left to the release after 2.4.7).") {
 			#expect(addsNoMoreForTheSameValues)
 		}
-		// Measured: 8,730 and 12,765 bytes with 8 places, 26,797 and 31,963 with 32.
-		#expect(bytes[1][1] <= 35_000)
+		// Measured: 6,592 and 9,427 bytes with 8 places, 21,052 and 25,194 with 32.
+		#expect(bytes[1][1] <= 28_000)
 	}
 
 	/// Each type of the chain lists the places beneath the next one, so the lists name each place once for each type above it.
@@ -305,8 +305,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		}
 		// At most four times as much over the second doubling as over the first.
 		#expect((bytes[2] - bytes[1]) <= (bytes[1] - bytes[0]) * 4)
-		// Measured: 4,956, 10,824 and 28,509 bytes.
-		#expect(bytes[2] <= 31_000)
+		// Measured: 4,170, 9,423 and 25,875 bytes.
+		#expect(bytes[2] <= 28_500)
 	}
 
 	// MARK: Shapes
@@ -453,7 +453,19 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.flatMap { $0.split(separator: "\n") }
 			.filter { !$0.drop { $0 == " " || $0 == "\t" }.hasPrefix("//") }
 			.joined(separator: "\n")
-		return (code, moduleInfo.count)
+		return (code, Self.byteCount(of: moduleInfo, leavingOut: Data(TestTemporaryDirectory.root.path.utf8)))
+	}
+
+	/// How long `data` is without the places where `path` stands in it. A `.safedi` spells the path of each source file, so
+	/// that its size would otherwise depend on where the tests keep their files.
+	private static func byteCount(of data: Data, leavingOut path: Data) -> Int {
+		var count = data.count
+		var searched = data.startIndex..<data.endIndex
+		while let found = data.range(of: path, in: searched) {
+			count -= found.count
+			searched = found.upperBound..<data.endIndex
+		}
+		return count
 	}
 
 	/// The elements each counted step of `generate` counts over `modules`.

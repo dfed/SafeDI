@@ -838,14 +838,13 @@ actor ScopeGenerator: Sendable {
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
-	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
+	/// `narrowestTierBody`, its tree's body laid out, which reads the parameters of `labelsReadOfParameters`, and calls the seam's own initializer.
+	/// `typesDeclaredEscaping` holds those of the seam's tree, and `instantiables` the module's types.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierBody: String,
 		labelsReadOfParameters: Set<String>,
-		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		instantiables: [TypeDescription: Instantiable],
 	) throws -> String {
@@ -895,9 +894,7 @@ actor ScopeGenerator: Sendable {
 			let parameters = tierParameters[index]
 			let body: [String]
 			if index == signature.tiers.count - 1 {
-				let argumentList = try instantiable.generateArgumentList(
-					unavailableProperties: unavailableProperties,
-				)
+				let argumentList = try instantiable.generateArgumentList()
 				var bodyLines = memoLines
 				if !narrowestTierBody.isEmpty {
 					bodyLines.append(narrowestTierBody)
@@ -1261,6 +1258,7 @@ actor ScopeGenerator: Sendable {
 		let preferredBindingNames = lazilyInstantiatedPropertiesToBind.map { lazilyInstantiatedProperty in
 			"\(lazilyInstantiatedProperty.label)_\(lazilyInstantiatedProperty.propertyType.isSendable ? "sendableLazilyInstantiated" : "lazilyInstantiated")".spelledAsJoinedIdentifier
 		}
+		let namesDeclaredInBuilderFunctions = parameterNames.namesDeclaredInBuilderFunctions.joined(forQuestions: preferredBindingNames.count)
 		let lazilyInstantiatedBindingNames = Self.namesApart(
 			preferredNames: preferredBindingNames,
 			typeDescriptions: lazilyInstantiatedPropertiesToBind.map(\.asValidatedForDependencyCycles.typeDescription),
@@ -1269,8 +1267,8 @@ actor ScopeGenerator: Sendable {
 				.union(parameters.flatUncoveredParameters.map(\.label))
 				.union(onlyIfAvailableOverrides.map(\.name))
 				.union(parameterNames.treeBindingNames),
-			reservedNames: parameterNames.namesDeclaredInBuilderFunctions,
-			hiddenEntries: Set(preferredBindingNames.indices.filter { parameterNames.namesDeclaredInBuilderFunctions.contains(preferredBindingNames[$0]) }),
+			reservedNames: namesDeclaredInBuilderFunctions,
+			hiddenEntries: Set(preferredBindingNames.indices.filter { namesDeclaredInBuilderFunctions.contains(preferredBindingNames[$0]) }),
 		)
 		var lazilyInstantiatedBindingNameByProperty = [Property: String]()
 		for (lazilyInstantiatedProperty, bindingName) in zip(lazilyInstantiatedPropertiesToBind, lazilyInstantiatedBindingNames) {
@@ -1978,8 +1976,9 @@ actor ScopeGenerator: Sendable {
 		}
 		builders.sort { $0.label < $1.label }
 		// A builder whose label a name of the tree has is called by a name apart from every builder function of the tree.
-		let namesBoundInTheTreeAndFills = namesBoundInTheTree.union(namesBoundInTheFills)
-		var names = GeneratedNameAllocator(reserving: builderFunctionNames.union(namesBoundInTheTreeAndFills))
+		let namesBoundInTheTree = namesBoundInTheTree.joined(forQuestions: builders.count)
+		let namesBoundInTheTreeAndFills = namesBoundInTheTree.union(namesBoundInTheFills.joined(forQuestions: builders.count))
+		var names = GeneratedNameAllocator(reserving: builderFunctionNames.joined(forQuestions: builders.count).union(namesBoundInTheTreeAndFills))
 		for index in builders.indices where (builders[index].filledCallBuilders.isEmpty ? namesBoundInTheTree : namesBoundInTheTreeAndFills).contains(builders[index].label) {
 			builders[index].internalName = names.claim(functionName(toBuildPropertyNamed: builders[index].label))
 		}
@@ -2291,7 +2290,7 @@ actor ScopeGenerator: Sendable {
 		GenerationWork.record(suffixesPerEntry.joined().count + entriesKeepingTheirNames.map(\.suffixTypes.count).reduce(0, +), by: step)
 		let sharedEntryCounts = GenerationWork.Shared(entryCounts)
 		let sharedSuffixesKeepingTheirNames = GenerationWork.Shared(suffixesKeepingTheirNames)
-		var takenNames = reservedNames
+		var takenNames = reservedNames.joined(forQuestions: entries.count)
 		return entries.indices.map { index in
 			let suffixes = suffixesPerEntry[index]
 			let suffix = suffixes.indices.first { position in
@@ -2339,14 +2338,9 @@ extension Instantiable {
 	// D1 lane hook (lane D): the mock lowering spells the comment too.
 	static let incorrectlyConfiguredComment = "/* @Instantiable type is incorrectly configured. Fix errors from @Instantiable macro to fix this error. */"
 
-	fileprivate func generateArgumentList(
-		unavailableProperties: Set<Property>? = nil,
-	) throws -> String {
+	fileprivate func generateArgumentList() throws -> String {
 		try initializer?
-			.createInitializerArgumentList(
-				given: dependencies,
-				unavailableProperties: unavailableProperties,
-			) ?? Self.incorrectlyConfiguredComment
+			.createInitializerArgumentList(given: dependencies) ?? Self.incorrectlyConfiguredComment
 	}
 }
 
@@ -2364,7 +2358,7 @@ extension SeamSignature.Hole.Field {
 	/// The field as a fill that reads it from its struct binds it: a deferred parameter's binds the memo, its
 	/// `LazilyInstantiated` (or `SendableLazilyInstantiated`), under the field's label, so the fill's tree reads its instance
 	/// where it reads the value and the value is created when the tree reads it, as inline. The field keeps its own property,
-	/// which decides what it satisfies; only the type it is bound as (`boundTypeAsFunctionParameter`) and the spelling of its
+	/// which decides what it satisfies; only the type it is bound as (`memoProperty`) and the spelling of its
 	/// reads change (`Scope.fillUnderConstruction`). It stays the seam's parameter (`seamParameterOrigin`), which a place inside
 	/// the fill carries on (`SeamBuilderParameters.fields(of:)`).
 	var bindingItsMemo: SeamSignature.Hole.Field {
@@ -2406,21 +2400,10 @@ extension SeamSignature.Hole.Field {
 		)
 	}
 
-	/// The field's label in the type a function that is handed it takes it as (`boundTypeAsFunctionParameter`), with no type
-	/// declared escaping: what the root dispatcher hands a target that takes the field's memo is found by it.
-	var memoProperty: Property {
-		// safedi-source-rule: allow parameterWithoutEscapingNames — the field is compared with another under this one spelling: it is no parameter’s.
-		Property(label: property.label, typeDescription: boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []))
-	}
-
-	/// The type a function that is handed the field takes it as: the memo's where the field `bindsMemo`, else the field's own,
-	/// as a function parameter.
-	func boundTypeAsFunctionParameter(amongTypesDeclaredEscaping typesDeclaredEscaping: Set<TypeDescription>) -> TypeDescription {
-		if bindsMemo, let memoType {
-			memoType
-		} else {
-			property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)
-		}
+	/// The field's label in the type of its memo, or `nil` for a field held by value: what the root dispatcher hands a target
+	/// that takes the field's memo is found by it.
+	var memoProperty: Property? {
+		memoType.map { Property(label: property.label, typeDescription: $0) }
 	}
 }
 

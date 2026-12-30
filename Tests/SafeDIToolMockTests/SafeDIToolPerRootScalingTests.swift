@@ -77,7 +77,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
-			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
+			"listingFieldsOfEveryWay": 30, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
 		])
@@ -111,7 +111,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		#expect(verdict.broken == [
 			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 			"joiningWhatSeamSitesReach": 24, // it joins the loops and fills beneath each type it builds into the types that build it
-			"listingFieldsOfEveryWay": 45, // it reads what each of those places hands its fill
+			"listingFieldsOfEveryWay": 30, // it reads what each of those places hands its fill
 			"listingPlacesInTrees": 6, // it lists the places beneath what it builds
 			"makingDeclarationsPlacesLack": 42, // it makes what each of those places can’t be handed, once for all ways to it
 		])
@@ -289,6 +289,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
 		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
+		// A module whose files store blocks that don’t read as its run computes them starts again: at most once.
+		.generatingAgainWithoutStoredBlocks: Unit(of: .module, asserting: .flatInRoots),
 		.comparingListsOfLibraryLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.joiningFieldsOfACase: Unit(of: .tree, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
@@ -317,7 +319,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCallPathLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
-		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingDeclarationsOnTheWayToCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -331,6 +332,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingScopesOnSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.joiningWhatSeamSitesReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.keepingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingTypesBeneathLibraryTypes: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -342,6 +344,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.listingPropertiesOfScopes: Unit(of: .record, asserting: .noInteraction),
 		.listingPlacesInTrees: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.makingDeclarationsPlacesLack: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.comparingDeclarationsOfPresentingCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingDominators: Unit(of: .module, asserting: .flatInRoots),
@@ -384,6 +387,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.printingLostValues: Unit(of: .tree, asserting: .noInteraction),
 		.findingDeclarationsHiddenByReenteringCalls: Unit(of: .tree, asserting: .noInteraction),
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
+		.listingLibraryTypesAModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		// Folds each mock root's own world, as release 2.4.6 folds the receives its pins apply to: "Each mock root writes its own

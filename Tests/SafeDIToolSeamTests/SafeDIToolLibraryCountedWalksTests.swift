@@ -103,7 +103,8 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	}
 
 	/// A function of the loop takes a value of every window’s builder from above, whose labels its own body has too. A search for a
-	/// free name goes on from where the label’s last one ended, so a further window adds as many tries as the one before.
+	/// free name goes on from where the label’s last one ended, so a further window adds as many tries as the one before,
+	/// and the two steps that look whether a type of a value it hands over is one the file can’t name safely.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_triesNamesInProportionToThePlaces_whenLoopLeadsThroughAnotherLibrary() async throws {
@@ -111,7 +112,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for windowCount in [5, 10, 20] {
 			try await steps.append(work(by: .settlingReadsOfRoot, in: Self.modules(of: Self.windowsOfPassage(windowCount: windowCount))))
 		}
-		#expect(steps == [117, 237, 477])
+		#expect(steps == [127, 257, 517])
 	}
 
 	// MARK: Private

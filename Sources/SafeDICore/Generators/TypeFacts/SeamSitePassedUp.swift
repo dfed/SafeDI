@@ -90,13 +90,14 @@ extension SeamSiteWalk {
 		// By list of declarations, what the levels with it declare, once for each type they are of, or, of a fill's entry, for
 		// each type whose place it fills: each call beneath one type leaves it by a level of its own with the type's one list.
 		// The type builds the same declarations wherever the tree builds it, so the calls beneath it share them.
-		var declaredByList = [Int: [(type: TypeDescription?, typeFilled: TypeDescription?, isRoot: Bool, declarations: [SeamSignature.Hole.UncarriedDeclaration])]]()
-		func declarations(boundByLevel level: Int, of variant: VariantID?, filling callFilled: VariantID?, isRoot: Bool) -> [SeamSignature.Hole.UncarriedDeclaration] {
+		var declaredByList = [Int: [(type: TypeDescription?, typeFilled: TypeDescription?, isRoot: Bool, level: DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath)]]()
+		var numberOfLevels = 0
+		func declarations(boundByLevel level: Int, of variant: VariantID?, filling callFilled: VariantID?, isRoot: Bool) -> DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath {
 			let list = places.places.levels[level].declarationList
 			let type = variant.map { instantiable(of: $0).concreteInstantiable }
 			let typeFilled = callFilled.map { instantiable(of: $0).concreteInstantiable }
 			if let declared = declaredByList[list]?.first(where: { $0.type == type && $0.typeFilled == typeFilled && $0.isRoot == isRoot }) {
-				return declared.declarations
+				return declared.level
 			} else {
 				let levelDeclarations = places.places.declarationLists[list]
 				let ordered = variant.map { inDeclarationOrder(levelDeclarations, of: $0) } ?? levelDeclarations
@@ -117,6 +118,7 @@ extension SeamSiteWalk {
 							: declaration.field.declaringType == levelType?.concreteInstantiable && receivedLabels.contains(declaration.field.property.label))
 				}
 				var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+				var kinds = [DependencyTreeGenerator.CallPassingUpPlaces.DeclarationOnPath]()
 				for declaration in ordered where !(isRoot && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
 					declarations.append(SeamSignature.Hole.UncarriedDeclaration(
 						property: declaration.field.property,
@@ -126,15 +128,22 @@ extension SeamSiteWalk {
 						builtAfter: nil,
 						reason: .other,
 					))
+					let isForwardedToLevelType = declaration.field.declaringType == levelType?.concreteInstantiable && forwardedLabels.contains(declaration.field.property.label)
+					kinds.append(.init(
+						child: declaration.child,
+						isReceivedByLibraryType: declaration.isFieldOfSeamParameter && !declaration.isForwarded && !isForwardedToLevelType,
+					))
 				}
 				GenerationWork.record(declarations.count, by: .listingDeclarationsOnTheWayToCalls)
-				declaredByList[list, default: []].append((type, typeFilled, isRoot, declarations))
-				return declarations
+				let level = DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath(declarations: declarations, kinds: kinds, number: numberOfLevels)
+				numberOfLevels += 1
+				declaredByList[list, default: []].append((type, typeFilled, isRoot, level))
+				return level
 			}
 		}
 		/// What the levels `route`'s steps leave declare, by level, root first, as `declarationsBound(by:…)` gives them, each
 		/// with reason `.other`; the seam root's parameters left out. `nil` where a level was not assembled.
-		func declarations(boundAlong route: ArraySlice<SeamSiteWalkStep>, startsAtRoot: Bool) -> [[SeamSignature.Hole.UncarriedDeclaration]]? {
+		func declarations(boundAlong route: ArraySlice<SeamSiteWalkStep>, startsAtRoot: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath]? {
 			guard let levels = places.levels(of: Array(route)) else { return nil }
 			// The variant of each level that is a type's own: a `.property` step's, and the first of a `.fill` step's two,
 			// whose second is the fill's entry.
@@ -156,19 +165,28 @@ extension SeamSiteWalk {
 				}
 			}
 			return levels.enumerated().map { position, level in
-				declarations(boundByLevel: level, of: variantByLevelPosition[position], filling: callFilledByLevelPosition[position], isRoot: startsAtRoot && position == 0)
+				var levelOnPath = declarations(boundByLevel: level, of: variantByLevelPosition[position], filling: callFilledByLevelPosition[position], isRoot: startsAtRoot && position == 0)
+				levelOnPath.level = places.places.levels[level]
+				levelOnPath.levelIndex = level
+				return levelOnPath
 			}
 		}
 
 		/// Leaves in `pathDeclarations`, by level, root first, the nearest declaration of each label. A fill in the tree of a mock
 		/// that is called reads that one, and a type further out that hands its own on would hide that the nearest isn't handed.
-		func keepOnlyNearest(of pathDeclarations: inout [[SeamSignature.Hole.UncarriedDeclaration]]) {
+		func keepOnlyNearest(of pathDeclarations: inout [DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath]) {
 			var labelsDeclaredNearer = Set<String>()
 			for level in pathDeclarations.indices.reversed() {
-				GenerationWork.record(pathDeclarations[level].count, by: .presentingPassedUpPlaces)
-				let labels = pathDeclarations[level].map(\.property.label)
-				pathDeclarations[level].removeAll { labelsDeclaredNearer.contains($0.property.label) }
-				labelsDeclaredNearer.formUnion(labels)
+				pathDeclarations[level].level = nil
+				pathDeclarations[level].levelIndex = nil
+				let declarations = pathDeclarations[level].declarations
+				GenerationWork.record(declarations.count, by: .presentingPassedUpPlaces)
+				let nearest = declarations.filter { !labelsDeclaredNearer.contains($0.property.label) }
+				// Of a list that keeps all it holds, other calls read the same.
+				if nearest.count < declarations.count {
+					pathDeclarations[level] = DependencyTreeGenerator.CallPassingUpPlaces.LevelOnPath(declarations: nearest)
+				}
+				labelsDeclaredNearer.formUnion(nearest.lazy.map(\.property.label))
 			}
 		}
 
@@ -332,9 +350,9 @@ extension SeamSiteWalk {
 			} else {
 				var declarationsOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
 				if hasScopeAbove {
-					guard let bound = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute).map({ [$0] }) else { return nil }
+					guard let bound = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute).map({ [.init(declarations: $0)] }) else { return nil }
 					var labels = Set<String>()
-					declarationsOnPath = bound.joined().filter { labels.insert($0.property.label).inserted }
+					declarationsOnPath = bound.flatMap(\.declarations).filter { labels.insert($0.property.label).inserted }
 				}
 				pathByKey[key] = paths.count
 				paths.append(PathToReenteringCall(
@@ -591,7 +609,7 @@ extension SeamSiteWalk {
 					stepAfter = step
 				}
 				if !forwarded.isEmpty {
-					let nearestByLabel = Dictionary(pathDeclarations.joined().map { ($0.property.label, $0) }, uniquingKeysWith: { _, nearer in nearer })
+					let nearestByLabel = Dictionary(pathDeclarations.lazy.flatMap(\.declarations).map { ($0.property.label, $0) }, uniquingKeysWith: { _, nearer in nearer })
 					var labelsHandedOn = Set<String>()
 					for value in forwarded {
 						let property = value.dependency.property
@@ -602,7 +620,7 @@ extension SeamSiteWalk {
 						else { continue }
 						handedOn.append(value)
 					}
-					GenerationWork.record(pathDeclarations.reduce(0) { $0 + $1.count } + forwarded.count, by: .presentingPassedUpPlaces)
+					GenerationWork.record(pathDeclarations.reduce(0) { $0 + $1.declarations.count } + forwarded.count, by: .presentingPassedUpPlaces)
 				}
 			}
 

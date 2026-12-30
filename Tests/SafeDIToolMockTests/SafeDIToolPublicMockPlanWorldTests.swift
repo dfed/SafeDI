@@ -2243,8 +2243,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		            let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, up: up_above.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder)), safeDIBuilder: safeDIOverrides.reader)
 		            return Service.__safeDI_init(api: api, reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
 		        let __safeDI_apiBuilder_serviceBuilder = __safeDI_apiBuilder.serviceBuilder(SafeDIMockScope_Api.serviceBuilder_Values(api: api))
+		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
 		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
 		            if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
 		                __safeDI_serviceBuilder(serviceBuilder: __safeDI_make_serviceBuilder(), up: __safeDI_apiBuilder_serviceBuilder, up_above: __safeDI_storeBuilder_serviceBuilder, safeDIOverrides: safeDIOverrides.serviceBuilder)

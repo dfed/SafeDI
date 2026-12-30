@@ -254,7 +254,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 699)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.types, 2_061), (.manual, 899), (.closures, 97), (.reentry, 676), (.received, 1_499), (.formMock, 591), (.landings, 1_281), (.formerTests, 975)])
 	func listedOneModuleApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount <= count)
@@ -512,8 +512,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 	@Test
 	func fixtureText_givesEachTypeOneMark_whenAppSetsOverrides() throws {
 		let declarations = try Self.formerTestsDeclarations.get()
-		#expect(declarations.structureCount == 3_460)
-		#expect(declarations.classCount == 2_600)
+		#expect(declarations.structureCount == 4_415)
+		#expect(declarations.classCount == 3_747)
 		#expect(declarations.typesWithoutOneMark == [])
 	}
 
@@ -561,7 +561,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 			static func mock(unknown: S444_Unknown? = .init()) -> S444_A {}
 		}
 		"""]
-		#expect(source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock"])
+		#expect(source.probeNamesByEntry(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock(unknown:)": [], "S444_A.mock(unknown:)": ["S444_A.mock()", "S444_A.mock(unknown: nil)"]])
 		#expect(source.parametersWithoutSamples(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock(unknown:)"])
 	}
 
@@ -637,7 +637,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		"""], seed: 0)
 		#expect(probes == [DifferentialValueProbe(
 			name: "S0_Root.__safeDI_mock(engineBuilder: each place)",
-			expression: "{ @Sendable func builder0(_ place: String) -> S0_Root.Scope.__safeDI_Builder<S0_Engine> { .init(engine: { S0_Engine(route: place + \" > engine\") }) }; return S0_Root.__safeDI_mock(engineBuilder: builder0(\"engineBuilder\")) }()",
+			expression: "{ @Sendable func builder0(_ place: String) -> S0_Root.Scope.__safeDI_Builder<S0_Engine> { .init(engine: { differentialValue(S0_Engine(route: place + \" > engine\"), handed: []) }) }; return S0_Root.__safeDI_mock(engineBuilder: builder0(\"engineBuilder\")) }()",
 		)])
 	}
 

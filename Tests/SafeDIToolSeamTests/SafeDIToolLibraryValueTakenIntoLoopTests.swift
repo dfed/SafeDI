@@ -152,11 +152,12 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops, filesToDelete: &files)
 	}
 
-	/// `Tabs` opens `Chat` and `News`, one with a thread-safe builder and one with a plain one. One function builds the label for
-	/// both, and it is `@Sendable` for one of them alone, so the library’s own run refuses them in both property orders.
+	/// `Tabs` opens one of `Chat` and `News` with a thread-safe builder and the other with a plain one. One function builds the label
+	/// for both, and in a `@Sendable` one it can take none of the badges that `Chat` made before. The library’s own run refuses
+	/// every order. SafeDI once built the app where `News` comes first with the plain builder, and handed that label none.
 	@Test(arguments: [
-		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: false),
 		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true),
+		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: false),
 		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: false),
 		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: true),
 	])

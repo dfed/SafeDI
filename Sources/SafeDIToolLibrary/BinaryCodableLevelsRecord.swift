@@ -30,18 +30,41 @@ extension LevelsRecord: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("builders", \.builders),
 				BinaryLayoutField("levels", \.levels),
+				BinaryLayoutField("declarationsNotHanded", \.declarationsNotHanded),
 			],
 			unwrittenProperties: [],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(builders: reader.read(), levels: reader.read())
+		try self.init(builders: reader.read(), levels: reader.read(), declarationsNotHanded: reader.read())
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(builders)
 		writer.write(levels)
+		writer.write(declarationsNotHanded)
+	}
+}
+
+extension LevelsRecord.DeclarationNotHanded: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("property", \.property),
+				BinaryLayoutField("declaringType", \.declaringType),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(property: reader.read(), declaringType: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(property)
+		writer.write(declaringType)
 	}
 }
 
@@ -219,10 +242,8 @@ extension LevelsRecord.Place: BinarySchemaMember {
 				BinaryLayoutField("libraryModule", \.libraryModule),
 				BinaryLayoutField("tierAccess", \.tierAccess),
 				BinaryLayoutField("accessCause", \.accessCause),
-				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
-				BinaryLayoutField("labelsReplaced", \.labelsReplaced),
-				BinaryLayoutField("wrappersHiddenByFields", absentWhenEmpty: \.wrappersHiddenByFields),
-				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
+				BinaryLayoutField("notHandedByPlainBuilder", \.notHandedByPlainBuilder),
+				BinaryLayoutField("notHandedBySendableBuilder", \.notHandedBySendableBuilder),
 			],
 			unwrittenProperties: [],
 		)
@@ -240,10 +261,8 @@ extension LevelsRecord.Place: BinarySchemaMember {
 			libraryModule: reader.read(),
 			tierAccess: reader.read(),
 			accessCause: reader.readOptional(flaggedIn: &fieldFlags) as TypeAccessProof.Cause?,
-			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
-			labelsReplaced: reader.readDifference(in: .labelsBoundLater),
-			wrappersHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
-			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			notHandedByPlainBuilder: reader.read(),
+			notHandedBySendableBuilder: reader.read(),
 		)
 		try fieldFlags.finish()
 	}
@@ -260,11 +279,55 @@ extension LevelsRecord.Place: BinarySchemaMember {
 		writer.write(libraryModule)
 		writer.write(tierAccess)
 		writer.writeOptional(accessCause, flaggedIn: &fieldFlags)
+		writer.write(notHandedByPlainBuilder)
+		writer.write(notHandedBySendableBuilder)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
+	}
+}
+
+extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
+	static let writesFieldFlags = true
+
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
+				BinaryLayoutField("labelsReplaced", \.labelsReplaced),
+				BinaryLayoutField("labelsBoundAbove", \.labelsBoundAbove),
+				BinaryLayoutField("wrappersHiddenByFields", absentWhenEmpty: \.wrappersHiddenByFields),
+				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
+				BinaryLayoutField("bindsWhatItsWayDeclares", \.bindsWhatItsWayDeclares),
+				BinaryLayoutField("declarationsNotBound", absentWhenEmpty: \.declarationsNotBound),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
+		try self.init(
+			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
+			labelsReplaced: reader.readDifference(in: .labelsBoundLater),
+			labelsBoundAbove: reader.readDifference(in: .labelsBoundLater),
+			wrappersHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			bindsWhatItsWayDeclares: fieldFlags.next(),
+			declarationsNotBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+		)
+		try fieldFlags.finish()
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
 		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
 		writer.writeDifference(of: labelsReplaced, in: .labelsBoundLater)
+		writer.writeDifference(of: labelsBoundAbove, in: .labelsBoundLater)
 		// Whole at each place, not as a difference: each lists the few wrappers that this place’s own fields hide.
 		writer.writeAbsentWhenEmpty(wrappersHiddenByFields, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
+		fieldFlags.append(bindsWhatItsWayDeclares)
+		writer.writeAbsentWhenEmpty(declarationsNotBound, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }

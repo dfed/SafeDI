@@ -84,7 +84,7 @@ extension SeamSignature.Hole {
 			// this expression in reasonable time”.
 			guard fields == other.fields, uncarriedDeclarations.count == other.uncarriedDeclarations.count else { return false }
 			for (declaration, otherDeclaration) in zip(uncarriedDeclarations, other.uncarriedDeclarations) {
-				guard declaration.declarationLocation == otherDeclaration.declarationLocation, declaration == otherDeclaration || declaration.namingNoSiblingBuiltBefore == otherDeclaration.namingNoSiblingBuiltBefore else { return false }
+				guard declaration.isAlikeButForSiblingBuiltBefore(otherDeclaration) else { return false }
 			}
 			return cycleReentryDeclarations == other.cycleReentryDeclarations
 				&& reenteringCallDeclarations == other.reenteringCallDeclarations
@@ -110,12 +110,12 @@ extension SeamSignature.Hole {
 	static func joining(telling ways: [(hole: Self, labelsTold: Set<String>?)]) -> Self? {
 		guard var joined = ways.first?.hole else { return nil }
 		guard ways.count > 1 else { return joined }
-		var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
-		let (firstFacts, firstIndexByLabel) = joined.factsByLabel(sharing: &listsOfOne)
+		var listsOfLabels = ListsOfLabels()
+		let (firstFacts, firstIndexByLabel) = joined.factsByLabel(sharing: &listsOfLabels)
 		var known = Dictionary(firstFacts.map { ($0.label, KnownFacts(first: $0)) }, uniquingKeysWith: { first, _ in first })
 		var factsOfOtherWays = [FactsOfOtherWay]()
 		for (way, labelsTold) in ways.dropFirst() {
-			let (factsOfWay, indexByLabelOfWay) = way.factsByLabel(ofLabels: labelsTold, sharing: &listsOfOne)
+			let (factsOfWay, indexByLabelOfWay) = way.factsByLabel(ofLabels: labelsTold, sharing: &listsOfLabels)
 			GenerationWork.record(factsOfWay.count, by: .comparingFormsOfSeamWays)
 			for facts in factsOfWay where known[facts.label, default: KnownFacts(first: FactsOfOtherWay(label: facts.label))].insert(facts) {
 				factsOfOtherWays.append(facts)
@@ -145,6 +145,10 @@ extension SeamSignature.Hole {
 
 		/// Whether `facts` tell the label in a form no facts did, which they then are the last to do.
 		mutating func insert(_ facts: FactsOfOtherWay) -> Bool {
+			// Most ways of a loop tell a label with the very declarations that an earlier way told it with.
+			if let identity = IdentityOfFacts(facts), !identitiesCompared.insert(identity).inserted {
+				return false
+			}
 			guard !facts.tellsAlike(first), !(others.last.map(facts.tellsAlike) ?? false) else { return false }
 			if others.count < Self.mostFormsComparedOneByOne {
 				guard !others.dropLast().contains(where: facts.tellsAlike) else { return false }
@@ -165,6 +169,74 @@ extension SeamSignature.Hole {
 		private var others = [FactsOfOtherWay]()
 		/// `others`, once there are more than are compared one by one.
 		private var hashedForms = Set<HashedForm>()
+		private var identitiesCompared = Set<IdentityOfFacts>()
+	}
+
+	/// The lists of a label's declarations by the values they share, not by what these tell: facts of one identity are equal, and
+	/// equal facts can have two. Good only while the ways they are read from are held.
+	private struct IdentityOfFacts: Hashable {
+		/// `nil` where the facts hold what isn't shared.
+		init?(_ facts: FactsOfOtherWay) {
+			guard facts.cycleReentryDeclarations.isEmpty, facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
+			fields = facts.fields.map(\.identity)
+			uncarriedDeclarations = facts.uncarriedDeclarations.map(\.identity)
+			reenteringPlaceFields = facts.reenteringPlaceFields.addressOfElements
+		}
+
+		private let fields: [ObjectIdentifier]
+		private let uncarriedDeclarations: [ObjectIdentifier]
+		private let reenteringPlaceFields: UnsafeRawPointer?
+	}
+
+	/// The lists that the facts of many ways hold of one label, each made once.
+	private struct ListsOfLabels {
+		/// The list of `declaration` alone.
+		mutating func list(ofOnly declaration: UncarriedDeclaration) -> [UncarriedDeclaration] {
+			let list = listsOfOne[declaration.identity] ?? [declaration]
+			listsOfOne[declaration.identity] = list
+			return list
+		}
+
+		/// `fields` by label, in the order in which they first name one. Many ways share one list of them, and most of those that
+		/// don't tell a label alike.
+		mutating func byLabel(_ fields: [ReenteringPlaceField]) -> [(label: String, fields: [ReenteringPlaceField])] {
+			guard let address = fields.addressOfElements else { return [] }
+			if let known = placeFieldsByLabel[address] {
+				return known
+			} else {
+				var indexByLabel = [String: Int]()
+				var fieldsByLabel = [(label: String, fields: [ReenteringPlaceField])]()
+				for field in fields {
+					let label = field.carried.field.property.label
+					if let index = indexByLabel[label] {
+						fieldsByLabel[index].fields.append(field)
+					} else {
+						indexByLabel[label] = fieldsByLabel.count
+						fieldsByLabel.append((label, [field]))
+					}
+				}
+				for index in fieldsByLabel.indices {
+					fieldsByLabel[index].fields = placeFieldsOfLabels.insert(PlaceFieldsOfLabel(fields: fieldsByLabel[index].fields)).memberAfterInsert.fields
+				}
+				placeFieldsByLabel[address] = fieldsByLabel
+				return fieldsByLabel
+			}
+		}
+
+		private var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
+		private var placeFieldsByLabel = [UnsafeRawPointer: [(label: String, fields: [ReenteringPlaceField])]]()
+		private var placeFieldsOfLabels = Set<PlaceFieldsOfLabel>()
+	}
+
+	/// A label's fields of places entered again, hashed by what tells two such lists apart.
+	private struct PlaceFieldsOfLabel: Hashable {
+		let fields: [ReenteringPlaceField]
+
+		func hash(into hasher: inout Hasher) {
+			for field in fields {
+				field.hashPlaces(into: &hasher)
+			}
+		}
 	}
 
 	/// The facts one way tells of a label, equal to those that tell it alike (`FactsOfOtherWay.tellsAlike(_:)`).
@@ -205,7 +277,9 @@ extension SeamSignature.Hole {
 				hasher.combine(declaration.reenteringType)
 			}
 			hasher.combine(facts.reenteringCallDeclarations.count)
-			hasher.combine(facts.reenteringPlaceFields.count)
+			for field in facts.reenteringPlaceFields {
+				field.hashPlaces(into: &hasher)
+			}
 			hasher.combine(facts.declarationsHiddenByFields.count)
 			hashOfContents = hasher.finalize()
 			GenerationWork.record(facts.fields.count + facts.uncarriedDeclarations.count + facts.cycleReentryDeclarations.count, by: .hashingFormsOfSeamWays)
@@ -516,6 +590,11 @@ extension SeamSignature.Hole {
 			Set(boundByLabel.keys)
 		}
 
+		/// By label, what the ways that hand no value of it bind.
+		var propertiesByLabel: [String: Set<Property>] {
+			boundByLabel.mapValues { Set($0) }
+		}
+
 		/// Whether a type that receives `property` only if available is refused: a declaration on a way that hands no value of the
 		/// label would give it one. Where none would, the type is handed `nil`, as in one module: the nearest declaration of a label
 		/// hides those above it whatever its type, and one above it that would give the type a value is an error of its own there
@@ -560,8 +639,7 @@ extension SeamSignature.Hole {
 	}
 
 	/// Whether nothing that the place's own way binds of the label of `property`, carried or not, gives a type that receives it
-	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`). What a
-	/// module's file tells of a public mock's place by its label alone may give it one: the run works that out again.
+	/// only if available a value, so that the type is handed `nil` (`LabelsNotHanded.refuses(onlyIfAvailableReadOf:)`).
 	/// - Parameter values: What the place holds of the label (`valuesByLabel(fieldsBoundByFill:)`).
 	/// - Parameter calledCopyDeclarations: What calls inside the fills of the library's call leave uncarried of the label.
 	func bindsNothing(forOnlyIfAvailableReadOf property: Property, among values: ValuesOfLabel, besides calledCopyDeclarations: [UncarriedDeclaration]) -> Bool {
@@ -571,9 +649,7 @@ extension SeamSignature.Hole {
 			// The declaration that tells where the place is left `nil` (`declarationLeavingNil`) isn't among those rebound.
 			propertiesBound += cycleReentryDeclarations.lazy.map(\.property).filter { $0 == self.property }
 		}
-		return !uncarriedDeclarations.contains(where: \.isReadFromRecord)
-			&& !values.declarationsReboundByCycles.contains(where: \.isReadFromRecord)
-			&& !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
+		return !propertiesBound.contains { ScopeGenerator.provides($0, aFormReadBy: property) }
 	}
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
@@ -786,10 +862,9 @@ extension SeamSignature.Hole {
 	}
 
 	/// What the hole's own lists hold of each label, or of each of `labels` where some are given, in the order the lists
-	/// first hold it, with the index of each label's facts. `listsOfOne` holds, by its identity, the list of each declaration
-	/// that stands alone under its label, as nearly all do: the ways that tell of one declaration share its list. The caller
-	/// holds the declarations as long.
-	private func factsByLabel(ofLabels labels: Set<String>? = nil, sharing listsOfOne: inout [ObjectIdentifier: [UncarriedDeclaration]]) -> (facts: [FactsOfOtherWay], indexByLabel: [String: Int]) {
+	/// first hold it, with the index of each label's facts. `listsOfLabels` holds the lists that ways share: nearly every
+	/// declaration stands alone under its label. The caller holds the declarations as long.
+	private func factsByLabel(ofLabels labels: Set<String>? = nil, sharing listsOfLabels: inout ListsOfLabels) -> (facts: [FactsOfOtherWay], indexByLabel: [String: Int]) {
 		var facts = [FactsOfOtherWay]()
 		facts.reserveCapacity(fields.count + uncarriedDeclarations.count)
 		var indexByLabel = [String: Int](minimumCapacity: fields.count + uncarriedDeclarations.count)
@@ -808,8 +883,7 @@ extension SeamSignature.Hole {
 		for declaration in uncarriedDeclarations where labels?.contains(declaration.property.label) != false {
 			let index = index(of: declaration.property.label)
 			if facts[index].uncarriedDeclarations.isEmpty {
-				facts[index].uncarriedDeclarations = listsOfOne[declaration.identity] ?? [declaration]
-				listsOfOne[declaration.identity] = facts[index].uncarriedDeclarations
+				facts[index].uncarriedDeclarations = listsOfLabels.list(ofOnly: declaration)
 			} else {
 				facts[index].uncarriedDeclarations.append(declaration)
 			}
@@ -820,8 +894,8 @@ extension SeamSignature.Hole {
 		for declaration in reenteringCallDeclarations where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].reenteringCallDeclarations.append(declaration)
 		}
-		for field in reenteringPlaceFields where labels?.contains(field.carried.field.property.label) != false {
-			facts[index(of: field.carried.field.property.label)].reenteringPlaceFields.append(field)
+		for (label, fields) in listsOfLabels.byLabel(reenteringPlaceFields) where labels?.contains(label) != false {
+			facts[index(of: label)].reenteringPlaceFields = fields
 		}
 		for declaration in declarationsHiddenByFields where labels?.contains(declaration.property.label) != false {
 			facts[index(of: declaration.property.label)].declarationsHiddenByFields.append(declaration)
@@ -919,22 +993,12 @@ extension SeamSignature.Hole {
 }
 
 extension SeamSignature.Hole.UncarriedDeclaration {
-	/// The declaration with no sibling named that it is built after.
-	fileprivate var namingNoSiblingBuiltBefore: Self {
-		Self(
-			storing: property,
-			declaringType: declaringType,
-			declarationLocation: declarationLocation,
-			parameterTakingType: parameterTakingType,
-			builtAfter: nil,
-			reason: reason,
-			isBoundFromCallersArgument: isBoundFromCallersArgument,
-			isBuildableAboveSeam: isBuildableAboveSeam,
-			labelsHeldAboveSeam: labelsHeldAboveSeam,
-			placesInTree: placesInTree,
-			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
-			isHandedOn: isHandedOn,
-		)
+	/// Whether the declaration is `other` but for the sibling it is built after, and for whether a file told of it. Each way to a
+	/// place asks this of every value above the place, so what most often differs is compared first, and no copy is made.
+	fileprivate func isAlikeButForSiblingBuiltBefore(_ other: Self) -> Bool {
+		guard identity != other.identity else { return true }
+		guard declarationLocation == other.declarationLocation, isBoundFromCallersArgument == other.isBoundFromCallersArgument, isBuildableAboveSeam == other.isBuildableAboveSeam, holdsPlaceFilledElsewhere == other.holdsPlaceFilledElsewhere, isHandedOn == other.isHandedOn, property == other.property, declaringType == other.declaringType, parameterTakingType == other.parameterTakingType else { return false }
+		return reason == other.reason && labelsHeldAboveSeam == other.labelsHeldAboveSeam && placesInTree == other.placesInTree
 	}
 }
 
@@ -969,5 +1033,25 @@ extension SeamSignature.Hole.Field {
 		guard !isBoundByPublicMockRoot, let origin = seamParameterOrigin else { return nil }
 		let read = onlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property
 		return !origin.isPassThrough || DependencyTreeGenerator.providingForm(among: [self.property, read]) == nil ? origin : nil
+	}
+}
+
+extension SeamSignature.Hole.ReenteringPlaceField {
+	/// Combines what tells apart the fields of one label: where a loop leads back to many places, its ways differ in nothing but
+	/// the places whose fills they enter again.
+	fileprivate func hashPlaces(into hasher: inout Hasher) {
+		hasher.combine(carried.field.declaringType)
+		hasher.combine(carried.reenteringPlace.ownerType)
+		hasher.combine(carried.reenteringPlace.property.label)
+		hasher.combine(carried.callProperty.label)
+		hasher.combine(reenteredPlace.ownerType)
+		hasher.combine(reenteredPlace.property.label)
+	}
+}
+
+extension Array {
+	/// Where the list's elements stand, which copies of the list share; `nil` where it has none.
+	fileprivate var addressOfElements: UnsafeRawPointer? {
+		isEmpty ? nil : withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
 	}
 }

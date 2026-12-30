@@ -137,27 +137,33 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		)
 	}
 
-	/// `Yard` makes a lamp that nothing hands on, beneath the fan of `Loft`. The pane in the yard’s room would silently get `nil`,
-	/// whichever `Region` lists first.
-	@Test(arguments: [false, true])
+	/// `Yard` makes a lamp that nothing hands on, beneath a fan of `Loft` or a lamp that `Loft` hands on. The pane in the yard’s room
+	/// would silently get `nil`, or the loft’s lamp in place of the yard’s, whichever `Region` lists first.
+	@Test(arguments: ["Fan", "Lamp"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingItemThatNothingHandsOn_whenAnotherTypeHasItsLabelAboveIt(reversed: Bool) async throws {
+	mutating func generate_throwsErrorNamingItemThatNothingHandsOn_whenAnotherTypeHasItsLabelAboveIt(typeOfItemAbove: String, reversed: Bool) async throws {
 		let app = Self.app(
-			openingRoomIn: "Loft", of: ["@Instantiated let yardBuilder: Instantiator<Yard>", "@Instantiated let item: Fan"],
+			openingRoomIn: "Loft", of: ["@Instantiated let yardBuilder: Instantiator<Yard>", "@Instantiated let item: \(typeOfItemAbove)"],
 			besides: SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Yard", ["@Instantiated let room: LazilyInstantiated<Room>", "@Instantiated let item: Lamp"]),
 		)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let error = await #expect(throws: SafeDIToolMultiModuleTestError.self) {
-			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-		}
-		let messages = try "\(#require(error).underlyingError)".split(separator: "\n").map { line in
-			["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
-		}
-		#expect(messages == [
-			"error: `Pane` receives `item: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let item: Lamp?` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Regions` or a module that `Regions` lists among its SafeDI dependencies, so `Region` fills the builder itself.",
-			"note: `Yard` declares `item: Lamp` here.",
-		])
+		try await expectErrorNamingItemOfYard(in: app, reversed: reversed)
+	}
+
+	/// `Region` opens the room in `Shed`, beneath a lamp that `Loft` hands on, and in `Yard`, whose lamp nothing hands on. The pane in
+	/// the yard’s room would silently get `nil`, so the loft’s lamp must not stand for both, whichever `Region` lists first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNamingItemThatNothingHandsOn_whenAnotherWayHandsItOn(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = Self.app(
+			openingRoomIn: "Loft", of: ["@Instantiated let item: Lamp", "@Instantiated let shedBuilder: Instantiator<Shed>"],
+			andIn: "Yard",
+			besides: """
+			\(type.type("Shed", ["@Instantiated let room: LazilyInstantiated<Room>"]))
+			\(type.type("Yard", ["@Instantiated let room: LazilyInstantiated<Room>", "@Instantiated let item: Lamp"]))
+			""",
+		)
+		try await expectErrorNamingItemOfYard(in: app, reversed: reversed)
 	}
 
 	/// `Street` hands on neither value. The `Lamp` that `Pane` reads in one module is `House`’s, though `Block`, further out,
@@ -424,8 +430,25 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// `Region`, a library type, opens the room in `Town`, whose `House` hands its lamp on, and in the type `opener`.
-	private static func app(openingRoomIn opener: String, of declarations: [String], besides otherType: String = "") -> LibraryOwnTreeApp {
+	/// Expects the error for a lamp that `Yard` makes and nothing hands to the app’s `Pane`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectErrorNamingItemOfYard(in app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let error = await #expect(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		let messages = try "\(#require(error).underlyingError)".split(separator: "\n").map { line in
+			["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
+		}
+		#expect(messages == [
+			"error: `Pane` receives `item: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let item: Lamp?` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Regions` or a module that `Regions` lists among its SafeDI dependencies, so `Region` fills the builder itself.",
+			"note: `Yard` declares `item: Lamp` here.",
+		])
+	}
+
+	/// `Region`, a library type, opens the room in `Town`, whose `House` hands its lamp on, in the type `opener`, and in `otherOpener`.
+	private static func app(openingRoomIn opener: String, of declarations: [String], andIn otherOpener: String? = nil, besides otherType: String = "") -> LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		return LibraryOwnTreeApp(name: "item-on-two-ways-\(opener)", text: """
 		// module: Shapes package: shop
@@ -449,7 +472,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		import Towns
 		\(otherType)
 		\(type.type(opener, declarations))
-		\(type.type("Region", isLibraryType: true, ["@Instantiated let townBuilder: SendableInstantiator<Town>", "@Instantiated let openerBuilder: Instantiator<\(opener)>"]))
+		\(type.type("Region", isLibraryType: true, ["@Instantiated let townBuilder: SendableInstantiator<Town>", "@Instantiated let openerBuilder: Instantiator<\(opener)>"] + (otherOpener.map { ["@Instantiated let otherOpenerBuilder: Instantiator<\($0)>"] } ?? [])))
 		// module: App package: shop
 		import Shapes
 		import Rooms

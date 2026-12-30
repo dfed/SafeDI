@@ -326,6 +326,7 @@ public struct Generate: AsyncParsableCommand {
 	/// The run that reads no stored block and no projection, after a run that read one threw `error`.
 	private func generateComputingEverySignature(buildLog: BuildLog, afterDiscarding error: any Error, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		errorOfDiscardedRunThatReadStoredBlocks = error
+		GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
 		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
@@ -1789,8 +1790,12 @@ public struct Generate: AsyncParsableCommand {
 		// among the modules it depends on, read from the views: never this run's global maps, which hold the seams and
 		// public mocks of the modules this run was given alone.
 		let foreignDeclarationsSeenByModule: [String: SeamResolution.ForeignDeclarations]?
+		// Under the target graph, the global maps hold the seams and public mocks of every module that the graph lists, of which
+		// a module sees those of the modules it depends on.
+		let moduleNamesSeenByModule: (@Sendable (String) -> Set<String>)?
 		if membership?.isTargetGraph == true {
 			foreignDeclarationsSeenByModule = nil
+			moduleNamesSeenByModule = { Generate.visibleModuleNames(from: $0, in: membership) }
 		} else {
 			var seenByModule = [String: SeamResolution.ForeignDeclarations]()
 			// In module name order; a module's seams and public mocks are read once, whichever module sees them first.
@@ -1810,6 +1815,7 @@ public struct Generate: AsyncParsableCommand {
 				seenByModule[moduleName] = SeamResolution.ForeignDeclarations(seams: seenSeams, publicMocks: seenPublicMocks)
 			}
 			foreignDeclarationsSeenByModule = seenByModule
+			moduleNamesSeenByModule = nil
 		}
 		return SeamResolution(
 			currentModule: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
@@ -1818,6 +1824,7 @@ public struct Generate: AsyncParsableCommand {
 			foreignSeams: foreignSeams,
 			foreignPublicMocks: foreignPublicMocks,
 			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule,
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
 			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,

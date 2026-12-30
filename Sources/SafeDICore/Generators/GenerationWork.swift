@@ -99,12 +99,6 @@ public struct GenerationWork: Sendable {
 		/// Finding the forms of the levels' builders (`LevelBuilderForms`) reads each case twice, and each level once for each
 		/// way a place beneath it is spelled. It grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
-		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
-		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
-		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
-		/// places that share them; entered at every place, a tree of n layers of screens that each build every screen of the
-		/// next layer was visited once per path.
-		case collectingTypesOfATree
 		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
 		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
 		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
@@ -185,6 +179,11 @@ public struct GenerationWork: Sendable {
 		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way. Where a way comes back to a
 		/// type of a loop, also each label that the loop binds.
 		case comparingFormsOfSeamWays
+		/// Keeping the forms that the labels reach the scopes of a seam's tree in (`SeamSiteWays.FormsByLabel.shareBlocks(unlike:among:)`):
+		/// each form in a block of labels whose forms no earlier route to any scope has alike, once. It grows with the memory that the routes
+		/// hold. Each route once kept a form of each label, so screens that all lead back to the hub that opens them kept one for each
+		/// pair of screens and each label.
+		case keepingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
 		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
 		/// comparison of two unlike forms of one hash. The places in the tree of a declaration are not read, only counted.
@@ -231,6 +230,10 @@ public struct GenerationWork: Sendable {
 		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
 		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
 		case makingDeclarationsPlacesLack
+		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it
+		/// (`PropertiesByLabel`): each declaration such a call tells of, and those of its label under another type. It grows with
+		/// what the calls tell of, not with that times what the calls before them told of.
+		case comparingDeclarationsOfPresentingCalls
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -378,6 +381,10 @@ public struct GenerationWork: Sendable {
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
 		/// each module once.
 		case resolvingWhatAPublicMocksModuleSees
+		/// Listing the library types and public mocks that a module sees, under the SwiftPM plugin’s target graph
+		/// (`SeamResolution.foreignDeclarations(seenByModuleNamed:)`): each that the module or one it depends on declares, a few
+		/// times per module. Those of modules it doesn’t depend on aren’t read.
+		case listingLibraryTypesAModuleSees
 		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
@@ -855,6 +862,10 @@ public struct GenerationWork: Sendable {
 		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
 		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
+		/// Generating a module a second time, computing every library type's signature and public mock's plan, after a run that read
+		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
+		/// module that is refused needs one, to say what the files leave out.
+		case generatingAgainWithoutStoredBlocks
 	}
 
 	/// The step that did the work.

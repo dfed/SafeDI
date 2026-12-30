@@ -1,4 +1,5 @@
 """usage: combine-release-acceptance-reports.py REPORTS-DIRECTORY CORPUS=SHARD-COUNT...
+       combine-release-acceptance-reports.py --self-test
 
 Checks release acceptance across the reports of release-acceptance.yml's
 comparing shards, each in a folder of its own under REPORTS-DIRECTORY, and
@@ -15,6 +16,11 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     seed <seed> <class>[/<rejection>] [annotations=…] roots=<n> mocks=<n> [skips=…]
     known-break <seed> <reason>      (a listed break the seed shows)
     exempted <seed> <reason>         (a listed defect of the older release)
+    awaiting-decision <seed> <reason> (a listed difference nobody has accepted yet)
+    awaiting-decision-count <n> <reason> (how many the corpus's whole list holds,
+                                     also those the run doesn't judge)
+    awaiting-decision-without-digest <n> (how many of them accept any
+                                     difference, since no digest names theirs)
     beyond-comparator <seed> <reason> (a listed graph the comparator cannot describe)
     open-defect <seed> <reason>      (a listed defect of this tree, not fixed yet)
     failure <seed> <class> <detail>  (an unlisted break, or values not compared)
@@ -42,21 +48,27 @@ a failure, a stale seed or a problem; and each corpus's graphs compared by
 value (classes B and F, both releases accepting and compiling cleanly) must
 reach its COMPARED_GRAPH_FLOORS entry, and no more of its entries than its
 UNCALLED_ENTRY_LIMITS entry, where it has one, may go uncalled for want of a
-sample. Exits non-zero otherwise.
+sample. No list may hold a difference that awaits the maintainer's decision: the
+summary counts them by reason, and those without a digest. Exits non-zero otherwise.
+
+--self-test runs the script over a planted report with such a difference, and
+over the same report without it.
 """
 
 import os
+import subprocess
 import sys
+import tempfile
 
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
 # publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
 # lists.
-CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 370, "cross-module-openapp": 115, "cross-module-types": 250, "cross-module-manual": 300, "cross-module-closures": 97, "cross-module-reentry": 115, "cross-module-recv": 250, "cross-module-formmock": 120, "cross-module-landings": 240, "cross-module-former-tests": 699}
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687, "cross-module-filled": 110, "cross-module-fills": 388, "cross-module-connect": 921, "cross-module-above": 370, "cross-module-openapp": 115, "cross-module-types": 250, "cross-module-manual": 300, "cross-module-closures": 97, "cross-module-reentry": 115, "cross-module-recv": 250, "cross-module-formmock": 120, "cross-module-landings": 240, "cross-module-former-tests": 975}
 # A cross-module matrix family's shard judges the graphs that hold every pair of
 # its values (GraphFuzzerCrossModuleMatrix.pullRequestGraphCount), or, where
 # SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST is 1, as before a release cut, every
 # graph it lists.
-WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3073, "cross-module-openapp": 567, "cross-module-types": 2061, "cross-module-manual": 899, "cross-module-closures": 97, "cross-module-reentry": 676, "cross-module-recv": 1499, "cross-module-formmock": 591, "cross-module-landings": 1281, "cross-module-former-tests": 699}
+WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3073, "cross-module-openapp": 567, "cross-module-types": 2061, "cross-module-manual": 899, "cross-module-closures": 97, "cross-module-reentry": 676, "cross-module-recv": 1499, "cross-module-formmock": 591, "cross-module-landings": 1281, "cross-module-former-tests": 975}
 judges_whole_lists = os.environ.get("SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST") == "1"
 if judges_whole_lists:
     CORPUS_SEED_COUNTS.update(WHOLE_LIST_SEED_COUNTS)
@@ -97,15 +109,54 @@ if judges_whole_lists:
 # Cross-module landings: line 399 compared 230 graphs of the pull-request part,
 # and 1223 of the whole list.
 # Cross-module former tests: every graph but two that hold nothing to call,
-# seeds 7 and 14, and the five open defects, so 692 of 699, in every run. The
-# list leaves out what 2.4.6 rejects, so its floors allow no graph less.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207, "cross-module-former-tests": 692}
+# seeds 7 and 14, so 973 of 975, in every run. The list leaves out what 2.4.6
+# rejects and what no probe can call, so its floors allow no graph less.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207, "cross-module-former-tests": 973}
 if judges_whole_lists:
-    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 692})
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 973})
 # The entries of a corpus's generated files that no probe calls, since each
 # requires a value of a type without a sample (`skips no-sample=`), at most. An
 # entry left out silently would count its graph as compared.
 UNCALLED_ENTRY_LIMITS = {"cross-module-former-tests": 0}
+
+
+
+def self_test():
+    name = "cross-module-closures"
+    count = CORPUS_SEED_COUNTS[name]
+
+    def outcome(*listed_lines):
+        report = "\n".join([
+            f"release-acceptance release=2.4.6 corpus={name} seeds=0..<{count}",
+            *listed_lines,
+            f"classes A=0 B={count} C=0 D=0 E=0 F=0 T=0 X=0",
+            f"compared count={count} sum=1",
+            f"completed {count}",
+        ]) + "\n"
+        with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as directory:
+            with open(os.path.join(directory, "report.txt"), "w", encoding="utf-8") as file:
+                file.write(report)
+            run = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), directory, f"{name}=1"], capture_output=True, text=True)
+        return run.returncode, run.stdout
+
+    status, summary = outcome("exempted 3 reads the nearest value")
+    assert status == 0 and "No unlisted break." in summary, summary
+    status, summary = outcome("awaiting-decision-count 2 calls another builder", "awaiting-decision 3 calls another builder")
+    assert status == 1 and "| calls another builder | 2 |" in summary and "- `2 listed differences await the maintainer's decision`" in summary, summary
+    status, summary = outcome("awaiting-decision-count 2 calls another builder", "awaiting-decision-without-digest 1", "awaiting-decision 3 calls another builder")
+    assert status == 1 and "- `2 listed differences await the maintainer's decision, 1 without a digest, so another difference in those would pass as listed`" in summary, summary
+    # The run judges none of the listed seeds.
+    status, summary = outcome("awaiting-decision-count 1 calls another builder")
+    assert status == 1 and "- `1 listed difference awaits the maintainer's decision`" in summary, summary
+    # A shard that names a waiting seed but no count is of another version of the test.
+    status, summary = outcome("awaiting-decision 3 calls another builder")
+    assert status == 1 and "without counting its list" in summary, summary
+    print("Every case passes.")
+
+
+if sys.argv[1:] == ["--self-test"]:
+    self_test()
+    sys.exit()
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
@@ -131,6 +182,9 @@ class Corpus:
         self.compared_count = 0
         self.compared_sum = 0
         self.listed = []
+        # By reason. Each shard of a corpus reports the whole list's counts.
+        self.awaiting_counts = {}
+        self.awaiting_without_digest_count = 0
         self.wall_seconds = []
 
 
@@ -182,7 +236,13 @@ for path in report_paths:
             values = dict(field.split("=", 1) for field in fields)
             corpus.compared_count += int(values["count"])
             corpus.compared_sum = (corpus.compared_sum + int(values["sum"])) % (1 << 64)
-        elif kind in ("known-break", "exempted", "beyond-comparator", "open-defect"):
+        elif kind == "awaiting-decision-count":
+            count, _, reason = rest.partition(" ")
+            if corpus.awaiting_counts.setdefault(reason, int(count)) != int(count):
+                problems.append(f"the {corpus_name} corpus's shards count different differences that await a decision: {reason}")
+        elif kind == "awaiting-decision-without-digest":
+            corpus.awaiting_without_digest_count = max(corpus.awaiting_without_digest_count, int(rest))
+        elif kind in ("known-break", "exempted", "awaiting-decision", "beyond-comparator", "open-defect"):
             corpus.listed.append(line)
         elif kind in ("failure", "stale", "problem"):
             findings.append(f"{corpus_name}: {line}")
@@ -219,6 +279,18 @@ for name, expected_shard_count in expected_shard_counts.items():
     uncalled_count = corpus.skip_counts.get("no-sample", 0)
     if name in UNCALLED_ENTRY_LIMITS and uncalled_count > UNCALLED_ENTRY_LIMITS[name]:
         problems.append(f"no probe calls {uncalled_count} entries of the {name} corpus, more than its limit of {UNCALLED_ENTRY_LIMITS[name]}")
+    if not corpus.awaiting_counts and any(line.startswith("awaiting-decision ") for line in corpus.listed):
+        problems.append(f"a shard of the {name} corpus lists a difference that awaits a decision without counting its list")
+awaiting_counts = {}
+for corpus in corpora.values():
+    for reason, count in corpus.awaiting_counts.items():
+        awaiting_counts[reason] = awaiting_counts.get(reason, 0) + count
+awaiting_count = sum(awaiting_counts.values())
+without_digest_count = sum(corpus.awaiting_without_digest_count for corpus in corpora.values())
+if awaiting_count:
+    problems.append(("1 listed difference awaits" if awaiting_count == 1 else f"{awaiting_count} listed differences await")
+                    + " the maintainer's decision"
+                    + (f", {without_digest_count} without a digest, so another difference in those would pass as listed" if without_digest_count else ""))
 problems += findings
 
 release = ", ".join(sorted(releases)) or "unknown"
@@ -261,6 +333,14 @@ for name in names:
         for line in corpus.listed:
             print(f"- `{line}`")
         print()
+if awaiting_counts:
+    print("### Differences that await the maintainer's decision")
+    print()
+    print("| Difference | Seeds listed |")
+    print("|---|---|")
+    for reason, count in sorted(awaiting_counts.items(), key=lambda item: (-item[1], item[0])):
+        print(f"| {reason} | {count} |")
+    print()
 if problems:
     print("**Problems:**")
     print()

@@ -1139,22 +1139,40 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 		case cycleThatDeclaresEveryLabel
 		/// A cycle of types that each mock, each of which leaves two values to every mock.
 		case cycleThatLeavesTwoValues
+		/// A cycle of types that each mock, all but one of which declare the label of the one value the last leaves to every mock.
+		case cycleThatDeclaresOneLabelAtEveryTypeButOne
+		/// A cycle of types that each mock, two of which declare a label the tree of every other leaves a value of.
+		case cycleThatDeclaresOneLabelAtTwoTypes
+		/// A cycle of types that each mock, every second of which declares a label the others each leave a value of their own of.
+		case cycleThatLeavesManyValuesOfOneLabel
+		/// A chain of types beneath one mock, each of which declares a label of its own and leaves a value of another to the mock.
+		case chainThatLeavesAValuePerType
+		/// One mock that receives many types, each of which receives a value from it.
+		case mockThatPromotesManyTypes
 
 		/// The shapes whose work grows with their types, or with their types times their labels.
-		static let growing: [Shape] = [.chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatDeclaresEveryLabel]
+		static let growing: [Shape] = [.chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatDeclaresEveryLabel, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatLeavesManyValuesOfOneLabel, .chainThatLeavesAValuePerType, .mockThatPromotesManyTypes]
 
 		/// Ten times what the work may grow by where the size doubles.
 		var tenfoldGrowthAllowed: Int {
 			switch self {
-			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatLeavesTwoValues:
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleThatLeavesTwoValues, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .mockThatPromotesManyTypes:
 				21
-			case .cycleThatDeclaresEveryLabel, .cycleWithShortcutsThatDeclaresEveryLabel:
+			case .chainThatLeavesAValuePerType:
+				// Each row of the values a tree leaves holds a word per 64 of them.
+				22
+			case .cycleThatDeclaresEveryLabel, .cycleWithShortcutsThatDeclaresEveryLabel, .cycleThatLeavesManyValuesOfOneLabel:
 				41
 			}
 		}
 
 		func mockCount(size: Int) -> Int {
-			size
+			switch self {
+			case .chainOfMockedTypes, .mocksOverOneTree, .cycleOfMockedTypes, .cycleThatDeclaresOneLabel, .cycleWithShortcutsThatDeclaresEveryLabel, .cycleThatDeclaresEveryLabel, .cycleThatLeavesTwoValues, .cycleThatDeclaresOneLabelAtEveryTypeButOne, .cycleThatDeclaresOneLabelAtTwoTypes, .cycleThatLeavesManyValuesOfOneLabel:
+				size
+			case .chainThatLeavesAValuePerType, .mockThatPromotesManyTypes:
+				1
+			}
 		}
 
 		func source(size: Int) -> String {
@@ -1179,6 +1197,16 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 				public final class Type\(index): Instantiable {
 				    public init(\(parameters.joined(separator: ", "))) {}
 				    \(all.joined(separator: "\n    "))
+				}
+				"""
+			}
+			func plainType(_ name: String, attribute: String = "@Instantiable", declaring declarations: [String]) -> String {
+				let parameters = declarations.map { $0.split(separator: " ").suffix(2).joined(separator: " ") }
+				return """
+				\(attribute)
+				public final class \(name): Instantiable {
+				    public init(\(parameters.joined(separator: ", "))) {}
+				    \(declarations.joined(separator: "\n    "))
 				}
 				"""
 			}
@@ -1240,6 +1268,41 @@ struct SafeDIToolMockParameterFactsTests: ~Copyable {
 				return (leaves + (0..<size).map { index in
 					cycleType(index, of: size, declaring: ["@Instantiated let firstLeaf: FirstLeaf", "@Instantiated let secondLeaf: SecondLeaf"])
 				}).joined(separator: "\n")
+			case .cycleThatDeclaresOneLabelAtTwoTypes:
+				let leaf = plainType("Leaf", declaring: ["@Instantiated let value: Value"])
+				let types = (0..<size).map { index in
+					cycleType(index, of: size, declaring: [index.isMultiple(of: size / 2) ? "@Received let value: Other" : "@Instantiated let leaf: Leaf"])
+				}
+				return ([leaf] + types).joined(separator: "\n")
+			case .cycleThatDeclaresOneLabelAtEveryTypeButOne:
+				let leaf = plainType("Leaf", declaring: ["@Instantiated let value: Value"])
+				let types = (0..<size).map { index in
+					cycleType(index, of: size, declaring: [index + 1 < size ? "@Received let value: Other" : "@Instantiated let leaf: Leaf"])
+				}
+				return ([leaf] + types).joined(separator: "\n")
+			case .cycleThatLeavesManyValuesOfOneLabel:
+				return (0..<size).map { index in
+					let leaf = plainType("Leaf\(index)", declaring: ["@Instantiated let value: Value\(index)"])
+					let declaration = index.isMultiple(of: 2) ? "@Received let value: Other" : "@Instantiated let leaf\(index): Leaf\(index)"
+					return leaf + "\n" + cycleType(index, of: size, declaring: [declaration])
+				}.joined(separator: "\n")
+			case .chainThatLeavesAValuePerType:
+				return (0..<size).map { index in
+					let leaf = plainType("Leaf\(index)", declaring: ["@Instantiated let value\(index): Value\(index)"])
+					let own = plainType("Own\(index)", declaring: [])
+					var declarations = ["@Instantiated let leaf\(index): Leaf\(index)", "@Instantiated let own\(index): Own\(index)"]
+					if index + 1 < size {
+						declarations.insert("@Instantiated let child\(index): Type\(index + 1)", at: 0)
+					}
+					let attribute = index == 0 ? "@Instantiable(generateMock: true)" : "@Instantiable"
+					return [leaf, own, plainType("Type\(index)", attribute: attribute, declaring: declarations)].joined(separator: "\n")
+				}.joined(separator: "\n")
+			case .mockThatPromotesManyTypes:
+				let root = plainType("Root", attribute: "@Instantiable(generateMock: true)", declaring: (0..<size).map { "@Received let child\($0): Child\($0)" })
+				let children = (0..<size).map { index in
+					plainType("Child\(index)", declaring: [index.isMultiple(of: 2) ? "@Received let value: Second" : "@Received(onlyIfAvailable: true) let value: First?"])
+				}
+				return ([root] + children).joined(separator: "\n")
 			}
 		}
 	}

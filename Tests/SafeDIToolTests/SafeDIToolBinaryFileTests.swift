@@ -325,6 +325,35 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		#expect(sizes[0] == sizes[1])
 	}
 
+	/// The four flags of such a declaration are written into one number, so a flag read in another's place would go unseen
+	/// wherever both are equal.
+	@Test(arguments: 0..<4)
+	func binaryReader_readsBackEachFlagOfUncarriedDeclaration_whenOneAloneIsSet(setFlag: Int) throws {
+		let declaration = try SeamSignature.Hole.UncarriedDeclaration.sample(isDistinct: true)
+
+		let readDeclaration: SeamSignature.Hole.UncarriedDeclaration = try read(Self.encoded(SeamSignature.Hole.UncarriedDeclaration(
+			storing: declaration.property,
+			declaringType: declaration.declaringType,
+			declarationLocation: declaration.declarationLocation,
+			parameterTakingType: declaration.parameterTakingType,
+			builtAfter: declaration.builtAfter,
+			reason: declaration.reason,
+			isBoundFromCallersArgument: setFlag == 0,
+			isBuildableAboveSeam: setFlag == 1,
+			labelsHeldAboveSeam: declaration.labelsHeldAboveSeam,
+			placesInTree: declaration.placesInTree,
+			holdsPlaceFilledElsewhere: setFlag == 2,
+			isHandedOn: setFlag == 3,
+		)))
+
+		#expect([
+			readDeclaration.isBoundFromCallersArgument,
+			readDeclaration.isBuildableAboveSeam,
+			readDeclaration.holdsPlaceFilledElsewhere,
+			readDeclaration.isHandedOn,
+		] == (0..<4).map { $0 == setFlag })
+	}
+
 	@Test
 	func binaryWriter_writesEachStringOnce_whenManyStringsRepeatInTheirOwnStorageAndInAnother() throws {
 		// Short strings, held as their bytes, and long ones, held in storage: each is written a second time from the same
@@ -822,6 +851,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		LevelsRecord.Member.self,
 		LevelsRecord.Kind.self,
 		LevelsRecord.Place.self,
+		LevelsRecord.Place.NotHanded.self,
+		LevelsRecord.DeclarationNotHanded.self,
 		SeamSignature.Receiver.self,
 		SeamSignature.NestedSeamCall.self,
 		SeamSignature.Parameter.self,
@@ -854,6 +885,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		SeamSignature.ScopeEnum.Values.self,
 		SeamSignature.ScopeEnum.Case.self,
 		SeamSignature.ScopeEnum.Case.Kind.self,
+		SeamSignature.ScopeEnum.ValuesRun.self,
 		SeamSignature.Builder.self,
 		TypeAccessProof.Cause.self,
 		TypeAccessProof.Prover.self,
@@ -3435,6 +3467,8 @@ extension LevelsRecord.Level: BinarySample {}
 extension LevelsRecord.Member: BinarySample {}
 extension LevelsRecord.Kind: BinarySample {}
 extension LevelsRecord.Place: BinarySample {}
+extension LevelsRecord.Place.NotHanded: BinarySample {}
+extension LevelsRecord.DeclarationNotHanded: BinarySample {}
 extension SeamSignature.Receiver: BinarySample {}
 extension SeamSignature.NestedSeamCall: BinarySample {}
 extension SeamSignature.Parameter: BinarySample {}
@@ -3467,6 +3501,7 @@ extension SeamSignature.ScopeEnum.Key: BinarySample {}
 extension SeamSignature.ScopeEnum.Values: BinarySample {}
 extension SeamSignature.ScopeEnum.Case: BinarySample {}
 extension SeamSignature.ScopeEnum.Case.Kind: BinarySample {}
+extension SeamSignature.ScopeEnum.ValuesRun: BinarySample {}
 extension SeamSignature.Builder: BinarySample {}
 extension TypeAccessProof.Cause: BinarySample {}
 extension TypeAccessProof.Prover: BinarySample {}

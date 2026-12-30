@@ -134,40 +134,34 @@ struct SafeDIToolMockWrapperHandedToPlaceTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesBuildersOfPlaceFromTest_whenOtherModuleCannotSeeInitializerOfTypeInLoop(reversed: Bool) async throws {
-		var files = [URL]()
-		try await withKnownIssue("The run that reads the stored plan of `Kit`’s mock finds an error in `Motor`, which the mock never builds, and the run that computes everything again finds none: `App` is generated twice.") {
-			try await expectReleasedValues(
-				of: Self.modulesWithLoop(isPageInitializerPublic: false, isTokenReceived: true, reversed: reversed),
-				showing: """
-				final class Given: Gate {
-				    init(name: String) {
-				        self.name = name
-				    }
+		try await expectReleasedValues(
+			of: Self.modulesWithLoop(isPageInitializerPublic: false, isTokenReceived: true, reversed: reversed),
+			showing: """
+			final class Given: Gate {
+			    init(name: String) {
+			        self.name = name
+			    }
 
-				    let name: String
-				}
-				let home = Home.mock(gateBuilder: { Given(name: "plain") }, gateSendableBuilder: { Given(name: "Sendable") })
-				let firstPanel = home.page.panelBuilder.instantiate()
-				let secondPage = firstPanel.pageBuilder.instantiate()
-				let secondPanel = secondPage.panelBuilder.instantiate()
-				let thirdPage = secondPanel.pageBuilder.instantiate()
-				print([home.page, secondPage, thirdPage].map { ($0.gate as! Given).name })
-				print(secondPage.gate === thirdPage.gate, firstPanel.twin === home.twin, secondPanel.twin === home.twin)
-				print(firstPanel.token.instance === secondPanel.token.instance)
-				""",
-				printed: """
-				["plain", "Sendable", "Sendable"]
-				false true true
-				false
-				""",
-				// Swift 5 warns about the capture in `Kit`, as it did about 2.4.6’s code.
-				compileVerification: .skipped,
-				filesToDelete: &files,
-			)
-		} matching: { issue in
-			issue.comments.contains { $0.rawValue.hasPrefix("With the stored blocks it read, the run of module App threw") }
-		}
-		filesToDelete += files
+			    let name: String
+			}
+			let home = Home.mock(gateBuilder: { Given(name: "plain") }, gateSendableBuilder: { Given(name: "Sendable") })
+			let firstPanel = home.page.panelBuilder.instantiate()
+			let secondPage = firstPanel.pageBuilder.instantiate()
+			let secondPanel = secondPage.panelBuilder.instantiate()
+			let thirdPage = secondPanel.pageBuilder.instantiate()
+			print([home.page, secondPage, thirdPage].map { ($0.gate as! Given).name })
+			print(secondPage.gate === thirdPage.gate, firstPanel.twin === home.twin, secondPanel.twin === home.twin)
+			print(firstPanel.token.instance === secondPanel.token.instance)
+			""",
+			printed: """
+			["plain", "Sendable", "Sendable"]
+			false true true
+			false
+			""",
+			// Swift 5 warns about the capture in `Kit`, as it did about 2.4.6’s code.
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	/// The same loop with a `Motor` that receives nothing: each `Page` has a `Motor` of its own, and each `Panel` a `token`.

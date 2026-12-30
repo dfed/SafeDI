@@ -544,6 +544,217 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilToPublicMockInsideSendableFunction_whenNothingAboveBuildsItsOnlyIfAvailableBuilder() async throws {
+		// Only `Cache`'s public mock takes `filter`, a builder that is not `Sendable`, and `Screen`'s mock calls it inside the
+		// `@Sendable` builder of `Wrapper`. Nothing above builds `filter`, so the call passes `nil`, `Screen`'s mock takes no
+		// parameter for it, and the `@Sendable` function captures nothing.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			ModuleFixture(name: "Core", packageName: "pkg", swiftFileContentByFilePath: ["Cache.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Filter: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			package struct TokenCache: Instantiable {
+			    package init(filter: Instantiator<Filter>?) {
+			        self.filter = filter
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter: Instantiator<Filter>?
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(tokenCache: TokenCache) {
+			        self.tokenCache = tokenCache
+			    }
+
+			    @Instantiated let tokenCache: TokenCache
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Wrapper: Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Instantiated let cache: Cache
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(wrapperBuilder: SendableInstantiator<Wrapper>) {
+			        self.wrapperBuilder = wrapperBuilder
+			    }
+
+			    @Instantiated let wrapperBuilder: SendableInstantiator<Wrapper>
+			}
+			"""], dependencies: ["Core"]),
+		], integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Core"]?.generatedFiles == ["Core.swift": generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Cache {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init() {
+		            __safeDI_storage = __safeDI_Storage(
+		                tokenCache: nil
+		            )
+		        }
+
+		        package init(
+		            tokenCache: ((Instantiator<Filter>?) -> TokenCache)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                tokenCache: tokenCache
+		            )
+		        }
+
+		        package var tokenCache: ((Instantiator<Filter>?) -> TokenCache)? { __safeDI_storage.tokenCache }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                tokenCache: ((Instantiator<Filter>?) -> TokenCache)?
+		            ) {
+		                self.tokenCache = tokenCache
+		            }
+
+		            let tokenCache: ((Instantiator<Filter>?) -> TokenCache)?
+		        }
+		    }
+
+		    public static func mock(
+		        filter: Instantiator<Filter>? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Cache {
+		        Cache.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        filter: Instantiator<Filter>? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Cache {
+		        let tokenCache = if let safeDIBuilder = safeDIOverrides.tokenCache { safeDIBuilder(filter) } else { TokenCache(filter: filter) }
+		        return Cache(tokenCache: tokenCache)
+		    }
+		}
+
+		extension Cache {
+		    public enum __safeDI_Cache_mock_161E94F2CD3EC8E1 {}
+		}
+		#endif
+		"""])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            wrapperBuilder: Wrapper.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                wrapperBuilder: wrapperBuilder
+		            )
+		        }
+
+		        var wrapperBuilder: Wrapper.SafeDIMockConfiguration { __safeDI_storage.wrapperBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                wrapperBuilder: Wrapper.SafeDIMockConfiguration
+		            ) {
+		                self.wrapperBuilder = wrapperBuilder
+		            }
+
+		            let wrapperBuilder: Wrapper.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        @Sendable nonisolated func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_161E94F2CD3EC8E1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Cache.__safeDI_mock(filter: nil, safeDIOverrides: safeDIOverrides)
+		        }
+		        @Sendable nonisolated func __safeDI_wrapperBuilder(safeDIOverrides: Wrapper.SafeDIMockConfiguration) -> Wrapper {
+		            let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache?() ?? .init())
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cache) } else { Wrapper(cache: cache) }
+		        }
+		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
+		        let wrapperBuilder = SendableInstantiator<Wrapper> {
+		            __safeDI_wrapperBuilder(safeDIOverrides: __safeDI_wrapperBuilder__overrides)
+		        }
+		        return Screen(wrapperBuilder: wrapperBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Wrapper {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            cache: (@Sendable () -> Cache.SafeDIOverrides)? = nil,
+		            _ safeDIBuilder: (@Sendable (Cache) -> Wrapper)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                cache: cache,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var cache: (@Sendable () -> Cache.SafeDIOverrides)? { __safeDI_storage.cache }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Cache) -> Wrapper)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                cache: (@Sendable () -> Cache.SafeDIOverrides)?,
+		                safeDIBuilder: (@Sendable (Cache) -> Wrapper)?
+		            ) {
+		                self.cache = cache
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let cache: (@Sendable () -> Cache.SafeDIOverrides)?
+		            let safeDIBuilder: (@Sendable (Cache) -> Wrapper)?
+		        }
+		    }
+		}
+		#endif
+
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

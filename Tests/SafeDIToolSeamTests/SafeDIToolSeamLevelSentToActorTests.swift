@@ -549,6 +549,44 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// `Page` builds the actor `Sheet` through a `Sendable` builder, and the app’s `Pin` fills a place of the actor lazily. Swift 6.2
+	/// lets no actor take a wrapper whose closure captures the parameter that the level is read from (“sending 'badge' risks causing
+	/// data races”), so the function that builds the actor reads the level before the wrapper. `Page` hands `Sheet` a user, so the
+	/// member that returns the level takes values.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsLazyPlaceOfActor_whenActorsLevelIsReadByClosure(isPageActor: Bool) async throws {
+		for reversed in [false, true] {
+			try await expectSameValuesAsInOneModule(Self.appWithLazyPlaceInActor(sheet: "SendableInstantiator<Sheet>", isPageActor: isPageActor), reversed: reversed)
+		}
+	}
+
+	/// As above, where `Page` builds the actor with a plain level. An app in the Swift 5 language mode could then share an object
+	/// with the actor, or build a type of the main actor there, without a word from Swift, so Swift refuses the library, as it
+	/// refuses SafeDI 2.4.6’s code.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInLibrary_whenLazyPlaceOfActorIsReadFromPlainLevel(sheet: String, isPageActor: Bool) async throws {
+		for reversed in [false, true] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWithLazyPlaceInActor(sheet: sheet, isPageActor: isPageActor).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+			guard compileVerificationIsEnabled else { continue }
+			let failure = try #require(output.compilation?.failure)
+			#expect(failure.moduleName == "Social")
+			#expect(failure.standardError.contains("sending 'badge' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+		}
+	}
+
+	/// As above, where the actor `Sheet` stands behind a `Sendable` builder of the actor `Page` and fills the place of another
+	/// library’s `Frame` too, so that one function builds it for both. `Page` hands `Sheet` a user, or nothing.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsLazyPlaceOfActor_whenActorFillsPlaceOfAnotherLibraryToo(receivesUser: Bool) async throws {
+		for reversed in [false, true] {
+			try await expectSameValuesAsInOneModule(Self.appWhoseActorWithLazyPlaceFillsFrame(receivesUser: receivesUser), reversed: reversed)
+		}
+	}
+
 	/// `Streets`, which builds the page, has a class of its own whose name is the actor’s, a type that `Social` keeps internal. It
 	/// is another type, so `Streets` still can’t tell that the level isn’t an actor’s. The one module, which can’t hold both, calls
 	/// the class `Folder`.
@@ -1120,6 +1158,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		for isRootOnMainActor in [false, true] {
 			// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
 			try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+		}
+	}
+
+	/// The actor holds `Other` in a `Sendable` builder alone, and only the object in the actor’s own place reads the ledger. SafeDI
+	/// 2.4.6 builds this app without a word from Swift, though the actors share the ledger.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilder(reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: "SendableInstantiator<Other>", ledgerReaders: ["Pin"], isRootOnMainActor: isRootOnMainActor), reversed: reversed)
 		}
 	}
 
@@ -3996,6 +4044,106 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 			openedValues: "Root().page",
+			swiftLanguageMode: "6",
+		)
+	}
+
+	/// A library whose `Page`, an actor itself or a class, is forwarded a user and leads to itself again. Its actor `Sheet` holds a
+	/// lazy value that the app’s `Pin` fills, which reads that user.
+	private static func appWithLazyPlaceInActor(sheet: String, isPageActor: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "lazy-place-in-actor",
+			text: """
+			// module: Social package: Shop
+			public protocol Badge {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public \(isPageActor ? "actor Page: Instantiable" : "final class Page: Instantiable, @unchecked Sendable") {
+				public init(user: User, sheet: \(sheet), pageBuilder: SendableInstantiator<Page>) { self.user = user; self.sheet = sheet; self.pageBuilder = pageBuilder }
+				@Forwarded public let user: User
+				@Instantiated public let sheet: \(sheet)
+				@Instantiated public let pageBuilder: SendableInstantiator<Page>
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(badge: LazilyInstantiated<any Badge>) { self.badge = badge }
+				@Instantiated(fulfilledByType: "Pin") public let badge: LazilyInstantiated<any Badge>
+			}
+			// module: App package: Shop
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(user: User) { self.user = user }
+				@Received public let user: User
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().pageBuilder.instantiate(User())",
+			swiftLanguageMode: "6",
+		)
+	}
+
+	/// `Core`, whose `Frame` has a place that `Home`’s actor `Sheet` fills. The library type `Page`, an actor too, holds the frame, a
+	/// `Sendable` builder of `Sheet` and one of itself. The app’s `Pin` fills the lazy place of `Sheet`.
+	private static func appWhoseActorWithLazyPlaceFillsFrame(receivesUser: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "actor-with-lazy-place-fills-frame",
+			text: """
+			// module: Core package: Shop
+			public protocol Content: Sendable {}
+			public final class User: Sendable {
+				public init() {}
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable, @unchecked Sendable {
+				public init(contentBuilder: ErasedInstantiator<(), any Content>) { self.contentBuilder = contentBuilder }
+				@Instantiated(fulfilledByType: "Sheet") public let contentBuilder: ErasedInstantiator<(), any Content>
+			}
+			// module: Home package: Shop
+			import Core
+			public protocol Badge {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Page: Instantiable {
+				public init(user: User, frame: Frame, sheetBuilder: SendableInstantiator<Sheet>, pageBuilder: SendableInstantiator<Page>) { self.user = user; self.frame = frame; self.sheetBuilder = sheetBuilder; self.pageBuilder = pageBuilder }
+				@Forwarded public let user: User
+				@Instantiated public let frame: Frame
+				@Instantiated public let sheetBuilder: SendableInstantiator<Sheet>
+				@Instantiated public let pageBuilder: SendableInstantiator<Page>
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Content).self])
+			public actor Sheet: Instantiable, Content {
+				public init(\(receivesUser ? "user: User, " : "")badge: LazilyInstantiated<any Badge>) { \(receivesUser ? "self.user = user; " : "")self.badge = badge }
+				\(receivesUser ? "@Received public let user: User" : "")
+				@Instantiated(fulfilledByType: "Pin") public let badge: LazilyInstantiated<any Badge>
+			}
+			// module: App package: Shop
+			import Core
+			import Home
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: SendableInstantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: SendableInstantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().pageBuilder.instantiate(User())",
 			swiftLanguageMode: "6",
 		)
 	}

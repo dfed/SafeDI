@@ -84,6 +84,18 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 			}
 		}
 		#expect(actors.count(where: \.isHeldByPage) >= 10)
+		for isBadgeLazy in [false, true] {
+			for again in [nil] + GraphFuzzerLibraryActorDraw.Again.allCases {
+				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && $0.again == again }, "lazy badge \(isBadgeLazy), \(String(describing: again))")
+			}
+			for isInPlace in [false, true] {
+				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && ($0.place != nil) == isInPlace }, "lazy badge \(isBadgeLazy), in a place \(isInPlace)")
+			}
+			// Swift refuses the library where `Page`’s code builds the actor and holds its place lazily.
+			for isSheetLibraryType in [false, true] where !isBadgeLazy || isSheetLibraryType {
+				#expect(actors.contains { $0.isBadgeLazy == isBadgeLazy && $0.isSheetLibraryType == isSheetLibraryType && $0.isBuiltByPage }, "lazy badge \(isBadgeLazy), Sheet a library type \(isSheetLibraryType)")
+			}
+		}
 		for tray in [nil] + GraphFuzzerLibraryActorDraw.Tray.allCases {
 			for isRootOnMainActor in [false, true] {
 				#expect(actors.contains { $0.tray == tray && $0.isRootOnMainActor == isRootOnMainActor && $0.loopThroughPage == nil }, "\(String(describing: tray)), root on the main actor \(isRootOnMainActor)")
@@ -103,6 +115,9 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 		for drawer in GraphFuzzerLibraryActorDraw.Drawer.allCases {
 			for isReversed in [false, true] {
 				#expect(draws.contains { $0.drawer == drawer && $0.isReversed[2] == isReversed }, "drawer \(drawer), reversed \(isReversed)")
+			}
+			for clerkHoldsBell in [false, true] {
+				#expect(draws.contains { $0.drawer == drawer && $0.clerkHoldsBell == clerkHoldsBell }, "drawer \(drawer), bell \(clerkHoldsBell)")
 			}
 		}
 		for buildsDiary in [false, true] {
@@ -193,6 +208,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesCodeSwiftRefuses_whenSealReadsLedgerThatRootKeeps(seed: UInt64) async throws {
 		try await expectSwiftRefuses(GraphFuzzerLibraryActorDraw.sharingLedgerWithClerks(in: GraphFuzzerLibraryActorDraw.draw(seed: seed)))
+	}
+
+	/// Where the app's `Chime` alone reads a ledger that isn’t `Sendable` and that the app’s root keeps, the clerks of two kiosks would
+	/// share it through their own place, so Swift must refuse the app whichever way a clerk holds the other library type.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Swift judges the graphs, which compile only when compile verification is enabled"), arguments: seedsOfClerksThatWouldShareTheLedgerThroughTheirOwnPlace)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesCodeSwiftRefuses_whenChimeReadsLedgerThatRootKeeps(seed: UInt64) async throws {
+		try await expectSwiftRefuses(GraphFuzzerLibraryActorDraw.sharingLedgerWithBells(in: GraphFuzzerLibraryActorDraw.draw(seed: seed)))
 	}
 
 	/// Where the app's `Quill` reads an inkwell that isn't `Sendable` and that the app's root keeps, and a sheet builds the next one,
@@ -327,6 +350,14 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	private static let seedsOfClerksThatWouldShareTheLedger: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.filter { $0 != .held }.flatMap { drawer in
 		[false, true].compactMap { isReversed in
 			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.isReversed[2] == isReversed }?.seed
+		}
+	}
+
+	/// A seed of the floor for each way a `Clerk` with a place of its own holds the other library type, in each order of its
+	/// properties.
+	private static let seedsOfClerksThatWouldShareTheLedgerThroughTheirOwnPlace: [UInt64] = GraphFuzzerLibraryActorDraw.Drawer.allCases.flatMap { drawer in
+		[false, true].compactMap { isReversed in
+			(UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:)).first { $0.drawer == drawer && $0.clerkHoldsBell && $0.isReversed[2] == isReversed }?.seed
 		}
 	}
 }

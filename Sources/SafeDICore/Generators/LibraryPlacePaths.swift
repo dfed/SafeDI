@@ -26,8 +26,9 @@ struct LibraryPlacePaths {
 		// Two libraries may each keep a type of one name on the way, and one deeper down a type of the called type's name, so
 		// the types are matched in their order, the called type, which declares the first step and has one name in every
 		// module, before them.
-		var typesAhead = hole.typesToOwner[...]
-		return (hole.passedUpRoute + hole.declaredSitePath).enumerated().map { offset, declared -> Int in
+		let way = hole.wayOrderingPlaces
+		var typesAhead = way.typesToOwner[...]
+		return (way.passedUpRoute + way.declaredSitePath).enumerated().map { offset, declared -> Int in
 			guard let declaringType = declared.declaringType else { return 0 }
 			guard offset > 0, let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
 				return positionAsDeclared(declared.property, by: SeamSignature.Hole.PathType(type: declaringType, moduleName: nil), instantiables: instantiables)

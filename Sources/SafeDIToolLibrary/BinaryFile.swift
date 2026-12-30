@@ -159,10 +159,12 @@ enum BinaryFile {
 			StoredPublicMockPlan.Receiver.self,
 			SeamSignature.self,
 			LevelsRecord.self,
+			LevelsRecord.DeclarationNotHanded.self,
 			LevelsRecord.Level.self,
 			LevelsRecord.Member.self,
 			LevelsRecord.Kind.self,
 			LevelsRecord.Place.self,
+			LevelsRecord.Place.NotHanded.self,
 			SeamSignature.Receiver.self,
 			SeamSignature.NestedSeamCall.self,
 			SeamSignature.Parameter.self,
@@ -193,6 +195,7 @@ enum BinaryFile {
 			SeamSignature.ScopeEnum.self,
 			SeamSignature.ScopeEnum.Key.self,
 			SeamSignature.ScopeEnum.Values.self,
+			SeamSignature.ScopeEnum.ValuesRun.self,
 			SeamSignature.ScopeEnum.Case.self,
 			SeamSignature.ScopeEnum.Case.Kind.self,
 			SeamSignature.Builder.self,
@@ -211,7 +214,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0x2CA5CA1BD428C5A2
+	static let schemaFingerprint: UInt64 = 0x61CEF987F6CF2FAE
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.

@@ -84,7 +84,7 @@ extension MockLowering {
 					extensions: [(typeName: typeName, structCode: record.configurationStruct(amongConfigurationsTypedSendable: sendableConfigurationTypeNames, tellingWhetherSet: tellingWhetherSet))],
 					publicDeclarations: [],
 					mockConditionalCompilation: mockConditionalCompilation,
-				).trimmingCharacters(in: .whitespacesAndNewlines)
+				)
 			}
 		}
 		// Each construction carries the mocked type of the root whose walk recorded it.
@@ -105,7 +105,7 @@ extension MockLowering {
 		}
 		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty && moduleDeclarations.isEmpty
 			? nil
-			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation)
+			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation) + "\n"
 		return (rootedConfigurationCodes: rootedConfigurationCodes, configurationCode: configurationCode, fulfillers: fulfillers)
 	}
 
@@ -140,9 +140,9 @@ extension MockLowering {
 	) -> String {
 		let body = (extensions.map { "extension \($0.typeName) {\n\($0.structCode)\n}" } + publicDeclarations).joined(separator: "\n\n")
 		return if let mockConditionalCompilation {
-			"#if \(mockConditionalCompilation)\n\(body)\n#endif\n"
+			"#if \(mockConditionalCompilation)\n\(body)\n#endif"
 		} else {
-			"\(body)\n"
+			body
 		}
 	}
 }
@@ -275,7 +275,7 @@ extension MockLowering.DefaultField {
 	/// The literal that an internal configuration holds for the field where no test sets it, which it compares the field with;
 	/// `nil` for any other default, and for a field held as a closure, which would run what the test wrote once more.
 	func literalWhereUnset(requiresSendable: Bool) -> PlainLiteral? {
-		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression)
+		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression, for: valueTypeDescription)
 	}
 
 	/// What a configuration holds for the field where its initializer doesn’t take it.

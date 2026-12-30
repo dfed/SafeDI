@@ -113,8 +113,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_writesEachPublicMockAsWhenItIsTheOnlyOne_whenSeventyTypesAreSharedByThree() async throws {
-		// Three public mocks build one chain of 70 types, more than a module's rows are kept by ID for
-		// (`TypeFactsModuleDeclarationColumn`), so what the first leaves for the others is read from the pages.
+		// Three public mocks build one chain of 70 types.
 		let mockNames = ["HostA", "HostB", "HostC"]
 		func types(mocking names: [String]) -> [String] {
 			names.map { name in

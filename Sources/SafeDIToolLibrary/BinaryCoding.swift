@@ -1750,9 +1750,11 @@ enum BinaryDifferenceSlot: Int, CaseIterable {
 	case uncarriedDeclarations
 	/// `SeamSignature.Hole.factsOfOtherWays`, their uncarried declarations each without `builtAfter`.
 	case factsOfOtherWays
-	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, `LevelsRecord.Level.labelsWithheld`, and a `LevelsRecord.Place`’s
-	/// `labelsWithheld` and `labelsReplaced`, each sorted.
+	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, `LevelsRecord.Level.labelsWithheld`, and a `LevelsRecord.Place.NotHanded`’s
+	/// `labelsWithheld`, `labelsReplaced` and `labelsBoundAbove`, each sorted.
 	case labelsBoundLater
+	/// `SeamSignature.ScopeEnum.Values.runs`, which the cases of one sequence of values share.
+	case runsOfValues
 }
 
 /// A value written once however often a file holds it (``BinaryWriter/writeShared(_:)``).

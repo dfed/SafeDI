@@ -34,6 +34,8 @@
 /// there: SafeDI 2.4.6 gave the required place `nil` too, so the library never compiled. The same goes for a module whose fill
 /// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`), and for a module with a loop of library types
 /// that SafeDI 2.4.6 refused (`LoopsRefusedBefore`), which marks the module's library types as such a required place does.
+/// There, a place that a later round of a loop would leave `nil` with no error of a fill is an error of its own
+/// (`TypeBodies.levelsLacking(atRoot:leavesNoPlaceNil:)`).
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
@@ -275,6 +277,9 @@ enum LoopsRefusedBefore {
 			/// The labels that the place hands what fills it on some way.
 			let labelsHandedOn: Set<String>
 			let target: Int
+			/// The library type whose own tree holds the place, where this one passes it up and the module’s trees lead to that one
+			/// elsewhere too.
+			var typeHoldingPlace: Int?
 
 			/// Whether the place opens what fills it inside a `@Sendable` function.
 			var isInSendableFunction: Bool {
@@ -356,6 +361,13 @@ enum LoopsRefusedBefore {
 				}
 				type += 1
 			}
+			for type in fillsByType.indices {
+				visitedStepCount += fillsByType[type].count
+				for index in fillsByType[type].indices {
+					let holder = indexByType[fillsByType[type][index].hole.scopeSeamType]
+					fillsByType[type][index].typeHoldingPlace = holder == type ? nil : holder
+				}
+			}
 		}
 
 		/// Whether a library type that passes a plain place up fills a place whose level SafeDI 2.4.6 made without that one.
@@ -369,9 +381,10 @@ enum LoopsRefusedBefore {
 			var typesToVisit = Array(typesBuiltByRoots)
 			while let type = typesToVisit.popLast() {
 				typesOpenedInSendableFunctions.formUnion(openedInSendableFunctionsByType[type])
-				typesBuiltThemselves.formUnion(builtByType[type])
+				let libraryTypesHeld = fillsByType[type].compactMap(\.typeHoldingPlace)
+				typesBuiltThemselves.formUnion(builtByType[type].union(libraryTypesHeld))
 				visitedStepCount += builtByType[type].count + fillsByType[type].count
-				for builtType in builtByType[type].union(fillsByType[type].map(\.target).filter { signatureByLibraryType[$0] == nil }) where typesBuiltBefore.insert(builtType).inserted {
+				for builtType in builtByType[type].union(libraryTypesHeld).union(fillsByType[type].map(\.target).filter { signatureByLibraryType[$0] == nil }) where typesBuiltBefore.insert(builtType).inserted {
 					typesToVisit.append(builtType)
 				}
 			}
@@ -394,7 +407,7 @@ enum LoopsRefusedBefore {
 		/// A loop within the loop counts as well: one that is left without the types that the outer loop is entered at, or without
 		/// one of them.
 		mutating func typeReadsLabelOfWayRound(loops: [Int]) -> Bool {
-			let typesMetFirst = libraryTypesMetFirst(byLoops: loops)
+			let typesMetFirst = libraryTypesMetFirst(byLoops: loops).types
 			guard !typesMetFirst.isEmpty else { return false }
 			var isRead = typeReadsLabelOfWayRound(leavingOut: [])
 			isRead = typeReadsLabelOfWayRound(leavingOut: typesMetFirst) || isRead
@@ -413,7 +426,7 @@ enum LoopsRefusedBefore {
 		/// The same for the loops that are left without the types given, each of which stands above such a loop.
 		private mutating func typeReadsLabelOfWayRound(leavingOut typesLeftOut: Set<Int>) -> Bool {
 			let loops = loops(without: typesLeftOut)
-			let typesMetFirst = libraryTypesMetFirst(byLoops: loops)
+			let (typesMetFirst, holeTypesPassedUp) = libraryTypesMetFirst(byLoops: loops)
 			// The labels that the last step of a way round hands each type a loop is entered at.
 			var labelsByType = [Int: Set<String>]()
 			for (type, fills) in fillsByType.enumerated() {
@@ -432,7 +445,7 @@ enum LoopsRefusedBefore {
 				}
 			}
 			// A way round ends where it meets a type that stands above it.
-			return placesLackLabelRead(of: labelsByType, endingAt: typesLeftOut)
+			return placesLackLabelRead(of: labelsByType, atOnly: holeTypesPassedUp, endingAt: typesLeftOut)
 		}
 
 		/// The labels that a step hands on somewhere on a way round to the type given for its loop, not the type’s own step. One in
@@ -498,12 +511,21 @@ enum LoopsRefusedBefore {
 			})
 		}
 
-		/// The library types of loops that a way from outside the loop meets first.
-		private mutating func libraryTypesMetFirst(byLoops loops: [Int]) -> Set<Int> {
+		/// The library types of loops that a way from outside the loop meets first, with the places of those that every such way
+		/// meets in the tree of a library type that passes them up: that one fills the others itself.
+		private mutating func libraryTypesMetFirst(byLoops loops: [Int]) -> (types: Set<Int>, holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]) {
 			var typesToVisit = Array(typesBuiltByRoots)
+			var holeTypesPassedUp = [Int: Set<SeamSignature.HoleType>]()
 			for type in types.indices {
 				visitedStepCount += builtByType[type].count + fillsByType[type].count
-				typesToVisit += builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] != loops[type] }
+				typesToVisit += builtByType[type].filter { loops[$0] != loops[type] }
+				for fill in fillsByType[type] where loops[fill.target] != loops[type] {
+					if let typeHoldingPlace = fill.typeHoldingPlace, loops[typeHoldingPlace] == loops[fill.target] {
+						holeTypesPassedUp[typeHoldingPlace, default: []].insert(fill.hole.holeType)
+					} else {
+						typesToVisit.append(fill.target)
+					}
+				}
 			}
 			var typesMetFirst = Set(typesToVisit)
 			// A type that isn’t a library type leads on to those that it builds.
@@ -512,17 +534,19 @@ enum LoopsRefusedBefore {
 					typesToVisit.append(builtType)
 				}
 			}
-			return typesMetFirst.filter { type in fillsByType[type].contains { loops[$0.target] == loops[type] } }
+			holeTypesPassedUp = holeTypesPassedUp.filter { !typesMetFirst.contains($0.key) }
+			return (typesMetFirst.union(holeTypesPassedUp.keys).filter { type in fillsByType[type].contains { loops[$0.target] == loops[type] } }, holeTypesPassedUp)
 		}
 
 		/// Whether what fills the places of library types reads one of the labels given for the type that its place doesn’t hand on.
 		/// - Parameters:
 		///   - labelsByType: The labels asked about, by the library type.
+		///   - holeTypesByType: The places asked about, by the library type, or all of them for one without an entry.
 		///   - lastTypes: The types whose own trees aren’t followed.
-		private mutating func placesLackLabelRead(of labelsByType: [Int: Set<String>], endingAt lastTypes: Set<Int>) -> Bool {
+		private mutating func placesLackLabelRead(of labelsByType: [Int: Set<String>], atOnly holeTypesByType: [Int: Set<SeamSignature.HoleType>], endingAt lastTypes: Set<Int>) -> Bool {
 			var typesToVisit = [(type: Int, labels: Set<String>)]()
 			for (type, labels) in labelsByType {
-				for fill in fillsByType[type] {
+				for fill in fillsByType[type] where holeTypesByType[type]?.contains(fill.hole.holeType) != false {
 					typesToVisit.append((fill.target, labels.subtracting(fill.labelsHandedOn).subtracting([fill.hole.property.label])))
 				}
 			}
