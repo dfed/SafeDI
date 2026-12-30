@@ -587,7 +587,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesCallOneStreet(isVentRequired: isVentRequired).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let (vent, builder) = isVentRequired ? ("any Vent", "ventBuilder") : ("(any Vent)?", "ventOptionalBuilder")
 		let comments = [1, 2].map { number in
-			"// `window\(number)` of `Room` is `nil`: what fulfills it leads to a place that nothing can fill. `Grille` receives `lamp: Lamp`, which `Yard` builds above `Lane`’s call of `Shed`, but `Lane` passes the builder for `Shed`’s `vent: \(vent)` (`vent` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shed`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Vent` in module `Lanes` or a module it lists among its SafeDI dependencies, so `Lane` fills the builder itself."
+			"// `window\(number)` of `Room` is `nil`: what fulfills it leads to a place that nothing can fill. `Grille` receives `lamp: Lamp`, which `Yard` builds above `Lane`’s call of `Shed`, but `Lane` passes the builder for `Shed`’s `vent: \(vent)` (`vent` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shed`, so SafeDI hands it to the builder, or move `Grille` to module `Lanes` or a module that `Lanes` lists among its SafeDI dependencies, so `Lane` fills the builder itself."
 		}
 		#expect(Self.commentsOfPlacesLeftNil(in: output) == (reversed ? comments.reversed() : comments))
 	}
