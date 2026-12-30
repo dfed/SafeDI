@@ -24,6 +24,8 @@
 /// Everything here depends on the module's declarations alone. What a root adds, whether its calls have a value for each
 /// read from above and in which form, is the root's (`RootReads`).
 struct TypeBody: Sendable {
+	/// The declaration that the body was bound as.
+	var declaration: Int32 = -1
 	/// A value read by a label and a type, in any form of it that gives the value: the value itself, or the instance of a
 	/// lazy wrapper of it.
 	struct ReadValue: Hashable, Sendable {

@@ -42,6 +42,7 @@ extension StoredSeamSignature: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("seamType", \.seamType),
 				BinaryLayoutField("signature", \.signature),
+				BinaryLayoutField("bodySteps", \.bodySteps),
 			],
 			unwrittenProperties: [],
 		)
@@ -51,12 +52,35 @@ extension StoredSeamSignature: BinarySchemaMember {
 		try self.init(
 			seamType: reader.read(),
 			signature: reader.read() as SeamSignature?,
+			bodySteps: reader.read() as StoredBodySteps?,
 		)
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(seamType)
 		writer.write(signature)
+		writer.write(bodySteps)
+	}
+}
+
+extension StoredBodySteps: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("names", \.names),
+				BinaryLayoutField("numbers", \.numbers),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(names: reader.read(), numbers: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(names)
+		writer.write(numbers)
 	}
 }
 

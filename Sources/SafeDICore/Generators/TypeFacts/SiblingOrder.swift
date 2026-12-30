@@ -521,7 +521,7 @@ enum SiblingOrder {
 	}
 
 	/// Whether `target` is reached from `start` over `arrows`.
-	private static func reaches(_ target: Int, from start: Int, _ arrows: [Set<Int>]) -> Bool {
+	static func reaches(_ target: Int, from start: Int, _ arrows: [Set<Int>]) -> Bool {
 		var visited = Set<Int>()
 		var toVisit = [start]
 		while let index = toVisit.popLast() {

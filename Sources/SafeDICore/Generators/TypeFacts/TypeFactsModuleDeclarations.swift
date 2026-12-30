@@ -74,6 +74,12 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
+		allOrderColumns = OrderColumns(
+			nodeProperties: nodeProperties,
+			childProperties: receives.childProperties,
+			receives: receives.siblingOrderReceives,
+			facts: receives.propertyFactsOfNodes,
+		)
 		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree || forMockGeneration && $0.instantiable.generateMock == .public } ? OrderColumns(
 			nodeProperties: nodeProperties,
 			childProperties: receives.childProperties,
@@ -136,6 +142,25 @@ struct TypeFactsModuleDeclarations {
 		} + children.filter { $0.filledHole != nil }
 	}
 
+	/// For each property that `declaration` binds, those of its siblings that are bound before it in every property order.
+	func propertiesBoundFirst(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> [Property: Set<Property>] {
+		let built = graph.edgeIndices(from: declaration).filter { filledHoleByEdge[Int32($0)] == nil }.map { Int(graph.edgeTargets[$0]) }
+		let children = built.map { child in
+			SiblingOrder.Child(of: child, in: graph, nodeProperties: allOrderColumns.nodeProperties, childProperties: allOrderColumns.childProperties, start: graph.nodes[child].property.flatMap { starts[$0] } ?? .withSiblings)
+		}
+		let waits = SiblingOrder.siblingGraph(of: children, receives: allOrderColumns.receives.ofChildren(of: declaration), facts: allOrderColumns.facts).dependencies
+		let reached = children.indices.map { child in children.indices.filter { SiblingOrder.reaches($0, from: child, waits) } }
+		let start = reached.map { $0.map { children[$0].start }.max() ?? .withSiblings }
+		var first = [Property: Set<Property>]()
+		for child in children.indices {
+			guard let property = graph.nodes[built[child]].property else { continue }
+			for sibling in children.indices where sibling != child && (reached[child].contains(sibling) || start[sibling] < start[child]) {
+				if let before = graph.nodes[built[sibling]].property { first[property, default: []].insert(before) }
+			}
+		}
+		return first
+	}
+
 	/// For each declaration, the first that builds the same type for the same property, where a lazily instantiated property
 	/// is the constant it stands for: a scope closes a cycle on either. Every other property stays a node for each of its
 	/// declarations unless `joinsEveryBuild`.
@@ -157,6 +182,7 @@ struct TypeFactsModuleDeclarations {
 		let facts: TypeFactsPropertyFacts
 	}
 
+	private let allOrderColumns: OrderColumns
 	/// `nil` where no root is a library's or a public mock's.
 	private let orderColumns: OrderColumns?
 	/// Each edge's position among its parent's, and its loop.

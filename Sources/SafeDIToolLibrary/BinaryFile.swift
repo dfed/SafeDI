@@ -152,6 +152,7 @@ enum BinaryFile {
 			TypeDescription.TupleElement.self,
 			UnorderedEquatingCollection<TypeDescription>.self,
 			StoredSeamSignature.self,
+			StoredBodySteps.self,
 			StoredPublicMockPlan.self,
 			StoredPublicMockPlan.Parameter.self,
 			StoredPublicMockPlan.Role.self,

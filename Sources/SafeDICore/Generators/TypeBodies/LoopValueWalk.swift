@@ -47,6 +47,8 @@ struct BodySteps: Codable, Sendable {
 		enum Kind: Codable, Sendable { case built(body: Int, call: Int), alias(read: Int), unavailable, place(use: Int), other }
 		let kind: Kind
 		let dependency: Int
+		/// The items that are bound before this one in every property order.
+		let first: [Int]
 	}
 
 	struct Read: Codable, Sendable { let answer: Answer, dependency: Int }
@@ -105,7 +107,7 @@ extension BodySteps {
 		type.unwrapped.asInstantiatedType.unwrapped.asInstantiatedType.withoutAny.asSource
 	}
 
-	init(of module: TypeBodies) {
+	init(of module: TypeBodies, in declarations: TypeFactsModuleDeclarations) {
 		func answer(_ answer: TypeBody.Answer) -> Answer {
 			switch answer {
 			case let .item(item): .item(Int(item))
@@ -140,6 +142,15 @@ extension BodySteps {
 			case .level: .level
 			case .placeBuilder: .placeBuilder
 			}
+			var first = [[Int]](repeating: [], count: body.items.count)
+			if case .type = body.kind, body.declaration >= 0 {
+				let starts = body.library.flatMap { module.libraries[$0] }?.propertiesStartingLast[body.scope.instantiable.concreteInstantiable] ?? [:]
+				let propertiesFirst = declarations.propertiesBoundFirst(of: Int(body.declaration), startingAfterSiblings: starts)
+				for (index, item) in body.items.enumerated() {
+					let before = propertiesFirst[item.property] ?? []
+					first[index] = body.items.indices.filter { before.contains(body.items[$0].property) }
+				}
+			}
 			bodies.append(Body(
 				kind: kind,
 				type: body.scope.instantiable.concreteInstantiable.asSource,
@@ -155,7 +166,7 @@ extension BodySteps {
 				},
 				forwardedLabels: body.forwarded.map(\.label),
 				forwardedDependencies: body.forwardedDependencies.map(Int.init),
-				items: body.items.map { item in
+				items: body.items.enumerated().map { index, item in
 					let kind: Item.Kind = switch item.kind {
 					case let .built(body, call, _): .built(body: Int(body), call: Int(call))
 					case let .alias(_, read, _, _): .alias(read: Int(read))
@@ -163,7 +174,7 @@ extension BodySteps {
 					case let .place(use): .place(use: Int(use))
 					case .evaluated, .keptByLoop: .other
 					}
-					return Item(kind: kind, dependency: Int(item.dependency))
+					return Item(kind: kind, dependency: Int(item.dependency), first: first[index])
 				},
 				reads: body.reads.map { Read(answer: answer($0.answer), dependency: Int($0.dependency)) },
 				calls: body.calls.map { Call(spot: Int($0.spot), body: Int($0.body), answers: $0.answers.map(answer)) },
@@ -258,9 +269,8 @@ struct LoopValueWalk {
 		let id: Int
 		var items: [Value?]
 		var fills = [Int: Context]()
-		var given: [String: Value]
-		init(id: Int, count: Int, given: [String: Value]) {
-			self.id = id; items = Array(repeating: nil, count: count); self.given = given
+		init(id: Int, count: Int) {
+			self.id = id; items = Array(repeating: nil, count: count)
 		}
 	}
 
@@ -273,7 +283,12 @@ struct LoopValueWalk {
 	private(set) var states = 0
 	private var identifiers = 0
 	private var rootByType = [String: (record: Int, body: Int)]()
-	private var queue = [(context: Context, given: [String: Value], way: String)]()
+	/// The nearest declaration of a property, and whether only the order of properties tells that it is bound before what is opened.
+	struct Nearest { let value: Value, isByOrder: Bool }
+
+	private var queue = [(context: Context, given: [String: Nearest], way: String)]()
+	/// Where a value was read that the other property order may hide.
+	private(set) var readByOrder: String?
 	private var seen = Set<[Int]>()
 	private var numberByStructure = [[Int]: Int]()
 	private var cellByBuilder = [[Int]: Int]()
@@ -341,7 +356,7 @@ struct LoopValueWalk {
 		try body(context).calls[call].answers.map { try value($0, in: context) }
 	}
 
-	private mutating func open(_ context: Context, forwarded: [Value]?, given: [String: Value], way: String) throws {
+	private mutating func open(_ context: Context, forwarded: [Value]?, given: [String: Nearest], way: String) throws {
 		try step()
 		let body = body(context)
 		context.forwarded = forwarded ?? body.forwardedLabels.indices.map { position in
@@ -351,7 +366,7 @@ struct LoopValueWalk {
 		switch body.kind {
 		case .type: break
 		case .libraryCall:
-			let frame = Frame(id: identifier(), count: body.items.count, given: given)
+			let frame = Frame(id: identifier(), count: body.items.count)
 			context.frame = frame
 			for item in body.items.indices { _ = try? value(ofItem: item, in: context) }
 			guard let root = rootByType[body.type] else { throw Stop(reason: "no record of \(body.type)", isWrong: false) }
@@ -389,7 +404,7 @@ struct LoopValueWalk {
 			return
 		case .level, .placeBuilder: throw Stop(reason: "opens a level", isWrong: false)
 		}
-		let frame = Frame(id: identifier(), count: body.items.count, given: given)
+		let frame = Frame(id: identifier(), count: body.items.count)
 		context.frame = frame
 		var itemByDependency = [Int: Int](), readByDependency = [Int: Int]()
 		for (index, item) in body.items.enumerated() { itemByDependency[item.dependency] = index }
@@ -412,16 +427,18 @@ struct LoopValueWalk {
 			}
 		}
 		var declared = given
-		for (index, dependency) in body.dependencies.enumerated() where dependency.source != .received { declared[dependency.key] = values[index] }
+		for (index, dependency) in body.dependencies.enumerated() where dependency.source != .received { declared[dependency.key] = Nearest(value: values[index], isByOrder: false) }
 		for (index, dependency) in body.dependencies.enumerated() {
 			switch dependency.source {
 			case .received:
 				let isBesideDeclaration = dependency.from != dependency.key && body.dependencies.contains { $0.source != .received && $0.key == dependency.from }
-				let expected = (isBesideDeclaration ? declared : given)[dependency.from] ?? .none
+				let nearest = (isBesideDeclaration ? declared : given)[dependency.from]
+				let expected = nearest?.value ?? .none
+				if nearest?.isByOrder == true, readByOrder == nil { readByOrder = "\(way): \(body.type).\(dependency.label)" }
 				if !Self.isSame(values[index], expected) {
 					throw Stop(reason: "\(way): \(body.type).\(dependency.label) is \(Self.text(values[index])), nearest \(Self.text(expected))", isWrong: true)
 				}
-				if dependency.from != dependency.key { declared[dependency.key] = values[index] }
+				if dependency.from != dependency.key { declared[dependency.key] = Nearest(value: values[index], isByOrder: false) }
 			case .instantiated:
 				if values[index].isNone, typesBuilt.contains(dependency.type) {
 					throw Stop(reason: "\(way): \(body.type).\(dependency.label) is empty", isWrong: true)
@@ -432,6 +449,11 @@ struct LoopValueWalk {
 		for (index, dependency) in body.dependencies.enumerated() where dependency.source == .instantiated {
 			guard !values[index].isNone, let item = itemByDependency[index] else { continue }
 			var beneath = declared
+			for (sibling, other) in itemByDependency where other != item && !body.items[item].first.contains(other) {
+				let key = body.dependencies[sibling].key
+				// Where the value further out is the same one, it makes no difference which of the two is handed on.
+				if let nearest = beneath[key], !Self.isSame(nearest.value, given[key]?.value ?? .none) { beneath[key] = Nearest(value: nearest.value, isByOrder: true) }
+			}
 			if !dependency.isBuilder {
 				beneath[dependency.key] = given[dependency.key]
 				for renamed in body.dependencies where renamed.source == .received && renamed.from == dependency.key && renamed.key != renamed.from {
@@ -671,7 +693,7 @@ struct LoopValueWalk {
 	/// Whether a value is the nearest one of its family depends on what the levels hold (the structure) and on which of that family’s
 	/// values are the same, never on the values of another family. So a state is new only where the structure is, or where a family’s
 	/// values stand in it as they never did before. Rounds that mix older values of many families add up and don’t multiply.
-	private mutating func isNew(record: Int, body: Int, rows: [Value], given: [String: Value]) -> Bool {
+	private mutating func isNew(record: Int, body: Int, rows: [Value], given: [String: Nearest]) -> Bool {
 		var structure = [record, body], cells = [Int: [Int]]()
 		func add(_ value: Value) {
 			switch value {
@@ -725,9 +747,9 @@ struct LoopValueWalk {
 		if ProcessInfo.processInfo.environment["TRIALSHOW"] != nil { FileHandle.standardError.write(Data("S \(records[record].bodies[body].type) \(structure.count) \(structure.prefix(400))\n".utf8)) }
 		let shape = numberByStructure[structure] ?? numberByStructure.count
 		numberByStructure[structure] = shape
-		for (key, value) in given.sorted(by: { $0.key < $1.key }) {
-			guard case let .cell(cell, family) = value else { continue }
-			cells[family, default: []] += [-1 - number(of: key), cell]
+		for (key, nearest) in given.sorted(by: { $0.key < $1.key }) {
+			guard case let .cell(cell, family) = nearest.value else { continue }
+			cells[family, default: []] += [-1 - 2 * number(of: key) - (nearest.isByOrder ? 1 : 0), cell]
 		}
 		var isNew = seen.insert([shape]).inserted
 		for (family, cells) in cells {
@@ -746,27 +768,38 @@ struct LoopValueWalk {
 }
 
 extension DependencyTreeGenerator {
-	/// Trial: whether every value of the app’s root `root` is right.
-	func trialWalk(_ bodies: TypeBodies, roots: [Int]) -> [Bool] {
-		let environment = ProcessInfo.processInfo.environment
-		guard let folder = environment["TRIALDIR"] else { return roots.map { _ in false } }
-		let own = BodySteps(of: bodies)
-		let name = seams.currentModule.moduleName ?? "app"
-		try? JSONEncoder().encode(own).write(to: URL(fileURLWithPath: "\(folder)/\(name).json"))
+	/// Trial: whether every value of each of the app’s roots `roots` is right.
+	func trialWalk(_ bodies: TypeBodies, in declarations: TypeFactsModuleDeclarations, roots: [Int], foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> [Bool] {
 		guard !roots.isEmpty else { return [] }
-		var records = [own]
-		for file in ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted() where file != "\(name).json" && file.hasSuffix(".json") {
-			if let data = FileManager.default.contents(atPath: "\(folder)/\(file)"), let record = try? JSONDecoder().decode(BodySteps.self, from: data) { records.append(record) }
+		let clock = ContinuousClock()
+		let start = clock.now
+		var records = [BodySteps(of: bodies, in: declarations)]
+		// The modules of the library types that this one sees, each read from its file or worked out from its sources.
+		var libraries = [String: [(type: TypeDescription, seam: SeamResolution.ForeignSeam)]]()
+		for (type, seam) in seams.foreignSeams {
+			if let name = seam.declaringModule.moduleName { libraries[name, default: []].append((type, seam)) }
 		}
+		for (_, seamsOfModule) in libraries.sorted(by: { $0.key < $1.key }) {
+			guard let seam = seamsOfModule.first?.seam else { continue }
+			if let stored = seam.storedSignatures {
+				for steps in try stored.read().compactMap(\.bodySteps) { try records.append(BodySteps(steps)) }
+			} else {
+				try await records.append(bodiesOfLibraries(ofModule: seam.declaringModule, declaring: Set(seamsOfModule.map(\.type)), seeing: seam.visibleDeclarations(), calling: foreignSeamRoots).steps)
+			}
+		}
+		let read = clock.now
 		let typesBuilt = Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.core))
 		return roots.map { root in
 			var walk = LoopValueWalk(records: records, typesBuilt: typesBuilt, limit: 1_000_000)
 			var text = "right"
 			var isRight = true
 			do { try walk.follow(root: bodies.roots[root]) } catch let stop as LoopValueWalk.Stop { isRight = false; text = (stop.isWrong ? "WRONG " : "STOP ") + stop.reason } catch { isRight = false }
-			let line = "\(name) root \(root) states \(walk.states) steps \(walk.steps) \(text)\n"
-			let log = "\(folder)/log"
-			try? ((FileManager.default.contents(atPath: log) ?? Data()) + Data(line.utf8)).write(to: URL(fileURLWithPath: log))
+			if isRight, let reader = walk.readByOrder { isRight = false; text = "ORDER \(reader)" }
+			if let folder = ProcessInfo.processInfo.environment["TRIALDIR"] {
+				let line = "\(seams.currentModule.moduleName ?? "app") root \(root) states \(walk.states) steps \(walk.steps) records \(start.duration(to: read)) walk \(read.duration(to: clock.now)) \(text)\n"
+				let log = "\(folder)/log"
+				try? ((FileManager.default.contents(atPath: log) ?? Data()) + Data(line.utf8)).write(to: URL(fileURLWithPath: log))
+			}
 			return isRight
 		}
 	}

@@ -3202,9 +3202,10 @@ public struct StoredSeamSignatures: Sendable {
 }
 
 public struct StoredSeamSignature: Codable, Sendable {
-	public init(seamType: TypeDescription, signature: SeamSignature?) {
+	public init(seamType: TypeDescription, signature: SeamSignature?, bodySteps: StoredBodySteps? = nil) {
 		self.seamType = seamType
 		self.signature = signature
+		self.bodySteps = bodySteps
 	}
 
 	/// The seam, as its module's run names it.
@@ -3212,6 +3213,8 @@ public struct StoredSeamSignature: Codable, Sendable {
 	/// The seam's signature, or `nil` for a seam whose generated signature equals its own initializer's (see
 	/// `ScopeGenerator.SeamRoot`), which every tree builds with that initializer.
 	public let signature: SeamSignature?
+	/// What the module’s bodies do with their values, held by the first of its signatures alone.
+	public let bodySteps: StoredBodySteps?
 }
 
 /// A 64-bit FNV-1a hash, which is the same on every platform and in every process, unlike `Hasher`, which Swift
