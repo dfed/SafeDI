@@ -256,6 +256,13 @@ extension SeamPlacesDrafts {
 			let caseFields = CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:])
 			return (places.flatMap(\.waysToldAnew).map(\.hole), caseFields.fields.map { caseFields.fieldsMadeBeneathByLabel[$0.property.label] ?? $0 })
 		}
+		var fieldsBoundAboveLevelsByCall = [VariantID: [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]]()
+		func fieldsBoundAbovePlace(of entry: FillEntry) -> [SeamSignature.Hole.Field] {
+			guard let level = entry.hole.enumPlace?.levelKey, let calledBuilders = node(of: entry.call.variant).scope.calledBuilders else { return [] }
+			let fieldsBoundAboveLevels = fieldsBoundAboveLevelsByCall[entry.call.variant] ?? calledBuilders.fieldsBoundAboveLevels()
+			fieldsBoundAboveLevelsByCall[entry.call.variant] = fieldsBoundAboveLevels
+			return fieldsBoundAboveLevels[level, default: []]
+		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole
 			let calledType = world.typeTable[Int(entry.fill.calledType)]
@@ -288,7 +295,14 @@ extension SeamPlacesDrafts {
 				return way.uncarriedDeclarations.map(\.property.label).filter { !fieldLabels.contains($0) }
 			})
 			let readsDeferredFieldsFromStruct = hole.innerSeamType != nil && world.constructions[Int(world.declaration(of: entry.call.variant))] != .publicMockCall
-			for field in fields where (!field.isDeferredParameter || readsDeferredFieldsFromStruct) && !uncarriedOnSomeRoute.contains(field.property.label) {
+			// A way that hands on the caller’s own value, which is there only if available, leaves every way with no more than that, if
+			// more than one type binds the label above the place. The levels of a value that one type alone binds are each opened in the
+			// round that reads them, or the called library type tells of it (`SeamValuesLeftOutOfLevels`).
+			let levelFields = fieldsBoundAbovePlace(of: entry)
+			var labelsBound = Set<String>()
+			let labelsBoundByFurtherTypes = Set(GenerationWork.taking(levelFields, by: .listingLabelsOutOfReach).map(\.property.label).filter { !labelsBound.insert($0).inserted })
+			let fieldsHeldOptionallyByLabel = readsDeferredFieldsFromStruct && waysToldAnew.count > 1 ? Dictionary(waysToldAnew.flatMap(\.fields).filter { field in field.isDeferredParameter && field.property.typeDescription.isOptional && labelsBoundByFurtherTypes.contains(field.property.label) }.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
+			for field in fields.map({ $0.property.typeDescription.isOptional ? $0 : fieldsHeldOptionallyByLabel[$0.property.label] ?? $0 }) where (!field.isDeferredParameter || readsDeferredFieldsFromStruct) && !uncarriedOnSomeRoute.contains(field.property.label) {
 				let fieldAccess = access?.access(of: field.property, declaredBy: field.declaringType)
 				declarations.append(SeamSignature.Places.Declaration(
 					field: SeamSignature.Hole.Field(
@@ -314,6 +328,32 @@ extension SeamPlacesDrafts {
 					fillFieldHiding: field.isSeamParameter ? .init(calledSeam: calledType, receivingSeam: hole.scopeSeamType) : nil,
 					buildability: nil,
 				))
+				labels.insert(field.property.label)
+			}
+			// A value that a level above the place binds and that no way tells of reaches what fills the place through the levels alone,
+			// and nothing that a further module builds beneath it.
+			if !levelFields.isEmpty {
+				// A field of a deferred parameter that the entry doesn’t bind says nothing of a value that a level holds.
+				labels.formUnion(waysToldAnew.flatMap(\.fields).filter { !$0.isDeferredParameter || readsDeferredFieldsFromStruct }.map(\.property.label))
+				labels.formUnion(waysToldAnew.flatMap(\.cycleReentryDeclarations).map(\.property.label))
+				labels.formUnion(hole.reenteringCallDeclarationsBeneathFill.map(\.property.label) + hole.reenteringPlaceFieldsBeneathFill.map(\.carried.field.property.label))
+				for field in GenerationWork.taking(levelFields, by: .listingLabelsOutOfReach) where field.property != hole.property && labels.insert(field.property.label).inserted {
+					declarations.append(SeamSignature.Places.Declaration(
+						field: SeamSignature.Hole.Field(property: field.property, access: access?.seamTypeAccess ?? .internal, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType),
+						isBoundBeforeNextProperty: false,
+						builtAfter: nil,
+						reason: .handedByLevelsAlone(seam: calledType, place: .init(hole)),
+						isForwarded: false,
+						cycleParameterOrigin: nil,
+						alias: nil,
+						isBoundFromCallersArgument: false,
+						isCycleParameter: false,
+						isReboundByBuilderFunction: false,
+						isFieldOfSeamParameter: false,
+						fillFieldHiding: nil,
+						buildability: nil,
+					))
+				}
 			}
 			return declarations
 		}

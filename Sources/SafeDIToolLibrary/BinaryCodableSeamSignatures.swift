@@ -657,7 +657,7 @@ extension SeamSignature.Hole.CycleReentryDeclaration: BinarySchemaMember {
 				BinaryLayoutField("placeIsInFurtherSendableFunction", \.placeIsInFurtherSendableFunction),
 				BinaryLayoutField("isHandedToOptionalReads", \.isHandedToOptionalReads),
 			],
-			unwrittenProperties: ["isReadFromRecord"],
+			unwrittenProperties: ["isReadFromRecord", "isToldByCalledType"],
 		)
 	}
 
@@ -1617,6 +1617,7 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 			case .other: []
 			case .boundByPassingUpSeam: [.init("seam", TypeDescription.self), .init("module", ModuleIdentity.self), .init("place", SeamSignature.Hole.UncarriedDeclaration.PresentedPlace.self)]
 			case .boundOutsideSendableFunction: [.init("functionProperty", Property.self), .init("function", SeamSignature.Hole.UncarriedDeclaration.SendableFunction.self), .init("isForwarded", Bool.self), .init("cycleParameter", SeamSignature.Hole.UncarriedDeclaration.CycleParameterOrigin?.self), .init("alias", SeamSignature.Hole.UncarriedDeclaration.AliasOrigin?.self)]
+			case .handedByLevelsAlone: [.init("seam", TypeDescription.self), .init("place", SeamSignature.Hole.UncarriedDeclaration.PresentedPlace.self)]
 			}
 		}
 	}
@@ -1651,6 +1652,8 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 			try .boundByPassingUpSeam(seam: reader.read(), module: reader.read(), place: reader.read())
 		case .boundOutsideSendableFunction:
 			try .boundOutsideSendableFunction(functionProperty: reader.read(), function: reader.read(), isForwarded: reader.read(), cycleParameter: reader.read() as SeamSignature.Hole.UncarriedDeclaration.CycleParameterOrigin?, alias: reader.read() as SeamSignature.Hole.UncarriedDeclaration.AliasOrigin?)
+		case .handedByLevelsAlone:
+			try .handedByLevelsAlone(seam: reader.read(), place: reader.read())
 		}
 	}
 
@@ -1679,6 +1682,10 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 			writer.write(isForwarded)
 			writer.write(cycleParameter)
 			writer.write(alias)
+		case let .handedByLevelsAlone(seam, place):
+			writer.writeTag(Tag.handedByLevelsAlone)
+			writer.write(seam)
+			writer.write(place)
 		}
 	}
 
@@ -1689,6 +1696,7 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason: BinarySchemaMember {
 		case other
 		case boundByPassingUpSeam
 		case boundOutsideSendableFunction
+		case handedByLevelsAlone
 	}
 }
 

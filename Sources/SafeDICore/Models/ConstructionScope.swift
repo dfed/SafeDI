@@ -182,6 +182,16 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
+	/// The places that the scope’s call fills, in the order of `holeArguments`.
+	var holesFilled: [SeamSignature.Hole] {
+		record.holeArguments.compactMap { argument in
+			switch argument {
+			case let .fill(hole, _, _): hole
+			case .passUp: nil
+			}
+		}
+	}
+
 	/// Of each fill of `holeArguments`, in order, whether the called library type builds the place in a `@Sendable` function, or the
 	/// place holds a `Sendable` builder itself.
 	var fillsBuiltInSendableFunctions: [Bool] {

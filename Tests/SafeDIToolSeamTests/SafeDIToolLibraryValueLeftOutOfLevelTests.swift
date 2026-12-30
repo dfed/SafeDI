@@ -120,6 +120,25 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		try await compareWithOneModule(Loop.denOpensTwoLibraryTypes, reversed: reversed)
 	}
 
+	/// A `Sendable` builder of `House` opens the loop, but no way round leads back to `House`. Each round opens its levels anew, so the
+	/// app’s builder for `vent` holds the lamp of the last `CapFill`, though the shelf takes a lamp only if one is handed on.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenOnlyTheWayIntoTheLoopIsSendableBuilder(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.app(
+			kit: [
+				("Room", ["@Instantiated let cap: LazilyInstantiated<any Cap>", "@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				("Shelf", ["@Received(onlyIfAvailable: true) let lamp: Lamp?", "@Instantiated let hat: any Hat"]),
+			],
+			middle: [
+				("CapFill", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Instantiator<Room>"]),
+				("HatFill", ["@Instantiated let vent: any Vent", "@Instantiated let den: Instantiator<Den>"]),
+				("Den", ["@Instantiated let room: Instantiator<Room>"]),
+				("House", ["@Instantiated let room: SendableInstantiator<Room>"]),
+			],
+		), reversed: reversed)
+	}
+
 	/// `House`’s public mock leads round the same loop through what fills the place of `Room`’s public mock, and a test’s mock that
 	/// calls it is refused as the app is.
 	@Test(arguments: [false, true])
@@ -133,6 +152,25 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// `House` opens the loop in a `@Sendable` function, whose `Nook` comes back to a level that no way leads to there, or that one
+	/// leads to in some order of the properties alone. Nothing on the loop makes a value, so a level made for it leaves none out.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheCallersLamp_whenLevelMadeForLaterRoundsLeavesOutNoValue(shelfReceivesLamp: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.app(
+			kit: [
+				("Room", ["@Instantiated let shelfBuilder: Instantiator<Shelf>", "@Instantiated let nookBuilder: SendableInstantiator<Nook>"]),
+				("Nook", ["@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				("Shelf", (shelfReceivesLamp ? ["@Received let lamp: Lamp"] : []) + ["@Instantiated let hat: any Hat"]),
+			],
+			middle: [
+				("HatFill", ["@Instantiated let den: Instantiator<Den>"]),
+				("Den", ["@Instantiated let vent: any Vent", "@Instantiated let room: Room"]),
+				("House", ["@Instantiated let den: SendableInstantiator<Den>"]),
+			],
+		), reversed: reversed)
 	}
 
 	// MARK: Growth
@@ -154,7 +192,7 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesLeftOutOfLevels ? $0 + $1.elementCount : $0 })
 			labels.append(work.recorded.reduce(0) { $1.step == .settlingLabelsOfLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [5_575, 9_615, 18_250, 35_275])
+		#expect(steps == [5_573, 9_613, 18_248, 35_273])
 		#expect(labels == [580, 580, 800, 1_110])
 		// Twice the ways take no more than twice the steps.
 		#expect(steps[3] - steps[2] <= 2 * (steps[2] - steps[1]))
@@ -174,6 +212,9 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		/// All builders are plain, `Room` opens its `Shelf` itself and through the nook, and the shelf reads the lamp only where one is
 		/// handed on, so the way without a nook hands on what the level around has.
 		case shelfReceivesLampOnlyIfAvailable
+		/// All builders are plain, `Room` opens its `Shelf` itself and through the nook, and the shelf requires a lamp, so the way
+		/// without a nook hands on the app’s in the first round. The place is beside the next `Room`.
+		case shelfRequiresLampFromAbove
 		/// `HatFill` opens `Loft` through a `Sendable` builder, whose function hands `Den` and the porch beneath a `Sendable` level alone,
 		/// and each of `Room`’s shelves is behind a `Sendable` builder.
 		case denIsBehindLoft
@@ -185,14 +226,14 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			switch self {
 			case .denIsBehindLoft: "Shelf"
 			case .placeIsSendableBuilder, .capIsBeneathSendableDen: "CapFill"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable: "Nook"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .shelfRequiresLampFromAbove: "Nook"
 			}
 		}
 
 		var makerModule: String {
 			switch self {
 			case .placeIsSendableBuilder, .capIsBeneathSendableDen: "Middle"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .denIsBehindLoft: "Kit"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .shelfRequiresLampFromAbove, .denIsBehindLoft: "Kit"
 			}
 		}
 
@@ -210,6 +251,8 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 				declaresBetween("`Shelf` instantiates `hat: any Hat`", "Shelf", "Room", "`Den`’s `vent: any Vent`", "ventSendableBuilder")
 			case .shelfReceivesLampOnlyIfAvailable:
 				declaresBetween("`House` instantiates `den: Instantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventBuilder")
+			case .shelfRequiresLampFromAbove:
+				declaresBetween("`House` instantiates `den: Instantiator<Den>`", "HatFill", "Den", "`Den`’s `vent: any Vent`", "ventBuilder")
 			case .denIsBehindLoft:
 				declaresBetween("`House` instantiates `den: SendableInstantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
 			case .capIsBeneathSendableDen:
@@ -289,6 +332,21 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 					],
 					isRemedied: isRemedied,
 					readsOnlyIfAvailable: readsOnlyIfAvailable,
+					isMock: isMock,
+				)
+			case .shelfRequiresLampFromAbove:
+				Self.app(
+					kit: [
+						("Room", [shelfBuilder, nook]),
+						("Nook", [lamp, shelfBuilder]),
+						("Shelf", ["@Received let lamp: Lamp", hat]),
+					],
+					middle: [
+						("HatFill", [den]),
+						("Den", [vent, room]),
+						("House", [den]),
+					],
+					isRemedied: isRemedied,
 					isMock: isMock,
 				)
 			case .denIsBehindLoft:
