@@ -2887,40 +2887,35 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnums_whenInnerBuildsTypeHoldingPlaceInsideAndOutsideSendableFunction(screenInstantiatesMark: Bool) async {
-		// `Inner` builds `Panel` at its root and inside the `@Sendable` function of its `screenBuilder`, so `Panel`'s `service`
-		// is a case both of `Inner`'s root enums reach. `Outer` fills it with `DefaultService`, whose `gadget` only `App` can
-		// build: the one function that fills the case would be handed the values struct of either builder struct, and the
-		// member for `gadget` can carry only one, so SafeDI reports the shape.
+	mutating func generate_readsOnlyLabelsOfWayTaken_whenInnerBuildsTypeHoldingPlaceInsideAndOutsideSendableFunction(screenInstantiatesMark: Bool) async throws {
+		// `Inner` builds `Panel` at its root and inside the `@Sendable` function of its `screenBuilder`. `Outer` fills `Panel`'s
+		// `service` with `DefaultService`, whose `gadget` only `App` can build. `LiveGadget` reads `id`, and `mark` where `Screen`
+		// builds one, which only the way through `screenBuilder` holds.
 		let screenDeclarations = ["@Forwarded public let id: Int"] + (screenInstantiatesMark ? ["@Instantiated public let mark: Mark"] : []) + ["@Instantiated public let panel: Panel"]
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["DefaultService.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultService`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [
-						"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
-						seamFixtureType(named: "Mark", isFinalClass: true, declarations: [], conformances: ", Sendable"),
-						seamFixtureType(named: "Panel", declarations: ["@Instantiated public let service: any Service"], conformances: ", Sendable"),
-						seamFixtureType(named: "Screen", declarations: screenDeclarations, conformances: ", Sendable"),
-						seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let panel: Panel", "@Instantiated public let screenBuilder: SendableInstantiator<Screen>"], conformances: ", Sendable"),
-					],
-					middle: [
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-						seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
-					],
-					app: [
-						Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Received(onlyIfAvailable: true) public let mark: Mark?"], conformances: ", Sendable"),
-						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"], conformances: ", Sendable"),
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		try await expectPlaceInsideFill(
+			feature: [
+				"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated public let service: any Service"], conformances: ", Sendable"),
+				seamFixtureType(named: "Screen", declarations: screenDeclarations, conformances: ", Sendable"),
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let panel: Panel", "@Instantiated public let screenBuilder: SendableInstantiator<Screen>"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Received(onlyIfAvailable: true) public let mark: Mark?"], conformances: ", Sendable"),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"], conformances: ", Sendable"),
+			],
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().outer.inner.screenBuilder.instantiate(7)")],
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
 	}
 
 	// MARK: Private

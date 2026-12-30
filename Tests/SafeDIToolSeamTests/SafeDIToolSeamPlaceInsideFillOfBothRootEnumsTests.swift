@@ -24,10 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A case nested by type that both of an inner seam's root enums reach, filled with a type whose tree builds a place the
-/// caller cannot fill, or passes one up: the one function that fills the case would be handed the values struct of either
-/// builder struct, and the member for the place it builds can carry only one. The error names the first place the fill's tree builds
-/// or passes up, in the order the tree declares them, wherever in the tree it is.
+/// A place of an inner seam built both inside and outside a `@Sendable` function, filled with a type whose tree builds a
+/// place the caller can’t fill, or passes one up. The outer seam’s enum has a case for each builder that reaches the inner
+/// place, so each way hands on its own values. `App` fills the place with `LiveGadget`, which receives `Screen`’s `id` only if
+/// available: it has the value inside the function and `nil` outside it.
 struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 	// MARK: Initialization
 
@@ -45,305 +45,270 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesBuildersOfBothRootEnums_whenFillOfTheirCaseBuildsPlace(reversesInner: Bool) async {
-		// `Inner` calls `Panel` inside a `@Sendable` function and outside one. The error names the builder of each, whichever
-		// `Inner` declares first.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["DefaultService.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultService`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(reversesInner: reversesInner, middle: [
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+	mutating func generate_fillsPlaceOfEachWay_whenInnerSeamBuildsItsTypeInsideAndOutsideSendableFunction(reversesInner: Bool) async throws {
+		// `Inner` calls `Panel` inside a `@Sendable` function and outside one, and declares either first.
+		try await expectBothWaysFilled(
+			Self.modules(reversesInner: reversesInner, middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.outer,
+			]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceBeneathFillRoot_whenBothRootEnumsReachItsCase() async throws {
+		// `DefaultService`, which fills `Panel`’s `service`, builds no place itself: its `helper` does.
+		try await expectBothWaysFilled(
+			Self.modules(middle: [
+				seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
+				Self.outer,
+			]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOfEachFill_whenTwoCasesOfBothRootEnumsAreFilled() async throws {
+		// `Panel`’s `service` and `tool` are each filled with a type whose tree builds a place `Middle` can’t fill.
+		try await expectBothWaysFilled(
+			Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
+				seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				seamFixtureType(named: "Tinker", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultTool", fulfilling: "Tool", declarations: ["@Instantiated public let tinker: Tinker"], conformances: ", Sendable"),
+				Self.outer,
+			]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_nestsOnlyFillThatBuildsPlace_whenOtherFillOfBothRootEnumsBuildsNone() async throws {
+		// `DefaultService`’s tree builds `Helper`’s `gadget`. `DefaultTool`’s builds `Gizmo`, which renames `thing`, and no place, so
+		// only `service` has cases.
+		try await expectBothWaysFilled(
+			Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
+				seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				seamFixtureType(named: "Thing", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Gizmo", declarations: ["@Received(fulfilledByDependencyNamed: \"thing\", ofType: Thing.self) public let renamedThing: Thing"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultTool", fulfilling: "Tool", declarations: ["@Instantiated public let thing: Thing", "@Instantiated public let gizmo: Gizmo"], conformances: ", Sendable"),
+				Self.outer,
+			]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPassedUpPlace_whenFillOfBothRootEnumsCallsSeam() async throws {
+		// `DefaultService` calls `Deep`, a seam whose `gadget` `Middle` can’t fill, so the call passes it up.
+		try await expectBothWaysFilled(
+			Self.modules(feature: [seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable")],
+				middle: [
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
 					Self.outer,
 				]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlaceBeneathFillRoot_whenFillBuildsPlaceInTypeItInstantiates() async {
-		// `DefaultService`, which fills `Panel`'s `service`, builds no place itself: its `helper` does, which only `App` can
-		// fill. The error names `Helper`'s `gadget`, a level beneath the fill's root.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["Helper.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `Helper`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(middle: [
-					seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
+	mutating func generate_fillsPlaceInsideNestedFill_whenFillOfBothRootEnumsCallsSeam() async throws {
+		// `DefaultService` calls `Deep`, a seam whose `widget` `Middle` fills with `DefaultWidget`, whose `gadget` only `App` can fill.
+		try await expectBothWaysFilled(
+			Self.modules(feature: [
+					"public protocol Widget: Sendable {}",
+					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+				],
+				middle: [
+					Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
 					Self.outer,
 				]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorOfEachPlaceInDeclarationOrder_whenTwoFillsOfBothRootEnumsEachBuildAPlace() async {
-		// `Panel`'s `service` and `tool`, whose cases both of `Inner`'s root enums reach, are each filled with a type whose
-		// tree builds a place `Middle` cannot fill.
-		let modules = Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
-			seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-			seamFixtureType(named: "Tinker", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-			Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
-			Self.fulfillingType(named: "DefaultTool", fulfilling: "Tool", declarations: ["@Instantiated public let tinker: Tinker"], conformances: ", Sendable"),
-			Self.outer,
-		])
-		let expectedDiagnostics: (_ fixtures: [String: FixturePaths]) -> String = { fixtures in
-			"""
-			\(fixtures["Middle"]!["Helper.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `Helper`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):8:5: note: `Panel` instantiates `service: any Service` here.
-			\(fixtures["Middle"]!["Tinker.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `tool: any Tool` (`tool` of `toolBuilder`) and `Panel`’s `tool: any Tool` (`tool` of `toolSendableBuilder`) with one function, whose tree builds `Tinker`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Tool`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):9:5: note: `Panel` instantiates `tool: any Tool` here.
-			"""
-		}
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: expectedDiagnostics) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsOnlyPlaceOfFillThatBuildsOne_whenOtherFillOfCaseOfBothRootEnumsBuildsRenamedPropertyAndNoPlace() async {
-		// `Panel`'s `service` and `tool` are both cases both of `Inner`'s root enums reach. `DefaultService`'s tree builds
-		// `Helper`'s `gadget`, which `Middle` cannot fill; `DefaultTool`'s tree builds `Gizmo`, which renames `DefaultTool`'s
-		// `thing`, and no place. The one error names `Helper`'s `gadget`: the walk passes the rename and finds no place in
-		// `tool`'s fill.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["Helper.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `Helper`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):8:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(panelDeclarations: ["@Instantiated public let service: any Service", "@Instantiated public let tool: any Tool"], feature: ["public protocol Tool: Sendable {}"], middle: [
-					seamFixtureType(named: "Helper", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-					seamFixtureType(named: "Thing", declarations: [], conformances: ", Sendable"),
-					seamFixtureType(named: "Gizmo", declarations: ["@Received(fulfilledByDependencyNamed: \"thing\", ofType: Thing.self) public let renamedThing: Thing"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let helper: Helper"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultTool", fulfilling: "Tool", declarations: ["@Instantiated public let thing: Thing", "@Instantiated public let gizmo: Gizmo"], conformances: ", Sendable"),
+	mutating func generate_fillsPlaceTwoFillsDeep_whenBothRootEnumsReachOutermostCase() async throws {
+		// `DefaultService` calls `Deep`, whose `widget` `Middle` fills with `DefaultWidget`, which calls `Deeper`, whose `thing` `Middle`
+		// fills with `DefaultThing`, whose `gadget` only `App` can fill.
+		try await expectBothWaysFilled(
+			Self.modules(feature: [
+					"public protocol Widget: Sendable {}\npublic protocol Thing: Sendable {}",
+					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+					seamFixtureType(named: "Deeper", isSeam: true, declarations: ["@Instantiated public let thing: any Thing"], conformances: ", Sendable"),
+				],
+				middle: [
+					Self.fulfillingType(named: "DefaultThing", fulfilling: "Thing", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let deeper: Deeper"], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
 					Self.outer,
 				]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPassedUpPlace_whenFillCallsSeamWhosePlaceItPassesUp() async {
-		// `DefaultService` calls `Deep`, a seam whose `gadget` `Middle` cannot fill, so the call passes it up. The error names
-		// `Deep`'s `gadget`, the place the call passes up.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Feature"]!["Deep.swift"]):7:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `Deep`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable")],
-					middle: [
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlaceInsideNestedFill_whenFillCallsSeamWhoseFillBuildsPlace() async {
-		// `DefaultService` calls `Deep`, a seam whose `widget` `Middle` fills with `DefaultWidget`, whose `gadget` only `App`
-		// can fill: the place is inside a fill nested in `DefaultService`'s tree, and the error names it.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["DefaultWidget.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultWidget`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [
-						"public protocol Widget: Sendable {}",
-						seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-					],
-					middle: [
-						Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlaceTwoFillsDeep_whenNestedFillCallsSeamWhoseFillBuildsPlace() async {
-		// `DefaultService` calls `Deep`, whose `widget` `Middle` fills with `DefaultWidget`, which calls `Deeper`, whose `thing`
-		// `Middle` fills with `DefaultThing`, whose `gadget` only `App` can fill: the place is two fills deep, and the error
-		// names it.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["DefaultThing.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultThing`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [
-						"public protocol Widget: Sendable {}\npublic protocol Thing: Sendable {}",
-						seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-						seamFixtureType(named: "Deeper", isSeam: true, declarations: ["@Instantiated public let thing: any Thing"], conformances: ", Sendable"),
-					],
-					middle: [
-						Self.fulfillingType(named: "DefaultThing", fulfilling: "Thing", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-						Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let deeper: Deeper"], conformances: ", Sendable"),
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingFillRootsOwnPlace_whenFillRootAlsoCallsSeamWhoseFillBuildsPlace() async {
-		// `DefaultService` calls `Deep`, whose `widget` `Middle` fills with `DefaultWidget`, which builds a place, and then
-		// builds a place of its own, `ownGadget`. The walk names a level's own places before those beneath its children, so
-		// the error names `ownGadget`, not the place inside the nested fill.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["DefaultService.swift"]):11:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `DefaultService`’s `ownGadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [
-						"public protocol Widget: Sendable {}",
-						seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-					],
-					middle: [
-						Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep", "@Instantiated public let ownGadget: any Gadget"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlacePassedUpTwoSeamsDeep_whenCalledSeamFillsBuilderWithSeamWithPlace() async {
-		// `DefaultService` calls `Deep`, whose `widget` `Feature` fills inside `Deep`'s own tree with `SeamWidget`, a seam of
-		// `Feature` whose `gadget` only `App` can fill: `Deep` passes `SeamWidget`'s `gadget` up, and so does the call. The
-		// error names `SeamWidget`'s `gadget`.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Feature"]!["SeamWidget.swift"]):7:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `SeamWidget`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [
-						"public protocol Widget: Sendable {}",
-						seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-						seamFixtureType(named: "SeamWidget", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Widget, Sendable")
-							.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Widget.self])\n"),
-					],
-					middle: [
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlacePassedUpByFillRoot_whenFillRootIsSeamWithPlace() async {
-		// `Middle` fills `Panel`'s `service` with `SeamService`, a seam of its own whose `gadget` only `App` can fill: the fill's
-		// root is a call that passes `gadget` up, and the error names it.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["SeamService.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `SeamService`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(middle: [
-					Self.seamWithPlace(named: "SeamService", fulfilling: "Service"),
+	mutating func generate_fillsPlaceOfFillRootAndOfNestedFill_whenBothRootEnumsReachTheirCase() async throws {
+		// `DefaultService` builds a place of its own, `ownGadget`, and calls `Deep`, whose `widget` `Middle` fills with
+		// `DefaultWidget`, which builds another.
+		try await expectBothWaysFilled(
+			Self.modules(feature: [
+					"public protocol Widget: Sendable {}",
+					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+				],
+				middle: [
+					Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep", "@Instantiated public let ownGadget: any Gadget"], conformances: ", Sendable"),
 					Self.outer,
 				]),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsPlaceInsideFillOfCaseOfBothRootEnumsNamingPlacePassedUpByNestedFillRoot_whenNestedFillRootIsSeamWithPlace() async {
-		// `DefaultService` calls `Deep`, whose `widget` `Middle` fills with `SeamWidget`, a seam of its own whose `gadget` only
-		// `App` can fill: the nested fill's root is a call that passes `gadget` up, and the error names it. A fill whose root is
-		// a seam call drops the places the call passes up, as for the fill of `service` itself, so no error is reported and
-		// the code does not compile. This expects the error once the fill passes the place up.
-		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
-			"""
-			\(fixtures["Middle"]!["SeamWidget.swift"]):9:5: error: SafeDI fills every place of the builders for `Panel`’s `service: any Service` (`service` of `serviceBuilder`) and `Panel`’s `service: any Service` (`service` of `serviceSendableBuilder`) with one function, whose tree builds `SeamWidget`’s `gadget: any Gadget`, which no type that module `Middle` can see fulfills. `Inner` builds `Panel` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Service`, and the types it instantiates, to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
-			\(fixtures["Feature"]!["Panel.swift"]):7:5: note: `Panel` instantiates `service: any Service` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(
-					feature: [
-						"public protocol Widget: Sendable {}",
-						seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-					],
-					middle: [
-						Self.seamWithPlace(named: "SeamWidget", fulfilling: "Widget"),
-						Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-						Self.outer,
-					],
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
+	mutating func generate_fillsPlacePassedUpTwoSeamsDeep_whenBothRootEnumsReachFill() async throws {
+		// `DefaultService` calls `Deep`, whose `widget` `Feature` fills with `SeamWidget`, a seam whose `gadget` only `App` can fill:
+		// `Deep` passes it up, and so does the call.
+		try await expectBothWaysFilled(
+			Self.modules(feature: [
+					"public protocol Widget: Sendable {}",
+					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+					seamFixtureType(named: "SeamWidget", isSeam: true, declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Widget, Sendable")
+						.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Widget.self])\n"),
+				],
+				middle: [
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+					Self.outer,
+				]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlacePassedUpByFillRoot_whenFillOfBothRootEnumsIsSeam() async throws {
+		// `Middle` fills `Panel`’s `service` with `SeamService`, a seam of its own whose `gadget` only `App` can fill.
+		try await expectBothWaysFilled(
+			Self.modules(middle: [
+				Self.seamWithPlace(named: "SeamService", fulfilling: "Service"),
+				Self.outer,
+			]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlacePassedUpByNestedFillRoot_whenNestedFillOfBothRootEnumsIsSeam() async throws {
+		// `DefaultService` calls `Deep`, whose `widget` `Middle` fills with `SeamWidget`, a seam of its own whose `gadget` only `App`
+		// can fill.
+		try await expectBothWaysFilled(
+			Self.modules(feature: [
+					"public protocol Widget: Sendable {}",
+					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+				],
+				middle: [
+					Self.seamWithPlace(named: "SeamWidget", fulfilling: "Widget"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+					Self.outer,
+				]),
+			expectedMiddle: """
+			MIDDLE
+			""",
+			expectedApp: """
+			APP
+			""",
+		)
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Expects `modules` to generate `expectedMiddle` and `expectedApp`, and to give the values of the same tree built inline.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectBothWaysFilled(
+		_ modules: [ModuleFixture],
+		expectedMiddle: String,
+		expectedApp: String,
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		#expect(output.modules["Middle"]?.generatedFiles["Middle.swift"] == generatedFileHeader + expectedMiddle, sourceLocation: sourceLocation)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + expectedApp, sourceLocation: sourceLocation)
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent.map { $0.replacingOccurrences(of: "generateDependencyTree: true, ", with: "") }), dependencies: $0.dependencies) }
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		try await expectDifferentialValuesAgree(
+			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules),
+			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().outer.inner.screenBuilder.instantiate(7)")],
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
+	}
 
 	/// `Outer`, a seam of `Middle` that calls `Inner`.
 	private static let outer = seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable")
@@ -375,7 +340,7 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 			] + feature),
 			ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: middle.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-				fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: [], conformances: ", Sendable"),
+				fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) public let id: Int?"], conformances: ", Sendable"),
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"], conformances: ", Sendable"),
 			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]

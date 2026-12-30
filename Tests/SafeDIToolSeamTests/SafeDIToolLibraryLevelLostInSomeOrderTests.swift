@@ -107,19 +107,12 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		try await compareWithOneModule(tree.app, reversed: reversed)
 	}
 
-	/// The way to a later round goes out of `Arch` through its place and into `Arch` again. The error for two builders of `West`
-	/// already covers the window, so no second one asks about the order.
+	/// The way to a later round goes out of `Arch` through its place and into `Arch` again, and `House` builds `West`, whose `den`
+	/// `Streets` fills, both inside and outside a `@Sendable` function.
 	@Test(arguments: [false, true])
-	mutating func generate_throwsOnlyValuesOfTwoBuilds_whenLibraryTypeStandsOnTheWayToTheTypeThatHoldsItAgain(reversed: Bool) async {
-		let modules = Tree.archOnBothSidesOfWest.app.modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"""
-			\(fixtures["Rooms"]!.compilerPath(of: "Rooms.swift")):\(Self.line(of: " let window: ", in: "Rooms", of: modules)):2: error: SafeDI fills every place of the builders for `West`’s `den: any Den` (`den` of `denBuilder`) and `West`’s `den: any Den` (`den` of `denSendableBuilder`) with one function, whose tree builds `Room`’s `window: (any Window)?`, which no type that module `Streets` can see fulfills. `House` builds `West` both inside and outside a `@Sendable` function, so that function would be handed the values of either build, and can be handed only one. To fill it, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, or move the type that fulfills `Den`, and the types it instantiates, to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
-			\(fixtures["Houses"]!.compilerPath(of: "Houses.swift")):\(Self.line(of: " let den: ", in: "Houses", of: modules)):2: note: `West` instantiates `den: any Den` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenLibraryTypeStandsOnTheWayToTheTypeThatHoldsItAgain(reversed: Bool) async throws {
+		try await compareWithOneModule(Tree.archOnBothSidesOfWest.app, reversed: reversed)
 	}
 
 	// MARK: Growth

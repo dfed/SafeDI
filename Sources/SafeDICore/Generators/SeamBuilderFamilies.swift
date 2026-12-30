@@ -1402,6 +1402,8 @@ extension DependencyTreeGenerator {
 					let innerKeys = filledRootKeys(of: child.node, in: frame.generator)
 					// The frame pushed last is walked first.
 					for innerKey in innerKeys.reversed() {
+						// A hole’s site needs one way to it. The others are walked once per scope, however many ways lead there.
+						let siteNode = innerKey == innerKeys.last ? siteNode : nil
 						let fillIsSendable = buildsInSendableFunction(ofFill: child.node, filling: innerKey, among: innerKeys, in: frame.generator)
 						let isInSendableFunction = frame.isInSendableFunction || fillIsSendable
 						guard enters(child.node, isInSendableFunction: isInSendableFunction, isInsideFill: true, isBeneathFulfillersLevel: isBeneathFulfillersLevel, siteNode: siteNode) else { continue }
