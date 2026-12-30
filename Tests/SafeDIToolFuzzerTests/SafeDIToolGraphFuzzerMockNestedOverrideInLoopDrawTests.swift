@@ -69,7 +69,7 @@ struct SafeDIToolGraphFuzzerMockNestedOverrideInLoopDrawTests {
 		}
 	}
 
-	/// A rule that follows SafeDI 2.4.6 in place of an application fails here, in 42 of the 64 forms.
+	/// A rule that follows SafeDI 2.4.6 in place of an application fails here.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forEveryKindOfBuilderMockAndOrder() async throws {
@@ -80,19 +80,25 @@ struct SafeDIToolGraphFuzzerMockNestedOverrideInLoopDrawTests {
 		}
 	}
 
-	/// The judge fails a graph whose `Panel`s all drop the value set.
-	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	/// The judge fails each graph in which a type drops a value set, in the probes that set it and in no other.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [
+		("nested value", "self.isSet = isSet", "self.isSet = false", "nested"),
+		("outer value", "self.note = note", "self.note = \"own\"", "outer"),
+		("nested value beside the outer one", "self.isSet = isSet", "self.isSet = row.service.note == \"own\" && isSet", "both"),
+	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_readOtherValues_whenEveryPanelDropsItsValue() async throws {
+	func outcomes_readOtherValues_whenTypeDropsItsValue(fault: String, line: String, faultyLine: String, probe: String) async throws {
 		let draw = FuzzerDraw.draw(seed: 0)
-		let expected = draw.ways.map { draw.isSet(at: $0) ? "set" : "own" }.joined(separator: " ")
-		let read = draw.ways.map { _ in "own" }.joined(separator: " ")
 		let modules = FuzzerDraw.modules(of: draw).map { module in
-			ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContentByFilePath: module.swiftFileContentByFilePath.mapValues { $0.replacing("self.isSet = isSet\n", with: "self.isSet = false\n") })
+			ModuleFixture(name: module.name, packageName: module.packageName, swiftFileContentByFilePath: module.swiftFileContentByFilePath.mapValues { $0.replacing("\(line)\n", with: "\(faultyLine)\n") })
 		}
-		let graph = GraphFuzzerNilMockArgumentsOracle.Graph(name: "no value", modules: modules, probePaths: FuzzerDraw.probePaths(of: draw))
+		let graph = GraphFuzzerNilMockArgumentsOracle.Graph(name: fault, modules: modules, probePaths: FuzzerDraw.probePaths(of: draw))
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [graph])
-		#expect(outcomes == [.readsOtherValues(causeLine: "panels: reads String \"\(read)\" where the draw reads \(expected)")])
+		guard case let .readsOtherValues(causeLine) = try #require(outcomes.first) else {
+			Issue.record("\(fault): \(outcomes)")
+			return
+		}
+		#expect(causeLine.prefix { $0 != ":" } == probe)
 	}
 
 	// MARK: Private

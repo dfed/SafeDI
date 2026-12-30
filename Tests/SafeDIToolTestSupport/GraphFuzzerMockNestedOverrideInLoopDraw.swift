@@ -25,10 +25,11 @@ import Foundation
 ///
 /// `Home`, the mocked type, builds a `Service`. That builds a `Panel` in its builder, and a `Store`, whose `Screen` builds a
 /// `Panel` of its own. Each `Panel` builds the next `Screen`, and a `Row`, which builds the `Service` again. The test sets
-/// `isSet` of the `Panel` that `Service`’s builder builds, nested in the override of `Home`’s `Service`. No override describes
-/// the `Panel` of `Screen`. In half of the graphs `Home` holds a second builder of `Service`, `Sendable` where the first is
-/// plain and plain where it is `Sendable`, which enters the loop too. The probe reads `isSet` of every `Panel` on every way of up
-/// to `mostPanelsOnWay` of them.
+/// `isSet` of the `Panel` that `Service`’s builder builds, nested in the override of `Home`’s `Service`, and `note` of that
+/// `Service`, a value with a default of its own. No override describes the `Panel` of `Screen`. In half of the graphs `Home` holds a second builder of `Service`, `Sendable` where the first is
+/// plain and plain where it is `Sendable`, which enters the loop too. The probes set the nested value
+/// alone, the outer one alone, and both, and read `isSet` of every `Panel` on every way of up to `mostPanelsOnWay` of them, with
+/// `note` of the `Service` beneath it, which has the value set in every round.
 ///
 /// Which `Panel`s are set follows from the way. The one that `Service`’s builder builds is set in every round, as the
 /// override names that builder, and in an application the builder builds the same thing however often a way comes to it. A
@@ -77,7 +78,7 @@ enum GraphFuzzerMockNestedOverrideInLoopDraw {
 		let isReversed: Bool
 		/// Whether `Home` builds a `Tag` that `Service` and `Screen` receive.
 		let hasTag: Bool
-		/// Whether `Service`, `Store` and `Row` have a default of their own too.
+		/// Whether `Store` and `Row` have a default of their own too.
 		let othersHaveDefaults: Bool
 		/// Whether `Home` holds a second builder of `Service`, of the other kind than the first.
 		let isEnteredTwice: Bool
@@ -131,7 +132,7 @@ enum GraphFuzzerMockNestedOverrideInLoopDraw {
 	}
 
 	/// Every kind of the three builders, entered once and through both kinds of builder, in an internal and a public mock and
-	/// both orders of the properties, with no `Tag` and no default beside the `Panel`’s: 64 draws.
+	/// both orders of the properties, with no `Tag` and no defaults but those that the probes set: 64 draws.
 	static var everyForm: [Draw] {
 		(UInt64(0)..<64).map { form in
 			func isChosen(_ bit: UInt64) -> Bool {
@@ -165,16 +166,17 @@ enum GraphFuzzerMockNestedOverrideInLoopDraw {
 			}
 			return Property(attribute: "@Instantiated", label: label, type: spelling)
 		}
-		func declaration(of type: String, macro: String = "@Instantiable", defaultParameter: String? = nil, _ properties: [Property]) -> String {
+		func declaration(of type: String, macro: String = "@Instantiable", defaultParameter: String? = nil, setting: (label: String, type: String, defaultValue: String)? = nil, _ properties: [Property]) -> String {
 			let properties = draw.isReversed ? properties.reversed() : properties
-			let parameters = properties.map { "\($0.label): \($0.type)" } + (defaultParameter.map { [$0] } ?? [])
+			let settings = setting.map { [$0] } ?? []
+			let parameters = properties.map { "\($0.label): \($0.type)" } + settings.map { "\($0.label): \($0.type) = \($0.defaultValue)" } + (defaultParameter.map { [$0] } ?? [])
 			return """
 			\(macro)
 			public final class \(prefix)\(type): Instantiable, @unchecked Sendable {
 			    public init(\(parameters.joined(separator: ", "))) {
-			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())\(type == "Panel" ? "        self.isSet = isSet\n" : "")    }
+			\((properties.map(\.label) + settings.map(\.label)).map { "        self.\($0) = \($0)\n" }.joined())    }
 
-			\(properties.map { "    \($0.attribute) public let \($0.label): \($0.type)\n" }.joined())\(type == "Panel" ? "    public let isSet: Bool\n" : "")}
+			\(properties.map { "    \($0.attribute) public let \($0.label): \($0.type)\n" }.joined())\(settings.map { "    public let \($0.label): \($0.type)\n" }.joined())}
 
 			"""
 		}
@@ -182,17 +184,18 @@ enum GraphFuzzerMockNestedOverrideInLoopDraw {
 		let note = draw.othersHaveDefaults ? "note: String = \"\"" : nil
 		let declarations = [
 			declaration(of: "Home", macro: "@Instantiable(generateMock: \(draw.isPublic ? ".public" : "true"))", (draw.hasTag ? [instantiated("tag", "Tag")] : []) + [instantiated("serviceBuilder", "Service", isSendable: draw.serviceBuilderIsSendable)] + (draw.isEnteredTwice ? [instantiated("nextServiceBuilder", "Service", isSendable: !draw.serviceBuilderIsSendable)] : [])),
-			declaration(of: "Service", defaultParameter: note, received + [instantiated("panelBuilder", "Panel", isSendable: draw.panelBuilderIsSendable), instantiated("store", "Store")]),
+			declaration(of: "Service", setting: ("note", "String", "\"own\""), received + [instantiated("panelBuilder", "Panel", isSendable: draw.panelBuilderIsSendable), instantiated("store", "Store")]),
 			declaration(of: "Store", defaultParameter: note, [instantiated("screenBuilder", "Screen", isSendable: draw.screenBuilderIsSendable)]),
 			declaration(of: "Screen", received + [instantiated("panel", "Panel")]),
-			declaration(of: "Panel", defaultParameter: "isSet: Bool = false", [instantiated("screenBuilder", "Screen", isSendable: draw.screenBuilderIsSendable), instantiated("row", "Row")]),
+			declaration(of: "Panel", setting: ("isSet", "Bool", "false"), [instantiated("screenBuilder", "Screen", isSendable: draw.screenBuilderIsSendable), instantiated("row", "Row")]),
 			declaration(of: "Row", defaultParameter: note, [instantiated("service", "Service")]),
 			declaration(of: "Tag", []),
 		]
 		return [ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + declarations.joined(separator: "\n")])]
 	}
 
-	/// The probe of `draw`’s graph, which sets `isSet` and reads the `Panel` at the end of every way.
+	/// The probes of `draw`’s graph: what each sets, and the `Panel` and the `Service` beneath it that it reads at the end of
+	/// every way.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerNilMockArgumentsDraw.ProbePath] {
 		let panels = draw.ways.map { way in
 			way.enumerated().reduce("home.serviceBuilder.instantiate()") { path, step in
@@ -207,13 +210,33 @@ enum GraphFuzzerMockNestedOverrideInLoopDraw {
 				}
 			}
 		}
-		return [
+		return SetValues.allCases.map { setValues in
 			.init(
-				name: "panels",
-				expression: "{ () -> String in let home = \(draw.typePrefix)Home.mock(safeDIOverrides: .init(serviceBuilder: .init(panelBuilder: .init(isSet: true)))); let panels: [\(draw.typePrefix)Panel] = [\(panels.joined(separator: ", "))]; return panels.map { $0.isSet ? \"set\" : \"own\" }.joined(separator: \" \") }()",
-				expected: draw.ways.map { draw.isSet(at: $0) ? "set" : "own" }.joined(separator: " "),
-			),
-		]
+				name: setValues.rawValue,
+				expression: "{ () -> String in let home = \(draw.typePrefix)Home.mock(safeDIOverrides: .init(serviceBuilder: .init(\(setValues.arguments)))); let panels: [\(draw.typePrefix)Panel] = [\(panels.joined(separator: ", "))]; return panels.map { \"\\($0.isSet ? \"set\" : \"own\")/\\($0.row.service.note)\" }.joined(separator: \" \") }()",
+				expected: draw.ways.map { "\(setValues != .outer && draw.isSet(at: $0) ? "set" : "own")/\(setValues != .nested ? "set" : "own")" }.joined(separator: " "),
+			)
+		}
+	}
+
+	/// What a probe sets in the override of `Home`’s `Service`.
+	enum SetValues: String, CaseIterable {
+		/// `isSet` of the `Panel` beneath it.
+		case nested
+		/// Its own `note`.
+		case outer
+		case both
+
+		var arguments: String {
+			switch self {
+			case .nested:
+				"panelBuilder: .init(isSet: true)"
+			case .outer:
+				"note: \"set\""
+			case .both:
+				"panelBuilder: .init(isSet: true), note: \"set\""
+			}
+		}
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
