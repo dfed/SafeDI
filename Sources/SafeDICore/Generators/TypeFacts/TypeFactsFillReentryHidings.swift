@@ -64,31 +64,6 @@ extension TypeFactsGraph {
 		return declarationsByKey
 	}
 
-	/// The labels that each fill of `call` holds the value of its own round of, by the fill's key: those that every way from the
-	/// called type to the fill's places binds. A value that the called type is handed, or that a way lacks or can't carry, can
-	/// be one from further out.
-	private func labelsOfOwnRound(ofFillsOf call: DeclarationID, work: inout Int) -> [String: Set<String>] {
-		let scope = scope(of: call)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: scope.holeArguments,
-			dispatchers: callDispatchers(ofCall: call) ?? [],
-		)
-		var labelsByKey = [String: Set<String>]()
-		// A place's first fill stands for every way to it.
-		for (fill, _, _) in callFills where labelsByKey[fill.key] == nil {
-			var labels = Set(fill.fields.lazy.filter { !$0.isSeamParameter }.map(\.property.label))
-			for place in fill.caseHoles where !labels.isEmpty {
-				work += 1 + labels.count
-				labels.formIntersection(place.labelsTold.onEveryWay)
-				labels.subtract(place.uncarriedDeclarationsOfEveryWay.lazy.map(\.property.label))
-				labels.subtract(place.labelsReboundByCyclesOfEveryWay)
-			}
-			labelsByKey[fill.key] = labels
-		}
-		return labelsByKey
-	}
-
 	/// The parameters each declaration's function takes at each of its places (`CycleParameter`), from the world's cycle
 	/// facts: solved where the fills of a first call hold a cycle, and read by every later call of the same world, whose
 	/// calls all fold over the same functions. A world without cycle facts has no function that takes a parameter.
@@ -188,8 +163,6 @@ extension TypeFactsGraph {
 		fileprivate var stepsByState = [[Step]?]()
 		fileprivate var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		fileprivate var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
-		/// By call, what `labelsOfOwnRound(ofFillsOf:)` says, once a path asks.
-		fileprivate var labelsOfOwnRoundByCall = [DeclarationID: [String: Set<String>]]()
 		/// Each child of a declaration, by the child's label, with its place among what the declaration's body builds in order.
 		fileprivate var childrenByDeclaration = [DeclarationID: [String: (child: DeclarationID, buildPosition: Int32)]]()
 		/// The last of those places that a child waits for, by the child's label.
@@ -353,19 +326,6 @@ extension TypeFactsGraph {
 			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) >= buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
 		}
-		/// Whether the fill that `step`, one of the steps of `state`, enters holds the value of its own round of `label`
-		/// (`labelsOfOwnRound(ofFillsOf:)`).
-		func fillHoldsValueOfOwnRound(of label: String, enteredBy step: Step, from state: Int) -> Bool {
-			let call = states.stateKeys[state].declaration
-			let labelsByKey: [String: Set<String>]
-			if let known = states.labelsOfOwnRoundByCall[call] {
-				labelsByKey = known
-			} else {
-				labelsByKey = labelsOfOwnRound(ofFillsOf: call, work: &states.workOfStates)
-				states.labelsOfOwnRoundByCall[call] = labelsByKey
-			}
-			return labelsByKey[states.fillKeys[states.stateKeys[step.target].fillKey], default: []].contains(label)
-		}
 		/// The declaration of `label` that tells the path after `step`, one of the steps of `state`, whether a call can hand the
 		/// label on, where `first` tells the path before: the first on the path, unless the type of `state` declares the label
 		/// again with the other answer. What the path hands on is its nearest declaration's value, or an older one in its place.
@@ -374,11 +334,9 @@ extension TypeFactsGraph {
 			guard let first, let added else { return first ?? added }
 			// What a type further in makes hides the value that the first only receives.
 			guard states.indicesReceived.contains(added) || !states.indicesReceived.contains(first) else { return added }
-			guard states.indicesNotHandedOn.contains(first) != states.indicesNotHandedOn.contains(added) else { return first }
-			// A fill that is handed its own declaration keeps the first, whose value may be older, unless every way to the fill's
-			// place binds the label: then no type above the call is the nearest to declare it.
-			guard !step.entersFill || states.indicesNotHandedOn.contains(added) || fillHoldsValueOfOwnRound(of: label, enteredBy: step, from: state) else { return first }
-			return added
+			// A fill that is handed its own declaration keeps the first, whose value may be older.
+			guard !step.entersFill || states.indicesNotHandedOn.contains(added) else { return first }
+			return states.indicesNotHandedOn.contains(first) == states.indicesNotHandedOn.contains(added) ? first : added
 		}
 		func steps(of state: Int) -> [Step] {
 			if let steps = states.stepsByState[state] {

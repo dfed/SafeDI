@@ -628,7 +628,7 @@ extension SeamSignature.Hole {
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
 	/// uncarried: that is nearer the place than every field of its label.
-	func isNearerThanFields(_ declaration: UncarriedDeclaration) -> Bool {
+	private func isNearerThanFields(_ declaration: UncarriedDeclaration) -> Bool {
 		guard !declaration.isBoundFromCallersArgument, case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
 		return !place.isPresentation(of: self)
 	}
@@ -825,12 +825,6 @@ extension SeamSignature.Hole {
 	/// place is left `nil` (`declarationLeavingNil`).
 	var declarationsReboundByCycles: [CycleReentryDeclaration] {
 		cycleReentryDeclarations.filter { $0.property != property }
-	}
-
-	/// The labels that cycles hand the place's owner anew on any way to it.
-	var labelsReboundByCyclesOfEveryWay: Set<String> {
-		Set(declarationsReboundByCycles.map(\.property.label) + factsOfOtherWays.flatMap(\.cycleReentryDeclarations).map(\.property.label))
-			.union(waysFromOtherRoot.flatMap(\.labelsReboundByCyclesOfEveryWay))
 	}
 
 	/// Whether a cycle builds the place again on any way to it (`cycleReentryDeclarations`, `reenteringCallDeclarations`,

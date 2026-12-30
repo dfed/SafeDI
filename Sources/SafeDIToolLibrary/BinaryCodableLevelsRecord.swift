@@ -298,8 +298,6 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
 				BinaryLayoutField("bindsWhatItsWayDeclares", \.bindsWhatItsWayDeclares),
 				BinaryLayoutField("declarationsNotBound", absentWhenEmpty: \.declarationsNotBound),
-				BinaryLayoutField("labelsNotOnWay", absentWhenEmpty: \.labelsNotOnWay),
-				BinaryLayoutField("declarationsNotWithheld", absentWhenEmpty: \.declarationsNotWithheld),
 			],
 			unwrittenProperties: [],
 		)
@@ -315,8 +313,6 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			bindsWhatItsWayDeclares: fieldFlags.next(),
 			declarationsNotBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
-			labelsNotOnWay: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
-			declarationsNotWithheld: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 		)
 		try fieldFlags.finish()
 	}
@@ -332,8 +328,6 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
 		fieldFlags.append(bindsWhatItsWayDeclares)
 		writer.writeAbsentWhenEmpty(declarationsNotBound, flaggedIn: &fieldFlags)
-		writer.writeAbsentWhenEmpty(labelsNotOnWay, flaggedIn: &fieldFlags)
-		writer.writeAbsentWhenEmpty(declarationsNotWithheld, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
