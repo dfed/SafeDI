@@ -807,7 +807,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let screens = (0..<size).map { index in
 			finalClass("Screen\(index)", [
-				"@Instantiated let banner: any Banner",
+				#"@Instantiated(fulfilledByType: "SaleBanner") let banner: any Banner"#,
 				index + 1 < size ? "@Instantiated let screen\(index + 1)Builder: SendableInstantiator<Screen\(index + 1)>" : "@Instantiated let frameBuilder: SendableInstantiator<Frame>",
 				"@Instantiated let menuBuilder: SendableInstantiator<Menu>",
 			], conformances: (index == 0 ? ", Content" : "") + conformances)
