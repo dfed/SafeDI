@@ -183,10 +183,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// lists, as they do with the calls above, and are held to the exact counts. So does the form of every label `Home`
 		// declares, which the walk of the ways to the places holds on the way to each list. What a caller can’t read on the way to
 		// the lists is told once for each level, so that step grows with the lists.
-		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .makingDeclarationsPlacesLack, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
-		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [64, 128, 256])
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [374, 1_206, 4_214])
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [56, 112, 224])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [362, 1_178, 4_154])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
 		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [58, 98, 178])
@@ -210,7 +210,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
-			.comparingFormsOfSeamWays: [540, 1_484, 4_716],
+			.comparingFormsOfSeamWays: [524, 1_452, 4_652],
 			.holdingWorldFacts: [3_078, 5_230, 10_110],
 			.bindingTypeBodies: [236, 460, 1_100],
 			.comparingLibraryLevels: [32, 74, 206],
@@ -218,7 +218,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.orderingRowsOfTypeBodies: [59, 117, 281],
 			.hashingWorldValues: [622, 1_382, 3_862],
 			.listingLabelsOutOfReach: [24, 76, 276],
-			.makingDeclarationsPlacesLack: [116, 304, 968],
+			.makingDeclarationsPlacesLack: [120, 308, 972],
 			.joiningFieldsOfACase: [50, 180, 680],
 			.listingFieldsOfEveryWay: [200, 720, 2_720],
 		])

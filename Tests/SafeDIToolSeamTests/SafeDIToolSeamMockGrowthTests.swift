@@ -92,17 +92,16 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				[.readingFillTrees: [82, 208, 604], .listingPropertiesOfScopes: [19, 53, 169]]
 			case .loopsBesidePlaces:
 				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
-				// the place, so each loop adds a line for each loop before it. The mock’s plan is read back once before it is stored, a third reading
-				// of its levels.
+				// the place, so each loop adds a line for each loop before it.
 				[
 					.answeringReadsFromAbove: [178, 482, 1_474],
 					.comparingFormsOfSeamWays: [1_164, 4_248, 16_176],
-					.findingSeamWays: [480, 1_536, 5_376],
-					.holdingFieldsOfSeamWays: [72, 336, 1_440],
-					.listingFieldsOfEveryWay: [72, 336, 1_440],
+					.findingSeamWays: [336, 1_056, 3_648],
+					.holdingFieldsOfSeamWays: [48, 224, 960],
+					.listingFieldsOfEveryWay: [48, 224, 960],
 					.makingDeclarationsPlacesLack: [288, 768, 2_304],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
-					.readingLevelsRecords: [1_548, 5_208, 18_864],
+					.readingLevelsRecords: [1_096, 3_600, 12_832],
 				]
 			case .placeOnSeveralPaths:
 				[
@@ -110,8 +109,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 					// (`Documentation/Design/growth-debt.md`). The step counts all that is read to list them. A walk through each tree, of
 					// which only the lists it found were counted, read 812, 11,540 and 79,652.
 					.listingPlacesInTrees: [432, 2_286, 9_882],
-					// Each layer’s levels tell their caller the values of the layers above. The mock’s plan is read back once before it is
-					// stored, and its record compares what each place binds with the layers on its way.
+					// Each layer’s levels tell their caller the values of the layers above.
 					.readingLevelsRecords: [480, 1_140, 2_748],
 				]
 			}

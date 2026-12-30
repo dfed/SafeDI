@@ -366,9 +366,7 @@ extension DependencyTreeGenerator {
 		if storesPublicMockPlans, publicMockContext != nil {
 			// In mocked type order, the roots left unbuilt among the others.
 			for (_, ownPlan) in rootsFromFacts.roots.ownPublicMockPlans.sorted(by: { $0.key < $1.key }) {
-				if let plan = StoredPublicMockPlan(ownPlan).holdingRecordForFile() {
-					storedPublicMockPlans.append(plan)
-				}
+				storedPublicMockPlans.append(StoredPublicMockPlan(ownPlan))
 			}
 		}
 

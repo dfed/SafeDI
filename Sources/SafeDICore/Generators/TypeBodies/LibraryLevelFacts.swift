@@ -83,6 +83,7 @@ struct LibraryLevelFacts: Hashable {
 		let isErased: Bool
 		/// The type that declares the place.
 		let ownerType: TypeDescription
+		let isBuiltBySendableBuilder: Bool
 		/// Whether a mock builds the type with its hand-written mock method.
 		let usesHandWrittenMock: Bool
 		/// Whether the library hands the place a value under the place's own label.

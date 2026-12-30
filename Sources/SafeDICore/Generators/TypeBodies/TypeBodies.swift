@@ -1477,6 +1477,7 @@ struct TypeBodies: Sendable {
 						property: filling.hole.property,
 						isErased: filling.hole.erasedToConcreteExistential,
 						ownerType: filling.hole.ownerType,
+						isBuiltBySendableBuilder: filling.hole.enumPlace?.isBuiltBySendableBuilder == true,
 						usesHandWrittenMock: declarations.forMockGeneration && Self.usesHandWrittenMock(declarations.graph.nodes[filling.declaration]),
 						isHandedItsOwnLabel: filling.hole.fields.contains { $0.property.label == filling.hole.property.label },
 						library: self.library(library, handing: filling.declaration),
@@ -1851,16 +1852,15 @@ struct TypeBodies: Sendable {
 		for hole in calledBuilders.holes {
 			let path = placePaths.pathAsDeclared(to: hole, instantiables: instantiables)
 			steps += path.count
-			let way = hole.wayOrderingPlaces
-			var key: SeamSignature.ScopeEnum.Key? = way.rootKey
-			for caseName in way.caseNames {
+			var key: SeamSignature.ScopeEnum.Key? = SeamSignature.ScopeEnum.rootKey(of: hole)
+			for step in hole.enumPlace?.route ?? [] {
 				steps += 1
 				guard let level = key, let cases = calledBuilders.enumsByKey[level]?.cases else { break }
 				if positionByName[level] == nil {
 					steps += cases.count
 					positionByName[level] = Dictionary(cases.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
 				}
-				guard let position = positionByName[level]?[caseName] else { break }
+				guard let position = positionByName[level]?[step.caseName] else { break }
 				key = SeamSignature.ScopeEnum.heldKey(of: cases[position])
 				if let key {
 					firstPathByLevel[key] = first(path, firstPathByLevel[key])
@@ -1914,7 +1914,7 @@ struct TypeBodies: Sendable {
 			reachedCount += 1
 			let children = declarations.children(of: declaration)
 			let places = children.enumerated().compactMap { offset, child in
-				child.filledHole.map { (hole: $0, distance: $0.wayOrderingPlaces.declarationCount, offset: offset, declaration: child.declaration) }
+				child.filledHole.map { (hole: $0, distance: $0.passedUpRoute.count + $0.declaredSitePath.count, offset: offset, declaration: child.declaration) }
 			}
 			let nearestDistances = places.reduce(into: [Int: Int]()) { $0[$1.declaration] = min($0[$1.declaration, default: $1.distance], $1.distance) }
 			let fills = places.filter { nearestDistances[$0.declaration] == $0.distance }

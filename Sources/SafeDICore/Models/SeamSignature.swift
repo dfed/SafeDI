@@ -395,11 +395,6 @@ public struct SeamSignature: Sendable {
 				let values: Values
 			}
 
-			/// What tells the field's shared values from those of one made apart from it, equal or not.
-			var identity: ObjectIdentifier {
-				ObjectIdentifier(storage)
-			}
-
 			private let storage: Storage
 
 			public init(from decoder: any Decoder) throws {
@@ -1223,25 +1218,19 @@ public struct SeamSignature: Sendable {
 
 			/// A holder of `fields`, which differ from `storage`'s in no field a key is made of, sharing its keys.
 			convenience init(_ fields: Fields, keysOf storage: Storage) {
-				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: storage.labelsToldByPlacesOfCase, wayInModulesFile: storage.wayInModulesFile)
+				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: storage.labelsToldByPlacesOfCase)
 			}
 
 			/// A holder of what `storage` holds, of a place whose case’s places tell `labelsToldByPlacesOfCase` together.
 			convenience init(_ storage: Storage, labelsToldByPlacesOfCase: LabelsTold) {
-				self.init(storage.fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: labelsToldByPlacesOfCase, wayInModulesFile: storage.wayInModulesFile)
+				self.init(storage.fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: labelsToldByPlacesOfCase)
 			}
 
-			/// A holder of what `storage` holds, of a place to which the file of its module lists `wayInModulesFile`.
-			convenience init(_ storage: Storage, wayInModulesFile: ListedWay) {
-				self.init(storage.fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength, labelsToldByPlacesOfCase: storage.labelsToldByPlacesOfCase, wayInModulesFile: wayInModulesFile)
-			}
-
-			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int, labelsToldByPlacesOfCase: LabelsTold? = nil, wayInModulesFile: ListedWay? = nil) {
+			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int, labelsToldByPlacesOfCase: LabelsTold? = nil) {
 				self.fields = fields
 				self.fillKey = fillKey
 				self.fillCaseKeyLength = fillCaseKeyLength
 				self.labelsToldByPlacesOfCase = labelsToldByPlacesOfCase
-				self.wayInModulesFile = wayInModulesFile
 			}
 
 			let fields: Fields
@@ -1251,48 +1240,6 @@ public struct SeamSignature: Sendable {
 			let fillCaseKeyLength: Int
 			/// See `Hole.labelsToldByPlacesOfCase`.
 			let labelsToldByPlacesOfCase: LabelsTold?
-			/// See `Hole.wayOrderingPlaces`.
-			let wayInModulesFile: ListedWay?
-		}
-
-		/// A way from a library's type to a place of its tree, by the declarations and the levels it passes.
-		struct ListedWay: Equatable {
-			init(to hole: SeamSignature.Hole) {
-				passedUpRoute = hole.passedUpRoute
-				declaredSitePath = hole.declaredSitePath
-				typesToOwner = hole.typesToOwner
-				rootKey = ScopeEnum.rootKey(of: hole)
-				caseNames = hole.enumPlace?.route.map(\.caseName) ?? []
-			}
-
-			let passedUpRoute: [DeclaredProperty]
-			let declaredSitePath: [DeclaredProperty]
-			let typesToOwner: [PathType]
-			/// The level the way starts at.
-			let rootKey: ScopeEnum.Key
-			/// The case the way takes at each level it passes.
-			let caseNames: [String]
-
-			/// How many declarations the way passes, with the place's own.
-			var declarationCount: Int {
-				passedUpRoute.count + declaredSitePath.count
-			}
-		}
-
-		/// The way to the place that decides where it stands among the places, builders and levels of a call. The plan of a public
-		/// mock lists a place by a way of the mock's tree, and its module's file by the shortest: a run that computes the plan orders
-		/// what it writes by the file's way, so that it writes what a run that reads the file does.
-		var wayOrderingPlaces: ListedWay {
-			storage.wayInModulesFile ?? ListedWay(to: self)
-		}
-
-		/// The hole as a place that its module's file lists as `listed`.
-		func inModulesFile(listedAs listed: Self) -> Self {
-			let way = ListedWay(to: listed)
-			guard way != ListedWay(to: self) else { return self }
-			var hole = self
-			hole.storage = Storage(storage, wayInModulesFile: way)
-			return hole
 		}
 
 		/// The labels that the ways to all places of the hole’s case tell of, where the case has several and one fill fills them all

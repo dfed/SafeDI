@@ -124,7 +124,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.foldingReceivedCycleFacts,
 			.foldingReceivesBeneathOwnLabel,
 			.gatheringHiddenValuesOfFills,
-			.generatingAgainWithoutStoredBlocks,
 			.givingWorldIDs,
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
