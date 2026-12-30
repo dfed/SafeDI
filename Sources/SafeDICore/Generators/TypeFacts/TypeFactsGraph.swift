@@ -2991,6 +2991,30 @@ struct TypeFactsGraph: Sendable {
 					startAfterSiblings(edge, of: graph.source(ofEdge: edge))
 				}
 			}
+			// What a type on the way around a loop of plain builders binds after the builder that leads on around it is hidden from every
+			// place further around, so there too the builder starts after its siblings that hold no place.
+			var leadsAround = [Bool](repeating: false, count: nodes.count)
+			var sourcesAround = [Int]()
+			func leadAround(from source: Int) {
+				if !leadsAround[source] {
+					leadsAround[source] = true
+					sourcesAround.append(source)
+				}
+			}
+			for source in nodes.indices where dominators[source] >= 0 {
+				for edge in graph.edgeIndices(from: source) where isInGraph(edge) && !isLeft[edge] && !isClosingApart[edge] && reachesHole[Int(graph.edgeTargets[edge])] {
+					leadAround(from: source)
+				}
+			}
+			while let target = sourcesAround.popLast() {
+				for source in leftPredecessors[target] {
+					for edge in graph.edgeIndices(from: source) where Int(graph.edgeTargets[edge]) == target && !edgeIsFill[edge] {
+						let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
+						starts.setValue(max(.afterSiblings, starts[key] ?? .afterSiblings), for: key)
+					}
+					leadAround(from: source)
+				}
+			}
 			// Builders that lead to places only through fills, where no place can read the values of the places beside the builders.
 			struct BuildersBesidePlaces {
 				let type: NumberPair
