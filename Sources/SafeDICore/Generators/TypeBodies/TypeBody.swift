@@ -65,6 +65,10 @@ struct TypeBody: Sendable {
 		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
 		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
 		var isRenamedBesideReceive = false
+		/// Whether a type renames the value as an optional (`ofType: Lamp?.self`), where a public mock's type may forward it as
+		/// one. Such a rename names what is forwarded, and not the override that `mock()` takes in front of it
+		/// (`TypeBody.ValueOrigin.declaredByTypeBesideOverride`).
+		var isRenamedAsOptional = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -429,10 +433,9 @@ struct TypeBody: Sendable {
 		var isInLoop = false
 		/// The numbers of the values that the caller hides from what the called body builds (`TypeBodies.valuesKeptByLoops(_:)`).
 		var valuesHidden = [Int32]()
-		/// Those of `valuesHidden` that the call builds, for the label the caller binds after it.
-		var valuesBuilt = [Int32]()
-		/// Those of `valuesHidden` that the caller declares itself and binds after the call, and that the call doesn't build.
-		var valuesBoundLater = [Int32]()
+		/// Those of `valuesHidden` that stay hidden where the loop comes back to a place entered before, as in an app: the caller
+		/// declares the label itself, and binds it after the call or with what the call builds.
+		var valuesHiddenForGood = [Int32]()
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()
@@ -494,9 +497,10 @@ struct TypeBody: Sendable {
 		/// that may not be `Sendable`, or any value where it is a loop’s: the function takes a closure that reads the level, and
 		/// calls it for each read.
 		var isReadByClosureForActor = false
-		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either:
-		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
-		/// the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+		/// Whether that closure’s result isn’t `sending`: a caller reads the level once for every actor of a loop, from a member
+		/// that is handed only values which SafeDI knows to be `Sendable`
+		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or from a member of another library that doesn’t say so
+		/// either, whose place holds the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
 		var isReadUncheckedForActor = false
 		/// Whether the builders and lazy wrappers of the actor that the body builds call that closure themselves, so that Swift
 		/// refuses the actor (`TypeBodies.actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
@@ -1212,10 +1216,11 @@ struct TypeBody: Sendable {
 
 	/// The value a library's own lazy wrapper is made around, by who hands it to the library.
 	enum HandedWrapper: Sendable {
-		/// The call whose level this is hands it, so the call's own callers declare it.
+		/// The call whose level this is hands it, in the only round there is, so the call's own callers declare it.
 		case ofCallersValue
-		/// A library beneath the one the call calls is handed it, by the call another library makes, so no declaration
-		/// the call's own callers bind need be it.
+		/// A library beneath the one the call calls is handed it, by the call another library makes, or a type of the called
+		/// library hands it on where a loop opens the called type again, so no declaration the call's own callers bind need be
+		/// it.
 		case ofLibrarysValue
 	}
 
@@ -1370,6 +1375,9 @@ struct TypeBody: Sendable {
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
+	/// By item of a mock's root that makes a value: which of the values handed to the root is the override that stands before it
+	/// (`TypeBodies.valuesMadeBehindOverrides()`).
+	var overridesBeforeMadeValues = [Int32: Int32]()
 	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
 	/// and where no type reads a value only if available.
 	var loopsOfMockedType = Set<Int>()
@@ -1411,6 +1419,9 @@ struct TypeBody: Sendable {
 	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()
+	/// The uses of levels that the body makes one after another before an item, by the item’s position, where making them can
+	/// create an object: as the types declare the places that the levels lead to (`TypeBodies.orderLevelsHandedLazyValues()`).
+	var levelUsesInPlaceOrder = [Int32: [Int32]]()
 	/// For the closure a level's function takes, the calls that read what the function hands it, by row.
 	var handedUses = [[HandedUse]]()
 	/// The body's own reads that each row answers, by their index, those of row `i` from `rowReadStarts[i]` on.
@@ -1619,6 +1630,10 @@ struct ReadForm: OptionSet, Sendable {
 	/// The value is the instance of a lazy wrapper that a mock makes, and is there only where a test sets what makes it
 	/// (`TypeBodies.instancesThatTestsSet()`). Only what a mock’s root hands has this form, never a row.
 	static let isOnlyWhereSet = ReadForm(rawValue: 32)
+	/// The value is one that a mock makes for a type that requires it, and an override that the mock also offers for it stands
+	/// before it where a test sets one (`TypeBodies.valuesMadeBehindOverrides()`). Only what a mock’s root hands has this
+	/// form, never a row.
+	static let isBehindOverride = ReadForm(rawValue: 64)
 }
 
 extension TypeBody.ReadValue {

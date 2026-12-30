@@ -1893,9 +1893,10 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false, holeTypesEmptyInLaterRounds: [HoleType]? = nil) {
 		self.seamType = seamType
 		self.isOfModuleWithRequiredPlaceBeneathFulfillersLevel = isOfModuleWithRequiredPlaceBeneathFulfillersLevel
+		self.holeTypesEmptyInLaterRounds = holeTypesEmptyInLaterRounds
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1932,6 +1933,11 @@ public struct SeamSignature: Sendable {
 	/// error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither the call shape nor the guard
 	/// covers it.
 	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
+	/// The hole types of the places built only if available that a later round of a loop finds empty, whatever a caller builds for
+	/// them, in the order of `holes`: a module that fills such a place is told so instead of working out this module’s code once
+	/// more. Known once the module's own run has made its code, so `nil` in a signature that another module’s run worked out. A
+	/// caller only reads it to report the place, so neither the call shape nor the guard covers it.
+	public internal(set) var holeTypesEmptyInLaterRounds: [HoleType]?
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
 	/// more than one set.
 	struct SitesBefore {
@@ -2523,10 +2529,10 @@ public struct SeamSignature: Sendable {
 			/// library’s, whose member can’t say `sending`, so the seam gives that level to the actor unchecked
 			/// (`TypeBodies.markLevelsSentToActors()`), and only the app that makes the level can check what its objects share.
 			public var isLevelInPlaceTakenByActor = false
-			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
-			/// the case is in a loop that leads from the actor back through another library type
-			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Only the seam’s own module, which
-			/// declares the member, reads it: `false` in an enum read from a file.
+			/// Whether the level the case holds goes to an actor in a loop that leads from the actor back through another library
+			/// type (`DependencyTreeGenerator.markingLevelsTakenInLoops(of:libraryTypesOfLoop:)`): the seam reads a level that is
+			/// handed values before the actor’s builder, which would keep them. Only the seam’s own module, which calls the member,
+			/// reads it: `false` in an enum read from a file.
 			var isLevelOfLoopTakenByActor = false
 		}
 
@@ -3116,6 +3122,7 @@ extension SeamSignature: Codable {
 			scopeEnums: container.decode([ScopeEnum].self, forKey: .scopeEnums),
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
 			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: container.decode(Bool.self, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
+			holeTypesEmptyInLaterRounds: container.decodeIfPresent([HoleType].self, forKey: .holeTypesEmptyInLaterRounds),
 		)
 	}
 
@@ -3130,6 +3137,7 @@ extension SeamSignature: Codable {
 		try container.encode(scopeEnums, forKey: .scopeEnums)
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
 		try container.encode(isOfModuleWithRequiredPlaceBeneathFulfillersLevel, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
+		try container.encodeIfPresent(holeTypesEmptyInLaterRounds, forKey: .holeTypesEmptyInLaterRounds)
 	}
 
 	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
@@ -3143,6 +3151,7 @@ extension SeamSignature: Codable {
 		case scopeEnums
 		case typesDeclaredEscaping
 		case isOfModuleWithRequiredPlaceBeneathFulfillersLevel
+		case holeTypesEmptyInLaterRounds
 	}
 }
 
@@ -3856,6 +3865,25 @@ public struct SeamResolution: Sendable {
 
 		public fileprivate(set) var seams: [TypeDescription: ForeignSeam]
 		public fileprivate(set) var publicMocks: [TypeDescription: ForeignPublicMock]
+	}
+
+	/// Whether the run of the module named `moduleName` saw `type`, which the module named `declaringModuleName` declares.
+	/// `moduleNamesSeen` keeps the names of the modules that each module asked about sees: those of a walk of the target graph,
+	/// or, where each module is run by itself, those whose public mocks and seams its view holds.
+	func declaration(of type: TypeDescription, inModuleNamed declaringModuleName: String, isSeenByModuleNamed moduleName: String, keeping moduleNamesSeen: inout [String: Set<String>]) -> Bool {
+		if moduleName == declaringModuleName || foreignDeclarationsSeenByModule?[moduleName]?.publicMocks[type] != nil {
+			return true
+		} else if let namesSeen = moduleNamesSeen[moduleName] {
+			return namesSeen.contains(declaringModuleName)
+		} else {
+			let namesSeen = if let foreignDeclarationsSeenByModule {
+				Set((foreignDeclarationsSeenByModule[moduleName]?.publicMocks ?? [:]).values.compactMap(\.declaringModule.moduleName) + (foreignDeclarationsSeenByModule[moduleName]?.seams ?? [:]).values.compactMap(\.declaringModule.moduleName))
+			} else {
+				moduleNamesSeenByModule?(moduleName) ?? []
+			}
+			moduleNamesSeen[moduleName] = GenerationWork.taking(namesSeen, by: .findingPublicMocksCalled)
+			return namesSeen.contains(declaringModuleName)
+		}
 	}
 
 	/// The seams and public mocks a nested computation of the signatures of `moduleName`'s seams and public mocks reads,

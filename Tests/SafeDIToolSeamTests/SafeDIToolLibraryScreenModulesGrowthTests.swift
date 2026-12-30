@@ -47,30 +47,40 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWaysInProportionToTheSquareOfTheScreens_whenEachScreenOpensTheNextTwo() async throws {
-		try await expectWork(declaresPropertiesInReverse: false, waysAndForms: [12: [584, 19_312], 24: [2_336, 143_688], 48: [9_296, 1_094_008]])
+		try await expectWork(of: { Self.screens($0, declaresPropertiesInReverse: false) }, waysAndForms: [12: [584, 19_312], 24: [2_336, 143_688], 48: [9_296, 1_094_008]])
 	}
 
-	/// The builders stand before the values here, so a way hands on more than one form of a label.
+	/// The builders stand before the values here.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWaysInProportionToTheSquareOfTheScreens_whenEachScreenDeclaresItsBuildersFirst() async throws {
-		try await expectWork(declaresPropertiesInReverse: true, waysAndForms: [12: [1_296, 46_812], 24: [6_312, 421_220], 48: [26_796, 3_370_582]])
+		try await expectWork(of: { Self.screens($0, declaresPropertiesInReverse: true) }, waysAndForms: [12: [584, 19_280], 24: [2_336, 143_464], 48: [9_296, 1_093_400]])
+	}
+
+	/// Each of `count` halls makes a `Lamp` and opens one library type, of whose two rooms one makes a `Lamp` too. Beneath the
+	/// other room, the place is without the `Lamp` of the hall, so there is a way for each hall, and each holds a form for every
+	/// builder of the halls.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWaysInProportionToTheTypesThatMakeAValue_whenOneWayToThePlaceHandsItOnAndAnotherDoesNot() async throws {
+		try await expectWork(of: Self.halls, waysAndForms: [8: [48, 548], 16: [80, 1_796], 32: [144, 6_596]])
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// Expects no more than `waysAndForms`, today’s counts by the count of screens, of the steps that find the ways to the places
-	/// and compare the forms that labels take on them. Every way holds a form for each builder that `Shell` declares, so the
+	/// Expects `waysAndForms`, by the count of screens or halls, of the steps that find the ways to the places and compare the forms that
+	/// labels take on them. Every way holds a form for each builder that `Shell` declares, so the
 	/// comparisons grow by one further factor, which goes once only the labels that differ between two ways are compared. A
-	/// smaller count beyond its limit ends the test, since the larger ones would take hours if the ways multiplied again.
+	/// smaller count beyond the one expected ends the test, since the larger ones would take hours if the ways multiplied again.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func expectWork(declaresPropertiesInReverse: Bool, waysAndForms: KeyValuePairs<Int, [Int]>) async throws {
-		for (screens, limits) in waysAndForms {
-			let work = try await countedWork(of: Self.screens(screens, declaresPropertiesInReverse: declaresPropertiesInReverse))
+	private mutating func expectWork(of app: (Int) -> [ModuleFixture], waysAndForms: KeyValuePairs<Int, [Int]>) async throws {
+		for (count, expected) in waysAndForms {
+			let work = try await countedWork(of: app(count))
 			let counts = [work[.findingSeamWays, default: 0], work[.comparingFormsOfSeamWays, default: 0]]
-			try #require(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(screens) screens: \(counts)")
+			#expect(counts == expected, "\(count)")
+			try #require(zip(counts, expected).allSatisfy { $0 <= $1 }, "\(count)")
 		}
 	}
 
@@ -101,6 +111,30 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 		let shell = seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ordered([session] + (0..<count).map(builder)))
 		let sharedModule = ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: ["\(imports)\n\(shell)"], dependencies: modulesBeneath)
 		return [baseModule] + screenModules + [sharedModule]
+	}
+
+	/// `Kit`, whose library type `House` has two rooms with a place each, and `Feature`, whose library type `Shop` opens `count`
+	/// halls that lead to it and fills the place with a type that holds another. No app fills that one.
+	private static func halls(_ count: Int) -> [ModuleFixture] {
+		func builder(of type: String) -> String {
+			"@Instantiated let \(type.prefix(1).lowercased())\(type.dropFirst())Builder: SendableInstantiator<\(type)>"
+		}
+		let kitModule = ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+			"public protocol Light: AnyObject, Sendable {}",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let light: any Light"]),
+			seamFixtureType(named: "Attic", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+			seamFixtureType(named: "Study", isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", "@Instantiated let shelf: Shelf"]),
+			seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: [builder(of: "Attic"), builder(of: "Study")]),
+		])
+		let halls = (0..<count).map { "Hall\($0)" }
+		let featureModule = ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+			"import Kit\n\npublic protocol Shading: AnyObject, Sendable {}",
+			"import Kit\n\n" + seamFixtureType(named: "Bulb", isFinalClass: true, declarations: ["@Instantiated let shade: any Shading"], conformances: ", Light"),
+		] + halls.map { hall in
+			"import Kit\n\n" + seamFixtureType(named: hall, isFinalClass: true, declarations: ["@Instantiated let lamp: Lamp", builder(of: "House")])
+		} + ["import Kit\n\n" + seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: halls.map(builder))], dependencies: ["Kit"])
+		return [kitModule, featureModule]
 	}
 
 	/// What each step of `generate` over the modules counts.

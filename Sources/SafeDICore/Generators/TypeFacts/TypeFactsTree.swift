@@ -107,16 +107,6 @@ struct TypeFactsTreeIDs: Sendable, RandomAccessCollection {
 		}
 	}
 
-	/// Whether `id` is one of the tree's.
-	func contains(_ id: Int32) -> Bool {
-		switch ids {
-		case let .consecutive(ids):
-			ids.contains(Int(id))
-		case let .listed(_, positions):
-			positions[id] != nil
-		}
-	}
-
 	/// The position of `id`, one of the tree's, among them.
 	func position(of id: Int) -> Int {
 		switch ids {

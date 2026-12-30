@@ -358,8 +358,9 @@ struct MockTypePlaces: Sendable {
 	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]], sendableConfigurationTypeNames: Set<String>) {
 		let hasSendableConfiguration = module.bodies.map { sendableConfigurationTypeNames.contains($0.scope.instantiable.concreteInstantiable.asSource) }
 		var pending = [Int]()
+		let buildsForActor = bodiesBuildingForActor(in: module)
 		for (caller, body) in module.bodies.enumerated() {
-			for call in body.calls where takesPlaces[Int(call.body)] && (body.isSendable || body.sendsArgumentsToActor || call.isInSendableFunction) {
+			for call in body.calls where takesPlaces[Int(call.body)] && (body.isSendable || buildsForActor[caller] || call.isInSendableFunction) {
 				pending.append(Int(call.body))
 				if hasSendableConfiguration[caller] {
 					pending.append(caller)
@@ -393,6 +394,29 @@ struct MockTypePlaces: Sendable {
 			leaveConfigurationOut(of: body)
 			takesPlacesAlone[body] = true
 		}
+	}
+
+	/// The bodies that build what an actor’s initializer is sent and are handed no places: the actor’s own, and those it reaches
+	/// through no function that takes places. What such a body builds in a loop starts from the value that `mock()` declares,
+	/// so its function captures that value, and Swift 6.2 refuses the actor’s argument unless the value is `Sendable`
+	/// (“sending 'screenBuilder' risks causing data races”).
+	///
+	/// Cost: one look at each call of a body it finds.
+	private func bodiesBuildingForActor(in module: TypeBodies) -> [Bool] {
+		var buildsForActor = module.bodies.map(\.sendsArgumentsToActor)
+		var pending = buildsForActor.indices.filter { buildsForActor[$0] }
+		var steps = 0
+		while let body = pending.popLast() {
+			steps += module.bodies[body].calls.count
+			for call in module.bodies[body].calls {
+				let called = Int(call.body)
+				guard !takesPlaces[called], !buildsForActor[called] else { continue }
+				buildsForActor[called] = true
+				pending.append(called)
+			}
+		}
+		GenerationWork.record(steps, by: .findingPlacesOfMockTypes)
+		return buildsForActor
 	}
 
 	/// What the functions the module declares for the places are asked (`MockEnteredPlacesUse`): one look at each call.

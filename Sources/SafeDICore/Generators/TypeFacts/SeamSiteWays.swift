@@ -140,7 +140,10 @@ struct SeamSiteWays {
 		/// that is, only an error's remedy names (`SeamSignature.Hole.joining(_:)`): told apart by it, each property of a type
 		/// that leads to a shared scope would bring every label built after it in a form of its own.
 		var declaration = SeamSiteWays.none
-		/// The declaration the nearest one, a fill's field, hides.
+		/// The declaration that the nearest one, a fill’s field, hides: where the field is bound from a parameter of the filled
+		/// library type, or where some way to the filled place lacks it (`labelsSomeWayLacks(toPlaceFilledBy:)`). On a way without
+		/// the field, a place beneath is without the value that a type above makes, which only an error tells: two routes to it
+		/// are two, though the field is the same, where such a type stands above one of them alone.
 		var hiddenDeclaration = SeamSiteWays.none
 		/// What the outermost cycle around the scope that hands the label on declares.
 		var reentry = SeamSiteWays.none
@@ -296,7 +299,7 @@ struct SeamSiteWays {
 
 		let label: Int32
 		let isCycleParameter: Bool
-		/// Whether it is a fill's field that hides a declaration.
+		/// Whether it is a fill’s field, bound from a parameter of the filled library type, that hides a declaration.
 		let hides: Bool
 
 		/// How `level` binds it before its next property. `child` is the declaration's child, which few levels need: held here, it would
@@ -353,7 +356,7 @@ struct SeamSiteWays {
 	/// The fills on a route, as far as the walk tells two routes to one scope apart by them.
 	private enum FillsOnRoute: Hashable {
 		/// The fills of the route above, and the last one. Only fills that a scope beneath them can tell of
-		/// (`SeamSiteWalk.isToldOfBeneathItself(_:along:)`): told apart by all of them, there would be as many routes to a scope as
+		/// (`SeamSiteWalk.isToldOfBeneathItsCall(_:along:reachedByCaller:)`): told apart by all of them, there would be as many routes to a scope as
 		/// orders in which library types that open each other can stand above it.
 		case entered(above: Int32, last: Int32)
 		/// Around a scope that only enters fills again (`SeamSiteWalk.fillsOnlyEnteredAgain(byScopeOf:)`): for each of them, the
@@ -544,11 +547,15 @@ struct SeamSiteWays {
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
-		/// By fill and the variant it builds, whether a scope beneath it can tell of it, once asked.
-		private var isToldOfByFillAndVariant = [RowPair: Bool]()
+		/// By fill and the variant that makes its call, whether a scope beneath it can tell of it, once asked.
+		private var isToldOfByFillAndCaller = [RowPair: Bool]()
+		/// What the calls of each variant reach, once a fill of its calls needed it.
+		private var reachedByCaller = [VariantID: SeamSiteWalk.ReachedBeneathCalls]()
 		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private var loopsComingBack = [DeclarationID: LoopsComingBack?]()
+		/// By fill, what `labelsSomeWayLacks(toPlaceFilledBy:)` found, once asked.
+		private var labelsSomeWayLacksByFillLevel = [SeamPlacesLevelID: NumberedLabels]()
 		private var origins = Numbered<Origin>()
 		/// The blocks that the visits' forms share, each content once.
 		private var blocksOfForms = Set<FormsByLabel.Block>()
@@ -1042,7 +1049,7 @@ struct SeamSiteWays {
 			let child = route.child
 			let step = child.step.step(after: parent.step)
 			var fills = fillsTold ?? parent.fills
-			if fillsTold == nil, case let .fill(fill, _) = step.kind, isToldOfBeneathItself(fill, along: child.step, in: walk) {
+			if fillsTold == nil, case let .fill(fill, _) = step.kind, isToldOfBeneathItsCall(fill, along: child.step, in: walk) {
 				fills = fillsOnRoutes.number(of: .entered(above: fills, last: fill))
 			}
 			let forms: FormsByLabel
@@ -1069,14 +1076,18 @@ struct SeamSiteWays {
 		}
 
 		/// Whether a scope beneath `fill`, which `step` enters, can tell of it. Asked of the walk once for each
-		/// variant that a fill builds.
-		private mutating func isToldOfBeneathItself(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, in walk: SeamSiteWalk) -> Bool {
-			let asked = RowPair(first: fill, second: step.callee)
-			if let known = isToldOfByFillAndVariant[asked] {
+		/// variant that makes the fill’s call.
+		private mutating func isToldOfBeneathItsCall(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, in walk: SeamSiteWalk) -> Bool {
+			let asked = RowPair(first: fill, second: step.level.variant)
+			if let known = isToldOfByFillAndCaller[asked] {
 				return known
 			} else {
-				let isTold = walk.isToldOfBeneathItself(fill, along: step)
-				isToldOfByFillAndVariant[asked] = isTold
+				let isTold = walk.isToldOfBeneathItsCall(fill, along: step) {
+					let reached = reachedByCaller[step.level.variant] ?? walk.reachedBeneathCalls(of: step.level.variant)
+					reachedByCaller[step.level.variant] = reached
+					return reached
+				}
+				isToldOfByFillAndCaller[asked] = isTold
 				return isTold
 			}
 		}
@@ -1136,6 +1147,7 @@ struct SeamSiteWays {
 			var forms = visits[visit].forms
 			if let levels = places.levels(of: [step]) {
 				let labelsTaken = cycleParameterLabelsTaken(byScopeOf: visit, beneath: declarationsAbove)
+				let labelsSomeWayLacks = labelsSomeWayLacks(toPlaceFilledBy: step)
 				for (position, level) in levels.enumerated() {
 					let bindingLevel = places.places.levels[level]
 					if let function = bindingLevel.opensSendableFunction {
@@ -1149,7 +1161,9 @@ struct SeamSiteWays {
 							continue
 						}
 						let declaration = (firstDeclaration + index) * SeamSignature.Places.ChildFacts.Placement.allCases.count + listed[index].placement(in: bindingLevel, child: places.places.declarationLists[bindingLevel.declarationList][index].child).rawValue
-						if listed[index].hides, let hidden = forms[label] {
+						// A fill's fields are bound by its own level, the last of the step.
+						let isLackedBySomeWay = position == levels.count - 1 && labelsSomeWayLacks.contains(Int(label))
+						if listed[index].hides || isLackedBySomeWay, let hidden = forms[label] {
 							forms[label] = Form(origin: origins.number(of: Origin(declaration: Int32(declaration), hiddenDeclaration: origins.values[Int(hidden.origin)].declaration)))
 						} else {
 							if originByDeclaration[declaration] == SeamSiteWays.none {
@@ -1201,6 +1215,26 @@ struct SeamSiteWays {
 				let labels = Set(variantCycleParameters.parameterLabels(atEndOf: route, in: places.drafts.world))
 				cycleParameterLabelsByVisit[visit] = labels
 				return labels
+			}
+		}
+
+		/// The labels, by number, that some way to the place which `step` fills hands on and another lacks, where `step` enters a
+		/// fill inside a `@Sendable` function: anywhere else the fill reads what a type above makes itself. Read once for each fill.
+		private mutating func labelsSomeWayLacks(toPlaceFilledBy step: SeamSiteWalkStep) -> NumberedLabels {
+			guard case .fill = step.kind, step.isInSendableFunction else { return NumberedLabels() }
+			if let known = labelsSomeWayLacksByFillLevel[step.level] {
+				return known
+			} else {
+				let world = places.drafts.world
+				let declaration = world.declaration(of: step.level.variant)
+				var lacked = NumberedLabels()
+				if let hole = world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: world.edges(from: declaration).count - 1 - Int(step.level.edge)) {
+					for label in GenerationWork.taking(reentryMemo.labelsTold(onWaysTo: hole).ofFieldsSomeWayLacks, by: .comparingFormsOfSeamWays) {
+						lacked.insert(Int(labels.number(of: label)))
+					}
+				}
+				labelsSomeWayLacksByFillLevel[step.level] = lacked
+				return lacked
 			}
 		}
 

@@ -92,14 +92,20 @@ extension DependencyTreeGenerator {
 	/// The public mock another module generated for each type this module's mock trees reach but cannot build: a type
 	/// declared with `generateMock: .public` in a module SafeDI knows, whose tree, as this module would build it inline
 	/// – the public mocks of other types in it called, as they are wherever they cannot be built – constructs a
-	/// declaration this module cannot reach. A tree this module can build is built inline, as before public mocks.
-	/// - Parameter foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed, to which
-	///   this adds the plans it computes: one call of each module's generator computes every plan that module is asked for.
+	/// declaration this module cannot reach. A tree this module can build is built inline, as before public mocks. Beside
+	/// the calls, the types that only the called mocks build, of which this module's mock scopes need nothing.
+	/// - Parameters:
+	///   - mockRootTypeNames: The names of the types listed as mock roots besides those that generate a mock.
+	///   - buildsMockHere: Whether a mock of a type may be built from the scopes, or a type of the module be in one's tree.
+	///   - foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed, to which this adds
+	///     the plans it computes: one call of each module's generator computes every plan that module is asked for.
 	func publicMockCalls(
 		in typeDescriptionToScopeMap: [TypeDescription: Scope],
+		mockRootTypeNames: Set<String>,
+		buildsMockHere: (Instantiable) -> Bool,
 		foreignPublicMockPlans: inout PublicMockPlans,
-	) async throws -> [TypeDescription: PublicMockCall] {
-		guard !seams.foreignPublicMocks.isEmpty, let emittingModule = emittingModuleToCheck else { return [:] }
+	) async throws -> (publicMockCalls: [TypeDescription: PublicMockCall], typesOnlyCalledMocksBuild: Set<TypeDescription>) {
+		guard !seams.foreignPublicMocks.isEmpty, let emittingModule = emittingModuleToCheck else { return ([:], []) }
 		let foreignPublicMockTypes = Set(seams.foreignPublicMocks.keys)
 		var receivedPropertiesCache = ReceivedPropertiesCache()
 		let typesReachedByOwnPublicMocks = Self.typesReached(
@@ -181,6 +187,15 @@ extension DependencyTreeGenerator {
 			guard isCalledToHonorPublicMocksBuilders || !Self.inaccessibleConstructions(constructions, from: emittingModule, extendedTypes: extendedTypeDeclarations).isEmpty else { continue }
 			calledTypes.append((type, foreignPublicMock))
 		}
+		// A mock that only another module's public mock calls is in that mock's plan already, so its own plan is not read from its
+		// module's file. A plan that no file holds is worked out all the same: asked for with the others of its module, it takes
+		// one run of that module's generator for all the mocks that call into the module.
+		let typesWithPlanInFile = calledTypes.filter { $0.foreignPublicMock.storedPlans?.compilesGeneratedMocks == compilesGeneratedMocks }.map(\.type)
+		var typesOnlyCalledMocksBuild = Set(typesWithPlanInFile)
+		if !typesOnlyCalledMocksBuild.isEmpty {
+			typesOnlyCalledMocksBuild.subtract(typesCalledDirectly(among: Set(calledTypes.map(\.type)), byMockRootsNamed: mockRootTypeNames, buildsMockHere: buildsMockHere, in: typeDescriptionToScopeMap))
+			calledTypes.removeAll { typesOnlyCalledMocksBuild.contains($0.type) }
+		}
 		try await computePublicMockPlans(of: calledTypes, into: &foreignPublicMockPlans, modulesReadByRunOfModule: emittingModule.modulesReadByRunOfModule)
 		var publicMockCalls = [TypeDescription: PublicMockCall]()
 		// The first type in type order whose plan its module cannot compute reports its error.
@@ -252,7 +267,124 @@ extension DependencyTreeGenerator {
 				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),
 			)
 		}
-		return publicMockCalls
+		return (publicMockCalls, typesOnlyCalledMocksBuild)
+	}
+
+	/// Those of `calledTypes` whose public mocks this module's mocks call themselves, rather than another module's public mock
+	/// that they call: what the trees of the mocks built here reach before they reach a call, and, of the tree of a call, what
+	/// it receives, which the mock that calls it can build, and what fills its places, which its own module does not see. And
+	/// those in a loop that leads through several modules (`typesInLoopsThroughModules(in:)`).
+	private func typesCalledDirectly(
+		among calledTypes: Set<TypeDescription>,
+		byMockRootsNamed mockRootTypeNames: Set<String>,
+		buildsMockHere: (Instantiable) -> Bool,
+		in typeDescriptionToScopeMap: [TypeDescription: Scope],
+	) -> Set<TypeDescription> {
+		var typesCalledDirectly = Set<TypeDescription>()
+		// A tree can be as deep as the module has types, so the scopes still to visit are kept in lists of their own.
+		var scopesBuiltHere = [Scope]()
+		var scopesInCalls = [Scope]()
+		func build(_ scope: Scope?) {
+			guard let scope else { return }
+			if calledTypes.contains(scope.instantiable.concreteInstantiable) {
+				typesCalledDirectly.insert(scope.instantiable.concreteInstantiable)
+				scopesInCalls.append(scope)
+			} else {
+				scopesBuiltHere.append(scope)
+			}
+		}
+		func buildWhatIsReceived(by scope: Scope) {
+			for dependency in scope.instantiable.dependencies {
+				switch dependency.source {
+				case .instantiated:
+					continue
+				case .received, .forwarded:
+					build(typeDescriptionToScopeMap[dependency.property.typeDescription.asInstantiatedType])
+				case let .aliased(fulfillingProperty, _, _):
+					build(typeDescriptionToScopeMap[dependency.property.typeDescription.asInstantiatedType])
+					build(typeDescriptionToScopeMap[fulfillingProperty.typeDescription.asInstantiatedType])
+				}
+			}
+		}
+		for scope in Set(typeDescriptionToScopeMap.values) {
+			GenerationWork.record(1 + scope.propertiesToGenerate.count, by: .findingPublicMocksCalled)
+			// A type listed as a mock root is built inline there, whoever else calls its public mock.
+			if mockRootTypeNames.contains(scope.instantiable.concreteInstantiable.asSource) {
+				build(scope)
+				scopesBuiltHere.append(scope)
+			} else if buildsMockHere(scope.instantiable) {
+				scopesBuiltHere.append(scope)
+			}
+			// A received value of the type that a child is erased to is built as the child, which the receive doesn’t name.
+			for case let .instantiated(_, childScope, true) in scope.propertiesToGenerate {
+				build(childScope)
+			}
+		}
+		var visitedScopesBuiltHere = Set<ObjectIdentifier>()
+		var visitedScopesInCalls = Set<ObjectIdentifier>()
+		var moduleNamesSeen = [String: Set<String>]()
+		while !scopesBuiltHere.isEmpty || !scopesInCalls.isEmpty {
+			if let scope = scopesBuiltHere.popLast(), visitedScopesBuiltHere.insert(ObjectIdentifier(scope)).inserted {
+				GenerationWork.record(1 + scope.instantiable.dependencies.count + scope.propertiesToGenerate.count, by: .findingPublicMocksCalled)
+				buildWhatIsReceived(by: scope)
+				for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
+					build(childScope)
+				}
+			}
+			if let scope = scopesInCalls.popLast(), visitedScopesInCalls.insert(ObjectIdentifier(scope)).inserted {
+				GenerationWork.record(1 + scope.instantiable.dependencies.count + scope.propertiesToGenerate.count, by: .findingPublicMocksCalled)
+				buildWhatIsReceived(by: scope)
+				for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
+					if let moduleName = scope.instantiable.moduleName,
+					   let childModuleName = childScope.instantiable.moduleName,
+					   seams.declaration(of: childScope.instantiable.concreteInstantiable, inModuleNamed: childModuleName, isSeenByModuleNamed: moduleName, keeping: &moduleNamesSeen)
+					{
+						scopesInCalls.append(childScope)
+					} else {
+						build(childScope)
+					}
+				}
+			}
+		}
+		if typesCalledDirectly.isSuperset(of: calledTypes) {
+			return typesCalledDirectly
+		} else {
+			return typesCalledDirectly.union(Self.typesInLoopsThroughModules(in: typeDescriptionToScopeMap).intersection(calledTypes))
+		}
+	}
+
+	/// The types whose trees lead back to themselves through a type of another module, by what each instantiates and what a
+	/// mock builds for each that receives it. Only a fill of a place closes such a loop, since no module sees the ones above
+	/// it, and what the errors and the values of that fill read of its other ways is told by the plan of each public mock in
+	/// the loop (`SeamPlaceWays`), not by the plan of the one that calls it alone.
+	private static func typesInLoopsThroughModules(in typeDescriptionToScopeMap: [TypeDescription: Scope]) -> Set<TypeDescription> {
+		var scopes = [Scope]()
+		var positionByScope = [ObjectIdentifier: Int]()
+		for scope in typeDescriptionToScopeMap.values where positionByScope[ObjectIdentifier(scope)] == nil {
+			positionByScope[ObjectIdentifier(scope)] = scopes.count
+			scopes.append(scope)
+		}
+		let positionsLedToByPosition = scopes.map { scope in
+			GenerationWork.record(1 + scope.instantiable.dependencies.count + scope.propertiesToGenerate.count, by: .findingPublicMocksCalled)
+			var positions = Set<Int>()
+			for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
+				if let position = positionByScope[ObjectIdentifier(childScope)] {
+					positions.insert(position)
+				}
+			}
+			for dependency in scope.instantiable.dependencies where !dependency.source.isInstantiated {
+				if let receivedScope = typeDescriptionToScopeMap[dependency.property.typeDescription.asInstantiatedType], let position = positionByScope[ObjectIdentifier(receivedScope)] {
+					positions.insert(position)
+				}
+			}
+			return positions
+		}
+		let loopByPosition = ScopeGenerator.stronglyConnectedComponents(of: positionsLedToByPosition)
+		let instantiablesByLoop = Dictionary(grouping: scopes.indices) { loopByPosition[$0] }.mapValues { $0.map { scopes[$0].instantiable } }
+		return instantiablesByLoop.values.reduce(into: Set<TypeDescription>()) { types, instantiables in
+			guard Set(instantiables.map(\.moduleName)).count > 1 else { return }
+			types.formUnion(instantiables.map(\.concreteInstantiable))
+		}
 	}
 
 	/// Computes the plan of the public mock each module of `calledTypes` generated for each of its types `plans` lacks,

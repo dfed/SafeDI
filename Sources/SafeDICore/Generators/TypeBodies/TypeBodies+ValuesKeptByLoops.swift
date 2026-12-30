@@ -36,6 +36,9 @@ struct ValueKeptByLoop {
 /// label in another form. Where the way comes back to a place it is already in, everything is again as it was there. That is
 /// what SafeDI 2.4.6 does, which wrote out the mock's tree once around and called a function of the first round for the next.
 ///
+/// A type that declares the label itself, after what it builds, hides the override from that for good, in every later round
+/// too: no app has a value there. 2.4.6 gave some mocks the override again in later rounds.
+///
 /// One function builds a type in every round, so no table of the module can say what a reader beneath it gets: the function
 /// takes the value the loop was entered with, and the places entered say whether the value is hidden where it is called
 /// (`TypeBody.Call.valuesHidden`). A call that returns to a place entered before returns to what was hidden there.
@@ -194,10 +197,8 @@ extension TypeBodies {
 						bodies[index].calls[call].forms.append([])
 						if isHidden || !isRow(answer, ofValue: value.value, in: bodies[index]) {
 							bodies[index].calls[call].valuesHidden.append(number)
-							if builds(value.value, at: bodies[index].calls[call], of: bodies[index]) {
-								bodies[index].calls[call].valuesBuilt.append(number)
-							} else if !isHidden {
-								bodies[index].calls[call].valuesBoundLater.append(number)
+							if !isHidden || builds(value.value, at: bodies[index].calls[call], of: bodies[index]) {
+								bodies[index].calls[call].valuesHiddenForGood.append(number)
 							}
 						}
 					} else {

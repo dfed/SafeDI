@@ -95,7 +95,7 @@ public struct GenerationWork: Sendable {
 		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
 		/// in a `@Sendable` level is forwarded, once for each called seam. Finding the levels
 		/// an actor keeps (`DependencyTreeGenerator.markLevelsKeptByActors`) reads each case twice and each level once more, and
-		/// finding those whose loop leads through another library type (`unmarkingLevelsSentInLoops`) reads each case twice.
+		/// finding those whose loop leads through another library type (`markingLevelsTakenInLoops`) reads each case once.
 		/// Finding the forms of the levels' builders (`LevelBuilderForms`) reads each case twice, and each level once for each
 		/// way a place beneath it is spelled. It grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
@@ -286,8 +286,7 @@ public struct GenerationWork: Sendable {
 		case promotingMockRoot
 		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
 		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
-		/// sibling, and, for a library's type that a place or a way to one stands in, each child and each sibling it waits on at
-		/// each of the type's declarations. Testing every sibling for each child made the order quadratic in a scope's children.
+		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
 		case orderingSiblings
 		/// Collecting what a scope's child receives from above it in the walk of received properties
 		/// (`UnfinishedReceivedPropertiesWalk.record(_:)`): each property the child receives, looked up in the scope's
@@ -391,6 +390,11 @@ public struct GenerationWork: Sendable {
 		/// (`SeamResolution.foreignDeclarations(seenByModuleNamed:)`): each that the module or one it depends on declares, a few
 		/// times per module. Those of modules it doesn’t depend on aren’t read.
 		case listingLibraryTypesAModuleSees
+		/// Finding the public mocks of other modules that a module's own mocks call, rather than those which one of them calls
+		/// (`DependencyTreeGenerator.typesCalledDirectly(among:byMockRootsNamed:in:)`): each type with its dependencies
+		/// twice at most, once to find the calls and once to find the loops that lead through several modules, and, where a target
+		/// graph says what a module sees, the modules that each called mock’s module sees.
+		case findingPublicMocksCalled
 		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
@@ -872,6 +876,14 @@ public struct GenerationWork: Sendable {
 		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
 		/// module that is refused needs one, to say what the files leave out.
 		case generatingAgainWithoutStoredBlocks
+		/// Ordering the levels that a type’s function makes one after another where making them can create an object
+		/// (`TypeBodies.orderLevelsHandedLazyValues()`), once per module: each use of a level by a body with several, and, where
+		/// two such levels are made at one place, each item and each row a call hands over of the bodies beneath, once however
+		/// many ways lead to them.
+		case orderingLevelsOfLazyValues
+		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
+		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
+		case findingLibraryLevelsReachedAgain
 	}
 
 	/// The step that did the work.
@@ -881,6 +893,10 @@ public struct GenerationWork: Sendable {
 
 	/// Called with the work of a counted step each time the step runs, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?
+
+	/// `observer` for the work of a library's module that a run asks which places a later round of a loop leaves `nil`, which
+	/// is that module's own work done once more.
+	@TaskLocal public static var observerOfAskedModules: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?
 
 	/// What `work` returns, run with no `observer`: work a test's check does, which no run does, so the tests that count a
 	/// run's work count none of it. A synchronous scope of a task-local value inlined into an async function aborts a

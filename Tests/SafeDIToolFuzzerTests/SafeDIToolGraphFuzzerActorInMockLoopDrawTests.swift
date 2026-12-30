@@ -33,7 +33,8 @@ import Testing
 /// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
 /// - `reFindingSeeds_…`: each fault that the draw is for failed on seeds of the first 40. While a configuration that isn't
 ///   `Sendable` was handed on in the loop, the mocks of seeds 2, 8, 18, 19, 22, 23, 35, 36 and 38 didn't compile. While a
-///   type past the loop's last override had no configuration declared, seed 2's didn't.
+///   type past the loop's last override had no configuration declared, seed 2's didn't. While
+///   `Watch`'s loop entered plain places, those of 19 seeds didn't, seed 1 first ("sending 'porchBuilder' risks causing data races").
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
 ///   `outcomes_sayValuesWereNotJudged…`: those outcomes belong to `GraphFuzzerNilMockArgumentsOracle`, which
 ///   `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
@@ -50,6 +51,7 @@ struct SafeDIToolGraphFuzzerActorInMockLoopDrawTests {
 			#expect(draws.count { $0.rootMockIsPublic == isTrue } >= Self.floor, "public mock \(isTrue)")
 			#expect(draws.count { $0.isReversed == isTrue } >= Self.floor, "reversed \(isTrue)")
 			#expect(draws.count { $0.bannerReadsHint == isTrue } >= Self.floor, "a hint read only if available \(isTrue)")
+			#expect(draws.count { $0.rootBuildsWatch == isTrue } >= Self.floor, "a loop that an actor opens through a type in no loop \(isTrue)")
 		}
 	}
 

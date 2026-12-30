@@ -85,6 +85,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingLabelsReceivedInCycles,
 			.findingPlacesLostInFills,
 			.findingValuesTakenIntoFills,
+			.orderingLevelsOfLazyValues,
 			.findingCapturesOfRoot,
 			.findingFunctionsOfCarriedLevels,
 			.findingLoopsEnteredWithSendableWay,
@@ -102,6 +103,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingPlacesLeftNil,
 			.findingPlacesOfMockTypes,
 			.findingPlaceWays,
+			.findingPublicMocksCalled,
 			.findingReceivedValueSupplies,
 			.findingReceivesHandedOnInLoops,
 			.findingRecordsMockRootCycleWalksReach,
@@ -509,6 +511,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(steps == [26, 46, 86, 166])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_readsForwardedValuesOfEachCallOnce_whenCallsForwardingAValueGrow() async throws {
+		// `Outer` opens N library types, each forwarded a value of its own and holding a place that `App` fills with a type that
+		// reads the value. For each place `Outer` lists the one value its call forwards.
+		var listed = [Int]()
+		for count in [8, 16, 32] {
+			let steps = try await Self.workByStep(ofModules: Self.pagesForwardingAValue(count: count), under: .moduleInfo)
+			listed.append(steps[.listingDeclarationsOnTheWayToCalls, default: 0])
+		}
+		#expect(listed == [32, 64, 128])
+	}
+
 	@Test(arguments: [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsEachSeamOfModulesBelowOnce_whenModulesGrowWithASeamEach(declaresNamesEscaping: Bool) async throws {
@@ -725,6 +740,27 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			session: screens + [seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let screen0Builder: Instantiator<Screen0>"])],
 			placeCount: 1,
 		)
+	}
+
+	/// The modules `Core`, with `count` seams that are each forwarded a value and leave a place open, `Session`, whose seam
+	/// `Outer` opens each of them, and `App`, which fills each place with a type that reads the value.
+	private static func pagesForwardingAValue(count: Int) -> [ModuleFixture] {
+		let pages = (0..<count).flatMap { index in
+			[
+				"public final class Token\(index): Sendable {}",
+				"public protocol Gadget\(index) {}",
+				seamFixtureType(named: "Page\(index)", isSeam: true, declarations: ["@Forwarded public let token\(index): Token\(index)", "@Instantiated public let gadget\(index): any Gadget\(index)"]),
+			]
+		}
+		let outer = seamFixtureType(named: "Outer", isSeam: true, declarations: (0..<count).map { "@Instantiated public let page\($0)Builder: Instantiator<Page\($0)>" })
+		let app = (0..<count).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: ["@Received public let token\($0): Token\($0)"]) } + [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: pages.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: ["import Core\nimport SafeDI\n\n\(outer)"], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
 	}
 
 	/// The modules `Core`, `Session`, which declares a seam `Outer`, and `App`, whose root builds `Outer` and fills the places

@@ -70,7 +70,7 @@ extension TypeFactsGraph {
 		return reachesNode { isSuchCall[$0] }
 	}
 
-	/// What orders the children of each scope of a world (`SiblingOrder.order(of:receives:facts:waits:)`).
+	/// What orders the children of each scope of a world (`SiblingOrder.order(of:receives:facts:)`).
 	struct SiblingOrderReceives {
 		/// What each node’s subtree receives, with what its calls’ fills read of the scope that makes the call.
 		fileprivate let receives: TypeFactsReceives

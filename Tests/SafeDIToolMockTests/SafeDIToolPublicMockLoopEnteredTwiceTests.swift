@@ -109,9 +109,89 @@ struct SafeDIToolPublicMockLoopEnteredTwiceTests: ~Copyable {
 		#expect(printed == "room plain, plain, plain | door plain, plain, plain | annex Sendable, Sendable, Sendable\n")
 	}
 
+	/// The closure that hands on the plain builder of a round of `Hall` takes the values of that round, though it reads none.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsReleasedBuilderOnEveryRound_whenSendableLazyValueAndPlainOneLeadIntoTheLoop(isReversed: Bool) async throws {
+		let fixtureFiles = ["App.swift": Self.doorFixture(isReversed: isReversed)]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			running: #"""
+			func rounds(from first: Attic) -> String {
+			    var attic = first
+			    var names = [String]()
+			    for _ in 0..<3 {
+			        names.append(attic.pane.name)
+			        attic = attic.hall.instantiate().attic
+			    }
+			    return names.joined(separator: ", ")
+			}
+			let door = Door.mock(paneBuilder: { Pane(name: "plain") }, paneSendableBuilder: { Pane(name: "Sendable") })
+			print("attic \(rounds(from: door.attic.instance)) | hall \(rounds(from: door.hall.attic))")
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == "attic Sendable, Sendable, Sendable | hall plain, plain, plain\n")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Door` enters the loop of `Attic` and `Hall` at the first through a `SendableLazilyInstantiated` and at the second directly.
+	/// Nothing in the module builds the `Pane` each attic needs.
+	private static func doorFixture(isReversed: Bool) -> String {
+		func arranged(_ properties: [String]) -> String {
+			(isReversed ? properties.reversed() : properties).map { "    \($0)" }.joined(separator: "\n")
+		}
+		return """
+		public final class Pane: Sendable {
+		    public init(name: String) {
+		        self.name = name
+		    }
+
+		    public let name: String
+		}
+
+		@Instantiable
+		public final class Hall: Instantiable, @unchecked Sendable {
+		    public init(attic: Attic) {
+		        self.attic = attic
+		    }
+
+		    @Instantiated public let attic: Attic
+		}
+
+		@Instantiable
+		public final class Attic: Instantiable, @unchecked Sendable {
+		    public init(hall: Instantiator<Hall>, pane: Pane) {
+		        self.hall = hall
+		        self.pane = pane
+		    }
+
+		\(arranged([
+			"@Instantiated public let hall: Instantiator<Hall>",
+			"@Instantiated public let pane: Pane",
+		]))
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Door: Instantiable, @unchecked Sendable {
+		    public init(attic: SendableLazilyInstantiated<Attic>, hall: Hall) {
+		        self.attic = attic
+		        self.hall = hall
+		    }
+
+		\(arranged([
+			"@Instantiated public let attic: SendableLazilyInstantiated<Attic>",
+			"@Instantiated public let hall: Hall",
+		]))
+		}
+		"""
+	}
 
 	/// `Hall` enters the loop of `Room` and `Door` at both of them, and once more through a `SendableInstantiator`. Nothing in the
 	/// module builds the `Bell` each door needs.

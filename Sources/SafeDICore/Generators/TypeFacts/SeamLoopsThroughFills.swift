@@ -121,7 +121,8 @@ struct SeamLoopsThroughFills {
 		func take(_ allBound: [Bound], ofPart part: Int) {
 			steps += allBound.count
 			for var bound in allBound where labelsSought.remove(bound.property.label) != nil {
-				bound.reenteringType = parts[lastPartByPart[part] ?? part].type
+				let lastPart = lastPartByPart[part] ?? part
+				bound.reenteringType = typeByPart[lastPart] ?? parts[lastPart].type
 				nearest.append(bound)
 			}
 		}

@@ -109,8 +109,6 @@ import Foundation
 ///   2.4.8). No test holds that.
 /// - A place that the app must fill in such a loop of plain builders, whose pole is an actor and which a builder opens: Swift
 ///   refuses the library's code, as it refuses SafeDI 2.4.6's, which `SafeDIToolLibraryLoopOfActorsTests` holds.
-/// - A sheet that builds the page again and a ledger that isn't `Sendable`: Swift takes some of these apps, as with SafeDI 2.4.6
-///   (item 141 of the list for 2.4.8), so `sharingLedger(in:)` draws no such loop.
 /// - A `Kiosk` in an app whose root is on the main actor: Swift refuses the app, safe or not, as it refuses SafeDI 2.4.6’s code
 ///   (`SafeDIToolSeamLevelSentToActorTests`).
 /// - What a `Clerk` holds as its `Bell`: a probe can’t read it from outside the actor, as it isn’t `Sendable`.
@@ -412,7 +410,6 @@ enum GraphFuzzerLibraryActorDraw {
 		var draw = draw
 		draw.ledger = .notSendable
 		draw.ledgerReaders = [.pin]
-		draw.loopThroughPage = nil
 		return draw
 	}
 

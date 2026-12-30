@@ -48,7 +48,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenFillStandsInsideFillAndLibraryOpensItsPlaceToo(opens: OpensHall, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which `House` builds where it calls `Room`, but `House` passes the builder for `Room`’s `viewBuilder: ErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingBuilder`) on from its own caller, which cannot hand it `House`’s values. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `View` in module `Houses` or a module it lists among its SafeDI dependencies, so `House` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which `House` builds where it calls `Room`, but `House` passes the builder for `Room`’s `viewBuilder: ErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingBuilder`) on from its own caller, which cannot hand it `House`’s values. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Houses` or a module that `Houses` lists among its SafeDI dependencies, so `House` fills the builder itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 22 : 21):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -115,7 +115,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenLibraryTypeBetweenHandsItsPlaceALampItBuilds(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):22:5: error: `View` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):22:5: error: `View` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or move `View` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -174,7 +174,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenFillStandsInsideSendableFillOfPlaceAnotherLibraryFills(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):13:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):13:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or move `View` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -189,7 +189,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOnlyPlainOneOfTwoBuildersOfThePlaceHandsItOn(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):13:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builders for `Room`’s `porchBuilder: ErasedInstantiator<(), any Viewing>` (`porchBuilder` of `view_ViewingBuilder`) and `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builders itself. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builders itself.
+			\(fixtures["App"]!["App.swift"]):13:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builders for `Room`’s `porchBuilder: ErasedInstantiator<(), any Viewing>` (`porchBuilder` of `view_ViewingBuilder`) and `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builders’ caller reads its own, or move `View` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builders itself. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builders, or move `View` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builders itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -212,7 +212,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampOfTheWayThatIsBuilt_whenLibraryLeavesAnotherWayToThePlaceNil(hallType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
 			\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 26 : 25):5: note: `Villa` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -227,7 +227,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampThatNoLevelHandsOn_whenLevelHandsOnTheLampOfAnotherWayToThePlace(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
 			\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 26 : 25):5: note: `Villa` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -361,7 +361,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		let modules = Self.app(text: app.text).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.typeDeclaringLamp)` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `\(app.typeDeclaringLamp)` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Street` and declare `@Received let lamp: Lamp` on `Street`, so the builder’s caller reads its own, or move `View` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(ofLampIn: app.typeDeclaringLamp, module: "Houses", of: modules)):5: note: `\(app.typeDeclaringLamp)` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -390,6 +390,27 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: forwardedPass.text).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 	}
 
+	/// `Door` opens a `Room` and a `Loft`, each with a pass that it is forwarded, and one type of the app fills the place of both.
+	/// The guest of each reads the pass of its own, never `Frame`’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachFillThePassOfItsPlace_whenDoorOpensTwoTypesThatAreForwardedAPass(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfRoomAndLoft, openedValues: """
+		{
+			let passes = (0..<4).map { _ in Pass() }
+			func guests(of door: Door, _ first: Pass, _ second: Pass) -> [LiveGuest] {
+				[door.roomBuilder.instantiate(first).guest.instance as! LiveGuest, door.loftBuilder.instantiate(second).guest.instance as! LiveGuest]
+			}
+			let outside = guests(of: Root().door, passes[0], passes[1])
+			let inside = outside.flatMap { guests(of: ($0.frame.panel.instance as! LivePanel).door, passes[2], passes[3]) }
+			return passes + (outside + inside).flatMap { [$0.pass, $0.frame.pass] }
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// `Region` opens the room in `Yard`, whose lamp nothing hands on, and through `Town`, another library that passes the place
 	/// up and whose `House` hands its lamp on. The picture in the yard’s room would silently get the root’s lamp, whichever of
 	/// the two `Region` lists first.
@@ -398,7 +419,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenAnotherLibraryOnAnotherWayHandsOnItsOwn(integration: MultiModuleIntegration, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(Self.path(ofModule: "App", fixtures: fixtures, integration: integration)):12:5: error: `Picture` receives `lamp: Lamp`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.
+			\(Self.path(ofModule: "App", fixtures: fixtures, integration: integration)):12:5: error: `Picture` receives `lamp: Lamp`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Regions` or a module that `Regions` lists among its SafeDI dependencies, so `Region` fills the builder itself.
 			\(Self.path(ofModule: "Regions", fixtures: fixtures, integration: integration)):\(reversed ? 12 : 13):5: note: `Yard` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -492,7 +513,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOnlyOneOfTwoWaysToThePlaceIsForwardedALamp(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Attic` and `Room`, but `Town` passes the builders for `Attic`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Attic`’s tree and `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Room`’s tree on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builders itself.
+			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Attic` and `Room`, but `Town` passes the builders for `Attic`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Attic`’s tree and `Room`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Room`’s tree on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builders’ caller reads its own, or move `View` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builders itself.
 			\(fixtures["Core"]!["Core.swift"]):\(reversed ? 24 : 22):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -507,7 +528,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenAnotherModulesTypeOfTheNameStandsBeneathAForwardedLamp(other: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `Nook` builds above `Town`’s call of `Attic` and `Corner`, but `Town` passes the builders for `Attic`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Attic`’s tree and `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Corner`’s tree on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `View` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builders itself.
+			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `Nook` builds above `Town`’s call of `Attic` and `Corner`, but `Town` passes the builders for `Attic`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Attic`’s tree and `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) in `Corner`’s tree on from its own caller, which cannot hand them that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builders’ caller reads its own, or move `View` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builders itself.
 			\(fixtures["Core"]!["Core.swift"]):\(reversed ? 21 : 19):5: note: `Nook` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -522,7 +543,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampOfThePlaceWhoseFillBuildsItsLibraryAgain_whenAnotherWayToThePlaceDeclaresItsOwn(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which the builder for `Porch`’s `window: any Glazing` (`window` of `glazingBuilder`) carries from `Porch`, and that builder’s fill instantiates `House` again (`houseBuilder`). Inline, `Picture` would read `Porch`’s `lamp` inside that `House`, but the call passes the builder on as module `Towns` fills it, whose scope there does not carry `lamp`, so `Picture` would get another value. Declare `@Received let lamp: Lamp` on `House`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which the builder for `Porch`’s `window: any Glazing` (`window` of `glazingBuilder`) carries from `Porch`, and that builder’s fill instantiates `House` again (`houseBuilder`). Inline, `Picture` would read `Porch`’s `lamp` inside that `House`, but the call passes the builder on as module `Towns` fills it, whose scope there does not carry `lamp`, so `Picture` would get another value. Declare `@Received let lamp: Lamp` on `House`, so SafeDI hands it to the builder, or move the type that fulfills `Viewing`, and the types it instantiates, to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHouseBuiltAgainBeneathItsWindow).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -537,7 +558,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenOneOfTwoWaysToThePlaceLeavesTheLibrarysLevelOut(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Corner`, but `Town` passes the builder for `Corner`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Corner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Corner`, but `Town` passes the builder for `Corner`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Corner`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
 			\(fixtures["Core"]!["Core.swift"]):\(reversed ? 19 : 18):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -1220,7 +1241,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			\(fixtures["Houses"]!["Houses.swift"]):\(Self.line(ofLampIn: app.declaring, module: "Houses", of: modules)):5: note: `\(app.declaring)` declares `lamp: Lamp` here.
 			""" + (app.app.lampOfStreet == .made ? """
 
-			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `Street` builds where it calls `Hall`, but `Street` passes the builder for `Hall`’s `wallBuilder: ErasedInstantiator<(), any Hanging>` (`wallBuilder` of `picture_HangingBuilder`) on from its own caller, which cannot hand it `Street`’s values. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Picture` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):\(Self.line(ofLampIn: "Picture", module: "App", of: modules)):5: error: `Picture` receives `lamp: Lamp`, which `Street` builds where it calls `Hall`, but `Street` passes the builder for `Hall`’s `wallBuilder: ErasedInstantiator<(), any Hanging>` (`wallBuilder` of `picture_HangingBuilder`) on from its own caller, which cannot hand it `Street`’s values. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Picture` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Streets"]!["Streets.swift"]):\(Self.line(ofLampIn: "Street", module: "Streets", of: modules)):5: note: `Street` declares `lamp: Lamp` here.
 			""" : "")
 		}) {
@@ -1287,7 +1308,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			{
 				let root = Root()
 				let manor = root.street.manor
-				return [root.lamp] + [\(house)\(lampOfWing == nil ? "" : ", manor.wing.house")].flatMap { house in
+				return [root.lamp\(lampOfManor == .absent ? "" : ", manor.lamp")\([nil, .absent].contains(lampOfWing) ? "" : ", manor.wing.lamp")] + [\(house)\(lampOfWing == nil ? "" : ", manor.wing.house")].flatMap { house in
 					let view = (house.den as! Room).viewBuilder.instantiate() as! View
 					return [house.lamp, (view.hall.wallBuilder.instantiate() as! Picture).lamp\(isLampReadByView ? ", view.lamp" : "")] as [Any?]
 				} as [Any?]
@@ -1533,11 +1554,8 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			case .sendableBuilder: "Instantiate `lamp` outside `Street` and declare `@Received let lamp: \(lampOfWing == .madeLazily ? "LazilyInstantiated<Lamp>" : "Lamp")` on `Street`, so the builder’s caller reads its own"
 			case .builder, .optional, .value: "Declare `\(reader == .viewOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let lamp: Lamp?" : "@Received let lamp: Lamp")` on `Room`, so SafeDI hands it to the builder"
 			}
-			let fulfilledType = switch place {
-			case .sendableBuilder, .builder: "View"
-			case .optional, .value: "Viewing"
-			}
-			return "`\(reader.isReadByView ? "View" : "Picture")` receives `lamp: \(reader == .viewOnlyIfAvailable ? "Lamp?" : "Lamp")`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `\(place.parameter)` (\(builderMember)) on from its own caller, which cannot hand it that value. \(advice), or declare an @Instantiable type that fulfills `\(fulfilledType)` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself."
+			let movedTypes = reader.isReadByView ? "`View`" : "`View` and the types it instantiates"
+			return "`\(reader.isReadByView ? "View" : "Picture")` receives `lamp: \(reader == .viewOnlyIfAvailable ? "Lamp?" : "Lamp")`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `\(place.parameter)` (\(builderMember)) on from its own caller, which cannot hand it that value. \(advice), or move \(movedTypes) to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself."
 		}
 
 		func text(isWingFirst: Bool) -> String {
@@ -2066,6 +2084,94 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		"""
 	}
 
+	private static let textOfRoomAndLoft = """
+	// module: Feature package: shop
+
+	public protocol Guest: AnyObject, Sendable {}
+	public protocol Panel: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Pass: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Room: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, guest: SendableLazilyInstantiated<any Guest>) {
+	        self.pass = pass
+	        self.guest = guest
+	    }
+
+	    @Forwarded public let pass: Pass
+	    @Instantiated public let guest: SendableLazilyInstantiated<any Guest>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Loft: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, guest: SendableLazilyInstantiated<any Guest>) {
+	        self.pass = pass
+	        self.guest = guest
+	    }
+
+	    @Forwarded public let pass: Pass
+	    @Instantiated public let guest: SendableLazilyInstantiated<any Guest>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Frame: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, panel: SendableLazilyInstantiated<any Panel>) {
+	        self.pass = pass
+	        self.panel = panel
+	    }
+
+	    @Instantiated public let pass: Pass
+	    @Instantiated public let panel: SendableLazilyInstantiated<any Panel>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Door: Instantiable, @unchecked Sendable {
+	    public init(roomBuilder: Instantiator<Room>, loftBuilder: Instantiator<Loft>) {
+	        self.roomBuilder = roomBuilder
+	        self.loftBuilder = loftBuilder
+	    }
+
+	    @Instantiated public let roomBuilder: Instantiator<Room>
+	    @Instantiated public let loftBuilder: Instantiator<Loft>
+	}
+
+	// module: App package: shop
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Guest.self])
+	public final class LiveGuest: Instantiable, Guest, @unchecked Sendable {
+	    public init(pass: Pass, frame: Frame) {
+	        self.pass = pass
+	        self.frame = frame
+	    }
+
+	    @Received public let pass: Pass
+	    @Instantiated public let frame: Frame
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Panel.self])
+	public final class LivePanel: Instantiable, Panel, @unchecked Sendable {
+	    public init(door: Door) {
+	        self.door = door
+	    }
+
+	    @Instantiated public let door: Door
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(door: Door) {
+	        self.door = door
+	    }
+
+	    @Instantiated public let door: Door
+	}
+	"""
+
 	private static let textOfCornerOpenedInBothForms = """
 	// module: Core package: shop
 
@@ -2171,6 +2277,133 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	}
 	"""
 
+	/// `Loft` opens its `Shelf` directly, where the lamp of the `Wing` around it reaches the keeper, and inside a `Nook` with a lamp of
+	/// its own. Each round of the loop makes the wing’s lamp again, so the error tells of the `Nook`’s, and never says that the
+	/// wing’s stays behind when `Keeper` opens the next hall.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNookKeepsItsLampOutsideSendableFunction_whenEachRoundOfLoopMakesTheWingsLampAgain(isNookFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which `Nook` declares outside the `@Sendable` function that builds `pictureBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Keeper`’s `pictureBuilder: SendableErasedInstantiator<(), any Hanging>` (`pictureBuilder` of `picture_HangingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Picture` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Lofts"]!["Lofts.swift"]):28:5: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfLoft(isNookFirst: isNookFirst)).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	private static func textOfLoft(isNookFirst: Bool) -> String {
+		let openings = isNookFirst ? ["nookBuilder: Instantiator<Nook>", "shelf: Shelf"] : ["shelf: Shelf", "nookBuilder: Instantiator<Nook>"]
+		return """
+		// module: Lofts package: shop
+
+		public protocol Keeping: AnyObject, Sendable {}
+		public protocol Hanging: AnyObject, Sendable {}
+
+		@Instantiable
+		public final class Lamp: Instantiable, Sendable {
+		    public init() {}
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Loft: Instantiable, @unchecked Sendable {
+		    public init(\(openings[0]), \(openings[1])) {
+		        self.nookBuilder = nookBuilder
+		        self.shelf = shelf
+		    }
+
+		    @Instantiated public let \(openings[0])
+		    @Instantiated public let \(openings[1])
+		}
+
+		@Instantiable
+		public final class Nook: Instantiable, @unchecked Sendable {
+		    public init(lamp: Lamp, shelf: Shelf) {
+		        self.lamp = lamp
+		        self.shelf = shelf
+		    }
+
+		    @Instantiated public let lamp: Lamp
+		    @Instantiated public let shelf: Shelf
+		}
+
+		@Instantiable
+		public final class Shelf: Instantiable, @unchecked Sendable {
+		    public init(keeper: any Keeping) {
+		        self.keeper = keeper
+		    }
+
+		    @Instantiated public let keeper: any Keeping
+		}
+
+		// module: Houses package: shop
+		import Lofts
+
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable, @unchecked Sendable {
+		    public init(hallBuilder: Instantiator<Hall>) {
+		        self.hallBuilder = hallBuilder
+		    }
+
+		    @Instantiated public let hallBuilder: Instantiator<Hall>
+		}
+
+		@Instantiable
+		public final class Hall: Instantiable, @unchecked Sendable {
+		    public init(wing: Wing) {
+		        self.wing = wing
+		    }
+
+		    @Instantiated public let wing: Wing
+		}
+
+		@Instantiable
+		public final class Wing: Instantiable, @unchecked Sendable {
+		    public init(lamp: Lamp, loftBuilder: Instantiator<Loft>) {
+		        self.lamp = lamp
+		        self.loftBuilder = loftBuilder
+		    }
+
+		    @Instantiated public let lamp: Lamp
+		    @Instantiated public let loftBuilder: Instantiator<Loft>
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Keeping.self])
+		public final class Keeper: Instantiable, Keeping, @unchecked Sendable {
+		    public init(hallBuilder: Instantiator<Hall>, pictureBuilder: SendableErasedInstantiator<(), any Hanging>) {
+		        self.hallBuilder = hallBuilder
+		        self.pictureBuilder = pictureBuilder
+		    }
+
+		    @Instantiated public let hallBuilder: Instantiator<Hall>
+		    @Instantiated(fulfilledByType: "Picture") public let pictureBuilder: SendableErasedInstantiator<(), any Hanging>
+		}
+
+		// module: App package: shop
+		import Houses
+		import Lofts
+
+		@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+		public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+		    public init(lamp: Lamp) {
+		        self.lamp = lamp
+		    }
+
+		    @Received public let lamp: Lamp
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(house: House) {
+		        self.house = house
+		    }
+
+		    @Instantiated public let house: House
+		}
+		"""
+	}
+
 	/// `Attic` binds `lamp` to a `Rug` on a third way to the room, so the picture asks for a lamp only if available. The library
 	/// tells of the rug and of both lamps, and the yard’s, which nothing hands on, stands for the lamps in every order. In one
 	/// order, the picture in the yard’s room would otherwise silently get none.
@@ -2181,7 +2414,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampLibraryKeepsToItself_whenThirdWayBindsItsLabelToAnotherType(openings: [OpeningOfRegion]) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):12:5: error: `Picture` receives `lamp: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Viewing` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):12:5: error: `Picture` receives `lamp: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `view: any Viewing` (`view` of `viewingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Regions` or a module that `Regions` lists among its SafeDI dependencies, so `Region` fills the builder itself.
 			\(fixtures["Regions"]!["Regions.swift"]):13:5: note: `Yard` declares `lamp: Lamp` here.
 			"""
 		}) {

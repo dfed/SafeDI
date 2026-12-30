@@ -21,21 +21,23 @@
 import Foundation
 
 /// The draw of a dependency loop in a mock whose types read a value that isn’t `@Instantiable`. `Hall`
-/// (`generateMock: true`) builds `Ring` in one of five wrappers, `Ring` builds `Panel` by value, lazily or by a plain builder,
+/// (`generateMock: true`, or `.public` in half the graphs with `Notes`) builds `Ring` in one of five wrappers, `Ring` builds `Panel` by value, lazily or by a plain builder,
 /// in most graphs under a second label in another of these, and `Panel` makes `Ring` again through a plain or a thread-safe
 /// builder. `Ring` also builds `Peek`, which receives `mark: Mark?` only if available, and `Clip`, whose initializer has a
 /// parameter with a default value that counts how often it runs. In half the graphs `Panel` builds `Glance`, which receives
 /// `mark` under another name, and in some it instantiates `mark` only if available, which it can’t build. `Source` says where
-/// the types find `mark`.
+/// the types find `mark`. In some graphs with `Notes`, `Hall`’s `Desk` needs it lazily (`deskEdge`), and `Hall` also builds
+/// `Shelf`, which receives it in another lazy wrapper only if available, and holds `nil` in the mock as in the app.
 ///
 /// The probes walk three rounds of the loop, the second through the second label where there is one, and read every value: with
 /// nothing set, with `Peek` and the size of `Clip` set in the configuration of `Ring`, and, where the mock offers it, with
 /// `mark` set. They end with the number of default values that ran. Each round holds what the first does, and a type that
 /// instantiates `mark` only if available hides it from the types beneath.
 ///
-/// SafeDI 2.4.6 reads the same, with two exceptions. `Glance` gets the value that `mock()` takes for `Ring` although `Panel`,
+/// SafeDI 2.4.6 reads the same, with three exceptions. `Glance` gets the value that `mock()` takes for `Ring` although `Panel`,
 /// which stands between them, declares its own; an app gives both the same value. And 2.4.6’s own code for some graphs that hold
-/// a `Glance` doesn’t compile.
+/// a `Glance` doesn’t compile. Nor does it where `Notes` makes a `mark` beside a `Panel` that instantiates it only if available
+/// and no function is thread-safe.
 ///
 /// Every type’s name starts with `R<seed>_`, so that the comparator compiles many seeds’ graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
@@ -44,13 +46,11 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - A `Panel` that instantiates `mark` only if available in a graph with a `Keeper`: SafeDI refuses it, since `Panel` hides
 ///   the value that the next round’s `Keeper` requires.
-/// - A `Panel` that instantiates `mark` only if available in a graph with `Notes` and no thread-safe function: the mock then
-///   offers an override of `mark` beside the one it makes and hands `Peek` the override alone, so `Peek` gets `nil` with
-///   nothing set, where an app gives it the value made. SafeDI 2.4.6 does so too in the same graph without its loop; with
-///   the loop its code doesn’t compile.
 /// - A `Mark` that isn’t `Sendable`: a mock whose loop is thread-safe can’t capture it, in SafeDI 2.4.6 either, and
 ///   `GraphFuzzerSetMockValueDraw` draws one outside loops.
-/// - A public mock: it takes a builder of `mark`, which `GraphFuzzerMockValueInTwoFormsDraw` draws in loops.
+/// - A public mock without `Notes`: it takes a builder of `mark`, which `GraphFuzzerMockValueInTwoFormsDraw` draws in loops.
+/// - The override of `mark` in a graph with `Notes` and a `Glance`: `Glance` reads it beneath `Panel`, which
+///   `GraphFuzzerSetMockValueBesidePlaceDraw` draws.
 /// - Two parents of `Panel`: `Ring` builds it under two labels instead, so that one type has two properties in the loop.
 /// - Declaration order: each type’s order is drawn as written or reversed (`isReversed`), not every permutation.
 /// - The integrations apart: both write the mocks of a single module alike.
@@ -92,11 +92,29 @@ enum GraphFuzzerValueInMockLoopDraw {
 		let panelDeclaresValue: Bool
 		/// Whether every type’s declaration order is reversed.
 		let isReversed: Bool
+		/// Whether the mock is public.
+		let isPublic: Bool
+		/// How `Desk` takes `mark`.
+		let deskEdge: Edge
+
+		/// The other lazy wrapper, in which `Shelf` receives `mark`, or `nil` where no `Shelf` is built.
+		var shelfEdge: Edge? {
+			switch deskEdge {
+			case .lazy: .sendableLazy
+			case .sendableLazy: .lazy
+			case .value, .instantiator, .sendableInstantiator: nil
+			}
+		}
 
 		/// Whether `Panel` and the types beneath it get `nil` for a value that a test sets. They do once `Panel` declares the
 		/// value, which it can’t build, but where `Hall` declares it too and no function of the loop is thread-safe.
 		var panelHidesValue: Bool {
 			panelDeclaresValue && (source != .hall || entryEdge.isThreadSafe || isLoopThreadSafe)
+		}
+
+		/// Whether the mock makes `mark` for `Desk` and offers an override of it beside, for `Panel`, which can’t build it.
+		var makesValueBesideOverride: Bool {
+			source == .notes && panelDeclaresValue && !isPublic && !entryEdge.isThreadSafe && !isLoopThreadSafe
 		}
 
 		/// Whether a thread-safe loop that a plain wrapper enters holds a value that a test sets both above `Panel` and in it.
@@ -123,20 +141,27 @@ enum GraphFuzzerValueInMockLoopDraw {
 		let sparePanelEdge = random.percentChance(60) ? random.element(of: inner.filter { $0 != panelEdge }) : nil
 		let isLoopThreadSafe = random.percentChance(50)
 		let canPanelDeclareValue = switch source {
-		case .nowhere, .hall, .ring: true
+		case .nowhere, .hall, .ring, .notes: true
 		case .keeper: false
-		case .notes: entryEdge.isThreadSafe || isLoopThreadSafe
 		}
+		let hasRename = random.percentChance(50)
+		let panelDeclaresValue = canPanelDeclareValue && random.percentChance(source == .hall || source == .notes ? 70 : 50)
+		let isReversed = random.percentChance(50)
+		// Most graphs with `Notes` have no thread-safe function, since only then does the mock offer an override beside the value
+		// it makes.
+		let isPlain = source == .notes && random.percentChance(70)
 		return Draw(
 			seed: seed,
 			source: source,
-			entryEdge: entryEdge,
+			entryEdge: isPlain && entryEdge.isThreadSafe ? .value : entryEdge,
 			panelEdge: panelEdge,
 			sparePanelEdge: sparePanelEdge,
-			isLoopThreadSafe: isLoopThreadSafe,
-			hasRename: random.percentChance(50),
-			panelDeclaresValue: canPanelDeclareValue && random.percentChance(source == .hall ? 70 : 50),
-			isReversed: random.percentChance(50),
+			isLoopThreadSafe: isLoopThreadSafe && !isPlain,
+			hasRename: hasRename,
+			panelDeclaresValue: panelDeclaresValue,
+			isReversed: isReversed,
+			isPublic: source == .notes && random.percentChance(50),
+			deskEdge: isPlain ? random.element(of: [.value, .lazy, .sendableLazy]) : .value,
 		)
 	}
 
@@ -162,7 +187,8 @@ enum GraphFuzzerValueInMockLoopDraw {
 			("@Instantiated", label ?? name.lowercased(), edge.spelling(of: prefix + name))
 		}
 		let value = "\(prefix)Mark?"
-		let declarations = [
+		let besideRing = (draw.source == .notes ? ["Desk"] : []).map { built($0, .value) } + (draw.shelfEdge == nil ? [] : ["Shelf"]).map { built($0, .value) }
+		var declarations = [
 			"""
 			public final class \(prefix)Mark: Sendable {
 			    public init(_ name: String) { self.name = name }
@@ -175,7 +201,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 			}
 
 			""",
-			type("Hall", attribute: "@Instantiable(generateMock: true)", (draw.source == .hall ? [("@Instantiated(onlyIfAvailable: true)", "mark", value)] : []) + [built("Ring", draw.entryEdge)] + (draw.source == .notes ? [built("Desk", .value)] : [])),
+			type("Hall", attribute: "@Instantiable(generateMock: \(draw.isPublic ? ".public" : "true"))", (draw.source == .hall ? [("@Instantiated(onlyIfAvailable: true)", "mark", value)] : []) + [built("Ring", draw.entryEdge)] + besideRing),
 			type("Ring", [built("Peek", .value), built("Clip", .value), built("Panel", draw.panelEdge)] + (draw.sparePanelEdge.map { [built("Panel", $0, label: "spare")] } ?? []) + (draw.source == .keeper ? [built("Keeper", .value)] : []) + (draw.source == .ring ? [("@Instantiated", "mark", "\(prefix)Mark"), built("Vault", .value)] : [])),
 			type("Panel", (draw.panelDeclaresValue ? [("@Instantiated(onlyIfAvailable: true)", "mark", value)] : []) + [built("Ring", draw.isLoopThreadSafe ? .sendableInstantiator : .instantiator, label: "again")] + (draw.hasRename ? [built("Glance", .value)] : [])),
 			type("Peek", [("@Received(onlyIfAvailable: true)", "mark", value)]),
@@ -184,7 +210,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 			+ (draw.source == .ring ? [type("Vault", [("@Instantiated(onlyIfAvailable: true)", "mark", value)])] : [])
 			+ (draw.source == .keeper ? [type("Keeper", [("@Received", "mark", "SendableLazilyInstantiated<\(prefix)Mark>")])] : [])
 			+ (draw.source == .notes ? [
-				type("Desk", [("@Received", "mark", "\(prefix)Mark")]),
+				type("Desk", [("@Received", "mark", draw.deskEdge.spelling(of: "\(prefix)Mark"))]),
 				type("Bulb", []),
 				"""
 				extension \(prefix)Mark {
@@ -192,8 +218,11 @@ enum GraphFuzzerValueInMockLoopDraw {
 				}
 
 				""",
-				type("Notes", attribute: "@Instantiable(isRoot: true)", [("@Instantiated(fulfilledByType: \"\(prefix)Bulb\", erasedToConcreteExistential: true)", "mark", "\(prefix)Mark"), built("Hall", .value)]),
+				type("Notes", attribute: "@Instantiable(isRoot: true)", [("@Instantiated(fulfilledByType: \"\(prefix)Bulb\", erasedToConcreteExistential: true)", "mark", draw.deskEdge.spelling(of: "\(prefix)Mark")), built("Hall", .value)]),
 			] : [])
+		if let shelfEdge = draw.shelfEdge {
+			declarations.append(type("Shelf", [("@Received(onlyIfAvailable: true)", "mark", "\(shelfEdge.spelling(of: "\(prefix)Mark"))?")]))
+		}
 		return [
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + declarations.joined(separator: "\n")]),
 		]
@@ -227,6 +256,9 @@ enum GraphFuzzerValueInMockLoopDraw {
 			if draw.source == .hall {
 				readValue("hall.mark", expecting: value)
 			}
+			if let shelfEdge = draw.shelfEdge {
+				read("hall.shelf.mark?\(shelfEdge.step).name ?? \"nil\"", expecting: "nil")
+			}
 			for round in 0..<3 {
 				let ring = "ring\(round)"
 				let panel = "panel\(round)"
@@ -255,8 +287,8 @@ enum GraphFuzzerValueInMockLoopDraw {
 					readValue("\(panel).glance.seen", expecting: beneathPanel)
 				}
 			}
-			// A thread-safe function reads the default value each time it builds a `Clip`. A mock without one reads it once.
-			let defaultValueCount = isTypeSet ? 0 : draw.entryEdge.isThreadSafe || draw.isLoopThreadSafe ? 3 : 1
+			// A thread-safe function and a public mock read the default value each time they build a `Clip`. Any other mock reads it once.
+			let defaultValueCount = isTypeSet ? 0 : draw.isPublic || draw.entryEdge.isThreadSafe || draw.isLoopThreadSafe ? 3 : 1
 			read("String(\(prefix)Defaults.count)", expecting: "\(defaultValueCount)")
 			return .init(
 				name: name,
@@ -271,6 +303,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 			probe("nothing set", overrides: [], value: unset, beneathPanel: unsetBeneathPanel, isTypeSet: false),
 			probe("types set", overrides: ["ring: .init(\((draw.isReversed ? typeOverrides.reversed() : typeOverrides).joined(separator: ", ")))"], value: unset, beneathPanel: unsetBeneathPanel, isTypeSet: true),
 		] + (isTaken ? [] : [probe("value set", overrides: [draw.source == .notes ? "mark: { \(prefix)Mark(\"set\") }" : "mark: \(prefix)Mark(\"set\")"], value: "set", beneathPanel: draw.panelHidesValue ? "nil" : "set", isTypeSet: false)])
+			+ (draw.makesValueBesideOverride && !draw.hasRename ? [probe("override set", overrides: ["mark_\(prefix)Mark: \(prefix)Mark(\"set\")"], value: "set", beneathPanel: "set", isTypeSet: false)] : [])
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

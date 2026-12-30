@@ -37,6 +37,12 @@ struct DominatorTree {
 		return above.enter >= 0 && above.enter <= beneath.enter && beneath.leave <= above.leave
 	}
 
+	/// The numbers a walk of the tree enters and leaves `node` with, which hold those of the nodes it dominates. They are below twice
+	/// the count of nodes.
+	func interval(of node: Int) -> (enter: Int, leave: Int) {
+		intervals[node]
+	}
+
 	/// The entry and leave numbers of each node, (-1, -1) for one no way leads to.
 	private let intervals: [(enter: Int, leave: Int)]
 
