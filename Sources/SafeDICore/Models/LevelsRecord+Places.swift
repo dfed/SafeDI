@@ -36,10 +36,26 @@ extension LevelsRecord {
 		return (holes, reader.scopeEnums(holding: holes))
 	}
 
-	/// The places of `placesHandedToCallers()`, or those of them that `places` holds.
-	func ways(to places: Set<BuiltPlace>?) -> [SeamSignature.Hole] {
-		var reader = LevelsRecordReader(self)
-		return reader.holes(of: places)
+	/// Reads the ways to a record's places again after each change of what its places list. What the levels hand on to the places
+	/// doesn't depend on those lists, so it's worked out once for all readings.
+	///
+	/// Held for as long as one mock's plan is read back.
+	struct WaysReader {
+		init(_ record: LevelsRecord) {
+			reader = LevelsRecordReader(record)
+		}
+
+		/// The places of `placesHandedToCallers()`, or those of them that `places` holds.
+		mutating func ways(to places: Set<BuiltPlace>?) -> [SeamSignature.Hole] {
+			reader.holes(of: places)
+		}
+
+		/// Reads `record` from now on, which differs from the one read until now only in what its places list.
+		mutating func read(_ record: LevelsRecord) {
+			reader.record = record
+		}
+
+		private var reader: LevelsRecordReader
 	}
 
 	/// `labels` without those that the levels on the ways to the place and the record's own place say are out of its reach.
@@ -124,7 +140,8 @@ private struct LevelsRecordReader {
 
 	/// The holes of the places the builders reach.
 	mutating func holes(of places: Set<LevelsRecord.BuiltPlace>? = nil) -> [SeamSignature.Hole] {
-		let reached = reachedFromBuilders()
+		let reached = levelsReachedFromBuilders ?? reachedFromBuilders()
+		levelsReachedFromBuilders = reached
 		var holes = [SeamSignature.Hole]()
 		// A level is reached after the one that its shortest way comes from, whose way it goes on.
 		var waysToLevels = [Way]()
@@ -524,7 +541,9 @@ private struct LevelsRecordReader {
 		let numbersHiddenOnSomeWay: [Int]
 	}
 
-	private let record: LevelsRecord
+	fileprivate var record: LevelsRecord
+	/// What `holes(of:)` found that the builders lead to, for each reading after the first (`LevelsRecord.WaysReader`).
+	private var levelsReachedFromBuilders: ReachedLevels?
 	private let indexByKey: [SeamSignature.ScopeEnum.Key: Int]
 	/// The types the levels describe, each with its module: one of each module that declares a type of that name.
 	private let levelTypesByType: [TypeDescription: [SeamSignature.Hole.PathType]]

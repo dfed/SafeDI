@@ -323,7 +323,8 @@ extension StoredPublicMockPlan {
 	func holdingRecordForFile() -> Self? {
 		var record = levelsRecord
 		if !saysOneThingOfEachPlace(in: record) {
-			let waysInFile = record.ways(to: nil)
+			var reader = LevelsRecord.WaysReader(record)
+			let waysInFile = reader.ways(to: nil)
 			let ways = positions(ofPlacesInFile: waysInFile).map { holes[$0] }
 			guard waysInFile.map(\.builtPlace).uniqued() == ways.map(\.builtPlace).uniqued() else { return nil }
 			let waysByPlace = Dictionary(grouping: ways, by: \.builtPlace)
@@ -332,8 +333,9 @@ extension StoredPublicMockPlan {
 			let correctionCount = 2
 			for _ in 0..<correctionCount where !corrections.isEmpty {
 				record = record.listing(corrections)
+				reader.read(record)
 				// What a place lists changes only what is read of that place.
-				guard let correctionsLeft = self.corrections(of: record.ways(to: Set(corrections.keys)), toSay: waysByPlace) else { return nil }
+				guard let correctionsLeft = self.corrections(of: reader.ways(to: Set(corrections.keys)), toSay: waysByPlace) else { return nil }
 				corrections = correctionsLeft
 			}
 			guard corrections.isEmpty else { return nil }
