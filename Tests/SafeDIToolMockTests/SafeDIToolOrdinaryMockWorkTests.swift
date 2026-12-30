@@ -395,11 +395,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			try await steps.append(cost(ofFiles: ["Screen.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 		}
 		#expect(steps[0] > 0)
-		if growsValues {
-			#expect(steps[2] - steps[1] <= 4 * (steps[1] - steps[0]), "\(steps)")
-		} else {
-			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-		}
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	/// Each mocked type opens a loop of its own, so each mock enters places, and what the module declares for them is asked of
