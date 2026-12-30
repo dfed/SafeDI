@@ -23,10 +23,11 @@ import SwiftParser
 import SwiftSyntax
 import Testing
 
-/// Swift keeps quiet in a Swift 5 module about a value of a type from another module that is not `Sendable`, when that
-/// module was itself compiled in Swift 5. SafeDI's library compiled in Swift 5 would so hide a builder or a lazy value
-/// that generated code captures in a `@Sendable` closure. Package.swift compiles the library in Swift 6, and
-/// Sources/SafeDI/BUILD.bazel has to ask for the same mode, because rules_swift passes none by itself.
+/// Without complete concurrency checking, Swift keeps quiet in a Swift 5 module about a value of a type from another
+/// module that is not `Sendable`, when that module was itself compiled in Swift 5. SafeDI's library compiled in Swift 5
+/// would so hide a builder or a lazy value that generated code captures in a `@Sendable` closure. Package.swift
+/// compiles the library in Swift 6, and Sources/SafeDI/BUILD.bazel has to ask for the same mode, because rules_swift
+/// passes none by itself.
 struct RuntimeLibraryLanguageModeTests {
 	@Test
 	func runtimeLibrary_compilesInSwift6_inPackageManifestAndBazel() throws {
@@ -50,10 +51,13 @@ struct RuntimeLibraryLanguageModeTests {
 			.split(separator: "\n")
 			.filter { !$0.drop(while: \.isWhitespace).hasPrefix("#") }
 			.joined(separator: "\n")
-		guard let match = library.firstMatch(of: #/copts = \[[^\]]*"-swift-version",\s*"([^"]+)"/#) else {
+		// A rule ends at the first line that starts with its closing parenthesis.
+		guard let rule = library.firstMatch(of: #/(?m)^swift_library\(\s*name = "SafeDI",(?:\n[^\n)][^\n]*)*/#),
+		      let options = rule.output.firstMatch(of: #/copts = \[[^\]]*"-swift-version",\s*"([^"]+)"/#)
+		else {
 			return nil
 		}
-		return String(match.output.1)
+		return String(options.output.1)
 	}
 
 	private static func text(of path: String) throws -> String {
