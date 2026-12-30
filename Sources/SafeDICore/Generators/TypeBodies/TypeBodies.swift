@@ -3049,15 +3049,16 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where the type of a public mock forwards it
-	/// so and `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app. In a loop of
-	/// which one type instantiates the value itself, 2.4.6 hands the rename the override.
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where a mocked type forwards it so and
+	/// `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app. 2.4.6 hands the rename
+	/// the override in a loop of which one type instantiates the value itself, and in an ordinary mock without a loop. In a
+	/// loop of an ordinary mock its answer follows from how it writes the loop's functions.
 	///
-	/// The work grows with the values of public mocks that offer overrides and, in a module that has such a mock, with the
-	/// bodies' items.
+	/// The work grows with the values of mocks that offer overrides and, in a module that has such a mock, with the bodies'
+	/// items.
 	private mutating func readRenamesOfForwardedOptionals() {
 		var forwarded = Set<Property>()
-		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable && bodies[root].scope.instantiable.generateMock == .public {
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
 			let body = bodies[root]
 			GenerationWork.record(body.forwarded.count, by: .answeringReadsFromAbove)
 			forwarded.formUnion(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .declaredByTypeBesideOverride }.map { body.forwarded[$0].asUnwrappedProperty })

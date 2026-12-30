@@ -24,9 +24,9 @@ import Testing
 /// (`ofType: Lamp?.self`) and `Desk` renames it as a lamp (`ofType: Lamp.self`), so that the mock takes an override too. They
 /// are listed cell by cell rather than drawn by seed.
 ///
-/// A public mock hands `Shelf`’s rename of the optional what `Screen` is forwarded, as an app does, also where a test passes the
-/// override; so did SafeDI 2.4.6. An ordinary mock of 2.4.6 hands it the override, and so does this one. `Shelf`’s own receive of
-/// the lamp and `Desk` get the override in both, or else what `Screen` is forwarded. Where a type of a loop around `Shelf`
+/// A mock hands `Shelf`’s rename of the optional what `Screen` is forwarded, as an app does, also where a test passes the
+/// override. So did a public mock of SafeDI 2.4.6; its ordinary mock handed over the override, but in some loops. `Shelf`’s own
+/// receive of the lamp and `Desk` get the override, or else what `Screen` is forwarded. Where a type of a loop around `Shelf`
 /// declares the lamp itself, 2.4.6 enters the loop with the override for every type in it, where an app and this mock don’t.
 ///
 /// Every type’s name starts with `R<number>_`, so that the comparator compiles many graphs into one batch, which
@@ -36,7 +36,7 @@ import Testing
 /// - Whether the mock is public.
 /// - What stands between `Screen` and `Shelf`: nothing, `Hall` by value, by a builder or by a `SendableInstantiator`, or a `Hall`
 ///   that is forwarded a lamp of its own, which every type beneath it gets. Or a `Hall` in a loop with `Garage`, which
-///   instantiates the lamp only if available in one of the two ways: nothing builds one.
+///   instantiates the lamp only if available in one of the ways: nothing builds one. Or that loop with `SendableInstantiator`s.
 /// - Whether `Shelf` receives the lamp under its own label too.
 /// - Declaration order: as written and reversed.
 ///
@@ -57,6 +57,7 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 		case hallForwardedItsOwnLamp
 		case loop
 		case loopThatDeclaresLamp
+		case sendableLoop
 	}
 
 	struct Cell: Equatable {
@@ -113,10 +114,11 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 		case .sendableHallBuilder: (("@Instantiated", "hallBuilder", "SendableInstantiator<\(prefix)Hall>"), [shelf])
 		case .hallForwardedItsOwnLamp: (("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), [forwardedLamp, shelf])
 		case .loop, .loopThatDeclaresLamp: (("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), [shelf, ("@Instantiated", "garageBuilder", "Instantiator<\(prefix)Garage>")])
+		case .sendableLoop: (("@Instantiated", "hallBuilder", "SendableInstantiator<\(prefix)Hall>"), [shelf, ("@Instantiated", "garageBuilder", "SendableInstantiator<\(prefix)Garage>")])
 		}
 		let garagesMembers: [Member] = switch cell.way {
 		case .direct, .hall, .hallBuilder, .sendableHallBuilder, .hallForwardedItsOwnLamp: []
-		case .loop: [("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>")]
+		case .loop, .sendableLoop: [("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>")]
 		case .loopThatDeclaresLamp: [("@Instantiated", "hallBuilder", "Instantiator<\(prefix)Hall>"), ("@Instantiated(onlyIfAvailable: true)", "lamp", "\(lamp)?")]
 		}
 		let declarations = [
@@ -146,7 +148,7 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 		let shelf = switch cell.way {
 		case .direct: "shelf"
 		case .hall: "hall.shelf"
-		case .hallBuilder, .sendableHallBuilder, .loop, .loopThatDeclaresLamp: "hallBuilder.instantiate().shelf"
+		case .hallBuilder, .sendableHallBuilder, .loop, .loopThatDeclaresLamp, .sendableLoop: "hallBuilder.instantiate().shelf"
 		case .hallForwardedItsOwnLamp: "hallBuilder.instantiate(\(prefix)Lamp(\"hall’s\")).shelf"
 		}
 		let reads = (["desk.readingLamp", "\(shelf).outerLamp"] + (cell.shelfReceivesLamp ? ["\(shelf).lamp"] : [])).map { "screen.\($0)?.name ?? \"nil\"" }
@@ -158,7 +160,7 @@ enum GraphFuzzerRenameOfForwardedOptionalDraw {
 			let override = isSet ? "set" : forwardedName
 			let expected = [
 				override,
-				isBeneathOwnLamp ? "hall’s" : cell.isPublic ? forwardedName : override,
+				isBeneathOwnLamp ? "hall’s" : forwardedName,
 			] + (cell.shelfReceivesLamp ? [isBeneathOwnLamp ? "hall’s" : override] : [])
 			return .init(
 				name: "\(forwardedName) forwarded, \(isSet ? "lamp set" : "no lamp set")",

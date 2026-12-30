@@ -26,9 +26,9 @@ extension TypeBody {
 		case declaredByType
 		/// A dependency of the mocked type is the value, and `mock()` offers an override in front of it, for the types beneath.
 		case declaredByTypeBehindOverride
-		/// The mocked type of a public mock is forwarded the value, and `mock()` takes an override in front of it for the types
-		/// beneath. A type that renames the value as an optional (`TypeBody.ReadValue.isRenamedAsOptional`) names the forwarded
-		/// one, and no other type reads it here.
+		/// The mocked type is forwarded the value, and `mock()` takes an override in front of it for the types beneath. A type
+		/// that renames the value as an optional (`TypeBody.ReadValue.isRenamedAsOptional`) names the forwarded one, and no
+		/// other type reads it here.
 		case declaredByTypeBesideOverride
 		/// `mock()` takes the value for types beneath the mocked type, in front of the optional form the type is forwarded.
 		case takenInFrontOfForwarded

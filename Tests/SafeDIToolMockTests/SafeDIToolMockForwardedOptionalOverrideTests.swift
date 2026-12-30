@@ -563,6 +563,46 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
+	/// As above in an ordinary mock, where `Shelf` stands outside a loop, and `Hall` in one renames the optional in every round.
+	/// 2.4.6 gives `Shelf` the override, and `Hall` the override or the forwarded lamp, by how it writes the loop’s functions.
+	@Test(arguments: [false, true], ["Instantiator", "SendableInstantiator"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsForwardedValueToRenameOfOptionalInEveryRound_whenTestSetsOverrideForAnotherRename(reversesProperties: Bool, hallBuilder: String) async throws {
+		let renameOfOptional = #"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp?.self, onlyIfAvailable: true)"#
+		let renameOfLamp = #"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "shelf", "Shelf"),
+					("@Instantiated", "hallBuilder", "\(hallBuilder)<Hall>"),
+				]),
+				FixtureType("Shelf", properties: [(renameOfOptional, "shelfLamp", "Lamp?")]),
+				FixtureType("Hall", properties: [
+					(renameOfOptional, "hallLamp", "Lamp?"),
+					("@Instantiated", "garage", "Garage"),
+				]),
+				FixtureType("Garage", properties: [
+					(renameOfLamp, "readingLamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_Lamp: Lamp("override"))), Room.mock(lamp: nil, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let hall = room.hallBuilder.instantiate()
+			    let nextHall = hall.garage.hallBuilder.instantiate()
+			    print([room.shelf.shelfLamp, hall.hallLamp, hall.garage.readingLamp, nextHall.hallLamp, nextHall.garage.readingLamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "forwarded", "forwarded", "forwarded"]
+			["forwarded", "forwarded", "override", "forwarded", "override"]
+			["nil", "nil", "override", "nil", "override"]
+			""",
+		)
+	}
+
 	/// `Garage` declares a lamp that nothing builds, so from the second `Hall` on every type gets `nil`, as in an app. In the first
 	/// one `Shelf`, which renames the optional, gets the forwarded lamp, and `Desk` the parameter for its own rename.
 	@Test(arguments: [false, true])
