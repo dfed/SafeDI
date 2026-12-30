@@ -3025,7 +3025,7 @@ extension DifferentialValuePath {
 	/// for it and the files `output` holds that the tool generated for it.
 	init(output: MultiModuleTestOutput, modules: [ModuleFixture]) throws {
 		try self.init(modules: modules.map { module in
-			let sourceDirectory = output.fixtureRoot.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
+			let sourceDirectory = module.packageDirectory(under: output.fixtureRoot).appendingPathComponent("Sources").appendingPathComponent(module.name)
 			var fixtureFiles = [String: String]()
 			for fileName in try FileManager.default.contentsOfDirectory(atPath: sourceDirectory.path) where fileName.hasSuffix(".swift") {
 				fixtureFiles[fileName] = try String(contentsOf: sourceDirectory.appendingPathComponent(fileName), encoding: .utf8)

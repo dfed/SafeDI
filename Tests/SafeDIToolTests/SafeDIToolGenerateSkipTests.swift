@@ -250,6 +250,24 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		#expect(try project.outputs() != outputsBefore)
 	}
 
+	/// The library’s module learns of the protocol of its empty place from a file that holds nothing SafeDI reads. Once that
+	/// file’s import goes, the app’s list can’t mean the place, whose type the app’s code then leaves out.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesWhatCleanRunWrites_whenImportThatTellsWhatPlaceMeansChangesAfterRecordedRun() async throws {
+		let project = try makeProject(files: Self.filesListingTypeForSystemProtocol, moduleName: "App", dependencies: Self.libraryWithPlaceOfSystemProtocol(exporting: "Foundation"))
+		_ = try await project.scanAndGenerate()
+		let outputsBefore = try project.outputs()
+		try "@_exported import Dispatch\n".write(to: project.dependencyDirectory(of: "Core").appendingPathComponent("Exports.swift"), atomically: true, encoding: .utf8)
+		let output = try await project.scanAndGenerate()
+		let clean = try makeProject(files: Self.filesListingTypeForSystemProtocol, moduleName: "App", dependencies: Self.libraryWithPlaceOfSystemProtocol(exporting: "Dispatch"))
+		_ = try await clean.scanAndGenerate()
+
+		#expect(!output.skippedGeneration)
+		#expect(try project.outputs() == clean.outputs())
+		#expect(try project.outputs() != outputsBefore)
+	}
+
 	// MARK: Overlapping runs
 
 	@Test
@@ -549,6 +567,52 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		""",
 		"Plain.swift": "struct Plain {}\n",
 	]
+
+	private static let filesListingTypeForSystemProtocol: [String: String] = [
+		"Root.swift": """
+		import Foundation
+		import SafeDI
+		import Social
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Foundation.NSLocking).self])
+		public final class Medal: Instantiable, NSLocking {
+			public init() {}
+
+			public func lock() {}
+			public func unlock() {}
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(page: Page, medal: Medal) {
+				self.page = page
+				self.medal = medal
+			}
+
+			@Instantiated let page: Page
+			@Instantiated let medal: Medal
+		}
+		""",
+	]
+
+	private static func libraryWithPlaceOfSystemProtocol(exporting exportedModuleName: String) -> [(moduleName: String, files: [String: String])] {
+		[
+			(moduleName: "Core", files: ["Exports.swift": "@_exported import \(exportedModuleName)\n"]),
+			(moduleName: "Social", files: ["Page.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(place: (any NSLocking)?) {
+					self.place = place
+				}
+
+				@Instantiated(onlyIfAvailable: true) let place: (any NSLocking)?
+			}
+			"""]),
+		]
+	}
 
 	private static let contractsAndImpl: [(moduleName: String, files: [String: String])] = [
 		(moduleName: "Contracts", files: ["Thing.swift": """

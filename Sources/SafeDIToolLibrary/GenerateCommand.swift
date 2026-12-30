@@ -745,11 +745,22 @@ public struct Generate: AsyncParsableCommand {
 			comparisonFilePaths: comparisonFilePaths,
 			answeringOnceEach: typeDescriptionToFulfillingInstantiableMap.values.flatMap { [$0.sourceFilePath, $0.mockDeclarationLocation?.filePath] }.compactMap(\.self),
 		)
-		// Under the target graph the run reads every module beneath that has files to read, so what a name can mean needs no
-		// import, and the imports the run holds are those of several modules together. Otherwise only the imports tell of a
-		// module that doesn’t run SafeDI.
-		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
-		if let moduleName = module.moduleName, membership?.dependencyModuleNames(ofModuleNamed: moduleName) == nil {
+		// Only the imports tell of a module that the run was given nothing of: one that doesn’t run SafeDI, or, under the target
+		// graph, one without files to read.
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement]?)?
+		if let membership, let targetGraphModuleNames = membership.targetGraphModuleNames {
+			let importStatementsByModuleName = await importStatementsOfModulesWithClaimedPlaces(
+				typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
+				membership: membership,
+				targetGraphModuleNames: targetGraphModuleNames,
+				comparisonFilePaths: comparisonFilePaths,
+				conditionalCompilation: evaluator,
+				log: ownFilesReadLog,
+			)
+			importStatementsOfModule = { moduleName in
+				importStatementsByModuleName[moduleName] ?? (targetGraphModuleNames.contains(moduleName) ? nil : [])
+			}
+		} else if let moduleName = module.moduleName {
 			var importStatementsByModuleName = [moduleName: module.imports + module.mockImports]
 			for moduleInfo in dependentModuleInfo {
 				if let moduleName = moduleInfo.moduleName {
@@ -1617,6 +1628,47 @@ public struct Generate: AsyncParsableCommand {
 			await log?.record(ownFilesAndRead.read)
 			return ownFilesAndRead.ownFiles
 		}
+	}
+
+	/// The imports of each module under the target graph that has a place of a type listed under the name of a module
+	/// without files to read (`fulfillingAdditionalTypes: [(any Kit.Badge).self]` where a place is spelled `Badge`), and of
+	/// the modules beneath it, by module name: they tell whether the list may mean that place
+	/// (`DeclaredTypeNames.moduleMayMean(_:declaredInOneOfModulesNamed:writtenInModuleNamed:reading:)`). The imports that the
+	/// run holds are those of several modules together, without the files that hold nothing SafeDI reads, so the files are
+	/// read again. Few projects have such a list, and no other pays for a read. Each file is read once. `log` learns the
+	/// bytes read, which a run the skip admits records.
+	private func importStatementsOfModulesWithClaimedPlaces(
+		typeDescriptionToFulfillingInstantiableMap: [TypeDescription: Instantiable],
+		membership: ModuleMembership,
+		targetGraphModuleNames: Set<String>,
+		comparisonFilePaths: ProjectFilePaths,
+		conditionalCompilation evaluator: ConditionalCompilationEvaluator,
+		log: GenerateSkip.OwnFilesReadLog?,
+	) async -> [String: [ImportStatement]] {
+		let claimedTypes = Set(typeDescriptionToFulfillingInstantiableMap.compactMap { type, instantiable in
+			if type != instantiable.concreteInstantiable, let name = type.outermostTypeName, !targetGraphModuleNames.contains(name.spelledWithoutBackticks) {
+				type.droppingOutermostType
+			} else {
+				nil
+			}
+		})
+		guard !claimedTypes.isEmpty else { return [:] }
+		var moduleNames = Set(typeDescriptionToFulfillingInstantiableMap.values.compactMap { instantiable in
+			instantiable.dependencies.contains { claimedTypes.contains($0.asInstantiatedType) } ? instantiable.moduleName : nil
+		})
+		var moduleNamesToVisit = Array(moduleNames)
+		while let visitedModuleName = moduleNamesToVisit.popLast() {
+			for moduleName in membership.dependencyModuleNames(ofModuleNamed: visitedModuleName) ?? [] where targetGraphModuleNames.contains(moduleName) && moduleNames.insert(moduleName).inserted {
+				moduleNamesToVisit.append(moduleName)
+			}
+		}
+		var importStatementsByModuleName = [String: [ImportStatement]]()
+		for moduleName in moduleNames {
+			let filesAndRead = await ownFiles(at: membership.filePaths(ofModuleNamed: moduleName).map { comparisonFilePaths.projectFilePath(of: $0).path }, conditionalCompilation: evaluator)
+			importStatementsByModuleName[moduleName] = filesAndRead.importStatements
+			await log?.record(filesAndRead.read)
+		}
+		return importStatementsByModuleName
 	}
 
 	/// The files of the module this run generates code for, spelled as the declarations read from them spell

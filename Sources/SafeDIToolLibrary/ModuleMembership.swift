@@ -79,6 +79,7 @@ struct ModuleMembership: Sendable {
 		dependencyModuleNames = []
 		targetGraphModuleNames = nil
 		dependencyModuleNamesByModuleName = [:]
+		filePathsByModuleName = [:]
 		let declaringModule = DeclaringModule(moduleName: moduleName, packageName: packageName)
 		declaringModuleOfFile = { filePath in
 			inputFilePaths.contains(projectFilePaths.projectFilePath(of: filePath)) ? declaringModule : nil
@@ -101,6 +102,10 @@ struct ModuleMembership: Sendable {
 		// A module name repeats only in a target graph a hand wrote: the first target keeps it.
 		dependencyModuleNamesByModuleName = Dictionary(
 			([targetGraph.target] + targetGraph.dependencyTargets).map { ($0.moduleName, $0.dependencyModuleNames) },
+			uniquingKeysWith: { first, _ in first },
+		)
+		filePathsByModuleName = Dictionary(
+			([targetGraph.target] + targetGraph.dependencyTargets).map { ($0.moduleName, $0.sourceFilePaths) },
 			uniquingKeysWith: { first, _ in first },
 		)
 		let declaringModulesByFilePath = Dictionary(
@@ -141,8 +146,14 @@ struct ModuleMembership: Sendable {
 		dependencyModuleNamesByModuleName[moduleName]
 	}
 
+	/// The files of the module named `moduleName`, as the target graph lists them. The options list no module's files.
+	func filePaths(ofModuleNamed moduleName: String) -> [String] {
+		filePathsByModuleName[moduleName, default: []]
+	}
+
 	private let declaringModuleOfFile: @Sendable (String) -> DeclaringModule?
 	private let dependencyModuleNamesByModuleName: [String: [String]]
+	private let filePathsByModuleName: [String: [String]]
 }
 
 extension ModuleInfo {

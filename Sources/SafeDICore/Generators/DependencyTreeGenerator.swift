@@ -190,8 +190,9 @@ public actor DependencyTreeGenerator {
 		///     other, which lets a proof drop a declaration of a module the mentioning module does not read
 		///     (`TypeAccessProof.ModuleReach`). `nil` when SafeDI is not told, as `query needs` is not: no candidate's
 		///     module then reads another, and every mention reads every module.
-		///   - importStatementsOfModule: The imports of the named module’s files that hold what SafeDI reads, or `nil` where
-		///     `moduleNamesWithSourcesRead` is given.
+		///   - importStatementsOfModule: The imports of the named module’s files: of those that hold what SafeDI reads, or of
+		///     all where `moduleNamesWithSourcesRead` is given. It returns `nil` for a module of these whose imports weren’t
+		///     read (`Generate.importStatementsOfModulesWithClaimedPlaces`), and is `nil` where SafeDI isn’t told of the module.
 		///   - moduleNamesWithSourcesRead: The modules all of whose files the run reads, which are every module beneath the
 		///     emitting one that has Swift files to read, or `nil` where SafeDI is not told of them.
 		public init(
@@ -200,7 +201,7 @@ public actor DependencyTreeGenerator {
 			isReadableFile: @escaping @Sendable (String) -> Bool,
 			additionalMocksToGenerateLocation: Dependency.DeclarationLocation?,
 			modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?,
-			importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
+			importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement]?)? = nil,
 			moduleNamesWithSourcesRead: Set<String>? = nil,
 		) {
 			self.identity = identity
@@ -217,7 +218,7 @@ public actor DependencyTreeGenerator {
 		let isReadableFile: @Sendable (String) -> Bool
 		let additionalMocksToGenerateLocation: Dependency.DeclarationLocation?
 		let modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?
-		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement]?)?
 		let moduleNamesWithSourcesRead: Set<String>?
 	}
 

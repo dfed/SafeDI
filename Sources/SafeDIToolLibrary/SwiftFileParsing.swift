@@ -532,11 +532,10 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 	) { taskGroup in
 		for filePath in filePaths {
 			taskGroup.addTask {
-				// safedi-source-rule: allow outsideRead — the module’s own files a generated file’s imports read, logged and checksummed into the generate record (`GenerateSkip.OwnFilesRead`), which a skip compares.
+				// safedi-source-rule: allow outsideRead — the module’s own files a generated file’s imports read, and the files whose imports tell what a place’s type means, logged and checksummed into the generate record (`GenerateSkip.OwnFilesRead`), which a skip compares.
 				let contents = FileManager.default.contents(atPath: filePath)
 				return OwnFile(
-					path: filePath,
-					contents: contents,
+					read: GenerateSkip.FileRead(path: filePath, contents: contents),
 					declarations: contents.flatMap { String(data: $0, encoding: .utf8) }.map { source in
 						let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
 						fileVisitor.walk(Parser.parse(source: source))
@@ -552,11 +551,9 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 		}
 		var typeNames = Set<String>()
 		var importStatements = [ImportStatement]()
-		var paths = [String]()
-		var contents = [Data?]()
+		var filesRead = [GenerateSkip.FileRead]()
 		for await file in taskGroup {
-			paths.append(file.path)
-			contents.append(file.contents)
+			filesRead.append(file.read)
 			if let declarations = file.declarations {
 				typeNames.formUnion(declarations.typeNames)
 				importStatements += declarations.importStatements
@@ -564,7 +561,8 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 		}
 		return OwnFilesAndRead(
 			ownFiles: FulfillerImports.OwnFiles(typeNames: typeNames, importStatements: importStatements),
-			read: GenerateSkip.OwnFilesRead(paths: paths, contents: contents),
+			importStatements: importStatements,
+			read: filesRead,
 		)
 	}
 }
@@ -572,7 +570,9 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 /// What `ownFiles(at:conditionalCompilation:)` returns.
 struct OwnFilesAndRead: Sendable {
 	let ownFiles: FulfillerImports.OwnFiles
-	let read: GenerateSkip.OwnFilesRead
+	/// The imports the files spell, in any order.
+	let importStatements: [ImportStatement]
+	let read: [GenerateSkip.FileRead]
 }
 
 /// What `ownFiles(at:conditionalCompilation:)` reads of one file. A struct, never a tuple (`taskGroupTupleElement` in
@@ -584,9 +584,7 @@ private struct OwnFile: Sendable {
 		let importStatements: [ImportStatement]
 	}
 
-	let path: String
-	/// The bytes read, or `nil` where none could be.
-	let contents: Data?
+	let read: GenerateSkip.FileRead
 	let declarations: Declarations?
 }
 

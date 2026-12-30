@@ -127,13 +127,13 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 
 	/// The library’s module only imports the protocol of its place. Each build system tells SafeDI by other means which modules
 	/// that import can lead to, and the app stops with each.
-	@Test(arguments: PlacesProtocol.allCases, MultiModuleIntegration.allCases)
-	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlacesProtocolBesideAnotherModulesOfTheName(origin: PlacesProtocol, integration: MultiModuleIntegration) async throws {
+	@Test(arguments: PlacesProtocol.allCases, integrationsInBothOrders)
+	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForThePlacesProtocolBesideAnotherModulesOfTheName(origin: PlacesProtocol, run: (integration: MultiModuleIntegration, reversed: Bool)) async throws {
 		try await expectSwiftRefusesApp(
-			Self.appSeeingTwoProtocols(placesProtocol: origin, modulesWithoutSafeDI: integration == .moduleInfo ? ["Kit"] : [], listing: "Kit.Badge", otherNamed: "Badge"),
+			Self.appSeeingTwoProtocols(placesProtocol: origin, modulesWithoutSafeDI: run.integration == .moduleInfo ? ["Kit"] : [], listing: "Kit.Badge", otherNamed: "Badge"),
 			message: "'Badge' is ambiguous for type lookup in this context",
-			reversed: false,
-			integration: integration,
+			reversed: run.reversed,
+			integration: run.integration,
 		)
 	}
 
@@ -150,13 +150,26 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		)
 	}
 
-	/// The same apps, but the list names the other module’s protocol, which the library’s module can’t mean.
-	@Test(arguments: PlacesProtocol.allCases, [false, true])
+	/// The same apps, but the list names the other module’s protocol, which the library’s module can’t mean. No build system
+	/// hands SafeDI the files of the two modules that declare the protocols.
+	@Test(arguments: PlacesProtocol.allCases, integrationsInBothOrders)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceEmpty_whenAppListsTypeForAnotherModulesProtocolBesideThePlacesImportedOne(origin: PlacesProtocol, reversed: Bool) async throws {
+	mutating func generate_leavesPlaceEmpty_whenAppListsTypeForAnotherModulesProtocolBesideThePlacesImportedOne(origin: PlacesProtocol, run: (integration: MultiModuleIntegration, reversed: Bool)) async throws {
 		try await expectSameValuesAsOneModule(
 			{ Self.appSeeingTwoProtocols(placesProtocol: $0 == "Badge" ? origin : .imported, modulesWithoutSafeDI: ["Kit", "Signs"], listing: $0 == "Badge" ? "Signs.Badge" : $0, otherNamed: $0) },
-			reversed: reversed,
+			reversed: run.reversed,
+			integration: run.integration,
+		)
+	}
+
+	/// The app doesn’t import the module of the place’s protocol at all.
+	@Test(arguments: integrationsInBothOrders)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenAppSeesOnlyTheOtherModulesProtocolOfTheName(run: (integration: MultiModuleIntegration, reversed: Bool)) async throws {
+		try await expectSameValuesAsOneModule(
+			{ Self.appSeeingTwoProtocols(placesProtocol: .imported, modulesWithoutSafeDI: ["Kit", "Signs"], appImportsPlacesProtocol: false, listing: $0 == "Badge" ? "Signs.Badge" : $0, otherNamed: $0) },
+			reversed: run.reversed,
+			integration: run.integration,
 		)
 	}
 
@@ -250,24 +263,51 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 	}
 
 	/// The protocol of the place comes from a system module, whose files no build system hands SafeDI.
-	@Test(arguments: MultiModuleIntegration.allCases)
-	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForTheSystemProtocolOfThePlaceBesideAnotherModulesOfTheName(integration: MultiModuleIntegration) async throws {
+	@Test(arguments: integrationsInBothOrders)
+	mutating func generate_writesCodeSwiftRefuses_whenAppListsTypeForTheSystemProtocolOfThePlaceBesideAnotherModulesOfTheName(run: (integration: MultiModuleIntegration, reversed: Bool)) async throws {
 		try await expectSwiftRefusesApp(
 			Self.appSeeingSystemProtocol(isPlaces: true, isListed: true, otherNamed: "NSLocking"),
 			message: "'NSLocking' is ambiguous for type lookup in this context",
-			reversed: false,
-			integration: integration,
+			reversed: run.reversed,
+			integration: run.integration,
+		)
+	}
+
+	/// The library’s module gets the system module’s protocol from another module’s file that holds nothing but the import, so
+	/// only a run that reads that file can tell.
+	@Test(arguments: [false, true])
+	mutating func generate_writesCodeSwiftRefuses_whenPlacesSystemProtocolIsReExportedByFileWithoutSafeDIWithTheSwiftPackagePlugin(reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(
+			Self.appSeeingSystemProtocol(isPlaces: true, isPlacesReExported: true, isListed: true, otherNamed: "NSLocking"),
+			message: "'NSLocking' is ambiguous for type lookup in this context",
+			reversed: reversed,
+			integration: .swiftPackagePlugin,
 		)
 	}
 
 	/// One of the place and the app’s list means the system module’s protocol, and the other one `Signs`’ of the same name.
-	@Test(arguments: [true, false], MultiModuleIntegration.allCases)
+	@Test(arguments: [true, false], integrationsInBothOrders)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceEmpty_whenOnlyOneOfPlaceAndListMeansTheSystemProtocolOfTheName(isPlaces: Bool, integration: MultiModuleIntegration) async throws {
+	mutating func generate_leavesPlaceEmpty_whenOnlyOneOfPlaceAndListMeansTheSystemProtocolOfTheName(isPlaces: Bool, run: (integration: MultiModuleIntegration, reversed: Bool)) async throws {
 		try await expectSameValuesAsOneModule(
 			{ Self.appSeeingSystemProtocol(isPlaces: isPlaces, isListed: !isPlaces, otherNamed: $0 == "Badge" ? "NSLocking" : $0) },
-			reversed: false,
-			integration: integration,
+			reversed: run.reversed,
+			integration: run.integration,
+		)
+	}
+
+	/// No build system hands SafeDI the files of `Signs`, whose protocol the app lists its type for.
+	@Test(arguments: integrationsInBothOrders)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceEmpty_whenPlaceMeansTheSystemProtocolAndListThatOfModuleWithoutFilesToRead(run: (integration: MultiModuleIntegration, reversed: Bool)) async throws {
+		try await expectSameValuesAsOneModule(
+			{
+				var app = Self.appSeeingSystemProtocol(isPlaces: true, isListed: false, otherNamed: $0 == "Badge" ? "NSLocking" : $0)
+				app.moduleNamesNotRunningSafeDI = ["Signs"]
+				return app
+			},
+			reversed: run.reversed,
+			integration: run.integration,
 		)
 	}
 
@@ -283,6 +323,10 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	private static let integrationsInBothOrders = MultiModuleIntegration.allCases.flatMap { integration in
+		[false, true].map { (integration: integration, reversed: $0) }
+	}
 
 	private var filesToDelete: [URL]
 
@@ -397,7 +441,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 
 	/// The app sees the protocol of the library’s place and `Signs`’ of the name `otherName`, and lists its `Medal` for one of
 	/// the two. The modules without SafeDI are those that no module info tells of.
-	private static func appSeeingTwoProtocols(placesProtocol: PlacesProtocol, modulesWithoutSafeDI: Set<String>, listing listed: String, otherNamed otherName: String) -> LibraryOwnTreeApp {
+	private static func appSeeingTwoProtocols(placesProtocol: PlacesProtocol, modulesWithoutSafeDI: Set<String>, appImportsPlacesProtocol: Bool = true, listing listed: String, otherNamed otherName: String) -> LibraryOwnTreeApp {
 		var app = app("two-protocols", """
 		// module: Kit package: Shop
 		public protocol Badge: Sendable {}
@@ -419,7 +463,7 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 		// module: Signs package: Shop
 		public protocol \(otherName): Sendable {}
 		// module: App package: Shop
-		import Kit
+		\(appImportsPlacesProtocol ? "import Kit" : "")
 		import Signs
 		import Social
 		@Instantiable(fulfillingAdditionalTypes: [(any \(listed)).self])
@@ -438,16 +482,18 @@ struct SafeDIToolLibraryEmptyPlaceTypeNameTests: ~Copyable {
 	}
 
 	/// The app sees `Foundation`’s protocol `NSLocking` and `Signs`’ of the name `otherName`. `isPlaces` says whether the
-	/// library’s place means `Foundation`’s, and `isListed` whether the app lists its `Medal` for that one.
-	private static func appSeeingSystemProtocol(isPlaces: Bool, isListed: Bool, otherNamed otherName: String) -> LibraryOwnTreeApp {
+	/// library’s place means `Foundation`’s, `isPlacesReExported` whether the library’s module gets it from the module `Core`
+	/// alone, and `isListed` whether the app lists its `Medal` for that one.
+	private static func appSeeingSystemProtocol(isPlaces: Bool, isPlacesReExported: Bool = false, isListed: Bool, otherNamed otherName: String) -> LibraryOwnTreeApp {
 		let placesProtocol = isPlaces ? "NSLocking" : otherName
 		let listedProtocol = isListed ? "Foundation.NSLocking" : otherName == "NSLocking" ? "Signs.NSLocking" : otherName
 		// Each module depends on those before it, and the library’s module on `Signs` only where the place’s protocol is there.
 		let signs = "// module: Signs package: Shop\npublic protocol \(otherName) {}"
 		return app("system-protocol", """
 		\(isPlaces ? "" : signs)
+		\(isPlacesReExported ? "// module: Core package: Shop\n@_exported import Foundation" : "")
 		// module: Social package: Shop
-		import \(isPlaces ? "Foundation" : "Signs")
+		import \(isPlacesReExported ? "Core" : isPlaces ? "Foundation" : "Signs")
 		@Instantiable(generateDependencyTree: true)
 		public final class Page: Instantiable {
 			public init(place: (any \(placesProtocol))?) { self.place = place }

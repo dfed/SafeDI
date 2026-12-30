@@ -111,6 +111,11 @@ struct ModuleFixture {
 		self.deletesSwiftFilesAfterRunning = deletesSwiftFilesAfterRunning
 	}
 
+	/// The directory of the module’s package beneath `fixtureRoot`.
+	func packageDirectory(under fixtureRoot: URL) -> URL {
+		(isCheckoutPackage ? fixtureRoot.appendingPathComponent("checkouts") : fixtureRoot).appendingPathComponent(packageName)
+	}
+
 	let name: String
 	let packageName: String
 	let swiftFileContent: [String]
@@ -462,8 +467,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	// use is a checkout package's directory, whose files the plugin leaves out of the CSV.
 	var writtenModules = [WrittenModule]()
 	for module in modules {
-		let packageDirectory = (module.isCheckoutPackage ? fixtureRoot.appendingPathComponent("checkouts") : fixtureRoot)
-			.appendingPathComponent(module.packageName)
+		let packageDirectory = module.packageDirectory(under: fixtureRoot)
 		let sourceDirectory = packageDirectory.appendingPathComponent("Sources").appendingPathComponent(module.name)
 		try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
 		func resolvingPlaceholders(in content: String) -> String {

@@ -459,7 +459,8 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	/// module before it.
 	var dependsOnlyOnImports = false
 
-	/// The modules that a Bazel or Tuist project builds without SafeDI (`ModuleFixture.runsSafeDI`).
+	/// The modules that a Bazel or Tuist project builds without SafeDI (`ModuleFixture.runsSafeDI`), and whose files the
+	/// SwiftPM plugin leaves out, as it does those of a package that SwiftPM fetched.
 	var moduleNamesNotRunningSafeDI = Set<String>()
 
 	/// The expression both sides evaluate.
@@ -488,6 +489,7 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 				packageName: section.packageName,
 				swiftFileContentByFilePath: ["\(section.name).swift": section.source],
 				dependencies: sections.prefix(index).map(\.name).filter { !dependsOnlyOnImports || section.source.contains("import \($0)\n") },
+				isCheckoutPackage: moduleNamesNotRunningSafeDI.contains(section.name),
 				runsSafeDI: !moduleNamesNotRunningSafeDI.contains(section.name),
 				compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode ?? self.swiftLanguageMode),
 			)

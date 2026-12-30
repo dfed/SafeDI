@@ -289,7 +289,20 @@ enum GenerateSkip {
 
 	// MARK: Own files
 
-	/// The module's own files as a generated file's imports read them (`FulfillerImports.OwnFiles`): their paths, and a
+	/// A file as the run read it.
+	struct FileRead: Sendable {
+		init(path: String, contents: Data?) {
+			self.path = path
+			checksum = contents.map { Checksum(of: $0) }
+		}
+
+		let path: String
+		/// The checksum of the bytes read, or `nil` where none could be.
+		let checksum: Checksum?
+	}
+
+	/// The module's own files as a generated file's imports read them (`FulfillerImports.OwnFiles`), and the files whose
+	/// imports tell what a place's type means (`Generate.importStatementsOfModulesWithClaimedPlaces`): their paths, and a
 	/// checksum of the bytes the read found in each, or of its being unreadable.
 	struct OwnFilesRead: BinaryCodable, Equatable, Sendable {
 		/// The checksum of the files at `paths` as they are now.
@@ -300,17 +313,20 @@ enum GenerateSkip {
 
 		/// The checksum of `contents`, each the bytes read from the path at its index, or `nil` where none could be read.
 		init(paths: [String], contents: [Data?]) {
+			self.init(files: zip(paths, contents).map { FileRead(path: $0, contents: $1) })
+		}
+
+		init(files: [FileRead]) {
 			var bytes = [UInt8]()
-			for (path, content) in zip(paths, contents).sorted(by: { $0.0 < $1.0 }) {
-				bytes.append(contentsOf: "\(path)\n".utf8)
-				if let content {
-					let checksum = Checksum(of: content)
+			for file in files.sorted(by: { $0.path < $1.path }) {
+				bytes.append(contentsOf: "\(file.path)\n".utf8)
+				if let checksum = file.checksum {
 					bytes.append(contentsOf: "\(checksum.first) \(checksum.second) \(checksum.length)\n".utf8)
 				} else {
 					bytes.append(contentsOf: "unreadable\n".utf8)
 				}
 			}
-			self.paths = paths.sorted()
+			paths = files.map(\.path).sorted()
 			checksum = Checksum(of: bytes)
 		}
 
@@ -334,13 +350,18 @@ enum GenerateSkip {
 	}
 
 	/// What a run read of its module's own files, which the generator reads at most once, when a generated file's header
-	/// needs to know them. It lives as long as the run.
+	/// needs to know them, and of the files whose imports tell what a place's type means. It lives as long as the run.
 	actor OwnFilesReadLog {
-		private(set) var read: OwnFilesRead?
-
-		func record(_ read: OwnFilesRead) {
-			self.read = read
+		/// What the run read, or `nil` where it read none of these files.
+		var read: OwnFilesRead? {
+			files.isEmpty ? nil : OwnFilesRead(files: files)
 		}
+
+		func record(_ files: [FileRead]) {
+			self.files += files
+		}
+
+		private var files = [FileRead]()
 	}
 
 	// MARK: Record
