@@ -363,19 +363,22 @@ extension StoredPublicMockPlan {
 			&& Set(GenerationWork.taking(holes, by: .readingLevelsRecords).lazy.map(\.fillCaseKey)).count == holes.count
 	}
 
-	/// Whether a module that reads `record` takes the plan's places in the plan's order, each handed what the plan says.
+	/// Whether a module that reads `record` takes the plan's places in the plan's order, each handed what the plan says. The values
+	/// are compared a place at a time, and no farther than to the first that differs: reading them back is a third of the work of a
+	/// mock whose plan the record can't hold, as one of a ring that is entered at each of its types.
 	private func readsBack(_ record: LevelsRecord) -> Bool {
-		let placesInFile = record.placesHandedToCallers().holes
-		let ordered = positions(ofPlacesInFile: placesInFile).map { holes[$0] }
-		return placesInFile.map(\.builtPlace).uniqued() == ordered.map(\.builtPlace).uniqued()
-			&& Self.valuesByPlace(placesInFile) == Self.valuesByPlace(ordered)
+		let waysInFile = record.placesHandedToCallers().holes
+		let ways = positions(ofPlacesInFile: waysInFile).map { holes[$0] }
+		let places = ways.map(\.builtPlace).uniqued()
+		guard waysInFile.map(\.builtPlace).uniqued() == places else { return false }
+		let waysByPlaceInFile = Dictionary(grouping: waysInFile, by: \.builtPlace)
+		let waysByPlace = Dictionary(grouping: ways, by: \.builtPlace)
+		return places.allSatisfy { Self.values(on: waysByPlaceInFile[$0, default: []]) == Self.values(on: waysByPlace[$0, default: []]) }
 	}
 
-	/// What a caller reads of the values each of `places` is handed, on every way of one builder to it.
-	private static func valuesByPlace(_ places: [SeamSignature.Hole]) -> [LevelsRecord.BuiltPlace: ValuesAtPlace] {
-		places
-			.reduce(into: [LevelsRecord.BuiltPlace: ValuesAtPlace]()) { $0[$1.builtPlace, default: ValuesAtPlace()].add($1) }
-			.mapValues(\.asReadByFill)
+	/// What a caller reads of the values a place is handed on `ways`, all those of one builder to it.
+	private static func values(on ways: [SeamSignature.Hole]) -> ValuesAtPlace {
+		ways.reduce(into: ValuesAtPlace()) { $0.add($1) }.asReadByFill
 	}
 
 	/// What decides which reads a fill of a place may make and what they give it, whatever says it: neither why a value is out of

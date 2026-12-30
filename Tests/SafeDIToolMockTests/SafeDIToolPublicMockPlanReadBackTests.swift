@@ -1320,7 +1320,67 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(count.elementCount == 0)
 	}
 
+	/// The check that a file's record says what the plan does stops at the first place that differs, wherever it is: `Stand` opens
+	/// a row of four stalls, in a plain and in a `@Sendable` function, and the record is one of a `Stand` whose first or last stall
+	/// makes a `lamp` more.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func holdingRecordForFile_holdsNone_whenTheRecordDiffersAtTheFirstOrTheLastPlace() async throws {
+		let plan = try await planOfStand(stallWithLamp: nil)
+		var work = [Int]()
+		for stallWithLamp in [nil, 0, 3] {
+			let count = GenerationWorkCount(of: [.readingLevelsRecords])
+			let otherPlan = try await planOfStand(stallWithLamp: stallWithLamp)
+			let planWithRecord = GenerationWork.$observer.withValue(count.observer) {
+				StoredPublicMockPlan(
+					mockedType: plan.mockedType,
+					parameters: plan.parameters,
+					noTierParameters: plan.noTierParameters,
+					tiers: plan.tiers,
+					guardTypeName: plan.guardTypeName,
+					holes: plan.holes,
+					builders: plan.builders,
+					scopeEnums: plan.scopeEnums,
+					receivers: plan.receivers,
+					typesDeclaredEscaping: plan.typesDeclaredEscaping,
+					recordInFile: otherPlan.recordInFile,
+				).holdingRecordForFile()
+			}
+			#expect((planWithRecord != nil) == (stallWithLamp == nil), "stall \(String(describing: stallWithLamp))")
+			work.append(count.elementCount)
+		}
+		#expect(work == [288, 196, 280])
+	}
+
 	// MARK: Private
+
+	/// The plan that the module's file holds of `Stand.mock()`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func planOfStand(stallWithLamp: Int?) async throws -> StoredPublicMockPlan {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: ["""
+			import SafeDI
+
+			\((0..<4).map { "public protocol Gate\($0): AnyObject, Sendable {}" }.joined(separator: "\n"))
+
+			\(Self.type("Lamp", properties: []))
+
+			\((0..<4).map { (number: Int) in Self.type("Stall\(number)", properties: (number == stallWithLamp ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated public let gate\(number): any Gate\(number)"]) }.joined(separator: "\n\n"))
+
+			\(Self.type("Row", properties: (0..<4).map { "@Instantiated public let stall\($0): Stall\($0)" }))
+
+			\(Self.type("Stand", attribute: "(generateMock: .public)", initializerAccess: "", properties: [
+				"@Instantiated public let rowBuilder: Instantiator<Row>",
+				"@Instantiated public let rowSendableBuilder: SendableInstantiator<Row>",
+			]))
+			"""],
+			buildCombinedOutput: true,
+			filesToDelete: &filesToDelete,
+			moduleMembershipArguments: ["--module-name", "Fair", "--package-name", "shop"],
+		)
+		let plans = try ModuleInfoFile(moduleInfoData: Data(contentsOf: URL(fileURLWithPath: output.writtenModuleInfoOutputPath))).publicMockPlans.decoded
+		return try #require(plans.first { $0.mockedType.asSource == "Stand" })
+	}
 
 	private var filesToDelete: [URL]
 
