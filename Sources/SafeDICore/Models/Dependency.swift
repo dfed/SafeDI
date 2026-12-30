@@ -361,6 +361,9 @@ public struct Dependency: Codable, Hashable, Sendable {
 	static let sendableErasedInstantiatorType = "SendableErasedInstantiator"
 	static let lazilyInstantiatedType = "LazilyInstantiated"
 	static let sendableLazilyInstantiatedType = "SendableLazilyInstantiated"
+	/// What generated code creates a value in that a type declares as a `LazilyInstantiated` and a `Sendable` builder reads too
+	/// (`RootReads.itemsSharingCreation`). No type may declare a property of it.
+	static let sharedLazyValueType = "__safeDI_SharedLazyValue"
 	/// The name of SafeDI's own module, which may qualify the names of its macros and wrappers.
 	static let safeDIModuleName = "SafeDI"
 

@@ -287,11 +287,7 @@ public actor DependencyTreeGenerator {
 					await imports(importStatements + mockImportStatements, building: file.fulfillers, forUnconditionalCode: { dependencyTreeCode() + "\n\n" + mockCode() }, mockCode: nil, ownFilesRead: &ownFilesRead)
 				}
 			}
-			let code = switch file.content {
-			case let .dependencyTree(code), let .mock(code, _): code()
-			case let .dependencyTreeAndMock(dependencyTreeCode, mockCode, _): dependencyTreeCode() + mockCode()
-			}
-			headers.append(Self.fileHeader(importing: imports) + (code.contains("__safeDI_SharedLazyValue<") ? Self.sharedLazyValue : ""))
+			headers.append(Self.fileHeader(importing: imports))
 		}
 		return headers
 	}
@@ -1156,42 +1152,6 @@ public actor DependencyTreeGenerator {
 	/// module generates, whose trees it validates as it validates a root's, with what each tree receives from outside
 	/// the seam fulfilled by the seam's parameters.
 	lazy var validatedRootInstantiables: Set<TypeDescription> = rootInstantiables.union(generatedSeamTypes)
-
-	private static let sharedLazyValue = """
-	import class Foundation.NSRecursiveLock
-
-	/// Creates a lazy value that a `Sendable` builder reads once, whichever thread reads it first.
-	private final class __safeDI_SharedLazyValue<Value: Sendable>: @unchecked Sendable {
-	    init(_ create: @escaping @Sendable () -> Value) {
-	        state = .waiting(create)
-	    }
-
-	    var instance: Value {
-	        lock.lock()
-	        defer { lock.unlock() }
-	        switch state {
-	        case let .created(value):
-	            return value
-	        case let .waiting(create):
-	            let value = create()
-	            // `create` may have read `instance` itself: that read’s value is everyone’s.
-	            if case let .created(first) = state { return first }
-	            state = .created(value)
-	            return value
-	        }
-	    }
-
-	    private enum State {
-	        case waiting(@Sendable () -> Value)
-	        case created(Value)
-	    }
-
-	    private let lock = NSRecursiveLock()
-	    private var state: State
-	}
-
-
-	"""
 
 	private static func fileHeader(importing imports: String) -> String {
 		let importsWhitespace = imports.isEmpty ? "" : "\n"
