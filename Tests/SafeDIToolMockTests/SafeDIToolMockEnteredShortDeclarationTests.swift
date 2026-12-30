@@ -193,12 +193,13 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 		var program = Self.comparison
 		var comparisons = [String]()
 		for form in [MockEnteredPlacesDeclarationForm.plain, .sendable] {
-			for leavesOut in [false, true] {
-				for readsFieldBeforeNearest in [false, true] {
+			for (leavesOut, findsNearestLeftOut) in [(false, false), (true, false)] + (form == .plain ? [] : [(true, true)]) {
+				for readsFieldBeforeNearest in findsNearestLeftOut ? [false] : [false, true] {
 					let use = MockEnteredPlacesUse(
 						entersNearest: true,
 						passes: true,
 						leavesOut: leavesOut,
+						findsNearestLeftOut: findsNearestLeftOut,
 						leavesRepeatsOut: leavesOut && readsFieldBeforeNearest,
 						readsFieldBeforeNearest: readsFieldBeforeNearest,
 						sharesWalkKeys: readsFieldBeforeNearest,
@@ -212,6 +213,7 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 						entersNearest: use.entersNearest,
 						passes: use.passes,
 						leavesOut: use.leavesOut,
+						findsNearestLeftOut: use.findsNearestLeftOut,
 						leavesRepeatsOut: use.leavesRepeatsOut,
 						readsFieldBeforeNearest: use.readsFieldBeforeNearest,
 						sharesWalkKeys: use.sharesWalkKeys,
@@ -292,7 +294,8 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 
 	/// An enum that holds one form's declaration and makes a random call on it: one of each slot in five of eight, else one
 	/// that enters the nearest place of a type or only passes. As a mock's calls do, slots 0 and 3 hand the number of the
-	/// walk key they share, which follows the slots, and slots 1 and 4 each a number for the way they build their type.
+	/// walk key they share, which follows the slots, and slots 1 and 4 each a number for the way they build their type. Where
+	/// a place may ask for the nearest one left out, slots 1 and 4 do.
 	private static func walker(named name: String, declaration: [String], use: MockEnteredPlacesUse) -> [String] {
 		let held = use.leavesOut ? "(call.isCut ? entered.leavingOut : entered)" : "entered"
 		let slots = (0..<6).map { slot -> String in
@@ -300,7 +303,7 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 			let withoutOverrides = use.leavesRepeatsOut ? ", withoutOverrides: Configuration\(slot % 3)(1000 + call.number)" : ""
 			return use.readsFieldBeforeNearest
 				? "        case (0...5, \(slot)): return handed(\(held).enteringFieldFirst(\(slot), \(handed), ownFieldLeftOut: call.isCut\(slot % 3 == 0 ? ", sharedWalkKey: 6\(withoutOverrides)" : "")\(slot % 3 == 1 ? ", builtAlike: \(slot / 3)" : "")))"
-				: "        case (0...5, \(slot)): return handed(\(held).entering(\(slot), \(handed)\(slot % 3 == 2 ? "" : ", nearestOfType: true")))"
+				: "        case (0...5, \(slot)): return handed(\(held).entering(\(slot), \(handed)\(slot % 3 == 2 ? "" : ", nearestOfType: true")\(use.findsNearestLeftOut && slot % 3 == 1 ? ", nearestLeftOut: true" : "")))"
 		}
 		var lines = ["enum \(name) {"]
 		lines += declaration.dropLast().map { "    \($0)" }

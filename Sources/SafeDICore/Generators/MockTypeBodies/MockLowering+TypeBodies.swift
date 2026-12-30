@@ -34,10 +34,21 @@ extension MockLowering {
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let hiddenValues = types.valuesKeptByLoops.hidden(inMockWriting: reads, of: module)
 		reads.leaveOut(hiddenValues.rowsLeftOut)
-		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues)
+		let slotsFollowingNearestLeftOut = types.places.slotsFollowingNearestLeftOut(ofMockWriting: reads, isPublic: publicMock != nil, in: module)
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, slotsFollowingNearestLeftOut: slotsFollowingNearestLeftOut, hiddenValues: hiddenValues)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
+		moduleEnteredPlacesUse?.findsNearestLeftOut = !slotsFollowingNearestLeftOut.isEmpty
+		if publicMock != nil, !slotsFollowingNearestLeftOut.isEmpty {
+			let bodiesTakingPlaces = reads.functions.map(\.body).filter { types.places.takesPlaces[$0] }
+			GenerationWork.record(bodiesTakingPlaces.reduce(0) { $0 + module.bodies[$1].calls.count }, by: .findingPlacesOfMockTypes)
+			moduleEnteredPlacesUse?.findsNearestLeftOutInPlainPlaces = bodiesTakingPlaces.contains { body in
+				zip(module.bodies[body].calls, types.places.calls[body]).contains { call, entered in
+					!types.places.takesSendablePlaces[Int(call.body)] && form.followsNearestLeftOut(entered, calling: Int(call.body))
+				}
+			}
+		}
 		moduleEnteredPlacesUse?.hidesValues = !hiddenValues.valuesAskedFor.isEmpty
 		moduleEnteredPlacesUse?.keepsValuesHidden = !hiddenValues.valuesAskedFor.isEmpty && reads.functions.contains { module.bodies[$0.body].calls.contains { !hiddenValues.valuesHidden(by: $0).forGood.isEmpty } }
 		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }

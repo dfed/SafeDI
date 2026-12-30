@@ -48,6 +48,11 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let passes: Bool
 	/// Whether some call enters a place left out, or from one entered so.
 	let leavesOut: Bool
+	/// Whether some call that reads its caller’s configuration has its place entered left out where the nearest place of its
+	/// type was (`MockTypePlaces.slotsFollowingNearestLeftOut(ofMockWriting:isPublic:in:)`).
+	var findsNearestLeftOut = false
+	/// Whether such a call takes plain places. Only a public mock's does.
+	var findsNearestLeftOutInPlainPlaces = false
 	/// Whether some call hands a configuration without overrides beside its own field (`MockTypePlaces.leavesRepeatsOut`).
 	var leavesRepeatsOut = false
 	/// Whether the calls read their own field before the nearest of their type.
@@ -93,6 +98,7 @@ extension MockEnteredPlacesUse {
 			entersNearest: uses.contains(where: \.entersNearest),
 			passes: uses.contains(where: \.passes),
 			leavesOut: uses.contains(where: \.leavesOut),
+			findsNearestLeftOut: uses.contains { form == .plain ? $0.findsNearestLeftOutInPlainPlaces : $0.findsNearestLeftOut },
 			leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
 			readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
 			alsoEntersNearestFirst: uses.contains(where: \.readsFieldBeforeNearest) && uses.contains { !$0.readsFieldBeforeNearest && $0.slotCount > 0 },

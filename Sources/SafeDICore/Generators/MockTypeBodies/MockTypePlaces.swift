@@ -458,7 +458,7 @@ struct MockTypePlaces: Sendable {
 	}
 
 	/// A configuration a place holds: a type's, built the one way.
-	private struct Configuration: Hashable {
+	struct Configuration: Hashable {
 		init(of body: TypeBody) {
 			type = body.scope.instantiable.concreteInstantiable
 			usesHandWrittenMock = body.usesHandWrittenMock
