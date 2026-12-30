@@ -197,14 +197,11 @@ extension SeamSignature.Places {
 
 		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
 		private static func declaration(before index: Int, at position: Int, ofLabel label: String, along route: Route, places: SeamSignature.Places) -> Declaration? {
-			for (candidatePosition, level) in route.levels.enumerated().prefix(position + 1).reversed() {
+			route.levels.enumerated().prefix(position + 1).reversed().lazy.compactMap { candidatePosition, level in
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				let end = candidatePosition == position ? index : declarations.count
-				if let earlier = declarations[..<end].lastIndex(where: { $0.field.property.label == label }) {
-					return places.declaration(level: level, declaration: earlier)
-				}
-			}
-			return nil
+				return declarations[..<end].lastIndex { $0.field.property.label == label }.map { places.declaration(level: level, declaration: $0) }
+			}.first
 		}
 	}
 

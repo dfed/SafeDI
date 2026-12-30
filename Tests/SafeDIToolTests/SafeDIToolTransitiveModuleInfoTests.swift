@@ -2206,6 +2206,36 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheModuleBeneathThatFillsTheHole_whenAnotherListedModulesSeamReadsItToo() async throws {
+		// `Sub`'s seam builds `Impl`'s type, so `Sub`'s file names what `Impl` declares, though `App` has not read `Impl`. No tree
+		// that passes `SeamModule`'s hole goes through `Sub`'s seam, so the hole is `App`'s to fill, and `App` reads `Impl` for it.
+		func modules(appDependencies: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\n\n" + Self.leafTrackerImplementation], dependencies: ["Core"]),
+				ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Core\nimport Impl\n\n" + seamFixtureType(named: "SubFeature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core", "Impl"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport SeamModule\nimport Sub\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let feature: Feature"])], dependencies: appDependencies),
+			]
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Core", "SeamModule", "Sub"]),
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			filesToDelete: &filesToDelete,
+		)
+		let reference = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Core", "Impl", "SeamModule", "Sub"]),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == reference.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Core", "Impl", "SeamModule", "Sub"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsTheHoleInsteadOfTakingABuilder_whenASeamCallsAnotherModulesSeamAndAModuleBeneathDeclaresTheFill() async throws {
 		func modules(appDependencies: [String]) -> [ModuleFixture] {
 			[
