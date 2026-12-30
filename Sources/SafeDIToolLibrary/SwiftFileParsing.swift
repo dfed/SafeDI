@@ -566,26 +566,33 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 	}
 }
 
-/// The imports of the modules named `moduleNames` that the files at `filePaths` spell in the clauses `evaluator` selects,
-/// perhaps among others, in any order, beside a checksum of the bytes read from each file. Each file is read once, in
-/// parallel. An import of a module spells its name, so a file is parsed only as far as the last line that spells one of the
-/// names, and one that spells none isn’t parsed: to read the bytes takes a small part of the time to parse them.
+/// The imports of the modules named `moduleNames` that the files at `filePaths`, spelled as `projectFilePaths` spells them,
+/// hold in the clauses `evaluator` selects, perhaps among others, in any order, beside a checksum of the bytes read from
+/// each file. Each file is read once, in parallel. An import of a module spells its name, so a file is parsed only as far
+/// as the last line that spells one of the names, and one that spells none isn’t parsed: to read the bytes takes a small
+/// part of the time to parse them.
 func importStatements(
 	ofModulesNamed moduleNames: Set<String>,
 	inFilesAt filePaths: [String],
+	spelledBy projectFilePaths: ProjectFilePaths,
 	conditionalCompilation evaluator: ConditionalCompilationEvaluator,
 ) async -> ImportStatementsAndRead {
-	let spelledModuleNames = moduleNames.map { Data($0.utf8) }
+	let spelledModuleNames = moduleNames.map { Array($0.utf8) }
 	return await withTaskGroup(
 		of: ImportStatementsAndRead.self,
 		returning: ImportStatementsAndRead.self,
 	) { taskGroup in
 		for filePath in filePaths {
 			taskGroup.addTask {
+				let filePath = projectFilePaths.projectFilePath(of: filePath).path
 				// safedi-source-rule: allow outsideRead — the files whose imports tell what a place’s type means, logged and checksummed into the generate record (`GenerateSkip.OwnFilesRead`), which a skip compares.
 				let contents = FileManager.default.contents(atPath: filePath)
 				var importStatements = [ImportStatement]()
-				if let contents, let endOfLastName = spelledModuleNames.compactMap({ contents.range(of: $0, options: .backwards)?.upperBound }).max() {
+				// The quick search finds the few files that spell a name; only there does the slower one look for the last.
+				let namesSpelled = spelledModuleNames.filter { name in
+					contents?.withUnsafeBytes { $0.withMemoryRebound(to: UInt8.self) { $0.containsBytes(of: name) } } ?? false
+				}
+				if let contents, let endOfLastName = namesSpelled.compactMap({ contents.range(of: Data($0), options: .backwards)?.upperBound }).max() {
 					let endOfLine = contents[endOfLastName...].firstIndex(of: UInt8(ascii: "\n")) ?? contents.endIndex
 					let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
 					fileVisitor.walk(Parser.parse(source: String(decoding: contents[..<endOfLine], as: UTF8.self)))

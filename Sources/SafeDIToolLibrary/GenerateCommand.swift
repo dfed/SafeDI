@@ -1669,7 +1669,8 @@ public struct Generate: AsyncParsableCommand {
 		for moduleName in moduleNames {
 			let importStatementsAndRead = await importStatements(
 				ofModulesNamed: claimedModuleNames,
-				inFilesAt: membership.filePaths(ofModuleNamed: moduleName).map { comparisonFilePaths.projectFilePath(of: $0).path },
+				inFilesAt: membership.filePaths(ofModuleNamed: moduleName),
+				spelledBy: comparisonFilePaths,
 				conditionalCompilation: evaluator,
 			)
 			importStatementsByModuleName[moduleName] = importStatementsAndRead.importStatements
