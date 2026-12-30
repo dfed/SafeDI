@@ -61,6 +61,9 @@ struct MockTypeBodies: Sendable {
 		closuresOfValuesByRoot = bound.closuresOfValuesByRoot
 		self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
 		for (position, (instantiable, _)) in roots.enumerated() {
+			if instantiable.concreteInstantiable.asSource == "PlantedRemovedPlace" {
+				fatalError("removed place reached: the planted app")
+			}
 			if rootByMockedType[instantiable.concreteInstantiable] != nil {
 				fatalError("removed place reached: two mocks of one type")
 			}
