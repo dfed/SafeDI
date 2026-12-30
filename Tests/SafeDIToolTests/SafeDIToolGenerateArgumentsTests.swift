@@ -129,6 +129,12 @@ struct SafeDIToolGenerateArgumentsTests {
 		["generate", "--include", "--module-name", "Lamps"],
 		["generate", "--include", "Sources", ""],
 		["generate", "--include=Sources"],
+		["generate", "-sources.csv"],
+		["-sources.csv"],
+		["generate", "--module-name", "-Lamps"],
+		["generate", "--module-name=-Lamps"],
+		["generate", "--include", "Sources", "-Generated"],
+		["generate", "--unknown=value"],
 		["generate", "--include", "Sources", "--include", "Generated"],
 		["generate", "--split-combined-output-mocks=true"],
 	])
@@ -136,4 +142,37 @@ struct SafeDIToolGenerateArgumentsTests {
 	func init_returnsNil_whenArgumentsAreSpelledAnotherWay(arguments: [String]) {
 		#expect(Generate(spelledPlainly: arguments)?.optionValuesDigested.map(\.value) == nil)
 	}
+
+	@Test(arguments: argumentPieces)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func init_readsOnlyWhatArgumentParserReadsAlike_whenPiecesOfArgumentsAreCombined(first: String) throws {
+		let combinations = [[first]] + Self.argumentPieces.flatMap { second in
+			[[first, second]] + Self.argumentPieces.map { [first, second, $0] }
+		}
+		for combination in combinations {
+			for arguments in [combination, ["generate"] + combination] {
+				if let readPlainly = Generate(spelledPlainly: arguments) {
+					let parsed = try #require(try SafeDITool.parseAsRoot(arguments) as? Generate, "\(arguments)")
+					#expect(readPlainly.optionValuesDigested.map(\.value) == parsed.optionValuesDigested.map(\.value), "\(arguments)")
+				}
+			}
+		}
+	}
+
+	private static let argumentPieces = [
+		"sources.csv",
+		"generate",
+		"scan",
+		"Lamps",
+		"",
+		"-",
+		"--",
+		"-Lamps",
+		"--help",
+		"--module-name",
+		"--module-name=Lamps=1",
+		"--include",
+		"--split-combined-output-mocks",
+		"--unknown",
+	]
 }
