@@ -1365,6 +1365,7 @@ extension SeamSignature.ScopeEnum.Values: BinarySchemaMember {
 				BinaryLayoutField("typeName", \.typeName),
 				BinaryLayoutField("fields", \.fields),
 				BinaryLayoutField("labelsBoundLater", \.labelsBoundLater),
+				BinaryLayoutField("runs", \.runs),
 			],
 			unwrittenProperties: [],
 		)
@@ -1375,6 +1376,7 @@ extension SeamSignature.ScopeEnum.Values: BinarySchemaMember {
 			typeName: reader.read(),
 			fields: reader.readDifference(in: .fields),
 			labelsBoundLater: Set(reader.readDifference(in: .labelsBoundLater) as [String]),
+			runs: reader.readDifference(in: .runsOfValues),
 		)
 	}
 
@@ -1382,6 +1384,31 @@ extension SeamSignature.ScopeEnum.Values: BinarySchemaMember {
 		writer.write(typeName)
 		writer.writeDifference(of: fields, in: .fields)
 		writer.writeDifference(of: labelsBoundLater.sorted(), in: .labelsBoundLater)
+		writer.writeDifference(of: runs, in: .runsOfValues)
+	}
+}
+
+extension SeamSignature.ScopeEnum.ValuesRun: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("end", \.end),
+				BinaryLayoutField("typeName", \.typeName),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			end: reader.read(),
+			typeName: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(end)
+		writer.write(typeName)
 	}
 }
 
