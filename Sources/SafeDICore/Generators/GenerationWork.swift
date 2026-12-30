@@ -150,6 +150,9 @@ public struct GenerationWork: Sendable {
 		/// Settling labels while those values are found: each label that a type or a step between two levels binds or hands on, once,
 		/// and again for every 64 declarations among which the level above leaves a value out, or those values where they are fewer.
 		case settlingLabelsOfLevels
+		/// Reading the levels of a library type for the values that a plain one hands on and its `Sendable` counterpart can’t, and
+		/// following each of them down the levels beneath: the cases of the levels, times the values lost.
+		case findingValuesLostInSendableLevels
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
