@@ -355,7 +355,7 @@ struct MockTypeBodies: Sendable {
 				bindings.origins[position] = .declaredByTypeBehindOverride
 				if let name = override.nameBesideForwardedValue {
 					bind(property, as: name, from: .overrideOfOnlyIfAvailable)
-					if instantiable.generateMock == .public, let forwarded = override.forwardedParameterName {
+					if let forwarded = override.forwardedParameterName {
 						bind(property, as: forwarded, from: .declaredByTypeBesideOverride)
 					}
 				}
