@@ -297,7 +297,8 @@ extension TypeBodies {
 	/// label that nothing in the module builds: for each type that receives the value only if available, not beneath such a
 	/// declaration, the call of the root that hands it and the item that makes it. An app gives such a type the value made, so
 	/// the mock does wherever no test sets the override. A type that needs the label in another form, itself or beneath it,
-	/// keeps the override alone.
+	/// keeps the override alone. So does a type that receives the value in a lazy wrapper: a value made in that wrapper is of
+	/// the same property and answers the type by itself, and an app gives it nothing of a value made in the other wrapper.
 	///
 	/// The work grows with the items of the roots whose mocks offer such an override and with what their calls hand, and once with the
 	/// rows and reads of each body that such a root calls.
@@ -325,7 +326,7 @@ extension TypeBodies {
 					guard case let .forwarded(override) = call.answers[optionalRow.row] else { continue }
 					let row = bodies[Int(call.body)].rows[optionalRow.row]
 					let value = values[Int(row.value)]
-					guard !isUnprovided(row), !value.isGivenOnlyByOverride, !Self.isHidden(value, by: neededByType), let item = itemsByValue[value.property.instanceOrValue], item < call.spot else { continue }
+					guard !isUnprovided(row), !value.isGivenOnlyByOverride, value.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil, !Self.isHidden(value, by: neededByType), let item = itemsByValue[value.property.instanceOrValue], item < call.spot else { continue }
 					handed.append((root, index, optionalRow.row, item, override))
 				}
 			}
