@@ -2318,6 +2318,8 @@ struct TypeBodies: Sendable {
 				TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [sendableKey]), of: library.type), made: madeLevel, isMadeForEveryUse: true, spot: spot)
 			}
 		}
+		/// Whether an `actor` of the module, or a type it builds, constructs the type of the body, by the body's index.
+		let isBuiltByActor = forMockGeneration ? [Bool](repeating: false, count: bodies.count) : bodiesBuiltByActors(countingLookUpsIn: &lookUps)
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
 		/// A type hands what the member of its own level for the call returns. A loop's closing call has no such member: the
@@ -2380,6 +2382,17 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<bodies[index].reads.count {
 						answer(read: read, in: index)
 					}
+				} else if isBuiltByActor[index], !item.property.propertyType.isConstant, !item.property.propertyType.isSendable, !level.isReturnedByClosure, level.keys.count == 1, !level.keys[0].isSendable,
+				          let library = bodies[index].library.flatMap({ libraries[$0] }),
+				          useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: false, sendableFirst: false, in: library).map({ values[Int($0.level)].level?.keys.first?.isSendable == true }) == true,
+				          let read = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: true, sendableFirst: true, in: library), read.way.isEmpty
+				{
+					// What an actor keeps can't hold the level that the caller goes on using: Swift 6.2 refuses the actor (“sending
+					// 'store' risks causing data races”). Where the library is handed the level by nothing but its `Sendable` builder, the
+					// closure reads the level from there each time it is called, as a `@Sendable` one does and as SafeDI 2.4.6 did. A way
+					// over several levels is left alone: each may hand on what its type made before, so whether the closure could read it
+					// would depend on the order of the type's properties, and 2.4.6 built none of those libraries.
+					use = read
 				} else if bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable, level.keys.count == 1,
 				          let library = bodies[index].library.flatMap({ libraries[$0] }),
 				          let read = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: !bodies[index].isRoot || item.property.propertyType.isSendable || level.isReturnedByClosure, sendableFirst: isMockRoot && !hasPlainMember, in: library)
@@ -3736,6 +3749,22 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Whether each body constructs an `actor` or is called beneath one that does.
+	///
+	/// It visits each call of the module at most once.
+	private func bodiesBuiltByActors(countingLookUpsIn lookUps: inout Int) -> [Bool] {
+		var isBuiltByActor = bodies.map { !$0.formsLevel && $0.scope.instantiable.declarationType == .actorType }
+		var toVisit = bodies.indices.filter { isBuiltByActor[$0] }
+		while let index = toVisit.popLast() {
+			lookUps += 1 + bodies[index].calls.count
+			for call in bodies[index].calls where !isBuiltByActor[Int(call.body)] {
+				isBuiltByActor[Int(call.body)] = true
+				toVisit.append(Int(call.body))
+			}
+		}
+		return isBuiltByActor
+	}
+
 	/// Finds the bodies whose functions call the initializer of an `actor`.
 	private mutating func findFunctionsConstructingActors() {
 		for (index, body) in bodies.enumerated() where !body.formsLevel {
@@ -4951,7 +4980,9 @@ struct TypeBodies: Sendable {
 			steps += 1 + body.items.count
 			let holdsRequiredPlace = body.items.contains { item in
 				if case .place = item.kind {
-					!item.property.typeDescription.isOptional
+					// A library type that is built here has its place filled through a builder, which builds an optional where the place
+					// may stay open.
+					!item.property.typeDescription.isOptional && !item.property.typeDescription.asInstantiatedType.isOptional
 				} else {
 					false
 				}

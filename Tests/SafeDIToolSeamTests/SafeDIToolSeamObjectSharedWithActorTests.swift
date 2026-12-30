@@ -343,6 +343,15 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhoseSendableBuilderMakesTheActor(isTrayLazy: isTrayLazy), reversed: reversed)
 	}
 
+	/// The room, a class that the page’s `Sendable` builder makes, hands two actors each a part of one level, or one of them to an
+	/// actor’s builder or lazy value. Swift 6.2 lets one part go to an actor as new, and refused the second (“sending 'up.next'
+	/// risks causing data races”).
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsBothActorsAsInOneModule_whenClassOfSendableBuilderHoldsTwo(typeOfSecond: String, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseRoomHoldsTwoActors(typeOfSecond: typeOfSecond), reversed: reversed)
+	}
+
 	/// The author of `Tray` answers for what `Tray` holds, and not for what another actor in it keeps, nor for what a builder of the
 	/// actor captures that opens the page again.
 	@Test(arguments: PlaceBesideTray.racing, [false, true])
@@ -1190,6 +1199,66 @@ struct SafeDIToolSeamObjectSharedWithActorTests: ~Copyable {
 		    public enum __safeDI_Page_12391D9091E5085D {}
 		}
 		"""])
+	}
+
+	/// The page’s `Sendable` builder makes a `Room`, which holds the actor `Sheet` as `next` and, as `typeOfSecond`, as `other`. Each
+	/// sheet holds a `Tray` with a place that the app fills.
+	private static func appWhoseRoomHoldsTwoActors(typeOfSecond: String) -> LibraryOwnTreeApp {
+		let second = typeOfSecond == "Sheet" ? "room.other" : typeOfSecond.hasPrefix("Lazily") ? "room.other.instance" : "room.other.instantiate()"
+		return LibraryOwnTreeApp(
+			name: "room-that-holds-two-actors-the-second-as-\(typeOfSecond)",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge: AnyObject, Sendable {}
+			public protocol Holding: Sendable {}
+			@Instantiable(fulfillingAdditionalTypes: [(any Holding).self])
+			public final class Tray: Instantiable, Holding {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(tray: any Holding) { self.tray = tray }
+				@Instantiated nonisolated public let tray: any Holding
+			}
+			@Instantiable
+			public final class Room: Instantiable {
+				public init(next: Sheet, other: \(typeOfSecond)) { self.next = next; self.other = other }
+				@Instantiated public let next: Sheet
+				@Instantiated public let other: \(typeOfSecond)
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(roomBuilder: SendableInstantiator<Room>) { self.roomBuilder = roomBuilder }
+				@Instantiated public let roomBuilder: SendableInstantiator<Room>
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let page = Root().page
+				return (0..<2).map { _ in
+					let room = page.roomBuilder.instantiate()
+					let second = \(second)
+					return [room.next !== second, ((room.next.tray as! Tray).badge as! Pin) !== ((second.tray as! Tray).badge as! Pin)]
+				}
+			}()
+			""",
+		)
 	}
 
 	/// The page’s `Sendable` builder makes the actor `Sheet`, which holds a `Tray` that isn’t `Sendable`, by a protocol or lazily, whose
