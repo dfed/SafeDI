@@ -1091,7 +1091,7 @@ extension DependencyTreeGenerator {
 		private var reboundByLabel = [String: Rebound]()
 	}
 
-	/// The received properties a public mock binds again (`mockBindsAgain(receiving:beneath:)`) in any build of each type
+	/// The received properties a public mock binds again (`mockBindsAgain(receiving:onlyIfAvailable:beneath:)`) in any build of each type
 	/// in the tree `root` roots, outside every fill, by type, in the type's declaration order. A level nested by type carries
 	/// each (`levelDeclarations`), as `fields(of:)` declares it on a place's path. A build that binds it again binds the field
 	/// from that binding, so a place beneath it is handed the value the type received, as inline's place reads it, never the
@@ -1135,7 +1135,7 @@ extension DependencyTreeGenerator {
 				var nearestDeclaration = build.declaredBeforeReceives[label] ?? answered.nearestDeclaration
 				// A wrapper the root binds apart is handed by name, never bound again.
 				if let receive = build.receives[label], !namesApartAtRoot.wrappers.contains(receive.property),
-				   nearestDeclaration.map({ mockBindsAgain(receiving: receive, beneath: $0) }) ?? namesApartAtRoot.labels.contains(label)
+				   nearestDeclaration.map({ mockBindsAgain(receiving: receive.property, onlyIfAvailable: receive.isOnlyIfAvailable, beneath: $0) }) ?? namesApartAtRoot.labels.contains(label)
 				{
 					nearestDeclaration = receive.property
 					boundAgain.insert(BoundReceive(type: build.type, property: receive.property))
@@ -1201,7 +1201,7 @@ extension DependencyTreeGenerator {
 		let builds: [Build]
 
 		/// The labels of which some receive in the tree can't be read from some declaration there or among `rootDeclarations`
-		/// (`mockBindsAgain(receiving:beneath:)`): no build binds a receive of any other label again.
+		/// (`mockBindsAgain(receiving:onlyIfAvailable:beneath:)`): no build binds a receive of any other label again.
 		func labelsWithSeveralForms(besides rootDeclarations: [String: Property]) -> Set<String> {
 			var declarationsByLabel = rootDeclarations.mapValues { Set([$0]) }
 			for build in builds {
@@ -1214,22 +1214,22 @@ extension DependencyTreeGenerator {
 			}
 			var receivesByLabel = [String: Set<Receive>]()
 			for build in builds {
-				for (label, dependency) in build.receives {
-					receivesByLabel[label, default: []].insert(Receive(property: dependency.property, source: dependency.source))
+				for (label, receive) in build.receives {
+					receivesByLabel[label, default: []].insert(receive)
 				}
 			}
 			return Set(receivesByLabel.lazy.filter { label, receives in
 				let declarations = declarationsByLabel[label, default: []]
 				return receives.contains { receive in
-					declarations.contains { mockBindsAgain(receiving: Dependency(property: receive.property, source: receive.source), beneath: $0) }
+					declarations.contains { mockBindsAgain(receiving: receive.property, onlyIfAvailable: receive.isOnlyIfAvailable, beneath: $0) }
 				}
 			}.map(\.key))
 		}
 
-		/// A receive as `mockBindsAgain(receiving:beneath:)` reads it.
-		private struct Receive: Hashable {
+		/// A receive as `mockBindsAgain(receiving:onlyIfAvailable:beneath:)` reads it.
+		struct Receive: Hashable {
 			let property: Property
-			let source: Dependency.Source
+			let isOnlyIfAvailable: Bool
 		}
 
 		struct Build {
@@ -1239,7 +1239,10 @@ extension DependencyTreeGenerator {
 				dependencyProperties = dependencies.map(\.property)
 				// A scope that closes no cycle declares every parameter of its builder function a lazy cycle closes on.
 				declaredBeforeReceives = Self.lastByLabel(dependencies.filter { $0.source == .forwarded }.map(\.property) + node.levelCycleParameters.map(\.property))
-				receives = Dictionary(dependencies.lazy.filter(\.source.isReceived).map { ($0.property.label, $0) }) { $1 }
+				receives = Dictionary(dependencies.lazy.compactMap { dependency in
+					guard case let .received(onlyIfAvailable) = dependency.source else { return nil }
+					return (dependency.property.label, Receive(property: dependency.property, isOnlyIfAvailable: onlyIfAvailable))
+				}) { $1 }
 				declaredByChildren = Self.lastByLabel(children.compactMap(\.property))
 				self.children = childBuilds
 			}
@@ -1249,7 +1252,7 @@ extension DependencyTreeGenerator {
 			/// What the build declares before its receives are bound: its forwarded properties, then its builder function's cycle
 			/// parameters.
 			let declaredBeforeReceives: [String: Property]
-			let receives: [String: Dependency]
+			let receives: [String: Receive]
 			let declaredByChildren: [String: Property]
 			let children: [Int]
 

@@ -664,7 +664,7 @@ extension DependencyTreeGenerator {
 	/// first meets them (`MockTreeNamesFromWorld.builtInstantiables(ofTree:of:)`).
 	///
 	/// A parameter `mock()` names apart has no field: the other holder of its label keeps the field, and a type beneath that
-	/// receives the named-apart form binds it again (`mockBindsAgain(receiving:beneath:)`), or, where no binding holds the
+	/// receives the named-apart form binds it again (`mockBindsAgain(receiving:onlyIfAvailable:beneath:)`), or, where no binding holds the
 	/// bare label, from the binding of its form (`NamesApart.labels`). A fill whose own receive is of a named-apart form that
 	/// no type on its path receives is not filled: the place is passed up, as for a label the root's children share, and the
 	/// caller's builder can capture the value instead. `fields(of:)` and `receivesBoundAgainOfAnyBuild` say so too.

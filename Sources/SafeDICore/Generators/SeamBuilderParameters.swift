@@ -1443,23 +1443,18 @@ extension DependencyTreeGenerator {
 		return property.asUnwrappedProperty
 	}
 
-	/// Whether a mock binds `dependency`, a dependency of a scope beneath its root, again under its label at the top of that
-	/// scope, given `nearestDeclaration`, the nearest declaration of the label above the scope: the dependency is received,
-	/// and `nearestDeclaration` provides no form it reads. The mock then supplies it from a parameter or override of its own,
+	/// Whether a mock binds `property`, which a scope beneath its root receives, again under its label at the top of that
+	/// scope, given `nearestDeclaration`, the nearest declaration of the label above the scope: `nearestDeclaration` provides
+	/// no form it reads. The mock then supplies it from a parameter or override of its own,
 	/// which `nearestDeclaration` makes it name apart (`user_Draft` beside `user: User`), and the scope binds that back to the
 	/// label (`emitReceiverBindings`), so the scopes beneath it read the received value, never `nearestDeclaration`, as
 	/// inline's do. A seam's tree binds no receive again: there Swift's lookup reads `nearestDeclaration` beneath a receive
 	/// that is passed `nil`.
-	static func mockBindsAgain(receiving dependency: Dependency, beneath nearestDeclaration: Property) -> Bool {
-		switch dependency.source {
-		case let .received(onlyIfAvailable):
-			if onlyIfAvailable {
-				!ScopeGenerator.provides(nearestDeclaration, aFormReadBy: dependency.property)
-			} else {
-				!CycleParameter.forms(providedBy: nearestDeclaration).contains(dependency.property)
-			}
-		case .instantiated, .forwarded, .aliased:
-			false
+	static func mockBindsAgain(receiving property: Property, onlyIfAvailable: Bool, beneath nearestDeclaration: Property) -> Bool {
+		if onlyIfAvailable {
+			!ScopeGenerator.provides(nearestDeclaration, aFormReadBy: property)
+		} else {
+			!CycleParameter.forms(providedBy: nearestDeclaration).contains(property)
 		}
 	}
 }

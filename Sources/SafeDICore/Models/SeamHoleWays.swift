@@ -26,7 +26,7 @@ extension SeamSignature.Hole {
 	/// holds of the label: each list as the hole's own list of the same name, and all of them empty where nothing on that way
 	/// binds the label. What a fill reads of a label depends on that label's declarations alone, so the labels differ apart
 	/// from one another: a hole holds as many of these as its labels have facts, whatever number of ways lead to the place.
-	public struct FactsOfOtherWay: Codable, Hashable, Sendable {
+	public struct FactsOfOtherWay: Codable, Equatable, Sendable {
 		public init(label: String, fields: [Field], uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], typesTakingParameters: [PathType]) {
 			self.label = label
 			self.fields = fields
@@ -41,30 +41,6 @@ extension SeamSignature.Hole {
 		/// The facts of no declaration of `label`.
 		init(label: String) {
 			self.init(label: label, fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])
-		}
-
-		/// What tells most forms of a label apart: how long each list is, what its declarations are and what a loop comes back to.
-		/// Every form that a way tells is hashed, and the whole path of each declaration costs more than all else about it.
-		public func hash(into hasher: inout Hasher) {
-			hasher.combine(label)
-			hasher.combine(fields)
-			hasher.combine(uncarriedDeclarations.count)
-			for declaration in uncarriedDeclarations {
-				hasher.combine(declaration.property)
-				hasher.combine(declaration.declaringType)
-				hasher.combine(declaration.declarationLocation)
-			}
-			hasher.combine(cycleReentryDeclarations.count)
-			for declaration in cycleReentryDeclarations {
-				hasher.combine(declaration.property)
-				hasher.combine(declaration.closedOnProperty)
-				hasher.combine(declaration.closedOnDeclaringType)
-				hasher.combine(declaration.reenteringType)
-			}
-			hasher.combine(reenteringCallDeclarations)
-			hasher.combine(reenteringPlaceFields)
-			hasher.combine(declarationsHiddenByFields.count)
-			hasher.combine(typesTakingParameters)
 		}
 
 		public let label: String

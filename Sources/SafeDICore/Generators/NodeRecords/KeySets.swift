@@ -84,14 +84,6 @@ struct KeySets: Sendable {
 		}
 	}
 
-	/// The keys in both sets, where `nil` stands for no route and so leaves out none.
-	mutating func common(_ set: ID?, _ other: ID?) -> ID? {
-		guard let set, let other else {
-			return set ?? other
-		}
-		return intersection(set, other)
-	}
-
 	/// The set of the one number a tree of no height holds.
 	private static let numberItself: ID = 1
 
@@ -103,24 +95,6 @@ struct KeySets: Sendable {
 	private let height: Int
 	private var setByHalves = [Halves: ID]()
 	private var unionByPair = [Halves: ID]()
-	private var intersectionByPair = [Halves: ID]()
-
-	/// The sets are of one height, so both are the set of the number itself where one is, and the recursion ends there; it is
-	/// as deep as the tree is high.
-	mutating func intersection(_ set: ID, _ other: ID) -> ID {
-		work += 1
-		guard set != other else { return set }
-		guard set != Self.empty, other != Self.empty else { return Self.empty }
-		let pair = Halves(lower: min(set, other), upper: max(set, other))
-		if let intersection = intersectionByPair[pair] {
-			return intersection
-		} else {
-			let (halves, otherHalves) = (halves[set], halves[other])
-			let made = self.set(of: Halves(lower: intersection(halves.lower, otherHalves.lower), upper: intersection(halves.upper, otherHalves.upper)))
-			intersectionByPair[pair] = made
-			return made
-		}
-	}
 
 	private mutating func set(of halves: Halves) -> ID {
 		guard halves.lower != Self.empty || halves.upper != Self.empty else { return Self.empty }

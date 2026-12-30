@@ -205,7 +205,7 @@ extension DependencyTreeGenerator {
 	///   - otherParameters: The labels of a public mock's parameters, each with the access of the narrowest tier that takes
 	///     it, which its builders follow and are named apart from as a seam's builders are from its parameters.
 	///   - bindsReceivesAgain: Whether the tree is a public mock's, whose levels hold the receives it binds again (see
-	///     `mockBindsAgain(receiving:beneath:)`).
+	///     `mockBindsAgain(receiving:onlyIfAvailable:beneath:)`).
 	///   - namesApartAtRoot: For a public mock, what its root binds only under names apart, which no level declares.
 	///   - holeTypesLeftNil: The hole types of the places that `generator` leaves out (`PlaceLeftNil.holeTypeNamedBefore`), which
 	///     the builders are named apart from all the same, as in SafeDI 2.4.6.
