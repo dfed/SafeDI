@@ -431,6 +431,34 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 		#expect(failure.standardError.contains("sending 'room' risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
+	/// The features `Kitchen`, an actor, and `Pantry` know nothing of each other and build each other through what they both
+	/// know, and the app leaves the kitchen’s place open, as it may. SafeDI 2.4.6 builds the app in both orders.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsEachKitchenAsInOneModule_whenActorsOfFeaturesThatBuildEachOtherLeavePlaceOpen(reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseFeaturesBuildEachOther(isPlaceFilled: false), reversed: reversed)
+	}
+
+	/// Where the app fills that place with a `Shade` that shares the root’s ledger, which isn’t `Sendable`, with the kitchen,
+	/// the library compiles and Swift refuses the app, in both orders. SafeDI 2.4.6 let the two race without a word.
+	@Test(
+		.enabled(if: compileVerificationIsEnabled, "Swift judges the app, which compiles only when compile verification is enabled"),
+		arguments: [false, true],
+	)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorOfFeaturesThatBuildEachOtherWouldShareTheLedgerOfTheRoot(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.appWhoseFeaturesBuildEachOther(isPlaceFilled: true).modules(reversed: reversed),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "App")
+		#expect(failure.standardError.contains("returning task-isolated 'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	/// `count` houses each have a loop of their own. The library looks at the levels of each, and at the reads of each function,
 	/// as often, however many there are, and so whether the app must fill the place of each room or may leave it open.
 	@Test(arguments: ["@Instantiated public let blind: any Blind", "@Instantiated(onlyIfAvailable: true) public let blind: (any Blind)?"])
@@ -615,6 +643,82 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 			}()
 			""",
 		)
+	}
+
+	/// `Kitchen` holds a `Pantry` by the protocol `Gate`, and `Pantry` builds a `Kitchen` by the protocol `Stair`; `Lobby`, a
+	/// library that knows both, opens the loop. Only the app can fill the kitchen’s place for a `Window`.
+	private static func appWhoseFeaturesBuildEachOther(isPlaceFilled: Bool) -> LibraryOwnTreeApp {
+		var app = LibraryOwnTreeApp(
+			name: "features-that-build-each-other\(isPlaceFilled ? "-and-share-a-ledger" : "")",
+			text: """
+			// module: Base package: Shop
+			public protocol Gate: AnyObject, Sendable {}
+			public protocol Stair: AnyObject, Sendable {}
+			public protocol Window: AnyObject {}
+			// module: Kitchens package: Shop
+			import Base
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Stair).self])
+			public actor Kitchen: Instantiable, Stair {
+				public init(gate: any Gate, window: (any Window)?) { self.gate = gate; self.window = window }
+				@Instantiated nonisolated public let gate: any Gate
+				@Instantiated(onlyIfAvailable: true) nonisolated(unsafe) public let window: (any Window)?
+			}
+			// module: Pantries package: Shop
+			import Base
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Gate).self])
+			public final class Pantry: Instantiable, Gate, @unchecked Sendable {
+				public init(stairBuilder: ErasedInstantiator<(), any Stair>) { self.stairBuilder = stairBuilder }
+				@Instantiated(fulfilledByType: "Kitchen") public let stairBuilder: ErasedInstantiator<(), any Stair>
+			}
+			// module: Lobbies package: Shop
+			import Base
+			import Kitchens
+			import Pantries
+			@Instantiable(generateDependencyTree: true)
+			public final class Lobby: Instantiable {
+				public init(stairBuilder: ErasedInstantiator<(), any Stair>) { self.stairBuilder = stairBuilder }
+				@Instantiated(fulfilledByType: "Kitchen") public let stairBuilder: ErasedInstantiator<(), any Stair>
+			}
+			// module: App package: Shop
+			import Base
+			import Kitchens
+			import Lobbies
+			import Pantries
+			\(!isPlaceFilled ? "" : """
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var count = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Window).self])
+			public final class Shade: Instantiable, Window {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+
+			""")@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(lobby: Lobby\(isPlaceFilled ? ", ledger: Ledger" : "")) { self.lobby = lobby\(isPlaceFilled ? "; self.ledger = ledger" : "") }
+				@Instantiated public let lobby: Lobby\(isPlaceFilled ? "\n\t@Instantiated public let ledger: Ledger" : "")
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				var kitchen = Root().lobby.stairBuilder.instantiate() as! Kitchen
+				return (0..<4).map { _ in
+					let next = (kitchen.gate as! Pantry).stairBuilder.instantiate() as! Kitchen
+					defer { kitchen = next }
+					return [next !== kitchen, next.gate !== kitchen.gate, next.window == nil]
+				}
+			}()
+			""",
+		)
+		app.dependsOnlyOnImports = true
+		return app
 	}
 
 	private static let appWhoseRoomBuildsGatesAtOnceAndLater = LibraryOwnTreeApp(
