@@ -40,8 +40,8 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	/// explained. The rule doesn’t say that the added value is the right one.
 	case builderIsHandedAnotherValueToo = "builder-is-handed-another-value-too"
 	/// Generated code reaches a builder through other functions of its own than the older release’s does. The builder is the
-	/// same one: the one handed in under the same label, for the same property of the same type, on a way that passes that
-	/// type equally often. One that builds an equal value for another property is another builder, and so is the one of an
+	/// same one: the one handed in under the same label, for the same property of the same type, on a way that is in
+	/// the same round of every loop. One that builds an equal value for another property is another builder, and so is the one of an
 	/// earlier round of a loop.
 	case builderIsReachedThroughOtherFunctions = "builder-is-reached-through-other-functions"
 
@@ -53,13 +53,19 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 		lhs.rawValue < rhs.rawValue
 	}
 
-	/// The property that a place’s builder is declared for, and the round of a loop it stands for.
-	struct DeclaredProperty: Equatable {
+	/// The property that a place’s builder is declared for, and the rounds of the loops it stands in.
+	struct DeclaredProperty {
 		/// `Row.badge`.
 		let name: String
-		/// How often the labels that lead to the place pass the property’s type, each time once more round a loop. A type may
-		/// hold what an earlier round built, so the builders of two rounds are two, though declared once.
-		let round: Int
+		/// How often the labels that lead to the place pass each type, each time once more round a loop. A type may hold what
+		/// an earlier round built, so the builders of two rounds are two, though declared once.
+		let roundsByType: [String: Int]
+
+		/// Whether a place of the other release is one of this property in the same rounds. A type that the labels of only one
+		/// of them pass tells no round, since one release may write flat what the other nests.
+		func isSame(as other: DeclaredProperty) -> Bool {
+			name == other.name && roundsByType.allSatisfy { type, round in other.roundsByType[type].map { $0 == round } ?? true }
+		}
 	}
 
 	/// What the rules read of one release’s generated code: the property of a place, by the name of the probe that supplies
@@ -127,11 +133,12 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 			      olderSample.line == currentSample.line,
 			      olderSample.place != currentSample.place,
 			      Self.suppliedLabel(ofPlace: olderSample.place) == Self.suppliedLabel(ofPlace: currentSample.place),
-			      let olderProperty = older(difference.probe, olderSample.place)
+			      let olderProperty = older(difference.probe, olderSample.place),
+			      let currentProperty = current(difference.probe, currentSample.place)
 			else {
 				return false
 			}
-			return olderProperty == current(difference.probe, currentSample.place)
+			return olderProperty.isSame(as: currentProperty)
 		}
 	}
 

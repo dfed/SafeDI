@@ -1670,18 +1670,18 @@ extension GraphFuzzerLoopMatrixSource {
 
 		/// The property that the builder at `place`, the labels that lead to it from a parameter of `entry`, is declared for: the
 		/// scope that declares the builder, which generated code names for the type whose property it is, and its label there,
-		/// with the number of times the labels pass that scope. `nil` where the generated code declares no such place.
+		/// with the number of times the labels pass each scope. `nil` where the generated code declares no such place.
 		func declaredProperty(ofPlace place: [String], of entry: Entry) -> GraphFuzzerReleaseRule.DeclaredProperty? {
 			guard let parameter = entry.parameters.first(where: { $0.label == place.first }) else { return nil }
 			var type = resolved(parameter.type.trimmedDescription, spelledBeneath: String(entry.callee.prefix { $0 != "." }), building: BuilderType.builtTypePlaceholder)
 			var property: GraphFuzzerReleaseRule.DeclaredProperty?
-			var roundsByScope = [Substring: Int]()
+			var roundsByScope = [String: Int]()
 			for label in place.dropFirst() {
 				guard let (name, builtType) = Self.split(type), let builderType = builderTypes[name], let member = builderType.members.first(where: { $0.label == label }) else { return nil }
-				let scope = name.split(separator: ".").last { $0 != BuilderType.name }
+				let scope = name.split(separator: ".").last { $0 != BuilderType.name }.map(String.init)
 				property = scope.map { scope in
 					roundsByScope[scope, default: 0] += 1
-					return .init(name: "\(scope).\(label)", round: roundsByScope[scope, default: 0])
+					return .init(name: "\(scope).\(label)", roundsByType: roundsByScope)
 				}
 				type = resolved(member.returnType, spelledBeneath: builderType.extendedTypeName, building: builtType)
 			}

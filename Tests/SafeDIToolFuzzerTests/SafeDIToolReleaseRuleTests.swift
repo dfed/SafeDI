@@ -193,6 +193,8 @@ struct SafeDIToolReleaseRuleTests {
 		case builderOfAnotherPropertyInTheSecondRound
 		/// It reaches the first round’s builder in the second, the same property’s on the way through one `Row` less.
 		case builderOfTheFirstRoundInTheSecond
+		/// The same where the loop goes through the `Panel` that holds the `Row`, so that both ways pass one `Row`.
+		case builderOfTheFirstRoundOfAnOuterLoopInTheSecond
 		/// The initializer that a person calls reaches the builder of another parameter, beside a difference a rule explains.
 		case personsInitializerCallsAnotherBuilder
 		/// The value of a lazily instantiated wrapper is created earlier, beside a difference a rule explains.
@@ -207,7 +209,9 @@ struct SafeDIToolReleaseRuleTests {
 			case .valueLess:
 				RootCode(spareIsHanded: ["x = 1", "y = 2"])
 			case .builderOfTheFirstRoundInTheSecond:
-				RootCode(rowHoldsItsNextRound: true, second: "row().leaf")
+				RootCode(rowHoldsItsNextRound: true, secondRow: "row.row()")
+			case .builderOfTheFirstRoundOfAnOuterLoopInTheSecond:
+				RootCode(scope: .panelHoldingRow, panelHoldsItsNextRound: true, secondRow: "__safeDI_leaf.panel().row()")
 			case .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .personsInitializerCallsAnotherBuilder, .creationOrder, .reversedPropertiesReachAnotherBuilder:
 				RootCode()
 			}
@@ -227,6 +231,8 @@ struct SafeDIToolReleaseRuleTests {
 				RootCode(scope: .panelHoldingRow, second: "other")
 			case .builderOfTheFirstRoundInTheSecond:
 				RootCode(rowHoldsItsNextRound: true)
+			case .builderOfTheFirstRoundOfAnOuterLoopInTheSecond:
+				RootCode(scope: .panelHoldingRow, panelHoldsItsNextRound: true)
 			case .personsInitializerCallsAnotherBuilder:
 				RootCode(scope: .panelHoldingRow, personsFirst: "spareBuilder")
 			case .creationOrder:
@@ -238,7 +244,7 @@ struct SafeDIToolReleaseRuleTests {
 
 		var currentOfReversedProperties: RootCode {
 			switch self {
-			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .builderOfTheFirstRoundInTheSecond, .personsInitializerCallsAnotherBuilder, .creationOrder:
+			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .builderOfTheFirstRoundInTheSecond, .builderOfTheFirstRoundOfAnOuterLoopInTheSecond, .personsInitializerCallsAnotherBuilder, .creationOrder:
 				current
 			case .reversedPropertiesReachAnotherBuilder:
 				RootCode(scope: .panelHoldingRow, first: "other", second: "other")
@@ -258,11 +264,15 @@ struct SafeDIToolReleaseRuleTests {
 		var scope = Scope.row
 		/// Whether the builders of a `Row` hold those of the `Row` that a loop builds in its next round.
 		var rowHoldsItsNextRound = false
+		/// The same of a `Panel`.
+		var panelHoldsItsNextRound = false
 		/// The properties of the structure that the builder of `spare` is handed, which is handed none where there are none.
 		var spareIsHanded = [String]()
 		/// The builder that makes the `A` of the root, and the one that makes the `A` of `Mid`.
 		var first = "leaf"
 		var second = "leaf"
+		/// The builders of the `Row` that the `A` of `Mid` is made with.
+		var secondRow = "row"
 		/// The builder that the initializer a person calls makes the root's `A` with.
 		var personsFirst = "leafBuilder"
 		var personsExtraParameter = ""
@@ -277,7 +287,8 @@ struct SafeDIToolReleaseRuleTests {
 				("SafeDIScope_Panel", "__safeDI_leaf.row()")
 			}
 			let nextRow = "() -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>"
-			let root = "Self.__safeDI_mid\(createsSpareFirst ? "MakingSpareFirst" : "")(leaf: row.\(second), spare: { row.spare(\(spareIsHanded.isEmpty ? "" : "SafeDIValues()")) })"
+			let nextPanel = "() -> SafeDIScope_Panel.__safeDI_Builder<__safeDI_Built>"
+			let root = "Self.__safeDI_mid\(createsSpareFirst ? "MakingSpareFirst" : "")(leaf: \(secondRow).\(second), spare: { row.spare(\(spareIsHanded.isEmpty ? "" : "SafeDIValues()")) })"
 			return """
 			extension S378_Root {
 				public struct SafeDIValues {
@@ -302,11 +313,13 @@ struct SafeDIToolReleaseRuleTests {
 				}
 				public enum SafeDIScope_Panel {
 					public struct __safeDI_Builder<__safeDI_Built> {
-						public init(row: @escaping () -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>) {
+						public init(row: @escaping () -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>\(panelHoldsItsNextRound ? ", panel: @escaping \(nextPanel)" : "")) {
+							\(panelHoldsItsNextRound ? "self.panel = panel" : "")
 							self.row = row
 						}
 
 						public let row: () -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>
+						\(panelHoldsItsNextRound ? "public let panel: \(nextPanel)" : "")
 					}
 				}
 
