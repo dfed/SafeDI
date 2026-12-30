@@ -67,7 +67,11 @@ public final class __safeDI_SharedLazyValue<Value: Sendable>: @unchecked Sendabl
 	private func instanceMade(by create: @Sendable () -> Value) -> Value {
 		let key = ObjectIdentifier(self)
 		let mayCreate = SharedCreations.all.begin(key) {
-			if case .created = currentState { true } else { false }
+			if case .created = currentState {
+				true
+			} else {
+				false
+			}
 		}
 		if mayCreate {
 			defer { SharedCreations.all.end(key) }

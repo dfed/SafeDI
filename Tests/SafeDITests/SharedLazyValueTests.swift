@@ -27,7 +27,7 @@ struct SharedLazyValueTests {
 	func init_createsNothing() {
 		let creations = Counter()
 		_ = __safeDI_SharedLazyValue { BuiltProduct(countedBy: creations) }
-		#expect(creations.count == 0)
+		#expect(creations.isEmpty)
 	}
 
 	@Test
