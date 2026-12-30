@@ -335,6 +335,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingValuesMadeAnew, default: 0] } == [212, 284, 440])
 	}
 
+	/// Screens that lead back to the library type that opens them through what fills another library's place. What such a loop hands
+	/// on is known only once its builders are shaped, so a place is read again to be told of it. The builders are shaped once in each
+	/// reading of a library type, and the walk that shapes them grows with the screens.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_shapesBuildersOnceInEachReading_whenLoopLeadsThroughWhatFillsPlaceOfAnotherLibrary() async throws {
+		var walked = [Int]()
+		for size in [2, 3, 5] {
+			let modules = Self.loopOfScreensThroughFrame(size: size)
+			try await walked.append(countedWork(of: modules)[.walkingTreeForBuilders, default: 0])
+		}
+		#expect(walked == [1_058, 1_406, 2_102])
+	}
+
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
 	/// first. The first round hands the second no level of the place the caller fills, so `Theater`’s own tree reads it of
 	/// another member, and finding that member takes the bodies of `App`’s module the same work for each type of the loop. The
@@ -781,6 +795,33 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				seamFixtureType(named: "Theater", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let stage1: LazilyInstantiated<Stage1>"], conformances: ", @unchecked Sendable"),
 				finalClass("Puppet", ["@Instantiated let stage0Builder: SendableInstantiator<Stage0>", "@Instantiated(onlyIfAvailable: true) let glow: (any Glow)?"], conformances: ", Prop, @unchecked Sendable"),
 			].map { "import Stages\n\n" + $0 }, dependencies: ["Stages"]),
+		]
+	}
+
+	/// `Tour` and `Menu` open the first of `size` screens, each of which builds the next and `Menu` again. The last one opens a
+	/// `Frame`, whose place the first screen fills.
+	private static func loopOfScreensThroughFrame(size: Int) -> [ModuleFixture] {
+		let conformances = ", @unchecked Sendable"
+		let openers = ["Tour", "Menu"].map { name in
+			seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen0Builder: SendableInstantiator<Screen0>"], conformances: conformances)
+		}
+		let screens = (0..<size).map { index in
+			finalClass("Screen\(index)", [
+				"@Instantiated let banner: any Banner",
+				index + 1 < size ? "@Instantiated let screen\(index + 1)Builder: SendableInstantiator<Screen\(index + 1)>" : "@Instantiated let frameBuilder: SendableInstantiator<Frame>",
+				"@Instantiated let menuBuilder: SendableInstantiator<Menu>",
+			], conformances: (index == 0 ? ", Content" : "") + conformances)
+		}
+		return [
+			ModuleFixture(name: "Frames", packageName: "Shop", swiftFileContent: [
+				"public protocol Content: AnyObject {}",
+				seamFixtureType(named: "Frame", isSeam: true, isFinalClass: true, declarations: [#"@Instantiated(fulfilledByType: "Screen0") let contentBuilder: SendableErasedInstantiator<(), any Content>"#], conformances: conformances),
+			]),
+			ModuleFixture(name: "Tours", packageName: "Shop", swiftFileContent: (["public protocol Banner: AnyObject {}"] + openers + screens).map { "import Frames\n\n" + $0 }, dependencies: ["Frames"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				finalClass("SaleBanner", conformances: ", Banner" + conformances),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let tour: Tour"], conformances: conformances),
+			].map { "import Tours\n\n" + $0 }, dependencies: ["Frames", "Tours"]),
 		]
 	}
 
