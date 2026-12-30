@@ -205,7 +205,7 @@ public struct LevelsRecord: Codable, Sendable {
 			/// labels: a fill that receives one reads the caller's own declaration, and is no error where the caller has it.
 			public let boundFromCallersArgument: [Property]
 
-			/// Whether the place's one way binds, of the labels it is not handed or that are bound above, what the types on it declare
+			/// Whether the shortest way to the place binds, of the labels it is not handed or that are bound above, what the types on it declare
 			/// and the place does not carry. `declarationsNotBound` is then empty: where many types of a library declare one label,
 			/// listing at each place those it does not bind would grow with the square of the types.
 			public let bindsWhatItsWayDeclares: Bool
