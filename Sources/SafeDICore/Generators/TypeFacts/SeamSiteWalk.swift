@@ -604,7 +604,7 @@ struct SeamSiteWalk {
 		if reach.contains(fillBit, beneath: step.callee) {
 			return true
 		} else if let bit = reach.bitByCycle[world.cycle(of: world.declaration(of: step.callee))],
-		          world.calls(of: step.callee).contains(where: { $0 >= 0 && tree.variants.contains($0) && reach.contains(bit, beneath: $0) })
+		          world.calls(of: step.callee).contains(where: { $0 >= 0 && tree.variants.holds($0) && reach.contains(bit, beneath: $0) })
 		{
 			return true
 		} else {
@@ -614,7 +614,7 @@ struct SeamSiteWalk {
 
 	/// What the calls of `variant` reach, its fills' among them.
 	func reachedBeneathCalls(of variant: VariantID) -> ReachedBeneathCalls {
-		ReachedBeneathCalls(callees: world.calls(of: variant).filter { $0 >= 0 && tree.variants.contains($0) }, in: reach)
+		ReachedBeneathCalls(callees: world.calls(of: variant).filter { $0 >= 0 && tree.variants.holds($0) }, in: reach)
 	}
 
 	/// The innermost fill on `route` that builds the same as `fill`, one of the world's fills, with its position.
