@@ -4567,19 +4567,16 @@ struct TypeBodies: Sendable {
 
 	/// The body and its row that `answer`, in the body of index `index`, takes its value from, or `nil` where it takes it from
 	/// no row.
+	///
+	/// A value that a loop keeps (`TypeBody.Item.Kind.keptByLoop`) is an item of its own. The function binds the instance or the builder
+	/// outside its closures, so a `@Sendable` one captures that constant and never the wrapper that the row may hold.
 	private func row(answering answer: TypeBody.Answer, in index: Int) -> RowOfBody? {
 		switch answer {
 		case let .row(row):
 			RowOfBody(body: index, row: Int(row))
 		case let .handed(call, row):
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
-		case let .item(item):
-			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
-				row(answering: bodies[index].reads[Int(read)].answer, in: index)
-			} else {
-				nil
-			}
-		case .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
 		}
 	}
