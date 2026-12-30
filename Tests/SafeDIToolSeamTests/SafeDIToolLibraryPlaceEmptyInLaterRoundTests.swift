@@ -68,11 +68,11 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		}
 	}
 
-	/// SafeDI 2.4.6 built this app, whose later rounds get `nil` for the place there too.
+	/// SafeDI 2.4.6 built this app, and left the place `nil` in later rounds.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsApp_whenEarlierVersionBuiltItWithThePlaceEmptyInLaterRounds(reversed: Bool) async throws {
-		try await executeSafeDIToolMultiModuleTest(modules: Self.appBuiltBefore().modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	mutating func generate_fillsPlaceInEveryRound_whenEarlierVersionLeftItNilInLaterRounds(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appBuiltBefore(), reversed: reversed)
 	}
 
 	@Test(arguments: [false, true])
@@ -90,7 +90,7 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 
 	/// Where the app reads the library’s sources, it works the library’s module out once, however many of its places it fills. It never
 	/// does where the library’s file names the places.
-	@Test(arguments: [(MultiModuleIntegration.swiftPackagePlugin, [100, 128, 184]), (.moduleInfo, [0, 0, 0])])
+	@Test(arguments: [(MultiModuleIntegration.swiftPackagePlugin, [47, 63, 95]), (.moduleInfo, [0, 0, 0])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksLibrarysModuleOnceAtMost_whenAppFillsManyPlaces(integration: MultiModuleIntegration, expectedSteps: [Int]) async throws {
 		var steps = [Int]()

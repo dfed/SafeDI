@@ -157,6 +157,41 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		#expect(printed == "true \(variant.isPublic) \(variant.isPublic) true\n")
 	}
 
+	/// `Porch` enters the loop through two properties and both types on it read the lamp, so a test’s lamp reaches each of them on
+	/// both ways and on every round, as in SafeDI 2.4.6.
+	@Test(arguments: variants)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEveryReaderSetLampOnly_whenTwoPropertiesEnterLoopOfTwoReaders(variant: Variant) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Hall", ["@Received(onlyIfAvailable: true) lamp: Lamp?", "@Instantiated deskBuilder: Instantiator<Desk>"]),
+				("Desk", ["@Received(onlyIfAvailable: true) lamp: Lamp?", "@Instantiated hallBuilder: Instantiator<Hall>"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated hallBuilder: Instantiator<Hall>", "@Instantiated otherHallBuilder: Instantiator<Hall>"]),
+			],
+			variant: variant,
+			running: """
+			let mine = Lamp()
+			for porch in [Porch.mock(), Porch.mock(safeDIOverrides: .init(lamp: { mine }))] {
+				for hall in [porch.hallBuilder.instantiate(), porch.otherHallBuilder.instantiate()] {
+					let desk = hall.deskBuilder.instantiate()
+					let laterHall = desk.hallBuilder.instantiate()
+					let laterDesk = laterHall.deskBuilder.instantiate()
+					let lamps = [hall.lamp, desk.lamp, laterHall.lamp, laterDesk.lamp]
+					print(lamps.map { $0 != nil }, lamps.map { $0 === mine })
+				}
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		[false, false, false, false] [false, false, false, false]
+		[false, false, false, false] [false, false, false, false]
+		[true, true, true, true] [true, true, true, true]
+		[true, true, true, true] [true, true, true, true]
+
+		""")
+	}
+
 	/// Whatever a test sets of the lamp counts: its builder, a default-valued parameter, or what builds its bulb’s wire.
 	@Test(arguments: variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

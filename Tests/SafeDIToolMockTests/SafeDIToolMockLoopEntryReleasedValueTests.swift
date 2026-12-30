@@ -90,11 +90,11 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 	}
 
 	/// A way round this loop enters more than 16 places, so the mocks declare the longer form of the types that hold them, here for
-	/// `Sendable` builders. `Hall` builds a `Lantern` of its own, which hides the one that a test sets from what `Hall` builds, but
-	/// the way comes back to the `Den` that the mock entered first, whose `shade` is the lantern that the test sets.
+	/// `Sendable` builders. `Hall` builds a `Lantern` of its own, which hides the one that a test sets from what `Hall` builds. So
+	/// only the first `Den` reads the set one, and those of later rounds have `nil`, as in an app that opens the same loop.
 	@Test(arguments: ["5", "6"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderTheSetValueInEveryRound_whenLoopOfSendableBuildersHasManyPlaces(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+	mutating func mock_handsReaderTheSetValueInFirstRoundOnly_whenLoopOfSendableBuildersHasManyPlaces(swiftLanguageMode: String, reversesProperties: Bool) async throws {
 		let roomCount = 16
 		try await expectReleasedPrint(
 			ofTypes: [
@@ -130,8 +130,8 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 			nil false true
 			nil false true
 			set false true
-			set false true
-			set false true
+			nil false true
+			nil false true
 			""",
 		)
 	}

@@ -587,7 +587,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesCallOneStreet(isVentRequired: isVentRequired).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let (vent, builder) = isVentRequired ? ("any Vent", "ventBuilder") : ("(any Vent)?", "ventOptionalBuilder")
 		let comments = [1, 2].map { number in
-			"// `window\(number)` of `Room` is `nil`: what fulfills it leads to a place that nothing can fill. `Grille` receives `lamp: Lamp`, which `Yard` builds above `Lane`’s call of `Shed`, but `Lane` passes the builder for `Shed`’s `vent: \(vent)` (`vent` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shed`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Vent` in module `Lanes` or a module it lists among its SafeDI dependencies, so `Lane` fills the builder itself."
+			"// `window\(number)` of `Room` is `nil`: what fulfills it leads to a place that nothing can fill. `Grille` receives `lamp: Lamp`, which `Yard` builds above `Lane`’s call of `Shed`, but `Lane` passes the builder for `Shed`’s `vent: \(vent)` (`vent` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shed`, so SafeDI hands it to the builder, or move `Grille` to module `Lanes` or a module that `Lanes` lists among its SafeDI dependencies, so `Lane` fills the builder itself."
 		}
 		#expect(Self.commentsOfPlacesLeftNil(in: output) == (reversed ? comments.reversed() : comments))
 	}
@@ -983,7 +983,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(settlingSteps == [7, 7, 7])
 		// These were 697, 1,783 and 4,839 while a place could also be made without that being certain. Settling the loop again for
 		// every second pane, as SafeDI did before, takes 1,359, 6,276 and 32,224.
-		#expect(findingSteps == [732, 1_858, 4_994])
+		#expect(findingSteps == [748, 1_890, 5_058])
 	}
 
 	enum GrowthOfPanesRefusedTogether: String, CaseIterable, CustomTestStringConvertible {
@@ -1005,9 +1005,9 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 		var findingSteps: [Int] {
 			switch self {
-			case .panes: [622, 1_250, 2_506]
-			case .towns: [622, 1_234, 2_458]
-			case .both: [308, 1_234, 4_934]
+			case .panes: [626, 1_254, 2_510]
+			case .towns: [626, 1_238, 2_462]
+			case .both: [312, 1_238, 4_938]
 			}
 		}
 	}

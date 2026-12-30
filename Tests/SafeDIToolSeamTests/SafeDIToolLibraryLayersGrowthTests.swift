@@ -676,7 +676,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		#expect(counts == [964, 1_732, 4_036])
+		// 3y² + 61y + 538 for y yards. A pass that starts from the levels the pass before found tells the places twice; told once, they
+		// took 2y² + 48y + 452, so the second telling never adds more than half.
+		#expect(counts == [1_218, 2_282, 5_562])
 	}
 
 	// MARK: Private

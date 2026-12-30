@@ -157,11 +157,11 @@ struct TypeFactsOutcomesTests {
 
 	@Test
 	func cellRule_followsChannel_whenMadeFromRead() {
-		let rules = [ReadChannel.value, .optional, .optionalValue, .alias, .mock, .inlinePlaceBuilder].map {
+		let rules = [ReadChannel.value, .optional, .optionalValue, .alias, .mock].map {
 			TypeFactsOutcomes.Input.CellRule(channel: $0)
 		}
 
-		#expect(rules == [.value, .value, .value, .value, .keysVariant, .keysVariant])
+		#expect(rules == [.value, .value, .value, .value, .keysVariant])
 	}
 
 	@Test

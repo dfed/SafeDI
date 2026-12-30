@@ -26,10 +26,9 @@ import Testing
 /// Numbered difference 24, on a cycle of more than one member (base corpus seed 3134): a cycle a root opens both from a
 /// `@Sendable` builder and from a plain one. The tree writes the `@Sendable` family's functions and a plain copy of every
 /// member (`__safeDI_…_`), each closing on the plain copy; node records write the plain family's first member, which calls
-/// the `@Sendable` function of the next member, so the cycle closes on the `@Sendable` functions. Entry 69's proof
-/// approves the root, since a plain caller may call a `@Sendable` function, which runs on its caller's executor
-/// (`ConstructionBisimulation.contextsAlike(records:tree:)`). Each test compares the values, identities and creation order
-/// the records' code builds with those 2.4.5's text builds.
+/// the `@Sendable` function of the next member, so the cycle closes on the `@Sendable` functions. A plain caller may call
+/// a `@Sendable` function, which runs on its caller's executor. Each test compares the values, identities and creation
+/// order the records' code builds with those 2.4.5's text builds.
 struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 	// MARK: Initialization
 
@@ -121,7 +120,6 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 		for (index, file) in ordered.enumerated() {
 			fixtureFiles["F\(index)_\(file.name).swift"] = file.content
 		}
-		// The observer compares the records with the tree, whose text is 2.4.5's, and approves the root under entry 69.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = try #require(output.generatedFiles, sourceLocation: sourceLocation)
 		let rootFile = "F\(ordered.firstIndex { $0.name == "Root" }!)_Root+SafeDI.swift"

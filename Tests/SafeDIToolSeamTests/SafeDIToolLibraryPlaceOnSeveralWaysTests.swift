@@ -238,7 +238,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.hallInAndBesideTheRoom.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):7:2: error: `Print` receives `lamp: Lamp`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `view: any View` (`view` of `viewBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `View` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):7:2: error: `Print` receives `lamp: Lamp`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `view: any View` (`view` of `viewBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Garden` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):2: note: `Wing` declares `lamp: Lamp` here.
 			"""
 		}) {

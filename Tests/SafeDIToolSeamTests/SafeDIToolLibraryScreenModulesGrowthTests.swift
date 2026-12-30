@@ -58,8 +58,9 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 	}
 
 	/// Each of `count` halls makes a `Lamp` and opens one library type, of whose two rooms one makes a `Lamp` too. Beneath the
-	/// other room, the place is without the `Lamp` of the hall, so there is a way for each hall, and each holds a form for every
-	/// builder of the halls.
+	/// other room, the place is without the `Lamp` of the hall, so there is a way for each hall. Each way holds a form for every
+	/// builder that `Shop` declares before its hall, so the forms compared grow with the square of the halls, as they do for
+	/// siblings that lead to one place (`Documentation/Design/growth-debt.md`).
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWaysInProportionToTheTypesThatMakeAValue_whenOneWayToThePlaceHandsItOnAndAnotherDoesNot() async throws {

@@ -53,7 +53,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
 		let work = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
-		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations. Its top
 		// graph holds the root, its own leaves, `Shared` and the frontier `Chain0`: t. The root is named from its top graph;
 		// the steps that still grow with S walk the promoted scope or a world built for the
@@ -75,9 +74,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// own labels, the reach added t − 2 more; before the fold, the reach and the cycle check each walked the promoted
 			// scope's whole tree: 2(t − 1 + S) + (t − 2) + 3.
 			.promotingMockRoot: 2 * t - 1,
-			// A clean world's imports are read beneath its frontiers from the shared graph,
-			// which this step does not count.
-			.collectingTypesOfATree: 0,
 			// The children's trees are checked once per module: the added root's own leaves, `Shared` passed for the first root.
 			.validatingMockRootChildrenRequiringEachOther: t - 3,
 			// The root promotes nothing.
@@ -109,7 +105,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let workBefore = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false)
 		let workAfter = try await work(rootCount: 3, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
-		let s = chainLength
 		var added = [GenerationWork.Step: Int]()
 		for step in [GenerationWork.Step.foldingReceivedCycleFacts, .askingMockRootWorld, .promotingMockRoot] {
 			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
@@ -141,8 +136,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// it, the cycle check walks not even the root, and the reach inserts none of the root's own labels (before the
 			// fold, over the larger world: 2(t + 2 + S) + (t − 2) + 3).
 			.promotingMockRoot: 2 * t - 1,
-			// The types a root's file imports are read from the module's rows.
-			.collectingTypesOfATree: 0,
 			// The children's trees are checked once per module: the added root's own leaves, `Shared` passed for the first root.
 			.validatingMockRootChildrenRequiringEachOther: t - 3,
 			// The root promotes nothing.
@@ -314,15 +307,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		#expect(workAdded(by: .foldingMockRootCycleErrorReach) == 2 * (m + 3) + 1)
 		// `theme`, which the root declares. The form each link receives is one entry, which both sets share.
 		#expect(workAdded(by: .foldingMockRootCycleLabelReach) == 1)
-	}
-
-	@Test(arguments: [2, 4, 8], [4, 16])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_countsNoImportFoldPerAddedMockRoot_whenSharedChainBuildsTypeAnotherModuleFulfills(rootCount: Int, chainLength: Int) async throws {
-		let work = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, fulfillsAcrossModules: true)
-		// Every world is clean, so its imports, `Impl` for the `DefaultThing` `Chain1` builds among them, are read with
-		// no work this step counts.
-		#expect(work[.collectingTypesOfATree] == 0)
 	}
 
 	@Test(arguments: [4, 16])
@@ -602,7 +586,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.buildingMockRootWorld,
 		.foldingMockWorldsSendableNames,
 		.promotingMockRoot,
-		.collectingTypesOfATree,
 		.validatingMockRootChildrenRequiringEachOther,
 		.foldingPromotedTreesHiddenReceives,
 		.foldingMockRootCycleLabelReach,
@@ -610,9 +593,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> [GenerationWork.Step: Int] {
-		let workBefore = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
-		let workAfter = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
+	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> [GenerationWork.Step: Int] {
+		let workBefore = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
+		let workAfter = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
 		var added = [GenerationWork.Step: Int]()
 		for step in Self.loopSteps {
 			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
@@ -622,13 +605,13 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, buildsChainAgain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> [GenerationWork.Step: Int] {
-		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, buildsChainAgain: buildsChainAgain, themeReceivedInTwoForms: themeReceivedInTwoForms)
+	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, buildsChainAgain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> [GenerationWork.Step: Int] {
+		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, buildsChainAgain: buildsChainAgain, themeReceivedInTwoForms: themeReceivedInTwoForms)
 		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			if isFeatured || fulfillsAcrossModules {
+			if isFeatured {
 				_ = try await executeSafeDIToolMultiModuleTest(
 					modules: [
 						Self.contracts,
@@ -671,11 +654,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	///
 	/// Where `closesRing` is set, the last link instantiates an `Instantiator` of `Chain0`, so the chain closes a lazy cycle
 	/// beneath `Shared`.
-	///
-	/// Where `fulfillsAcrossModules` is set, `Chain1` builds its `AnyThing` as a `DefaultThing` that `Impl` declares and no
-	/// file imports, as `SafeDIToolFulfillerImportTests` draws it, so every mock's file imports `Impl` for a type its shared
-	/// subtree builds.
-	private static func fixture(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, buildsChainAgain: Bool = false, themeReceivedInTwoForms: Bool = false) -> [String] {
+	private static func fixture(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, buildsChainAgain: Bool = false, themeReceivedInTwoForms: Bool = false) -> [String] {
 		var fixture = [String]()
 		for root in 0...rootCount - 1 {
 			let ownLeaves = (0..<ownLeafCount).map { "Own\(root)x\($0)" }
@@ -704,9 +683,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			}
 			if pinsReceiveTwoLevelsAbove, link == 1 {
 				declarations.append("@Received let log: Instantiator<Log>")
-			}
-			if fulfillsAcrossModules, link == 1 {
-				declarations.append(#"@Instantiated(fulfilledByType: "DefaultThing", erasedToConcreteExistential: true) let thing: AnyThing"#)
 			}
 			if isFeatured, link == 3 {
 				declarations.append(#"@Instantiated(fulfilledByType: "LiveService") let serviceBuilder: ErasedInstantiator<Void, any Service>"#)
@@ -752,7 +728,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			}
 			""")
 		}
-		if isFeatured || fulfillsAcrossModules {
+		if isFeatured {
 			fixture = fixture.map { "import Contracts\n\n" + $0 }
 		}
 		return fixture
