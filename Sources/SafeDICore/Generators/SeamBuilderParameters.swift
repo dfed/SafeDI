@@ -394,12 +394,12 @@ extension DependencyTreeGenerator {
 					labelsCarriedByPlace[place] = labelsCarriedByType
 				}
 			}
-			return Dictionary(uniqueKeysWithValues: lists.sorted().map { list in
-				(list, reenterings.callDeclarations.list(list, leavingOut: { declaration in
+			return lists.sorted().reduce(into: [Int: Int]()) { passedByList, list in
+				passedByList[list] = reenterings.callDeclarations.list(list, leavingOut: { declaration in
 					let labelsCarriedByType = labelsCarriedByPlace[PlaceOfLibrary(seamType: declaration.reenteredPlace.seamType, ownerType: declaration.reenteredPlace.ownerType, property: declaration.reenteredPlace.property), default: [:]]
 					return [declaration.declaringType, declaration.callingType].contains { labelsCarriedByType[$0]?.contains(declaration.property.label) == true }
-				}, work: &workInOrder))
-			})
+				}, work: &workInOrder)
+			}
 		}
 		var holes = [SeamSignature.Hole]()
 		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
