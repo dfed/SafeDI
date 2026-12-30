@@ -42,10 +42,10 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: SafeDIToolLibraryValueLeftOutOfLevelTests.Loop.allCases.filter { ![.placeIsSendableBuilder, .wayBackIsSendableBuilder].contains($0) }, [(librariesAround: 1, reversed: false), (1, true), (3, false), (3, true)])
+	@Test(arguments: SafeDIToolLibraryValueLeftOutOfLevelTests.Loop.allCases.filter { $0 != .placeIsSendableBuilder && $0 != .wayBackIsSendableBuilder }, [(librariesAround: 1, reversed: false), (1, true), (3, false), (3, true)])
 	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenLibrariesStandBetweenTheLoopAndTheApp(loop: SafeDIToolLibraryValueLeftOutOfLevelTests.Loop, form: (librariesAround: Int, reversed: Bool)) async {
 		let modules = Self.app(loop.app(), librariesAround: form.librariesAround).modules(reversed: form.reversed)
-		let (opening, reopening, remade, builder) = switch loop {
+		let (opening, reopening, remade, builder): (String, String, String, String) = switch loop {
 		case .placeIsSendableBuilder, .wayBackIsSendableBuilder:
 			preconditionFailure("Its value is lost at the `@Sendable` function, which the next test names.")
 		case .roomIsBehindSendableBuilder:
@@ -243,7 +243,7 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesLeftOutOfLevels ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_091, 1_121, 1_181, 1_301])
+		#expect(steps == [1_051, 1_061, 1_081, 1_121])
 		#expect(steps[3] - steps[2] <= 2 * (steps[2] - steps[1]))
 	}
 
