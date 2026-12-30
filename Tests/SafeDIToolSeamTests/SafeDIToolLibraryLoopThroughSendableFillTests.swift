@@ -107,6 +107,38 @@ struct SafeDIToolLibraryLoopThroughSendableFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
+	/// `Pole`, which fills `Porch`’s place, opens `Hall` again in a `@Sendable` function, so `Pane` can’t have the `Lamp` that
+	/// `Porch` makes on the way. The error names the type that declares the builder, not the library whose place it fills.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnCycleReentryNamingFill_whenFillOpensLoopAgainInSendableFunction(reversed: Bool) async {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = LibraryOwnTreeApp(name: "fill-opens-loop-in-sendable-function", text: """
+		// module: Porches package: shop
+		public protocol Post: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Porch", isLibraryType: true, ["@Instantiated let lamp: Lamp", "@Instantiated let post: any Post"]))
+		// module: Houses package: shop
+		import Porches
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Hall", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?", "@Instantiated let porch: SendableInstantiator<Porch>"]))
+		\(type.type("Pole", conformance: "Post", fulfilling: "Post", ["@Instantiated let hall: SendableInstantiator<Hall>"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let hall: Instantiator<Hall>"]))
+		// module: App package: shop
+		import Houses
+		import Porches
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Porch` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Pole` instantiates it again. Inline, the `Hall` built again receives `Porch`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
+			\(fixtures["Porches"]!["Porches.swift"]):\(reversed ? 11 : 10):2: note: `Porch` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
