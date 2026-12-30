@@ -853,6 +853,12 @@ extension SeamSignature.Hole {
 		cycleReentryDeclarations.filter { $0.property != property }
 	}
 
+	/// The labels that cycles hand the place's owner anew on any way to it.
+	var labelsReboundByCyclesOfEveryWay: Set<String> {
+		Set(declarationsReboundByCycles.map(\.property.label) + factsOfOtherWays.flatMap(\.cycleReentryDeclarations).map(\.property.label))
+			.union(waysFromOtherRoot.flatMap(\.labelsReboundByCyclesOfEveryWay))
+	}
+
 	/// Whether a cycle builds the place again on any way to it (`cycleReentryDeclarations`, `reenteringCallDeclarations`,
 	/// `reenteringPlaceFields`).
 	var isBuiltAgainOnAnyWay: Bool {
