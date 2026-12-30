@@ -280,7 +280,7 @@ extension DependencyTreeGenerator {
 				insideFills = try unreadableInsideFills(of: placedSite)
 				unreadableByOwnerVisit[placedSite.ownerVisit] = insideFills
 			}
-			let way = WayToSite(contents: contents, insideFills: insideFills, labelsToldAnew: placedSite.labelsToldAnew)
+			let way = WayToSite(contents: contents, fillsAround: placedSite.fillsAround, insideFills: insideFills, labelsToldAnew: placedSite.labelsToldAnew)
 			if let firstSite = placedSite.firstSite {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
@@ -363,20 +363,40 @@ extension DependencyTreeGenerator {
 		/// By each list of what a fill passes on inside the fills around `ways`, which lead to `site`, the list of what no round hands
 		/// the place. The fill makes the call that opens the library type again, and passes on the level that it was handed. Where
 		/// another way to the place leads through that call too, the fill opens a level there in every round, which holds what the way
-		/// carries: the declaration itself, or the value of its label that the calling type is handed.
+		/// carries: the declaration itself, or the value of its label that the calling type is handed. Such a way leads through the
+		/// place that the call is passed the fill of. One through another place of the same library doesn’t, though it can carry the same.
 		///
-		/// The work grows with what the ways carry and what the lists hold.
+		/// The work grows with the fills around the ways, with what those that count carry, and with what the lists hold.
 		func callDeclarationsPassedByFills(leadingTo site: OwnSite, along ways: [WayToSite]) -> [Int: Int] {
 			let lists = Set(ways.map(\.insideFills.reenteringCallDeclarationsPassedByFills)).subtracting([ReenteringTables.emptyList])
 			guard !site.property.propertyType.isSendable, !lists.isEmpty else { return [:] }
-			workInOrder += ways.reduce(0) { $0 + $1.contents.fields.count }
-			var labelsCarriedByType = [TypeDescription: Set<String>]()
-			for field in ways.lazy.flatMap(\.contents.fields) {
-				labelsCarriedByType[field.declaringType, default: []].insert(field.property.label)
+			struct PlaceOfLibrary: Hashable {
+				let seamType: TypeDescription
+				let ownerType: TypeDescription
+				let property: Property
+			}
+			var labelsCarriedByPlace = [PlaceOfLibrary: [TypeDescription: Set<String>]]()
+			for list in lists {
+				for declaration in reenterings.callDeclarations.declarations(in: list, work: &workInOrder) {
+					labelsCarriedByPlace[PlaceOfLibrary(seamType: declaration.reenteredPlace.seamType, ownerType: declaration.reenteredPlace.ownerType, property: declaration.reenteredPlace.property)] = [:]
+				}
+			}
+			for way in ways {
+				workInOrder += way.fillsAround.count
+				for hole in way.fillsAround.lazy.compactMap(\.hole) {
+					let place = PlaceOfLibrary(seamType: hole.scopeSeamType, ownerType: hole.ownerType, property: hole.property)
+					guard var labelsCarriedByType = labelsCarriedByPlace.removeValue(forKey: place) else { continue }
+					workInOrder += way.contents.fields.count
+					for field in way.contents.fields {
+						labelsCarriedByType[field.declaringType, default: []].insert(field.property.label)
+					}
+					labelsCarriedByPlace[place] = labelsCarriedByType
+				}
 			}
 			return Dictionary(uniqueKeysWithValues: lists.sorted().map { list in
 				(list, reenterings.callDeclarations.list(list, leavingOut: { declaration in
-					[declaration.declaringType, declaration.callingType].contains { labelsCarriedByType[$0]?.contains(declaration.property.label) == true }
+					let labelsCarriedByType = labelsCarriedByPlace[PlaceOfLibrary(seamType: declaration.reenteredPlace.seamType, ownerType: declaration.reenteredPlace.ownerType, property: declaration.reenteredPlace.property), default: [:]]
+					return [declaration.declaringType, declaration.callingType].contains { labelsCarriedByType[$0]?.contains(declaration.property.label) == true }
 				}, work: &workInOrder))
 			})
 		}
@@ -470,6 +490,7 @@ extension DependencyTreeGenerator {
 	/// fills on the route hide from the place.
 	private struct WayToSite {
 		let contents: SeamSiteWalk.HoleContents
+		let fillsAround: [SeamSiteWalk.FillAroundSite]
 		let insideFills: UnreadableInsideFills
 		/// The labels the route tells of, or `nil` for every label (`SeamSiteWalk.PlacedSite.labelsToldAnew`).
 		let labelsToldAnew: Set<String>?
@@ -1448,6 +1469,12 @@ extension DependencyTreeGenerator {
 			guard labels.containsAny(of: labelsOfList) else { return list }
 			work += numbers.count
 			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
+		}
+
+		/// What `list` holds.
+		func declarations(in list: Int, work: inout Int) -> [Declaration] {
+			work += lists[list].numbers.count
+			return lists[list].numbers.map { declarations[$0].declaration }
 		}
 
 		/// `list` without what `isLeftOut` names.
