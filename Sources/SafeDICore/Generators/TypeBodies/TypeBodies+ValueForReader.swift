@@ -248,7 +248,8 @@ extension TypeBodies {
 	/// The instances of a lazy wrapper to hand to the types that a mock’s root builds and that read it only if available, where a
 	/// type beneath the mocked type requires the wrapper as an optional, so that the mock makes it. An app gives such a reader
 	/// `nil`, since a wrapper that may be `nil` gives no instance, and so does the mock, until a test sets what the wrapper
-	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value.
+	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value. Which readers then get it is
+	/// 2.4.6’s answer (`WaysOfSetInstances`).
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
 	/// Swift refuses both for one that isn’t. A wrapper that a public mock is passed gives its instance to no reader, as in an app that
@@ -274,6 +275,7 @@ extension TypeBodies {
 		var steps = instances.count
 		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
 		let rowsTaken = rowsTakenBySendableFunctionsAndActors(steps: &steps)
+		let ways = WaysOfSetInstances(to: Set(instances.map(\.property)), in: self, steps: &steps)
 		var handed = [(root: Int, call: Int, row: Int, item: Int32)]()
 		for (root, item, instance) in instances {
 			for (index, call) in bodies[root].calls.enumerated() where item < call.spot && !call.isInSendableFunction {
@@ -283,7 +285,7 @@ extension TypeBodies {
 					guard case .row = answer else { continue }
 					let held = bodies[Int(call.body)].rows[row]
 					let value = values[Int(held.value)]
-					guard value.property == instance, !held.isRequired, !value.isGivenOnlyByOverride, !value.passesUnprovided, !value.isUnprovidedInSendableFunction, !value.isTakenForItself, !rowsTaken.contains(RowOfBody(body: Int(call.body), row: row)) else { continue }
+					guard value.property == instance, !held.isRequired, !value.isGivenOnlyByOverride, !value.passesUnprovided, !value.isUnprovidedInSendableFunction, !value.isTakenForItself, !rowsTaken.contains(RowOfBody(body: Int(call.body), row: row)), ways.hands(instance, at: call, of: root, to: row, in: self) else { continue }
 					handed.append((root, index, row, item))
 				}
 			}
@@ -1227,5 +1229,249 @@ extension Property {
 	/// The property itself, or where it is a lazy wrapper the instance it holds, its type unwrapped.
 	var instanceOrValue: Property {
 		Property(label: label, typeDescription: typeDescription.lazilyInstantiatedInstanceType ?? typeDescription).asUnwrappedProperty
+	}
+}
+
+/// Which readers of a lazy wrapper’s instance a mock hands what a test sets (`TypeBodies.instancesThatTestsSet()`): those that
+/// 2.4.6 hands it in either order of the mocked type’s properties, so that no test loses a value. Every other reader gets
+/// `nil`, as in an app.
+///
+/// A public mock hands it to each. So does any other mock where a type beneath the mocked type makes the value at once and hands
+/// it to the same reader. Else only a dependency loop gets it, on which some type reads the value or hands it on to another type
+/// on it. `WaysIntoLoop` says when, by the properties through which the mocked type builds types on the loop. A type outside the
+/// loop then gets it to hand it to the loop, where it or a type beneath it builds types on the loop through two properties, or
+/// where nothing makes the value and the mocked type hands it to a loop directly too.
+///
+/// `GraphFuzzerSetLazyMockValueInLoopDraw` lists what 2.4.6 does for each way into a loop. No simpler rule gives the same: its
+/// answer follows from which functions a mock shared between the calls of a loop. Where two types on a loop read the value, a
+/// mock here hands it to a few readers that 2.4.6 gives `nil`, and never the reverse.
+///
+/// The work grows with the calls of the module’s bodies and what they hand, once per module. An answer takes a few look-ups.
+private struct WaysOfSetInstances {
+	/// The loop that each body is on: the bodies that lead to each other through their calls, or the body alone.
+	private let loops: [Int]
+	/// The loops on which a body calls another one on it, or itself.
+	private let loopsWithCalls: Set<Int>
+	/// The rows that a type on a loop reads itself or hands on to another type on it, and those that lead to one.
+	private let rowsReadOnLoops: Set<RowOfBody>
+	/// The rows of types outside a loop that build one through two properties and hand it the value, and those that lead to one.
+	private let rowsEnteringLoopTwice: Set<RowOfBody>
+	/// The loops that a mocked type hands the instance of a property to, where nothing beneath it makes the value but lazily.
+	private let loopsHanded: Set<LoopHanded>
+	/// The mocked types that hand the instance of a property to a loop, by that property.
+	private let rootsHandingToLoops: [Property: Set<Int>]
+	/// The rows that a value made beneath a mocked type reaches, or that lead to one it reaches.
+	private let rowsGiven: Set<RowOfBody>
+	/// The rows that a value made at once reaches, or that lead to one it reaches.
+	private let rowsGivenAtOnce: Set<RowOfBody>
+	/// The bodies that make the value of a property at once and hand it on, and those that lead to one, by that property.
+	private let bodiesReachingValue: [Property: Set<Int>]
+
+	/// A body that a body on the same loop builds, with the property it is built through.
+	private struct BodyBuilt: Hashable {
+		let body: Int32
+		let entry: TypeBodies.LoopEntry
+	}
+
+	private struct LoopHanded: Hashable {
+		let root: Int
+		let loop: Int
+		let property: Property
+	}
+
+	/// The calls through which a mocked type builds types on one loop that take one value. A call through a property that the
+	/// loop itself builds the same type through is a way of the loop’s own.
+	private struct WaysIntoLoop {
+		/// The bodies that the calls that aren’t the loop’s own ways build, once for each call.
+		var bodies = [Int32]()
+		/// Whether one of them reads the value itself.
+		var readsItself = false
+		/// Whether one of them hands it on within the loop.
+		var handsOn = false
+		/// Whether one of them hands it to a type outside the loop.
+		var handsOut = false
+		/// Whether something beneath the mocked type makes the value.
+		var isGiven = false
+		var hasLoopsOwn = false
+		/// Whether a way of the loop’s own leads to a type that reads the value or hands it to one outside the loop.
+		var loopsOwnLeadsToReader = false
+
+		/// Whether the types get what a test sets, where the mocked type builds a type on the loop through `callCount` properties
+		/// and `readerCount` types on it read the value or hand it to a type outside it.
+		func areHandedSetInstance(callCount: Int, readerCount: Int) -> Bool {
+			if bodies.isEmpty {
+				// The mocked type builds each as the loop does, so its readers get what the loop hands them.
+				false
+			} else if readerCount > 1, callCount > 1 {
+				// One reader’s answer is every reader’s here, so none that 2.4.6 serves is left out.
+				handsOn || readsItself && !hasLoopsOwn || !isGiven
+			} else if loopsOwnLeadsToReader, callCount != bodies.count + 1 || Set(bodies).count > 1 {
+				// The loop’s own way hands the reader nothing, and the other ways don’t outweigh it.
+				false
+			} else if isGiven {
+				// The value made beneath the mocked type is handed to a reader directly, or on from one type of the loop to the next.
+				handsOn && (loopsOwnLeadsToReader ? bodies.count > 1 && !readsItself : callCount > 1) || readsItself && !hasLoopsOwn
+			} else {
+				// Only the mocked type has the value, and a single way in that ends at its reader gives it `nil`, as in an app.
+				bodies.count > 1 || !readsItself && !handsOut
+			}
+		}
+	}
+
+	init(to properties: Set<Property>, in module: TypeBodies, steps: inout Int) {
+		let bodies = module.bodies
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { Set($0.calls.map { Int($0.body) }) })
+		var loopsWithCalls = Set<Int>()
+		var entriesOnLoops = Set<BodyBuilt>()
+		var callCounts = [[Int]: Int]()
+		var callers = [[Int]](repeating: [], count: bodies.count)
+		var rowsAbove = [RowOfBody: [RowOfBody]]()
+		var rowsBeneath = [RowOfBody: [RowOfBody]]()
+		var given = [RowOfBody]()
+		var givenAtOnce = [RowOfBody]()
+		var makersByProperty = [Property: Set<Int>]()
+		for (index, body) in bodies.enumerated() {
+			steps += 1 + body.calls.count
+			for call in body.calls {
+				let called = Int(call.body)
+				callers[called].append(index)
+				if body.isRoot {
+					callCounts[[index, loops[called]], default: 0] += 1
+				} else if loops[index] == loops[called] {
+					loopsWithCalls.insert(loops[index])
+					entriesOnLoops.insert(BodyBuilt(body: call.body, entry: module.entry(by: call, of: body)))
+				}
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					let property = module.values[Int(bodies[called].rows[row].value)].property
+					guard properties.contains(property) else { continue }
+					let calledRow = RowOfBody(body: called, row: row)
+					if case let .row(above) = answer {
+						rowsAbove[calledRow, default: []].append(RowOfBody(body: index, row: Int(above)))
+						rowsBeneath[RowOfBody(body: index, row: Int(above)), default: []].append(calledRow)
+					} else if !body.isRoot, call.forms[row].contains(.exists) {
+						given.append(calledRow)
+						if !call.forms[row].contains(.isDeclaredLazy) {
+							givenAtOnce.append(calledRow)
+							makersByProperty[property, default: []].insert(index)
+						}
+					}
+				}
+			}
+		}
+		/// `rows`, and what leads to any of them.
+		func leading(to rows: [RowOfBody]) -> Set<RowOfBody> {
+			var reached = Set(rows)
+			var pending = rows
+			while let row = pending.popLast() {
+				let others = rowsAbove[row] ?? []
+				steps += 1 + others.count
+				pending += others.filter { reached.insert($0).inserted }
+			}
+			return reached
+		}
+		var rowsRead = [RowOfBody]()
+		for (index, body) in bodies.enumerated() where loopsWithCalls.contains(loops[index]) {
+			steps += body.reads.count
+			for read in body.reads {
+				guard case let .row(row) = read.answer, properties.contains(module.values[Int(body.rows[Int(row)].value)].property) else { continue }
+				rowsRead.append(RowOfBody(body: index, row: Int(row)))
+			}
+		}
+		let rowsReadByOwnBody = Set(rowsRead)
+		var rowsHandedOnInLoops = Set<RowOfBody>()
+		var rowsHandedOutOfLoops = Set<RowOfBody>()
+		for (row, beneath) in rowsBeneath where loopsWithCalls.contains(loops[row.body]) {
+			steps += beneath.count
+			if beneath.contains(where: { loops[$0.body] == loops[row.body] }) {
+				rowsHandedOnInLoops.insert(row)
+			}
+			if beneath.contains(where: { loops[$0.body] != loops[row.body] }) {
+				rowsHandedOutOfLoops.insert(row)
+			}
+		}
+		let rowsReadOnLoops = leading(to: Array(rowsReadByOwnBody.union(rowsHandedOnInLoops)))
+		var rowsHandedByTwoCalls = [RowOfBody]()
+		for (index, body) in bodies.enumerated() where !body.isRoot {
+			steps += body.calls.count
+			let callsOfLoops = Dictionary(grouping: body.calls.filter { [loopsWithCalls] in loops[Int($0.body)] != loops[index] && loopsWithCalls.contains(loops[Int($0.body)]) }, by: { loops[Int($0.body)] })
+			for call in callsOfLoops.values.lazy.filter({ $0.count > 1 }).joined() {
+				for (row, answer) in call.answers.enumerated() {
+					guard case let .row(above) = answer, rowsReadOnLoops.contains(RowOfBody(body: Int(call.body), row: row)) else { continue }
+					rowsHandedByTwoCalls.append(RowOfBody(body: index, row: Int(above)))
+				}
+			}
+		}
+		rowsEnteringLoopTwice = leading(to: rowsHandedByTwoCalls)
+		self.rowsReadOnLoops = rowsReadOnLoops
+		/// `rows`, what they are handed on to, and what leads to any of these.
+		func connected(_ rows: [RowOfBody]) -> Set<RowOfBody> {
+			var reached = Set(rows)
+			var pending = rows
+			while let row = pending.popLast() {
+				let others = rowsBeneath[row] ?? []
+				steps += 1 + others.count
+				pending += others.filter { reached.insert($0).inserted }
+			}
+			return leading(to: Array(reached))
+		}
+		let rowsGiven = connected(given)
+		self.rowsGiven = rowsGiven
+		rowsGivenAtOnce = connected(givenAtOnce)
+		bodiesReachingValue = makersByProperty.mapValues { makers in
+			var reached = makers
+			var pending = Array(makers)
+			while let body = pending.popLast() {
+				steps += 1 + callers[body].count
+				pending += callers[body].filter { reached.insert($0).inserted }
+			}
+			return reached
+		}
+		self.loops = loops
+		self.loopsWithCalls = loopsWithCalls
+		var readerCounts = [Property: [Int: Int]]()
+		for row in rowsReadByOwnBody.union(rowsHandedOutOfLoops) {
+			readerCounts[module.values[Int(bodies[row.body].rows[row.row].value)].property, default: [:]][loops[row.body], default: 0] += 1
+		}
+		var waysIntoLoops = [LoopHanded: WaysIntoLoop]()
+		for (index, body) in bodies.enumerated() where body.isRoot {
+			for call in body.calls where loopsWithCalls.contains(loops[Int(call.body)]) {
+				steps += call.answers.count
+				let isLoopsOwn = entriesOnLoops.contains(BodyBuilt(body: call.body, entry: module.entry(by: call, of: body)))
+				for row in call.answers.indices {
+					let property = module.values[Int(bodies[Int(call.body)].rows[row].value)].property
+					guard properties.contains(property) else { continue }
+					let calledRow = RowOfBody(body: Int(call.body), row: row)
+					let loop = LoopHanded(root: index, loop: loops[calledRow.body], property: property)
+					var ways = waysIntoLoops[loop] ?? WaysIntoLoop()
+					if isLoopsOwn {
+						ways.hasLoopsOwn = true
+						ways.loopsOwnLeadsToReader = ways.loopsOwnLeadsToReader || rowsReadByOwnBody.contains(calledRow) || rowsHandedOutOfLoops.contains(calledRow)
+					} else {
+						ways.bodies.append(call.body)
+						ways.readsItself = ways.readsItself || rowsReadByOwnBody.contains(calledRow)
+						ways.handsOn = ways.handsOn || rowsHandedOnInLoops.contains(calledRow)
+						ways.handsOut = ways.handsOut || rowsHandedOutOfLoops.contains(calledRow)
+						ways.isGiven = ways.isGiven || rowsGiven.contains(calledRow)
+					}
+					waysIntoLoops[loop] = ways
+				}
+			}
+		}
+		let loopsHanded = Set(waysIntoLoops.filter { loop, ways in ways.areHandedSetInstance(callCount: callCounts[[loop.root, loop.loop]] ?? 0, readerCount: readerCounts[loop.property]?[loop.loop] ?? 0) }.keys)
+		self.loopsHanded = loopsHanded
+		rootsHandingToLoops = Dictionary(grouping: loopsHanded, by: \.property).mapValues { Set($0.map(\.root)) }
+	}
+
+	/// Whether `root` hands `instance` to `row` of the body that `call`, one of its own, builds.
+	func hands(_ instance: Property, at call: TypeBody.Call, of root: Int, to row: Int, in module: TypeBodies) -> Bool {
+		let calledRow = RowOfBody(body: Int(call.body), row: row)
+		if module.bodies[root].isPublicMock || rowsGivenAtOnce.contains(calledRow) && bodiesReachingValue[instance]?.contains(root) == true {
+			return true
+		} else if loopsWithCalls.contains(loops[calledRow.body]) {
+			return loopsHanded.contains(LoopHanded(root: root, loop: loops[calledRow.body], property: instance))
+		} else {
+			return rowsReadOnLoops.contains(calledRow) && (rowsEnteringLoopTwice.contains(calledRow) || !rowsGiven.contains(calledRow) && rootsHandingToLoops[instance]?.contains(root) == true)
+		}
 	}
 }
