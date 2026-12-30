@@ -390,6 +390,27 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: forwardedPass.text).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 	}
 
+	/// `Door` opens a `Room` and a `Loft`, each with a pass that it is forwarded, and one type of the app fills the place of both.
+	/// The guest of each reads the pass of its own, never `Frame`’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachFillThePassOfItsPlace_whenDoorOpensTwoTypesThatAreForwardedAPass(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfRoomAndLoft, openedValues: """
+		{
+			let passes = (0..<4).map { _ in Pass() }
+			func guests(of door: Door, _ first: Pass, _ second: Pass) -> [LiveGuest] {
+				[door.roomBuilder.instantiate(first).guest.instance as! LiveGuest, door.loftBuilder.instantiate(second).guest.instance as! LiveGuest]
+			}
+			let outside = guests(of: Root().door, passes[0], passes[1])
+			let inside = outside.flatMap { guests(of: ($0.frame.panel.instance as! LivePanel).door, passes[2], passes[3]) }
+			return passes + (outside + inside).flatMap { [$0.pass, $0.frame.pass] }
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// `Region` opens the room in `Yard`, whose lamp nothing hands on, and through `Town`, another library that passes the place
 	/// up and whose `House` hands its lamp on. The picture in the yard’s room would silently get the root’s lamp, whichever of
 	/// the two `Region` lists first.
@@ -2066,6 +2087,94 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		"""
 	}
 
+	private static let textOfRoomAndLoft = """
+	// module: Feature package: shop
+
+	public protocol Guest: AnyObject, Sendable {}
+	public protocol Panel: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Pass: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Room: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, guest: SendableLazilyInstantiated<any Guest>) {
+	        self.pass = pass
+	        self.guest = guest
+	    }
+
+	    @Forwarded public let pass: Pass
+	    @Instantiated public let guest: SendableLazilyInstantiated<any Guest>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Loft: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, guest: SendableLazilyInstantiated<any Guest>) {
+	        self.pass = pass
+	        self.guest = guest
+	    }
+
+	    @Forwarded public let pass: Pass
+	    @Instantiated public let guest: SendableLazilyInstantiated<any Guest>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Frame: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, panel: SendableLazilyInstantiated<any Panel>) {
+	        self.pass = pass
+	        self.panel = panel
+	    }
+
+	    @Instantiated public let pass: Pass
+	    @Instantiated public let panel: SendableLazilyInstantiated<any Panel>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Door: Instantiable, @unchecked Sendable {
+	    public init(roomBuilder: Instantiator<Room>, loftBuilder: Instantiator<Loft>) {
+	        self.roomBuilder = roomBuilder
+	        self.loftBuilder = loftBuilder
+	    }
+
+	    @Instantiated public let roomBuilder: Instantiator<Room>
+	    @Instantiated public let loftBuilder: Instantiator<Loft>
+	}
+
+	// module: App package: shop
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Guest.self])
+	public final class LiveGuest: Instantiable, Guest, @unchecked Sendable {
+	    public init(pass: Pass, frame: Frame) {
+	        self.pass = pass
+	        self.frame = frame
+	    }
+
+	    @Received public let pass: Pass
+	    @Instantiated public let frame: Frame
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Panel.self])
+	public final class LivePanel: Instantiable, Panel, @unchecked Sendable {
+	    public init(door: Door) {
+	        self.door = door
+	    }
+
+	    @Instantiated public let door: Door
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(door: Door) {
+	        self.door = door
+	    }
+
+	    @Instantiated public let door: Door
+	}
+	"""
+
 	private static let textOfCornerOpenedInBothForms = """
 	// module: Core package: shop
 
@@ -2170,6 +2279,133 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	    @Instantiated public let town: Town
 	}
 	"""
+
+	/// `Loft` opens its `Shelf` directly, where the lamp of the `Wing` around it reaches the keeper, and inside a `Nook` with a lamp of
+	/// its own. Each round of the loop makes the wing’s lamp again, so the error tells of the `Nook`’s, and never says that the
+	/// wing’s stays behind when `Keeper` opens the next hall.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsNookKeepsItsLampOutsideSendableFunction_whenEachRoundOfLoopMakesTheWingsLampAgain(isNookFirst: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which `Nook` declares outside the `@Sendable` function that builds `pictureBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Keeper`’s `pictureBuilder: SendableErasedInstantiator<(), any Hanging>` (`pictureBuilder` of `picture_HangingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Picture` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Lofts"]!["Lofts.swift"]):28:5: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfLoft(isNookFirst: isNookFirst)).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	private static func textOfLoft(isNookFirst: Bool) -> String {
+		let openings = isNookFirst ? ["nookBuilder: Instantiator<Nook>", "shelf: Shelf"] : ["shelf: Shelf", "nookBuilder: Instantiator<Nook>"]
+		return """
+		// module: Lofts package: shop
+
+		public protocol Keeping: AnyObject, Sendable {}
+		public protocol Hanging: AnyObject, Sendable {}
+
+		@Instantiable
+		public final class Lamp: Instantiable, Sendable {
+		    public init() {}
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Loft: Instantiable, @unchecked Sendable {
+		    public init(\(openings[0]), \(openings[1])) {
+		        self.nookBuilder = nookBuilder
+		        self.shelf = shelf
+		    }
+
+		    @Instantiated public let \(openings[0])
+		    @Instantiated public let \(openings[1])
+		}
+
+		@Instantiable
+		public final class Nook: Instantiable, @unchecked Sendable {
+		    public init(lamp: Lamp, shelf: Shelf) {
+		        self.lamp = lamp
+		        self.shelf = shelf
+		    }
+
+		    @Instantiated public let lamp: Lamp
+		    @Instantiated public let shelf: Shelf
+		}
+
+		@Instantiable
+		public final class Shelf: Instantiable, @unchecked Sendable {
+		    public init(keeper: any Keeping) {
+		        self.keeper = keeper
+		    }
+
+		    @Instantiated public let keeper: any Keeping
+		}
+
+		// module: Houses package: shop
+		import Lofts
+
+		@Instantiable(generateDependencyTree: true)
+		public final class House: Instantiable, @unchecked Sendable {
+		    public init(hallBuilder: Instantiator<Hall>) {
+		        self.hallBuilder = hallBuilder
+		    }
+
+		    @Instantiated public let hallBuilder: Instantiator<Hall>
+		}
+
+		@Instantiable
+		public final class Hall: Instantiable, @unchecked Sendable {
+		    public init(wing: Wing) {
+		        self.wing = wing
+		    }
+
+		    @Instantiated public let wing: Wing
+		}
+
+		@Instantiable
+		public final class Wing: Instantiable, @unchecked Sendable {
+		    public init(lamp: Lamp, loftBuilder: Instantiator<Loft>) {
+		        self.lamp = lamp
+		        self.loftBuilder = loftBuilder
+		    }
+
+		    @Instantiated public let lamp: Lamp
+		    @Instantiated public let loftBuilder: Instantiator<Loft>
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Keeping.self])
+		public final class Keeper: Instantiable, Keeping, @unchecked Sendable {
+		    public init(hallBuilder: Instantiator<Hall>, pictureBuilder: SendableErasedInstantiator<(), any Hanging>) {
+		        self.hallBuilder = hallBuilder
+		        self.pictureBuilder = pictureBuilder
+		    }
+
+		    @Instantiated public let hallBuilder: Instantiator<Hall>
+		    @Instantiated(fulfilledByType: "Picture") public let pictureBuilder: SendableErasedInstantiator<(), any Hanging>
+		}
+
+		// module: App package: shop
+		import Houses
+		import Lofts
+
+		@Instantiable(fulfillingAdditionalTypes: [Hanging.self])
+		public final class Picture: Instantiable, Hanging, @unchecked Sendable {
+		    public init(lamp: Lamp) {
+		        self.lamp = lamp
+		    }
+
+		    @Received public let lamp: Lamp
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(house: House) {
+		        self.house = house
+		    }
+
+		    @Instantiated public let house: House
+		}
+		"""
+	}
 
 	/// `Attic` binds `lamp` to a `Rug` on a third way to the room, so the picture asks for a lamp only if available. The library
 	/// tells of the rug and of both lamps, and the yard’s, which nothing hands on, stands for the lamps in every order. In one

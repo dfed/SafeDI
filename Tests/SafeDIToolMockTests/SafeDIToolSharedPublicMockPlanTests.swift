@@ -198,6 +198,81 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		#expect(runsOfOtherModules == [1, 1, 1])
 	}
 
+	/// `Window`, which fills the place of `Porch`’s mock, makes a `[String]` that only a file of `Vendor` declares. `Features` reads
+	/// that file from a directory its configuration adds, which the modules that call `House`’s mock cannot see.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsTheErrorOfItsCallers_whenOnlyAddedDirectoryFulfillsWhatFillOfCalledMockMakes(addsDirectory: Bool) async throws {
+		let vendor = """
+		import SafeDI
+
+		@Instantiable
+		extension [String]: Instantiable {
+		    public static func instantiate() -> [String] { ["oak"] }
+		}
+		"""
+		let features = """
+		import Kit
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Pane).self])
+		public final class Window: Instantiable, Pane {
+		    public init(names: [String]) {
+		        self.names = names
+		    }
+
+		    @Instantiated let names: [String]
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class House: Instantiable {
+		    public init(porch: Porch) {
+		        self.porch = porch
+		    }
+
+		    @Instantiated let porch: Porch
+		}
+		"""
+		let modules = [
+			ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [vendor], isCheckoutPackage: true),
+			ModuleFixture(name: "Kit", packageName: "wide", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Pane: AnyObject {}
+
+			@Instantiable(generateMock: .public)
+			public final class Porch: Instantiable {
+			    init(pane: any Pane) {
+			        self.pane = pane
+			    }
+
+			    @Instantiated let pane: any Pane
+			}
+			"""]),
+			ModuleFixture(
+				name: "Features",
+				packageName: "wide",
+				swiftFileContentByFilePath: ["Features.swift": features].merging(addsDirectory ? ["SafeDIConfiguration.swift": "import SafeDI\n\n#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])\n"] : ["Names.swift": vendor]) { first, _ in first },
+				dependencies: ["Kit", "Vendor"],
+				activeCompilationConditions: ["DEBUG"],
+			),
+		]
+		guard addsDirectory else {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			return
+		}
+		await assertThrowsMultiModuleError(
+			inModule: "Features",
+			diagnostics: { fixtures in
+				"""
+				\(NormalizedFilePath(fixtures["Features"]!.compilerPath(of: "Features.swift")).path):10:5: error: No @Instantiable type or extension fulfills `[String]`, which @Instantiated property `names: [String]` instantiates. Decorate `[String]`, or an extension of it, with @Instantiable, or list `[String]` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `[String]` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlans_resolveWhatEachModuleSeesOnce_whenLibrariesAreStacked() async throws {
