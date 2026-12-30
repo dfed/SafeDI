@@ -81,10 +81,15 @@ struct RootReads {
 		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it, or a closure that an
 		/// `actor`’s initializer takes: with the plain one, Swift 6.2 reports "sending value of non-Sendable type '() -> Value'
 		/// risks causing data races" in the Swift 6 language mode. Where some call has the plain wrapper as a declaration, it
-		/// takes and captures that: its value stays lazy, and the compiler reports the capture.
+		/// takes and captures that: its value stays lazy, and the compiler reports the capture. An `actor`’s function also takes
+		/// the plain one that a function around it captures from the root (`takeWrappersCapturedFromRoot()`).
 		var isCapturedAsSendable: Bool {
-			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
+			(isCaptured || isCapturedByActor && !takesWrapperCapturedFromRoot) && !form.contains(.isDeclaredLazy)
 		}
+
+		/// Whether some call hands the plain `LazilyInstantiated` that a library’s initializer binds around a value it is handed,
+		/// which a function between captures.
+		var takesWrapperCapturedFromRoot = false
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
@@ -396,6 +401,7 @@ struct RootReads {
 			rows[row].form = []
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
+			rows[row].takesWrapperCapturedFromRoot = false
 			rows[row].isWrapperReturnedByClosure = false
 		}
 		returnsWrappersByClosure = false
@@ -858,6 +864,38 @@ struct RootReads {
 					forwardedPositionsCaptured.insert(value - root.items.count)
 				}
 			}
+		}
+		takeWrappersCapturedFromRoot()
+	}
+
+	/// Has the function of an `actor` take a plain `LazilyInstantiated` where a function that hands it one captures the root’s,
+	/// or takes it as such a function does. The value stays lazy, as in 2.4.6, and so the compiler refuses the `actor` in the
+	/// Swift 6 language mode. With a `SendableLazilyInstantiated` the caller would have to read the value to make one.
+	///
+	/// Grows with the answers of the calls: `settle` looks at each again only where a row changed, and each row changes once. It is
+	/// asked only of a root in which a function captures such a wrapper.
+	private mutating func takeWrappersCapturedFromRoot() {
+		let isTaken = { (row: Row) in
+			(row.capturedValue != nil || row.takesWrapperCapturedFromRoot) && row.form.isSuperset(of: [.isLazy, .isNotSendableWrapper])
+		}
+		let root = bodies[functions[0].body]
+		for row in rows.indices where rows[row].isCapturedByActor && rows[row].form.contains(.isLazy) {
+			guard let value = rows[row].capturedValue else { continue }
+			let property = value < root.items.count ? root.items[value].property : root.forwarded[value - root.items.count]
+			if property.propertyType.isNonSendableWrapper {
+				// The functions around it capture the wrapper too, so none makes a `Sendable` one.
+				rows[row].takesWrapperCapturedFromRoot = true
+				rows[row].form.insert(.isNotSendableWrapper)
+			}
+		}
+		guard rows.contains(where: isTaken) else { return }
+		settle { reads, caller, call, row, called in
+			guard reads.rows[called].isCapturedByActor, !reads.rows[called].takesWrapperCapturedFromRoot, reads.rows[called].form.contains(.isLazy),
+			      let above = reads.indexOfRow(answering: reads.answer(toRow: row, handedBy: call, of: caller), in: caller), isTaken(reads.rows[above])
+			else { return false }
+			reads.rows[called].takesWrapperCapturedFromRoot = true
+			reads.rows[called].form.insert(.isNotSendableWrapper)
+			return true
 		}
 	}
 
