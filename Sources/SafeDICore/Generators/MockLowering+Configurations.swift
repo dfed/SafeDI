@@ -275,7 +275,7 @@ extension MockLowering.DefaultField {
 	/// The literal that an internal configuration holds for the field where no test sets it, which it compares the field with;
 	/// `nil` for any other default, and for a field held as a closure, which would run what the test wrote once more.
 	func literalWhereUnset(requiresSendable: Bool) -> PlainLiteral? {
-		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression)
+		requiresSendable || isAutoclosure ? nil : PlainLiteral(defaultExpression, for: valueTypeDescription)
 	}
 
 	/// What a configuration holds for the field where its initializer doesn’t take it.

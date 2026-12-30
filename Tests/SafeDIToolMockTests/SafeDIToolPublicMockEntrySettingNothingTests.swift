@@ -44,7 +44,7 @@ struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsValueOfCallersOwnEntry_whenEntryOfCalledMockSetsNothing(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectPrint(of: .crewReceivingBoatBuilder, order: order, printed: Self.flagsOfBoats + Self.flagWithBerth)
+		try await expectPrint(of: .crewReceivingBoatBuilder, order: order, printed: Self.flagsOfBoats + Self.flagsWithOtherDefaults)
 	}
 
 	/// The initializer that Swift picks where a test names no `note` tells that none is set, since the default a test leaves
@@ -62,7 +62,7 @@ struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsValueOfCallersOwnEntry_whenEntryOfCalledMockSetsNothingInThreadSafeLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
-		try await expectPrint(of: .crewReceivingThreadSafeBoatBuilder, order: order, printed: Self.flagsOfBoats + Self.flagWithBerth)
+		try await expectPrint(of: .crewReceivingThreadSafeBoatBuilder, order: order, printed: Self.flagsOfBoats + Self.flagsWithOtherDefaults)
 	}
 
 	// MARK: Private
@@ -77,9 +77,11 @@ struct SafeDIToolPublicMockEntrySettingNothingTests: ~Copyable {
 	flag: blue
 	"""
 
-	/// Swift gives `5` the type `Int` by itself, and no mock runs the `==` of another type.
-	private static let flagWithBerth = """
+	/// No mock runs the `==` of a type that the project declares.
+	private static let flagsWithOtherDefaults = """
 
+	number of another type written out: red
+	number of another type: white
 	default that isn’t compared: white
 	"""
 
@@ -116,16 +118,24 @@ extension MockLibraryTypesApplication {
 
 			@Instantiable
 			public final class Boat: Instantiable {
-			    public init(motor: Motor, crewBuilder: Instantiator<Crew>, flag: String = "white", berth: Int64 = 5) {
+			    public init(motor: Motor, crewBuilder: Instantiator<Crew>, flag: String = "white", berth: Int64 = 5, pennant: Pennant = "calm") {
 			        self.motor = motor
 			        self.crewBuilder = crewBuilder
 			        self.flag = flag
 			        self.berth = berth
+			        self.pennant = pennant
 			    }
 			    @Instantiated let motor: Motor
 			    @Received let crewBuilder: Instantiator<Crew>
 			    public let flag: String
 			    public let berth: Int64
+			    public let pennant: Pennant
+			}
+
+			/// A type that takes a string literal too, whose `==` no mock may call.
+			public struct Pennant: Equatable, ExpressibleByStringLiteral, Sendable {
+			    public init(stringLiteral _: String) {}
+			    public static func == (_: Pennant, _: Pennant) -> Bool { fatalError("No mock compares it") }
 			}
 
 			/// Its initializer isn't public, so a mock of another module calls its mock.
@@ -151,7 +161,7 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in entriesOfCalledMock(order: order, opening: ".init(", closing: ")", setsBerth: true) },
+		program: { order in entriesOfCalledMock(order: order, opening: ".init(", closing: ")", setsOtherDefaults: true) },
 	)
 
 	/// A crew receives its own builder too, and a boat has a default for a `String?`.
@@ -223,16 +233,24 @@ extension MockLibraryTypesApplication {
 
 			@Instantiable
 			public final class Boat: Instantiable {
-			    public init(motor: Motor, crewBuilder: SendableInstantiator<Crew>, flag: String = "white", berth: Int64 = 5) {
+			    public init(motor: Motor, crewBuilder: SendableInstantiator<Crew>, flag: String = "white", berth: Int64 = 5, pennant: Pennant = "calm") {
 			        self.motor = motor
 			        self.crewBuilder = crewBuilder
 			        self.flag = flag
 			        self.berth = berth
+			        self.pennant = pennant
 			    }
 			    @Instantiated let motor: Motor
 			    @Received let crewBuilder: SendableInstantiator<Crew>
 			    public let flag: String
 			    public let berth: Int64
+			    public let pennant: Pennant
+			}
+
+			/// A type that takes a string literal too, whose `==` no mock may call.
+			public struct Pennant: Equatable, ExpressibleByStringLiteral, Sendable {
+			    public init(stringLiteral _: String) {}
+			    public static func == (_: Pennant, _: Pennant) -> Bool { fatalError("No mock compares it") }
 			}
 
 			/// Its initializer isn't public, so a mock of another module calls its mock.
@@ -258,13 +276,13 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in entriesOfCalledMock(order: order, opening: "{ .init(", closing: ") }", setsBerth: true) },
+		program: { order in entriesOfCalledMock(order: order, opening: "{ .init(", closing: ") }", setsOtherDefaults: true) },
 	)
 
 	/// A program that prints the flag of a crew's boat for each way to write the entry of the crew's own mock, which stands
 	/// between `opening` and `closing`, beside the entry of the fleet's own boats.
 	@Sendable
-	private static func entriesOfCalledMock(order: PropertyOrder, opening: String, closing: String, setsNote: Bool = false, setsBerth: Bool = false) -> String {
+	private static func entriesOfCalledMock(order: PropertyOrder, opening: String, closing: String, setsNote: Bool = false, setsOtherDefaults: Bool = false) -> String {
 		func line(_ name: String, crew: String?, printing value: String = "boat.flag") -> String {
 			let boatEntry = #"boatBuilder: .init(flag: "red")"#
 			let entries = crew.map { order.arranged(boatEntry, "crewBuilder: \(opening)\($0)\(closing)") } ?? boatEntry
@@ -284,7 +302,11 @@ extension MockLibraryTypesApplication {
 			line("default written out", crew: #"boatBuilder: .init(flag: "white")"#),
 			line("flag", crew: #"boatBuilder: .init(flag: "blue")"#),
 		] + (setsNote ? [line("note", crew: #"boatBuilder: .init(note: "windy")"#, printing: #"boat.flag + " " + (boat.note ?? "none")"#)] : [])
-			+ (setsBerth ? [line("default that isn’t compared", crew: "boatBuilder: .init(berth: 5)")] : []))
+			+ (setsOtherDefaults ? [
+				line("number of another type written out", crew: "boatBuilder: .init(berth: 5)"),
+				line("number of another type", crew: "boatBuilder: .init(berth: 6)"),
+				line("default that isn’t compared", crew: #"boatBuilder: .init(pennant: "calm")"#),
+			] : []))
 			.joined(separator: "\n")
 	}
 }
