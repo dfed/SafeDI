@@ -155,6 +155,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	/// `Tabs` opens `Chat` and `News`, one with a thread-safe builder and one with a plain one. One function builds the label for
 	/// both, and it is `@Sendable` for one of them alone, so the library’s own run refuses them in both property orders.
 	@Test(arguments: [
+		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true),
 		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: false),
 		(chatBuilder: "SendableInstantiator", newsBuilder: "Instantiator", isNewsFirst: true),
 		(chatBuilder: "Instantiator", newsBuilder: "SendableInstantiator", isNewsFirst: false),

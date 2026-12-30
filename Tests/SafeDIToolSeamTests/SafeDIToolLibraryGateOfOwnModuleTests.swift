@@ -58,10 +58,10 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 	}
 
 	/// The whole code of the module whose `Gate` leads into the loop, for a `Street` that holds nothing else. `Gate`’s `Sendable` level
-	/// has no member for `House`’s, so `House`’s level is made around the one that `Gate`’s member returns.
+	/// has a member for `House`’s `Den`, and `House` hands what it returns on to the next round as it is, with no level made around it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesLevelOfFillersLibraryAroundWhatTheMemberReturns_whenLibraryTypeOfOwnModuleLeadsIntoTheLoop() async throws {
+	mutating func generate_handsOnWhatTheMemberReturns_whenLibraryTypeOfOwnModuleLeadsIntoTheLoop() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Town.all[0].app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Streets"]?.generatedFiles["Streets.swift"] == generatedFileHeader + """
 		#if canImport(Houses)
@@ -237,6 +237,25 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 		""")
 	}
 
+	/// `Room` fills a place that `Street` reaches through `House`, and opens the loop of `Block` and `House` again. `Street`’s own
+	/// level has a member for `Room`’s `Block`, but none for the level of `Block` that the next `House` reads, so that one is made
+	/// around what the member returns. SafeDI 2.4.6’s code for these apps doesn’t compile.
+	@Test(arguments: Avenue.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsYard_whenFillOfTheModuleOpensTheLoopAgain(avenue: Avenue, reversed: Bool) async throws {
+		let app = avenue.app
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	/// Each `Room` fills the `Den` of the one before, all inside `House`. The search for the member of `Gate`’s own level looks at
 	/// the last two of the levels that such a level spells at most, however many rooms stand in one another.
 	@Test
@@ -339,6 +358,60 @@ struct SafeDIToolLibraryGateOfOwnModuleTests: ~Copyable {
 				streetHoldsHouse: true,
 			),
 		]
+	}
+
+	// MARK: Avenue
+
+	enum Avenue: String, CaseIterable, CustomTestStringConvertible {
+		/// `Block` declares the place that `Room` fills, and `Room` declares the `Yard`.
+		case yardOfTheRoom
+		/// `House` declares both.
+		case yardOfTheHouse
+
+		var testDescription: String {
+			rawValue
+		}
+
+		var app: LibraryOwnTreeApp {
+			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+			let home = "@Instantiated(fulfilledByType: \"House\") let homeBuilder: ErasedInstantiator<(), any Home>"
+			let (block, house, room, street): ([String], [String], [String], String) = switch self {
+			case .yardOfTheRoom: (
+					["@Instantiated(onlyIfAvailable: true) let den: (any Den)?", home],
+					["@Instantiated let block: Block"],
+					["@Instantiated(onlyIfAvailable: true) let yard: (any Yard)?", "@Instantiated let blockBuilder: SendableInstantiator<Block>"],
+					"@Instantiated let house: LazilyInstantiated<House>",
+				)
+			case .yardOfTheHouse: (
+					[home],
+					["@Instantiated let yard: any Yard", "@Instantiated let den: LazilyInstantiated<any Den>", "@Instantiated let block: LazilyInstantiated<Block>"],
+					["@Instantiated let block: Block"],
+					"@Instantiated let houseBuilder: SendableInstantiator<House>",
+				)
+			}
+			let text = """
+			// module: Plans package: town
+			public protocol Home: Sendable {}
+			public protocol Den: Sendable {}
+			public protocol Yard: Sendable {}
+			\(type.type("Block", isLibraryType: true, block))
+			// module: Houses package: town
+			import Plans
+			\(type.type("House", isLibraryType: true, conformance: "Home", fulfilling: "Home", house))
+			// module: Streets package: town
+			import Houses
+			import Plans
+			\(type.type("Room", conformance: "Den", fulfilling: "Den", room))
+			\(type.type("Street", isLibraryType: true, [street]))
+			// module: App package: town
+			import Houses
+			import Plans
+			import Streets
+			\(type.type("Lawn", conformance: "Yard", fulfilling: "Yard", []))
+			\(type.type("Root", isRoot: true, ["@Instantiated let street: Street"]))
+			"""
+			return LibraryOwnTreeApp(name: "fill-opens-the-loop-again-\(rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		}
 	}
 
 	// MARK: Private

@@ -637,7 +637,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		"""], seed: 0)
 		#expect(probes == [DifferentialValueProbe(
 			name: "S0_Root.__safeDI_mock(engineBuilder: each place)",
-			expression: "{ @Sendable func builder0(_ place: String) -> S0_Root.Scope.__safeDI_Builder<S0_Engine> { .init(engine: { S0_Engine(route: place + \" > engine\") }) }; return S0_Root.__safeDI_mock(engineBuilder: builder0(\"engineBuilder\")) }()",
+			expression: "{ @Sendable func builder0(_ place: String) -> S0_Root.Scope.__safeDI_Builder<S0_Engine> { .init(engine: { differentialValue(S0_Engine(route: place + \" > engine\"), handed: []) }) }; return S0_Root.__safeDI_mock(engineBuilder: builder0(\"engineBuilder\")) }()",
 		)])
 	}
 
