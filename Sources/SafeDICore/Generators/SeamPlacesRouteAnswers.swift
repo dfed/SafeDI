@@ -195,16 +195,19 @@ extension SeamSignature.Places {
 			return handedOn.isSeamParameter && !handedOn.isForwarded
 		}
 
-		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
+		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`; `nil`
+		/// where it binds none. Asked about a value that a library type takes, some level binds it: the outermost level lists
+		/// each value that nothing on the way declares, and a value that the call leaves out is no field of the place.
 		private static func declaration(before index: Int, at position: Int, ofLabel label: String, along route: Route, places: SeamSignature.Places) -> Declaration? {
+			var nearest: Declaration?
 			for (candidatePosition, level) in route.levels.enumerated().prefix(position + 1).reversed() {
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				let end = candidatePosition == position ? index : declarations.count
-				if let earlier = declarations[..<end].lastIndex(where: { $0.field.property.label == label }) {
-					return places.declaration(level: level, declaration: earlier)
-				}
+				guard let earlier = declarations[..<end].lastIndex(where: { $0.field.property.label == label }) else { continue }
+				nearest = places.declaration(level: level, declaration: earlier)
+				break
 			}
-			return nil
+			return nearest
 		}
 	}
 

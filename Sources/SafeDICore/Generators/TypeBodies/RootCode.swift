@@ -1947,6 +1947,7 @@ struct RootCode {
 		case let .keptByLoop(read, number):
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
 			guard source.exists else { return "nil" }
+			// Only a mock has a value that a loop keeps, so production, which has no `mockForm`, never gets here.
 			return switch form.mockForm?.valueHandedOn(number, fromBody: reads.functions[function].body) ?? .asEntered {
 			case .asEntered: source.value
 			case .nothing: "nil"
@@ -2523,6 +2524,8 @@ struct RootCode {
 	/// it (`ReadForm.isOnlyWhereSet`).
 	private func instanceOnlyWhereSet(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
 		let body = reads.functions[function].body
+		// Only a mock’s read takes what a test sets, so production, which has no `mockForm`, never gets here. A value that no
+		// override replaces is one that no test sets.
 		guard case let .built(_, call, _) = module.bodies[body].items[item].kind, let isUnset = self.form.mockForm?.conditionOfUnsetOverride(at: TypeCodeCall(caller: body, call: call)) else { return Source() }
 		let instance = Source(expression: name(ofItem: item, in: function), form: [.exists, .isLazy]).value
 		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form.subtracting(.isOnlyWhereSet))
@@ -2551,6 +2554,7 @@ struct RootCode {
 	private func sourceOfKeptValue(at spot: Int, in function: Int) -> Source? {
 		let index = reads.functions[function].body
 		guard case let .keptByLoop(read, number) = module.bodies[index].items[spot].kind else { return nil }
+		// Only a mock has such an item, so production, which has no `mockForm`, never gets here.
 		return switch form.mockForm?.valueHandedOn(number, fromBody: index) ?? .asEntered {
 		case .asEntered: source(of: module.bodies[index].reads[Int(read)].answer, given: module.bodies[index].reads[Int(read)].form, in: function)
 		case .nothing: Source()
