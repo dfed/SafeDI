@@ -435,6 +435,12 @@ struct SeamLevelsOfSteps {
 		typesWithPlainLevel[holeType]?.contains(type) == true
 	}
 
+	/// Whether each level of `type` that leads to a place of `holeType` is a `Sendable` one, so that a function outside every
+	/// `@Sendable` one takes that too.
+	func hasSendableLevelsAlone(_ type: TypeDescription, leadingTo holeType: SeamSignature.HoleType) -> Bool {
+		typesWithSendableLevel[holeType]?.contains(type) == true && !hasPlainLevel(type, leadingTo: holeType)
+	}
+
 	/// Whether the plain level of the type taking `step` has a case for it, so that what the step builds is handed a level that
 	/// knows what this type binds.
 	func hasPlainLevel(for step: Step, leadingTo holeType: SeamSignature.HoleType) -> Bool {

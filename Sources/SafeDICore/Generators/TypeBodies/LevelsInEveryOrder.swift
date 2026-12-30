@@ -85,6 +85,30 @@ struct LevelsInEveryOrder: Sendable {
 		return search.replacingEachOther?.lead(from: start, to: level.keys) == true
 	}
 
+	/// Whether a type can make the level `key` in every order from the levels that its own leads to
+	/// (`TypeBody.Library.level(_:madeFrom:leadingOn:)`), with no member that takes a value in some order.
+	///
+	/// The work is the levels between and the labels that their members take.
+	func leadToLevelMadeInEveryOrder(_ key: SeamSignature.ScopeEnum.Key, in library: TypeBody.Library, typesReadingFromAbove: inout TypesReadingFromAbove) -> Bool {
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .findingPlacesAskedForBefore) }
+		var keys = [key]
+		var position = 0
+		while position < keys.count {
+			guard keys.count <= library.enumsByKey.count, let scopeEnum = library.enumsByKey[keys[position]] else { return false }
+			for enumCase in scopeEnum.cases {
+				let labels = Self.labelsTakenInSomeOrder(by: enumCase, of: scopeEnum.key, typesReadingFromAbove: &typesReadingFromAbove)
+				steps += 1 + labels.count
+				guard labels.isEmpty, case let .nested(heldKey, _, _) = enumCase.kind else { return false }
+				if !waysTakingNothing.reaches(TypeBody.Level(keys: [heldKey])) {
+					keys.append(heldKey)
+				}
+			}
+			position += 1
+		}
+		return true
+	}
+
 	/// The search through all members, those that take values included.
 	private struct AllMembers {
 		init(from start: SeamSignature.ScopeEnum.Key, membersOfLevel: [SeamSignature.ScopeEnum.Key: [Member]]) {

@@ -153,14 +153,16 @@ extension SeamSignature.Hole {
 	private struct IdentityOfFacts: Hashable {
 		/// `nil` where the facts hold what isn't shared.
 		init?(_ facts: FactsOfOtherWay) {
-			guard facts.cycleReentryDeclarations.isEmpty, facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
+			guard facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
 			fields = facts.fields.map(\.identity)
 			uncarriedDeclarations = facts.uncarriedDeclarations.map(\.identity)
+			cycleReentryDeclarations = facts.cycleReentryDeclarations.map(\.identity)
 			reenteringPlaceFields = facts.reenteringPlaceFields.addressOfElements
 		}
 
 		private let fields: [ObjectIdentifier]
 		private let uncarriedDeclarations: [ObjectIdentifier]
+		private let cycleReentryDeclarations: [ObjectIdentifier]
 		private let reenteringPlaceFields: UnsafeRawPointer?
 	}
 
@@ -192,7 +194,12 @@ extension SeamSignature.Hole {
 					}
 				}
 				for index in fieldsByLabel.indices {
-					fieldsByLabel[index].fields = placeFieldsOfLabels.insert(PlaceFieldsOfLabel(fields: fieldsByLabel[index].fields)).memberAfterInsert.fields
+					let identities = fieldsByLabel[index].fields.map(\.storageIdentity)
+					if let known = placeFieldsByIdentities[identities] {
+						fieldsByLabel[index].fields = known
+					} else {
+						placeFieldsByIdentities[identities] = fieldsByLabel[index].fields
+					}
 				}
 				placeFieldsByLabel[address] = fieldsByLabel
 				return fieldsByLabel
@@ -201,18 +208,8 @@ extension SeamSignature.Hole {
 
 		private var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
 		private var placeFieldsByLabel = [UnsafeRawPointer: [(label: String, fields: [ReenteringPlaceField])]]()
-		private var placeFieldsOfLabels = Set<PlaceFieldsOfLabel>()
-	}
-
-	/// A label's fields of places entered again, hashed by what tells two such lists apart.
-	private struct PlaceFieldsOfLabel: Hashable {
-		let fields: [ReenteringPlaceField]
-
-		func hash(into hasher: inout Hasher) {
-			for field in fields {
-				field.hashPlaces(into: &hasher)
-			}
-		}
+		/// The fields of one label, by the values that they share. Holding them keeps their identities their own.
+		private var placeFieldsByIdentities = [[ObjectIdentifier]: [ReenteringPlaceField]]()
 	}
 
 	/// The facts one way tells of a label, equal to those that tell it alike (`FactsOfOtherWay.tellsAlike(_:)`).
@@ -475,6 +472,7 @@ extension SeamSignature.Hole {
 
 	/// Takes from every way what calls that open a library type again hide of the labels for which `isLeftOut` holds.
 	mutating func leaveOutReenterings(ofLabels isLeftOut: (String) -> Bool) {
+		// Removing nothing would still copy a list that other ways share, and ways are told apart by the lists they share.
 		if reenteringCallDeclarations.contains(where: { isLeftOut($0.property.label) }) {
 			reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
 		}
@@ -485,6 +483,16 @@ extension SeamSignature.Hole {
 			factsOfOtherWays[index].reenteringCallDeclarations = []
 			factsOfOtherWays[index].reenteringPlaceFields = []
 		}
+	}
+
+	/// What calls that open the library type again hide of what fills the place on any way, and so of a place beneath that fill.
+	var reenteringCallDeclarationsBeneathFill: [ReenteringCallDeclaration] {
+		reenteringCallDeclarations + factsOfOtherWays.flatMap(\.reenteringCallDeclarations)
+	}
+
+	/// The same of the places whose fills make such calls.
+	var reenteringPlaceFieldsBeneathFill: [ReenteringPlaceField] {
+		reenteringPlaceFields + factsOfOtherWays.flatMap(\.reenteringPlaceFields)
 	}
 
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
@@ -1031,7 +1039,7 @@ extension SeamSignature.Hole.ReenteringPlaceField {
 
 extension Array {
 	/// Where the list's elements stand, which copies of the list share; `nil` where it has none.
-	fileprivate var addressOfElements: UnsafeRawPointer? {
+	var addressOfElements: UnsafeRawPointer? {
 		isEmpty ? nil : withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
 	}
 }
