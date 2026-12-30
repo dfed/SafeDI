@@ -78,8 +78,8 @@ extension TypeFactsGraph {
 		}
 		ids.readsGiven.forEach(list)
 		let labelOfFills = ids.existingID(ofLabel: Read.labelOfFills)
-		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
-		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
+		// A fill builds its place's property: its tree beneath it reads that label as still being built (`Scope`'s fill, which
+		// builds the property past the caller's declarations), and the fill itself asks nothing of it.
 		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
 			let hidden = BitRows(rowCount: nodes.count, space: space) { index, insert in
 				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] {
