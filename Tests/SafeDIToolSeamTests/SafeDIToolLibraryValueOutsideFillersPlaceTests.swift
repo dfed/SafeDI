@@ -85,6 +85,35 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 		)
 	}
 
+	/// The `Hall` hands on the one lamp that the `Root` makes above the loop, so no round has a lamp of its own to leave out.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheLampOneModuleDoes_whenLibraryOnLoopOnlyReceivesLampThatRootMakes(reversed: Bool) async throws {
+		let app = Self.app(paneBuilder: "SendableErasedInstantiator", isLampMadeByRoot: true)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			func hall(of room: Room) -> Hall { room.hallBuilder.instantiate() as! Hall }
+			func next(_ hall: Hall) -> Room { (hall.porchBuilder.instantiate() as! Porch).roomBuilder.instantiate() as! Room }
+			func lamp(in room: Room) -> Lamp? { ((room.window as! Window).paneBuilder.instantiate() as! Pane).lamp }
+			let root = Root()
+			let first = root.street.house.roomBuilder.instantiate() as! Room
+			let second = next(hall(of: first))
+			let third = next(hall(of: second))
+			return [lamp(in: first) === root.lamp, lamp(in: second) === root.lamp, lamp(in: third) === root.lamp, hall(of: third).lamp === root.lamp]
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
 	/// Each lamp of the `Hall` is one more value that a round hands the `Window`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -110,9 +139,12 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 	///   - paneBuilder: The builder that `Window` holds of its place for a `Glass`.
 	///   - lampCount: How many lamps the `Hall` makes, each of which the `Room` receives only if available.
 	///   - readsLamp: Whether the app’s `Pane` receives the first lamp.
-	private static func app(paneBuilder: String, lampCount: Int = 1, readsLamp: Bool = true) -> LibraryOwnTreeApp {
+	///   - isLampMadeByRoot: Whether the app’s `Root` makes the lamps, which the `Hall` then receives, and the `Porch` opens a `Room` by a
+	///     `Sendable` builder.
+	private static func app(paneBuilder: String, lampCount: Int = 1, readsLamp: Bool = true, isLampMadeByRoot: Bool = false) -> LibraryOwnTreeApp {
 		let lamps = (0..<lampCount).map { $0 == 0 ? (label: "lamp", type: "Lamp") : (label: "lamp\($0)", type: "Lamp\($0)") }
 		let received = { (lamp: (label: String, type: String)) in "@Received(onlyIfAvailable: true) public let \(lamp.label): \(lamp.type)?" }
+		let made = lamps.map { "@Instantiated public let \($0.label): \($0.type)" }
 		func opening(_ name: String, as protocolName: String, by builder: String = "ErasedInstantiator") -> String {
 			"@Instantiated(fulfilledByType: \"\(name)\") public let \(name.lowercased())Builder: \(builder)<(), any \(protocolName)>"
 		}
@@ -122,9 +154,9 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 		let lines = ["// module: Base package: Town"] + ["Den", "Way", "Gate", "View", "Glass"].map { "public protocol \($0): AnyObject, Sendable {}" } + lamps.map { type($0.type, holding: []) } + [
 			type("House", "generateDependencyTree: true", holding: [opening("Room", as: "Den")]),
 			"// module: Porches package: Town\nimport Base",
-			feature("Porch", "Gate", [opening("Room", as: "Den")]),
+			feature("Porch", "Gate", [opening("Room", as: "Den", by: isLampMadeByRoot ? "SendableErasedInstantiator" : "ErasedInstantiator")]),
 			"// module: Halls package: Town\nimport Base",
-			feature("Hall", "Way", [opening("Porch", as: "Gate")] + lamps.map { "@Instantiated public let \($0.label): \($0.type)" }),
+			feature("Hall", "Way", [opening("Porch", as: "Gate")] + (isLampMadeByRoot ? lamps.map(received) : made)),
 			"// module: Rooms package: Town\nimport Base",
 			feature("Room", "Den", [opening("Hall", as: "Way"), "@Instantiated(onlyIfAvailable: true) public let window: (any View)?"] + lamps.map(received)),
 			"// module: Town package: Town\nimport Base\nimport Porches\nimport Halls\nimport Rooms",
@@ -132,9 +164,9 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 			type("Street", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
 			"// module: App package: Town\nimport Base\nimport Porches\nimport Halls\nimport Rooms\nimport Town",
 			type("Pane", "fulfillingAdditionalTypes: [(any Glass).self]", conformingTo: "Glass", holding: readsLamp ? [received(lamps[0])] : []),
-			type("Root", "isRoot: true", holding: ["@Instantiated public let street: Street"]),
+			type("Root", "isRoot: true", holding: (isLampMadeByRoot ? made : []) + ["@Instantiated public let street: Street"]),
 		]
-		var app = LibraryOwnTreeApp(name: "value-outside-fillers-place-\(paneBuilder)-\(lampCount)", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		var app = LibraryOwnTreeApp(name: "value-outside-fillers-place-\(paneBuilder)-\(lampCount)\(isLampMadeByRoot ? "-made-by-root" : "")", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		app.dependsOnlyOnImports = true
 		return app
 	}
