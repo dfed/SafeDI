@@ -1247,7 +1247,8 @@ extension DependencyTreeGenerator {
 	///   inside those fills that pass it on (`declarationBoundOnPathToReenteringCall`). Inline, the type built again reads
 	///   such a declaration on the route through the call; a fill, one function, reads the outer call's value. So a field of
 	///   the label bound above the seam call does not lift it: a deliberate loss of a shape inline builds correctly, until a
-	///   fill is handed each route's value, in both builds.
+	///   fill is handed each route's value, in both builds. They include what the library of the place that the fill fills
+	///   hides from that fill, which a place that the fill opens can’t be handed either;
 	/// - `reenteringPlaceFields`: where neither of those holds the label, the fields of it that the places whose fills make
 	///   such calls carry (`fieldOfReenteringPlace`): inline, the type built again sits beneath such a place and reads its
 	///   field. A field bound above the seam call does not lift it either, for the same reason, until the same change.
@@ -1280,12 +1281,17 @@ extension DependencyTreeGenerator {
 				hole.fields.contains { $0.property == field.property && $0.declaringType == field.declaringType } ? nil : field
 			} + Self.byLabel(hidden.declarationsOnPathsToOtherPlaces, besides: Set(hidden.fieldsOfReenteringCalls.keys)) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
+			// What the library that the hole is of hides from its fill, the whole tree of the fill can’t read.
+			let declarationsHiddenByLibrary = hole.reenteringCallDeclarations + hole.factsOfOtherWays.flatMap(\.reenteringCallDeclarations)
+			let callDeclarationsOfHole = Self.byLabel(Dictionary(grouping: declarationsHiddenByLibrary, by: \.property.label), besides: []) {
+				$1.callDeclarations.number(of: $0)
+			}
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
-			}
+			} + callDeclarationsOfHole
 			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$0.isHandedOn ? nil : $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
-			}
+			} + callDeclarationsOfHole
 			reenteringCallDeclarationsPassedByFills = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$0.isHandedOn && !$0.isReceived && $0.call.isMadeByFill ? $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule)) : nil
 			}
@@ -1299,7 +1305,7 @@ extension DependencyTreeGenerator {
 				$1.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
 			}
 			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label))
-			GenerationWork.record(calledCopyDeclarations.count + reenteringCallDeclarations.count + reenteringPlaceFields.count, by: .gatheringHiddenValuesOfFills)
+			GenerationWork.record(calledCopyDeclarations.count + reenteringCallDeclarations.count + reenteringPlaceFields.count + declarationsHiddenByLibrary.count, by: .gatheringHiddenValuesOfFills)
 		}
 
 		let calledCopyDeclarations: [OfLabel<SeamSignature.Hole.UncarriedDeclaration>]
