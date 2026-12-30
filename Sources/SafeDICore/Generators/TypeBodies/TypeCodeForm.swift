@@ -93,11 +93,11 @@ extension TypeCodeForm {
 	}
 
 	func conditionOfUnsetOverride(at _: TypeCodeCall) -> String? {
-		nil
+		fatalError("RARE-ANSWER 11: production asks whether a test set an override")
 	}
 
 	func valueHandedOn(_: Int32, fromBody _: Int) -> ValueHandedOnInLoop {
-		.asEntered
+		fatalError("RARE-ANSWER 12: production asks what a mock’s loop hands on")
 	}
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {

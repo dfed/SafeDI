@@ -446,7 +446,7 @@ extension Dependency {
 		case let .instantiated(fulfillingTypeDescription, _):
 			fulfillingTypeDescription != nil
 		case .aliased, .forwarded, .received:
-			false
+			fatalError("RARE-ANSWER 13: a property that isn’t @Instantiated is asked for its fulfilling type")
 		}
 	}
 }

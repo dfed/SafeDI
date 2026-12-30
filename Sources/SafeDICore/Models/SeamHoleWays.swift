@@ -494,7 +494,8 @@ extension SeamSignature.Hole {
 			labels.remove(facts.label)
 		}
 		for way in waysFromOtherRoot {
-			labels.formIntersection(way.labelsCarriedOnEveryWay)
+			_ = way
+			fatalError("RARE-ANSWER 10: a place joined for a call is asked for its labels")
 		}
 		return labels
 	}

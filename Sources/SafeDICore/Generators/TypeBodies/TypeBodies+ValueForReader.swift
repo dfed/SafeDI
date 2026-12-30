@@ -300,14 +300,22 @@ extension TypeBodies {
 			}
 			for read in body.reads where read.isInSendableClosure || read.isInClosureSentToActor || body.isMadeInSendableFunction(Int(read.spot)) {
 				if case let .row(row) = read.answer {
-					rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
+					if rowsTaken.contains(RowOfBody(body: index, row: Int(row))) {
+						fatalError("RARE-ANSWER 14: a read takes a row that a @Sendable function has already")
+					} else {
+						fatalError("RARE-ANSWER 1: a read takes a row that no @Sendable function has")
+					}
 				}
 			}
 			for (position, call) in body.calls.enumerated() {
 				callers[Int(call.body)].append((index, position))
 				for answer in call.answers where body.captures(answer, for: call) {
 					if case let .row(row) = answer {
-						rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
+						if rowsTaken.contains(RowOfBody(body: index, row: Int(row))) {
+							fatalError("RARE-ANSWER 15: a call captures a row that a @Sendable function has already")
+						} else {
+							fatalError("RARE-ANSWER 2: a call captures a row that no @Sendable function has")
+						}
 					}
 				}
 			}

@@ -20,6 +20,8 @@
 
 #if os(macOS) || os(Linux) || os(Windows)
 	import ArgumentParser
+	import Foundation
+	import SafeDICore
 	import SafeDIToolLibrary
 
 	@main
@@ -27,8 +29,37 @@
 	enum SafeDIToolMain {
 		static func main() async {
 			await SafeDITool.runningAsExecutable {
-				await SafeDIToolCommandLine.rootCommand.main()
+				let error = await runOnce()
+				if RareAnswers.foundRowOfKeptValue, CommandLine.arguments.dropFirst().first == "generate" {
+					let written = files()
+					RareAnswers.leavesOutRowsOfKeptValues = true
+					let otherError = await runOnce()
+					guard written == files(), error.map({ SafeDIToolCommandLine.rootCommand.fullMessage(for: $0) }) == otherError.map({ SafeDIToolCommandLine.rootCommand.fullMessage(for: $0) }) else {
+						fatalError("RARE-ANSWER 9: what is written differs where a value that a loop keeps leads to no row")
+					}
+				}
+				if let error {
+					SafeDIToolCommandLine.rootCommand.exit(withError: error)
+				}
 			}
+		}
+
+		private static func runOnce() async -> (any Error)? {
+			do {
+				var command = try SafeDIToolCommandLine.rootCommand.parseAsRoot()
+				if var asyncCommand = command as? any AsyncParsableCommand {
+					try await asyncCommand.run()
+				} else {
+					try command.run()
+				}
+				return nil
+			} catch {
+				return error
+			}
+		}
+
+		private static func files() -> [Data?] {
+			zip(CommandLine.arguments, CommandLine.arguments.dropFirst()).filter { ["--combined-output", "--module-info-output"].contains($0.0) }.map { FileManager.default.contents(atPath: $0.1) }
 		}
 	}
 #else

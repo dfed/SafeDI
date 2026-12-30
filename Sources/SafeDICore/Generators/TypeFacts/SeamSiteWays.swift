@@ -820,8 +820,7 @@ struct SeamSiteWays {
 				var labelsBound: Set<Int32>?
 				for child in children {
 					guard let level = places.levels(of: [child.step.step(after: visit.step)])?.first else {
-						labelsBound = []
-						break
+						fatalError("RARE-ANSWER 4: a step on the way to children has no level")
 					}
 					let list = places.places.levels[level].declarationList
 					guard lists.insert(list).inserted else { continue }

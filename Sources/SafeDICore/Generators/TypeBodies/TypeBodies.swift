@@ -2615,8 +2615,10 @@ struct TypeBodies: Sendable {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
-					if !made.within.isEmpty || bodies[body].placeBuilder >= 0 {
-						nil
+					if !made.within.isEmpty {
+						fatalError("RARE-ANSWER 6: a level is made inside another level of the call")
+					} else if bodies[body].placeBuilder >= 0 {
+						fatalError("RARE-ANSWER 7: a level of a function whose places a closure builds")
 					} else if isHandedOnUnchanged {
 						[]
 					} else {
@@ -3551,7 +3553,7 @@ struct TypeBodies: Sendable {
 				if !fields.contains(Int32(position)) {
 					note(read.answer, in: index)
 				} else if isNothing(read.answer), !read.isRequired, !body.isRoot {
-					reads.append((index, position))
+					fatalError("RARE-ANSWER 8: a place that a type declares reads what nothing answers")
 				}
 			}
 			for (call, called) in body.calls.enumerated() {
@@ -4467,7 +4469,11 @@ struct TypeBodies: Sendable {
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
 		case let .item(item):
 			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
-				row(answering: bodies[index].reads[Int(read)].answer, in: index)
+				if RareAnswers.leavesOutRowsOfKeptValues {
+					nil
+				} else {
+					RareAnswers.row(of: row(answering: bodies[index].reads[Int(read)].answer, in: index))
+				}
 			} else {
 				nil
 			}
@@ -5135,5 +5141,15 @@ extension TypeBody {
 
 	func isMadeInSendableFunction(_ item: Int) -> Bool {
 		isMadeInSendableFunction.indices.contains(item) && isMadeInSendableFunction[item]
+	}
+}
+
+/// For the trial with stops alone: whether a value that a loop keeps led to a row, and whether the second run leaves those out.
+public enum RareAnswers {
+	public nonisolated(unsafe) static var foundRowOfKeptValue = false
+	public nonisolated(unsafe) static var leavesOutRowsOfKeptValues = false
+	static func row<Row>(of row: Row?) -> Row? {
+		if row != nil { foundRowOfKeptValue = true }
+		return row
 	}
 }
