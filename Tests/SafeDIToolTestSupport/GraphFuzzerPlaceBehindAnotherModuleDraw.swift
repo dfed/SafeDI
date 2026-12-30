@@ -33,8 +33,9 @@
 /// - `Block` held in a wrapper that isn’t `Sendable`: each round has its window.
 /// - `Block` held in a `Sendable` wrapper, whose function can’t capture `Street`’s level: `Street`’s code reads the window
 ///   through `Gate`’s level. Where that level is another module’s, only that module can make the values it takes, so SafeDI
-///   reports the place; without a `Gate` in another module each round has its window. Where a `Street` holds nothing else
-///   than a `Gate` of its own module, SafeDI 2.4.6’s code doesn’t compile.
+///   reports the place if a `Street` holds nothing else. If it holds a `House` as well, or has no `Gate` of another module,
+///   each round has its window. Where a `Street` holds nothing else than a `Gate` of its own module, SafeDI 2.4.6’s code
+///   doesn’t compile.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How a `House` holds its `Block`: drawn (`BlockForm`), a builder or a lazy value and their `Sendable` twins.
@@ -115,7 +116,7 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 		}
 
 		var answer: Answer {
-			if !blockForm.isSendable || !streetHoldsGate || gateIsInStreets {
+			if !blockForm.isSendable || streetHoldsHouse || gateIsInStreets {
 				.handsEveryRoundItsWindow
 			} else {
 				.reportsThePlace
