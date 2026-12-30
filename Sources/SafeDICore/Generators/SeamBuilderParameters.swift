@@ -2890,6 +2890,23 @@ extension SeamSignature.Hole {
 		[forwardingLocation, declarationLocation] + passedUpRoute.map(\.declarationLocation) + declaredSitePath.map(\.declarationLocation)
 	}
 
+	/// The plain builder on the way up to the place that opens a loop of libraries, where the loop builds the place again
+	/// inside a `@Sendable` function: the builder has to be `Sendable` for that function to hand the place’s builder on.
+	/// `nil` where the library that declares the builder calls the loop itself (`innerSeamType`), or a type of `callingModule`,
+	/// the module of the library that passes the place up, does: either hands the place’s builder on as it is. `nil` too where
+	/// another library called first leads to the place’s, since the builder then opens no loop, and for a `LazilyInstantiated`,
+	/// which hands the builder on as it is. Reads the way up, only when an error is reported.
+	fileprivate func plainBuilderOpeningSendableLoop(calledFrom callingModule: String?) -> (property: Property, declaringType: TypeDescription)? {
+		guard isSendable, let enumPlace, !enumPlace.isBuiltBySendableBuilder,
+		      let opening = passedUpRoute.last(where: { !$0.property.propertyType.isConstant }),
+		      !passedUpRoute.contains(where: \.property.propertyType.isSendable),
+		      let declaringType = opening.declaringType, declaringType != innerSeamType, scopeSeamType == innerSeamType,
+		      opening.property.typeDescription.sendableTwinOfWrapper != opening.property.typeDescription,
+		      typesToOwner.contains(where: { $0.type == declaringType && $0.moduleName != callingModule })
+		else { return nil }
+		return (property: opening.property, declaringType: declaringType)
+	}
+
 	/// The positions of `holes`, the places of one seam call's fills in the order the call lists them, sorted by their
 	/// `declarationLocations`: the order every walk of a call's fills takes, in the tree and in the world alike.
 	static func inDeclarationOrder(_ holes: [Self]) -> [Int] {
@@ -3147,6 +3164,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// in the declaration receive, in declaration order: the declaration can stand before that one if these stand before it
 		/// too. `nil` where they can't, or where the module doesn't tell.
 		private(set) var siblingsReceivedByFills: [Property]?
+		/// The builder that has to be `Sendable` too for a loop to hand the place’s builder on
+		/// (`plainBuilderOpeningSendableLoop(calledFrom:)`), with the library type that declares it, or `nil` where none has to be.
+		private(set) var builderOpeningLoop: (property: Property, declaringType: TypeDescription)?
 		/// For a cycle a fill closes on the seam's path, what makes two such findings one fix: the case, the closer, the
 		/// declaration it closes on, and how many declarations of the path lie beneath that declaration. The places of one
 		/// case reach the declaration along routes of their own, which only name a path; of those at one depth only the
@@ -3406,7 +3426,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		func namingShortestWay(readFrom closedWays: inout ClosedWays) -> FillFinding {
 			guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = kind,
 			      let closer
-			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays).offeringToDeclarePlacesAfterwards(readFrom: closedWays.placeWays) }
+			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays).offeringToDeclarePlacesAfterwards(readFrom: closedWays.placeWays).namingBuilderOpeningLoop(readFrom: closedWays.placeWays) }
 			let namedCloser = Closer(
 				caseKey: closer.caseKey,
 				closingProperty: closer.closingProperty,
@@ -3531,6 +3551,18 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			guard places.count == namedPlaces.count, !placeWays.waits(for: Set(places.map(\.property.label)), toBuild: siblingsBuiltFirst, of: declaringType) else { return self }
 			var finding = self
 			finding.propertiesToDeclareAfter = places.map { SeamSignature.Hole.DeclaredProperty(property: $0.property, declaringType: declaringType, declarationLocation: $0.declarationLocation) }
+			return finding
+		}
+
+		/// The finding with `builderOpeningLoop`, where a library type declares that builder. A type of another module that isn’t a
+		/// library is built by the library that leads to it, which hands the place’s builder on as it is.
+		private func namingBuilderOpeningLoop(readFrom placeWays: SeamPlaceWays) -> FillFinding {
+			guard case let .declarationBoundAfterSite(_, _, seamModule) = kind,
+			      let opening = hole.plainBuilderOpeningSendableLoop(calledFrom: seamModule.moduleName),
+			      placeWays.isLibrary(opening.declaringType)
+			else { return self }
+			var finding = self
+			finding.builderOpeningLoop = opening
 			return finding
 		}
 
@@ -3888,7 +3920,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					if !plainPlaces.isEmpty {
 						// The called seam receives the value as the reader does: a required receive of an optional there is
 						// unfulfilled where the caller binds the value itself.
-						message += " Declare `\(reader.receiveSpelling)` on \(listed(seamsInPlaceOrder(plainPlaces))), so SafeDI hands it to the builder\(namesSeveralBuilders ? "s" : ""), or \(fulfillRemedy(of: plainPlaces))."
+						// Where a loop of libraries builds a plain place again inside a `@Sendable` function, the place’s builder is
+						// `@Sendable`, and that function can hand it on only if the builder that opens the loop is too.
+						let openingRemedy = builderOpeningLoop.map { " and `\($0.property.label)` on `\($0.declaringType.asSource)` as `\($0.property.typeDescription.sendableTwinOfWrapper.asSource)`" } ?? ""
+						message += " Declare `\(reader.receiveSpelling)` on \(listed(seamsInPlaceOrder(plainPlaces)))\(openingRemedy), so SafeDI hands it to the builder\(namesSeveralBuilders ? "s" : ""), or \(fulfillRemedy(of: plainPlaces))."
 					}
 					return message
 				}

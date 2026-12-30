@@ -118,6 +118,72 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Ring(moduleCount: 2, lampModule: 1, isEntryBeneath: true, forwardingModules: [2], forwardedValueRead: 2, isForwardedValueReceived: true), reversed: reversed)
 	}
 
+	/// `C1` opens `C2` in a `@Sendable` function, which opens `C1` again and can hand it no builder but a `@Sendable` one. `House`
+	/// leads to the first `C1` through a plain builder, so the error names that one too.
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsErrorNamingBuilderThatOpensRing_whenRingEnteredInModuleBeneathItHasSendableBuilder(moduleCount: Int, reversed: Bool) async {
+		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, firstBuilder: "SendableErased").app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed, builderToChange: " and `p1Builder` on `House` as `SendableErasedInstantiator<(), any P1>`")
+	}
+
+	@Test(arguments: [2, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndBuilderThatOpensRingIsSendable(moduleCount: Int, reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "SendableErased", firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
+	}
+
+	/// Where `House` is no library type, `Street` builds its tree and hands the place’s builder on as it is.
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenTypeThatOpensRingInModuleBeneathItIsNoLibraryType(moduleCount: Int, reversed: Bool) async {
+		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased").app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed)
+	}
+
+	@Test(arguments: [2, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndTypeThatOpensRingIsNoLibraryType(moduleCount: Int, reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
+	}
+
+	/// `House`’s `LazilyInstantiated` hands the place’s builder on as it is.
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenRingEnteredInModuleBeneathItIsOpenedLazily(moduleCount: Int, reversed: Bool) async {
+		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased").app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed)
+	}
+
+	@Test(arguments: [2, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndRingIsOpenedLazily(moduleCount: Int, reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
+	}
+
+	/// `Attic` stands on the ring, and `Frame`’s builder leads from it to the place, so that builder opens no ring.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenBuilderLeadsFromRingToThePlace(reversed: Bool) async {
+		let modules = Self.placeBesideRing(isLampReceived: false).modules(reversed: reversed)
+		let paneLine = Self.line(of: "class Pane", in: "App", of: modules) + 2
+		let lampLine = Self.line(of: "let lamp: Lamp", in: "Mids", of: modules)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
+			"""
+			\($0["App"]!["App.swift"]):\(paneLine):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds where it calls `Sash`, but `Attic` passes the builder for `Sash`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Attic`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Sash`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Mids` or a module it lists among its SafeDI dependencies, so `Attic` fills the builder itself.
+			\($0["Mids"]!["Mids.swift"]):\(lampLine):2: note: `Attic` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenBuilderLeadsFromRingToThePlaceWhoseTypeReceivesIt(reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Self.placeBesideRing(isLampReceived: true), reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -129,15 +195,15 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	}
 
 	/// Expects the error that `Window` can’t be handed `value`, which the last screen of the ring declares.
-	private mutating func assertRefuses(_ value: String, ofLastOf moduleCount: Int, modules: [ModuleFixture], reversed: Bool) async {
-		await assertRefuses(value, of: moduleCount, declaredAt: ("M\(moduleCount)", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: moduleCount + 6)
+	private mutating func assertRefuses(_ value: String, ofLastOf moduleCount: Int, modules: [ModuleFixture], reversed: Bool, builderToChange: String = "") async {
+		await assertRefuses(value, of: moduleCount, declaredAt: ("M\(moduleCount)", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: moduleCount + 6, builderToChange: builderToChange)
 	}
 
 	/// Expects the error that `Window` can’t be handed `value`, which `C` with `number` declares.
-	private mutating func assertRefuses(_ value: String, of number: Int, declaredAt note: (module: String, line: Int), place: (type: String, builder: String), modules: [ModuleFixture], windowLine: Int) async {
+	private mutating func assertRefuses(_ value: String, of number: Int, declaredAt note: (module: String, line: Int), place: (type: String, builder: String), modules: [ModuleFixture], windowLine: Int, builderToChange: String = "") async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
 			"""
-			\($0["App"]!["App.swift"]):\(windowLine):2: error: `Window` receives `\(value)?`, which `C\(number)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(place.type)` (`value` of `\(place.builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let \(value)?` on `C1`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\($0["App"]!["App.swift"]):\(windowLine):2: error: `Window` receives `\(value)?`, which `C\(number)` builds above `Street`’s call of `C1`, but `Street` passes the builder for `C1`’s `value: \(place.type)` (`value` of `\(place.builder)`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let \(value)?` on `C1`\(builderToChange), so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `V` in module `Top` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\($0[note.module]!["\(note.module).swift"]):\(note.line):2: note: `C\(number)` declares `\(value)` here.
 			"""
 		}) {
@@ -153,15 +219,50 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	/// Compiles `ring` in its modules and in one, and expects the same objects in every round.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ ring: Ring, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(ring.app, reversed: reversed)
+	}
+
+	/// Compiles `app` in its modules and in one, and expects the same objects in every round.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: ring.app.name,
-			modules: ring.app.modules(reversed: reversed),
-			oneModule: ring.app.oneModule(reversed: reversed),
-			probe: ring.app.probe,
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
 			filesToDelete: &files,
 		)
+	}
+
+	/// `Room` opens `Attic`, which opens `Room` again behind `Door`’s `Sendable` builder. `Attic` makes the `Lamp`, and opens the
+	/// `Sash` that has the place through `Frame`.
+	private static func placeBesideRing(isLampReceived: Bool) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		return LibraryOwnTreeApp(name: "place-beside-ring", text: """
+		// module: Doors package: shop
+		public protocol Hall: AnyObject, Sendable {}
+		\(type.type("Door", isLibraryType: true, ["@Instantiated let hall: any Hall"]))
+		// module: Sashes package: shop
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Sash", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (isLampReceived ? ["@Received(onlyIfAvailable: true) let lamp: Lamp?"] : [])))
+		\(type.type("Frame", isLibraryType: true, ["@Instantiated let sash: Instantiator<Sash>"]))
+		// module: Mids package: shop
+		import Doors
+		import Sashes
+		\(type.type("Room", isLibraryType: true, conformance: "Hall", fulfilling: "Hall", ["@Instantiated let atticBuilder: Instantiator<Attic>"]))
+		\(type.type("Attic", isLibraryType: true, ["@Instantiated let doorBuilder: SendableInstantiator<Door>", "@Instantiated let frameBuilder: Instantiator<Frame>", "@Instantiated let lamp: Lamp"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let room: Room"]))
+		// module: App package: shop
+		import Doors
+		import Sashes
+		import Mids
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private struct Ring {
@@ -171,10 +272,16 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		let lampModule: Int
 		var isRequired = false
 		var isFilled = true
-		/// Whether `House` is a library type of the module beneath the ring, and not a type of `Top`’s.
+		/// Whether `House` is a type of the module beneath the ring, and not of `Top`.
 		var isEntryBeneath = false
+		/// Whether `House` is a library type where it is beneath the ring.
+		var isEntryALibraryType = true
+		/// What `House` opens `C1` through.
+		var entryBuilder = "Erased"
 		/// What `C1` opens the next one through: an `ErasedInstantiator`, a `SendableErasedInstantiator` or a `LazilyInstantiated`.
 		var firstBuilder = "Erased"
+		/// Whether `C1` receives the `Lamp`.
+		var isLampReceived = false
 		/// Which of them are forwarded an `Int`, by which the test tells the rounds apart.
 		var forwardingModules = [Int]()
 		/// The type whose forwarded value `Window` reads instead of the `Lamp`.
@@ -199,7 +306,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 		private var text: String {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-			let house = type.type("House", isLibraryType: isEntryBeneath, [opening(1)])
+			let house = type.type("House", isLibraryType: isEntryBeneath && isEntryALibraryType, [opening(1, through: entryBuilder)])
 			let modules = (1...moduleCount).map { number in
 				let next = number % moduleCount + 1
 				return """
@@ -208,6 +315,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 						+ (number == lampModule ? ["@Instantiated let lamp: Lamp"] : [])
 						+ (number == 1 ? [isRequired ? "@Instantiated let value: any V" : "@Instantiated(onlyIfAvailable: true) let value: (any V)?"] : [])
 						+ (forwardingModules.contains(number) ? ["@Forwarded let id\(number): Int"] : [])
+						+ (number == 1 && isLampReceived ? [receivedLamp] : [])
 						+ (number == 1 && isForwardedValueReceived ? [receivedForwardedValue] : [])))
 				extension C\(number) {
 					public func opened(with value: Int) -> any P\(next) { p\(next)Builder\(number == 1 && firstBuilder == "Lazily" ? ".instance" : ".instantiate(\(forwardingModules.contains(next) ? "value" : "()"))") }
@@ -230,7 +338,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			import Base
 			\(importsOfRing)
 			import Top
-			\(isFilled ? type.type("Window", conformance: "V", fulfilling: "V", [forwardedValueRead != nil ? receivedForwardedValue : "@Received(onlyIfAvailable: true) let lamp: Lamp?"]) : "")
+			\(isFilled ? type.type("Window", conformance: "V", fulfilling: "V", [forwardedValueRead != nil ? receivedForwardedValue : receivedLamp]) : "")
 			\(type.type("Root", isRoot: true, ["@Instantiated let street: Street"]))
 			"""
 		}
@@ -238,6 +346,8 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		private var importsOfRing: String {
 			(1...moduleCount).filter { $0 != 2 || !isSecondTypeInFirstModule }.map { "import M\($0)" }.joined(separator: "\n")
 		}
+
+		private let receivedLamp = "@Received(onlyIfAvailable: true) let lamp: Lamp?"
 
 		private var receivedForwardedValue: String {
 			"@Received(onlyIfAvailable: true) let id\(forwardedValueRead ?? moduleCount): Int?"
