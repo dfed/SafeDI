@@ -63,7 +63,7 @@ struct SafeDIToolLibraryValueOfLaterRoundTests: ~Copyable {
 		let badge = "badge: \(loop.typeOfReceivedBadge)"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(line(ofBadgeIn: "Label", module: "App")):5: error: `Label` receives `\(badge)`, which `Shelf` declares outside the `@Sendable` function that builds `helper: SendableInstantiator<Helper>`, and SafeDI hands the builder for `Helper`’s `label: any Labeling` (`label` of `labelingSendableBuilder`) only what that function binds. Declare `@Forwarded let \(badge)` on `Helper`, so that function binds it, or declare an @Instantiable type that fulfills `Labeling` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):\(line(ofBadgeIn: "Label", module: "App")):5: error: `Label` receives `\(badge)`, which `Shelf` declares outside the `@Sendable` function that builds `helper: SendableInstantiator<Helper>`, and SafeDI hands the builder for `Helper`’s `label: any Labeling` (`label` of `labelingSendableBuilder`) only what that function binds. Declare `@Forwarded let \(badge)` on `Helper`, so that function binds it, or move `Label` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Library"]!["Library.swift"]):\(line(ofBadgeIn: "Shelf", module: "Library")):5: note: `Shelf` declares `\(badge)` here.
 			"""
 		}) {

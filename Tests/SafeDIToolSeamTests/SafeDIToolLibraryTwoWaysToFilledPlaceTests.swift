@@ -50,7 +50,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 			: ("badge: Badge?", "declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder;")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `\(badge)`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `badge` before `tabs` in `Page`, so that call hands it to the builder; \(receivingOnTabs) or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `\(badge)`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `badge` before `tabs` in `Page`, so that call hands it to the builder; \(receivingOnTabs) or move the type that fulfills `Service`, and the types it instantiates, to module `Tabs` or a module that `Tabs` lists among its SafeDI dependencies.
 			\(fixtures["Pages"]!["Pages.swift"]):18:2: note: `Page` declares `badge: Badge` here.
 			"""
 		}) {
@@ -65,7 +65,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		let modules = TabsApp(listsNewsFirst: listsNewsFirst, listsBadgeFirst: false, newsOpensRow: true).app.modules(reversed: false)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `badge` before `tabs` in `Page`, so that call hands it to the builder; declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder; or declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between the builder for `Row`’s `service: any Service` (`service` of `serviceBuilder`) and the call by which `Page` instantiates `Tabs` again (`tabs`), but that call passes the builder on as module `Pages` fills it, which cannot hand it `Page`’s values. Declare `badge` before `tabs` in `Page`, so that call hands it to the builder; declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Tabs`, so SafeDI hands it to the builder; or move the type that fulfills `Service`, and the types it instantiates, to module `Tabs` or a module that `Tabs` lists among its SafeDI dependencies.
 			\(fixtures["Pages"]!["Pages.swift"]):18:2: note: `Page` declares `badge: Badge` here.
 			"""
 		}) {
@@ -94,7 +94,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 					let error = "\(fixtures["App"]!["App.swift"]):\(line):2: error: `\(reader)` receives `badge: Badge?`, which"
 					func errorNaming(_ library: String, atLine line: Int) -> String {
 						"""
-						\(error) `\(library)` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `\(beneath.place ? "Frame" : "LiveService")`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. Instantiate `badge` outside `\(library)` and declare `@Received let badge: Badge` on `\(library)`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies.
+						\(error) `\(library)` declares outside the `@Sendable` function that builds `service: any Service`, and SafeDI hands the builder for `\(beneath.place ? "Frame" : "LiveService")`’s `label: any Label` (`label` of `labelSendableBuilder`) only what that function binds. Instantiate `badge` outside `\(library)` and declare `@Received let badge: Badge` on `\(library)`, so the builder’s caller reads its own, or move `BadgeLabel`\(beneath.read ? " and the types it instantiates" : "") to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
 						\(fixtures["Pages"]!["Pages.swift"]):\(listsBadgeFirst ? line : line + 1):2: note: `\(library)` declares `badge: Badge` here.
 						"""
 					}
@@ -103,7 +103,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 						errorNaming("Page", atLine: 17)
 					case .directly:
 						"""
-						\(error) the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `News`, and that builder’s fill instantiates `Tabs` again (`tabsBuilder`). Inline, `\(reader)` would read `News`’s `badge` inside that `Tabs`, but the call passes the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `\(reader)` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+						\(error) the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `News`, and that builder’s fill instantiates `Tabs` again (`tabsBuilder`). Inline, `\(reader)` would read `News`’s `badge` inside that `Tabs`, but the call passes the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `\(reader)` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: move the type that fulfills `Service`, and the types it instantiates, to module `Tabs` or a module that `Tabs` lists among its SafeDI dependencies.
 						"""
 					case .never:
 						errorNaming("Pages", atLine: 17)
@@ -121,7 +121,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		let modules = TabsApp(builder: "SendableInstantiator", listsNewsFirst: listsNewsFirst, badgeAround: .madeByRoot).app.modules(reversed: false)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page`’s tree builds where it instantiates `Page` again, but that call passes the builder `Page` takes for `LiveService`’s `label: any Label` on unchanged, so the caller that fills it cannot hand it those values. Instantiate `badge` outside `Page` and declare `@Received let badge: Badge` on `Page`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Label` in module `Pages` or a module it lists among its SafeDI dependencies, so `Page` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page`’s tree builds where it instantiates `Page` again, but that call passes the builder `Page` takes for `LiveService`’s `label: any Label` on unchanged, so the caller that fills it cannot hand it those values. Instantiate `badge` outside `Page` and declare `@Received let badge: Badge` on `Page`, so the builder’s caller reads its own, or move `BadgeLabel` to module `Pages` or a module that `Pages` lists among its SafeDI dependencies, so `Page` fills the builder itself.
 			\(fixtures["Tabs"]!["Tabs.swift"]):15:2: note: `News` declares `badge: Badge` here.
 			"""
 		}) {
@@ -152,7 +152,7 @@ struct SafeDIToolLibraryTwoWaysToFilledPlaceTests: ~Copyable {
 		let modules = TabsApp(builder: "SendableInstantiator", buildersOfTabs: buildersOfTabs, opensTabsAgain: .directly, badgeAround: .unknownToLibraries).app.modules(reversed: false)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `News`, and that builder’s fill instantiates `Tabs` again (`tabs0Builder` and `tabs1Builder`). Inline, `BadgeLabel` would read `News`’s `badge` inside that `Tabs`, but those calls pass the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `BadgeLabel` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Tabs` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):11:2: error: `BadgeLabel` receives `badge: Badge?`, which the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) carries from `News`, and that builder’s fill instantiates `Tabs` again (`tabs0Builder` and `tabs1Builder`). Inline, `BadgeLabel` would read `News`’s `badge` inside that `Tabs`, but those calls pass the builder on as module `Pages` fills it, whose scope there does not carry `badge`, so `BadgeLabel` would get `nil` or another value. SafeDI hands the builder for `Row`’s `service: any Service` (`service` of `serviceSendableBuilder`) only what a `@Sendable` function binds, so no value `Tabs` receives reaches it: move the type that fulfills `Service`, and the types it instantiates, to module `Tabs` or a module that `Tabs` lists among its SafeDI dependencies.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

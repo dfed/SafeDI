@@ -71,14 +71,14 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 		let messages = try await messages(ofRunning: Self.app(sendable: step, shelfReceivesBadge: true).modules(reversed: reversed))
 		let (function, place, remedy) = switch step {
 		case .none, .rowOfShelf, .placeOfRow, .helperOfService:
-			("helper: SendableInstantiator<Helper>", "label: any Labeling` (`label` of `labelingSendableBuilder`)", "Declare `@Forwarded let badge: Badge?` on `Helper`, so that function binds it, or declare an @Instantiable type that fulfills `Labeling`")
+			("helper: SendableInstantiator<Helper>", "label: any Labeling` (`label` of `labelingSendableBuilder`)", "Declare `@Forwarded let badge: Badge?` on `Helper`, so that function binds it, or move `Label`")
 		case .placeOfHelper:
-			("label: SendableErasedInstantiator<(), any Labeling>", "label: SendableErasedInstantiator<(), any Labeling>` (`label` of `label_LabelingSendableBuilder`)", "Declare an @Instantiable type that fulfills `Label`")
+			("label: SendableErasedInstantiator<(), any Labeling>", "label: SendableErasedInstantiator<(), any Labeling>` (`label` of `label_LabelingSendableBuilder`)", "Move `Label`")
 		case .secondPlaceOfHelper:
-			("labelBuilder: SendableErasedInstantiator<(), any Labeling>", "labelBuilder: SendableErasedInstantiator<(), any Labeling>` (`labelBuilder` of `label_LabelingSendableBuilder`)", "Declare an @Instantiable type that fulfills `Label`")
+			("labelBuilder: SendableErasedInstantiator<(), any Labeling>", "labelBuilder: SendableErasedInstantiator<(), any Labeling>` (`labelBuilder` of `label_LabelingSendableBuilder`)", "Move `Label`")
 		}
 		#expect(messages == [
-			"error: `Label` receives `badge: Badge?`, which `Shelf` declares outside the `@Sendable` function that builds `\(function)`, and SafeDI hands the builder for `Helper`’s `\(place) only what that function binds. \(remedy) in module `Middle` or a module it lists among its SafeDI dependencies.",
+			"error: `Label` receives `badge: Badge?`, which `Shelf` declares outside the `@Sendable` function that builds `\(function)`, and SafeDI hands the builder for `Helper`’s `\(place) only what that function binds. \(remedy) to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.",
 			"note: `Shelf` declares `badge: Badge?` here.",
 		])
 	}
@@ -106,9 +106,9 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 		var remedy: String {
 			switch self {
 			case .placeOfRow:
-				"SafeDI hands the builder for `Row`’s `service: SendableErasedInstantiator<(), any Serving>` (`service` of `service_ServingSendableBuilder`) only what a `@Sendable` function binds, so no value `Shelf` receives reaches it: declare an @Instantiable type that fulfills `Service` in module `Library` or a module it lists among its SafeDI dependencies."
+				"SafeDI hands the builder for `Row`’s `service: SendableErasedInstantiator<(), any Serving>` (`service` of `service_ServingSendableBuilder`) only what a `@Sendable` function binds, so no value `Shelf` receives reaches it: move the type that fulfills `Service`, and the types it instantiates, to module `Library` or a module that `Library` lists among its SafeDI dependencies."
 			case .none, .rowOfShelf, .helperOfService, .placeOfHelper, .secondPlaceOfHelper:
-				"Declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Shelf`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Serving` in module `Library` or a module it lists among its SafeDI dependencies."
+				"Declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Shelf`, so SafeDI hands it to the builder, or move the type that fulfills `Serving`, and the types it instantiates, to module `Library` or a module that `Library` lists among its SafeDI dependencies."
 			}
 		}
 
@@ -118,7 +118,7 @@ struct SafeDIToolLibraryValueBehindSendableBuilderTests: ~Copyable {
 			case .placeOfRow:
 				remedy
 			case .none, .rowOfShelf, .helperOfService, .placeOfHelper, .secondPlaceOfHelper:
-				"Declare `badge` before `shelf` in `Relay`, so that call hands it to the builder; declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Shelf`, so SafeDI hands it to the builder; or declare an @Instantiable type that fulfills `Serving` in module `Library` or a module it lists among its SafeDI dependencies."
+				"Declare `badge` before `shelf` in `Relay`, so that call hands it to the builder; declare `@Received(onlyIfAvailable: true) let badge: Badge?` on `Shelf`, so SafeDI hands it to the builder; or move the type that fulfills `Serving`, and the types it instantiates, to module `Library` or a module that `Library` lists among its SafeDI dependencies."
 			}
 		}
 	}

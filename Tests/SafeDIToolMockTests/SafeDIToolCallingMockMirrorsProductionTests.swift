@@ -49,7 +49,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_reportsTwinsError_whenCallingMocksFillReceivesValueOuterCalledTypeBuilds(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async {
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart`, which `StoreScreen` builds where it calls `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `StoreScreen`’s values. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `PaymentService` in module `Store` or a module it lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart`, which `StoreScreen` builds where it calls `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `StoreScreen`’s values. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or move `LivePaymentService` to module `Store` or a module that `Store` lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
 			\(fixtures["Store"]!["StoreTypes.swift"]):16:5: note: `StoreScreen` declares `cart: Cart` here.
 			"""
 		}
@@ -68,7 +68,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		// declarations it reports.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "AppTypes.swift")).path):11:5: error: `LivePaymentService` receives `cart: Cart`, which `StoreScreen` builds where it calls `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `StoreScreen`’s values. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `PaymentService` in module `Store` or a module it lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
+			\(NormalizedFilePath(fixtures["App"]!.compilerPath(of: "AppTypes.swift")).path):11:5: error: `LivePaymentService` receives `cart: Cart`, which `StoreScreen` builds where it calls `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `StoreScreen`’s values. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or move `LivePaymentService` to module `Store` or a module that `Store` lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
 			\(NormalizedFilePath(fixtures["Store"]!.compilerPath(of: "StoreTypes.swift")).path):16:5: note: `StoreScreen` declares `cart: Cart` here.
 			"""
 		}
@@ -85,7 +85,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_reportsTwinsError_whenCallingMocksFillReceivesValueMiddleCalledTypeBuilds(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async {
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `LivePaymentService` receives `cart: Cart`, which `OrderScreen` builds where it calls `CheckoutScreen`, but `OrderScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `OrderScreen`’s values. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `PaymentService` in module `Order` or a module it lists among its SafeDI dependencies, so `OrderScreen` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `LivePaymentService` receives `cart: Cart`, which `OrderScreen` builds where it calls `CheckoutScreen`, but `OrderScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `OrderScreen`’s values. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or move `LivePaymentService` to module `Order` or a module that `Order` lists among its SafeDI dependencies, so `OrderScreen` fills the builder itself.
 			\(fixtures["Order"]!["OrderTypes.swift"]):16:5: note: `OrderScreen` declares `cart: Cart` here.
 			"""
 		}
@@ -105,7 +105,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		// inline too: it declares it a plain type.
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart`, which `OrderScreen` builds above `StoreScreen`’s call of `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `PaymentService` in module `Store` or a module it lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart`, which `OrderScreen` builds above `StoreScreen`’s call of `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or move `LivePaymentService` to module `Store` or a module that `Store` lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
 			\(fixtures["Store"]!["StoreTypes.swift"]):16:5: note: `OrderScreen` declares `cart: Cart` here.
 			"""
 		}
@@ -122,7 +122,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_reportsTwinsError_whenCallingMocksFillReceivesValueOuterCalledTypeBuildsOnlyIfAvailable(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async {
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart?`, which `StoreScreen` builds where it calls `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `StoreScreen`’s values. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `CheckoutScreen`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `PaymentService` in module `Store` or a module it lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart?`, which `StoreScreen` builds where it calls `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it `StoreScreen`’s values. Declare `@Received(onlyIfAvailable: true) let cart: Cart?` on `CheckoutScreen`, so SafeDI hands it to the builder, or move `LivePaymentService` to module `Store` or a module that `Store` lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
 			\(fixtures["Store"]!["StoreTypes.swift"]):16:5: note: `StoreScreen` declares `cart: Cart` here.
 			"""
 		}
@@ -139,7 +139,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_reportsTwinsError_whenCallingMocksFillReceivesValueLoopBuildsOnPathToCall(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async {
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart`, which `Page` builds above `StoreScreen`’s call of `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `PaymentService` in module `Store` or a module it lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `LivePaymentService` receives `cart: Cart`, which `Page` builds above `StoreScreen`’s call of `CheckoutScreen`, but `StoreScreen` passes the builder for `CheckoutScreen`’s `payments: any PaymentService` (`payments` of `paymentServiceBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let cart: Cart` on `CheckoutScreen`, so SafeDI hands it to the builder, or move `LivePaymentService` to module `Store` or a module that `Store` lists among its SafeDI dependencies, so `StoreScreen` fills the builder itself.
 			\(fixtures["Store"]!["StoreTypes.swift"]):17:5: note: `Page` declares `cart: Cart` here.
 			"""
 		}
@@ -156,7 +156,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_reportsTwinsError_whenCallingMocksAppOnlyScreenReceivesBuilderCalledTypeBuildsAfterCallingIt(caller: CallingMockCaller, calledTypes: CalledTypeDeclaration) async {
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `AppSettings` receives `feedBuilder: ErasedInstantiator<(), any FeedPage>`, which `SignedIn`’s tree builds only after it calls the builder for `SignedIn`’s `settingsBuilder: ErasedInstantiator<(), any SettingsPage>` (`settingsBuilder` of `appSettings_SettingsPageBuilder`), so SafeDI does not hand it to that builder. Declare `feedBuilder` and `settingsBuilder` on one type of module `App` instead, and have `SignedIn` instantiate a protocol that type fulfills in their place, so that type’s tree builds both, or declare an @Instantiable type that fulfills `AppSettings` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `AppSettings` receives `feedBuilder: ErasedInstantiator<(), any FeedPage>`, which `SignedIn`’s tree builds only after it calls the builder for `SignedIn`’s `settingsBuilder: ErasedInstantiator<(), any SettingsPage>` (`settingsBuilder` of `appSettings_SettingsPageBuilder`), so SafeDI does not hand it to that builder. Declare `feedBuilder` and `settingsBuilder` on one type of module `App` instead, and have `SignedIn` instantiate a protocol that type fulfills in their place, so that type’s tree builds both, or move `AppSettings` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["FeatureTypes.swift"]):35:5: note: `SignedIn` declares `feedBuilder: ErasedInstantiator<(), any FeedPage>` here.
 			"""
 		}
@@ -356,7 +356,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampThatNothingHandsOn_whenCalledMockTakesLampOfTypeWhosePlaceBuildsTheCalledType(declaresPlacesFirst: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: SendableLazilyInstantiated<any Hanging>` (`wall` of `hangingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `House` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: SendableLazilyInstantiated<any Hanging>` (`wall` of `hangingSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Town` and declare `@Received let lamp: Lamp` on `Town`, so the builder’s caller reads its own, or move `Picture` to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
 			\(fixtures["Core"]!["CoreTypes.swift"]):\(declaresPlacesFirst ? 30 : 29):5: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -371,7 +371,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampThatNothingHandsOn_whenTypesFurtherOutBuildAnotherLamp(buildsLampInHouse: Bool, declaresPlacesFirst: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `View` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: any Hanging` (`wall` of `hangingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Hanging` in module `Towns` or a module it lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):11:5: error: `Picture` receives `lamp: Lamp`, which `View` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: any Hanging` (`wall` of `hangingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Picture` to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
 			\(fixtures["Towns"]!["TownsTypes.swift"]):\(declaresPlacesFirst ? 12 : 11):5: note: `View` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -386,7 +386,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_throwsFillReadsForwardedLampSendableBuilderLeavesOut_whenMockFillsTheSamePlaceBesideIt(declaresPlacesFirst: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which `Corner` forwards outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `View` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):12:5: error: `Picture` receives `lamp: Lamp`, which `Corner` forwards outside the `@Sendable` function that builds `viewBuilder: SendableErasedInstantiator<(), any Viewing>`, and SafeDI hands the builder for `Corner`’s `viewBuilder: SendableErasedInstantiator<(), any Viewing>` (`viewBuilder` of `view_ViewingSendableBuilder`) only what that function binds. Move `View` and the types it instantiates to module `Rooms` or a module that `Rooms` lists among its SafeDI dependencies.
 			\(fixtures["Rooms"]!["RoomsTypes.swift"]):\(declaresPlacesFirst ? 12 : 11):5: note: `Corner` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -401,7 +401,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 	mutating func generate_throwsFillReadsSignOfCalledMocksCaller_whenOnlyOneOfTwoMocksReachesTheFillThroughIt() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):40:5: error: `Yard` receives `sign: Sign?`, which `Estate` builds where it calls `Garden`, but `Estate` passes the builder for `Garden`’s `doorBuilder: ErasedInstantiator<(), any Door>` (`doorBuilder` of `doorBuilder`) on from its own caller, which cannot hand it `Estate`’s values. Declare `@Received(onlyIfAvailable: true) let sign: Sign?` on `Garden`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `any Door` in module `Estates` or a module it lists among its SafeDI dependencies, so `Estate` fills the builder itself.
+			\(fixtures["App"]!["AppTypes.swift"]):40:5: error: `Yard` receives `sign: Sign?`, which `Estate` builds where it calls `Garden`, but `Estate` passes the builder for `Garden`’s `doorBuilder: ErasedInstantiator<(), any Door>` (`doorBuilder` of `doorBuilder`) on from its own caller, which cannot hand it `Estate`’s values. Declare `@Received(onlyIfAvailable: true) let sign: Sign?` on `Garden`, so SafeDI hands it to the builder, or move `Shed` and the types it instantiates to module `Estates` or a module that `Estates` lists among its SafeDI dependencies, so `Estate` fills the builder itself.
 			\(fixtures["Estates"]!["EstatesTypes.swift"]):12:5: note: `Estate` declares `sign: Sign` here.
 			"""
 		}) {
@@ -576,7 +576,7 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		// Step 1: `AppSettings` receives `feedBuilder` only if available.
 		let w4Diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""
-			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `AppSettings` receives `feedBuilder: ErasedInstantiator<(), any FeedPage>?`, which `SignedIn`’s tree builds only after it calls the builder for `SignedIn`’s `settings: any SettingsPage` (`settings` of `settingsPageBuilder`), so SafeDI does not hand it to that builder. Declare `feedBuilder` and `settings` on one type of module `App` instead, and have `SignedIn` instantiate a protocol that type fulfills in their place, so that type’s tree builds both, or declare an @Instantiable type that fulfills `SettingsPage` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["AppTypes.swift"]):10:5: error: `AppSettings` receives `feedBuilder: ErasedInstantiator<(), any FeedPage>?`, which `SignedIn`’s tree builds only after it calls the builder for `SignedIn`’s `settings: any SettingsPage` (`settings` of `settingsPageBuilder`), so SafeDI does not hand it to that builder. Declare `feedBuilder` and `settings` on one type of module `App` instead, and have `SignedIn` instantiate a protocol that type fulfills in their place, so that type’s tree builds both, or move `AppSettings` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["FeatureTypes.swift"]):35:5: note: `SignedIn` declares `feedBuilder: ErasedInstantiator<(), any FeedPage>` here.
 			"""
 		}

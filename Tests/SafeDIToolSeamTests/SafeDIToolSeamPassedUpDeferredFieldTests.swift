@@ -1687,7 +1687,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 		extension Mid {
 		    nonisolated public enum SafeDISendableScope_GadgetImpl_GadgetService {
-		        nonisolated public struct outer_holeServiceBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct outer_holeServiceBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public enum HoleImpl_Scope {
 		            nonisolated public struct gadgetBuilder_Values: Sendable {}

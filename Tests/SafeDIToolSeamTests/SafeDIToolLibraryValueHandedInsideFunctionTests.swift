@@ -67,7 +67,7 @@ struct SafeDIToolLibraryValueHandedInsideFunctionTests: ~Copyable {
 	mutating func generate_throwsUnfulfillable_whenNoTypeInsideSendableFunctionReceivesTheValue(noteType: String, remedy: String) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `note: \(noteType)`, which `Hall` declares between where `House` instantiates `porchBuilder: Instantiator<Porch>` and where `Hall` instantiates it again. Inline, the `Porch` built again receives `Hall`’s `note`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare `\(remedy)` on `Porch`, so each `Porch` receives the `note` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Home` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `note: \(noteType)`, which `Hall` declares between where `House` instantiates `porchBuilder: Instantiator<Porch>` and where `Hall` instantiates it again. Inline, the `Porch` built again receives `Hall`’s `note`, but SafeDI hands the builder for `Attic`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare `\(remedy)` on `Porch`, so each `Porch` receives the `note` of its own level and hands it on, or move `Pane` to module `Home` or a module that `Home` lists among its SafeDI dependencies.
 			\(fixtures["Home"]!["Home.swift"]):26:2: note: `Hall` declares `note: Note` here.
 			"""
 		}) {
