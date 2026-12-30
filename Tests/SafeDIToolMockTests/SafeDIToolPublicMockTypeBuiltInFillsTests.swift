@@ -88,6 +88,29 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 		)
 	}
 
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilderAloneAndFillsEveryWindow_whenOnlyItsOwnBuilderOfTypeThatIsBuiltAgainIsSendable(reversed: Bool) async throws {
+		// The mock of SafeDI 2.4.6 takes this one builder too, and fills the same windows.
+		try await expectReleasedValues(
+			of: Self.modules(holdingRoomAs: "Instantiator<Room>", houseHoldingRoomAs: "SendableInstantiator<Room>", reversed: reversed),
+			showing: Self.program(
+				arguments: "windowOptionalSendableBuilder: { TestWindow(name: \"sendable\") }",
+				heldRoom: "room.instantiate()",
+			),
+			printed: """
+			back: sendable
+			back.back: sendable
+			back.back.back: sendable
+			back.front.back: sendable
+			front.back: sendable
+			front.back.back: sendable
+			front.front.back: sendable
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -113,8 +136,8 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 
 	/// `House` builds a `Room`, whose `back` and `front` call public mocks of another module, whose own initializers that module
 	/// keeps to itself: a mock builds a type with a public one itself. What fills the place of each
-	/// holds `roomType`, and the back one’s `Porch` the open place.
-	private static func modules(holdingRoomAs roomType: String, reversed: Bool) -> [ModuleFixture] {
+	/// holds `roomType`, and the back one’s `Porch` the open place. `House` holds `houseRoomType`, or `roomType` without one.
+	private static func modules(holdingRoomAs roomType: String, houseHoldingRoomAs houseRoomType: String? = nil, reversed: Bool) -> [ModuleFixture] {
 		func type(_ name: String, attribute: String, conformance: String = "", initializerAccess: String = "public ", properties: [(attribute: String, label: String, type: String)]) -> String {
 			let properties = reversed ? properties.reversed() : properties
 			return """
@@ -139,7 +162,7 @@ struct SafeDIToolPublicMockTypeBuiltInFillsTests: ~Copyable {
 					("@Instantiated", "room", roomType),
 				]),
 				type("Room", attribute: "", properties: [("@Instantiated", "back", "Instantiator<Back>"), ("@Instantiated", "front", "SendableInstantiator<Front>")]),
-				type("House", attribute: "generateDependencyTree: true, generateMock: .public", properties: [("@Instantiated", "room", roomType)]),
+				type("House", attribute: "generateDependencyTree: true, generateMock: .public", properties: [("@Instantiated", "room", houseRoomType ?? roomType)]),
 			].joined(separator: "\n\n")], dependencies: ["Kit"]),
 		]
 	}
