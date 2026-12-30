@@ -422,6 +422,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// A library of 32 or more such loops takes longer than on 2.4.6, which holds the release of 2.4.7.
 		let limits: [GenerationWork.Step: [Int]] = [
 			.comparingFormsOfSeamWays: [5_246, 12_940, 35_672],
+			.keepingFormsOfSeamWays: [1_528, 4_208, 13_024],
 			.answeringReadsFromAbove: [190, 396, 856],
 			.findingValuesMadeAnew: [5_582, 11_758, 26_030],
 			.findingSeamWays: [190, 428, 1_048],
