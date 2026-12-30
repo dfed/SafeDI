@@ -83,6 +83,9 @@ extension MockLowering {
 		var lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
 		/// The name each receive of such a wrapper, by label and type, is passed by, never bound again under its label.
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
+		/// By lazy wrapper that the mocked type is forwarded and an override stands in front of, the name of a second binding that
+		/// holds the wrapper of the override alone. What stands above the mocked type reads that one.
+		var wrapperNamesBesideForwardedValues = [Property: String]()
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
 		let namesDeclaredInBuilderFunctions: NamesBoundInMockTree
@@ -594,15 +597,24 @@ extension ScopeGenerator {
 			let received = onlyIfAvailableOverrides[index].receivedProperty
 			return !received.typeDescription.isOptional && propertiesForwarded.contains(received.asOptionalProperty)
 		}
-		if !overridesOfForwardedValues.isEmpty {
+		// The mocked type forwards a label once, so each label has one such wrapper at most. A public mock offers the wrapper
+		// itself as the override.
+		let wrappersOffered = Set(overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].receivedProperty.asOptionalProperty })
+		let wrappersOfForwardedValues = lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, namesByType in
+			namesByType.lazy.map { (property: Property(label: label, typeDescription: $0.key), name: $0.value) }.filter { propertiesForwarded.contains($0.property) && !wrappersOffered.contains($0.property) }
+		}.sorted { $0.name < $1.name }
+		if !overridesOfForwardedValues.isEmpty || !wrappersOfForwardedValues.isEmpty {
 			let names = ScopeGenerator.namesApart(
-				preferredNames: overridesOfForwardedValues.map { "\(onlyIfAvailableOverrides[$0].name)_override".spelledAsJoinedIdentifier },
-				typeDescriptions: overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].typeDescription },
+				preferredNames: (overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].name } + wrappersOfForwardedValues.map(\.name)).map { "\($0)_override".spelledAsJoinedIdentifier },
+				typeDescriptions: overridesOfForwardedValues.map { onlyIfAvailableOverrides[$0].typeDescription } + wrappersOfForwardedValues.map(\.property.typeDescription),
 				namesInScope: namesTaken.union(lazilyInstantiatedBindings.map(\.name)),
 				reservedNames: namesDeclaredInBuilderFunctions,
 			)
 			for (index, name) in zip(overridesOfForwardedValues, names) {
 				signature.onlyIfAvailableOverrides[index].nameBesideForwardedValue = name
+			}
+			for (wrapper, name) in zip(wrappersOfForwardedValues, names.dropFirst(overridesOfForwardedValues.count)) {
+				signature.wrapperNamesBesideForwardedValues[wrapper.property] = name
 			}
 		}
 		// A type beneath can’t receive the instance of a wrapper that the mocked type forwards.

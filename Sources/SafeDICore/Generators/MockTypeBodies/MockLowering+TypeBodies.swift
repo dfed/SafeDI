@@ -100,7 +100,12 @@ extension MockLowering.RootSignature {
 		let labelsByBindingName = Dictionary(lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in names.values.map { ($0, label) } }, uniquingKeysWith: { first, _ in first })
 		for index in lazilyInstantiatedBindings.indices {
 			let binding = lazilyInstantiatedBindings[index]
-			guard let label = labelsByBindingName[binding.name], let forwarded = forwardedNames[Property(label: label, typeDescription: binding.boundType)] else { continue }
+			guard let label = labelsByBindingName[binding.name] else { continue }
+			let wrapper = Property(label: label, typeDescription: binding.boundType)
+			guard let forwarded = forwardedNames[wrapper] else { continue }
+			if let name = wrapperNamesBesideForwardedValues[wrapper] {
+				signature.lazilyInstantiatedBindings.append((name, binding.value, binding.boundType))
+			}
 			signature.lazilyInstantiatedBindings[index].value = "\(binding.value) ?? \(forwarded)"
 		}
 		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count + lazilyInstantiatedBindings.count, by: .readingForwardedValuesOfOverrides)

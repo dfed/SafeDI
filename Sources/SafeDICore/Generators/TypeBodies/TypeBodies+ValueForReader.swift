@@ -93,6 +93,14 @@ extension TypeBody {
 		originsOfValuesOfRoot.isEmpty ? .declaredByType : originsOfValuesOfRoot[Int(position)]
 	}
 
+	/// Whether the body's type instantiates the item at `spot` itself. What a mock root builds for types beneath its own stands
+	/// above its type, and is no dependency it instantiates.
+	func isInstantiatedByType(atSpot spot: Int32) -> Bool {
+		let dependencies = scope.instantiable.dependencies
+		let position = Int(items[Int(spot)].dependency)
+		return dependencies.indices.contains(position) && dependencies[position].isInstantiated
+	}
+
 	/// Where the value that `answer` names comes from, where the body binds it.
 	func origin(of answer: Answer) -> ValueOrigin? {
 		switch answer {
@@ -116,6 +124,10 @@ extension TypeBodies {
 	/// or makes for a type that requires the value. Then a read by value takes the binding of the value itself, and only
 	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
 	/// wrapper stands before the read.
+	///
+	/// What the mock makes for a type that receives it stands above the mocked type, so no value that the type is forwarded
+	/// reaches it in an app. It takes the override alone where `mock()` offers one in front of a forwarded value. In a public
+	/// mock a type that renames the value as an optional still gets the forwarded one there, as in 2.4.6.
 	///
 	/// `mock()` may take one value for the types that instantiate it, where nothing builds it, and hold another of the same
 	/// label and type for those that receive it. Each reads its own.
@@ -144,10 +156,10 @@ extension TypeBodies {
 		// are all its type's own, so only what a memo gives needs to be kept from the ranks.
 		guard body.isRoot, body.labelsOfMemos.isEmpty, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.
-		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
-			(bodies[Int(built)].isSendable, true)
+		let (isReadInSendableFunction, isHandedOn, standsAboveMockedType) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
+			(bodies[Int(built)].isSendable, true, !body.isInstantiatedByType(atSpot: spot))
 		} else {
-			(false, false)
+			(false, false, false)
 		}
 		func rank(_ binding: Binding) -> Int? {
 			let (property, givenForm) = switch binding {
@@ -159,14 +171,16 @@ extension TypeBodies {
 			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 5 : 6
 			return switch origin(of: binding, in: body) {
 			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
-			case .declaredByType, .declaredByTypeBehindOverride: 1
-			case .declaredByTypeBesideOverride: value.isRenamedAsOptional ? 0 : nil
+			case .declaredByType: 1
+			// The override alone is bound beside it, but for an instance that a lazy wrapper gives.
+			case .declaredByTypeBehindOverride: standsAboveMockedType ? 7 : 1
+			case .declaredByTypeBesideOverride: value.isRenamedAsOptional && (body.isPublicMock || !standsAboveMockedType) ? 0 : nil
 			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
 			case .takenForInstantiatingType: isWrapper ? rankOfWrapper : value.isTakenForItself ? 0 : 4
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
 			}
 		}
-		return (0...6).flatMap { sought in bindings.filter { rank($0) == sought } }
+		return (0...7).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	/// By root, the values of the overrides that its mock offers for what is received only if available and that a type beneath
@@ -415,9 +429,7 @@ extension TypeBodies {
 			let neededByType = neededFromAbove(by: body)
 			steps += dependencies.count
 			for (call, called) in body.calls.enumerated() {
-				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
-				let position = Int(body.items[Int(called.spot)].dependency)
-				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
+				let isInstantiatedByType = body.isInstantiatedByType(atSpot: called.spot)
 				for optionalRow in optionalRowsByBody[Int(called.body)] {
 					let (row, isHiddenByCalledBody, isReceivedByCalledType) = (optionalRow.row, optionalRow.isHidden, optionalRow.isReceivedByType)
 					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
