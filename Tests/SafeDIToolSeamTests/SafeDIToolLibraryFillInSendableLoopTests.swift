@@ -684,8 +684,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		// 104 for each further layer, though each doubles the ways: a straight line.
-		#expect(workByLayerCount == [370, 474, 578, 682])
+		// 82 for each further layer, though each doubles the ways: a straight line.
+		#expect(workByLayerCount == [290, 372, 454, 536])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
@@ -863,9 +863,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 	mutating func generate_makesTheStatesInsideFillsOnce_whenEachNestedFillHasAWindow() async throws {
 		let workByFillCount = try await workOfNestedFills(of: .makingStatesInsideFills, everyPassageHasWindow: true)
 
-		// Each fill refers to the set of the fills around it, so a further one adds about as much, whatever the nesting: 2,112, 4,204
-		// and 8,408 for 16, 32 and 64 fills. A list of the keys for each set was a square, 4n² + 56n + 124.
-		#expect(workByFillCount == [204, 398, 808])
+		// Each fill refers to the set of the fills around it, so a further one adds about as much, whatever the nesting. A list of the
+		// keys for each set was a square, 4n² + 56n + 124.
+		#expect(workByFillCount == [183, 341, 673])
 	}
 
 	/// One library, whose shop opens the loop at its room and holds a lamp of its own. On the way through that lamp the loop

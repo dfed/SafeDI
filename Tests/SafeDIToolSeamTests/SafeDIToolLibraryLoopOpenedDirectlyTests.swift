@@ -338,8 +338,8 @@ struct SafeDIToolLibraryLoopOpenedDirectlyTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
-		// Whether a `@Sendable` function reads a level bound outside it takes 12 more steps, however many labels there are.
-		#expect(steps == [674, 1_090, 1_922])
+		// Whether a `@Sendable` function reads a level bound outside it takes a few more steps, as many whatever the number of labels.
+		#expect(steps == [338, 546, 962])
 	}
 
 	/// `House` opens a loop at each of its types, so the app’s call of `House` has a level for each, and a level holds a field for
