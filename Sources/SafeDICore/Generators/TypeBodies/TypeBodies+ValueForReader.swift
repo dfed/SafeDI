@@ -26,6 +26,10 @@ extension TypeBody {
 		case declaredByType
 		/// A dependency of the mocked type is the value, and `mock()` offers an override in front of it, for the types beneath.
 		case declaredByTypeBehindOverride
+		/// The mocked type of a public mock is forwarded the value, and `mock()` takes an override in front of it for the types
+		/// beneath. A type that renames the value as an optional (`TypeBody.ReadValue.isRenamedAsOptional`) names the forwarded
+		/// one, and no other type reads it here.
+		case declaredByTypeBesideOverride
 		/// `mock()` takes the value for types beneath the mocked type, in front of the optional form the type is forwarded.
 		case takenInFrontOfForwarded
 		/// `mock()` offers the value as an override of what is received only if available, also inside a lazy wrapper.
@@ -42,14 +46,14 @@ extension TypeBody {
 		var isOverride: Bool {
 			switch self {
 			case .declaredByTypeBehindOverride, .overrideOfOnlyIfAvailable: true
-			case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
+			case .declaredByType, .declaredByTypeBesideOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 			}
 		}
 
 		/// Whether the value stands nearer to what the body's type builds than a declaration that the type reads from above.
 		var isNearerThanReadsOfType: Bool {
 			switch self {
-			case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded: true
+			case .declaredByType, .declaredByTypeBehindOverride, .declaredByTypeBesideOverride, .takenInFrontOfForwarded: true
 			case .overrideOfOnlyIfAvailable, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 			}
 		}
@@ -130,7 +134,7 @@ extension TypeBodies {
 			bindings = body.isRoot && !body.hidesFromReader(value) ? bindings.filter { binding in
 				switch origin(of: binding, in: body) {
 				case .overrideOfOnlyIfAvailable: true
-				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
+				case .declaredByType, .declaredByTypeBehindOverride, .declaredByTypeBesideOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 				}
 			} : []
 		}
@@ -154,6 +158,7 @@ extension TypeBodies {
 			return switch origin(of: binding, in: body) {
 			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
 			case .declaredByType, .declaredByTypeBehindOverride: 1
+			case .declaredByTypeBesideOverride: value.isRenamedAsOptional ? 0 : nil
 			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
 			case .takenForInstantiatingType: isWrapper ? rankOfWrapper : value.isTakenForItself ? 0 : 4
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3

@@ -8244,6 +8244,8 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterLeavingOutOverridesOfFurtherRoundsCount: 57,
 		mirroredPairsTakingSamplesCount: 973,
 		forwardedPropertiesSampleCount: 2_821,
+		optionalValuePairCount: 1_932,
+		optionalValuePairsSum: GraphFuzzerSeedSetSum(value: 0x17C892DF0FDE313C),
 		overridePairCount: 9_260,
 		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x0E62F19177F82261),
 		overrideFieldKindCounts: [

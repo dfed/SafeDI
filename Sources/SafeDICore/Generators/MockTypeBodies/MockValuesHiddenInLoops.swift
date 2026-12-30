@@ -180,7 +180,7 @@ struct MockValuesKeptByLoops: Sendable {
 					switch module.bodies[caller].origin(of: answer) {
 					case .overrideOfOnlyIfAvailable, .takenForInstantiatingType:
 						break
-					case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath, nil:
+					case .declaredByType, .declaredByTypeBehindOverride, .declaredByTypeBesideOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath, nil:
 						return true
 					}
 				}

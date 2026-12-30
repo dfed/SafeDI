@@ -538,6 +538,17 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// `Page` holds the actor `Sheet`, whose place `Tab` fills, which has a place itself and leads back to `Sheet` through a
+	/// `Sendable` builder. So the level that the first `Sheet` takes comes from a member of a `Sendable` level, which doesn’t say
+	/// `sending`. The closure of the wrapper calls the member itself, and Swift takes what each call returns for new.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>", "SendableInstantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInsideActor_whenFillOfTheActorLeadsBackToItThroughSendableBuilder(sheet: String, hasBadge: Bool) async throws {
+		for reversed in [false, true] {
+			try await expectSameValuesAsInOneModule(Self.appWhoseFillLeadsBackToActor(sheet: sheet, hasBadge: hasBadge), reversed: reversed)
+		}
+	}
+
 	/// `Streets`, which builds the page, has a class of its own whose name is the actor’s, a type that `Social` keeps internal. It
 	/// is another type, so `Streets` still can’t tell that the level isn’t an actor’s. The one module, which can’t hold both, calls
 	/// the class `Folder`.
@@ -783,7 +794,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			steps.append(work.recorded.filter { $0.step == .settlingReadsOfRoot }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]))
-		#expect(steps == [121, 241, 481])
+		#expect(steps == [129, 257, 513])
 	}
 
 	/// Where the builder of an actor is a member of a loop of builders, the level is read once, before the functions that make the
@@ -3934,6 +3945,58 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			openedValues: "Root().\(held.label)",
 			swiftLanguageMode: "6",
 			dependsOnlyOnImports: librariesAroundPage.listWhatTheyImport,
+		)
+	}
+
+	/// A library whose actor `Sheet` leaves a place open, and a second one that fills it with `Tab`, which leaves the place of the
+	/// badge to the app and holds a `Sendable` builder of `Sheet`. The library type `Page` holds the actor.
+	private static func appWhoseFillLeadsBackToActor(sheet: String, hasBadge: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "fill-leads-back-to-actor",
+			text: """
+			// module: Sheets package: Shop
+			public protocol Item: Sendable {}
+			@Instantiable(generateDependencyTree: true)
+			public actor Sheet: Instantiable {
+				public init(item: any Item) { self.item = item }
+				@Instantiated(fulfilledByType: "Tab") public nonisolated let item: any Item
+			}
+			// module: Social package: Shop
+			import Sheets
+			public protocol Badge: Sendable {}
+			@Instantiable(fulfillingAdditionalTypes: [(any Item).self])
+			public final class Tab: Instantiable, Item, @unchecked Sendable {
+				public init(badge: (any Badge)?, sheetBuilder: SendableInstantiator<Sheet>) { self.badge = badge; self.sheetBuilder = sheetBuilder }
+				@Instantiated(onlyIfAvailable: true) public let badge: (any Badge)?
+				@Instantiated public let sheetBuilder: SendableInstantiator<Sheet>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: \(sheet)) { self.sheet = sheet }
+				@Instantiated public let sheet: \(sheet)
+			}
+			// module: App package: Shop
+			import Sheets
+			import Social
+			\(hasBadge ? """
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+
+			""" : "")
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root().page",
+			swiftLanguageMode: "6",
 		)
 	}
 

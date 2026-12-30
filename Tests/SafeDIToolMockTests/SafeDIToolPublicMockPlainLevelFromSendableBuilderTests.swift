@@ -732,13 +732,13 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 	}
 
 	/// Each member of the level that a room is handed is looked at once for it. `House`’s N rooms share a plain level, and
-	/// `Room` has N plain builders beside `back`. The count is 7N²/2 + 89N/2 + 231, so it grows with the text and no faster.
+	/// `Room` has N plain builders beside `back`. The count is 7N²/2 + 141N/2 + 318, so it grows with the text and no faster.
 	/// SafeDI 2.4.6 writes the whole tree of a `Room` for each of the rooms.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksAtEachMemberOncePerRoom_whenBuildersAndRoomsDoubleTogether() async throws {
 		let steps = try await stepsAnsweringReads { Self.modules(isWindowRequired: false, isRoomOpenedByBuilder: true, reversed: false, nookCount: $0, roomCount: $0) }
-		#expect(steps == [334, 465, 811, 1_839])
+		#expect(steps == [473, 656, 1_106, 2_342])
 	}
 
 	/// N houses, each with a public mock of its own that opens the one `Room` twice.

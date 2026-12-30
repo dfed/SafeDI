@@ -339,6 +339,7 @@ struct TypeBodies: Sendable {
 			leaveOutUnusedRows(rowsNotHandedOn)
 			markRowsHiddenFromReaders()
 			leaveOutOverridesOfDeclaredValues()
+			leaveOutOverridesBesidePlaces()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -819,6 +820,15 @@ struct TypeBodies: Sendable {
 		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, isUnprovided: isUnprovided, dependency: dependency)
 	}
 
+	/// The value of the index `value` as a read asks for it past a type that instantiates it only if available, where nothing
+	/// in the module builds it (`TypeBody.ReadValue.passesUnprovided`).
+	private mutating func index(ofValuePastUnprovided value: Int32, isInSendableFunction: Bool) -> Int32 {
+		var past = values[Int(value)]
+		past.passesUnprovided = true
+		past.isUnprovidedInSendableFunction = isInSendableFunction
+		return index(of: past)
+	}
+
 	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
 	private mutating func index(ofSpelling property: Property, of value: Int32) -> Int32 {
 		let spelling = Spelling(value: value, type: property.typeDescription.asSource)
@@ -1050,6 +1060,14 @@ struct TypeBodies: Sendable {
 					}
 					body.items.append(TypeBody.Item(property: property, kind: .place(use: Int32(body.levelUses.count)), dependency: dependency, loop: loop))
 					body.levelUses.append(use)
+					if declarations.forMockGeneration, !body.isRoot, !body.isBuiltInFill, loop < 0, property.propertyType.isConstant, instantiable.dependencies[Int(dependency)].isInstantiatedOnlyIfAvailable {
+						var past = self.read(property, onlyIfAvailable: true, at: body.items.count, for: -1)
+						past.value = self.index(ofValuePastUnprovided: past.value, isInSendableFunction: body.isSendable)
+						// The item takes its name once all that the body binds is known (`settleReads(forMockGeneration:)`).
+						body.items.append(TypeBody.Item(property: property, kind: .besidePlace(read: Int32(body.reads.count)), dependency: -1, loop: -1))
+						body.reads.append(past)
+						body.bindsBesidePlace = true
+					}
 				} else {
 					if isLeftOut {
 						readersInFills.append(index, leavingOutPlaceOf: holeType)
@@ -1975,14 +1993,25 @@ struct TypeBodies: Sendable {
 		var changedRows = [(body: Int, row: Int32)]()
 		// Rows of lazy wrappers, handed on once every row of a value is known (`besideInstance(_:ofBody:)`).
 		var changedWrapperRows = [(body: Int, row: Int32)]()
+		/// What the loops of types that declare an optional forwarded to a public mock's type give a rename of it, in a module
+		/// that has such a rename.
+		var renamesInLoops: RenamesOfForwardedOptionalsInLoops?
 		if forMockGeneration {
 			takeValuesBesideLazyWrappers()
 			readRenamesBesideReceives()
+			renamesInLoops = readRenamesOfForwardedOptionals()
+			readRenamesOfOptionalsBesidePlaces()
+			nameItemsBesidePlaces()
+			markBodiesAbovePlaces()
 		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
 			// its fields instead (`lookUp(_:at:inLevel:)`).
 			for (item, bound) in bodies[index].items.enumerated() where Self.bindsItems(bodies[index].kind) {
+				// No read asks for a value under a name invented for it, though another value may have a label spelled like it.
+				if case .besidePlace = bound.kind {
+					continue
+				}
 				unsettled[index].bindingsByLabel[bound.property.label, default: []].append(.item(Int32(item)))
 			}
 			for (position, property) in bodies[index].forwarded.enumerated() {
@@ -2057,7 +2086,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
+		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false, isHandedToPlace: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
 				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
@@ -2092,13 +2121,14 @@ struct TypeBodies: Sendable {
 					}
 				}
 			}
-			if let answer {
+			if case let .item(place)? = answer, !isRequired, !isHandedToPlace, !values[Int(value)].isRenamedAsOptional, let read = bodies[index].readBesidePlace(place) {
+				let row = addRow(of: bodies[index].reads[read].value, isRequired: false, readers: readers, spelledAs: spelling, in: index)
+				bodies[index].reads[read].answer = .row(row)
+				return (.item(place + 1), form)
+			} else if let answer {
 				return (answer, form)
 			} else if !isRequired, !values[Int(value)].isGivenOnlyByOverride, !values[Int(value)].passesUnprovided, isReadPastUnprovided(value, at: spot, in: index, bindings: bindings) {
-				var past = values[Int(value)]
-				past.passesUnprovided = true
-				past.isUnprovidedInSendableFunction = bodies[index].isSendable
-				return (.row(addRow(of: self.index(of: past), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
+				return (.row(addRow(of: self.index(ofValuePastUnprovided: value, isInSendableFunction: bodies[index].isSendable), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
 			} else if !values[Int(value)].isGivenOnlyByOverride, !values[Int(value)].passesUnprovided, let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
 				return (.row(addRow(of: taken.value, isRequired: true, readers: .declaring, spelledAs: taken.spelling, in: index)), form)
@@ -2175,6 +2205,13 @@ struct TypeBodies: Sendable {
 			read.passesWrappers = true
 			return index(of: read)
 		}
+		/// The value `value`, a rename of an optional, where a loop that declares the label is entered: one function of the loop
+		/// takes the label in every round, and it's entered with what `mock()` takes for the types beneath.
+		func asOverride(_ value: Int32) -> Int32 {
+			var read = values[Int(value)]
+			read.isRenamedAsOptional = false
+			return index(of: read)
+		}
 		func set(_ answer: TypeBody.Answer, _ form: ReadForm, atRow row: Int32, ofCall call: Int, of index: Int) {
 			while bodies[index].calls[call].answers.count <= Int(row) {
 				bodies[index].calls[call].answers.append(.nothing)
@@ -2193,7 +2230,7 @@ struct TypeBodies: Sendable {
 			} else {
 				[.receiving, .receivingOutsideFills]
 			}
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: readers, spelledAs: made.spelling, in: index)
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: readers, spelledAs: made.spelling, in: index, isHandedToPlace: made.isHandedToPlace)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
@@ -2589,7 +2626,9 @@ struct TypeBodies: Sendable {
 			if let level = values[Int(called.value)].level {
 				answerLevel(level, atRow: row, ofBody: body, atCall: call, of: index)
 			} else {
-				let value = if !bodies[index].formsLevel {
+				let value = if let renamesInLoops, renamesInLoops.areEntered(from: index, into: body, readingAs: values[Int(called.value)]) {
+					asOverride(called.value)
+				} else if !bodies[index].formsLevel {
 					besideNoInstance(called.value)
 				} else if isHeldLevel {
 					called.value
@@ -2614,7 +2653,10 @@ struct TypeBodies: Sendable {
 		let labelsGiven = forMockGeneration ? labelsGivenBesideUnprovidedReads() : nil
 		for index in bodies.indices {
 			for read in bodies[index].reads.indices {
-				if let labelsGiven, bodies[index].reads[read].isUnprovided, !labelsGiven.contains(values[Int(bodies[index].reads[read].value)].property.label) {
+				if case .besidePlace? = bodies[index].item(at: bodies[index].reads[read].spot)?.kind {
+					// Asked for only once a type beneath reads it.
+					continue
+				} else if let labelsGiven, bodies[index].reads[read].isUnprovided, !labelsGiven.contains(values[Int(bodies[index].reads[read].value)].property.label) {
 					// No caller has a value to hand, so none is asked for one.
 					bodies[index].reads[read].answer = .nothing
 					bodies[index].reads[read].form = []
@@ -2986,7 +3028,7 @@ struct TypeBodies: Sendable {
 			let dependencies = bodies[index].scope.instantiable.dependencies
 			var received = Set<Int32>()
 			var renamed = [Int]()
-			for (position, read) in bodies[index].reads.enumerated() where !read.isRequired && !read.isUnprovided && types[values[Int(read.value)].property.label, default: []].count > 1 {
+			for (position, read) in bodies[index].reads.enumerated() where !read.isRequired && !read.isUnprovided && dependencies.indices.contains(Int(read.dependency)) && types[values[Int(read.value)].property.label, default: []].count > 1 {
 				switch dependencies[Int(read.dependency)].source {
 				case .received: received.insert(read.value)
 				case .aliased: renamed.append(position)
@@ -2997,6 +3039,86 @@ struct TypeBodies: Sendable {
 				var value = values[Int(bodies[index].reads[position].value)]
 				value.isRenamedBesideReceive = true
 				bodies[index].reads[position].value = self.index(of: value)
+			}
+		}
+	}
+
+	/// The loops of types in which a type declares an optional that a public mock's type is forwarded.
+	private struct RenamesOfForwardedOptionalsInLoops {
+		/// The loop each body is in (`TypeBodies.loopsOfTypes()`).
+		let loops: [Int]
+		/// The forwarded values that the types of each loop declare too.
+		let declaredByLoop: [Int: Set<Property>]
+
+		/// Whether the call by the body `caller` of the body `called`, which reads `value`, enters a loop that declares the value.
+		/// SafeDI 2.4.6 asked for more: that a type of the loop has the property too, of the same label and type, through which the
+		/// call builds. So where a `SendableInstantiator` enters a loop that a plain one closes, or the reverse, the rename gets the
+		/// override here and the forwarded value there, on the first round.
+		func areEntered(from caller: Int, into called: Int, readingAs value: TypeBody.ReadValue) -> Bool {
+			value.isRenamedAsOptional && loops[caller] != loops[called] && declaredByLoop[loops[called]]?.contains(value.property.asUnwrappedProperty) == true
+		}
+	}
+
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where the type of a public mock forwards it
+	/// so and `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app and in 2.4.6.
+	/// Gives the loops whose types declare such a value themselves, or `nil` where no type renames one.
+	/// The work grows with the values of public mocks that offer overrides and, in a module that has such a mock, with the
+	/// bodies' items and calls.
+	private mutating func readRenamesOfForwardedOptionals() -> RenamesOfForwardedOptionalsInLoops? {
+		var forwarded = Set<Property>()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable && bodies[root].scope.instantiable.generateMock == .public {
+			let body = bodies[root]
+			GenerationWork.record(body.forwarded.count, by: .answeringReadsFromAbove)
+			forwarded.formUnion(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .declaredByTypeBesideOverride }.map { body.forwarded[$0].asUnwrappedProperty })
+		}
+		guard !forwarded.isEmpty else { return nil }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)
+		var isRenamed = false
+		for index in bodies.indices {
+			for item in bodies[index].items {
+				guard case let .alias(fulfilling, read, _, _) = item.kind, fulfilling.typeDescription.isOptional, !bodies[index].reads[Int(read)].isUnprovided, forwarded.contains(fulfilling.asUnwrappedProperty) else { continue }
+				var value = values[Int(bodies[index].reads[Int(read)].value)]
+				value.isRenamedAsOptional = true
+				bodies[index].reads[Int(read)].value = self.index(of: value)
+				isRenamed = true
+			}
+		}
+		guard isRenamed else { return nil }
+		let loops = loopsOfTypes()
+		var declaredByLoop = [Int: Set<Property>]()
+		var loopsWithCalls = Set<Int>()
+		for index in bodies.indices where bodies[index].calls.contains(where: { loops[Int($0.body)] == loops[index] }) {
+			loopsWithCalls.insert(loops[index])
+		}
+		for index in bodies.indices where loopsWithCalls.contains(loops[index]) {
+			declaredByLoop[loops[index], default: []].formUnion(bodies[index].items.lazy.map(\.property.asUnwrappedProperty).filter(forwarded.contains))
+		}
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count + $1.calls.count }, by: .answeringReadsFromAbove)
+		return RenamesOfForwardedOptionalsInLoops(loops: loops, declaredByLoop: declaredByLoop)
+	}
+
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where a type has a place under that label
+	/// whose types beneath may get an override in front of it (`TypeBody.Item.Kind.besidePlace`): such a rename names the
+	/// place's own value. The work grows with the bodies' items and reads, in a module that has such a place.
+	private mutating func readRenamesOfOptionalsBesidePlaces() {
+		var places = Set<Property>()
+		for body in bodies where body.bindsBesidePlace {
+			places.formUnion(body.items.lazy.filter {
+				if case .besidePlace = $0.kind {
+					true
+				} else {
+					false
+				}
+			}.map(\.property.asUnwrappedProperty))
+		}
+		guard !places.isEmpty else { return }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)
+		for index in bodies.indices {
+			for item in bodies[index].items {
+				guard case let .alias(fulfilling, read, _, _) = item.kind, fulfilling.typeDescription.isOptional, !bodies[index].reads[Int(read)].isUnprovided, places.contains(fulfilling.asUnwrappedProperty) else { continue }
+				var value = values[Int(bodies[index].reads[Int(read)].value)]
+				value.isRenamedAsOptional = true
+				bodies[index].reads[Int(read)].value = self.index(of: value)
 			}
 		}
 	}
@@ -3191,7 +3313,8 @@ struct TypeBodies: Sendable {
 	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
 	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
 	/// capture it. So does a body that some mock’s root hands `nil` for the one and an override for the other
-	/// (`leaveOutOverridesOfDeclaredValues()`), and each body that hands the two on.
+	/// (`leaveOutOverridesOfDeclaredValues()`), a body on the way to a place of a public mock whose caller holds a value that an
+	/// override doesn’t hide (`TypeBody.isAboveBesidePlace`), and each body that hands the two on.
 	///
 	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
@@ -3220,6 +3343,15 @@ struct TypeBodies: Sendable {
 					if let own = ownRows[called], call.answers[own] == .nothing {
 						rowsKeptApart.append(called)
 					}
+				}
+			}
+		}
+		for body in bodies where body.isAboveBesidePlace || body.bindsBesidePlace {
+			for call in body.calls {
+				steps += call.answers.count
+				// What the caller holds for the label, a place on the way hides from the types beneath it, but not an override.
+				rowsKeptApart += call.answers.indices.lazy.map { RowOfBody(body: Int(call.body), row: $0) }.filter { row in
+					ownRows[row].map { call.answers[$0] != call.answers[row.row] } ?? false
 				}
 			}
 		}
@@ -3501,6 +3633,11 @@ struct TypeBodies: Sendable {
 	///     mock. What a test builds may need the builder through which a mock builds its mocked type again, and the next round
 	///     needs what holds it, which only a value further out can stand for.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding], readsPastUnbound: Bool) -> (TypeBody.Answer?, ReadForm) {
+		if value.passesUnprovided, !body.isRoot, body.isAboveBesidePlace, bindings.contains(where: { gives($0, value, in: body) && declares($0, value, in: body) }) {
+			// What a type is forwarded or builds is nearer than an override of the mock’s, where it has the override’s own type: a
+			// `Lamp`, not a `Lamp?`. A public mock hands the types beneath a place its override past every other, as in SafeDI 2.4.6.
+			return (.nothing, [])
+		}
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in valuesInOrder(bindings, for: value, at: spot, in: body) {
@@ -3532,7 +3669,7 @@ struct TypeBodies: Sendable {
 				return (.forwarded(position), form)
 			}
 		}
-		if value.passesUnprovided, !body.isRoot, bindings.contains(where: { gives($0, value, in: body) }) {
+		if value.passesUnprovided, !body.isRoot, !body.isAboveBesidePlace, bindings.contains(where: { gives($0, value, in: body) }) {
 			// What a type is forwarded or builds is nearer than an override of the mock’s, and no such value.
 			return (.nothing, [])
 		}
@@ -3540,11 +3677,19 @@ struct TypeBodies: Sendable {
 		return ((value.isGivenOnlyByOverride || value.passesUnprovided) && body.isRoot ? .nothing : nil, [])
 	}
 
+	/// Whether `binding` of `body` declares `value` as the type an override of it has, neither as an optional nor in a wrapper.
+	private func declares(_ binding: Binding, _ value: TypeBody.ReadValue, in body: TypeBody) -> Bool {
+		switch binding {
+		case let .item(item): body.items[Int(item)].boundProperty.typeDescription == value.property.typeDescription
+		case let .forwarded(position): body.forwarded[Int(position)].typeDescription == value.property.typeDescription
+		}
+	}
+
 	/// Whether `binding` of `body` gives `value`, and is no declaration that nothing in the module builds.
 	private func gives(_ binding: Binding, _ value: TypeBody.ReadValue, in body: TypeBody) -> Bool {
 		switch binding {
 		case let .item(item):
-			!Self.isUnprovided(body.items[Int(item)]) && Self.form(of: value, givenBy: body.items[Int(item)].boundProperty) != nil
+			!Self.isUnprovided(body.items[Int(item)]) && body.readBesidePlace(item) == nil && Self.form(of: value, givenBy: body.items[Int(item)].boundProperty) != nil
 		case let .forwarded(position):
 			Self.form(of: value, givenByForwarded: position, in: body) != nil
 		}
@@ -4366,9 +4511,10 @@ struct TypeBodies: Sendable {
 		case let .handed(call, row):
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
 		case let .item(item):
-			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
+			switch bodies[index].items[Int(item)].kind {
+			case let .keptByLoop(read, _), let .besidePlace(read):
 				row(answering: bodies[index].reads[Int(read)].answer, in: index)
-			} else {
+			case .built, .alias, .evaluated, .unavailable, .place:
 				nil
 			}
 		case .made, .forwarded, .field, .level, .nothing, .notBoundYet:
