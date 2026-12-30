@@ -2595,13 +2595,15 @@ extension SeamSignature.Hole {
 	/// The plain builder on the way up to the place that opens a loop of libraries, where the loop builds the place again
 	/// inside a `@Sendable` function: the builder has to be `Sendable` for that function to hand the place’s builder on.
 	/// `nil` where the library that declares the builder calls the loop itself (`innerSeamType`), or a type of `callingModule`,
-	/// the module of the library that passes the place up, does: either hands the place’s builder on as it is. Reads the way up,
-	/// only when an error is reported.
+	/// the module of the library that passes the place up, does: either hands the place’s builder on as it is. `nil` too where
+	/// another library called first leads to the place’s, since the builder then opens no loop, and for a `LazilyInstantiated`,
+	/// which hands the builder on as it is. Reads the way up, only when an error is reported.
 	fileprivate func plainBuilderOpeningSendableLoop(calledFrom callingModule: String?) -> (property: Property, declaringType: TypeDescription)? {
 		guard isSendable, let enumPlace, !enumPlace.isBuiltBySendableBuilder,
 		      let opening = passedUpRoute.last(where: { !$0.property.propertyType.isConstant }),
 		      !passedUpRoute.contains(where: \.property.propertyType.isSendable),
-		      let declaringType = opening.declaringType, declaringType != innerSeamType,
+		      let declaringType = opening.declaringType, declaringType != innerSeamType, scopeSeamType == innerSeamType,
+		      opening.property.typeDescription.sendableTwinOfWrapper != opening.property.typeDescription,
 		      typesToOwner.contains(where: { $0.type == declaringType && $0.moduleName != callingModule })
 		else { return nil }
 		return (property: opening.property, declaringType: declaringType)

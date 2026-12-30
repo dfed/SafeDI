@@ -147,6 +147,43 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
 	}
 
+	/// `House`’s `LazilyInstantiated` hands the place’s builder on as it is.
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenRingEnteredInModuleBeneathItIsOpenedLazily(moduleCount: Int, reversed: Bool) async {
+		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased").app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed)
+	}
+
+	@Test(arguments: [2, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndRingIsOpenedLazily(moduleCount: Int, reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "Lazily", firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
+	}
+
+	/// `Attic` stands on the ring, and `Frame`’s builder leads from it to the place, so that builder opens no ring.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenBuilderLeadsFromRingToThePlace(reversed: Bool) async {
+		let modules = Self.placeBesideRing(isLampReceived: false).modules(reversed: reversed)
+		let paneLine = Self.line(of: "class Pane", in: "App", of: modules) + 2
+		let lampLine = Self.line(of: "let lamp: Lamp", in: "Mids", of: modules)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
+			"""
+			\($0["App"]!["App.swift"]):\(paneLine):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds where it calls `Sash`, but `Attic` passes the builder for `Sash`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Attic`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Sash`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Mids` or a module it lists among its SafeDI dependencies, so `Attic` fills the builder itself.
+			\($0["Mids"]!["Mids.swift"]):\(lampLine):2: note: `Attic` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenBuilderLeadsFromRingToThePlaceWhoseTypeReceivesIt(reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Self.placeBesideRing(isLampReceived: true), reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -182,15 +219,50 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	/// Compiles `ring` in its modules and in one, and expects the same objects in every round.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ ring: Ring, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(ring.app, reversed: reversed)
+	}
+
+	/// Compiles `app` in its modules and in one, and expects the same objects in every round.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: ring.app.name,
-			modules: ring.app.modules(reversed: reversed),
-			oneModule: ring.app.oneModule(reversed: reversed),
-			probe: ring.app.probe,
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
 			filesToDelete: &files,
 		)
+	}
+
+	/// `Room` opens `Attic`, which opens `Room` again behind `Door`’s `Sendable` builder. `Attic` makes the `Lamp`, and opens the
+	/// `Sash` that has the place through `Frame`.
+	private static func placeBesideRing(isLampReceived: Bool) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		return LibraryOwnTreeApp(name: "place-beside-ring", text: """
+		// module: Doors package: shop
+		public protocol Hall: AnyObject, Sendable {}
+		\(type.type("Door", isLibraryType: true, ["@Instantiated let hall: any Hall"]))
+		// module: Sashes package: shop
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Sash", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (isLampReceived ? ["@Received(onlyIfAvailable: true) let lamp: Lamp?"] : [])))
+		\(type.type("Frame", isLibraryType: true, ["@Instantiated let sash: Instantiator<Sash>"]))
+		// module: Mids package: shop
+		import Doors
+		import Sashes
+		\(type.type("Room", isLibraryType: true, conformance: "Hall", fulfilling: "Hall", ["@Instantiated let atticBuilder: Instantiator<Attic>"]))
+		\(type.type("Attic", isLibraryType: true, ["@Instantiated let doorBuilder: SendableInstantiator<Door>", "@Instantiated let frameBuilder: Instantiator<Frame>", "@Instantiated let lamp: Lamp"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let room: Room"]))
+		// module: App package: shop
+		import Doors
+		import Sashes
+		import Mids
+		\(type.type("Pane", conformance: "Window", fulfilling: "Window", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private struct Ring {
