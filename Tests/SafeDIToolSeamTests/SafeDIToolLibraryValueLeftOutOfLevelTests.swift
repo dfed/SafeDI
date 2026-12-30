@@ -88,6 +88,13 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		try await compareWithOneModule(Loop.shelfReceivesLampOnlyIfAvailable.app(readsOnlyIfAvailable: true), reversed: reversed)
 	}
 
+	/// The app fills a place of the called library’s shelf beside the library’s own place, and both get the lamp of their round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsLamp_whenTheAppFillsPlaceOfCalledLibraryToo(reversed: Bool) async throws {
+		try await compareWithOneModule(Loop.appFillsPlaceOfShelfToo, reversed: reversed)
+	}
+
 	/// The library below makes the shelf’s level, so the nook’s lamp reaches the place as the shelf’s own.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -157,6 +164,11 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		/// All builders are plain, `Room` opens its `Shelf` itself and through the nook, and the shelf reads the lamp only where one is
 		/// handed on, so the way without a nook hands on what the level around has.
 		case shelfReceivesLampOnlyIfAvailable
+		/// The same shelf and nook, and `HatFill` opens the next `Room` itself, as a recipe’s row of related recipes opens the page of the
+		/// next one. No level loses the lamp here, but only because every builder is plain: with a `Sendable` one
+		/// on the way it does. `SeamValuesLeftOutOfLevels` doesn’t tell the two apart, so this app, whose inlined code hands every round
+		/// its lamp, is refused too. A narrower rule may build it, and then compares it with one module.
+		case hatFillOpensRoomItself
 		/// `HatFill` opens `Loft` through a `Sendable` builder, whose function hands `Den` and the porch beneath a `Sendable` level alone,
 		/// and each of `Room`’s shelves is behind a `Sendable` builder.
 		case denIsBehindLoft
@@ -165,14 +177,14 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 			switch self {
 			case .denIsBehindLoft: "Shelf"
 			case .placeIsSendableBuilder: "CapFill"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable: "Nook"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .hatFillOpensRoomItself: "Nook"
 			}
 		}
 
 		var makerModule: String {
 			switch self {
 			case .placeIsSendableBuilder: "Middle"
-			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .denIsBehindLoft: "Kit"
+			case .wayBackIsSendableBuilder, .roomIsBehindSendableBuilder, .shelfReceivesLampOnlyIfAvailable, .hatFillOpensRoomItself, .denIsBehindLoft: "Kit"
 			}
 		}
 
@@ -186,6 +198,8 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 				("`Shelf` instantiates `hat: any Hat`", "Shelf", "Room", "`Den`’s `vent: any Vent`", "ventSendableBuilder")
 			case .shelfReceivesLampOnlyIfAvailable:
 				("`House` instantiates `den: Instantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventBuilder")
+			case .hatFillOpensRoomItself:
+				("`House` instantiates `room: Instantiator<Room>`", "HatFill", "Room", "`HatFill`’s `vent: any Vent`", "ventBuilder")
 			case .denIsBehindLoft:
 				("`House` instantiates `den: SendableInstantiator<Den>`", "HatFill", "Den", "`HatFill`’s `vent: any Vent`", "ventSendableBuilder")
 			}
@@ -266,6 +280,20 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 					readsOnlyIfAvailable: readsOnlyIfAvailable,
 					isMock: isMock,
 				)
+			case .hatFillOpensRoomItself:
+				Self.app(
+					kit: [
+						("Room", [nook, shelfBuilder]),
+						("Nook", [lamp, shelfBuilder]),
+						("Shelf", [isRemedied ? "@Received let lamp: Lamp" : "@Received(onlyIfAvailable: true) let lamp: Lamp?", hat]),
+					],
+					middle: [
+						("HatFill", [vent, "@Instantiated let room: Instantiator<Room>"]),
+						("House", ["@Instantiated let room: Instantiator<Room>"]),
+					],
+					isRemedied: isRemedied,
+					isMock: isMock,
+				)
 			case .denIsBehindLoft:
 				Self.app(
 					kit: [
@@ -309,6 +337,21 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 				("Nook", ["@Instantiated let lamp: Lamp", "@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
 				("BareNook", ["@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
 				("Shelf", ["@Received let lamp: Lamp", "@Instantiated let hat: any Hat"]),
+			],
+			middle: [
+				("HatFill", ["@Instantiated let vent: any Vent", "@Instantiated let den: SendableInstantiator<Den>"]),
+				("Den", ["@Instantiated let lamp: Lamp", "@Instantiated let room: Room"]),
+				("House", ["@Instantiated let den: Instantiator<Den>"]),
+			],
+		)
+
+		/// `shelfRequiresLamp` with a place of the shelf that `Middle` leaves to the app, so that `House` passes it up beside its own.
+		static let appFillsPlaceOfShelfToo = app(
+			kit: [
+				("Room", ["@Instantiated let nookBuilder: Instantiator<Nook>", "@Instantiated let bareNookBuilder: Instantiator<BareNook>"]),
+				("Nook", ["@Instantiated let lamp: Lamp", "@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				("BareNook", ["@Instantiated let shelfBuilder: Instantiator<Shelf>"]),
+				("Shelf", ["@Received let lamp: Lamp", "@Instantiated let vent: any Vent", "@Instantiated let hat: any Hat"]),
 			],
 			middle: [
 				("HatFill", ["@Instantiated let vent: any Vent", "@Instantiated let den: SendableInstantiator<Den>"]),
@@ -370,7 +413,7 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 
 		/// The app of `Kit`’s and `Middle`’s types, each with its properties. `Room`, `House`, `Front` and `Back` are library types, or, where `isMock`,
 		/// types with public mocks whose trees only their own modules can build. The types of `low` are library types of a module beneath.
-		private static func app(low: [(type: String, properties: [String])] = [], kit: [(type: String, properties: [String])], middle: [(type: String, properties: [String])], isRemedied: Bool = false, readsOnlyIfAvailable: Bool = false, isMock: Bool = false) -> LibraryOwnTreeApp {
+		static func app(low: [(type: String, properties: [String])] = [], kit: [(type: String, properties: [String])], middle: [(type: String, properties: [String])], isRemedied: Bool = false, readsOnlyIfAvailable: Bool = false, isMock: Bool = false) -> LibraryOwnTreeApp {
 			func declaration(_ name: String, _ properties: [String]) -> String {
 				let place = ["CapFill": "Cap", "EndFill": "End", "HatFill": "Hat", "VentFill": "Vent"][name].map { "any \($0)" }
 				let isLibraryType = ["Back", "Front", "House", "Room"].contains(name) || low.contains { $0.type == name }
