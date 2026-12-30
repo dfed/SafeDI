@@ -96,7 +96,7 @@ struct SafeDIToolLibraryLoopEnteredPastTypeTests: ~Copyable {
 			}
 			steps.append(stepsOfHouses)
 		}
-		#expect(steps == [[2_806, 4_620], [5_574, 8_508], [13_414, 18_588]])
+		#expect(steps == [[2_818, 4_634], [5_586, 8_522], [13_426, 18_602]])
 	}
 
 	// MARK: Apps

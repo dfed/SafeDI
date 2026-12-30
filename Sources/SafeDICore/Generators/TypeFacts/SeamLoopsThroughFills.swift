@@ -1592,6 +1592,8 @@ struct SeamLoopsThroughFills {
 		/// What fills a place and isn’t itself another library type.
 		var fillingByDeclaration = [DeclarationID: Int]()
 		var firstPlaceByFill = [SeamLevelsOfSteps.Fill: Int]()
+		/// The places of the library type that one fill fills together, by the part that they are.
+		var fillKeysByPlace = [Int: Set<String>]()
 		/// The number of the part `id`, for which `binders` bind too.
 		func part(_ id: PartID, of type: TypeDescription, isPlace: Bool, boundBy binders: [Binder]) -> Int {
 			let part = numberByPartID[id] ?? parts.count
@@ -1614,9 +1616,17 @@ struct SeamLoopsThroughFills {
 				// What fills this place fills one of another library type too.
 				let place = part(.place(declaration, of: hole.scopeSeamType), of: hole.scopeSeamType, isPlace: true, boundBy: [.place(hole, reenteringType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable)])
 				placesByDeclaration[declaration, default: [:]][hole.scopeSeamType] = place
+				fillKeysByPlace[place] = [hole.fillKey]
 				parts[place].beneath.append(filling)
 				return place
-			} else if let known = hole.flatMap({ placesByDeclaration[declaration]?[$0.scopeSeamType] }) ?? partByDeclaration[declaration] {
+			} else if let hole, let place = placesByDeclaration[declaration]?[hole.scopeSeamType] {
+				// Another way through the library type to what the same fill fills. It can bind what the ways before it only hand on.
+				if fillKeysByPlace[place, default: []].insert(hole.fillKey).inserted {
+					parts[place].binders.append(.place(hole, reenteringType: world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable))
+					steps += 1
+				}
+				return place
+			} else if let known = partByDeclaration[declaration] {
 				return known
 			} else {
 				let scope = world.graph.nodes[Int(declaration)].scope
@@ -1637,6 +1647,7 @@ struct SeamLoopsThroughFills {
 				let binderAbovePlace = Binder.place(hole, reenteringType: type)
 				let place = part(.place(declaration, of: hole.scopeSeamType), of: hole.scopeSeamType, isPlace: true, boundBy: isAnotherSeam ? [binder, binderAbovePlace] : [binderAbovePlace])
 				placesByDeclaration[declaration, default: [:]][hole.scopeSeamType] = place
+				fillKeysByPlace[place] = [hole.fillKey]
 				firstPlaceByFill[fill] = firstPlaceByFill[fill] ?? place
 				if isAnotherSeam {
 					partByDeclaration[declaration] = place
@@ -2028,24 +2039,34 @@ struct SeamLoopsThroughFills {
 		if let known = boundByPart[part] {
 			return known
 		} else {
-			let bound = parts[part].binders.flatMap(\.bound)
+			var typesByLabel = [String: Set<TypeDescription>]()
+			// Several ways through a library type to a place mostly bind the same.
+			let bound = parts[part].binders.flatMap(\.bound).filter { parts[part].binders.count == 1 || typesByLabel[$0.property.label, default: []].insert($0.declaringType).inserted }
 			boundByPart[part] = bound
 			return bound
 		}
 	}
 
 	/// The labels that a part binds for all that it leads to, gathered once. A library type that binds a label on only some of the
-	/// ways to its place leaves the value of an earlier round on the others.
+	/// ways to its place leaves the value of an earlier round on the others, also where each way is a place of its own that one
+	/// fill fills.
 	private mutating func labelsBoundOnEveryWay(byPart part: Int) -> Set<String> {
 		if let known = labelsBoundOnEveryWayByPart[part] {
 			return known
 		} else {
-			let labels = parts[part].binders.reduce(into: Set(bound(byPart: part).map(\.property.label))) { labels, binder in
+			var labels = Set<String>()
+			var labelsOfEachPlace: Set<String>?
+			for binder in parts[part].binders {
+				let labelsOfBinder = binder.bound.lazy.map(\.property.label)
 				switch binder {
-				case .type, .callOfSeam: break
-				case let .place(hole, _): labels.subtract(hole.labelsTold.onSomeWaysOnly)
+				case .type, .callOfSeam:
+					labels.formUnion(labelsOfBinder)
+				case let .place(hole, _):
+					let labelsOfPlace = Set(labelsOfBinder).subtracting(hole.labelsTold.onSomeWaysOnly)
+					labelsOfEachPlace = labelsOfEachPlace?.intersection(labelsOfPlace) ?? labelsOfPlace
 				}
 			}
+			labels.formUnion(labelsOfEachPlace ?? [])
 			labelsBoundOnEveryWayByPart[part] = labels
 			return labels
 		}

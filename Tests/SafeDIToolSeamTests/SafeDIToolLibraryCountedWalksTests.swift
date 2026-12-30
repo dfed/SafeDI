@@ -75,7 +75,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
 		// The last eight cellars add 496, 1,022 and 3,358, twice as much as the four before them or a little more. What the halls add
 		// grows with their square, since the house opens the loop at each of them.
-		#expect(steps == [[772, 1_804, 5_488], [1_002, 2_356, 7_174], [1_498, 3_378, 10_532]])
+		#expect(steps == [[764, 1_788, 5_456], [994, 2_340, 7_142], [1_490, 3_362, 10_500]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads

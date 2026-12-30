@@ -241,13 +241,33 @@ struct SeamCycleReentryMemo {
 
 	private var labelsSomeWayLacksByFill = [Int32: Set<String>]()
 
-	/// For each frame of a route with `frameCount` frames, the labels whose nearest declaration for the site stands at the frame or
-	/// beneath it, and the site’s own.
-	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, positionsBoundAt: [String: Int], siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
-		GenerationWork.record(positionsBoundAt.count + frameCount, by: .findingValuesMadeAnew)
+	/// For each frame of a route with `frameCount` frames, the labels that the frames from it on bind on every way for the site, and
+	/// the site’s own. What a frame’s declarations bind is numbered once for each list of them, as many ways lead past one type.
+	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, onRoute levels: [Int], in places: SeamSignature.Places, siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
+		var steps = levels.count + frameCount
+		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
 		var labels = [NumberedLabels](repeating: NumberedLabels(), count: frameCount)
-		for (label, position) in positionsBoundAt where labelsSomeWayLacksByFrame[position]?.contains(label) != true {
-			labels[min(position, frameCount - 1)].insert(labelNumbers.number(of: label))
+		for (position, level) in levels.enumerated() {
+			let list = places.levels[level].declarationList
+			var numbers = numberedLabelsByDeclarationList[list] ?? NumberedLabels()
+			if numberedLabelsByDeclarationList[list] == nil {
+				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
+				steps += declarations.count
+				// A later round’s function can be handed a cycle parameter from above the frame, so none counts as bound here.
+				for declaration in declarations where !declaration.isCycleParameter {
+					numbers.insert(labelNumbers.number(of: declaration.field.property.label))
+				}
+				numberedLabelsByDeclarationList[list] = numbers
+			}
+			if let labelsSomeWayLacks = labelsSomeWayLacksByFrame[position] {
+				steps += labelsSomeWayLacks.count
+				var numbersLacking = NumberedLabels()
+				for label in labelsSomeWayLacks {
+					numbersLacking.insert(labelNumbers.number(of: label))
+				}
+				numbers = numbers.subtracting(numbersLacking)
+			}
+			labels[min(position, frameCount - 1)].formUnion(numbers)
 		}
 		if let siteLabel {
 			labels[frameCount - 1].insert(labelNumbers.number(of: siteLabel))
@@ -257,6 +277,9 @@ struct SeamCycleReentryMemo {
 		}
 		return labels
 	}
+
+	/// The labels of each list of declarations, but its cycle parameters’, once a route has led past it.
+	private var numberedLabelsByDeclarationList = [Int: NumberedLabels]()
 
 	/// A loop on a route that comes back inside a `@Sendable` function, some step of which can’t hand on the level that the route
 	/// goes down to a place.
@@ -930,7 +953,7 @@ extension SeamAssembledPlaces {
 			/// The labels that a loop that comes back to `frame` can’t tell of: they are bound beneath it, or an outer frame told of them.
 			func labelsSettled(atFrame frame: Int) -> NumberedLabels {
 				if labelsBoundBeneathFrames.isEmpty {
-					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, positionsBoundAt: positionsBoundAt(), siteLabel: siteLabel, butLabelsAtFrames: labelsSomeWayLacksByFrame)
+					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, onRoute: answers.route.levels, in: places, siteLabel: siteLabel, butLabelsAtFrames: labelsSomeWayLacksByFrame)
 				}
 				var settled = labelsBoundBeneathFrames[frame]
 				settled.formUnion(numberedLabelsTold)

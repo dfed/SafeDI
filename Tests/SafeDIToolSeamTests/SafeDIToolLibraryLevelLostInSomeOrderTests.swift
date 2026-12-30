@@ -81,6 +81,28 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// Plain builders lead round the same loop, and only the way through the nook makes the lamp: the shelf that `Room` opens itself
+	/// hands on the one that the room’s caller has. Where that way came first SafeDI read it alone, and the filler of `Den`’s `vent`
+	/// got the app’s first lamp in every later round instead of the nook’s.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenOnlyOneOfTwoWaysToPlaceMakesValueThatLaterRoundsMiss(isNookFirst: Bool) async {
+		let modules = Self.modulesOfShelfOnTwoWays(lampMaker: .nook, isNookFirst: isNookFirst, nookBuilder: "Instantiator<Nook>", denBuilder: "Instantiator<Den>") + [
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"import Kit\nimport Middle\n\n" + seamFixtureType(named: "VentFill", isFinalClass: true, declarations: ["@Received public let lamp: Lamp"], conformances: ", Vent, @unchecked Sendable").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Vent).self])\n"),
+				"import Kit\nimport Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let lamp: Lamp", "@Instantiated public let houseBuilder: Instantiator<House>"], conformances: ", @unchecked Sendable"),
+			], dependencies: ["Kit", "Middle"]),
+		]
+
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["VentFill.swift"]):10:5: error: `VentFill` receives `lamp: Lamp`, which `Nook` declares between where `House` instantiates `denBuilder: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI hands the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Vent` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Kit"]!["Nook.swift"]):8:5: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What the error above advises.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -152,6 +174,25 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		#expect(steps == [1_344, 3_804, 12_756, 46_788])
 	}
 
+	/// Every further nook is a way to the one shelf, whose filler leads back. What each way binds is read once, and the ways are never
+	/// compared with one another.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesOfLaterRoundsInProportionToWays_whenRoomOpensShelfThroughManyNooks() async {
+		var steps = [Int]()
+		for nooks in [8, 16, 32, 64] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.modulesOfShelfOnTwoWays(lampMaker: .nook, isNookFirst: false, nookBuilder: "Instantiator<Nook>", denBuilder: "Instantiator<Den>", furtherNooks: nooks)
+			_ = await GenerationWork.$observer.withValue(work.observer) {
+				try? await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [756, 1_060, 1_668, 2_884])
+	}
+
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.
 	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
 		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
@@ -168,8 +209,8 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	}
 
 	/// `Room` opens a `Shelf` itself and through a `Nook`. What fills the shelf’s `hat` opens `Den`, which holds a `Room` again and has
-	/// a `vent` that only the app fills.
-	private static func modulesOfShelfOnTwoWays(lampMaker: LampMaker, isNookFirst: Bool, nookBuilder: String, denBuilder: String) -> [ModuleFixture] {
+	/// a `vent` that only the app fills. Each of `furtherNooks` more types is a nook too.
+	private static func modulesOfShelfOnTwoWays(lampMaker: LampMaker, isNookFirst: Bool, nookBuilder: String, denBuilder: String, furtherNooks: Int = 0) -> [ModuleFixture] {
 		func type(_ name: String, _ declarations: [String], isSeam: Bool = false, conformances: String = "") -> String {
 			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations, conformances: conformances + ", @unchecked Sendable")
 		}
@@ -185,10 +226,10 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
 				"public protocol Hat: AnyObject, Sendable {}\npublic protocol Vent: AnyObject, Sendable {}",
 				type("Lamp", []),
-				type("Room", isNookFirst ? rooms : rooms.reversed(), isSeam: true),
+				type("Room", (isNookFirst ? rooms : rooms.reversed()) + (0..<furtherNooks).map { "@Instantiated public let nook\($0)Builder: Instantiator<Nook\($0)>" }, isSeam: true),
 				type("Nook", nook),
 				type("Shelf", shelf),
-			]),
+			] + (0..<furtherNooks).map { type("Nook\($0)", nook) }),
 			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
 				type("House", ["@Instantiated public let denBuilder: \(denBuilder)"], isSeam: true),
 				type("Den", ["@Instantiated public let vent: any Vent", "@Instantiated public let room: Room"]),

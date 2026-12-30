@@ -319,8 +319,8 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	/// The cellar’s plain builder calls the function that is `@Sendable` for the attic alone, and that function can’t capture the
 	/// lock of the attic around the hall. SafeDI once built these apps but for the last, and handed the cellar’s shade no lock.
 	@Test(arguments: [
-		(hasShelf: false, isCellarOpenedFirst: false, message: refusalOfAtticsLock),
-		(hasShelf: false, isCellarOpenedFirst: true, message: refusalOfAtticsLock),
+		(hasShelf: false, isCellarOpenedFirst: false, message: refusalOfAtticsLockInLaterRounds),
+		(hasShelf: false, isCellarOpenedFirst: true, message: refusalOfAtticsLockInLaterRounds),
 		(hasShelf: true, isCellarOpenedFirst: true, message: refusalOfTheLampsShade),
 		(hasShelf: true, isCellarOpenedFirst: false, message: refusalOfTheLampsShade),
 	])
@@ -442,6 +442,7 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	// MARK: Private
 
 	private static let refusalOfAtticsLock = "`Shade` receives `lock: Lock?`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies."
+	private static let refusalOfAtticsLockInLaterRounds = "`Shade` receives `lock: Lock?`, which `Attic` declares between where `Cellar` instantiates `light: any Light` and where `House` instantiates it again. Inline, the `Lamp` built again receives `Attic`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies."
 	private static let refusalOfTheLampsShade = "SafeDI cannot hand every `Lamp` in `Shop`’s dependency tree what the caller of `Shop` builds for `shade: any Shading`: the tree builds `Lamp` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies, so `Shop`’s tree builds it."
 
 	private var filesToDelete: [URL]
