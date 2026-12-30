@@ -29,6 +29,15 @@ public enum SafeDIToolCommandLine {
 	public static var rootCommand: any AsyncParsableCommand.Type {
 		SafeDITool.self
 	}
+
+	/// Runs `generate` with `arguments`, the executable's, where they are spelled as the build tools spell them. Returns `false`
+	/// without having run anything where they aren’t: ``rootCommand`` then parses them, and says what is wrong with them.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	public static func runGenerate(spelledPlainly arguments: [String]) async throws -> Bool {
+		guard let generate = Generate(spelledPlainly: arguments) else { return false }
+		try await generate.run()
+		return true
+	}
 }
 
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
