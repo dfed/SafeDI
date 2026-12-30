@@ -299,11 +299,13 @@ extension TypeBodies {
 	/// the mock does wherever no test sets the override. A type that needs the label in another form, itself or beneath it,
 	/// keeps the override alone.
 	///
-	/// The work grows with the items of the roots whose mocks offer such an override and with what their calls hand.
+	/// The work grows with the items of the roots whose mocks offer such an override and with what their calls hand, and once with the
+	/// rows and reads of each body that such a root calls.
 	func valuesMadeBehindOverrides() -> [(root: Int, call: Int, row: Int, item: Int32, override: Int32)] {
-		var steps = roots.count
+		var steps = 0
 		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
 		var handed = [(root: Int, call: Int, row: Int, item: Int32, override: Int32)]()
+		var optionalRowsByBody = [Int32: [OptionalRow]]()
 		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
 			let body = bodies[root]
 			steps += body.items.count
@@ -315,7 +317,11 @@ extension TypeBodies {
 			let neededByType = neededFromAbove(by: body)
 			for (index, call) in body.calls.enumerated() {
 				steps += call.answers.count
-				for optionalRow in optionalRows(of: bodies[Int(call.body)]) where !optionalRow.isHiddenByAnyType && body.origin(of: call.answers[optionalRow.row]) == .overrideOfOnlyIfAvailable {
+				guard call.answers.contains(where: { body.origin(of: $0) == .overrideOfOnlyIfAvailable }) else { continue }
+				if optionalRowsByBody[call.body] == nil {
+					optionalRowsByBody[call.body] = optionalRows(of: bodies[Int(call.body)])
+				}
+				for optionalRow in optionalRowsByBody[call.body, default: []] where !optionalRow.isHiddenByAnyType && body.origin(of: call.answers[optionalRow.row]) == .overrideOfOnlyIfAvailable {
 					guard case let .forwarded(override) = call.answers[optionalRow.row] else { continue }
 					let row = bodies[Int(call.body)].rows[optionalRow.row]
 					let value = values[Int(row.value)]
