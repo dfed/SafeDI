@@ -257,7 +257,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 	/// `Window` stands in `Top` and has a place of its own, which the app’s `Pane` fills. A library type opens `C1` again, so
 	/// `Top` passes `Window`’s builder on, and with it the level that `Pane`’s builder was handed before the ring.
-	@Test(arguments: [RingWithPane(moduleCount: 2, lampModule: 2), RingWithPane(moduleCount: 3, lampModule: 2), RingWithPane(moduleCount: 3, lampModule: 3, isRequired: true), RingWithPane(moduleCount: 3, lampModule: 2, screenOfTop: 2), RingWithPane(moduleCount: 4, lampModule: 3, screenOfTop: 2)], [false, true])
+	@Test(arguments: [RingWithPane(moduleCount: 2, lampModule: 2), RingWithPane(moduleCount: 3, lampModule: 2), RingWithPane(moduleCount: 3, lampModule: 3, isRequired: true), RingWithPane(moduleCount: 3, lampModule: 2, screenOfTop: 2), RingWithPane(moduleCount: 4, lampModule: 3, screenOfTop: 2), RingWithPane(moduleCount: 3, lampModule: 2, receivingModule: 3)], [false, true])
 	mutating func generate_throwsValueDeclaredOnWayRound_whenLibraryTypeOpensRingAgainWhosePlaceHoldsPlace(ring: RingWithPane, reversed: Bool) async {
 		let modules = Self.ring(ring).app.modules(reversed: reversed)
 		let moduleOfLamp = ring.screenOfTop == ring.lampModule ? "Top" : "M\(ring.lampModule)"
@@ -285,11 +285,23 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.ring(ring), reversed: reversed)
 	}
 
+	/// `House` opens the ring at another screen too. A way to `Pane` then leads through the last screen’s call of `C1` with the
+	/// `Lamp` of its round, so `Top` opens a level for it there in every round.
+	@Test(arguments: [RingWithPane(moduleCount: 3, lampModule: 2, secondEntry: 2), RingWithPane(moduleCount: 3, lampModule: 3, secondEntry: 3), RingWithPane(moduleCount: 3, lampModule: 2, secondEntry: 3, receivingModule: 3)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPlaceInsideFillTheValueOfItsRound_whenRingIsEnteredAtScreenThatHasIt(ring: RingWithPane, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.ring(ring), reversed: reversed)
+	}
+
 	/// A ring whose `Window` holds a place.
 	struct RingWithPane {
 		var moduleCount: Int
 		var lampModule: Int
 		var screenOfTop: Int?
+		/// The screen that `House` opens beside `C1`.
+		var secondEntry: Int?
+		/// The screen that receives the `Lamp` where its round has one.
+		var receivingModule: Int?
 		var isRequired = false
 	}
 
@@ -298,7 +310,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	private static func ring(_ ring: RingWithPane, isLampReceived: Bool = false) -> Ring {
-		Ring(moduleCount: ring.moduleCount, lampModule: ring.lampModule, isRequired: ring.isRequired, isPaneInsideWindow: true, isLampReceived: isLampReceived, screenOfTop: ring.screenOfTop)
+		Ring(moduleCount: ring.moduleCount, lampModule: ring.lampModule, isRequired: ring.isRequired, isPaneInsideWindow: true, isLampReceived: isLampReceived, receivingModule: ring.receivingModule, secondEntry: ring.secondEntry, screenOfTop: ring.screenOfTop)
 	}
 
 	/// One module hands `Window` the `Lamp` from the second round on. The place’s builder, which `Street` passes up, takes none.
@@ -482,6 +494,10 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		var firstBuilder = "Erased"
 		/// Whether `C1` receives the `Lamp`.
 		var isLampReceived = false
+		/// The screen besides `C1` that receives the `Lamp`.
+		var receivingModule: Int?
+		/// The screen that `House` opens beside `C1`.
+		var secondEntry: Int?
 		/// Whether `House` receives the `Lamp`.
 		var isLampReceivedByEntry = false
 		/// Which of them are forwarded an `Int`, by which the test tells the rounds apart.
@@ -510,7 +526,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 		private var text: String {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-			let house = type.type("House", isLibraryType: isEntryBeneath && isEntryALibraryType, [opening(1, through: entryBuilder)] + (isLampReceivedByEntry ? [receivedLamp] : []))
+			let house = type.type("House", isLibraryType: isEntryBeneath && isEntryALibraryType, [opening(1, through: entryBuilder)] + (secondEntry.map { [opening($0)] } ?? []) + (isLampReceivedByEntry ? [receivedLamp] : []))
 			let screens = (1...moduleCount).map { number in
 				let next = number % moduleCount + 1
 				return """
@@ -519,7 +535,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 						+ (number == lampModule ? ["@Instantiated let lamp: Lamp"] : [])
 						+ (number == 1 ? [isRequired ? "@Instantiated let value: any V" : "@Instantiated(onlyIfAvailable: true) let value: (any V)?"] : [])
 						+ (forwardingModules.contains(number) ? ["@Forwarded let id\(number): Int"] : [])
-						+ (number == 1 && isLampReceived ? [receivedLamp] : [])
+						+ (number == 1 && isLampReceived || number == receivingModule ? [receivedLamp] : [])
 						+ (number == 1 && isForwardedValueReceived ? [receivedForwardedValue] : [])))
 				extension C\(number) {
 					public func opened(with value: Int) -> any P\(next) { p\(next)Builder\(number == 1 && firstBuilder == "Lazily" ? ".instance" : ".instantiate(\(forwardingModules.contains(next) ? "value" : "()"))") }

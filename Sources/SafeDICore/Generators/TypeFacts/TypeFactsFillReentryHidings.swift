@@ -34,8 +34,9 @@ extension TypeFactsGraph {
 	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
 	/// places' structs do not carry, each label once, then the fields it binds from its struct. Each says whether the call
 	/// can't hand it to the fill though one module would, so that no call beneath the fill can hand it on either
-	/// (`SeamSignature.Hole.UncarriedDeclaration.Reason.losesValue`).
-	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [(declaration: SeamSignature.Hole.UncarriedDeclaration, isLost: Bool)]] {
+	/// (`SeamSignature.Hole.UncarriedDeclaration.Reason.losesValue`), and whether the called type only receives the value, which
+	/// then comes from above the call.
+	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [(declaration: SeamSignature.Hole.UncarriedDeclaration, isLost: Bool, isReceived: Bool)]] {
 		let scope = scope(of: call)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
@@ -43,19 +44,20 @@ extension TypeFactsGraph {
 			// Made once for the call's record (`callDispatchers(ofCall:)`).
 			dispatchers: callDispatchers(ofCall: call) ?? [],
 		)
-		var declarationsByKey = [String: [(declaration: SeamSignature.Hole.UncarriedDeclaration, isLost: Bool)]]()
+		let labelsForwarded = Set(scope.instantiable.dependencies.lazy.filter(\.isForwarded).map(\.property.label))
+		var declarationsByKey = [String: [(declaration: SeamSignature.Hole.UncarriedDeclaration, isLost: Bool, isReceived: Bool)]]()
 		// A place's first fill stands for every way to it.
 		for (fill, _, _) in callFills where declarationsByKey[fill.key] == nil {
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
-			var declarations = [(declaration: SeamSignature.Hole.UncarriedDeclaration, isLost: Bool)]()
+			var declarations = [(declaration: SeamSignature.Hole.UncarriedDeclaration, isLost: Bool, isReceived: Bool)]()
 			var seenProperties = Set<Property>()
 			for place in boundFill.caseHoles {
 				for declaration in place.uncarriedDeclarations where seenProperties.insert(declaration.property).inserted {
-					declarations.append((SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other), declaration.reason.losesValue))
+					declarations.append((SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other), declaration.reason.losesValue, false))
 				}
 			}
 			for field in boundFields {
-				declarations.append((SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other), false))
+				declarations.append((SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other), false, field.isSeamParameter && !labelsForwarded.contains(field.property.label)))
 			}
 			declarationsByKey[fill.key] = declarations
 		}
@@ -172,6 +174,8 @@ extension TypeFactsGraph {
 		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
 		fileprivate var counterpartNotHandedOn = [Int: Int]()
 		fileprivate var indicesNotHandedOn = Set<Int>()
+		/// The indices of those that a library type on the path only receives.
+		fileprivate var indicesReceived = Set<Int>()
 		/// The parameters of the functions of the world’s cycles, solved once, where a fill holds a cycle.
 		fileprivate var cycleParameters = ReentryCycleParameters()
 		fileprivate var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
@@ -328,6 +332,8 @@ extension TypeFactsGraph {
 		func declarationInHand(of label: String, after step: Step, from state: Int, following first: Int?) -> Int? {
 			let added = addedDeclaration(of: label, by: step, from: state)
 			guard let first, let added else { return first ?? added }
+			// What a type further in makes hides the value that the first only receives.
+			guard states.indicesReceived.contains(added) || !states.indicesReceived.contains(first) else { return added }
 			// A fill that is handed its own declaration keeps the first, whose value may be older.
 			guard !step.entersFill || states.indicesNotHandedOn.contains(added) else { return first }
 			return states.indicesNotHandedOn.contains(first) == states.indicesNotHandedOn.contains(added) ? first : added
@@ -356,6 +362,7 @@ extension TypeFactsGraph {
 						fillDeclarations = reentryFillDeclarations(ofFillsOf: key.declaration).mapValues { declarations in
 							let added = indices(of: declarations.map(\.declaration))
 							states.indicesNotHandedOn.formUnion(zip(added, declarations).lazy.filter(\.1.isLost).map(\.0))
+							states.indicesReceived.formUnion(zip(added, declarations).lazy.filter(\.1.isReceived).map(\.0))
 							return added
 						}
 						states.fillDeclarationsByCall[key.declaration] = fillDeclarations
@@ -855,7 +862,7 @@ extension TypeFactsGraph {
 							let canBeDeclaredBeforeCall = !isBuiltInSendableFunctionOfItsOwn(states.stateKeys[frame.state].declaration) && canBeDeclaredBefore(property, states.declarations[firstDeclaration], by: callingType, in: states.stateKeys[parent].declaration)
 							let declaration = states.sharedDeclarations[firstDeclaration] ?? .init(states.declarations[firstDeclaration])
 							states.sharedDeclarations[firstDeclaration] = declaration
-							let declarationOnPath = DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), call: call, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall)
+							let declarationOnPath = DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), isReceived: states.indicesReceived.contains(firstDeclaration), call: call, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall)
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
 								hidden.pathDeclarations[label, default: []].append(declarationOnPath)
