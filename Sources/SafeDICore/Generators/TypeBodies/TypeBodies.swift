@@ -4787,9 +4787,10 @@ struct TypeBodies: Sendable {
 	/// caller keeps. In a loop that leads from the actor back through another library type
 	/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`) the function takes the closure for any value the member is
 	/// handed, a `Sendable` one too, so that the caller reads the level before the actor’s builder and the builder keeps no
-	/// value of its round. Each actor the builder makes gets the level read then, so where the values are all `Sendable` the
-	/// closure doesn’t say `sending` (`TypeBody.Row.isReadUncheckedForActor`). The app that makes the level is checked all the
-	/// same: the member says `sending`.
+	/// value of its round. Each actor the builder makes gets the level read then, so where SafeDI knows of each value that it is
+	/// `Sendable` the closure doesn’t say `sending` (`TypeBody.Row.isReadUncheckedForActor`). With any other
+	/// value it does, also with one that is `Sendable` where SafeDI can’t see it. The app that makes the level is checked all
+	/// the same: the member says `sending`.
 	///
 	/// An `actor` in a loop that leads back through another library type (`actorsOpenedAgainThroughLibraries(among:countingStepsIn:)`)
 	/// takes every level so that can’t go to it as `sending`, whatever it holds: the level comes back through that library’s

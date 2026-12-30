@@ -497,7 +497,8 @@ struct TypeBody: Sendable {
 		/// that may not be `Sendable`, or any value where it is a loop’s: the function takes a closure that reads the level, and
 		/// calls it for each read.
 		var isReadByClosureForActor = false
-		/// Whether that closure’s result isn’t `sending`: a caller reads the level once for every actor of a loop
+		/// Whether that closure’s result isn’t `sending`: a caller reads the level once for every actor of a loop, from a member
+		/// that is handed only values which SafeDI knows to be `Sendable`
 		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or from a member of another library that doesn’t say so
 		/// either, whose place holds the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
 		var isReadUncheckedForActor = false

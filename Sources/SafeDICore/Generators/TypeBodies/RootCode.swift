@@ -1546,6 +1546,7 @@ struct RootCode {
 
 	/// Names each object that `function`, a level's, gives to an actor and that reads a value of the code around it, and
 	/// says what Swift asks of that value: its error on the line after names the value and not the actor.
+	/// An object of its own comes first, since that always compiles; a plain lazy wrapper isn’t `Sendable`, whatever it holds.
 	private func commentsOnObjectsShared(by function: Int) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		guard body.isBeneathActor, case let .level(key) = body.kind else { return [] }
@@ -1558,10 +1559,11 @@ struct RootCode {
 			guard !rowsShared.isEmpty, seen.insert(object).inserted else { return nil }
 			let call = body.calls[Int(index)]
 			let keepsPlainWrapper = rowsShared.contains { row in
-				source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isNotSendableWrapper])
+				reads.isPlainWrapper(module.bodies[Int(built)].rows[row])
+					|| source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isNotSendableWrapper])
 					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
 			}
-			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`\(keepsPlainWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : ""), or have `\(object)` instantiate its own."
+			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, have `\(object)` instantiate its own, or make the value’s type `Sendable`\(keepsPlainWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
 		}
 	}
 
