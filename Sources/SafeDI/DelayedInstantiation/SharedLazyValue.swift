@@ -33,8 +33,19 @@ internal import Foundation
 ///
 /// It can’t know what a creation waits for elsewhere: an initializer that calls `DispatchQueue.main.sync` never returns
 /// while the main thread waits for its instance.
-public final class __safeDI_SharedLazyValue<Value: Sendable>: @unchecked Sendable {
+///
+/// It is `Sendable` only where `Value` is: a value that isn’t stops the build in the Swift 6 language mode, and draws the
+/// second initializer’s warning in the Swift 5 one.
+public final class __safeDI_SharedLazyValue<Value> {
 	/// - Parameter create: A closure that returns an instance of `Value`. Called once, unless creating the instance reads it.
+	public init(_ create: @escaping @Sendable () -> Value) where Value: Sendable {
+		state = .waiting(create)
+	}
+
+	/// The initializer the compiler picks for a value that isn’t `Sendable`. In the Swift 5 language mode Swift 6.2 says nothing
+	/// where a type of the app breaks a `Sendable` requirement, so the deprecation is what warns there.
+	/// - Parameter create: A closure that returns an instance of `Value`. Called once, unless creating the instance reads it.
+	@available(*, deprecated, message: "a `Sendable` builder and other code share this lazy value, and its type isn’t `Sendable`. Make the type `Sendable`, or let no `Sendable` builder’s tree receive the value.")
 	public init(_ create: @escaping @Sendable () -> Value) {
 		state = .waiting(create)
 	}
@@ -95,6 +106,8 @@ public final class __safeDI_SharedLazyValue<Value: Sendable>: @unchecked Sendabl
 		}
 	}
 }
+
+extension __safeDI_SharedLazyValue: @unchecked Sendable where Value: Sendable {}
 
 /// Which threads create which values, and which wait for one: what tells a wait that would never end. A read of a value that
 /// has been created asks nothing of it.

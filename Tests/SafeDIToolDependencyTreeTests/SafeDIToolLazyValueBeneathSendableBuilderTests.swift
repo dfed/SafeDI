@@ -74,8 +74,8 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_createsLazyValueInOneObject_whenLoopReadsTheValueOfATypeThatIsNotSendable() async throws {
 		// `A`’s function is `@Sendable` only for the calls from `B`, so `Root` calls another of its functions, and both read the
-		// one object that creates the value. `Analytics` is not `Sendable`, which that object asks of its value, so the compiler
-		// refuses this in Swift 6 and warns in Swift 5.
+		// one object that creates the value. That object is `Sendable` only if its value is, and `Analytics` is not, so the
+		// compiler refuses this in Swift 6 and warns in Swift 5.
 		let swiftFileContent = [
 			"""
 			@Instantiable(isRoot: true)
@@ -162,7 +162,7 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 		"""])
 
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [], "Unexpected warnings \(warnings ?? [])")
+		#expect(warnings == nil || warnings == [Self.warningForValueThatIsNotSendable], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	@Test
@@ -257,8 +257,8 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_createsLazyValueInOneObject_whenLoopMakesTheValueAgainInNoSendableWrapper() async throws {
 		// `Porch` makes a `lamp` of its own for the next `Room`, and nothing in the app shows that `Lamp` is `Sendable`, which it is
-		// not. The object that creates the value asks for that, so the compiler says so; it says nothing in Swift 5 about a
-		// function that takes the instance.
+		// not. The object that creates the value is `Sendable` only if the value is, so the compiler says so; it says nothing in
+		// Swift 5 about a function that takes the instance.
 		let swiftFileContent = [
 			seamFixtureType(named: "Home", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let lamp: LazilyInstantiated<Lamp>", "@Instantiated let room: Room"]),
 			seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Received let lamp: Lamp", "@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated let porchBuilder: Instantiator<Porch>"]),
@@ -337,7 +337,7 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 		"""])
 
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [], "Unexpected warnings \(warnings ?? [])")
+		#expect(warnings == nil || warnings == [Self.warningForValueThatIsNotSendable], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	// MARK: Private
@@ -413,6 +413,9 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 			reads: [Read(label: "amber", type: "Amber?", chain: "Root -> Page -> Reader", builder: "readerBuilder: SendableInstantiator<Reader>", builderOwner: "Page", wrapperOwners: ["Page"])],
 		),
 	]
+
+	/// What Swift 5 says of the object that creates a value whose type isn’t `Sendable`; Swift 6 refuses its capture.
+	private static let warningForValueThatIsNotSendable = "'init(_:)' is deprecated: a `Sendable` builder and other code share this lazy value, and its type isn’t `Sendable`. Make the type `Sendable`, or let no `Sendable` builder’s tree receive the value."
 
 	/// Loops of types a `@Sendable` function of which captures the wrapper: each compiles as it is in the Swift 5 language mode.
 	static let capturedInLoops = [
