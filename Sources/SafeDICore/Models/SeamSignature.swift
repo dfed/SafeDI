@@ -3266,6 +3266,15 @@ public struct SeamCall: Sendable {
 	/// would be to fill it (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
 	var reasonsLeftNil = [String: String]()
 
+	/// The names of the places at those cases, in the order of the places: one for each case, whose places one fill serves.
+	func namesOfPlacesLeftNil() -> [String] {
+		guard !reasonsLeftNil.isEmpty else { return [] }
+		var casesNamed = Set<String>()
+		return holes.compactMap { hole in
+			reasonsLeftNil[hole.fillCaseKey] != nil && casesNamed.insert(hole.fillCaseKey).inserted ? "`\(hole.property.label)` of `\(hole.ownerType.asSource)`" : nil
+		}
+	}
+
 	/// The hole types of the places at those cases.
 	var holeTypesLeftNil: Set<SeamSignature.HoleType> {
 		reasonsLeftNil.isEmpty ? [] : Set(holes.lazy.filter { reasonsLeftNil[$0.fillCaseKey] != nil }.map(\.holeType))
@@ -3889,6 +3898,38 @@ public struct SeamResolution: Sendable {
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
 			carriesUnreadTypeComment: carriesUnreadTypeComment,
+		)
+	}
+
+	/// This resolution once each declaration, of whichever module, is what `declaration` makes of it. The library types’
+	/// signatures are worked out from those, whatever their modules stored.
+	func replacingDeclarations(_ declaration: @escaping @Sendable (Instantiable) -> Instantiable) -> SeamResolution {
+		func replacing(_ foreignSeams: [TypeDescription: ForeignSeam]) -> [TypeDescription: ForeignSeam] {
+			foreignSeams.mapValues { seam in
+				ForeignSeam(
+					declaringModule: seam.declaringModule,
+					visibleDeclarations: {
+						let visibleDeclarations = try seam.visibleDeclarations()
+						return VisibleDeclarations(instantiables: visibleDeclarations.instantiables.mapValues(declaration), plainTypeDeclarations: visibleDeclarations.plainTypeDeclarations)
+					},
+					callComment: seam.callComment,
+					declaringModuleMockCondition: seam.declaringModuleMockCondition,
+				)
+			}
+		}
+		return SeamResolution(
+			currentModule: currentModule,
+			currentModuleMockCondition: currentModuleMockCondition,
+			generatedSeams: generatedSeams,
+			foreignSeams: replacing(foreignSeams),
+			foreignPublicMocks: foreignPublicMocks,
+			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule?.mapValues { ForeignDeclarations(seams: replacing($0.seams), publicMocks: $0.publicMocks) },
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
+			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
+			callersVisibleInstantiables: callersVisibleInstantiables?.mapValues(declaration),
+			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
+			carriesUnreadTypeComment: carriesUnreadTypeComment,
+			generatesPlainDependencyTreeInitializers: generatesPlainDependencyTreeInitializers,
 		)
 	}
 

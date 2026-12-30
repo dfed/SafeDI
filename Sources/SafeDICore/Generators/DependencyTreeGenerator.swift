@@ -58,6 +58,10 @@ public actor DependencyTreeGenerator {
 	///     around although nothing provides it: `validatePropertiesAreFulfillable` reports no such dependency as
 	///     unfulfillable. Only `query graph` passes any, to read what the other receives of a graph mid-edit are handed
 	///     (`receivedValueSupplies()`); `generate` passes none, and reports every one.
+	///   - reportsPlacesLeftNil: Whether a fill that is an error is reported wherever its place could stay `nil`
+	///     (`PlacesLeftNil`). Only the trial of an error’s advice asks for it (`namingPlacesLeftNilByAdvice(of:)`).
+	///   - storedSeamSignaturesByModuleName: The signatures of modules whose library types this one’s trees can call, which
+	///     are read rather than computed. Only that trial has any beside what `seams` holds.
 	public init(
 		importStatements: [ImportStatement],
 		mockImportStatements: [ImportStatement],
@@ -73,7 +77,11 @@ public actor DependencyTreeGenerator {
 		viewPlainTypeDeclarations: [PlainTypeDeclaration] = [],
 		viewDeclaringModules: [TypeDescription: ViewDeclaringModule] = [:],
 		unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation> = [],
+		reportsPlacesLeftNil: Bool = false,
+		storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]] = [:],
 	) {
+		self.reportsPlacesLeftNil = reportsPlacesLeftNil
+		self.storedSeamSignaturesByModuleName = storedSeamSignaturesByModuleName
 		self.unreadImports = unreadImports
 		self.unfulfilledReceiveLocations = unfulfilledReceiveLocations
 		self.viewInstantiablesByModuleName = viewInstantiablesByModuleName
@@ -382,18 +390,27 @@ public actor DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		let trees = try await buildsDependencyTrees
-			? dependencyTrees(
-				unreadTypeComment: seamsUnreadTypeComment,
-				ownAccessProof: ownAccessProof,
-				drawsTrees: request.generatesDOTTree,
-				endOfTreesWalk: request.endOfTreesWalk,
-			)
-			: nil
+		let trees: DependencyTrees?
+		do {
+			trees = try await buildsDependencyTrees
+				? dependencyTrees(
+					unreadTypeComment: seamsUnreadTypeComment,
+					ownAccessProof: ownAccessProof,
+					drawsTrees: request.generatesDOTTree,
+					endOfTreesWalk: request.endOfTreesWalk,
+				)
+				: nil
+		} catch let error as DependencyTreeGeneratorError {
+			throw await namingPlacesLeftNilByAdvice(of: error)
+		}
 		// The checks run in this task, not the one that plans the code: their walks are as deep as the trees, and a task
 		// frees the memory its frames took when it ends, which on a deep module took as long as releasing the trees.
 		if request.generatesDependencyTrees, let trees {
-			try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts)
+			do {
+				try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts)
+			} catch let error as DependencyTreeGeneratorError {
+				throw await namingPlacesLeftNilByAdvice(of: error)
+			}
 		}
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
@@ -470,7 +487,7 @@ public actor DependencyTreeGenerator {
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
 	/// reports the findings of `fillFindingsFromFacts`, the roots whose worlds answer their fills' findings, among theirs.
-	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot]) async throws {
+	func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot]) async throws {
 		// Each root whose world answers its fills' findings reports them where the walk of the roots would have, before
 		// the root that follows it.
 		var fillFindingsSources = [FillFindingsSource]()
@@ -597,6 +614,10 @@ public actor DependencyTreeGenerator {
 	/// Where each received dependency and alias is declared that the trees are built around although nothing provides
 	/// it. Empty but for `query graph`'s generator of a graph whose only errors are such dependencies.
 	let unfulfilledReceiveLocations: Set<Dependency.DeclarationLocation>
+	/// See `init`.
+	let reportsPlacesLeftNil: Bool
+	/// See `init`.
+	let storedSeamSignaturesByModuleName: [String: [StoredSeamSignature]]
 	/// The generator's one ID space: every map it freezes interns its records' values here, so that every ID a tree or a
 	/// construction memo compares means one value however many maps and tables the generator makes. Only the generator's
 	/// serial code reaches it.
@@ -740,6 +761,9 @@ public actor DependencyTreeGenerator {
 		/// What the trees of the module's roots hand each receive, where a query reads that alone, which lays no root out: then
 		/// `roots` is empty.
 		var receivedValueSupplies: ReceivedValueSupplies?
+		/// The calls of library types that hand a place `nil` though a type of the module would fill it, which the trial of an
+		/// error’s advice reads (`namingPlacesLeftNilByAdvice(of:)`).
+		var callsLeavingPlacesNil = [SeamCall]()
 	}
 
 	/// A root of a module with seams whose world answers the findings of its fills in place of its tree.
@@ -777,6 +801,7 @@ public actor DependencyTreeGenerator {
 		var typesOfCalledSeamsTakingABuilder = [TypeDescription]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var receivedValueSupplies: ReceivedValueSupplies?
+		var callsLeavingPlacesNil = [SeamCall]()
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
 		var typeFacts = TypeFactsModuleSet()
@@ -881,6 +906,7 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
+				callsLeavingPlacesNil = seamWorldRoots.callsLeavingPlacesNil
 				// A label the inline world already reports is reported as it reports it.
 				loopLabelsHandedInOneForm = seamWorldRoots.loopLabelsHandedInOneForm.filter { label in
 					!inlineForeignSeamUnpassableCycleLabels.contains { $0.builtType == label.builtType && $0.receiver.property.label == label.receiver.property.label }
@@ -899,6 +925,7 @@ public actor DependencyTreeGenerator {
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typesOfCalledSeamsTakingABuilder: typesOfCalledSeamsTakingABuilder)
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
 		dependencyTrees.receivedValueSupplies = receivedValueSupplies
+		dependencyTrees.callsLeavingPlacesNil = callsLeavingPlacesNil
 		return dependencyTrees
 	}
 

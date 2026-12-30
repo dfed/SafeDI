@@ -87,7 +87,11 @@ extension DependencyTreeGenerator {
 	///   library type the module sees are asked for besides (`seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots:)`).
 	func computeForeignSeamRoots(besides foreignSeamRootsReached: [TypeDescription: ScopeGenerator.SeamRoot?]? = nil) async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
 		// Kept by the module that declares the seam: a module that doesn't see it can declare a type of its name.
-		var seamRootsByModuleName = [String: [TypeDescription: ScopeGenerator.SeamRoot?]]()
+		var seamRootsByModuleName = storedSeamSignaturesByModuleName.mapValues { storedSignatures in
+			storedSignatures.reduce(into: [TypeDescription: ScopeGenerator.SeamRoot?]()) { seamRoots, stored in
+				seamRoots[stored.seamType] = .some(stored.signature.map { ScopeGenerator.SeamRoot(signature: $0) })
+			}
+		}
 		for (seamType, seamRoot) in foreignSeamRootsReached ?? [:] {
 			if let moduleName = seams.foreignSeams[seamType]?.declaringModule.moduleName {
 				seamRootsByModuleName[moduleName, default: [:]][seamType] = .some(seamRoot)
@@ -519,7 +523,7 @@ extension DependencyTreeGenerator {
 		ownAccessProof: OwnAccessProof,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace]) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], callsLeavingPlacesNil: [SeamCall]) {
 		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		// Asked only once a place is about to stay `nil`, since it reads library types that no tree of the module reaches.
@@ -583,7 +587,7 @@ extension DependencyTreeGenerator {
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
 			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index, leavesNoPlaceNil: leavesNoPlaceNil))
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces, world.callsLeavingPlacesNil)
 	}
 
 	/// Of `reachableTypes`, those that spell a seam of another module whose signature takes a builder, sorted: one look-up for
@@ -620,9 +624,14 @@ extension DependencyTreeGenerator {
 
 	/// `leavesNoPlaceNil(calling:)` of every library type of another module that this one sees, those that no tree of the module
 	/// reaches included: SafeDI 2.4.6 gave the required place `nil`, so no build that holds such a library compiled, whether or
-	/// not a tree calls it, and none relies on a place left `nil` here.
+	/// not a tree calls it, and none relies on a place left `nil` here. Also `true` where the generator only asks which errors
+	/// stand behind such places (`reportsPlacesLeftNil`).
 	private func seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
-		try await Self.leavesNoPlaceNil(calling: computeForeignSeamRoots(besides: foreignSeamRoots).values)
+		if reportsPlacesLeftNil {
+			true
+		} else {
+			try await Self.leavesNoPlaceNil(calling: computeForeignSeamRoots(besides: foreignSeamRoots).values)
+		}
 	}
 
 	/// Whether no place of `world` stays `nil` where filling it is an error: SafeDI 2.4.6 built no app with this module, for one of
@@ -652,6 +661,14 @@ extension DependencyTreeGenerator {
 		let placeWays: SeamPlaceWays
 		/// Each scope that the bodies are made from, a library type's as its call, under every type it fulfills.
 		let scopes: [TypeDescription: Scope]
+
+		/// The calls that hand a place `nil` though a type of the module would fill it, in the order of the types called.
+		var callsLeavingPlacesNil: [SeamCall] {
+			scopes
+				.filter { type, scope in type == scope.instantiable.concreteInstantiable && scope.seamCall?.reasonsLeftNil.isEmpty == false }
+				.sorted { $0.key < $1.key }
+				.compactMap(\.value.seamCall)
+		}
 	}
 
 	/// The places that the calls of library types hand `nil`, since filling them is one of the errors `refusedFills` holds or leads
@@ -2935,7 +2952,7 @@ extension DependencyTreeGenerator {
 			   	instantiables: instantiables,
 			   )
 			{
-				remedy = .declareRequiredForm(requiredForm.typeDescription.asSource)
+				remedy = .declareRequiredForm(requiredForm.typeDescription)
 			}
 			return .seam(.init(seam: seam, kind: .parameters(.parametersShareLabel(
 				label: label,
@@ -3263,7 +3280,7 @@ extension DependencyTreeGenerator {
 		let hasRequiredOptionalValue = forms.contains { !isWrapper($0) && $0.typeDescription.isOptional && requiredProperties.contains($0) }
 		guard wrapperKinds.isEmpty || !hasRequiredOptionalValue else { return .receiveTheSameWay }
 		let providingForm = forms.first(where: isWrapper) ?? forms[0]
-		return .declareProvidingForm(providingForm.typeDescription.unwrapped.asSource)
+		return .declareProvidingForm(providingForm.typeDescription.unwrapped)
 	}
 
 	/// The by-value form of one label that a type of a seam's tree requires, where every wrapper form of the label is the
