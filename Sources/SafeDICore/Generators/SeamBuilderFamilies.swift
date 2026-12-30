@@ -122,19 +122,6 @@ extension DependencyTreeGenerator {
 		/// is less visible than it is. The tree gives them `nil`.
 		var placesLeftNil = [PlaceLeftNil]()
 
-		/// Puts `placesToldMore`, the places the builders were shaped from as a second reading tells of them, in place of `holes`.
-		/// That reading tells a place only what the loops of its library lose on the way to it, which no builder is shaped by. It
-		/// goes through the places twice.
-		mutating func hold(placesToldMore: [SeamSignature.Hole]) {
-			let toldBySite = Dictionary(placesToldMore.map { ($0.site, $0) }, uniquingKeysWith: { first, _ in first })
-			holes = holes.map { shaped in
-				var told = toldBySite[shaped.site, default: shaped]
-				told.takeShape(of: shaped)
-				return told
-			}
-			holesWithBuilders = zip(holes, holesWithBuilders).map { ($0, $1.builder) }
-		}
-
 		/// Whether parameters labeled `labels`, of any access, would leave every name of these builders as it is: none equals
 		/// a label a builder starts from, so no tier that takes them relabels a builder.
 		func keepNames(besideParametersLabeled labels: [String]) -> Bool {
