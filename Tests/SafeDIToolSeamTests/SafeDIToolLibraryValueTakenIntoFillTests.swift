@@ -342,36 +342,22 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 	/// opens no rope, or the root’s.
 	@Test(arguments: [("@Received(onlyIfAvailable: true)", "Rope?"), ("@Received", "Rope")], [false, true])
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlaceThatTheCallFillsIsSendableBuilder(receive: (attribute: String, type: String), isCapFirst: Bool) async throws {
-		func type(_ name: String, _ declarations: [String], isSeam: Bool = false, isRoot: Bool = false, conformances: String = "") -> String {
-			seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: declarations, conformances: conformances + ", @unchecked Sendable")
-		}
-		let places = [
-			"@Instantiated(fulfilledByType: \"HatFill\") public let hatBuilder: SendableErasedInstantiator<(), any Hat>",
-			"@Instantiated(fulfilledByType: \"CapFill\") public let capBuilder: SendableErasedInstantiator<(), any Cap>",
-		]
-		let rope = "@Instantiated public let rope: Rope"
-		let modules = [
-			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
-				"public protocol Cap: AnyObject, Sendable {}\npublic protocol Hat: AnyObject, Sendable {}\npublic protocol Vent: AnyObject, Sendable {}",
-				type("Rope", []),
-				type("Room", isCapFirst ? places.reversed() : places, isSeam: true),
-			]),
-			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
-				type("House", ["@Instantiated public let roomBuilder: Instantiator<Room>"], isSeam: true),
-				type("CapFill", [rope, "@Instantiated public let roomBuilder: Instantiator<Room>"], conformances: ", Cap"),
-				type("HatFill", ["@Instantiated(fulfilledByType: \"VentFill\", onlyIfAvailable: true) public let vent: (any Vent)?"], conformances: ", Hat"),
-			].map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
-				type("VentFill", ["\(receive.attribute) public let rope: \(receive.type)"], conformances: ", Vent"),
-				type("Root", (receive.type == "Rope" ? [rope] : []) + ["@Instantiated public let houseBuilder: Instantiator<House>"], isRoot: true),
-			].map { "import Kit\nimport Middle\n\n" + $0 }, dependencies: ["Kit", "Middle"]),
-		]
-
-		let message = try await diagnostics(of: modules)
+		let message = try await diagnostics(of: Self.modulesOfRoomsFilledByTheCall(hat: "hatBuilder: SendableErasedInstantiator<(), any Hat>", receive: receive, isCapFirst: isCapFirst))
 
 		#expect(message == """
 		`VentFill` receives `rope: \(receive.type)`, which `CapFill` declares outside the `@Sendable` function that builds `hatBuilder: SendableErasedInstantiator<(), any Hat>`, and SafeDI hands the builder for `HatFill`’s `vent: (any Vent)?` (`vent` of `ventFill_VentOptionalSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `VentFill` in module `Middle` or a module it lists among its SafeDI dependencies.
 		`VentFill` receives `rope: \(receive.type)`, which `CapFill` declares between the builder for `Room`’s `capBuilder: SendableErasedInstantiator<(), any Cap>` (`capBuilder` of `capFill_CapSendableBuilder`) and the call by which `CapFill` instantiates `Room` again (`roomBuilder`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `CapFill`’s values. SafeDI hands the builder for `Room`’s `hatBuilder: SendableErasedInstantiator<(), any Hat>` (`hatBuilder` of `hatFill_HatSendableBuilder`) only what a `@Sendable` function binds, so no value `Room` receives reaches it: declare an @Instantiable type that fulfills `HatFill` in module `Kit` or a module it lists among its SafeDI dependencies.
+		""")
+	}
+
+	/// The same rooms with a place that is made later, in a `@Sendable` function too.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlaceThatTheCallFillsIsLazyAndSendable(isCapFirst: Bool) async throws {
+		let message = try await diagnostics(of: Self.modulesOfRoomsFilledByTheCall(hat: "hat: SendableLazilyInstantiated<any Hat>", receive: ("@Received(onlyIfAvailable: true)", "Rope?"), isCapFirst: isCapFirst))
+
+		#expect(message == """
+		`VentFill` receives `rope: Rope?`, which `CapFill` declares outside the `@Sendable` function that builds `hat: SendableLazilyInstantiated<any Hat>`, and SafeDI hands the builder for `HatFill`’s `vent: (any Vent)?` (`vent` of `ventFill_VentOptionalSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `VentFill` in module `Middle` or a module it lists among its SafeDI dependencies.
+		`VentFill` receives `rope: Rope?`, which `CapFill` declares between the builder for `Room`’s `capBuilder: SendableErasedInstantiator<(), any Cap>` (`capBuilder` of `capFill_CapSendableBuilder`) and the call by which `CapFill` instantiates `Room` again (`roomBuilder`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `CapFill`’s values. SafeDI hands the builder for `Room`’s `hat: SendableLazilyInstantiated<any Hat>` (`hat` of `hatFill_HatSendableBuilder`) only what a `@Sendable` function binds, so no value `Room` receives reaches it: declare an @Instantiable type that fulfills `HatFill` in module `Kit` or a module it lists among its SafeDI dependencies.
 		""")
 	}
 
@@ -500,6 +486,35 @@ struct SafeDIToolLibraryValueTakenIntoFillTests: ~Copyable {
 		}
 		walk()
 		""", filesToDelete: &filesToDelete)
+	}
+
+	/// `Room` opens two places, `hat` as its property says and `cap` by a `Sendable` builder, whose fill makes a rope and opens the
+	/// next `Room`. What the app puts in the place of `hat`’s fill reads the rope.
+	private static func modulesOfRoomsFilledByTheCall(hat: String, receive: (attribute: String, type: String), isCapFirst: Bool) -> [ModuleFixture] {
+		func type(_ name: String, _ declarations: [String], isSeam: Bool = false, isRoot: Bool = false, conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: declarations, conformances: conformances + ", @unchecked Sendable")
+		}
+		let places = [
+			"@Instantiated(fulfilledByType: \"HatFill\") public let \(hat)",
+			"@Instantiated(fulfilledByType: \"CapFill\") public let capBuilder: SendableErasedInstantiator<(), any Cap>",
+		]
+		let rope = "@Instantiated public let rope: Rope"
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+				"public protocol Cap: AnyObject, Sendable {}\npublic protocol Hat: AnyObject, Sendable {}\npublic protocol Vent: AnyObject, Sendable {}",
+				type("Rope", []),
+				type("Room", isCapFirst ? places.reversed() : places, isSeam: true),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
+				type("House", ["@Instantiated public let roomBuilder: Instantiator<Room>"], isSeam: true),
+				type("CapFill", [rope, "@Instantiated public let roomBuilder: Instantiator<Room>"], conformances: ", Cap"),
+				type("HatFill", ["@Instantiated(fulfilledByType: \"VentFill\", onlyIfAvailable: true) public let vent: (any Vent)?"], conformances: ", Hat"),
+			].map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				type("VentFill", ["\(receive.attribute) public let rope: \(receive.type)"], conformances: ", Vent"),
+				type("Root", (receive.type == "Rope" ? [rope] : []) + ["@Instantiated public let houseBuilder: Instantiator<House>"], isRoot: true),
+			].map { "import Kit\nimport Middle\n\n" + $0 }, dependencies: ["Kit", "Middle"]),
+		]
 	}
 
 	private static func modules(shop: String = "@Instantiated public let house: House", lock: String = "@Instantiated public let lock: Lock", hall: [String], porch: [String]? = nil, hallBuilder: String, receive: String, cellarBuilder: String = "SendableInstantiator<Cellar>", isCellarOpenedFirst: Bool, hasShelf: Bool = true) -> [ModuleFixture] {

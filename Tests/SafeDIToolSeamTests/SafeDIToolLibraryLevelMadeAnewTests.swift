@@ -692,6 +692,18 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		#expect(steps == [27_156, 165_652, 1_136_084])
 	}
 
+	/// The same shelves. What the ways to one place bring is compared for each label and way, and the ways grow with the shelves as
+	/// above. These are exact counts.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesWhatWaysBringOncePerLabelAndWay_whenFillsLeadBackAboveManyShelves() async throws {
+		var steps = [Int]()
+		for shelfCount in [4, 8, 16] {
+			try await steps.append(work(by: .comparingFormsOfSeamWays, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
+		}
+		#expect(steps == [33_560, 196_440, 1_303_256])
+	}
+
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
