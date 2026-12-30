@@ -429,6 +429,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.listingFieldsOfEveryWay: [52, 136, 400],
 			.joiningWhatSeamSitesReach: [820, 3_272, 9_804],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
+			// Each level holds one bit for each value that the loops bind, 64 of them in one step.
+			.findingValuesLeftOutOfLevels: [3_136, 6_552, 17_944],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }

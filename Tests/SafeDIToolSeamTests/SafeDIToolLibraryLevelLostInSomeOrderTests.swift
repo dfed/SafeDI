@@ -103,6 +103,52 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// `Room` opens a `Shelf` itself and through a `Nook` that is handed a lamp, and leads to the next `Room` through `cap` too, so its
+	/// loops bind more labels than stand above the place. The way past the nook hands on no lamp of its round.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenOneWayOfSeveralLoopsIsHandedValue(reversed: Bool) async {
+		func type(_ name: String, _ properties: [String], isLibraryType: Bool = false, isRoot: Bool = false, fulfilling place: String? = nil) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: place, fulfilling: place.map { "(any \($0))" }, properties)
+		}
+		let shelfBuilder = "@Instantiated let shelfBuilder: Instantiator<Shelf>"
+		let modules = LibraryOwnTreeApp(
+			name: "nook is handed a lamp",
+			text: """
+			// module: Kit package: shop
+			public protocol Cap: AnyObject, Sendable {}
+			public protocol Hat: AnyObject, Sendable {}
+			public protocol Vent: AnyObject, Sendable {}
+			\(type("Lamp", []))
+			\(type("Nook", ["@Forwarded let lamp: Lamp", shelfBuilder]))
+			\(type("Room", ["@Instantiated let roomShelfBuilder: Instantiator<Shelf>", "@Instantiated(fulfilledByType: \"CapFill\") let cap: ErasedInstantiator<(), any Cap>", "@Instantiated let nookBuilder: Instantiator<Nook>"], isLibraryType: true))
+			\(type("Shelf", ["@Received let lamp: Lamp", "@Instantiated let hat: LazilyInstantiated<any Hat>"]))
+			// module: Middle package: shop
+			import Kit
+			\(type("CapFill", ["@Instantiated let room: Instantiator<Room>"], fulfilling: "Cap"))
+			\(type("HatFill", ["@Instantiated let den: Instantiator<Den>"], fulfilling: "Hat"))
+			\(type("Den", ["@Instantiated let vent: any Vent", "@Instantiated let room: Room"]))
+			\(type("House", ["@Instantiated let den: Instantiator<Den>"], isLibraryType: true))
+			// module: App package: shop
+			import Kit
+			import Middle
+			\(type("VentFill", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"], fulfilling: "Vent"))
+			\(type("Root", ["@Instantiated let lamp: Lamp", "@Instantiated let house: Instantiator<House>"], isRoot: true))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `Nook` declares between where `House` instantiates `den: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI hands the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Vent` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Kit"]!["Kit.swift"]):\(Self.line(of: " let lamp: ", in: "Kit", of: modules)):2: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What the error above advises.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

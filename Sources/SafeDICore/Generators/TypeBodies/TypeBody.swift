@@ -688,7 +688,7 @@ struct TypeBody: Sendable {
 						labelsByHoleType[holeType, default: []].insert(declaration.property.label)
 					}
 				}
-				for declaration in cycleReentryDeclarations {
+				for declaration in cycleReentryDeclarations where !declaration.isHandedToOptionalReads {
 					labelsByHoleType[holeType, default: []].insert(declaration.property.label)
 				}
 			}

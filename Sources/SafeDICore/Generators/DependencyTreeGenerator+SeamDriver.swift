@@ -1989,6 +1989,7 @@ extension DependencyTreeGenerator {
 				SeamCycleReentryMemo.tellLabelsOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, among: reading.holes, scopeEnums: reading.shapedBuilders.scopeEnums, in: world.world)
 				SeamValuesTakenIntoFills(intoFillsAbove: reading.shapedBuilders.holes, from: world.world.declaration(of: world.rootVariant), in: world.world)
 					.leaveOutLabelsTakenAlong(ofPlaces: &reading.shapedBuilders.holes)
+				reading.siteWalk?.reentryMemo.tellValuesLeftOutOfLevels(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
 			}
 			reading.propertiesStartingLast = reading.world.map { $0.world.propertiesStartingLast(in: $0.tree) } ?? [:]
 			reading.world = nil

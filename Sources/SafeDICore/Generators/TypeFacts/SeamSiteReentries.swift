@@ -642,6 +642,16 @@ struct SeamCycleReentryMemo {
 		let label: String
 	}
 
+	/// Tells each of `holes`, a type’s own places, of the values of a loop that some round’s levels leave out
+	/// (`SeamValuesLeftOutOfLevels`).
+	mutating func tellValuesLeftOutOfLevels(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
+		guard holes.contains(where: { $0.innerSeamType == nil }), let declarations = loopsHandingSendableLevel.declarationsOnLoops(from: root, in: world) else { return }
+		for reads in SeamValuesLeftOutOfLevels.Reads.allCases {
+			var valuesLeftOut = SeamValuesLeftOutOfLevels(scopeEnums: scopeEnums, of: seamType, bindingOnLoops: declarations, for: reads)
+			valuesLeftOut.tell(&holes)
+		}
+	}
+
 	/// Tells each of `holes`, a type's own places that its levels name, of the declarations outside a `@Sendable` function that
 	/// a way to the place among `sites`, the places of every way, can't bring it, where no way that the levels name has the
 	/// label at all. A way round a loop inside such a function gets a level of its own, which holds none of the label: what
@@ -926,9 +936,11 @@ extension SeamAssembledPlaces {
 			let holeType = SeamSignature.Hole.holeType(of: siteProperty, declaredBy: owner.dependencies.first { $0.property == siteProperty })
 			let frames = frameVariants.map { $0.map(world.declaration) }
 			let declarationsBeneath = declarationsBuilt(along: walk.route) + [Self.target(of: hole.level, in: world)]
-			let loopsHandingOn = memo.loopsThroughFills(handing: siteSendableDepth > 0 ? .sendableLevel : .plainLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
+			// A place that is `Sendable` itself can be read from a `Sendable` level outside every `@Sendable` function.
+			let isReadFromSendableLevel = siteSendableDepth > 0 || memo.levelsOfSteps?.hasSendableLevelsAlone(owner.concreteInstantiable, leadingTo: holeType) == true
+			let loopsHandingOn = memo.loopsThroughFills(handing: isReadFromSendableLevel ? .sendableLevel : .plainLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
 			// A later round of a place that no `@Sendable` function encloses can stand in one, with a level made anew.
-			let loopsHandingOnInSendableFunctions = siteSendableDepth > 0 ? [] : memo.loopsThroughFills(handing: .sendableLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
+			let loopsHandingOnInSendableFunctions = isReadFromSendableLevel ? [] : memo.loopsThroughFills(handing: .sendableLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
 			// An owner that gets no plain level loses none.
 			let loopsMakingLevelsAnew = memo.levelsOfSteps?.hasPlainLevel(owner.concreteInstantiable, leadingTo: holeType) == true ? memo.innermostLoopsInSendableFunctions(along: frames, leadingTo: holeType, in: world) : []
 			// Few labels are looked up one by one. Where the loops bind more of them than the site has above it, the labels bound
@@ -965,7 +977,7 @@ extension SeamAssembledPlaces {
 			for loop in loopsHandingOn where mayTell(of: loop) {
 				// A step that hands on no `Sendable` level can hand on a plain one of its round, so there only a level made anew can lack
 				// what the library type binds on some ways alone.
-				append(loop.declarationsBetween { isTold($0, atFrame: loop.frame, isThroughFill: siteSendableDepth == 0) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
+				append(loop.declarationsBetween { isTold($0, atFrame: loop.frame, isThroughFill: !isReadFromSendableLevel) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
 			}
 			for loop in loopsHandingOnInSendableFunctions where mayTell(of: loop) {
 				let labelsLost = memo.labelsLostByLevelsMadeAnew(among: loop.labels.filter { isTold($0, atFrame: loop.frame, isThroughFill: true) }, before: owner.concreteInstantiable, leadingTo: holeType)
