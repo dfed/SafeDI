@@ -403,103 +403,285 @@ enum LoopsRefusedBefore {
 		/// `@Sendable` function.
 		///
 		/// A loop within the loop counts as well: one that is left without the types that the outer loop is entered at, or without
-		/// one of them.
+		/// those that every way into it by one step passes.
+		///
+		/// Each type asked takes a walk of its loop, so only those are asked that lack a label of their part of it, and the first that
+		/// reads one ends the search. In a loop with no other one within it, that is the first type asked, however many it’s entered at.
 		mutating func typeReadsLabelOfWayRound(loops: [Int]) -> Bool {
-			let typesMetFirst = libraryTypesMetFirst(byLoops: loops).types
-			guard !typesMetFirst.isEmpty else { return false }
-			var isRead = typeReadsLabelOfWayRound(leavingOut: [])
-			isRead = typeReadsLabelOfWayRound(leavingOut: typesMetFirst) || isRead
-			// Each such type by itself, those of separate loops at once. A loop with many isn’t asked, so that the work stays in line
-			// with the types.
-			let typesByLoop = Dictionary(grouping: typesMetFirst.sorted()) { loops[$0] }.values.filter { (2...4).contains($0.count) }
-			for index in 0..<4 {
-				let typesLeftOut = Set(typesByLoop.compactMap { $0.count > index ? $0[index] : nil })
-				if !typesLeftOut.isEmpty {
-					isRead = typeReadsLabelOfWayRound(leavingOut: typesLeftOut) || isRead
+			let labelsLackedByType = labelsLackedAtPlaces(loops: loops)
+			guard let whole = loopsToAsk(leavingOut: [], labelsLackedByType: labelsLackedByType), !whole.typesMetFirst.isEmpty else { return false }
+			guard !typeReadsLabelOfLastStep(in: whole) else { return true }
+			let withoutTypesMetFirst = loopsToAsk(leavingOut: whole.typesMetFirst, labelsLackedByType: labelsLackedByType)
+			guard withoutTypesMetFirst.map({ typeReadsLabelOfWayRound(in: $0, labelsLackedByType: labelsLackedByType) }) != true else { return true }
+			// The first type asked settles most loops.
+			guard !typeReadsLabelOfEarlierStep(in: whole, labelsLackedByType: labelsLackedByType) else { return true }
+			// Any other type of the loop, once for each step that a way from outside the loop comes to it by, without the types that
+			// every such way passes. One that the whole loop is entered at has been asked, at all places but those that another type
+			// passes up.
+			let typesAskedWhole = whole.typesMetFirst.subtracting(whole.holeTypesPassedUp.keys)
+			let typesToAskAgain = whole.typesToAsk.subtracting(typesAskedWhole).intersection(typesWithWayRoundBeneathTypesAbove(in: whole))
+			var waysInByLoop = [Int: [WayIn]]()
+			for type in typesToAskAgain.sorted() {
+				let waysRound = waysRound(backTo: type, in: whole, labelsLackedByType: labelsLackedByType)
+				if !waysRound.labelsHandedOn.isEmpty {
+					waysInByLoop[loops[type], default: []] += waysIn(to: type, in: whole, notPassing: waysRound.typesOnEveryWay)
 				}
 			}
-			return isRead
+			// One of each loop at a time.
+			return (0..<(waysInByLoop.values.map(\.count).max() ?? 0)).contains { turn in
+				let typesLeftOut = waysInByLoop.values.reduce(into: Set<Int>()) { typesLeftOut, waysIn in
+					if turn < waysIn.count {
+						typesLeftOut.formUnion(waysIn[turn].typesOnEveryWay)
+					}
+				}
+				return loopsToAsk(leavingOut: typesLeftOut, labelsLackedByType: labelsLackedByType).map { typeReadsLabelOfWayRound(in: $0, labelsLackedByType: labelsLackedByType) } == true
+			}
 		}
 
-		/// The same for the loops that are left without the types given, each of which stands above such a loop.
-		private mutating func typeReadsLabelOfWayRound(leavingOut typesLeftOut: Set<Int>) -> Bool {
+		/// The ways from outside a loop to one of its types that come by the same last step.
+		private struct WayIn {
+			let types: [Int]
+			/// The last type that every way to each of `types` passes, by the place in it, or the count of `types` for none.
+			let typeBefore: [Int]
+			/// The place of the type that the last step leads from.
+			let source: Int
+
+			var typesOnEveryWay: [Int] {
+				var typesOnEveryWay = [Int]()
+				var type = source
+				while type != types.count {
+					typesOnEveryWay.append(types[type])
+					type = typeBefore[type]
+				}
+				return typesOnEveryWay
+			}
+		}
+
+		/// The ways from outside its loop to `type` that pass none of the types given, for each of their last steps.
+		private mutating func waysIn(to type: Int, in loopsToAsk: LoopsToAsk, notPassing typesNotPassed: Set<Int>) -> [WayIn] {
+			let types = loopsToAsk.typesByLoop[loopsToAsk.loops[type], default: []].filter { !typesNotPassed.contains($0) }
+			let nodeByType = Dictionary(types.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+			var sources = [Int]()
+			let targets = types.enumerated().map { node, source in
+				visitedStepCount += 1 + builtByType[source].count + fillsByType[source].count
+				let targets = builtByType[source].union(fillsByType[source].map(\.target))
+				if targets.contains(type) {
+					sources.append(node)
+				}
+				// No way comes to the type twice.
+				return source == type ? [] : targets.compactMap { nodeByType[$0] }.sorted()
+			} + [types.indices.filter { loopsToAsk.typesEntered.contains(types[$0]) }]
+			let typeBefore = ImmediateDominators.find(from: types.count, successors: targets, target: \.self)
+			return sources.filter { types[$0] != type && typeBefore[$0] != ImmediateDominators.unreached }.map { WayIn(types: types, typeBefore: typeBefore, source: $0) }
+		}
+
+		/// The types that a way leads round to without one of the types that every way from outside the loop to them passes. Those stand
+		/// above the type, and a way passes a type once.
+		private mutating func typesWithWayRoundBeneathTypesAbove(in loopsToAsk: LoopsToAsk) -> Set<Int> {
+			let loops = loopsToAsk.loops
+			let outside = types.count
+			let targets = types.indices.map { type in
+				visitedStepCount += 1 + builtByType[type].count + fillsByType[type].count
+				return builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] == loops[type] }.sorted()
+			} + [loopsToAsk.typesEntered.sorted()]
+			let typesAbove = ImmediateDominators.find(from: outside, successors: targets, target: \.self)
+			let tree = DominatorTree(immediateDominators: typesAbove, root: outside)
+			var typesBeneath = [[Int]](repeating: [], count: targets.count)
+			for type in types.indices.filter({ typesAbove[$0] != ImmediateDominators.unreached }).sorted(by: { tree.interval(of: $0).enter < tree.interval(of: $1).enter }) {
+				typesBeneath[typesAbove[type]].append(type)
+			}
+			// Each step to a type leads there from beneath a type that stands beside it, or from beneath the type itself.
+			var typesWithWayRound = Set<Int>()
+			var typesLedToBeside = [Set<Int>](repeating: [], count: types.count)
+			for source in types.indices where typesAbove[source] != ImmediateDominators.unreached {
+				for target in targets[source] where typesAbove[target] != source {
+					let typesBeside = typesBeneath[typesAbove[target]]
+					// The last of them that the walk of the tree enters before the source, or the source.
+					var index = 0
+					var end = typesBeside.count
+					while index + 1 < end {
+						let middle = (index + end) / 2
+						if tree.interval(of: typesBeside[middle]).enter > tree.interval(of: source).enter {
+							end = middle
+						} else {
+							index = middle
+						}
+					}
+					let typeBeside = typesBeside[index]
+					if typeBeside == target {
+						typesWithWayRound.insert(target)
+					} else {
+						typesLedToBeside[typeBeside].insert(target)
+					}
+				}
+			}
+			let loopsBeside = ScopeGenerator.stronglyConnectedComponents(of: typesLedToBeside)
+			for (type, typesLedTo) in typesLedToBeside.enumerated() {
+				typesWithWayRound.formUnion(typesLedTo.filter { loopsBeside[$0] == loopsBeside[type] })
+			}
+			return typesWithWayRound
+		}
+
+		/// The loops of a module that are left without some types, each of which stands above such a loop.
+		private struct LoopsToAsk {
+			let typesLeftOut: Set<Int>
+			let loops: [Int]
+			let typesByLoop: [Int: [Int]]
+			/// The types with a place that lacks a label which a step of the loop hands on.
+			let typesToAsk: Set<Int>
+			/// Every type that a way from outside its loop meets first.
+			let typesEntered: Set<Int>
+			/// The library types of those with a place that leads on round the loop.
+			let typesMetFirst: Set<Int>
+			let holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]
+		}
+
+		/// The loops that are left without the types given, or `nil` where no type of them is to be asked.
+		private mutating func loopsToAsk(leavingOut typesLeftOut: Set<Int>, labelsLackedByType: [Set<String>]) -> LoopsToAsk? {
 			let loops = loops(without: typesLeftOut)
-			let (typesMetFirst, holeTypesPassedUp) = libraryTypesMetFirst(byLoops: loops)
-			// The labels that the last step of a way round hands each type a loop is entered at.
+			let typesToAsk = Set(typesLackingLabelOfLoop(loops: loops, labelsLackedByType: labelsLackedByType))
+			guard !typesToAsk.isEmpty else { return nil }
+			let (typesEntered, typesMetFirst, holeTypesPassedUp) = typesMetFirst(byLoops: loops)
+			return LoopsToAsk(typesLeftOut: typesLeftOut, loops: loops, typesByLoop: Dictionary(grouping: types.indices) { loops[$0] }, typesToAsk: typesToAsk, typesEntered: typesEntered, typesMetFirst: typesMetFirst, holeTypesPassedUp: holeTypesPassedUp)
+		}
+
+		/// The labels handed on by some step of a loop that a place of each type lacks and what fills it reads.
+		private mutating func labelsLackedAtPlaces(loops: [Int]) -> [Set<String>] {
+			var labelsHandedOnInLoops = Set<String>()
+			var typesBuilding = [[Int]](repeating: [], count: types.count)
+			var fillsByTarget = [[(type: Int, fill: Fill)]](repeating: [], count: types.count)
+			for type in types.indices {
+				visitedStepCount += builtByType[type].count + fillsByType[type].count
+				for builtType in builtByType[type] {
+					typesBuilding[builtType].append(type)
+				}
+				for fill in fillsByType[type] {
+					fillsByTarget[fill.target].append((type, fill))
+					if !fill.isInSendableFunction, loops[fill.target] == loops[type] {
+						labelsHandedOnInLoops.formUnion(fill.labelsHandedOn)
+					}
+				}
+			}
+			// The labels that the tree of each type reads from above it, each followed up to the types that bind it or hand it on.
+			var labelsReadByType = types.indices.map { Set(labelsReceived(by: $0)).intersection(labelsHandedOnInLoops) }
+			var labelsLackedByType = [Set<String>](repeating: [], count: types.count)
+			var labelsToVisit = labelsReadByType.enumerated().flatMap { type, labels in labels.map { (type: type, label: $0) } }
+			while let (type, label) = labelsToVisit.popLast() {
+				visitedStepCount += 1 + typesBuilding[type].count + fillsByTarget[type].count
+				var typesReading = typesBuilding[type]
+				for (typeWithPlace, fill) in fillsByTarget[type] where !fill.labelsHandedOn.contains(label) {
+					typesReading.append(typeWithPlace)
+					if fill.hole.property.label != label {
+						labelsLackedByType[typeWithPlace].insert(label)
+					}
+				}
+				for typeReading in typesReading where !labelsBound[typeReading].contains(label) && labelsReadByType[typeReading].insert(label).inserted {
+					labelsToVisit.append((typeReading, label))
+				}
+			}
+			return labelsLackedByType
+		}
+
+		/// The types of loops with a place that lacks a label which another type’s step hands on in a part of the loop that holds both.
+		/// No other type’s way round needs a look: a way passes a type once, so it never leaves a part that hangs on the rest of the
+		/// loop by one type. Nor does a type that fulfills its own place, since its own module fills that one.
+		private mutating func typesLackingLabelOfLoop(loops: [Int], labelsLackedByType: [Set<String>]) -> [Int] {
+			/// What hands a label on in a part of a loop.
+			enum Source: Equatable {
+				case stepsOfOneType(Int)
+				case stepsOfManyTypes
+			}
+			let parts = LoopParts(alongSteps: types.indices.map { type in
+				visitedStepCount += 1 + builtByType[type].count + fillsByType[type].count
+				return builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] == loops[type] }
+			})
+			var sourceByLabelByPart = [Int: [String: Source]]()
+			var partsByType = [Set<Int>](repeating: [], count: types.count)
+			for (type, fills) in fillsByType.enumerated() {
+				for fill in fills where loops[fill.target] == loops[type] {
+					let part = parts.part(ofStepFrom: type, to: fill.target)
+					partsByType[type].insert(part)
+					partsByType[fill.target].insert(part)
+					guard !fill.isInSendableFunction else { continue }
+					for label in fill.labelsHandedOn {
+						let source = sourceByLabelByPart[part]?[label] ?? .stepsOfOneType(type)
+						sourceByLabelByPart[part, default: [:]][label] = source == .stepsOfOneType(type) ? source : .stepsOfManyTypes
+					}
+				}
+			}
+			return types.indices.filter { type in
+				labelsLackedByType[type].contains { label in
+					partsByType[type].contains { part in sourceByLabelByPart[part]?[label].map { $0 != .stepsOfOneType(type) } == true }
+				}
+			}
+		}
+
+		/// One of the types given of each loop at a time, until each has had its turn.
+		private func typesByTurns(of types: Set<Int>, loops: [Int]) -> [[Int]] {
+			let typesByLoop = Dictionary(grouping: types.sorted()) { loops[$0] }.values
+			return (0..<(typesByLoop.map(\.count).max() ?? 0)).map { index in
+				typesByLoop.compactMap { $0.count > index ? $0[index] : nil }
+			}
+		}
+
+		/// The same for loops that are left without some types.
+		private mutating func typeReadsLabelOfWayRound(in loopsToAsk: LoopsToAsk, labelsLackedByType: [Set<String>]) -> Bool {
+			typeReadsLabelOfLastStep(in: loopsToAsk) || typeReadsLabelOfEarlierStep(in: loopsToAsk, labelsLackedByType: labelsLackedByType)
+		}
+
+		/// The same for the labels that the last step of a way round hands each type a loop is entered at.
+		private mutating func typeReadsLabelOfLastStep(in loopsToAsk: LoopsToAsk) -> Bool {
+			let loops = loopsToAsk.loops
 			var labelsByType = [Int: Set<String>]()
 			for (type, fills) in fillsByType.enumerated() {
 				visitedStepCount += fills.count
-				for fill in fills where !fill.isInSendableFunction && typesMetFirst.contains(fill.target) && loops[fill.target] == loops[type] {
+				for fill in fills where !fill.isInSendableFunction && loopsToAsk.typesMetFirst.contains(fill.target) && loops[fill.target] == loops[type] {
 					labelsByType[fill.target, default: []].formUnion(fill.labelsHandedOn)
 				}
 			}
-			// Those of the steps before it, for each type of a loop with few such types.
-			let typesByLoop = Dictionary(grouping: typesMetFirst.sorted()) { loops[$0] }.filter { $0.value.count <= 4 }
-			for index in 0..<4 {
-				let typeByLoop = typesByLoop.compactMapValues { $0.count > index ? $0[index] : nil }
-				guard !typeByLoop.isEmpty else { continue }
-				for (type, labels) in labelsHandedOn(onWaysBackTo: typeByLoop, loops: loops, leavingOut: typesLeftOut) {
-					labelsByType[type, default: []].formUnion(labels)
-				}
-			}
 			// A way round ends where it meets a type that stands above it.
-			return placesLackLabelRead(of: labelsByType, atOnly: holeTypesPassedUp, endingAt: typesLeftOut)
+			return placesLackLabelRead(of: labelsByType, atOnly: loopsToAsk.holeTypesPassedUp, endingAt: loopsToAsk.typesLeftOut)
 		}
 
-		/// The labels that a step hands on somewhere on a way round to the type given for its loop, not the type’s own step. One in
-		/// a `@Sendable` function doesn’t count.
-		///
-		/// A way passes a type once, so a loop within the loop is no part of it where it’s left at the type it was entered at. A step
-		/// of a loop within the loop with more than eight types isn’t asked about, so that the work stays in line with the steps.
-		private mutating func labelsHandedOn(onWaysBackTo typeByLoop: [Int: Int], loops: [Int], leavingOut typesLeftOut: Set<Int>) -> [Int: Set<String>] {
-			let loopsWithin = self.loops(without: typesLeftOut.union(typeByLoop.values))
-			// The steps of each loop within, by the type they lead from, with the types where a way enters and leaves it.
-			var stepsByLoopWithin = [Int: [Int: Set<Int>]]()
-			var typesEntered = Set<Int>()
-			var typesLeft = Set<Int>()
-			for type in types.indices where typeByLoop[loops[type]] != nil {
-				let targets = builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] == loops[type] }
-				visitedStepCount += targets.count
-				let targetsWithin = targets.filter { loopsWithin[$0] == loopsWithin[type] }
-				stepsByLoopWithin[loopsWithin[type], default: [:]][type] = targetsWithin
-				typesEntered.formUnion(targets.subtracting(targetsWithin))
-				if targetsWithin.count < targets.count {
-					typesLeft.insert(type)
+		/// The same for the labels that the steps before the last one hand on, one type of each loop at a time.
+		private mutating func typeReadsLabelOfEarlierStep(in loopsToAsk: LoopsToAsk, labelsLackedByType: [Set<String>]) -> Bool {
+			typesByTurns(of: loopsToAsk.typesMetFirst.intersection(loopsToAsk.typesToAsk), loops: loopsToAsk.loops).contains { types in
+				var labelsByType = [Int: Set<String>]()
+				for type in types {
+					let labels = waysRound(backTo: type, in: loopsToAsk, labelsLackedByType: labelsLackedByType).labelsHandedOn
+					labelsByType[type] = labels.isEmpty ? nil : labels
 				}
+				return !labelsByType.isEmpty && placesLackLabelRead(of: labelsByType, atOnly: loopsToAsk.holeTypesPassedUp, endingAt: loopsToAsk.typesLeftOut)
 			}
-			var labelsByType = [Int: Set<String>]()
-			for (type, fills) in fillsByType.enumerated() {
-				guard let lastType = typeByLoop[loops[type]], type != lastType else { continue }
-				visitedStepCount += fills.count
-				for fill in fills where !fill.isInSendableFunction && loops[fill.target] == loops[type] {
-					guard !fill.labelsHandedOn.isSubset(of: labelsByType[lastType] ?? []) else { continue }
-					if loopsWithin[fill.target] != loopsWithin[type] || isStepOnWay(from: type, to: fill.target, amongSteps: stepsByLoopWithin[loopsWithin[type]] ?? [:], enteredAt: typesEntered, leftAt: typesLeft) {
-						labelsByType[lastType, default: []].formUnion(fill.labelsHandedOn)
-					}
-				}
-			}
-			return labelsByType
 		}
 
-		/// Whether a way through a loop takes the step from `type` to `target` without passing a type twice: no type of the loop
-		/// stands both on every way to `type` and on every way on from `target`.
-		private mutating func isStepOnWay(from type: Int, to target: Int, amongSteps targetsByType: [Int: Set<Int>], enteredAt typesEntered: Set<Int>, leftAt typesLeft: Set<Int>) -> Bool {
-			guard targetsByType.count <= 8 else { return false }
-			func typesLedTo(from firstTypes: Set<Int>, without typeLeftOut: Int) -> Set<Int> {
-				var typesLedTo = firstTypes.subtracting([typeLeftOut])
-				var typesToVisit = Array(typesLedTo)
-				while let type = typesToVisit.popLast() {
-					for target in targetsByType[type] ?? [] where target != typeLeftOut && typesLedTo.insert(target).inserted {
-						typesToVisit.append(target)
+		/// The labels that a place of the type lacks and a step hands on somewhere on a way round to it, but for the type’s own steps to
+		/// others, with the types that every way round passes. A step in a `@Sendable` function doesn’t count. A way passes a type once.
+		private mutating func waysRound(backTo typeAsked: Int, in loopsToAsk: LoopsToAsk, labelsLackedByType: [Set<String>]) -> (labelsHandedOn: Set<String>, typesOnEveryWay: Set<Int>) {
+			let types = loopsToAsk.typesByLoop[loopsToAsk.loops[typeAsked], default: []]
+			let nodeByType = Dictionary(types.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+			var stepsToAsk = [(source: Int, target: Int, labels: Set<String>)]()
+			let targets = types.enumerated().map { node, type in
+				visitedStepCount += 1 + builtByType[type].count + fillsByType[type].count
+				for fill in fillsByType[type] where !fill.isInSendableFunction && (type != typeAsked || fill.target == typeAsked) {
+					let labels = fill.labelsHandedOn.intersection(labelsLackedByType[typeAsked])
+					if !labels.isEmpty, let target = nodeByType[fill.target] {
+						stepsToAsk.append((node, target, labels))
 					}
 				}
-				return typesLedTo
+				return builtByType[type].union(fillsByType[type].map(\.target)).compactMap { nodeByType[$0] }.sorted()
 			}
-			visitedStepCount += targetsByType.count
-			return !targetsByType.keys.contains { typeLeftOut in
-				!typesLedTo(from: typesEntered.intersection(targetsByType.keys), without: typeLeftOut).contains(type)
-					&& typesLedTo(from: [target], without: typeLeftOut).isDisjoint(with: typesLeft)
-			}
+			guard !stepsToAsk.isEmpty, let start = nodeByType[typeAsked] else { return ([], []) }
+			let waysRound = WaysRound(from: start, along: targets)
+			let areTaken = waysRound.take(stepsToAsk.map { ($0.source, $0.target) })
+			return (
+				zip(stepsToAsk, areTaken).reduce(into: []) { labels, step in
+					if step.1 {
+						labels.formUnion(step.0.labels)
+					}
+				},
+				Set(waysRound.typesOnEveryWay.map { types[$0] }),
+			)
 		}
 
 		/// The loop of each type, where nothing leads to or from the types given.
@@ -509,9 +691,9 @@ enum LoopsRefusedBefore {
 			})
 		}
 
-		/// The library types of loops that a way from outside the loop meets first, with the places of those that every such way
-		/// meets in the tree of a library type that passes them up: that one fills the others itself.
-		private mutating func libraryTypesMetFirst(byLoops loops: [Int]) -> (types: Set<Int>, holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]) {
+		/// The types that a way from outside their loop meets first, and the library types of those with a place that leads on round the
+		/// loop, with the places of those that every such way meets in the tree of a library type that passes them up: that one fills the others itself.
+		private mutating func typesMetFirst(byLoops loops: [Int]) -> (all: Set<Int>, libraryTypes: Set<Int>, holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]) {
 			var typesToVisit = Array(typesBuiltByRoots)
 			var holeTypesPassedUp = [Int: Set<SeamSignature.HoleType>]()
 			for type in types.indices {
@@ -533,7 +715,8 @@ enum LoopsRefusedBefore {
 				}
 			}
 			holeTypesPassedUp = holeTypesPassedUp.filter { !typesMetFirst.contains($0.key) }
-			return (typesMetFirst.union(holeTypesPassedUp.keys).filter { type in fillsByType[type].contains { loops[$0.target] == loops[type] } }, holeTypesPassedUp)
+			typesMetFirst.formUnion(holeTypesPassedUp.keys)
+			return (typesMetFirst, typesMetFirst.filter { type in fillsByType[type].contains { loops[$0.target] == loops[type] } }, holeTypesPassedUp)
 		}
 
 		/// Whether what fills the places of library types reads one of the labels given for the type that its place doesn’t hand on.
@@ -556,14 +739,7 @@ enum LoopsRefusedBefore {
 				guard !labelsToVisit.isEmpty else { continue }
 				labelsVisitedByType[type, default: []].formUnion(labelsToVisit)
 				visitedStepCount += labelsToVisit.count * (1 + builtByType[type].count + fillsByType[type].count)
-				let labelsReceived = labelsReceivedByLibraryType[type] ?? types[type].dependencies.compactMap { dependency in
-					switch dependency.source {
-					case .received: dependency.property.label
-					case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
-					case .instantiated, .forwarded: nil
-					}
-				}
-				isRead = isRead || labelsReceived.contains(where: labelsToVisit.contains)
+				isRead = isRead || labelsReceived(by: type).contains(where: labelsToVisit.contains)
 				guard !lastTypes.contains(type) else { continue }
 				let labelsBeneath = labelsToVisit.subtracting(labelsBound[type])
 				for builtType in builtByType[type] {
@@ -574,6 +750,16 @@ enum LoopsRefusedBefore {
 				}
 			}
 			return isRead
+		}
+
+		private func labelsReceived(by type: Int) -> [String] {
+			labelsReceivedByLibraryType[type] ?? types[type].dependencies.compactMap { dependency in
+				switch dependency.source {
+				case .received: dependency.property.label
+				case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
+				case .instantiated, .forwarded: nil
+				}
+			}
 		}
 
 		private var types = [Instantiable]()
@@ -592,6 +778,163 @@ enum LoopsRefusedBefore {
 		/// The library types with a place that they take a plain builder for and nothing here fills.
 		private var typesPassingUpPlainPlace = Set<Int>()
 		private(set) var visitedStepCount = 0
+	}
+}
+
+/// The parts of loops that hang together by more than one type: a step belongs to one part, and a type to each part of its steps
+/// (Hopcroft and Tarjan’s biconnected components, with its steps taken either way).
+private struct LoopParts {
+	/// - Parameter targetsByType: The types of its loop that each type leads to.
+	init(alongSteps targetsByType: [Set<Int>]) {
+		var neighbors = targetsByType
+		for (type, targets) in targetsByType.enumerated() {
+			for target in targets {
+				neighbors[target].insert(type)
+			}
+		}
+		let neighborsInOrder = neighbors.map { $0.sorted() }
+		numbers = [Int](repeating: -1, count: neighbors.count)
+		partsAbove = numbers
+		var typesInOrder = [(type: Int, parent: Int)]()
+		for first in neighbors.indices where numbers[first] < 0 {
+			var path = [(type: first, nextNeighbor: 0)]
+			numbers[first] = typesInOrder.count
+			typesInOrder.append((first, first))
+			while let (type, nextNeighbor) = path.last {
+				guard nextNeighbor < neighborsInOrder[type].count else {
+					path.removeLast()
+					continue
+				}
+				path[path.count - 1].nextNeighbor += 1
+				let neighbor = neighborsInOrder[type][nextNeighbor]
+				if numbers[neighbor] < 0 {
+					numbers[neighbor] = typesInOrder.count
+					typesInOrder.append((neighbor, type))
+					path.append((neighbor, 0))
+				}
+			}
+		}
+		// The first type that a step leads to from each type or from those the walk met behind it.
+		var firstNumbers = numbers
+		for (type, parent) in typesInOrder.reversed() {
+			for neighbor in neighborsInOrder[type] where neighbor != parent {
+				firstNumbers[type] = min(firstNumbers[type], numbers[neighbor])
+			}
+			firstNumbers[parent] = min(firstNumbers[parent], firstNumbers[type])
+		}
+		for (type, parent) in typesInOrder {
+			partsAbove[type] = firstNumbers[type] >= numbers[parent] ? numbers[type] : partsAbove[parent]
+		}
+	}
+
+	/// The part of a step between two types of a loop.
+	func part(ofStepFrom type: Int, to target: Int) -> Int {
+		partsAbove[numbers[type] > numbers[target] ? type : target]
+	}
+
+	/// The place of each type in the order in which a walk meets them.
+	private var numbers: [Int]
+	/// The part of the step by which the walk came to each type.
+	private var partsAbove: [Int]
+}
+
+/// The ways round a loop from one of its types back to it (`LoopsRefusedBefore`).
+private struct WaysRound {
+	/// - Parameters:
+	///   - start: The type that the ways lead from and back to.
+	///   - targets: The types that each type of the loop leads to.
+	init(from start: Int, along targets: [[Int]]) {
+		self.start = start
+		// The type stands twice, once where the ways start and once where they end.
+		let end = targets.count
+		self.end = end
+		let targets = targets.map { targets in targets.map { $0 == start ? end : $0 } } + [[]]
+		var sources = [[Int]](repeating: [], count: targets.count)
+		for (type, targets) in targets.enumerated() {
+			for target in targets {
+				sources[target].append(type)
+			}
+		}
+		typeBefore = ImmediateDominators.find(from: start, successors: targets, target: \.self)
+		typesAfter = DominatorTree(immediateDominators: ImmediateDominators.find(from: end, successors: sources, target: \.self), root: end)
+	}
+
+	/// The types other than the first that every way passes.
+	var typesOnEveryWay: [Int] {
+		var types = [Int]()
+		var type = typeBefore[end]
+		while type != start, type != ImmediateDominators.unreached {
+			types.append(type)
+			type = typeBefore[type]
+		}
+		return types
+	}
+
+	/// Whether a way takes each of `steps` without passing a type twice: no type stands both on every way to the step and on every way
+	/// on from it.
+	///
+	/// A walk of the tree of the types on every way to each type marks those above the one it stands at, each with all types whose
+	/// every way on passes it. So each step reads one sum, however many types stand on its ways.
+	func take(_ steps: [(source: Int, target: Int)]) -> [Bool] {
+		var typesBehind = [[Int]](repeating: [], count: typeBefore.count)
+		for type in typeBefore.indices where type != start && typeBefore[type] != ImmediateDominators.unreached {
+			typesBehind[typeBefore[type]].append(type)
+		}
+		var stepsBySource = [[Int]](repeating: [], count: typeBefore.count)
+		for (index, step) in steps.enumerated() {
+			stepsBySource[step.source].append(index)
+		}
+		var marks = SumsOfRanges(count: 2 * typeBefore.count)
+		var areTaken = [Bool](repeating: false, count: steps.count)
+		var typesToVisit = [(type: start, isLeft: false)]
+		while let (type, isLeft) = typesToVisit.popLast() {
+			let typesPassingOn = typesAfter.interval(of: type)
+			marks.add(isLeft ? -1 : 1, from: typesPassingOn.enter, through: typesPassingOn.leave)
+			guard !isLeft else { continue }
+			for index in stepsBySource[type] {
+				let target = steps[index].target == start ? end : steps[index].target
+				areTaken[index] = marks.sum(at: typesAfter.interval(of: target).enter) == 0
+			}
+			typesToVisit.append((type, true))
+			typesToVisit += typesBehind[type].map { ($0, false) }
+		}
+		return areTaken
+	}
+
+	private let start: Int
+	private let end: Int
+	/// The last type that every way to each type passes.
+	private let typeBefore: [Int]
+	/// The tree of the types that every way on from each type passes.
+	private let typesAfter: DominatorTree
+
+	/// Numbers added to ranges of places, read at one place (a Fenwick tree).
+	private struct SumsOfRanges {
+		init(count: Int) {
+			differences = [Int](repeating: 0, count: count + 2)
+		}
+
+		mutating func add(_ number: Int, from first: Int, through last: Int) {
+			for (place, number) in [(first, number), (last + 1, -number)] {
+				var index = place + 1
+				while index < differences.count {
+					differences[index] += number
+					index += index & -index
+				}
+			}
+		}
+
+		func sum(at place: Int) -> Int {
+			var index = place + 1
+			var sum = 0
+			while index > 0 {
+				sum += differences[index]
+				index -= index & -index
+			}
+			return sum
+		}
+
+		private var differences: [Int]
 	}
 }
 
