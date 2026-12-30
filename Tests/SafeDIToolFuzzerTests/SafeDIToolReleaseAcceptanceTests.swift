@@ -227,11 +227,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.1": [
 			ListedSeed(corpus: .seam, seed: 1_849, kind: .exemption, verdictClass: .valuesDiffer, reason: callersNearestDeclarationReason),
 		],
-		"2.4.6": ([
+		"2.4.6": (
 			// The test matrix's connect-320 and connect-380.
-			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .awaitingDecision, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .awaitingDecision, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-		] + lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleGraphsWithoutProbes).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
+			awaitingDecision(.crossModuleConnect, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [1_197, 1_241])
+				+ lazyValuesCapturedBySendableBuilders + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleGraphsWithoutProbes
+		).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
 	/// The matrix graphs whose code no longer compiles because a `@Sendable` builder in a loop captures a plain lazy value,
@@ -338,7 +338,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				414, 454, 482, 483, 492, 511, 533, 537,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
-				1_534, 1_566, 1_665, 2_462, 2_809, 2_829, 2_903, 2_907, 3_044,
+				1_566, 2_462, 2_809, 2_907, 3_044,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				73, 304, 397, 446, 771, 866, 918, 998, 1_070, 1_214, 1_279, 1_470, 2_491, 2_496, 2_504, 2_516, 2_579,
@@ -382,9 +382,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			]),
 			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
 				126, 181, 224,
-			]),
-			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
-				133,
 			]),
 			openDefects(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
 				109, 179, 202, 662, 793,
@@ -460,44 +457,44 @@ struct SafeDIToolReleaseAcceptanceTests {
 				17, 70, 620, 630, 632, 633, 639, 648, 658, 660, 664, 667,
 			]),
 			awaitingDecision(.crossModuleTypes, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				67, 155, 414, 425, 450, 477, 506, 559, 2_053, 2_054,
+				67, 155, 425, 450, 477, 506, 559, 2_053, 2_054,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				0, 3, 49, 54, 57, 61, 63, 76, 84, 85, 86, 90, 125, 130, 133, 146, 149, 154, 155, 160, 170, 172, 179,
-				191, 193, 208, 214, 218, 242, 251, 253, 255, 266, 268, 285, 295, 321, 322, 327, 333, 334, 341, 348, 350,
-				357, 362, 365, 395, 399, 404, 409, 413, 431, 432, 433, 441, 444, 447, 450, 456, 461, 462, 463, 464, 465,
+				0, 3, 49, 54, 57, 61, 63, 76, 84, 85, 86, 90, 125, 130, 133, 146, 149, 154, 160, 170, 172, 179,
+				193, 208, 214, 218, 242, 251, 253, 255, 268, 285, 295, 322, 327, 333, 334, 341, 348, 350,
+				357, 362, 365, 395, 399, 404, 409, 413, 431, 432, 433, 441, 444, 450, 456, 461, 462, 463, 464, 465,
 				473, 474, 475, 477, 479, 480, 481, 487, 493, 503, 504, 507, 508, 516, 517, 523, 524, 527, 528, 531, 534,
 				535, 540, 542, 543, 544, 545, 551, 552, 555, 557, 559, 560, 561, 566, 568, 687, 700, 702, 704, 706, 708,
-				711, 715, 717, 736, 739, 742, 759, 763, 767, 775, 783, 802, 813, 829, 875, 877, 881, 883, 886, 892, 904,
-				909, 910, 927, 938, 951, 956, 959, 960, 994, 997, 1_019, 1_020, 1_072, 1_076, 1_080, 1_086, 1_087,
-				1_088, 1_092, 1_104, 1_123, 1_126, 1_127, 1_129, 1_137, 1_152, 1_155, 1_159, 1_161, 1_175, 1_191, 1_207,
+				711, 715, 717, 736, 739, 742, 759, 763, 767, 775, 802, 813, 829, 875, 877, 881, 883, 886, 904,
+				909, 927, 938, 951, 956, 959, 960, 994, 997, 1_019, 1_020, 1_072, 1_076, 1_080, 1_086, 1_087,
+				1_088, 1_092, 1_104, 1_126, 1_127, 1_129, 1_137, 1_155, 1_159, 1_161, 1_207,
 				1_224, 1_227, 1_228, 1_229, 1_232, 1_236, 1_250, 1_262, 1_264, 1_268, 1_276, 1_278, 1_296, 1_304, 1_315,
 				1_322, 1_334, 1_337, 1_346, 1_359, 1_369, 1_386, 1_389, 1_399, 1_407, 1_414, 1_420, 1_431, 1_441, 1_451,
-				1_453, 1_459, 1_492, 1_512, 1_545, 1_576, 1_594, 1_601, 1_621, 1_625, 1_626, 1_631, 1_637, 1_646, 1_650,
-				1_651, 1_668, 1_669, 1_675, 2_035, 2_076, 2_083, 2_096, 2_110, 2_129, 2_181, 2_216, 2_218, 2_227, 2_231,
-				2_255, 2_371, 2_376, 2_377, 2_378, 2_381, 2_388, 2_391, 2_392, 2_395, 2_406, 2_415, 2_418, 2_420, 2_421,
-				2_431, 2_434, 2_441, 2_442, 2_449, 2_464, 2_466, 2_467, 2_472, 2_474, 2_475, 2_476, 2_485, 2_486, 2_490,
-				2_493, 2_500, 2_502, 2_509, 2_519, 2_521, 2_526, 2_537, 2_538, 2_540, 2_557, 2_559, 2_565, 2_567, 2_568,
+				1_453, 1_459, 1_492, 1_512, 1_545, 1_576, 1_594, 1_621, 1_625, 1_626, 1_631, 1_637, 1_646, 1_650,
+				1_651, 1_668, 1_669, 2_035, 2_076, 2_083, 2_096, 2_110, 2_129, 2_181, 2_216, 2_218, 2_227, 2_231,
+				2_255, 2_371, 2_376, 2_377, 2_378, 2_381, 2_388, 2_391, 2_392, 2_406, 2_415, 2_420,
+				2_431, 2_434, 2_442, 2_449, 2_464, 2_466, 2_467, 2_472, 2_475, 2_485, 2_486, 2_490,
+				2_493, 2_500, 2_502, 2_509, 2_519, 2_521, 2_538, 2_540, 2_557, 2_559, 2_565, 2_568,
 				2_574, 2_580, 2_582, 2_588, 2_591, 2_594, 2_603, 2_604, 2_613, 2_617, 2_619, 2_627, 2_643, 2_650, 2_671,
-				2_678, 2_686, 2_687, 2_692, 2_694, 2_698, 2_754, 2_757, 2_785, 2_792, 2_794, 2_799, 2_800, 2_801, 2_802,
-				2_810, 2_812, 2_813, 2_815, 2_825, 2_827, 2_830, 2_831, 2_832, 2_842, 2_852, 2_857, 2_860, 2_863, 2_864,
-				2_867, 2_868, 2_870, 2_876, 2_881, 2_887, 2_889, 2_891, 2_893, 2_894, 2_897, 2_901, 2_908, 2_910, 2_912,
-				2_916, 2_920, 2_921, 2_926, 2_927, 2_934, 2_935, 2_941, 2_947, 2_956, 2_962, 2_963, 2_965, 2_966, 2_973,
-				2_974, 2_989, 2_992, 2_994, 3_004, 3_007, 3_016, 3_018, 3_021, 3_022, 3_024, 3_026, 3_031, 3_036, 3_038,
-				3_042, 3_045, 3_051, 3_053, 3_055, 3_057, 3_061, 3_065,
+				2_678, 2_686, 2_687, 2_692, 2_694, 2_698, 2_754, 2_757, 2_785, 2_792, 2_794, 2_799, 2_800, 2_802,
+				2_810, 2_812, 2_813, 2_815, 2_827, 2_830, 2_831, 2_842, 2_852, 2_860, 2_864,
+				2_867, 2_868, 2_870, 2_876, 2_881, 2_887, 2_889, 2_891, 2_894, 2_897, 2_901, 2_908, 2_910,
+				2_916, 2_920, 2_926, 2_927, 2_934, 2_935, 2_941, 2_947, 2_956, 2_962, 2_963, 2_965, 2_966, 2_973,
+				2_989, 2_992, 2_994, 3_004, 3_007, 3_016, 3_018, 3_022, 3_024, 3_026, 3_031,
+				3_042, 3_045, 3_053, 3_055, 3_061, 3_065,
 			]),
 			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				8, 12, 26, 27, 29, 31, 41, 49, 51, 54, 57, 58, 61, 62, 64, 67, 72, 74, 75, 77, 78, 80, 81, 88, 89, 92,
-				94, 97, 106, 108, 109, 110, 112, 122, 128, 129, 131, 133, 138, 142, 147, 150, 153, 157, 158, 163, 164,
-				165, 166, 168, 171, 174, 180, 194, 196, 204, 211, 216, 223, 227, 230, 232, 235, 236, 237, 239, 241, 245,
+				8, 12, 26, 27, 29, 41, 49, 51, 54, 57, 58, 61, 62, 67, 72, 74, 75, 77, 78, 80, 81, 88, 89, 92,
+				94, 106, 108, 110, 112, 122, 128, 129, 131, 133, 138, 142, 147, 150, 153, 158, 163, 164,
+				166, 168, 171, 174, 194, 196, 204, 211, 216, 223, 227, 230, 232, 235, 236, 237, 239, 241, 245,
 				250, 251, 254, 261, 262, 267, 269, 273, 279, 287, 289, 295, 303, 305, 307, 309, 313, 315, 318, 321, 324,
-				326, 331, 334, 336, 337, 339, 340, 341, 347, 348, 350, 351, 354, 356, 357, 359, 364, 365, 366, 373, 380,
-				383, 392, 393, 396, 397, 398, 408, 411, 413, 414, 415, 418, 420, 424, 429, 434, 435, 436, 439, 440, 451,
+				326, 331, 334, 336, 337, 339, 340, 347, 348, 350, 354, 356, 357, 359, 364, 365, 366, 373, 380,
+				383, 392, 393, 396, 397, 398, 408, 413, 414, 415, 418, 420, 424, 429, 434, 435, 436, 439, 440, 451,
 				452, 456, 458, 462, 464, 473, 474, 475, 476, 477, 479, 482, 485, 490, 492, 509, 512, 518, 519, 520, 521,
 				523, 525, 537, 544, 548, 549, 553, 554, 561, 562, 563, 564,
 			]),
 			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
-				76, 89, 92, 93, 101, 103, 108, 111, 175, 383, 437, 450, 464, 471, 473,
+				76, 89, 92, 93, 101, 103, 108, 175, 383, 437, 450, 464, 471, 473,
 			]),
 			awaitingDecision(.crossModuleFilled, .valuesDiffer, reason: placeIsReachedAnotherWayReason, seeds: [
 				22, 25, 26, 89,
@@ -515,16 +512,16 @@ struct SafeDIToolReleaseAcceptanceTests {
 				2_426, 2_437, 2_444, 2_446, 2_453, 2_456, 2_458, 2_463, 2_722, 2_804, 2_858,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
-				89, 282, 299, 368, 412, 933, 984, 1_144, 1_595, 2_399, 2_578, 2_664, 2_859, 2_937,
+				282, 299, 368, 933, 2_399, 2_859,
 			]),
 			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
-				24, 86, 507,
+				86, 507,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
-				74, 257, 302, 303, 369, 781, 1_003, 1_204, 2_593, 2_928, 3_052,
+				74, 257, 303, 369, 781, 1_003, 1_204, 3_052,
 			]),
 			awaitingDecision(.crossModuleManual, .valuesDiffer, reason: placeIsHandedOtherValuesReason, seeds: [
-				88, 128,
+				88,
 			]),
 			// The comparison of this graph doesn't end within its limit.
 			openDefects(.crossModuleAbove, .valuesNotCompared, reason: beyondComparatorReason, seeds: [
@@ -534,7 +531,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				915, 1_479, 2_561,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
-				180, 495, 539, 1_134, 1_499, 1_619, 2_294, 2_305, 2_348, 2_844,
+				180, 495, 539, 1_134, 1_499, 2_294, 2_305, 2_348,
 			]),
 			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
 				3, 214, 406, 471,
