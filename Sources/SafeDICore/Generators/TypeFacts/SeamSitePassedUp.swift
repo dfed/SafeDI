@@ -488,7 +488,7 @@ extension SeamSiteWalk {
 						hidden.declarationsOnPathsToOtherPlaces[declaration.property.label, default: []].append(declaration)
 					}
 				} else if let callingType = path.callingType {
-					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam)
+					let call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: path.hole, callingType: callingType, callProperty: path.callProperty, calledSeam: path.calledSeam, isMadeByFill: false)
 					for declaration in path.declarations {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: .init(declaration), isHandedOn: false, call: call, canBeDeclaredBeforeCall: false))
 					}

@@ -1170,7 +1170,7 @@ extension DependencyTreeGenerator {
 		fileprivate private(set) var reenteringCallDeclarations: Int
 		fileprivate private(set) var reenteringPlaceFields: Int
 		/// The list of those of `reenteringCallDeclarations` that don’t reach the place: the call can’t hand them on
-		/// (`DeclarationOnPathToReenteringCall.isHandedOn`), or a `@Sendable` function stands between the filled place and the
+		/// (`DeclarationOnPathToReenteringCall.isHandedOn`), what fills another library type’s place makes it (`Call.isMadeByFill`), or a `@Sendable` function stands between the filled place and the
 		/// owner of this one.
 		fileprivate let reenteringCallDeclarationsNotHandedOn: Int
 		fileprivate private(set) var calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
@@ -1237,7 +1237,7 @@ extension DependencyTreeGenerator {
 				$1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
 			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
-				$0.isHandedOn ? nil : $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
+				$0.isHandedOn && !$0.call.isMadeByFill ? nil : $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
@@ -2807,11 +2807,12 @@ extension DependencyTreeGenerator {
 
 		/// A call that re-enters a fill, which every declaration on the path to it shares.
 		final class Call: Sendable {
-			init(pathHole: SeamSignature.Hole, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription) {
+			init(pathHole: SeamSignature.Hole, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription, isMadeByFill: Bool) {
 				pathPlace = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
 				self.callingType = callingType
 				self.callProperty = callProperty
 				self.calledSeam = calledSeam
+				self.isMadeByFill = isMadeByFill
 			}
 
 			/// The place of the fill whose tree holds the path.
@@ -2820,6 +2821,10 @@ extension DependencyTreeGenerator {
 			let callingType: TypeDescription
 			let callProperty: Property
 			let calledSeam: TypeDescription
+			/// Whether what fills a place of another library type makes the call. It passes on the levels that it was handed itself, so
+			/// a place inside the fill gets nothing of what the way round makes. A type that the seam's own code builds opens a level of
+			/// its own for its call.
+			let isMadeByFill: Bool
 		}
 
 		let declaration: Declaration

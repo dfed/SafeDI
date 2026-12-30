@@ -849,7 +849,7 @@ extension TypeFactsGraph {
 								call = known
 							} else {
 								let calledType = scope(of: states.stateKeys[frame.state].declaration).instantiable.concreteInstantiable
-								call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType)
+								call = DependencyTreeGenerator.DeclarationOnPathToReenteringCall.Call(pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType, isMadeByFill: steps(of: parent).last?.entersFill == true)
 								callsByState[frame.state, default: [:]][parent] = call
 							}
 							let canBeDeclaredBeforeCall = !isBuiltInSendableFunctionOfItsOwn(states.stateKeys[frame.state].declaration) && canBeDeclaredBefore(property, states.declarations[firstDeclaration], by: callingType, in: states.stateKeys[parent].declaration)
