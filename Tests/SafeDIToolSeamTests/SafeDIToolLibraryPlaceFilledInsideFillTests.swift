@@ -2288,7 +2288,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsNookKeepsItsLampOutsideSendableFunction_whenEachRoundOfLoopMakesTheWingsLampAgain(isNookFirst: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which `Nook` declares outside the `@Sendable` function that builds `pictureBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Keeper`’s `pictureBuilder: SendableErasedInstantiator<(), any Hanging>` (`pictureBuilder` of `picture_HangingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Picture` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Picture` receives `lamp: Lamp`, which `Nook` declares outside the `@Sendable` function that builds `pictureBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Keeper`’s `pictureBuilder: SendableErasedInstantiator<(), any Hanging>` (`pictureBuilder` of `picture_HangingSendableBuilder`) only what that function binds. Move `Picture` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Lofts"]!["Lofts.swift"]):28:5: note: `Nook` declares `lamp: Lamp` here.
 			"""
 		}) {
