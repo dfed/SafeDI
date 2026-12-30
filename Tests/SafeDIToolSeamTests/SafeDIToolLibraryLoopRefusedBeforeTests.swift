@@ -69,7 +69,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			switch appRefusedBefore {
 			case .readerBesideRing:
 				"""
-				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` builds above `Porch`’s call of `Attic`, but `Porch` passes the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Attic`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Porch` fills the builder itself.
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Den` builds above `Porch`’s call of `Attic`, but `Porch` passes the builder for `Attic`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Attic`, so SafeDI hands it to the builder, or move `Pane` to module `Joined` or a module that `Joined` lists among its SafeDI dependencies, so `Porch` fills the builder itself.
 				\(fixtures["Feature2"]!.compilerPath(of: "Feature2.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature2", of: modules)):2: note: `Den` declares `lamp: Lamp` here.
 				"""
 			case .ringWithinRing, .ringsOpenedAtTwoFeatures, .ringWithPlacePassedUp, .featureOpeningItself, .ringEndingInFeatureWithoutLamp, .ringWithinRingOnWayRound:

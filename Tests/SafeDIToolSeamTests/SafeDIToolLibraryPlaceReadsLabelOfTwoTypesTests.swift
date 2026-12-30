@@ -155,7 +155,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 			["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
 		}
 		#expect(messages == [
-			"error: `Pane` receives `item: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let item: Lamp?` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.",
+			"error: `Pane` receives `item: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let item: Lamp?` on `Room`, so SafeDI hands it to the builder, or move `View` and the types it instantiates to module `Regions` or a module that `Regions` lists among its SafeDI dependencies, so `Region` fills the builder itself.",
 			"note: `Yard` declares `item: Lamp` here.",
 		])
 	}
@@ -205,7 +205,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 		}
 		let message = try "\(#require(error).underlyingError)"
-		#expect(try message[#require(message.range(of: "error: ")).lowerBound...].components(separatedBy: "\n").first == "error: `Pane` receives `item: Lamp?`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Hall`’s `window: any Window` (`window` of `windowSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `item` outside `Street` and declare `@Received let item: Lamp` on `Street`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.")
+		#expect(try message[#require(message.range(of: "error: ")).lowerBound...].components(separatedBy: "\n").first == "error: `Pane` receives `item: Lamp?`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Hall`’s `window: any Window` (`window` of `windowSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `item` outside `Street` and declare `@Received let item: Lamp` on `Street`, so the builder’s caller reads its own, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.")
 	}
 
 	/// `House` binds `item` to a `Lamp`, and `Room`, which each round makes anew, to a `Rug`. Where the round has just begun, the
