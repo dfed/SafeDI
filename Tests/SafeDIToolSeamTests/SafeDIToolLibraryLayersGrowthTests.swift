@@ -461,6 +461,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.listingFieldsOfEveryWay: [52, 136, 400],
 			.joiningWhatSeamSitesReach: [356, 1_416, 4_236],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
+			// Each level holds one bit for each value that the loops bind, 64 of them in one step.
+			.findingValuesLeftOutOfLevels: [3_136, 6_552, 17_944],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
@@ -640,7 +642,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [164, 308, 596])
 		// Each way tells of the builder of every cellar, so this grows with the cellars times the labels.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8_430, 25_838, 88_302])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [7_790, 23_790, 81_134])
 	}
 
 	/// `House` enters one loop at each of its yards, beneath each of three foyers, which fill the places of `Passage`’s doors. For each
@@ -676,7 +678,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		#expect(counts == [964, 1_732, 4_036])
+		#expect(counts == [932, 1_684, 3_956])
 	}
 
 	// MARK: Private

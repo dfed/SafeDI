@@ -655,6 +655,7 @@ extension SeamSignature.Hole.CycleReentryDeclaration: BinarySchemaMember {
 				BinaryLayoutField("reenteringType", \.reenteringType),
 				BinaryLayoutField("calledSeamType", \.calledSeamType),
 				BinaryLayoutField("placeIsInFurtherSendableFunction", \.placeIsInFurtherSendableFunction),
+				BinaryLayoutField("isHandedToOptionalReads", \.isHandedToOptionalReads),
 			],
 			unwrittenProperties: ["isReadFromRecord"],
 		)
@@ -672,6 +673,7 @@ extension SeamSignature.Hole.CycleReentryDeclaration: BinarySchemaMember {
 			reenteringType: reader.read(),
 			calledSeamType: reader.read() as TypeDescription?,
 			placeIsInFurtherSendableFunction: reader.read(),
+			isHandedToOptionalReads: reader.read(),
 		)
 	}
 
@@ -686,6 +688,7 @@ extension SeamSignature.Hole.CycleReentryDeclaration: BinarySchemaMember {
 		writer.write(reenteringType)
 		writer.write(calledSeamType)
 		writer.write(placeIsInFurtherSendableFunction)
+		writer.write(isHandedToOptionalReads)
 	}
 }
 
