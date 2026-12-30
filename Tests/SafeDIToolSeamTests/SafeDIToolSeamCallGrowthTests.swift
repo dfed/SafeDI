@@ -261,7 +261,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for screens in [8, 16, 32] {
 			try await work.append(countedWork(of: Self.hubOfScreensThatLeadBack(screens)))
 		}
-		#expect(work.map { $0[.keepingFormsOfSeamWays, default: 0] } == [2_624, 6_208, 18_496])
+		#expect(work.map { $0[.keepingFormsOfSeamWays, default: 0] } == [1_944, 5_416, 14_920])
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [338, 1_186, 4_418])
 	}
 
