@@ -86,9 +86,8 @@ struct SafeDIToolGraphFuzzerRingWithShortcutsDrawTests {
 	private static let floorSeedCount: UInt64 = 120
 	/// Seeds in which a round can’t fill the window. SafeDI names it, and release 2.4.6 refuses each of them too but 46 and 111,
 	/// where it leaves the window out without a word. Seeds 8, 9, 36, 63 and 65 find the fix again: without it, a later round’s
-	/// window is `nil` without a word. So does seed 90, for loops entered at more than four types or longer than eight, and seed 50
-	/// for a window that a `Sendable` builder on the way leaves out.
-	private static let refusedSeeds: Set<UInt64> = [0, 2, 6, 8, 9, 16, 22, 25, 27, 36, 42, 46, 47, 49, 50, 56, 58, 63, 65, 68, 70, 83, 90, 95, 99, 110, 111, 116, 117, 119]
+	/// window is `nil` without a word. So does seed 90, for loops entered at more than four types or longer than eight.
+	private static let refusedSeeds: Set<UInt64> = [0, 2, 6, 8, 9, 16, 22, 25, 27, 36, 42, 46, 47, 49, 56, 58, 63, 65, 68, 70, 83, 90, 95, 99, 110, 111, 116, 117, 119]
 	/// Known issue: seeds in which a later round’s window is left out without an error, as release 2.4.6, which builds them,
 	/// leaves it. A comment in the generated code says why.
 	private static let seedsWithoutAWindow: Set<UInt64> = [84, 114]

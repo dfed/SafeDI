@@ -1553,7 +1553,7 @@ struct TypeBody: Sendable {
 			}
 		}
 		GenerationWork.record(reads.count + calls.reduce(0) { $0 + $1.answers.count } + namesOfValues.count + scope.instantiable.dependencies.count, by: .answeringReadsFromAbove)
-		return Set(namesOfValues).subtracting(read)
+		return Set(namesOfValues).union(namesOfValuesHandedOn).subtracting(read)
 	}
 
 	/// Whether `mock()` wraps a value that it takes for a type that receives it lazily, which it binds under a name apart.

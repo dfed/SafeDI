@@ -2800,8 +2800,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			// reaches all of them, so the folds of those labels and the columns of what a subtree reads hold one element for
 			// each layer beneath each other layer.
 			"foldingMockRootCycleSubtrees [59, 75, 95, 117, 240, 488]",
-			"holdingReadColumns [217, 257, 297, 337, 577, 1147]",
-			"holdingWorldFacts [1578, 1970, 2362, 2754, 5106, 9900]",
+			"holdingReadColumns [210, 250, 290, 330, 570, 1138]",
+			"holdingWorldFacts [1571, 1963, 2355, 2747, 5099, 9891]",
 		])
 	}
 

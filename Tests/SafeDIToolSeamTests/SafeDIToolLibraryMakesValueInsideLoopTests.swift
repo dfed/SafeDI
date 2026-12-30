@@ -73,6 +73,42 @@ struct SafeDIToolLibraryMakesValueInsideLoopTests: ~Copyable {
 		)
 	}
 
+	/// The same loop with plain builders, but for the one that opens the `Barn`. The library’s types hold each other directly where they
+	/// can. SafeDI 2.4.6 builds this app with the right locks.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheLockOneModuleDoes_whenOnlyTheBuilderOfTheLibraryThatMakesItIsSendable(reversed: Bool) async throws {
+		let app = Self.appOfPlainBuilders
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			func light(of house: House) -> Lamp { house.cellar.shelf.lightBuilder.instantiate() as! Lamp }
+			func lock(of light: Lamp) -> Lock? { (light.shadeBuilder.instantiate() as! Shade).lock }
+			func atticHandsOnItsLock(_ house: House) -> Bool {
+				let attic = house.atticBuilder.instantiate()
+				return lock(of: attic.shelf.lightBuilder.instantiate() as! Lamp) === attic.lock
+			}
+			let firstHouse = Root().shop.house
+			let first = light(of: firstHouse)
+			let secondNook = first.hallBuilder.instantiate().barnBuilder.instantiate().nook
+			let secondHouse = (secondNook.glow as! Glower).houseBuilder.instantiate()
+			let second = light(of: secondHouse)
+			let thirdNook = second.hallBuilder.instantiate().barnBuilder.instantiate().nook
+			let third = light(of: (thirdNook.glow as! Glower).houseBuilder.instantiate())
+			return [lock(of: first) == nil, lock(of: second) === secondNook.lock, lock(of: third) === thirdNook.lock, atticHandsOnItsLock(firstHouse), atticHandsOnItsLock(secondHouse)]
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
 	/// Where the `Glow` also stands in a `Porch`, which makes no lock, a `Shade` beneath the porch would read `Hall`’s.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -208,10 +244,43 @@ struct SafeDIToolLibraryMakesValueInsideLoopTests: ~Copyable {
 				type("Root", "isRoot: true", holding: ["@Instantiated public let shop: Shop"]),
 			]),
 		]
+		return app(named: "makes-value-inside-loop-\(lockWrapper ?? "value")-\(builderOfHouse)-\(hasWayWithoutLock)", of: modules)
+	}
+
+	private static var appOfPlainBuilders: LibraryOwnTreeApp {
+		app(named: "makes-value-inside-loop-of-plain-builders", of: [
+			("Kit", [
+				"public protocol Light: AnyObject, Sendable {}\npublic protocol Glow: AnyObject, Sendable {}",
+				type("Lock", holding: []),
+				type("Shelf", holding: ["@Instantiated(fulfilledByType: \"Lamp\") public let lightBuilder: ErasedInstantiator<(), any Light>"]),
+				type("Attic", holding: ["@Instantiated public let lock: Lock", "@Instantiated public let shelf: Shelf"]),
+				type("Cellar", holding: ["@Instantiated public let shelf: Shelf"]),
+				type("House", "generateDependencyTree: true", holding: ["@Instantiated public let atticBuilder: Instantiator<Attic>", "@Instantiated public let cellar: Cellar"]),
+				type("Nook", holding: ["@Instantiated public let lock: Lock", "@Instantiated public let glow: any Glow"]),
+				type("Barn", "generateDependencyTree: true", holding: ["@Instantiated public let nook: Nook"]),
+			]),
+			("Feature", [
+				"public protocol Shading: AnyObject, Sendable {}",
+				type("Lamp", "fulfillingAdditionalTypes: [(any Light).self]", conformingTo: "Light", holding: [
+					"@Instantiated public let hallBuilder: Instantiator<Hall>",
+					"@Instantiated(fulfilledByType: \"Shade\") public let shadeBuilder: ErasedInstantiator<(), any Shading>",
+				]),
+				type("Hall", holding: ["@Instantiated public let lock: Lock", "@Instantiated public let barnBuilder: SendableInstantiator<Barn>"]),
+				type("Glower", "fulfillingAdditionalTypes: [(any Glow).self]", conformingTo: "Glow", holding: ["@Instantiated public let houseBuilder: Instantiator<House>"]),
+				type("Shop", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
+			]),
+			("App", [
+				type("Shade", "fulfillingAdditionalTypes: [(any Shading).self]", conformingTo: "Shading", holding: ["@Received(onlyIfAvailable: true) public let lock: Lock?"]),
+				type("Root", "isRoot: true", holding: ["@Instantiated public let shop: Shop"]),
+			]),
+		])
+	}
+
+	private static func app(named name: String, of modules: [(name: String, declarations: [String])]) -> LibraryOwnTreeApp {
 		let text = modules.enumerated().flatMap { index, module in
 			["// module: \(module.name) package: Town"] + modules.prefix(index).map { "import \($0.name)" } + module.declarations
 		}.joined(separator: "\n")
-		return LibraryOwnTreeApp(name: "makes-value-inside-loop-\(lockWrapper ?? "value")-\(builderOfHouse)-\(hasWayWithoutLock)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		return LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	private static func type(_ name: String, _ arguments: String = "", conformingTo protocols: String = "", holding declarations: [String]) -> String {

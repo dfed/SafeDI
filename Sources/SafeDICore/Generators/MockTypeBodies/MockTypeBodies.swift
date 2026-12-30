@@ -381,6 +381,9 @@ struct MockTypeBodies: Sendable {
 					bindings.namesOfValues[position] = name
 					bindings.namesOfValuesHandedOn[position] = name
 					bindings.origins[position] = .declaredByTypeBehindOverride
+					if let nameOfOverride = signature.wrapperNamesBesideForwardedValues[wrapper] {
+						bind(wrapper, as: nameOfOverride, from: .overrideOfOnlyIfAvailable)
+					}
 					continue
 				}
 				let isAroundOverride = valuesOfOverrides.contains(wrapper.asValidatedForDependencyCycles)
