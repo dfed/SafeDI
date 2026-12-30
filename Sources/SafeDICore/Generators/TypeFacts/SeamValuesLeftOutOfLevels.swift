@@ -414,7 +414,7 @@ struct SeamValuesLeftOutOfLevels {
 				!labelsOfFields.contains(declaration.property.label) || !presented.isPresentation(of: place)
 			case .other:
 				declaration.builtAfter == nil
-			case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .instantiatorBuildingSite, .boundOutsideSendableFunction:
+			case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .instantiatorBuildingSite, .boundOutsideSendableFunction, .handedByLevelsAlone:
 				true
 			}
 		}

@@ -1226,18 +1226,29 @@ extension DependencyTreeGenerator {
 			var labelsReadElsewhere = labelsCarried.onEveryWay.intersection(labelsTold.onEveryWay).union(labelsCarried.onSomeWay.lazy.filter { label in
 				(!hole.isSendable || labelsOfFields.contains(label)) && hidden.isHandedOnByEveryCall(label)
 			})
-			labelsReadElsewhere.formUnion(hole.declarationsReboundByCycles.map(\.property.label))
 			labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
+			// What the module of the called type tells of its own calls holds beneath the fill as it does for the fill itself. A label
+			// that a cycle rebinds is told of as that.
+			let labelsReboundByCycles = Set(hole.declarationsReboundByCycles.map(\.property.label))
+			labelsReadElsewhere.formUnion(labelsReboundByCycles)
+			let callDeclarationsOfCalledType = Dictionary(grouping: hole.reenteringCallDeclarationsBeneathFill, by: \.property.label)
+			let placeFieldsOfCalledType = Dictionary(grouping: hole.reenteringPlaceFieldsBeneathFill, by: \.carried.field.property.label)
+			let toldByCalledType = (
+				callDeclarations: Self.byLabel(callDeclarationsOfCalledType, besides: labelsReboundByCycles) { $1.callDeclarations.number(of: $0) },
+				placeFields: Self.byLabel(placeFieldsOfCalledType, besides: labelsReboundByCycles.union(callDeclarationsOfCalledType.keys)) { $1.placeFields.number(of: $0) },
+			)
+			labelsReadElsewhere.formUnion(callDeclarationsOfCalledType.keys)
+			labelsReadElsewhere.formUnion(placeFieldsOfCalledType.keys)
 			calledCopyDeclarations = Self.byLabel(hidden.calledCopyDeclarations, besides: labelsReadElsewhere) { declaration, _ in declaration }
 			carriedByReenteringCalls = Self.byLabel(hidden.fieldsOfReenteringCalls, besides: []) { field, _ in
 				// The place itself hands the fill such a value in every round.
 				hole.fields.contains { $0.property == field.property && $0.declaringType == field.declaringType } ? nil : field
 			} + Self.byLabel(hidden.declarationsOnPathsToOtherPlaces, besides: Set(hidden.fieldsOfReenteringCalls.keys)) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
-			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
+			reenteringCallDeclarations = toldByCalledType.callDeclarations + Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
-			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
+			reenteringCallDeclarationsNotHandedOn = toldByCalledType.callDeclarations + Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$0.isHandedOn ? nil : $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
@@ -1246,7 +1257,7 @@ extension DependencyTreeGenerator {
 			// Where a way holds no field of the label, a fill entered again reads the one of the round around it, which the function
 			// for the fill holds: its closures capture it, unless a `@Sendable` function opens the library type again.
 			let labelsOfFieldsRead = labelsReadElsewhere.union(labelsTold.onSomeWay.subtracting(hidden.labelsOfFieldsBehindSendableFunctions))
-			reenteringPlaceFields = Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsOfFieldsRead) {
+			reenteringPlaceFields = toldByCalledType.placeFields + Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsOfFieldsRead) {
 				$1.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
 			}
 			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label))
@@ -2616,7 +2627,7 @@ extension DependencyTreeGenerator {
 						findings.append(.init(hole: hole, kind: .declarationBoundAfterSite(reader: reader, declaration: declaration, seamModule: passingUpSeamModule)))
 					case .instantiatorBuildingSite:
 						findings.append(.init(hole: hole, kind: .receivesInstantiatorBuildingSite(reader: reader, declaration: declaration, seamModule: seamModule)))
-					case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .other, .boundOutsideSendableFunction:
+					case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .other, .boundOutsideSendableFunction, .handedByLevelsAlone:
 						findings.append(.init(hole: hole, kind: .declarationBoundAfterSite(reader: reader, declaration: declaration, seamModule: seamModule)))
 					}
 				}
@@ -4016,6 +4027,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				let message = switch declaration.reason {
 				case let .boundByPassingUpSeam(seam, _, _):
 					boundByPassingUpSeamMessage(seam: seam)
+				case let .handedByLevelsAlone(seam, place):
+					"`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which `\(declaration.declaringType.asSource)` declares in `\(seam.asSource)`’s tree. SafeDI hands it to what fills `\(place.ownerType.asSource)`’s `\(place.property.asSource)`, but not to \(namedBuilders) beneath it. \(SeamAccessExplanation.joined([remedyOfMovingFills(ofNamedPlacesFor: reader, to: seamModule)]))"
 				case let .receivesPathScopeOnlyIfAvailable(type):
 					"`\(reader.type.asSource)` receives `\(reader.property.asSource)`, which \(builderOfDeclaration(declaration)) builds after \(pathScope), since `\(type.asSource)` receives \(pathScope) only if available, so SafeDI does not hand it to \(namedBuilders). Receive \(pathScope) on `\(type.asSource)` some other way, or \(moveRemedy)."
 				case let .requiresOtherCarrier(type, carrier):
@@ -4563,7 +4576,7 @@ extension SeamSignature.Hole.UncarriedDeclaration.Reason {
 	/// struct can't carry it. Of a value that is still being built, or is built after the place, one module hands it `nil`.
 	var losesValue: Bool {
 		switch self {
-		case .instantiatorBuildingSite, .boundByPassingUpSeam, .boundOutsideSendableFunction:
+		case .instantiatorBuildingSite, .boundByPassingUpSeam, .boundOutsideSendableFunction, .handedByLevelsAlone:
 			true
 		case .receivesPathScopeOnlyIfAvailable, .requiresOtherCarrier, .other:
 			false

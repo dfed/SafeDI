@@ -493,6 +493,9 @@ public struct SeamSignature: Sendable {
 				/// and what the cycle passes it. Where the declaring type, the seam or a type in its tree, receives it under an
 				/// alias, `alias` says what fulfills it.
 				case boundOutsideSendableFunction(functionProperty: Property, function: SendableFunction, isForwarded: Bool, cycleParameter: CycleParameterOrigin?, alias: AliasOrigin?)
+				/// It is bound in `seam`’s tree above `place`, a place of `seam`, whose levels alone hand it to what fills `place`. The
+				/// place it is told of stands beneath that fill, which another module writes.
+				case handedByLevelsAlone(seam: TypeDescription, place: PresentedPlace)
 			}
 
 			/// The `@Sendable` function a place is built inside, which decides whether a value can be forwarded into it.
@@ -875,6 +878,19 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// Whether the place stands beneath a place of another library type, which tells this of its own loops. Read while the
+			/// seam’s places are listed, and never written.
+			var isToldByCalledType: Bool {
+				get {
+					storage.values.isToldByCalledType
+				}
+				set {
+					var values = storage.values
+					values.isToldByCalledType = newValue
+					storage = Storage(values)
+				}
+			}
+
 			/// What tells the declaration's shared values from those of one made apart from it, equal or not.
 			var identity: ObjectIdentifier {
 				ObjectIdentifier(storage)
@@ -909,6 +925,7 @@ public struct SeamSignature: Sendable {
 				let placeIsInFurtherSendableFunction: Bool
 				let isHandedToOptionalReads: Bool
 				var isReadFromRecord = false
+				var isToldByCalledType = false
 			}
 
 			/// The immutable holder of a declaration's values, which every copy of the declaration shares: each way round a loop tells
@@ -3498,6 +3515,33 @@ struct CalledBuilders: Sendable {
 	func handsLabel(_ label: String, to hole: SeamSignature.Hole) -> Bool {
 		guard let labelsHandedToPlaces, let enumPlace = hole.enumPlace else { return false }
 		return labelsHandedToPlaces.labels(ofPlaceFor: hole.sitePath.last, in: enumPlace.levelKey).contains(label)
+	}
+
+	/// Of each enum that some level leads to, the values that the levels above it bind themselves on some way, the first of each label.
+	/// A caller’s own value isn’t among them. An enum is read again only where a further way to it brings a label that it had not.
+	func fieldsBoundAboveLevels() -> [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]] {
+		var fieldsByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]()
+		var labelsByKey = [SeamSignature.ScopeEnum.Key: Set<String>]()
+		var toVisit = scopeEnums.map { (key: $0.key, fields: [SeamSignature.Hole.Field](), isStart: true) }
+		var next = 0
+		while next < toVisit.count {
+			let (key, fieldsAdded, isStart) = toVisit[next]
+			next += 1
+			for enumCase in enumsByKey[key]?.cases ?? [] {
+				let keyBeneath: SeamSignature.ScopeEnum.Key? = switch enumCase.kind {
+				case .place: nil
+				case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _): key
+				}
+				guard let keyBeneath else { continue }
+				let fields = GenerationWork.taking(fieldsAdded + (isStart ? (enumCase.values?.fields ?? []).filter { !$0.isSeamParameter && !$0.isDeferredParameter && !$0.isBoundByPublicMockRoot } : []), by: .listingLabelsOutOfReach)
+				let fieldsBeneath = fields.filter { labelsByKey[keyBeneath, default: []].insert($0.property.label).inserted }
+				if !fieldsBeneath.isEmpty {
+					fieldsByKey[keyBeneath, default: []] += fieldsBeneath
+					toVisit.append((keyBeneath, fieldsBeneath, false))
+				}
+			}
+		}
+		return fieldsByKey
 	}
 
 	/// How a member of `scopeEnum`, a carrier's, takes `fields`, its case's values, or `nil` where it takes them positionally.

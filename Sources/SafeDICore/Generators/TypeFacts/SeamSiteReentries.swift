@@ -303,6 +303,35 @@ struct SeamCycleReentryMemo {
 	/// Each with its hole, which holds the identity.
 	private var labelsToldByHole = [ObjectIdentifier: (hole: SeamSignature.Hole, labels: SeamSignature.Hole.LabelsTold)]()
 
+	/// What cycles hand the owner of the place that `fill` fills anew on some way to it, found once for each scope that fills places.
+	/// One type fills each place of a case, so what one of them tells of holds for all.
+	fileprivate mutating func declarationsReboundByCycles(ofFill fill: Int32, at step: SeamPlacesLevelID, on walk: SeamSiteWalk, in world: TypeFactsGraph) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+		if let known = declarationsReboundByFill[fill] {
+			return known
+		} else {
+			let scope = world.declaration(of: step.variant)
+			let declarationsByCase = declarationsReboundByCaseOfScope[scope] ?? {
+				var declarationsByCase = [String: [SeamSignature.Hole.CycleReentryDeclaration]]()
+				var labelsByCase = [String: Set<String>]()
+				for hole in GenerationWork.taking(world.graph.nodes[Int(scope)].scope.holesFilled, by: .findingValuesLeftOutOfLevels) {
+					let declarations = GenerationWork.taking(hole.cycleReentryDeclarations + hole.factsOfOtherWays.flatMap(\.cycleReentryDeclarations), by: .findingValuesLeftOutOfLevels)
+					for var declaration in declarations where declaration.property != hole.property && labelsByCase[hole.fillCaseKey, default: []].insert(declaration.property.label).inserted {
+						declaration.isToldByCalledType = true
+						declarationsByCase[hole.fillCaseKey, default: []].append(declaration)
+					}
+				}
+				return declarationsByCase
+			}()
+			declarationsReboundByCaseOfScope[scope] = declarationsByCase
+			let declarations = declarationsByCase.isEmpty ? [] : walk.filledHole(ofEdge: step).flatMap { declarationsByCase[$0.fillCaseKey] } ?? []
+			declarationsReboundByFill[fill] = declarations
+			return declarations
+		}
+	}
+
+	private var declarationsReboundByFill = [Int32: [SeamSignature.Hole.CycleReentryDeclaration]]()
+	private var declarationsReboundByCaseOfScope = [DeclarationID: [String: [SeamSignature.Hole.CycleReentryDeclaration]]]()
+
 	/// For each frame of a route with `frameCount` frames, the labels that the frames from it on bind on every way for the site, and
 	/// the site’s own. What a frame’s declarations bind is numbered once for each list of them, as many ways lead past one type.
 	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, onRoute levels: [Int], in places: SeamSignature.Places, siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
@@ -631,19 +660,24 @@ struct SeamCycleReentryMemo {
 			let labelsOfCase = Set((hole.enumPlace?.values ?? []).map(\.property.label))
 			return declarations.filter { declaration in
 				let label = declaration.property.label
-				return if declaration.property == hole.property {
+				return if declaration.property == hole.property || declaration.isToldByCalledType {
+					// What another library type’s module tells of its own loops is settled there.
 					true
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isOfLevelNoRoundOpened(label, at: hole)
 				} else {
 					!(labelsHeld.contains(label) || isHandedToOwner(declaration, at: hole)) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
 				}
+			}.map { declaration in
+				var declaration = declaration
+				declaration.isToldByCalledType = false
+				return declaration
 			}
 		}
 		for position in holes.indices where holes[position].innerSeamType == nil {
 			let hole = holes[position]
 			let declarations = declarationsLeft(of: hole.cycleReentryDeclarations, fields: hole.fields, at: hole)
-			if declarations.count < hole.cycleReentryDeclarations.count {
+			if declarations.count < hole.cycleReentryDeclarations.count || hole.cycleReentryDeclarations.contains(where: \.isToldByCalledType) {
 				holes[position].cycleReentryDeclarations = declarations
 			}
 			// The place gets the list back once, since each write to a hole copies its fields.
@@ -651,7 +685,7 @@ struct SeamCycleReentryMemo {
 			var leavesOutAny = false
 			for (index, facts) in hole.factsOfOtherWays.enumerated() {
 				let declarations = declarationsLeft(of: facts.cycleReentryDeclarations, fields: facts.fields, at: hole)
-				if declarations.count < facts.cycleReentryDeclarations.count {
+				if declarations.count < facts.cycleReentryDeclarations.count || facts.cycleReentryDeclarations.contains(where: \.isToldByCalledType) {
 					factsOfOtherWays[index].cycleReentryDeclarations = declarations
 					leavesOutAny = true
 				}
@@ -1088,6 +1122,15 @@ extension SeamAssembledPlaces {
 					closedOnDeclaringType: declaringDeclaration >= 0 ? concreteType(of: declaringDeclaration) : nil,
 					reenteringType: loop.reenteringType,
 				))
+			}
+		}
+		// What another library type can’t hand its own place in a later round, it can’t hand what stands beneath the place either,
+		// however many libraries further down. The step after a fill’s is the fill’s own frame, and what it builds comes after.
+		for (position, step) in walk.route.enumerated() {
+			guard case let .fill(fill, _) = step.kind else { continue }
+			for declaration in GenerationWork.taking(memo.declarationsReboundByCycles(ofFill: fill, at: step.level, on: walk, in: world), by: .findingValuesLeftOutOfLevels) where isTold(declaration.property.label, atFrame: position + 2, isThroughFill: true) {
+				labelsOfReentries.insert(declaration.property.label)
+				reentries.append(declaration)
 			}
 		}
 		return reentries

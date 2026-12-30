@@ -490,6 +490,16 @@ extension SeamSignature.Hole {
 		}
 	}
 
+	/// What calls that open the library type again hide of what fills the place on any way, and so of a place beneath that fill.
+	var reenteringCallDeclarationsBeneathFill: [ReenteringCallDeclaration] {
+		reenteringCallDeclarations + factsOfOtherWays.flatMap(\.reenteringCallDeclarations)
+	}
+
+	/// The same of the places whose fills make such calls.
+	var reenteringPlaceFieldsBeneathFill: [ReenteringPlaceField] {
+		reenteringPlaceFields + factsOfOtherWays.flatMap(\.reenteringPlaceFields)
+	}
+
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
