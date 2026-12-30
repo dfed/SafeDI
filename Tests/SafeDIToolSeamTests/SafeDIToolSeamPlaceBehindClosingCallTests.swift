@@ -213,7 +213,7 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		    }
 
 		    nonisolated public enum SafeDISendableScope_Leaf {
-		        nonisolated public struct yard_porchBuilder_Sendable_Values: Sendable {}
+		        nonisolated public struct yard_porchBuilder_Sendable_Values: Sendable { public init() {} }
 
 		        nonisolated public struct bench_Sendable_Values: Sendable {}
 

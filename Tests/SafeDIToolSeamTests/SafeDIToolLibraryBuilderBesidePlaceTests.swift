@@ -65,6 +65,20 @@ struct SafeDIToolLibraryBuilderBesidePlaceTests: ~Copyable {
 		try await compareWithOneModule(Tree(orderOfLoft: ["window", "gate", "porch"], orderOfRoom: ["window", "gate"], isWindowReadByPole: true, isGateReadByPane: false))
 	}
 
+	/// `Loft` holds 65 windows, more than are followed at once, and `Room` declares all of them or all but the last, which the
+	/// app’s `Leaf` then reads in `Room`’s `door`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPlacesWhatStandsBeforeThem_whenTypeHoldsMoreThan64PlacesBesideTheBuilder(isLastWindowReadByLeaf: Bool) async throws {
+		try await compareWithOneModule(Tree(
+			orderOfLoft: ["window", "gate", "porch"],
+			orderOfRoom: isLastWindowReadByLeaf ? ["window", "door", "gate"] : ["window", "gate"],
+			placeOfRoom: isLastWindowReadByLeaf ? "door" : "window",
+			furtherWindows: 64,
+			isLastWindowOfLoftAlone: isLastWindowReadByLeaf,
+		))
+	}
+
 	// MARK: Growth
 
 	/// `Loft` and `Room` hold as many windows as `Room` stands deep, so that the labels followed and the ways between the types
@@ -99,6 +113,8 @@ struct SafeDIToolLibraryBuilderBesidePlaceTests: ~Copyable {
 		var isGateReadByPane = true
 		/// How many more windows `Loft` and `Room` hold each.
 		var furtherWindows = 0
+		/// Whether `Room` lacks the last of those windows, and what fills its `door` reads it.
+		var isLastWindowOfLoftAlone = false
 		/// How many types stand between `Pole` and `Room`.
 		var passages = 0
 
@@ -111,7 +127,7 @@ struct SafeDIToolLibraryBuilderBesidePlaceTests: ~Copyable {
 		var app: LibraryOwnTreeApp {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 			let numbers = (0..<furtherWindows).map(String.init)
-			func properties(in order: [String]) -> [String] {
+			func properties(in order: [String], furtherWindows numbers: [String]) -> [String] {
 				order.flatMap { label in
 					switch label {
 					case "gate":
@@ -125,7 +141,8 @@ struct SafeDIToolLibraryBuilderBesidePlaceTests: ~Copyable {
 					}
 				}
 			}
-			let readsWindow = "@Received(onlyIfAvailable: true) let window: (any Window)?"
+			let numberOfWindowRead = isLastWindowOfLoftAlone ? numbers.last ?? "" : ""
+			let readsWindow = "@Received(onlyIfAvailable: true) let window\(numberOfWindowRead): (any Window\(numberOfWindowRead))?"
 			let readsGate = "@Received(onlyIfAvailable: true) let gate: \(builder)<Gate>?"
 			let typesToRoom = (0..<passages).map { "Passage\($0)" } + ["Room"]
 			return LibraryOwnTreeApp(
@@ -140,10 +157,10 @@ struct SafeDIToolLibraryBuilderBesidePlaceTests: ~Copyable {
 				\(type.type("Porch", isLibraryType: true, ["@Instantiated let shed: Shed"]))
 				// module: Houses package: shop
 				import Shapes
-				\(type.type("Room", properties(in: orderOfRoom)))
+				\(type.type("Room", properties(in: orderOfRoom, furtherWindows: isLastWindowOfLoftAlone ? numbers.dropLast() : numbers)))
 				\((0..<passages).map { type.type("Passage\($0)", ["@Instantiated let next: Instantiator<\(typesToRoom[$0 + 1])>"]) }.joined(separator: "\n"))
 				\(type.type("Pole", conformance: "Post", fulfilling: "Post", (isWindowReadByPole ? [readsWindow] : []) + ["@Instantiated let room: Instantiator<\(typesToRoom[0])>"]))
-				\(type.type("Loft", properties(in: orderOfLoft)))
+				\(type.type("Loft", properties(in: orderOfLoft, furtherWindows: numbers)))
 				\(type.type("House", isLibraryType: true, ["@Instantiated let loft: Instantiator<Loft>"]))
 				// module: App package: shop
 				import Shapes

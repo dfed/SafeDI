@@ -663,8 +663,20 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
-			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on
-			/// (`DependencyTreeGenerator.CallPassingUpPlaces.areLevelsHandedOn`). A library that passes the place up again tells
+			/// The labels that the fills of `placesInTree` receive and no type above the seam would hold
+			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`). The declaration can still move within its type, before any sibling
+			/// that has none of them. Empty in a module's file, since only the module that fills the places knows its fills.
+			var labelsOnlySeamHolds: Set<String> {
+				get {
+					storage.values.labelsOnlySeamHolds
+				}
+				set {
+					changeValues { $0.labelsOnlySeamHolds = newValue }
+				}
+			}
+
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on,
+			/// or the level of the type that declares it (`DependencyTreeGenerator.CallPassingUpPlaces.nearestPathDeclarations`). A library that passes the place up again tells
 			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
 			public internal(set) var isHandedOn: Bool {
 				get {
@@ -704,6 +716,7 @@ public struct SeamSignature: Sendable {
 				var labelsHeldAboveSeam = Set<String>()
 				var placesInTree = [Site]()
 				var holdsPlaceFilledElsewhere = false
+				var labelsOnlySeamHolds = Set<String>()
 				var isHandedOn = false
 				var isReadFromRecord = false
 			}
@@ -1861,9 +1874,10 @@ public struct SeamSignature: Sendable {
 	/// seam's own tree.
 	public let holes: [Hole]
 	/// Whether the module that declares the seam has a library type with a required place beneath a fulfiller’s own level
-	/// (`hasRequiredPlaceBeneathFulfillersLevel`), or its library types call one of such a module. A module that sees the seam then
-	/// leaves no place `nil` where filling it is an error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither
-	/// the call shape nor the guard covers it.
+	/// (`hasRequiredPlaceBeneathFulfillersLevel`) or a loop of library types that SafeDI 2.4.6 refused (`LoopsRefusedBefore`), or
+	/// its library types call one of such a module. A module that sees the seam then leaves no place `nil` where filling it is an
+	/// error (`PlacesLeftNil`). It says nothing of how the seam is called, so neither the call shape nor the guard
+	/// covers it.
 	public internal(set) var isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
 	/// more than one set.
@@ -1906,16 +1920,37 @@ public struct SeamSignature: Sendable {
 		Self.sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
 	}
 
+	/// Each scope enum with the enums that SafeDI 2.4.6 made its level lead to, in the order the signature lists them: not one
+	/// beneath a fulfiller’s own level, nor one that leads through a place it never asked for (`sitesBefore()`).
+	func levelsLedToBefore() -> [(key: ScopeEnum.Key, levels: [ScopeEnum.Key])] {
+		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let keysLeadingToPlaces = Self.keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		return scopeEnums.map { scopeEnum in
+			(scopeEnum.key, scopeEnum.cases.compactMap { enumCase in
+				switch enumCase.kind {
+				case .place:
+					nil
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _):
+					innerKey
+				case let .fill(filledKey, _, innerKey, _, _):
+					filledKey.seamType != scopeEnum.key.describedType && Self.fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) ? innerKey : nil
+				}
+			})
+		}
+	}
+
+	/// Whether a case fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the place filled answers, or
+	/// the case for one that no caller is handed.
+	private static func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key, in enumsByKey: [ScopeEnum.Key: ScopeEnum], keysLeadingToPlaces: Set<ScopeEnum.Key>) -> Bool {
+		enumsByKey[placeKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(placeKey)
+	}
+
 	/// `sitesBefore()` of the signature whose builders and scope enums a call holds (`CalledBuilders`): one rule for the
 	/// driver, which leaves a refused fill out, and for the facts, which then ask the caller for nothing the fill reads
 	/// (`FillsOfCall.edgesOfPlacesThatCanStayNil()`).
 	static func sitesBefore(ofPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> SitesBefore {
 		let keysLeadingToPlaces = keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
-		/// Whether a case of the enum of `key` fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the
-		/// place filled answers, or the case for one that no caller is handed.
-		func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key) -> Bool {
-			enumsByKey[placeKey] == nil ? !enumCase.fillsPlaceNeverAskedForBefore : keysLeadingToPlaces.contains(placeKey)
-		}
 		func sitesReached(from keys: [ScopeEnum.Key]) -> Set<Hole.Site> {
 			var sites = Set<Hole.Site>()
 			var visitedKeys = Set<ScopeEnum.Key>()
@@ -1932,7 +1967,7 @@ public struct SeamSignature: Sendable {
 					     let .inner(innerKey, _, _):
 						keysToVisit.append(innerKey)
 					case let .fill(filledKey, _, innerKey, _, _):
-						if filledKey.seamType != visitedKey.describedType, fillsPlaceAskedForBefore(enumCase, placeKey: filledKey) {
+						if filledKey.seamType != visitedKey.describedType, fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) {
 							keysToVisit.append(innerKey)
 						}
 					}
@@ -2356,6 +2391,15 @@ public struct SeamSignature: Sendable {
 				case .inner: true
 				case .place, .nested, .fill: false
 				}
+			}
+
+			/// Whether code of every module can read the member of the case, though it takes a struct: the struct is empty, and its
+			/// initializer is `public`. A module that sees this one's library makes the levels of a loop's later rounds from the
+			/// members that a fill is read through, inside `@Sendable` functions, where nothing hands it a struct that this module
+			/// made.
+			func isReadByOtherModules(inSendableEnum: Bool) -> Bool {
+				guard case .fill = kind else { return false }
+				return inSendableEnum && values == nil
 			}
 
 			/// The sites of the place the case is, or none where it holds a level.
@@ -2842,7 +2886,7 @@ public struct SeamSignature: Sendable {
 		public struct Hole: Hashable, Sendable {
 			public let callShape: CallShape.Hole
 			public let uncarried: Set<Property>
-			/// Those of `uncarried` that a library type on the way hands on (`UncarriedDeclaration.isHandedOn`).
+			/// Those of `uncarried` that a library type on the way or their own level hands on (`UncarriedDeclaration.isHandedOn`).
 			public let handedOn: Set<Property>
 			public let reenteredByCycle: Set<Property>
 			public let reenteredByCall: Set<Property>
@@ -3662,15 +3706,17 @@ public struct SeamResolution: Sendable {
 		public let storedPlans: StoredPublicMockPlans?
 	}
 
-	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
+	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
 		self.carriesUnreadTypeComment = carriesUnreadTypeComment
 		self.generatesPlainDependencyTreeInitializers = generatesPlainDependencyTreeInitializers
 		self.foreignDeclarationsSeenByModule = foreignDeclarationsSeenByModule
+		self.moduleNamesSeenByModule = moduleNamesSeenByModule
 		self.currentModule = currentModule
 		self.currentModuleMockCondition = currentModuleMockCondition
 		self.generatedSeams = generatedSeams
 		self.foreignSeams = foreignSeams
 		self.foreignPublicMocks = foreignPublicMocks
+		foreignDeclarationsByModuleName = moduleNamesSeenByModule == nil ? [:] : Self.declarationsByModuleName(seams: foreignSeams, publicMocks: foreignPublicMocks)
 		self.callersComputeFromTargetGraph = callersComputeFromTargetGraph
 		self.callersVisibleInstantiables = callersVisibleInstantiables
 		self.callersVisiblePlainTypeDeclarations = callersVisiblePlainTypeDeclarations
@@ -3703,6 +3749,31 @@ public struct SeamResolution: Sendable {
 	/// `foreignPublicMocks` hold every module's. A seam or public mock only a view holds is never in the global maps,
 	/// which this module's own trees read by type: a type of this module's that shares its name is never taken for it.
 	public let foreignDeclarationsSeenByModule: [String: ForeignDeclarations]?
+	/// Under the plugin's target graph, the names of the modules whose declarations a module sees, itself included; `nil`
+	/// under a build system that runs `generate` once per module, whose views hold what each module sees. The global maps
+	/// hold the seams and public mocks of every module the graph lists, by type, so a module's own `internal` type would be
+	/// taken for the seam of its name that a module it doesn't depend on declares.
+	public let moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)?
+
+	/// Where `moduleNamesSeenByModule` is set, the seams and public mocks of the global maps by the module that declares them, so
+	/// that listing what one module sees doesn’t read those of every other. A type has one entry in each global map, so no two
+	/// modules here hold the same type.
+	private let foreignDeclarationsByModuleName: [String: ForeignDeclarations]
+
+	private static func declarationsByModuleName(seams: [TypeDescription: ForeignSeam], publicMocks: [TypeDescription: ForeignPublicMock]) -> [String: ForeignDeclarations] {
+		var declarations = [String: ForeignDeclarations]()
+		for (type, seam) in seams {
+			if let moduleName = seam.declaringModule.moduleName {
+				declarations[moduleName, default: ForeignDeclarations(seams: [:], publicMocks: [:])].seams[type] = seam
+			}
+		}
+		for (type, publicMock) in publicMocks {
+			if let moduleName = publicMock.declaringModule.moduleName {
+				declarations[moduleName, default: ForeignDeclarations(seams: [:], publicMocks: [:])].publicMocks[type] = publicMock
+			}
+		}
+		return declarations
+	}
 
 	/// The seams and public mocks a module sees among the modules it depends on, by concrete type.
 	public struct ForeignDeclarations: Sendable {
@@ -3711,16 +3782,24 @@ public struct SeamResolution: Sendable {
 			self.publicMocks = publicMocks
 		}
 
-		public let seams: [TypeDescription: ForeignSeam]
-		public let publicMocks: [TypeDescription: ForeignPublicMock]
+		public fileprivate(set) var seams: [TypeDescription: ForeignSeam]
+		public fileprivate(set) var publicMocks: [TypeDescription: ForeignPublicMock]
 	}
 
 	/// The seams and public mocks a nested computation of the signatures of `moduleName`'s seams and public mocks reads,
 	/// which are those that module's own run read: from the views under a build system that runs `generate` once per
-	/// module, and from the global maps under the target graph.
+	/// module, and under the target graph from the global maps, of the modules it depends on alone.
 	public func foreignDeclarations(seenByModuleNamed moduleName: String) -> ForeignDeclarations {
 		if let foreignDeclarationsSeenByModule {
 			foreignDeclarationsSeenByModule[moduleName] ?? ForeignDeclarations(seams: [:], publicMocks: [:])
+		} else if let moduleNamesSeen = moduleNamesSeenByModule?(moduleName) {
+			moduleNamesSeen.reduce(into: ForeignDeclarations(seams: [:], publicMocks: [:])) { seen, moduleName in
+				if let declared = foreignDeclarationsByModuleName[moduleName] {
+					GenerationWork.record(declared.seams.count + declared.publicMocks.count, by: .listingLibraryTypesAModuleSees)
+					seen.seams.merge(declared.seams) { first, _ in first }
+					seen.publicMocks.merge(declared.publicMocks) { first, _ in first }
+				}
+			}
 		} else {
 			ForeignDeclarations(seams: foreignSeams, publicMocks: foreignPublicMocks)
 		}
@@ -3737,6 +3816,7 @@ public struct SeamResolution: Sendable {
 			foreignSeams: foreignDeclarations.seams,
 			foreignPublicMocks: foreignDeclarations.publicMocks,
 			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule,
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
 			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,

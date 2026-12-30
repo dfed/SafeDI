@@ -242,7 +242,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.listingLabelsOfPresentedWays, default: 0] } == [24, 112, 480])
 		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [236, 436, 1_028] : [156, 272, 600]))
-		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [152, 360, 968] : [62, 154, 434]))
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [168, 392, 1_032] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
 		#expect(work.map { $0[.makingDeclarationsPlacesLack, default: 0] } == [88, 296, 1_096])
 	}
