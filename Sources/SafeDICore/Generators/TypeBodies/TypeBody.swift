@@ -65,6 +65,10 @@ struct TypeBody: Sendable {
 		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
 		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
 		var isRenamedBesideReceive = false
+		/// Whether a type renames the value as an optional (`ofType: Lamp?.self`), where a public mock's type may forward it as
+		/// one, or a place that a public mock takes a builder for may hold it. Such a rename names what is forwarded or what the
+		/// place holds, and not the override that `mock()` takes in front of it (`TypeBody.ValueOrigin.declaredByTypeBesideOverride`).
+		var isRenamedAsOptional = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -324,6 +328,11 @@ struct TypeBody: Sendable {
 			/// entered say that the value of the given number is hidden (`TypeBodies.valuesKeptByLoops(_:)`). It binds no
 			/// dependency of the type.
 			case keptByLoop(read: Int32, hiddenAs: Int32)
+			/// What the types beneath a type of a public mock get for the place bound just before the item, which the type
+			/// instantiates only if available and nothing in the module builds: the override that a test sets, by the read of the
+			/// given index, or else what the place holds (`TypeBodies.leaveOutOverridesBesidePlaces()`). It binds no dependency
+			/// of the type, and is written only where some type reads it.
+			case besidePlace(read: Int32)
 		}
 
 		let property: Property
@@ -408,7 +417,8 @@ struct TypeBody: Sendable {
 		/// Whether another module's public mock, which the body calls, receives the value itself. A builder the call hands on
 		/// for a place of that mock is no such value.
 		var isReceivedByCalledMock = false
-		/// Whether the type reads the value only to hand it to the builder of a place, which may read it and may not.
+		/// Whether the type reads the value only to hand it to the builder of a place, which may read it and may not. The builder
+		/// gets what the type itself holds.
 		var isHandedToPlace = false
 	}
 
@@ -1391,6 +1401,10 @@ struct TypeBody: Sendable {
 	var loopOfCalls: Int32 = -1
 	/// Whether the body calls itself, directly or through others.
 	var isInLoopOfCalls = false
+	/// Whether the body has an item that stands for a place's value beneath its type (`Item.Kind.besidePlace`).
+	var bindsBesidePlace = false
+	/// Whether the body calls, directly or through others, a body that has such an item (`TypeBodies.markBodiesAbovePlaces()`).
+	var isAboveBesidePlace = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
 	/// The indexes of `calls` in the order a type’s configuration lists what they build: that of a tree without places, since
