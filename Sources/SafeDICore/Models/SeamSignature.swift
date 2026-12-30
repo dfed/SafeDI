@@ -2523,10 +2523,10 @@ public struct SeamSignature: Sendable {
 			/// library’s, whose member can’t say `sending`, so the seam gives that level to the actor unchecked
 			/// (`TypeBodies.markLevelsSentToActors()`), and only the app that makes the level can check what its objects share.
 			public var isLevelInPlaceTakenByActor = false
-			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
-			/// the case is in a loop that leads from the actor back through another library type
-			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Only the seam’s own module, which
-			/// declares the member, reads it: `false` in an enum read from a file.
+			/// Whether the level the case holds goes to an actor in a loop that leads from the actor back through another library
+			/// type (`DependencyTreeGenerator.markingLevelsTakenInLoops(of:libraryTypesOfLoop:)`): the seam reads a level that is
+			/// handed values before the actor’s builder, which would keep them. Only the seam’s own module, which calls the member,
+			/// reads it: `false` in an enum read from a file.
 			var isLevelOfLoopTakenByActor = false
 		}
 
