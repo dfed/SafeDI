@@ -135,8 +135,10 @@ private struct LevelsRecordReader {
 			waysToLevels.append(wayToLevel)
 			let level = record.levels[reached.levels[index].opening.level]
 			let formsInLevel = withholding(labelsOfLevelAt: reached.levels[index].opening.level, from: reached.levels[index].forms)
+			// A called library's own builder may be `@Sendable` beneath a plain one of the record's, whose place it is all the same.
+			let isSendable = record.builders[reached.levels[index].opening.builder].enumKey.isSendable
 			for (position, member) in level.members.enumerated() {
-				if case let .place(place?) = member.kind, places?.contains(LevelsRecord.BuiltPlace(caseKey: level.fillCaseKey(of: member), isSendable: reached.levels[index].opening.isSendable)) != false {
+				if case let .place(place?) = member.kind, places?.contains(LevelsRecord.BuiltPlace(caseKey: level.fillCaseKey(of: member), isSendable: isSendable)) != false {
 					holes.append(hole(of: place, at: position, ofLevelAt: index, reachedBy: wayToLevel, handing: formsInLevel, in: reached))
 				}
 			}
