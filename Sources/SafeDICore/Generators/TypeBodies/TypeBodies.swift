@@ -3055,15 +3055,16 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where the type of a public mock forwards it
-	/// so and `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app. In a loop of
-	/// which one type instantiates the value itself, 2.4.6 hands the rename the override.
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where a mocked type forwards it so and
+	/// `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app. 2.4.6 hands the rename
+	/// the override in a loop of which one type instantiates the value itself, and in an ordinary mock without a loop. In a
+	/// loop of an ordinary mock its answer follows from how it writes the loop's functions.
 	///
-	/// The work grows with the values of public mocks that offer overrides and, in a module that has such a mock, with the
-	/// bodies' items.
+	/// The work grows with the values of mocks that offer overrides and, in a module that has such a mock, with the bodies'
+	/// items.
 	private mutating func readRenamesOfForwardedOptionals() {
 		var forwarded = Set<Property>()
-		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable && bodies[root].scope.instantiable.generateMock == .public {
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
 			let body = bodies[root]
 			GenerationWork.record(body.forwarded.count, by: .answeringReadsFromAbove)
 			forwarded.formUnion(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .declaredByTypeBesideOverride }.map { body.forwarded[$0].asUnwrappedProperty })
@@ -3281,7 +3282,8 @@ struct TypeBodies: Sendable {
 	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
 	/// capture it. So does a body that some mock’s root hands `nil` for the one and an override for the other
 	/// (`leaveOutOverridesOfDeclaredValues()`), or an override for the one and what the mock makes behind it for the other
-	/// (`handValuesMadeBehindOverrides()`), and each body that hands the two on.
+	/// (`handValuesMadeBehindOverrides()`), or the forwarded value for the one and `nil` for the other, past a type that leaves
+	/// the optional `nil` itself (`valuesInOrder(_:for:at:in:)`), and each body that hands the two on.
 	///
 	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
@@ -3307,7 +3309,9 @@ struct TypeBodies: Sendable {
 				steps += call.answers.count
 				for (row, answer) in call.answers.enumerated() {
 					let called = RowOfBody(body: Int(call.body), row: row)
-					if let own = ownRows[called], answer != .nothing && call.answers[own] == .nothing || call.forms[own].contains(.isBehindOverride) {
+					guard let own = ownRows[called] else { continue }
+					let isRenamedPastOwnOptional = answer == .nothing && call.answers[own] != .nothing && values[Int(bodies[called.body].rows[row].value)].isRenamedAsOptional
+					if isRenamedPastOwnOptional || answer != .nothing && call.answers[own] == .nothing || call.forms[own].contains(.isBehindOverride) {
 						rowsKeptApart.append(called)
 					}
 				}
