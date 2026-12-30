@@ -344,6 +344,7 @@ struct TypeBodies: Sendable {
 			leaveOutUnusedRows(rowsNotHandedOn)
 			markRowsHiddenFromReaders()
 			leaveOutOverridesOfDeclaredValues()
+			handValuesMadeBehindOverrides()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -1983,6 +1984,7 @@ struct TypeBodies: Sendable {
 		if forMockGeneration {
 			takeValuesBesideLazyWrappers()
 			readRenamesBesideReceives()
+			readRenamesOfForwardedOptionals()
 		}
 		for index in bodies.indices {
 			// A level's or a call's items are what its function hands a builder, which no read finds: a level's member hands
@@ -2976,10 +2978,13 @@ struct TypeBodies: Sendable {
 
 	/// Hands what a mock root builds before an item it also takes a parameter for that parameter, where a type beneath reads
 	/// the item's value only if available: the caller passes in what production builds above the mocked type, which such a
-	/// type reads. So does what the mocked type instantiates. A type the root builds for one above it, which itself reads the
-	/// value, still gets `nil`: production builds the two side by side, and binds the item later.
+	/// type reads. So does what the mocked type instantiates.
 	///
-	/// The work grows with what each such root's own calls hand, and with the reads of the types it calls.
+	/// Two kinds of what the root builds for types beneath still get `nil`: what itself reads the value, and what the item
+	/// needs. Production builds the two side by side, and binds the item later.
+	///
+	/// The work grows with what each such root's own calls hand, with the reads of the types it calls, and, for each item whose
+	/// value a type beneath reads so, with the root's items.
 	private mutating func readParametersOfItemsBoundLater() {
 		var steps = 0
 		for root in roots where !bodies[root].parametersOfItems.isEmpty {
@@ -2991,6 +2996,8 @@ struct TypeBodies: Sendable {
 				}
 			}
 			let dependencies = bodies[root].scope.instantiable.dependencies
+			lazy var itemsNeededByItem = itemsNeededByItem(ofRoot: root)
+			var itemsNeededByParameter = [Int: Set<Int32>]()
 			for (position, call) in bodies[root].calls.enumerated() {
 				let called = bodies[Int(call.body)]
 				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
@@ -3013,6 +3020,11 @@ struct TypeBodies: Sendable {
 						guard bodies[root].forwarded[parameter] != ownParameter,
 						      let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter])
 						else { continue }
+						if !isInstantiatedByType {
+							let itemsNeeded = itemsNeededByParameter[parameter] ?? itemsNeeded(byItemOf: bodies[root].forwarded[parameter], ofRoot: root, needing: itemsNeededByItem)
+							itemsNeededByParameter[parameter] = itemsNeeded
+							guard !itemsNeeded.contains(call.spot) else { continue }
+						}
 						bodies[root].calls[position].answers[row] = .forwarded(Int32(parameter))
 						bodies[root].calls[position].forms[row] = form
 						break
@@ -3021,6 +3033,42 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The item of the body `root` that it takes `parameter` for, and every item that this one can't be built without.
+	private func itemsNeeded(byItemOf parameter: Property, ofRoot root: Int, needing itemsNeededByItem: [[Int32]]) -> Set<Int32> {
+		let items = bodies[root].items
+		var pending = items.indices.filter { ScopeGenerator.publicMockParameterProperty(of: items[$0].property) == parameter }.map(Int32.init)
+		var steps = items.count
+		var needed = Set(pending)
+		while let item = pending.popLast() {
+			steps += itemsNeededByItem[Int(item)].count
+			pending.append(contentsOf: itemsNeededByItem[Int(item)].filter { needed.insert($0).inserted })
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return needed
+	}
+
+	/// By item of the body `root`: the items that it can't be built without. The last entry holds what the root's own
+	/// initializer takes.
+	private func itemsNeededByItem(ofRoot root: Int) -> [[Int32]] {
+		var itemsNeeded = [[Int32]](repeating: [], count: bodies[root].items.count + 1)
+		var steps = bodies[root].reads.count
+		for read in bodies[root].reads where read.isRequired {
+			if case let .item(item) = read.answer {
+				itemsNeeded[Int(read.spot)].append(item)
+			}
+		}
+		for call in bodies[root].calls {
+			steps += call.answers.count
+			for (row, answer) in zip(bodies[Int(call.body)].rows, call.answers) where row.isRequired {
+				if case let .item(item) = answer {
+					itemsNeeded[Int(call.spot)].append(item)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return itemsNeeded
 	}
 
 	/// Marks each value that a type instantiates and nothing in the module builds, where some type declares a lazy wrapper of
@@ -3081,6 +3129,31 @@ struct TypeBodies: Sendable {
 				var value = values[Int(bodies[index].reads[position].value)]
 				value.isRenamedBesideReceive = true
 				bodies[index].reads[position].value = self.index(of: value)
+			}
+		}
+	}
+
+	/// Marks each value that a type renames as an optional (`ofType: Lamp?.self`), where the type of a public mock forwards it
+	/// so and `mock()` takes an override in front of it: such a rename names the forwarded value, as in an app. In a loop of
+	/// which one type instantiates the value itself, 2.4.6 hands the rename the override.
+	///
+	/// The work grows with the values of public mocks that offer overrides and, in a module that has such a mock, with the
+	/// bodies' items.
+	private mutating func readRenamesOfForwardedOptionals() {
+		var forwarded = Set<Property>()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable && bodies[root].scope.instantiable.generateMock == .public {
+			let body = bodies[root]
+			GenerationWork.record(body.forwarded.count, by: .answeringReadsFromAbove)
+			forwarded.formUnion(body.forwarded.indices.lazy.filter { body.origin(ofForwarded: Int32($0)) == .declaredByTypeBesideOverride }.map { body.forwarded[$0].asUnwrappedProperty })
+		}
+		guard !forwarded.isEmpty else { return }
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count }, by: .answeringReadsFromAbove)
+		for index in bodies.indices {
+			for item in bodies[index].items {
+				guard case let .alias(fulfilling, read, _, _) = item.kind, fulfilling.typeDescription.isOptional, !bodies[index].reads[Int(read)].isUnprovided, forwarded.contains(fulfilling.asUnwrappedProperty) else { continue }
+				var value = values[Int(bodies[index].reads[Int(read)].value)]
+				value.isRenamedAsOptional = true
+				bodies[index].reads[Int(read)].value = self.index(of: value)
 			}
 		}
 	}
@@ -3270,12 +3343,23 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Hands the types beneath a mock's root what the mock makes, behind the override that a test may set
+	/// (`valuesMadeBehindOverrides()`).
+	private mutating func handValuesMadeBehindOverrides() {
+		for (root, call, row, item, override) in valuesMadeBehindOverrides() {
+			bodies[root].overridesBeforeMadeValues[item] = override
+			bodies[root].calls[call].answers[row] = .item(item)
+			bodies[root].calls[call].forms[row].insert(.isBehindOverride)
+		}
+	}
+
 	/// Joins the row of what is read past a type that instantiates a value only if available, where nothing builds it
 	/// (`TypeBody.ReadValue.passesUnprovided`), with the row of what such a type itself gets, or else the row of the value
 	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
 	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
 	/// capture it. So does a body that some mock’s root hands `nil` for the one and an override for the other
-	/// (`leaveOutOverridesOfDeclaredValues()`), and each body that hands the two on.
+	/// (`leaveOutOverridesOfDeclaredValues()`), or an override for the one and what the mock makes behind it for the other
+	/// (`handValuesMadeBehindOverrides()`), and each body that hands the two on.
 	///
 	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
@@ -3299,9 +3383,9 @@ struct TypeBodies: Sendable {
 		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
 			for call in bodies[root].calls {
 				steps += call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer != .nothing {
+				for (row, answer) in call.answers.enumerated() {
 					let called = RowOfBody(body: Int(call.body), row: row)
-					if let own = ownRows[called], call.answers[own] == .nothing {
+					if let own = ownRows[called], answer != .nothing && call.answers[own] == .nothing || call.forms[own].contains(.isBehindOverride) {
 						rowsKeptApart.append(called)
 					}
 				}

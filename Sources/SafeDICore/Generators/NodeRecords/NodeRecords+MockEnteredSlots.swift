@@ -61,7 +61,7 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	var tellsConstructionsApart = false
 	/// Whether some type hides a value that a test sets from what it builds in a loop (`TypeBodies.valuesKeptByLoops(_:)`).
 	var hidesValues = false
-	/// Whether some such value stays hidden at a place entered before (`TypeBody.Call.valuesBuilt`).
+	/// Whether some such value stays hidden at a place entered before (`TypeBody.Call.valuesHiddenForGood`).
 	var keepsValuesHidden = false
 	/// How many slots the calls enter, and walk keys these share, numbered after them: a call names each by its position.
 	let slotCount: Int
