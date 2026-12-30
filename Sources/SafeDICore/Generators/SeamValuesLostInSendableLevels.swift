@@ -27,6 +27,10 @@
 struct SeamValuesLostInSendableLevels {
 	/// Each value is followed down each level once, so the work grows with the cases of the levels times the values lost.
 	init(scopeEnums: [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]) {
+		guard scopeEnums.contains(where: \.key.isSendable) else {
+			valuesBySite = [:]
+			return
+		}
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var toFollow = [(level: SeamSignature.ScopeEnum.Key, value: SeamSignature.Hole.Field)]()
 		var work = 0
