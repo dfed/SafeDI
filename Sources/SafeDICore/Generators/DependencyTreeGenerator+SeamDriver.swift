@@ -531,7 +531,14 @@ extension DependencyTreeGenerator {
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules
 		// that call the seams (`SeamResolution.ForeignSeam.storedSignature`).
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
-			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
+			seamRoots[seamType].map { seamRoot in
+				var signature = seamRoot?.signature
+				if let holes = signature?.holes {
+					let holeTypesEmpty = bodies.holeTypesEmptyInLaterRounds[seamType] ?? []
+					signature?.holeTypesEmptyInLaterRounds = holeTypesEmpty.isEmpty ? [] : holes.map(\.holeType).uniqued().filter(holeTypesEmpty.contains)
+				}
+				return StoredSeamSignature(seamType: seamType, signature: signature)
+			}
 		}
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
@@ -875,11 +882,14 @@ extension DependencyTreeGenerator {
 	/// fills it.
 	///
 	/// Such a round gets `nil` without a word. The library's own run can't refuse it, since the place is right as long as
-	/// nothing fills it, so the module that fills it asks the library's module (`holeTypesEmptyInLaterRounds(of:calling:)`):
-	/// once for each module, and only where the library type reaches a dependency loop.
+	/// nothing fills it, so the module that fills it is told. The library's file says which places those are
+	/// (`SeamSignature.holeTypesEmptyInLaterRounds`). Where this run read the library's sources instead, it works them out as that
+	/// module does (`holeTypesEmptyInLaterRounds(ofModule:declaring:seeing:calling:)`): once for each module, and only where the
+	/// library type reaches a dependency loop.
 	///
 	/// SafeDI 2.4.6 left the same `nil`, so an app that it built stays as it is: only one that it never built is refused
-	/// (`leavesNoPlaceNil(in:calling:foreignSeamRoots:)`).
+	/// (`leavesNoPlaceNil(in:calling:foreignSeamRoots:)`). That is asked first, so for an app that it built no library's
+	/// declarations are resolved again.
 	private func filledPlacesEmptyInLaterRounds(in world: SeamWorld, calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> [DependencyTreeGeneratorError.UnreachableOpenPlace] {
 		// The library types that hold each place, with the first type that fills it: the one that declares it and each on the way
 		// up to this module's call.
@@ -898,28 +908,21 @@ extension DependencyTreeGenerator {
 			// A module's seams are read from one declaration of each, so every map that holds one holds the same.
 			foreignSeams.merge(declarations.seams) { first, _ in first }
 		}
-		// Asked at the first library type that reaches a loop, since it reads library types that no tree of the module reaches.
-		var knownToLeaveNoPlaceNil: Bool?
-		var holeTypesByLibraryByModuleName = [String: [TypeDescription: Set<SeamSignature.HoleType>]]()
+		// Asked only where a loop may be met, since it reads library types that no tree of the module reaches.
+		guard Self.mayReachLoop(fromRoots: Set(fills.map(\.library)), in: typeDescriptionToFulfillingInstantiableMap),
+		      try await leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
+		else { return [] }
+		var holeTypesByLibrary = foreignSeamRoots.compactMapValues { $0?.signature.holeTypesEmptyInLaterRounds.map(Set.init) }
+		var modulesAsked = Set<String>()
 		var places = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (library, hole, location) in fills {
 			guard let foreignSeam = foreignSeams[library], let moduleName = foreignSeam.declaringModule.moduleName else { continue }
-			let holeTypesByLibrary: [TypeDescription: Set<SeamSignature.HoleType>]
-			if let known = holeTypesByLibraryByModuleName[moduleName] {
-				holeTypesByLibrary = known
-			} else {
+			if holeTypesByLibrary[library] == nil, modulesAsked.insert(moduleName).inserted {
 				let visible = try foreignSeam.visibleDeclarations()
 				let libraries = Set(foreignSeams.compactMap { $1.declaringModule.moduleName == moduleName ? $0 : nil })
-				let reachesLoop = Self.reachesLoop(fromRoots: libraries, in: visible.instantiables)
-				if reachesLoop, knownToLeaveNoPlaceNil == nil {
-					knownToLeaveNoPlaceNil = try await leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
+				if Self.reachesLoop(fromRoots: libraries, in: visible.instantiables) {
+					try await holeTypesByLibrary.merge(holeTypesEmptyInLaterRounds(ofModule: foreignSeam.declaringModule, declaring: libraries, seeing: visible, calling: foreignSeamRoots)) { stored, _ in stored }
 				}
-				holeTypesByLibrary = if reachesLoop, knownToLeaveNoPlaceNil == true {
-					try await holeTypesEmptyInLaterRounds(ofModule: foreignSeam.declaringModule, declaring: libraries, seeing: visible, calling: foreignSeamRoots)
-				} else {
-					[:]
-				}
-				holeTypesByLibraryByModuleName[moduleName] = holeTypesByLibrary
 			}
 			if holeTypesByLibrary[library]?.contains(hole.holeType) == true {
 				places.append(DependencyTreeGeneratorError.UnreachableOpenPlace(
@@ -935,6 +938,12 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return places
+	}
+
+	/// Whether a type that the trees rooted at `roots` build may be built again beneath itself in the module that declares one of
+	/// them: it is where `instantiables`, what this module sees, hold such a loop, and nothing is known where they lack a type.
+	private static func mayReachLoop(fromRoots roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable]) -> Bool {
+		typesReachable(fromRoots: roots, in: instantiables).contains { instantiables[$0] == nil } || reachesLoop(fromRoots: roots, in: instantiables)
 	}
 
 	/// Whether a type that the trees rooted at `roots` build is built again beneath itself.
