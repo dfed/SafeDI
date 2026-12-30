@@ -77,6 +77,7 @@ extension LevelsRecord {
 										takingTypes[LoopParameter(takingType: type, property: field.property)].map(field.taken(byFunctionOf:)) ?? field
 									},
 									labelsBoundLater: values.labelsBoundLater,
+									runs: values.runs,
 								)
 							},
 							memberValuesTypeName: enumCase.memberValuesTypeName,
