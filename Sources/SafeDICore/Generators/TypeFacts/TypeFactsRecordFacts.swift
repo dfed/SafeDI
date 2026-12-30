@@ -146,8 +146,7 @@ struct TypeFactsRecordFacts {
 	/// the same facts, and the order records are reached in reaches no fact. It keeps each record alive, so no other record
 	/// takes its address while it lives, and it lives as long as the world being built, or its owner that hands it to every
 	/// world it builds: the module's type facts (`TypeFactsModuleSet`), and the mock driver's serial phase, which
-	/// hands one to the mock worlds' shared graph and every world it names a root from, then freezes it for the lowering
-	/// (`frozen()`).
+	/// hands one to the mock worlds' shared graph and every world it names a root from.
 	struct ByRecord {
 		init() {
 			module = nil
@@ -178,13 +177,9 @@ struct TypeFactsRecordFacts {
 		/// decides its fills' sendability of them (`TypeFactsFillSendability.recordDispatchers(of:)`), made the first time a
 		/// walk reaches the record, as its facts are: one entry per call record, which the fill sendability and what a seam
 		/// call's fills bind (`FillsOfCall.structBindingLabels(receivedByFillTarget:)`) each read, where each made the
-		/// dispatchers again. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches,
-		/// which the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read
-		/// them frozen.
+		/// dispatchers again. A frozen store holds none (`Frozen`): a store that reads one makes those of the calls its own
+		/// worlds reach.
 		mutating func callDispatchers(of scope: ConstructionScope) -> CallDispatchers {
-			if let dispatchers = module?.callDispatchers(of: scope) {
-				return dispatchers
-			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = dispatchersByRecord[key] {
 				return entry.dispatchers
@@ -219,12 +214,7 @@ struct TypeFactsRecordFacts {
 					factsByRecord[identifier] = (record, TypeFactsRecordFacts(of: ConstructionScope(table: table, record: record)))
 				}
 				GenerationWork.record(factsByRecord.count, by: .makingRecordFacts)
-				self.init(factsByRecord: factsByRecord, dispatchersByRecord: [:])
-			}
-
-			fileprivate init(factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)], dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]) {
 				self.factsByRecord = factsByRecord
-				self.dispatchersByRecord = dispatchersByRecord
 			}
 
 			/// The facts of `scope`'s record, or `nil` where no world the store built reached it.
@@ -232,13 +222,7 @@ struct TypeFactsRecordFacts {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
 			}
 
-			/// The dispatchers of `scope`'s record's call, or `nil` where the store froze none of it.
-			func callDispatchers(of scope: ConstructionScope) -> CallDispatchers? {
-				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
-			}
-
-			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
-			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]
+			private let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
 		}
 
 		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one

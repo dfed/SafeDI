@@ -319,7 +319,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCallPathLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
-		.collectingTypesOfATree: Unit(of: .tree, asserting: .listedDebt),
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.listingDeclarationsOnTheWayToCalls: Unit(of: .seam, asserting: .zeroWithoutSeams),

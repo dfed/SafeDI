@@ -1217,7 +1217,7 @@ public struct SeamSignature: Sendable {
 
 		private final class Storage: Sendable {
 			convenience init(_ fields: Fields) {
-				let fillCaseKey = "\(fields.scopeSeamType.asSource) \(fields.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? fields.scopeTypeName) \(fields.enumPlace?.caseName ?? "")"
+				let fillCaseKey = "\(fields.scopeSeamType.asSource) \(fields.enumPlace.map(\.enumType.asSource) ?? fields.scopeTypeName) \(fields.enumPlace?.caseName ?? "")"
 				self.init(fields, fillKey: "\(fillCaseKey) \(fields.sitePath.map(\.asSource).joined(separator: " "))", fillCaseKeyLength: fillCaseKey.utf8.count)
 			}
 
@@ -1704,13 +1704,9 @@ public struct SeamSignature: Sendable {
 			/// at the `@Sendable` root enum, whatever enum its own case is in.
 			public let isBuiltBySendableBuilder: Bool
 
-			/// The type of the enum whose case the place is, qualified by `seamType` when it is given.
-			func enumType(qualifiedBy seamType: TypeDescription?) -> TypeDescription {
-				let rootType: TypeDescription = if let seamType {
-					.nested(name: rootEnumTypeName ?? enumTypeName, parentType: seamType, generics: [])
-				} else {
-					.simple(name: rootEnumTypeName ?? enumTypeName, generics: [])
-				}
+			/// The type of the enum whose case the place is.
+			var enumType: TypeDescription {
+				let rootType = TypeDescription.simple(name: rootEnumTypeName ?? enumTypeName, generics: [])
 				if rootEnumTypeName == nil {
 					return rootType
 				} else {

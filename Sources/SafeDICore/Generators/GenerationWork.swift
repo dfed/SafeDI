@@ -99,12 +99,6 @@ public struct GenerationWork: Sendable {
 		/// Finding the forms of the levels' builders (`LevelBuilderForms`) reads each case twice, and each level once for each
 		/// way a place beneath it is spelled. It grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
-		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
-		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
-		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
-		/// places that share them; entered at every place, a tree of n layers of screens that each build every screen of the
-		/// next layer was visited once per path.
-		case collectingTypesOfATree
 		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
 		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
 		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for

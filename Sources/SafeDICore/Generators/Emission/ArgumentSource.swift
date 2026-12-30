@@ -22,8 +22,6 @@
 enum ArgumentSource: Hashable, Sendable {
 	/// The nearest declaration of `label`: a binding, or a parameter of the enclosing function.
 	case binding(label: String)
-	/// `nil`: the value is unavailable where the argument is passed.
-	case `nil`
 	/// A value a wrapper forwards, `spreadName`: the value itself where it is the only one, and otherwise its element named
 	/// `label`.
 	case forwardedSpread(label: String, isOnly: Bool, spreadName: String)
@@ -32,8 +30,6 @@ enum ArgumentSource: Hashable, Sendable {
 		switch self {
 		case let .binding(label):
 			label
-		case .nil:
-			"nil"
 		case let .forwardedSpread(label, isOnly, spreadName):
 			isOnly ? spreadName : "\(spreadName).\(label)"
 		}
@@ -60,14 +56,10 @@ struct CallArgument: Hashable, Sendable {
 }
 
 extension Initializer {
-	/// The arguments a construction with this initializer passes, given `dependencies`: `nil` for an unavailable
-	/// property, and otherwise the argument's own label, each in the initializer's order. An argument with a default
-	/// value that no dependency fulfills is left out.
-	func createInitializerArgumentList(
-		given dependencies: [Dependency],
-		unavailableProperties: Set<Property>? = nil,
-	) throws(GenerationError) -> String {
-		try createInitializerArguments(given: dependencies, unavailableProperties: unavailableProperties)
+	/// The arguments a construction with this initializer passes, given `dependencies`: each argument's own label, in the
+	/// initializer's order. An argument with a default value that no dependency fulfills is left out.
+	func createInitializerArgumentList(given dependencies: [Dependency]) throws(GenerationError) -> String {
+		try createInitializerArguments(given: dependencies)
 			.map(\.argument.spelled)
 			.joined(separator: ", ")
 	}
@@ -75,12 +67,11 @@ extension Initializer {
 	/// The arguments `createInitializerArgumentList` spells, each with the dependency it passes.
 	func createInitializerArguments(
 		given dependencies: [Dependency],
-		unavailableProperties: Set<Property>? = nil,
 		leavingOutArgumentsFulfilledByNone: Bool = false,
 	) throws(GenerationError) -> [(argument: CallArgument, dependency: Dependency)] {
 		try createDependencyAndArgumentBinding(given: dependencies, leavingOutArgumentsFulfilledByNone: leavingOutArgumentsFulfilledByNone).map {
 			(
-				argument: Self.argument($0.argument, passing: $0.dependency, unavailableProperties: unavailableProperties),
+				argument: CallArgument(label: $0.argument.label, source: .binding(label: $0.argument.innerLabel)),
 				dependency: $0.dependency,
 			)
 		}
@@ -102,22 +93,5 @@ extension Initializer {
 				(argument: CallArgument(label: argument.label, source: .binding(label: argument.innerLabel)), dependency: dependency)
 			}
 		}
-	}
-
-	/// `argument` of a generated call, passed `dependency`: `nil` where it is unavailable, and the property of
-	/// its label otherwise. It reads the
-	/// argument's labels alone, so a dependency is read alike whichever function's argument it is passed to: the
-	/// initializer's, or a hand-written mock's.
-	static func argument(
-		_ argument: Argument,
-		passing dependency: Dependency,
-		unavailableProperties: Set<Property>?,
-	) -> CallArgument {
-		let source: ArgumentSource = if let unavailableProperties, unavailableProperties.contains(dependency.property) {
-			.nil
-		} else {
-			.binding(label: argument.innerLabel)
-		}
-		return CallArgument(label: argument.label, source: source)
 	}
 }
