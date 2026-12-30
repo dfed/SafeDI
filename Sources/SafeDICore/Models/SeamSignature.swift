@@ -768,7 +768,7 @@ public struct SeamSignature: Sendable {
 		/// built again receives that declaration through the function's parameter; a fill, which reads the scope struct or
 		/// the caller's scope, reads the same value at every level of the cycle.
 		public struct CycleReentryDeclaration: Codable, Hashable, Sendable {
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription, reenteringType: TypeDescription, calledSeamType: TypeDescription? = nil, placeIsInFurtherSendableFunction: Bool = false) {
+			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription, reenteringType: TypeDescription, calledSeamType: TypeDescription? = nil, placeIsInFurtherSendableFunction: Bool = false, isHandedToOptionalReads: Bool = false) {
 				self.property = property
 				self.declaringType = declaringType
 				self.declarationLocation = declarationLocation
@@ -779,6 +779,7 @@ public struct SeamSignature: Sendable {
 				self.reenteringType = reenteringType
 				self.calledSeamType = calledSeamType
 				self.placeIsInFurtherSendableFunction = placeIsInFurtherSendableFunction
+				self.isHandedToOptionalReads = isHandedToOptionalReads
 			}
 
 			/// Where a loop leaves the place that `ownerType` declares for `property` `nil` (`declarationLeavingNil`).
@@ -823,6 +824,9 @@ public struct SeamSignature: Sendable {
 			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
 			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
+			/// Whether a fill that takes an optional value reads the one of its own level all the same: a library type on the way takes
+			/// it as an optional value itself and hands it on, while a fill that requires the value reads its caller’s own.
+			public let isHandedToOptionalReads: Bool
 			/// Whether the declaration was read from another module's file, which holds its label alone, as
 			/// `UncarriedDeclaration.isReadFromRecord`: `property` then has no type that says what it gives a reader.
 			var isReadFromRecord = false

@@ -63,9 +63,9 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_marksLabelsOfEarlierRoundsInProportionToLabels_whenLoopComesBackThroughFill() async throws {
 		let steps = try await work(by: .comparingFormsOfSeamWays, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.titlesHandedRoundTheRing)
-		// A label adds 340, 500 and 820, in proportion to the types. What the types add without labels grows with their square: each is
+		// A label adds 337, 497 and 817, in proportion to the types. What the types add without labels grows with their square: each is
 		// compared with those above it, as in every chain of types (`SafeDIToolLibraryOwnTreeHandOverGrowthTests`).
-		#expect(steps == [[6_032, 6_712, 8_072], [10_762, 11_762, 13_762], [24_058, 25_698, 28_978]])
+		#expect(steps == [[5_970, 6_644, 7_992], [10_688, 11_682, 13_670], [23_960, 25_594, 28_862]])
 	}
 
 	/// Each `Cellar` passes the levels of every `Hall` along, so whether a later round finds its levels is asked for each pair.
@@ -75,7 +75,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
 		// The last eight cellars add 496, 1,022 and 3,358, twice as much as the four before them or a little more. What the halls add
 		// grows with their square, since the house opens the loop at each of them.
-		#expect(steps == [[772, 1_804, 5_488], [1_002, 2_356, 7_174], [1_498, 3_378, 10_532]])
+		#expect(steps == [[764, 1_788, 5_456], [994, 2_340, 7_142], [1_490, 3_362, 10_500]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads

@@ -1369,6 +1369,7 @@ struct TypeBodies: Sendable {
 		// A public mock builds `nil` at a place that its caller has nothing for.
 		let libraryCall = declarations.graph.nodes[declaration].scope.seamCall
 		var steps = 0
+		var handsLazyWrappers = false
 		while arrows.count < levels.count {
 			let level = levels[arrows.count]
 			var held = Set<Int>()
@@ -1386,12 +1387,15 @@ struct TypeBodies: Sendable {
 					}
 					held.insert(index)
 				}
-				steps += 1 + (enumCase.values?.fields.count ?? 0)
+				let fields = enumCase.values?.fields ?? []
+				handsLazyWrappers = handsLazyWrappers || fields.contains { $0.memoType != nil }
+				steps += 1 + fields.count
 			}
 			arrows.append(held)
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		let areReachedAgain = Self.levelsReachedAgain(of: arrows, in: components)
+		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`).
+		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
 		for (index, level) in levels.enumerated() {
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
 				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: areReachedAgain[index]) == .ofLibrarysValue {
@@ -2522,25 +2526,10 @@ struct TypeBodies: Sendable {
 							// No way leads through the called library's place itself, so its level is made around the one that a way leads to.
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
 						} else if level.keys.count > 1 {
-							// Every way to the level inside takes values that no type has built yet where the loop is entered, so that level is
-							// made too, of the ones beneath it that a way without values leads to.
-							let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
-							if let madeLevel = library.level(level.keys[level.keys.count - 1], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]), !madeLevel.leavesOutValues {
-								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, spot: made.spot)
-							}
 							// A place of a called library on the way may take a value that the type holding it builds before. The level of that
 							// place takes it then, so the level is made around that one, with no value left out.
-							if use == nil, let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
+							if let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
 								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, levelsHeldInMade: level.keys.count - madeLevels, spot: made.spot)
-							}
-							if use == nil {
-								// Where the library whose place takes that value is called by another one, that one's level holds its level. A way
-								// to more than the innermost level would have been found above, so only the one around it can be made of others.
-								let ways = waysWithoutForwardedValuesByLevel[ownKey] ?? library.waysThroughFills(from: ownKey, includingForwardedValues: false)
-								waysWithoutForwardedValuesByLevel[ownKey] = ways
-								use = library.level(level.keys[level.keys.count - 2], holding: level.keys[level.keys.count - 1], madeOfLevelsOn: ways).map { madeLevel in
-									TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, levelsHeldInMade: 2, spot: made.spot)
-								}
 							}
 						}
 					}
