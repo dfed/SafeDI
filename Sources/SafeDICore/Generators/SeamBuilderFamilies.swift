@@ -290,9 +290,9 @@ extension DependencyTreeGenerator {
 		var holeTypesNamedBesideFulfillersLevels = holeTypesLeftNil
 		var placesLeftNil = [PlaceLeftNil]()
 		// What leads to a place without such a level, listed only where a place is left `nil`: a hole of the seam's own, or a
-		// call and the sites of its builders.
+		// call and its builders.
 		var holesAskedForOtherwise = [SeamSignature.Hole]()
-		var callSitesAskedForOtherwise = [(call: Node, sites: Set<SeamSignature.Hole.Site>)]()
+		var callsAskedForOtherwise = [(call: Node, calledBuilders: CalledBuilders, builderKeys: [SeamSignature.ScopeEnum.Key])]()
 		// The fills a call inside a fill of the same call can re-enter, found once for the tree.
 		let reenteredFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
 		let placesAndCallsOfTree = placesAndCalls(
@@ -337,17 +337,15 @@ extension DependencyTreeGenerator {
 					calledSeamsEnums[scopeEnum.key] = scopeEnum
 				}
 				// The call hands up an enum that reaches a place it passes up.
-				let passedUpSites = Set(call.passedUpHoles.map(\.site))
-				let calledEnumsByKey = calledBuilders.enumsByKey
+				let passedUpSites = calledBuilders.siteNumbers(of: Set(call.passedUpHoles.map(\.site)))
 				// Each hole type the call hands up is reached once, whichever of its families the call hands up.
 				var reachedHoleTypes = Set<SeamSignature.HoleType>()
-				var sitesAskedForOtherwise = Set<SeamSignature.Hole.Site>()
+				var builderKeysAskedForOtherwise = [SeamSignature.ScopeEnum.Key]()
 				// Why the place at each site is left `nil`, by the first builder that leads to it.
 				var reasonsLeftNil = [SeamSignature.Hole.Site: (holeTypeNamedBefore: SeamSignature.HoleType?, accessCause: TypeAccessProof.Cause?)]()
 				for builder in calledBuilders.builders {
 					let innerKey = builder.enumKey
-					let reachedSites = SeamSignature.ScopeEnum.sitesReached(from: innerKey, in: calledEnumsByKey)
-					guard !reachedSites.isDisjoint(with: passedUpSites),
+					guard calledBuilders.reaches(anyOf: passedUpSites, from: innerKey, onRoutesOf: nil),
 					      reachedEnum(innerKey) != nil
 					else { continue }
 					reach(innerKey.holeType)
@@ -364,15 +362,15 @@ extension DependencyTreeGenerator {
 					innerAccessByEnum[key, default: []].append((access, builder.accessCause ?? innerSeamAccess.cause, innerKey.seamType))
 					if !isBeneathFulfillersLevel, !builder.leadsOnlyThroughFulfillersLevels {
 						keysBesideFulfillersLevels.insert(key)
-						sitesAskedForOtherwise.formUnion(reachedSites)
+						builderKeysAskedForOtherwise.append(innerKey)
 					} else if access < seamTypeAccess, innerKey.holeType.builtType.isOptional {
-						for site in reachedSites where reasonsLeftNil[site] == nil {
+						for site in SeamSignature.ScopeEnum.sitesReached(from: innerKey, in: calledBuilders.enumsByKey) where reasonsLeftNil[site] == nil {
 							reasonsLeftNil[site] = (builder.leadsOnlyThroughFulfillersLevels ? nil : innerKey.holeType, builder.accessCause ?? innerSeamAccess.cause)
 						}
 					}
 				}
-				if !sitesAskedForOtherwise.isEmpty {
-					callSitesAskedForOtherwise.append((call, sitesAskedForOtherwise))
+				if !builderKeysAskedForOtherwise.isEmpty {
+					callsAskedForOtherwise.append((call, calledBuilders, builderKeysAskedForOtherwise))
 				}
 				if !reasonsLeftNil.isEmpty, let calledType = call.builtInstantiable?.concreteInstantiable {
 					for hole in call.passedUpHoles {
@@ -710,7 +708,8 @@ extension DependencyTreeGenerator {
 		// A place that something else leads to as well is asked for there, and reported where the initializer can't take it.
 		if !placesLeftNil.isEmpty {
 			var placesListed = Set(holesAskedForOtherwise.map { SeamFactsNode.LeftOutPlace(ownerType: $0.ownerType, property: $0.property, site: nil) })
-			for (call, sites) in callSitesAskedForOtherwise {
+			for (call, calledBuilders, builderKeys) in callsAskedForOtherwise {
+				let sites = Set(builderKeys.flatMap { SeamSignature.ScopeEnum.sitesReached(from: $0, in: calledBuilders.enumsByKey) })
 				for hole in call.passedUpHoles {
 					GenerationWork.record(1, by: .listingPlacesLeftNil)
 					guard sites.contains(hole.site) else { continue }
