@@ -36,7 +36,7 @@ struct SafeDIToolReleaseRuleTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportABreak_whenOnlyARuleNotInForceExplainsIt() async throws {
-		let verdict = try await Self.verdict(older: RootCode(), current: RootCode(scope: .panelHoldingRow), rules: GraphFuzzerReleaseRule.inForce)
+		let verdict = try await Self.verdict(older: Explained.anotherValue.older, current: Explained.anotherValue.current, rules: GraphFuzzerReleaseRule.inForce)
 		#expect(verdict.verdictClass == .valuesDiffer)
 	}
 
@@ -44,19 +44,7 @@ struct SafeDIToolReleaseRuleTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreakAndNameTheRules_whenTheyExplainEveryDifference(explained: Explained) async throws {
 		let verdict = try await Self.verdict(older: explained.older, current: explained.current, rules: Set(GraphFuzzerReleaseRule.allCases))
-		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, annotations: explained.annotations, rootProbeCount: 2))
-	}
-
-	/// Each rule covers its own difference alone.
-	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [
-		(Explained.anotherValue, GraphFuzzerReleaseRule.builderIsReachedThroughOtherFunctions),
-		(.otherFunctions, .builderIsHandedAnotherValueToo),
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func verdicts_reportABreak_whenOnlyTheOtherRuleIsInForce(explained: Explained, rule: GraphFuzzerReleaseRule) async throws {
-		let verdict = try await Self.verdict(older: explained.older, current: explained.current, rules: [rule])
-		#expect(verdict.verdictClass == .valuesDiffer)
-		#expect(verdict.annotations == [])
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, annotations: [.builderIsHandedAnotherValueToo], rootProbeCount: 2))
 	}
 
 	/// The planted faults, with every rule in force.
@@ -71,7 +59,7 @@ struct SafeDIToolReleaseRuleTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportABreak_whenAPersonLosesAParameter() async throws {
-		let verdict = try await Self.verdict(older: RootCode(personsExtraParameter: ", count: Int = 1"), current: RootCode(scope: .panelHoldingRow), rules: Set(GraphFuzzerReleaseRule.allCases))
+		let verdict = try await Self.verdict(older: RootCode(spareIsHanded: ["x = 1"], personsExtraParameter: ", count: Int = 1"), current: RootCode(spareIsHanded: ["x = 1", "y = 2"]), rules: Set(GraphFuzzerReleaseRule.allCases))
 		#expect(verdict.verdictClass == .valuesDiffer)
 		#expect(verdict.annotations == [])
 	}
@@ -81,7 +69,7 @@ struct SafeDIToolReleaseRuleTests {
 		let probe = DifferentialValueProbe(name: "Screen(__safeDI_badge: each place)", expression: "Screen()")
 		let difference = DifferentialValueDifference(probe: probe.name, path: ["handed0", "handed0"], feature: "handed0: Int 1", knownRight: "(absent)")
 		func explaining(_ probes: [DifferentialValueProbe]) -> Set<GraphFuzzerReleaseRule>? {
-			GraphFuzzerReleaseRule.explaining([difference], among: Set(GraphFuzzerReleaseRule.allCases), probes: probes, older: { _, _ in nil }, current: { _, _ in nil })
+			GraphFuzzerReleaseRule.explaining([difference], among: Set(GraphFuzzerReleaseRule.allCases), probes: probes)
 		}
 		#expect(explaining([probe, DifferentialValueProbe("Screen(badge: Badge())")]) == [.builderIsHandedAnotherValueToo])
 		#expect(explaining([probe, DifferentialValueProbe("Other(badge: Badge())")]) == nil)
@@ -136,46 +124,28 @@ struct SafeDIToolReleaseRuleTests {
 	enum Explained: CaseIterable {
 		/// The builder takes a structure, which holds a value more.
 		case anotherValue
-		case otherFunctions
-		/// Both, each at places of its own.
-		case bothAtOnce
-		/// Both, and the builder that is handed another value takes nothing on the older release.
-		case bothAtOnceFromNoValue
-		/// Other functions, and the value of a lazily instantiated wrapper is created later, which needs no rule.
-		case otherFunctionsAndLaterLazyInstance
+		/// Beside such a builder, one that takes nothing on the older release.
+		case anotherValueAndOneFromNoValue
+		/// The value of a lazily instantiated wrapper is created later too, which needs no rule.
+		case anotherValueAndLaterLazyInstance
 
 		var older: RootCode {
 			switch self {
-			case .anotherValue, .bothAtOnce:
+			case .anotherValue:
 				RootCode(spareIsHanded: ["x = 1"])
-			case .otherFunctions, .bothAtOnceFromNoValue:
-				RootCode()
-			case .otherFunctionsAndLaterLazyInstance:
-				RootCode(createsSpareFirst: true)
+			case .anotherValueAndOneFromNoValue:
+				RootCode(leafIsHanded: ["x = 1"])
+			case .anotherValueAndLaterLazyInstance:
+				RootCode(spareIsHanded: ["x = 1"], createsSpareFirst: true)
 			}
 		}
 
 		var current: RootCode {
 			switch self {
-			case .anotherValue:
+			case .anotherValue, .anotherValueAndLaterLazyInstance:
 				RootCode(spareIsHanded: ["x = 1", "y = 2"])
-			case .otherFunctions, .otherFunctionsAndLaterLazyInstance:
-				RootCode(scope: .panelHoldingRow)
-			case .bothAtOnce:
-				RootCode(scope: .panelHoldingRow, spareIsHanded: ["x = 1", "y = 2"])
-			case .bothAtOnceFromNoValue:
-				RootCode(scope: .panelHoldingRow, spareIsHanded: ["x = 1"])
-			}
-		}
-
-		var annotations: [GraphFuzzerReleaseAnnotation] {
-			switch self {
-			case .anotherValue:
-				[.builderIsHandedAnotherValueToo]
-			case .otherFunctions, .otherFunctionsAndLaterLazyInstance:
-				[.builderIsReachedThroughOtherFunctions]
-			case .bothAtOnce, .bothAtOnceFromNoValue:
-				[.builderIsHandedAnotherValueToo, .builderIsReachedThroughOtherFunctions]
+			case .anotherValueAndOneFromNoValue:
+				RootCode(leafIsHanded: ["x = 1", "y = 2"], spareIsHanded: ["x = 1"])
 			}
 		}
 	}
@@ -191,8 +161,6 @@ struct SafeDIToolReleaseRuleTests {
 		case builderOfAnotherProperty
 		/// It reaches the right builder at the first place of the loop and another property's at the second.
 		case builderOfAnotherPropertyInTheSecondRound
-		/// It reaches the first round’s builder in the second, the same property’s on the way through one `Row` less.
-		case builderOfTheFirstRoundInTheSecond
 		/// The initializer that a person calls reaches the builder of another parameter, beside a difference a rule explains.
 		case personsInitializerCallsAnotherBuilder
 		/// The value of a lazily instantiated wrapper is created earlier, beside a difference a rule explains.
@@ -202,13 +170,13 @@ struct SafeDIToolReleaseRuleTests {
 
 		var older: RootCode {
 			switch self {
-			case .noValue, .otherValue:
+			case .otherValue, .personsInitializerCallsAnotherBuilder, .creationOrder, .reversedPropertiesReachAnotherBuilder:
 				RootCode(spareIsHanded: ["x = 1"])
 			case .valueLess:
 				RootCode(spareIsHanded: ["x = 1", "y = 2"])
-			case .builderOfTheFirstRoundInTheSecond:
-				RootCode(rowHoldsItsNextRound: true, second: "row().leaf")
-			case .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .personsInitializerCallsAnotherBuilder, .creationOrder, .reversedPropertiesReachAnotherBuilder:
+			case .noValue:
+				RootCode(leafIsHanded: ["x = 1"], spareIsHanded: ["x = 1"])
+			case .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound:
 				RootCode()
 			}
 		}
@@ -218,30 +186,28 @@ struct SafeDIToolReleaseRuleTests {
 			case .valueLess:
 				RootCode(spareIsHanded: ["x = 1"])
 			case .noValue:
-				RootCode(scope: .panelHoldingRow)
+				RootCode(leafIsHanded: ["x = 1", "y = 2"])
 			case .otherValue:
 				RootCode(spareIsHanded: ["x = 2"])
 			case .builderOfAnotherProperty:
-				RootCode(scope: .panelHoldingRow, first: "other", second: "other")
+				RootCode(first: "other", second: "other")
 			case .builderOfAnotherPropertyInTheSecondRound:
-				RootCode(scope: .panelHoldingRow, second: "other")
-			case .builderOfTheFirstRoundInTheSecond:
-				RootCode(rowHoldsItsNextRound: true)
+				RootCode(second: "other")
 			case .personsInitializerCallsAnotherBuilder:
-				RootCode(scope: .panelHoldingRow, personsFirst: "spareBuilder")
+				RootCode(spareIsHanded: ["x = 1", "y = 2"], personsFirst: "spareBuilder")
 			case .creationOrder:
-				RootCode(scope: .panelHoldingRow, createsSpareFirst: true)
+				RootCode(spareIsHanded: ["x = 1", "y = 2"], createsSpareFirst: true)
 			case .reversedPropertiesReachAnotherBuilder:
-				RootCode(scope: .panelHoldingRow)
+				RootCode(spareIsHanded: ["x = 1", "y = 2"])
 			}
 		}
 
 		var currentOfReversedProperties: RootCode {
 			switch self {
-			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .builderOfTheFirstRoundInTheSecond, .personsInitializerCallsAnotherBuilder, .creationOrder:
+			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .personsInitializerCallsAnotherBuilder, .creationOrder:
 				current
 			case .reversedPropertiesReachAnotherBuilder:
-				RootCode(scope: .panelHoldingRow, first: "other", second: "other")
+				RootCode(spareIsHanded: ["x = 1", "y = 2"], first: "other", second: "other")
 			}
 		}
 	}
@@ -249,16 +215,9 @@ struct SafeDIToolReleaseRuleTests {
 	/// The file a release writes for the root of the listed graph `seed`, whose `Root` builds an `A` and a `Mid`, which holds
 	/// an `A` of the same property, the second round, and one of another.
 	struct RootCode {
-		/// What the initializer that only generated code calls takes: the builders of a `Row`, or a `Panel`'s that hold them.
-		enum Scope {
-			case row
-			case panelHoldingRow
-		}
-
-		var scope = Scope.row
-		/// Whether the builders of a `Row` hold those of the `Row` that a loop builds in its next round.
-		var rowHoldsItsNextRound = false
-		/// The properties of the structure that the builder of `spare` is handed, which is handed none where there are none.
+		/// The properties of the structures that the builders of `leaf` and of `spare` are handed. A builder is handed none where
+		/// there are none.
+		var leafIsHanded = [String]()
 		var spareIsHanded = [String]()
 		/// The builder that makes the `A` of the root, and the one that makes the `A` of `Mid`.
 		var first = "leaf"
@@ -269,54 +228,50 @@ struct SafeDIToolReleaseRuleTests {
 		var createsSpareFirst = false
 
 		var text: String {
-			let spareType = spareIsHanded.isEmpty ? "() -> __safeDI_Built" : "(SafeDIValues) -> __safeDI_Built"
-			let (scopeType, row) = switch scope {
-			case .row:
-				("SafeDIScope_Row", "__safeDI_leaf")
-			case .panelHoldingRow:
-				("SafeDIScope_Panel", "__safeDI_leaf.row()")
+			let leafType = leafIsHanded.isEmpty ? "() -> __safeDI_Built" : "(SafeDILeafValues) -> __safeDI_Built"
+			let spareType = spareIsHanded.isEmpty ? "() -> __safeDI_Built" : "(SafeDISpareValues) -> __safeDI_Built"
+			func call(of builder: String) -> String {
+				switch builder {
+				case "leaf" where !leafIsHanded.isEmpty:
+					"row.leaf(SafeDILeafValues())"
+				case "spare" where !spareIsHanded.isEmpty:
+					"row.spare(SafeDISpareValues())"
+				case let builder:
+					"row.\(builder)()"
+				}
 			}
-			let nextRow = "() -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>"
-			let root = "Self.__safeDI_mid\(createsSpareFirst ? "MakingSpareFirst" : "")(leaf: row.\(second), spare: { row.spare(\(spareIsHanded.isEmpty ? "" : "SafeDIValues()")) })"
+			let root = "Self.__safeDI_mid\(createsSpareFirst ? "MakingSpareFirst" : "")(leaf: { \(call(of: second)) }, spare: { \(call(of: "spare")) })"
 			return """
 			extension S378_Root {
-				public struct SafeDIValues {
+				public struct SafeDILeafValues {
+					public init() {}
+
+					\(leafIsHanded.map { "public let \($0)" }.joined(separator: "\n\t\t"))
+				}
+				public struct SafeDISpareValues {
 					public init() {}
 
 					\(spareIsHanded.map { "public let \($0)" }.joined(separator: "\n\t\t"))
 				}
 				public enum SafeDIScope_Row {
 					public struct __safeDI_Builder<__safeDI_Built> {
-						public init(leaf: @escaping () -> __safeDI_Built, other: @escaping () -> __safeDI_Built, spare: @escaping \(spareType)\(rowHoldsItsNextRound ? ", row: @escaping \(nextRow)" : "")) {
-							\(rowHoldsItsNextRound ? "self.row = row" : "")
+						public init(leaf: @escaping \(leafType), other: @escaping () -> __safeDI_Built, spare: @escaping \(spareType)) {
 							self.leaf = leaf
 							self.other = other
 							self.spare = spare
 						}
 
-						public let leaf: () -> __safeDI_Built
+						public let leaf: \(leafType)
 						public let other: () -> __safeDI_Built
 						public let spare: \(spareType)
-						\(rowHoldsItsNextRound ? "public let row: \(nextRow)" : "")
 					}
 				}
-				public enum SafeDIScope_Panel {
-					public struct __safeDI_Builder<__safeDI_Built> {
-						public init(row: @escaping () -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>) {
-							self.row = row
-						}
-
-						public let row: () -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>
-					}
-				}
-
 				public convenience init(leafBuilder: @escaping () -> S378_A, spareBuilder: @escaping () -> S378_A\(personsExtraParameter)) {
 					self.init(midBuilder: Self.__safeDI_mid(leaf: leafBuilder, spare: spareBuilder), leaf: \(personsFirst)())
 				}
 
-				public convenience init(__safeDI_leaf: \(scopeType).__safeDI_Builder<S378_A>) {
-					let row = \(row)
-					self.init(midBuilder: \(root), leaf: row.\(first)())
+				public convenience init(__safeDI_leaf row: SafeDIScope_Row.__safeDI_Builder<S378_A>) {
+					self.init(midBuilder: \(root), leaf: \(call(of: first)))
 				}
 
 				private static func __safeDI_mid(leaf: @escaping () -> S378_A, spare: @escaping () -> S378_A) -> Instantiator<S378_Mid> {
