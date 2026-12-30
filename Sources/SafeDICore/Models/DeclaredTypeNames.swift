@@ -28,7 +28,6 @@ struct DeclaredTypeNames: Sendable {
 	///   - dependencyModuleNames: The modules that the named module depends on, or some of them and through these the rest, as
 	///     far as SafeDITool is told.
 	///   - imports: The imports of the named module, as far as SafeDITool is told, or `nil` where it isn’t told of any.
-	///     Returns `nil` for a module whose imports weren’t read, though its files could be.
 	///   - moduleNamesWithSourcesRead: The modules all of whose files SafeDITool reads, or `nil` where it isn’t told of every
 	///     module beneath the one it generates code for. No module’s dependencies name another one, such as a system module or a
 	///     binary target.
@@ -36,7 +35,7 @@ struct DeclaredTypeNames: Sendable {
 		moduleNamesByTypeName: [String: Set<String?>] = [:],
 		importKindsByTypeName: [String: [String?: Set<String>]] = [:],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
-		imports: (@Sendable (_ moduleName: String) -> [ModuleImport]?)? = nil,
+		imports: (@Sendable (_ moduleName: String) -> [ModuleImport])? = nil,
 		moduleNamesWithSourcesRead: Set<String>? = nil,
 	) {
 		self.moduleNamesByTypeName = moduleNamesByTypeName
@@ -87,8 +86,6 @@ struct DeclaredTypeNames: Sendable {
 		var moduleNamesByTypeName = [String: Set<String>]()
 		/// How many imports were read to find them.
 		var importCount = 0
-		/// Whether the imports of each module that could tell of them were read.
-		var areComplete = true
 	}
 
 	/// The modules one of which may declare the type that the module named `moduleName` writes as `name`: that module alone
@@ -122,8 +119,8 @@ struct DeclaredTypeNames: Sendable {
 	/// module’s dependencies either.
 	///
 	/// So the imports tell of such a module: those of the module itself, and those that a module beneath it re-exports. What a
-	/// module without files to read re-exports, SafeDITool isn’t told. Where the imports weren’t read, the module may mean the
-	/// type. `modulesBeneath` keeps what a module depends on and imports for the next name it writes.
+	/// module without files to read re-exports, SafeDITool isn’t told. `modulesBeneath` keeps what a module depends on and
+	/// imports for the next name it writes.
 	func moduleMayMean(_ name: String, declaredInOneOfModulesNamed declaringModuleNames: Set<String>, writtenInModuleNamed moduleName: String, reading modulesBeneath: inout ModulesBeneath) -> Bool {
 		guard let moduleNamesPossiblyMeant = moduleNamesPossiblyDeclaring(name, writtenInModuleNamed: moduleName, reading: &modulesBeneath), declaringModuleNames.isDisjoint(with: moduleNamesPossiblyMeant) else { return true }
 		if let moduleNamesWithSourcesRead {
@@ -138,8 +135,7 @@ struct DeclaredTypeNames: Sendable {
 			importedModules = Self.modulesImported(byModuleNamed: moduleName, above: moduleNamesPossiblyMeant, imports: imports)
 			modulesBeneath.importedModulesByModuleName[moduleName] = importedModules
 		}
-		return !importedModules.areComplete
-			|| !declaringModuleNames.isDisjoint(with: importedModules.moduleNames)
+		return !declaringModuleNames.isDisjoint(with: importedModules.moduleNames)
 			|| !declaringModuleNames.isDisjoint(with: importedModules.moduleNamesByTypeName[name, default: []])
 	}
 
@@ -157,15 +153,12 @@ struct DeclaredTypeNames: Sendable {
 
 	/// The modules whose types the module named `moduleName` can name through its own imports, or through those that a module
 	/// it imports, or one of `moduleNamesBeneath`, re-exports. Each module’s imports are read once.
-	private static func modulesImported(byModuleNamed moduleName: String, above moduleNamesBeneath: Set<String>, imports: (_ moduleName: String) -> [ModuleImport]?) -> ImportedModules {
+	private static func modulesImported(byModuleNamed moduleName: String, above moduleNamesBeneath: Set<String>, imports: (_ moduleName: String) -> [ModuleImport]) -> ImportedModules {
 		var importedModules = ImportedModules()
 		var moduleNamesFound = moduleNamesBeneath
 		var moduleNamesToVisit = Array(moduleNamesBeneath)
 		while let visitedModuleName = moduleNamesToVisit.popLast() {
-			guard let imports = imports(visitedModuleName) else {
-				importedModules.areComplete = false
-				continue
-			}
+			let imports = imports(visitedModuleName)
 			importedModules.importCount += imports.count
 			for moduleImport in imports where visitedModuleName == moduleName || moduleImport.isExported {
 				if let typeName = moduleImport.typeName {
@@ -184,6 +177,6 @@ struct DeclaredTypeNames: Sendable {
 	private let moduleNamesByTypeName: [String: Set<String?>]
 	private let importKindsByTypeName: [String: [String?: Set<String>]]
 	private let dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)?
-	private let imports: (@Sendable (_ moduleName: String) -> [ModuleImport]?)?
+	private let imports: (@Sendable (_ moduleName: String) -> [ModuleImport])?
 	private let moduleNamesWithSourcesRead: Set<String>?
 }

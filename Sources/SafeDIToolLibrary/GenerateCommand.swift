@@ -747,9 +747,10 @@ public struct Generate: AsyncParsableCommand {
 		)
 		// Only the imports tell of a module that the run was given nothing of: one that doesn’t run SafeDI, or, under the target
 		// graph, one without files to read.
-		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement]?)?
+		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
 		if let membership, let targetGraphModuleNames = membership.targetGraphModuleNames {
 			let importStatementsByModuleName = await importStatementsOfModulesWithClaimedPlaces(
+				instantiables: normalizedInstantiables,
 				typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
 				membership: membership,
 				targetGraphModuleNames: targetGraphModuleNames,
@@ -758,7 +759,7 @@ public struct Generate: AsyncParsableCommand {
 				log: ownFilesReadLog,
 			)
 			importStatementsOfModule = { moduleName in
-				importStatementsByModuleName[moduleName] ?? (targetGraphModuleNames.contains(moduleName) ? nil : [])
+				importStatementsByModuleName[moduleName, default: []]
 			}
 		} else if let moduleName = module.moduleName {
 			var importStatementsByModuleName = [moduleName: module.imports + module.mockImports]
@@ -1638,6 +1639,7 @@ public struct Generate: AsyncParsableCommand {
 	/// read again. Few projects have such a list, and no other pays for a read. Each file is read once. `log` learns the
 	/// bytes read, which a run the skip admits records.
 	private func importStatementsOfModulesWithClaimedPlaces(
+		instantiables: [Instantiable],
 		typeDescriptionToFulfillingInstantiableMap: [TypeDescription: Instantiable],
 		membership: ModuleMembership,
 		targetGraphModuleNames: Set<String>,
@@ -1653,7 +1655,7 @@ public struct Generate: AsyncParsableCommand {
 			}
 		})
 		guard !claimedTypes.isEmpty else { return [:] }
-		var moduleNames = Set(typeDescriptionToFulfillingInstantiableMap.values.compactMap { instantiable in
+		var moduleNames = Set(instantiables.compactMap { instantiable in
 			instantiable.dependencies.contains { claimedTypes.contains($0.asInstantiatedType) } ? instantiable.moduleName : nil
 		})
 		var moduleNamesToVisit = Array(moduleNames)

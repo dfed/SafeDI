@@ -967,7 +967,7 @@ extension DependencyTreeGenerator {
 		instantiables: [Instantiable],
 		plainTypeDeclarations: [PlainTypeDeclaration],
 		dependencyModuleNames: (@Sendable (_ moduleName: String) -> Set<String>)? = nil,
-		importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement]?)? = nil,
+		importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
 		moduleNamesWithSourcesRead: Set<String>? = nil,
 	) -> DeclaredTypeNames {
 		var moduleNamesByTypeName = [String: Set<String?>]()
@@ -985,9 +985,9 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		let imports: (@Sendable (_ moduleName: String) -> [DeclaredTypeNames.ModuleImport]?)? = if let importStatementsOfModule {
+		let imports: (@Sendable (_ moduleName: String) -> [DeclaredTypeNames.ModuleImport])? = if let importStatementsOfModule {
 			{ moduleName in
-				importStatementsOfModule(moduleName)?.map { importStatement in
+				importStatementsOfModule(moduleName).map { importStatement in
 					DeclaredTypeNames.ModuleImport(
 						moduleName: importStatement.moduleName.spelledWithoutBackticks,
 						typeName: importStatement.type.isEmpty ? nil : importStatement.type.spelledWithoutBackticks,
