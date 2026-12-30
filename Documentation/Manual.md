@@ -1164,7 +1164,7 @@ public final class Navigator: Instantiable {
 }
 ```
 
-Do not also instantiate these builders on the screens. Each screen’s generated code would then hold the tree of the screens beneath it, so the code would grow much faster than the count of screens. Where screens also lead back to each other in a long loop, SafeDI can take minutes from about fifteen screens on. Screens that receive the builders have neither problem, however they open each other.
+Do not also instantiate these builders on the screens. The generated code of each module that sees the screens would then hold the tree beneath each of them, so the code would grow much faster than the count of screens. Where screens also lead back to each other in a long loop, SafeDI can take minutes from about fifteen screens on. Screens that receive the builders have neither problem, however they open each other.
 
 ## Mock generation
 

@@ -317,7 +317,7 @@ struct SeamSiteWays {
 	/// The fills on a route, as far as the walk tells two routes to one scope apart by them.
 	private enum FillsOnRoute: Hashable {
 		/// The fills of the route above, and the last one. Only fills that a scope beneath them can tell of
-		/// (`SeamSiteWalk.isToldOfBeneathItself(_:along:)`): told apart by all of them, there would be as many routes to a scope as
+		/// (`SeamSiteWalk.isToldOfBeneathItsCall(_:along:reachedByCaller:)`): told apart by all of them, there would be as many routes to a scope as
 		/// orders in which library types that open each other can stand above it.
 		case entered(above: Int32, last: Int32)
 		/// Around a scope that only enters fills again (`SeamSiteWalk.fillsOnlyEnteredAgain(byScopeOf:)`): for each of them, the
@@ -508,8 +508,10 @@ struct SeamSiteWays {
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
-		/// By fill and the variant it builds, whether a scope beneath it can tell of it, once asked.
-		private var isToldOfByFillAndVariant = [RowPair: Bool]()
+		/// By fill and the variant that makes its call, whether a scope beneath it can tell of it, once asked.
+		private var isToldOfByFillAndCaller = [RowPair: Bool]()
+		/// What the calls of each variant reach, once a fill of its calls needed it.
+		private var reachedByCaller = [VariantID: SeamSiteWalk.ReachedBeneathCalls]()
 		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private var loopsComingBack = [DeclarationID: LoopsComingBack?]()
@@ -1004,7 +1006,7 @@ struct SeamSiteWays {
 			let child = route.child
 			let step = child.step.step(after: parent.step)
 			var fills = fillsTold ?? parent.fills
-			if fillsTold == nil, case let .fill(fill, _) = step.kind, isToldOfBeneathItself(fill, along: child.step, in: walk) {
+			if fillsTold == nil, case let .fill(fill, _) = step.kind, isToldOfBeneathItsCall(fill, along: child.step, in: walk) {
 				fills = fillsOnRoutes.number(of: .entered(above: fills, last: fill))
 			}
 			let forms: [LabelForm]
@@ -1031,14 +1033,18 @@ struct SeamSiteWays {
 		}
 
 		/// Whether a scope beneath `fill`, which `step` enters, can tell of it. Asked of the walk once for each
-		/// variant that a fill builds.
-		private mutating func isToldOfBeneathItself(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, in walk: SeamSiteWalk) -> Bool {
-			let asked = RowPair(first: fill, second: step.callee)
-			if let known = isToldOfByFillAndVariant[asked] {
+		/// variant that makes the fill’s call.
+		private mutating func isToldOfBeneathItsCall(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, in walk: SeamSiteWalk) -> Bool {
+			let asked = RowPair(first: fill, second: step.level.variant)
+			if let known = isToldOfByFillAndCaller[asked] {
 				return known
 			} else {
-				let isTold = walk.isToldOfBeneathItself(fill, along: step)
-				isToldOfByFillAndVariant[asked] = isTold
+				let isTold = walk.isToldOfBeneathItsCall(fill, along: step) {
+					let reached = reachedByCaller[step.level.variant] ?? walk.reachedBeneathCalls(of: step.level.variant)
+					reachedByCaller[step.level.variant] = reached
+					return reached
+				}
+				isToldOfByFillAndCaller[asked] = isTold
 				return isTold
 			}
 		}

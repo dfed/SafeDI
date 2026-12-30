@@ -599,17 +599,29 @@ struct SeamSiteWalk {
 	}
 
 	/// Whether anything beneath `fill`, which `step` enters, differs for being beneath it, besides the labels that reach it: a call
-	/// that enters it again.
-	func isToldOfBeneathItself(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart) -> Bool {
+	/// that enters it again, beneath it or beneath another fill of its call. What that other fill declares hides labels from this
+	/// one's places in the round it opens, so an error about them names this fill's place too. `reachedByCaller` gives what the
+	/// calls of the step's caller reach (`reachedBeneathCalls(of:)`), and is asked only where nothing beneath the fill itself tells.
+	func isToldOfBeneathItsCall(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, reachedByCaller: () -> ReachedBeneathCalls) -> Bool {
 		// The world holds no fill for the step, so nothing says what enters it again.
 		guard fill >= 0 else { return true }
-		if let bit = reach.bitByFill[world.takenFill(world.fills[Int(fill)])], reach.contains(bit, beneath: step.callee) {
+		let fillBit = reach.bitByFill[world.takenFill(world.fills[Int(fill)])]
+		if let fillBit, reach.contains(fillBit, beneath: step.callee) {
 			return true
-		} else if let bit = reach.bitByCycle[world.cycle(of: world.declaration(of: step.callee))] {
-			return world.calls(of: step.callee).contains { $0 >= 0 && tree.variants.contains($0) && reach.contains(bit, beneath: $0) }
+		} else if let bit = reach.bitByCycle[world.cycle(of: world.declaration(of: step.callee))],
+		          world.calls(of: step.callee).contains(where: { $0 >= 0 && tree.variants.contains($0) && reach.contains(bit, beneath: $0) })
+		{
+			return true
+		} else if let fillBit {
+			return reachedByCaller().contains(fillBit)
 		} else {
 			return false
 		}
+	}
+
+	/// What the calls of `variant` reach, its fills' among them.
+	func reachedBeneathCalls(of variant: VariantID) -> ReachedBeneathCalls {
+		ReachedBeneathCalls(callees: world.calls(of: variant).filter { $0 >= 0 && tree.variants.contains($0) }, in: reach)
 	}
 
 	/// The innermost fill on `route` that builds the same as `fill`, one of the world's fills, with its position.
@@ -1674,7 +1686,7 @@ struct SeamSiteWalk {
 	/// Of each variant, by bit, the cycle identities that recur in the world (held by two nodes, or by a node on a cycle)
 	/// and the fills its fill edges pass, of every declaration its subtree reaches: what a key keeps of the route
 	/// above (`key(of:fillEdge:above:)`). One fold per world over the edges some route builds in line and the fill edges.
-	private struct ReachSets {
+	fileprivate struct ReachSets {
 		/// Each recurring cycle identity's bit.
 		let bitByCycle: [CycleID: Int]
 		/// Each passed fill's bit, after the cycles'.
@@ -1698,9 +1710,28 @@ struct SeamSiteWalk {
 			Self.contains(bit, at: variants.position(of: Int(variant)) * wordCount, of: wordsOutsideFills)
 		}
 
-		private static func contains(_ bit: Int, at firstWord: Int, of words: [UInt64]) -> Bool {
+		fileprivate static func contains(_ bit: Int, at firstWord: Int, of words: [UInt64]) -> Bool {
 			words[firstWord + bit / 64] & (1 << UInt64(bit % 64)) != 0
 		}
+	}
+
+	/// The loops and fills that come again beneath any of the calls one variant makes (`ReachSets`).
+	struct ReachedBeneathCalls {
+		fileprivate init(callees: [VariantID], in reach: ReachSets) {
+			words = callees.reduce(into: [UInt64](repeating: 0, count: reach.wordCount)) { words, callee in
+				let firstWord = reach.variants.position(of: Int(callee)) * reach.wordCount
+				for word in words.indices {
+					words[word] |= reach.words[firstWord + word]
+				}
+			}
+			GenerationWork.record(callees.count * reach.wordCount, by: .joiningWhatSeamSitesReach)
+		}
+
+		fileprivate func contains(_ bit: Int) -> Bool {
+			ReachSets.contains(bit, at: 0, of: words)
+		}
+
+		private let words: [UInt64]
 	}
 
 	let world: TypeFactsGraph
