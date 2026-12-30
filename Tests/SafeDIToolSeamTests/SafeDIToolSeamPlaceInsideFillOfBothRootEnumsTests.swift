@@ -1020,10 +1020,10 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		// receives the `id` that `LiveGadget` reads.
 		try await expectBothWaysFilled(
 			Self.modules(feature: [seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let gadget: any Gadget"], conformances: ", Sendable")],
-				middle: [
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-					Self.outer,
-				]),
+			             middle: [
+			             	Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+			             	Self.outer,
+			             ]),
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
@@ -1192,14 +1192,14 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		// `DefaultService` calls `Deep`, a seam whose `widget` `Middle` fills with `DefaultWidget`, whose `gadget` only `App` can fill.
 		try await expectBothWaysFilled(
 			Self.modules(feature: [
-					"public protocol Widget: Sendable {}",
-					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-				],
-				middle: [
-					Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-					Self.outer,
-				]),
+				"public protocol Widget: Sendable {}",
+				seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+				Self.outer,
+			]),
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
@@ -1397,16 +1397,16 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		// fills with `DefaultThing`, whose `gadget` only `App` can fill.
 		try await expectBothWaysFilled(
 			Self.modules(feature: [
-					"public protocol Widget: Sendable {}\npublic protocol Thing: Sendable {}",
-					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-					seamFixtureType(named: "Deeper", isSeam: true, declarations: ["@Instantiated public let thing: any Thing"], conformances: ", Sendable"),
-				],
-				middle: [
-					Self.fulfillingType(named: "DefaultThing", fulfilling: "Thing", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let deeper: Deeper"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-					Self.outer,
-				]),
+				"public protocol Widget: Sendable {}\npublic protocol Thing: Sendable {}",
+				seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+				seamFixtureType(named: "Deeper", isSeam: true, declarations: ["@Instantiated public let thing: any Thing"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultThing", fulfilling: "Thing", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let deeper: Deeper"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+				Self.outer,
+			]),
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
@@ -1653,14 +1653,14 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		// `DefaultWidget`, which builds another.
 		try await expectBothWaysFilled(
 			Self.modules(feature: [
-					"public protocol Widget: Sendable {}",
-					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-				],
-				middle: [
-					Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep", "@Instantiated public let ownGadget: any Gadget"], conformances: ", Sendable"),
-					Self.outer,
-				]),
+				"public protocol Widget: Sendable {}",
+				seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep", "@Instantiated public let ownGadget: any Gadget"], conformances: ", Sendable"),
+				Self.outer,
+			]),
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
@@ -1866,15 +1866,15 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		// `Deep` passes it up, and so does the call.
 		try await expectBothWaysFilled(
 			Self.modules(feature: [
-					"public protocol Widget: Sendable {}",
-					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-					seamFixtureType(named: "SeamWidget", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let gadget: any Gadget"], conformances: ", Widget, Sendable")
-						.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Widget.self])\n"),
-				],
-				middle: [
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-					Self.outer,
-				]),
+				"public protocol Widget: Sendable {}",
+				seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+				seamFixtureType(named: "SeamWidget", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let gadget: any Gadget"], conformances: ", Widget, Sendable")
+					.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)\n", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Widget.self])\n"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+				Self.outer,
+			]),
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
@@ -2219,14 +2219,14 @@ struct SafeDIToolSeamPlaceInsideFillOfBothRootEnumsTests: ~Copyable {
 		// can fill.
 		try await expectBothWaysFilled(
 			Self.modules(feature: [
-					"public protocol Widget: Sendable {}",
-					seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
-				],
-				middle: [
-					Self.seamWithPlace(named: "SeamWidget", fulfilling: "Widget"),
-					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
-					Self.outer,
-				]),
+				"public protocol Widget: Sendable {}",
+				seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let widget: any Widget"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.seamWithPlace(named: "SeamWidget", fulfilling: "Widget"),
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let deep: Deep"], conformances: ", Sendable"),
+				Self.outer,
+			]),
 			expectedMiddle: """
 			#if canImport(Feature)
 			import Feature
