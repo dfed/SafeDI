@@ -108,8 +108,8 @@ struct SafeDIToolLibrariesSideBySideTests: ~Copyable {
 	private static let attic = #"@Instantiated(fulfilledByType: "AtticPage") let atticBuilder: ErasedInstantiator<(), any Attic>"#
 	private static let sendableHall = #"@Instantiated(fulfilledByType: "HallPage") let hallBuilder: SendableErasedInstantiator<(), any Hall>"#
 
-	/// The app’s own module, which leaves the features’ place out. SafeDI 2.4.6 and this version alike leave the place empty from
-	/// the second round on where an app fills it.
+	/// The app’s own module, which leaves the features’ place out. Where an app fills it, SafeDI 2.4.6 leaves the place empty
+	/// from the second round on, and this version does so from the third round on where the loop’s builder takes a value.
 	private static let appModule = """
 	// module: App package: shop
 	import Base

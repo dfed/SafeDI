@@ -71,7 +71,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(growsNoFasterThanTheChain)
 		}
-		// Measured: 2,778, 4,166 and 7,399 bytes.
+		// Measured: 2,650, 4,175 and 7,730 bytes.
 		#expect(bytes[2] <= 8_000)
 	}
 
@@ -290,8 +290,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (left to the release after 2.4.7).") {
 			#expect(addsNoMoreForTheSameValues)
 		}
-		// Measured: 8,730 and 12,765 bytes with 8 places, 26,797 and 31,963 with 32.
-		#expect(bytes[1][1] <= 35_000)
+		// Measured: 6,592 and 9,427 bytes with 8 places, 21,052 and 25,194 with 32.
+		#expect(bytes[1][1] <= 28_000)
 	}
 
 	/// Each type of the chain lists the places beneath the next one, so the lists name each place once for each type above it.
@@ -305,8 +305,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		}
 		// At most four times as much over the second doubling as over the first.
 		#expect((bytes[2] - bytes[1]) <= (bytes[1] - bytes[0]) * 4)
-		// Measured: 4,956, 10,824 and 28,509 bytes.
-		#expect(bytes[2] <= 31_000)
+		// Measured: 4,170, 9,423 and 25,875 bytes.
+		#expect(bytes[2] <= 28_500)
 	}
 
 	// MARK: Shapes
@@ -453,7 +453,19 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.flatMap { $0.split(separator: "\n") }
 			.filter { !$0.drop { $0 == " " || $0 == "\t" }.hasPrefix("//") }
 			.joined(separator: "\n")
-		return (code, moduleInfo.count)
+		return (code, Self.byteCount(of: moduleInfo, leavingOut: Data(TestTemporaryDirectory.root.path.utf8)))
+	}
+
+	/// How long `data` is without the places where `path` stands in it. A `.safedi` spells the path of each source file, so
+	/// that its size would otherwise depend on where the tests keep their files.
+	private static func byteCount(of data: Data, leavingOut path: Data) -> Int {
+		var count = data.count
+		var searched = data.startIndex..<data.endIndex
+		while let found = data.range(of: path, in: searched) {
+			count -= found.count
+			searched = found.upperBound..<data.endIndex
+		}
+		return count
 	}
 
 	/// The elements each counted step of `generate` counts over `modules`.

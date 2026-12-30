@@ -12221,6 +12221,97 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		}
 	}
 
+	/// The callers see neither what `Board` nor what `Service` builds. Each error names the type that receives the mock’s parameter,
+	/// `Chart` and `Detail`, and not `Axis` and `Badge`, which are declared before them and receive nothing.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNamingTheReceiverOfEachParameter_whenTwoPublicMocksTreesReachAdditionalDirectoryDeclarations(reversed: Bool) async {
+		func properties(_ first: String, _ second: String) -> String {
+			(reversed ? [second, first] : [first, second]).map { "    @Instantiated let " + $0 }.joined(separator: "\n")
+		}
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Board.swift"]):1:29: error: SafeDI cannot generate the public mock of `Board`: its signature depends on `Chart`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Chart` in a file of this module, or of a module it depends on.
+			\(fixtures["Service.swift"]):1:29: error: SafeDI cannot generate the public mock of `Service`: its signature depends on `Detail`, which is declared in a directory this module’s `#SafeDIConfiguration` adds, and the modules that call the mock cannot see that declaration, so their calls would not match the mock. Declare `Detail` in a file of this module, or of a module it depends on.
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					#SafeDIConfiguration(
+					    additionalDirectoriesToInclude: ["$ADDITIONAL_DIRECTORY"]
+					)
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public struct Board: Instantiable {
+					    public init(axis: Axis, chart: Chart) {
+					        self.axis = axis
+					        self.chart = chart
+					    }
+
+					\(properties("axis: Axis", "chart: Chart"))
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public struct Service: Instantiable {
+					    public init(badge: Badge, detail: Detail) {
+					        self.badge = badge
+					        self.detail = detail
+					    }
+
+					\(properties("badge: Badge", "detail: Detail"))
+					}
+					""",
+					"""
+					public struct Clock {}
+					public struct Note {}
+					""",
+				],
+				additionalDirectorySwiftFileContent: [
+					"""
+					@Instantiable
+					public struct Axis: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Badge: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Chart: Instantiable {
+					    public init(clock: Clock) {
+					        self.clock = clock
+					    }
+
+					    @Received let clock: Clock
+					}
+
+					@Instantiable
+					public struct Detail: Instantiable {
+					    public init(note: Note) {
+					        self.note = note
+					    }
+
+					    @Received let note: Note
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				pluginTargetGraph: { inputSwiftFilePaths in
+					PluginTargetGraph(
+						target: PluginTargetGraph.Target(moduleName: "App", packageID: "application", sourceFilePaths: inputSwiftFilePaths, dependencyModuleNames: []),
+						dependencyTargets: [],
+					)
+				},
+			)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorNamingTheFulfiller_whenPublicMocksHoleIsFulfilledInAdditionalDirectoryUnderTargetGraph() async {

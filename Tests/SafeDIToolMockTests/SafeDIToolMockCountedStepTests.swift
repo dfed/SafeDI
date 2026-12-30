@@ -108,7 +108,7 @@ struct SafeDIToolMockCountedStepTests: ~Copyable {
 			case .ringThatDeclaresLabelsNobodyReceives:
 				[(.mergingLabelsOfLoopBodies, [32, 117, 437])]
 			case .actorAboveMentionsOfNameThatManyModulesDeclare:
-				[(.readingMentionedDeclarations, [35, 120, 440])]
+				[(.readingMentionedDeclarations, [7, 12, 22])]
 			case .mockThatReceivesLabelInTwoForms:
 				[(.foldingReceivesBeneathOwnLabel, [50, 70, 110])]
 			}
