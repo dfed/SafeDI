@@ -2577,6 +2577,30 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func holeNameStabilityFailure_reportsRenamedBuilder_whenAddingSecondPlaceRenamesABuilderAMockTakesAsAFunction() {
+		// A public mock takes the builder of a type whose places need no scope as a plain function.
+		func mockFile(builderLabel: String) -> [String: String] {
+			["FuzzFeature/S8_Feature+SafeDIMock.swift": """
+			extension S8_Feature {
+			    public static func mock(
+			        \(builderLabel): @escaping () -> any S8_Service,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> S8_Feature {
+			        S8_Feature(service: \(builderLabel)())
+			    }
+			}
+			"""]
+		}
+		let fixture = GraphFuzzerFixture(seed: 8, swiftFileContent: ["// module: FuzzFeature\n"])
+		let withoutPlace = GraphFuzzerToolOutcome.accepted(generatedFiles: mockFile(builderLabel: "s8_ServiceBuilder"), warnings: [])
+		let withPlaceRenamingBuilder = GraphFuzzerToolOutcome.accepted(generatedFiles: mockFile(builderLabel: "s8_Service_S8_AnyServiceBuilder"), warnings: [])
+
+		let runs = GraphFuzzerToolRuns(fixture: fixture, firstOutcome: withPlaceRenamingBuilder, secondOutcome: withPlaceRenamingBuilder, withoutSecondHolePlaceOutcome: ("secondService", withoutPlace))
+
+		#expect(runs.holeNameStabilityFailure?.details.prefix { $0 != "\n" } == "Adding the second place `secondService` removes S8_Feature(s8_ServiceBuilder:).")
+	}
+
+	@Test
 	func holeNameStabilityFailure_isNil_whenAddingSecondPlaceOnlyAddsACase() {
 		// The design's output stability: a new place of a hole type the seam already has adds a case and renames nothing.
 		let fixture = GraphFuzzerFixture(seed: 8, swiftFileContent: ["// module: FuzzFeature\n"])
