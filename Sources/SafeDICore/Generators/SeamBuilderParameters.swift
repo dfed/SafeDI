@@ -1003,7 +1003,7 @@ extension DependencyTreeGenerator {
 			carriedByReenteringCalls = Self.byLabel(hidden.fieldsOfReenteringCalls, besides: []) { field, _ in
 				// The place itself hands the fill such a value in every round.
 				hole.fields.contains { $0.property == field.property && $0.declaringType == field.declaringType } ? nil : field
-			}
+			} + Self.byLabel(hidden.declarationsOnPathsToOtherPlaces, besides: Set(hidden.fieldsOfReenteringCalls.keys)) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			reenteringCallDeclarations = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
@@ -2568,6 +2568,9 @@ extension DependencyTreeGenerator {
 		var calledCopyDeclarations = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		/// What the places that those calls pass this fill for carry of their own seams, by label, every place's.
 		var fieldsOfReenteringCalls = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
+		/// The declarations on the paths to those calls that pass this fill for a place of another library type, by label. That
+		/// place is handed what its own type receives, so the fill gets such a value in no round, whatever its own place carries.
+		var declarationsOnPathsToOtherPlaces = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		/// The fields of the places whose fills make those calls, by label, every place's: inline, the seam such a call opens
 		/// again sits beneath that place, so a read of the label this fill makes from the caller's scope would find that
 		/// field. Every place's, since which a walk meets first follows the order of the files that declare them.
