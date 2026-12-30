@@ -1,0 +1,162 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// A library `House` opens a ring of features: `Room`, then `Hall`, which makes a `Lamp`, then `Porch`, which opens a `Room` again. The
+/// library of `Street` fills the `Room`’s place with its `Window`, which holds a builder of the app’s `Pane`. Each round hands the
+/// `Window` its own lamp. But where the `Window`’s builder is a `Sendable` one, its function takes no lamp along, so the `Pane` silently
+/// got `nil` in every later round.
+struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenFillerOfPlaceOnLoopOpensPlaceBehindSendableBuilder(reversed: Bool) async {
+		let modules = Self.app(paneBuilder: "SendableErasedInstantiator").modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares outside the `@Sendable` function that builds `paneBuilder: SendableErasedInstantiator<(), any Glass>`, and SafeDI hands the builder for `Window`’s `paneBuilder: SendableErasedInstantiator<(), any Glass>` (`paneBuilder` of `pane_GlassSendableBuilder`) only what that function binds. Move `Pane` to module `Town` or a module that `Town` lists among its SafeDI dependencies.
+			\(fixtures["Halls"]!.compilerPath(of: "Halls.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Halls", of: modules)):2: note: `Hall` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheLampOneModuleDoes_whenFillerOfPlaceOnLoopOpensPlaceBehindPlainBuilder(reversed: Bool) async throws {
+		let app = Self.app(paneBuilder: "ErasedInstantiator")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			func hall(of room: Room) -> Hall { room.hallBuilder.instantiate() as! Hall }
+			func next(_ hall: Hall) -> Room { (hall.porchBuilder.instantiate() as! Porch).roomBuilder.instantiate() as! Room }
+			func lamp(in room: Room) -> Lamp? { ((room.window as! Window).paneBuilder.instantiate() as! Pane).lamp }
+			let first = Root().street.house.roomBuilder.instantiate() as! Room
+			let firstHall = hall(of: first)
+			let second = next(firstHall)
+			let secondHall = hall(of: second)
+			return [lamp(in: first) == nil, lamp(in: second) === firstHall.lamp, lamp(in: next(secondHall)) === secondHall.lamp]
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
+	/// Each lamp of the `Hall` is one more value that a round hands the `Window`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_gathersWhatRoundsHandFillersInProportionToThem_whenHallMakesManyLamps() async throws {
+		var counts = [Int]()
+		for lampCount in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.app(paneBuilder: "SendableErasedInstantiator", lampCount: lampCount, readsLamp: false).modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			counts.append(work.recorded.filter { $0.step == .gatheringHiddenValuesOfFills }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(counts[0] > 0)
+		#expect((counts[2] - counts[1]) * 10 <= (counts[1] - counts[0]) * 2 * 11, "\(counts)")
+	}
+
+	// MARK: Apps
+
+	/// - Parameters:
+	///   - paneBuilder: The builder that `Window` holds of its place for a `Glass`.
+	///   - lampCount: How many lamps the `Hall` makes, each of which the `Room` receives only if available.
+	///   - readsLamp: Whether the app’s `Pane` receives the first lamp.
+	private static func app(paneBuilder: String, lampCount: Int = 1, readsLamp: Bool = true) -> LibraryOwnTreeApp {
+		let lamps = (0..<lampCount).map { $0 == 0 ? (label: "lamp", type: "Lamp") : (label: "lamp\($0)", type: "Lamp\($0)") }
+		let received = { (lamp: (label: String, type: String)) in "@Received(onlyIfAvailable: true) public let \(lamp.label): \(lamp.type)?" }
+		func opening(_ name: String, as protocolName: String, by builder: String = "ErasedInstantiator") -> String {
+			"@Instantiated(fulfilledByType: \"\(name)\") public let \(name.lowercased())Builder: \(builder)<(), any \(protocolName)>"
+		}
+		func feature(_ name: String, _ protocolName: String, _ declarations: [String]) -> String {
+			type(name, "generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(protocolName)).self]", conformingTo: protocolName, holding: declarations)
+		}
+		let lines = ["// module: Base package: Town"] + ["Den", "Way", "Gate", "View", "Glass"].map { "public protocol \($0): AnyObject, Sendable {}" } + lamps.map { type($0.type, holding: []) } + [
+			type("House", "generateDependencyTree: true", holding: [opening("Room", as: "Den")]),
+			"// module: Porches package: Town\nimport Base",
+			feature("Porch", "Gate", [opening("Room", as: "Den")]),
+			"// module: Halls package: Town\nimport Base",
+			feature("Hall", "Way", [opening("Porch", as: "Gate")] + lamps.map { "@Instantiated public let \($0.label): \($0.type)" }),
+			"// module: Rooms package: Town\nimport Base",
+			feature("Room", "Den", [opening("Hall", as: "Way"), "@Instantiated(onlyIfAvailable: true) public let window: (any View)?"] + lamps.map(received)),
+			"// module: Town package: Town\nimport Base\nimport Porches\nimport Halls\nimport Rooms",
+			type("Window", "fulfillingAdditionalTypes: [(any View).self]", conformingTo: "View", holding: [opening("Pane", as: "Glass", by: paneBuilder)]),
+			type("Street", "generateDependencyTree: true", holding: ["@Instantiated public let house: House"]),
+			"// module: App package: Town\nimport Base\nimport Porches\nimport Halls\nimport Rooms\nimport Town",
+			type("Pane", "fulfillingAdditionalTypes: [(any Glass).self]", conformingTo: "Glass", holding: readsLamp ? [received(lamps[0])] : []),
+			type("Root", "isRoot: true", holding: ["@Instantiated public let street: Street"]),
+		]
+		var app = LibraryOwnTreeApp(name: "value-outside-fillers-place-\(paneBuilder)-\(lampCount)", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		app.dependsOnlyOnImports = true
+		return app
+	}
+
+	private static func type(_ name: String, _ arguments: String = "", conformingTo protocols: String = "", holding declarations: [String]) -> String {
+		let properties = declarations.map { $0.split(separator: " let ", maxSplits: 1)[1].split(separator: ": ", maxSplits: 1) }
+		return """
+		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments))")
+		public final class \(name): Instantiable\(protocols.isEmpty ? "" : ", \(protocols)"), @unchecked Sendable {
+			public init(\(properties.map { "\($0[0]): \($0[1])" }.joined(separator: ", "))) { \(properties.map { "self.\($0[0]) = \($0[0])" }.joined(separator: "; ")) }
+		\(declarations.map { "\t\($0)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	/// The number of the first line of `moduleName`’s file that holds `declaration`.
+	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
+		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
+		return content.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains(declaration) }! + 1
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+}

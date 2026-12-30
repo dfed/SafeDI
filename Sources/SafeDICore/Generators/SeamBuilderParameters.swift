@@ -687,7 +687,7 @@ extension DependencyTreeGenerator {
 		var valuesFoundOnPaths = 0
 		var hole = additions.presenting(siteHole, work: &valuesFoundOnPaths)
 		GenerationWork.record(valuesFoundOnPaths, by: .presentingPassedUpPlaces)
-		let hiddenDeclarations = contents.calledCopyDeclarations + way.insideFills.declarationsOutsideReenteringPlaces
+		let hiddenDeclarations = contents.calledCopyDeclarations + way.insideFills.declarationsOutsideReenteringPlaces + way.insideFills.declarationsOutsideSendableFunction(of: site, holding: contents)
 		if !hiddenDeclarations.isEmpty {
 			let properties = PropertiesByLabel(hole.uncarriedDeclarations.lazy.map(\.property))
 			hole = hole.addingUncarriedDeclarations(hiddenDeclarations.filter { !properties.contains($0.property) }, isSendable: hole.isSendable)
@@ -1265,7 +1265,14 @@ extension DependencyTreeGenerator {
 			calledCopyDeclarations = unhidden(\.calledCopyDeclarations, reenterings: &reenterings)
 			carriedByReenteringCalls = unhidden(\.carriedByReenteringCalls, reenterings: &reenterings)
 			declarationsOutsideReenteringPlaces = unhidden(\.declarationsOutsideReenteringPlaces, reenterings: &reenterings)
-			readCount = callDeclarations.count + declarationsOutsideReenteringPlaces.count + placeFields.count + calledCopyDeclarations.count + carriedByReenteringCalls.count
+			var handedToFillsAlone = [(isLeftThroughSendableFunction: Bool, declaration: DeclarationOnPathToReenteringCall.Declaration)]()
+			for (declaredLabels, isLeftThroughSendableFunction, hidden) in fills {
+				for ofLabel in hidden.handedToFillAlone where !declaredLabels.contains(ofLabel.label) {
+					handedToFillsAlone += ofLabel.declarations(numberedIn: &reenterings).map { (isLeftThroughSendableFunction, $0) }
+				}
+			}
+			self.handedToFillsAlone = handedToFillsAlone
+			readCount = callDeclarations.count + declarationsOutsideReenteringPlaces.count + placeFields.count + calledCopyDeclarations.count + carriedByReenteringCalls.count + handedToFillsAlone.count
 		}
 
 		/// The lists of `ReenteringTables` that hold what calls that build a filled seam again pass on.
@@ -1284,8 +1291,28 @@ extension DependencyTreeGenerator {
 		/// What the places whose fills make those calls leave outside a `@Sendable` function
 		/// (`FillReentryHidings.declarationsOutsideReenteringPlaces`).
 		fileprivate private(set) var declarationsOutsideReenteringPlaces: [SeamSignature.Hole.UncarriedDeclaration]
+		/// What the way round makes and hands the fills around the place, whose `@Sendable` functions get none of it, each with
+		/// whether one stands between the filled place and the owner of this one.
+		private let handedToFillsAlone: [(isLeftThroughSendableFunction: Bool, declaration: DeclarationOnPathToReenteringCall.Declaration)]
 		/// How many declarations of the fills this was gathered from: several fills can hold one.
 		fileprivate let readCount: Int
+
+		/// What a round of a loop hands the fills around `site`, a place of the library type’s own tree that a `@Sendable` function
+		/// builds, whose way holds `contents`: that function binds none of it, so what fills the place is never handed it.
+		fileprivate func declarationsOutsideSendableFunction(of site: OwnSite, holding contents: SeamSiteWalk.HoleContents) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			let isSendable = site.property.propertyType.isSendable
+			let declarations = handedToFillsAlone.filter { isSendable || $0.isLeftThroughSendableFunction }.map(\.declaration)
+			guard !declarations.isEmpty else { return [] }
+			// The function that the way there names, or the place’s own.
+			let reason = contents.uncarriedDeclarations.lazy.compactMap { declaration -> SeamSignature.Hole.UncarriedDeclaration.Reason? in
+				if case let .boundOutsideSendableFunction(property, function, _, _, _) = declaration.reason {
+					.boundOutsideSendableFunction(functionProperty: property, function: function, isForwarded: false, cycleParameter: nil, alias: nil)
+				} else {
+					nil
+				}
+			}.first ?? .boundOutsideSendableFunction(functionProperty: site.property, function: .other, isForwarded: false, cycleParameter: nil, alias: nil)
+			return declarations.map { $0.uncarried(for: reason) }
+		}
 
 		/// This without what has one of `labels`, those of the fields of the place, which the visible build's fill of the place
 		/// binds.
@@ -1344,6 +1371,11 @@ extension DependencyTreeGenerator {
 				// The place itself hands the fill such a value in every round.
 				hole.fields.contains { $0.property == field.property && $0.declaringType == field.declaringType } ? nil : field
 			} + Self.byLabel(hidden.declarationsOnPathsToOtherPlaces, besides: Set(hidden.fieldsOfReenteringCalls.keys)) { declaration, _ in declaration }
+			// The fill is handed the value of each round, but no `@Sendable` function that it opens is.
+			let labelsLeftOut = labelsReadElsewhere
+			handedToFillAlone = Self.byLabel(hidden.pathDeclarations.filter { labelsLeftOut.contains($0.key) && labelsOfFields.contains($0.key) }, besides: []) { declaration, _ in
+				declaration.isReceived ? nil : declaration.declaration
+			}
 			labelsReadElsewhere.formUnion(hidden.calledCopyDeclarations.keys)
 			// What the library that the hole is of hides from its fill, the whole tree of the fill can’t read.
 			let declarationsHiddenByLibrary = hole.reenteringCallDeclarations + hole.factsOfOtherWays.flatMap(\.reenteringCallDeclarations)
@@ -1382,7 +1414,7 @@ extension DependencyTreeGenerator {
 			} + Self.byLabel(Dictionary(grouping: placeFieldsHiddenByLibrary, by: \.carried.field.property.label), besides: []) {
 				$1.placeFields.number(of: $0)
 			}
-			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label) + declarationsOutsideReenteringPlaces.map(\.label))
+			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label) + declarationsOutsideReenteringPlaces.map(\.label) + handedToFillAlone.map(\.label))
 			GenerationWork.record(calledCopyDeclarations.count + declarationsOutsideReenteringPlaces.count + reenteringCallDeclarations.count + reenteringPlaceFields.count + declarationsHiddenByLibrary.count + placeFieldsHiddenByLibrary.count, by: .gatheringHiddenValuesOfFills)
 		}
 
@@ -1395,8 +1427,10 @@ extension DependencyTreeGenerator {
 		/// Those that the call could hand on if it opened a level of its own (`DeclarationOnPathToReenteringCall.Call.isMadeByFill`).
 		let reenteringCallDeclarationsPassedByFills: [OfLabel<Int>]
 		let reenteringPlaceFields: [OfLabel<Int>]
+		/// What the ways round to the fill make and hand it, which no `@Sendable` function that the fill opens gets.
+		let handedToFillAlone: [OfLabel<DeclarationOnPathToReenteringCall.Declaration>]
 
-		/// The labels of all three.
+		/// The labels of all these.
 		let labels: Set<String>
 
 		/// The declarations of one label, made when a place first reads them. Of a chain of types that each open the library
@@ -2953,6 +2987,11 @@ extension DependencyTreeGenerator {
 			let property: Property
 			let declaringType: TypeDescription
 			let declarationLocation: Dependency.DeclarationLocation?
+
+			/// The declaration as a place that isn’t handed it, for `reason`.
+			func uncarried(for reason: SeamSignature.Hole.UncarriedDeclaration.Reason) -> SeamSignature.Hole.UncarriedDeclaration {
+				SeamSignature.Hole.UncarriedDeclaration(property: property, declaringType: declaringType, declarationLocation: declarationLocation, builtAfter: nil, reason: reason)
+			}
 		}
 
 		/// A call that re-enters a fill, which every declaration on the path to it shares.
