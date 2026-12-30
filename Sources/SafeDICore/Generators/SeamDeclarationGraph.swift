@@ -697,8 +697,9 @@ enum SeamDeclarationGraph {
 
 		/// Whether a `@Sendable` function of `loop` reads the plain level of a type that nothing it runs binds: something that it
 		/// builds takes a step back to the type, no declaration of what it builds has that step among the edges left, and not every
-		/// way there from what the function itself builds passes the type. A type that a `@Sendable` function of the loop builds itself is
-		/// no such type: whoever opens that function reads the type’s plain level from a `Sendable` one.
+		/// way there from what the function itself builds passes the type. The ways lead through types without a plain level too, which
+		/// hand on the level of what they build. A type that a `@Sendable` function of the loop builds itself is no such type: whoever
+		/// opens that function reads the type’s plain level from a `Sendable` one.
 		private func readsLevelBoundOutside(
 			loop: Int,
 			plainTargets: [TypeDescription: Set<TypeDescription>],
@@ -723,12 +724,9 @@ enum SeamDeclarationGraph {
 				declarationsRead += 1 + targets.count
 				var steps = [Int]()
 				for target in targets {
-					guard let type = types[target], typesWithPlainLevel.contains(type) else { continue }
-					guard targetsLeft.contains(type) else {
+					if let type = types[target], typesWithPlainLevel.contains(type), !targetsLeft.contains(type) {
 						stepsBack.append((source, target))
-						continue
-					}
-					if let index = indices[target] {
+					} else if let index = indices[target] {
 						steps.append(index)
 					} else {
 						nodes.append(target)
