@@ -818,6 +818,9 @@ enum DifferentialValueOracle {
 	}
 
 	/// Describes `probes` in `path`, for a test that pins what one path builds.
+	///
+	/// The count of the instances not met is left out where `limits` don't judge it: it says nothing of a value, and two paths
+	/// that build equal values may differ in it.
 	/// - Returns: The description, or `nil` when compile verification is disabled.
 	/// - Parameter samples: The sample values the describer calls an instantiator with forwarded properties with.
 	static func describe(
@@ -828,7 +831,11 @@ enum DifferentialValueOracle {
 		filesToDelete: inout [URL],
 	) async throws -> String? {
 		guard compileVerificationIsEnabled else { return nil }
-		return try await describe(path, role: nil, probeGroups: [ProbeGroup(probes: probes, samples: samples, path: path)], limits: limits, memo: .current, filesToDelete: &filesToDelete)
+		let description = try await describe(path, role: nil, probeGroups: [ProbeGroup(probes: probes, samples: samples, path: path)], limits: limits, memo: .current, filesToDelete: &filesToDelete)
+		guard !limits.countsInstancesNotMet else { return description }
+		return description.split(separator: "\n", omittingEmptySubsequences: false)
+			.filter { !$0.hasPrefix(DescribedProbe.instancesNotMetPrefix) }
+			.joined(separator: "\n")
 	}
 
 	// MARK: Private
