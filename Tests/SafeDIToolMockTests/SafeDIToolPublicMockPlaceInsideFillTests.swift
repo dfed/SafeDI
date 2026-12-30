@@ -2219,6 +2219,47 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	/// `View` reads the lamp that `Root` builds and `Porch`, between it and `House`’s mock, only receives: the fill takes it from
+	/// `Porch`. So the error that `Shed`’s rope brings says nothing of the lamp, and without the shed there is none.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsOnlyTheRopeCalledMockBinds_whenFillBesideItReadsLampThatTypeAroundTheOtherCallReceives(porchForwardsLamp: Bool) async throws {
+		let feature = [
+			"public protocol Viewing: Sendable {}",
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+			Self.publicMockType(named: "House", declarations: [
+				"@Received public let lamp: Lamp",
+				"@Instantiated(fulfilledByType: \"View\") public let viewBuilder: SendableErasedInstantiator<(), any Viewing>",
+			]),
+		]
+		let middle = [
+			"public protocol Hanging: Sendable {}",
+			seamFixtureType(named: "Rope", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+			Self.publicMockType(named: "Shed", declarations: [
+				"@Instantiated public let rope: Rope",
+				"@Instantiated(fulfilledByType: \"Hook\") public let hookBuilder: SendableErasedInstantiator<(), any Hanging>",
+			]),
+		]
+		func app(buildsShed: Bool) -> [String] {
+			[
+				Self.fulfillingType(named: "View", fulfilling: "Viewing", declarations: ["@Received public let lamp: Lamp"], conformances: ", Sendable"),
+				Self.fulfillingType(named: "Hook", fulfilling: "Hanging", declarations: ["@Received public let rope: Rope"], conformances: ", Sendable"),
+				seamFixtureType(named: "Porch", declarations: ["@\(porchForwardsLamp ? "Forwarded" : "Received") public let lamp: Lamp", "@Instantiated public let house: House"]),
+				Self.mockedRoot(declarations: [
+					"@Instantiated public let lamp: Lamp",
+					"@Instantiated public let porch: \(porchForwardsLamp ? "Instantiator<Porch>" : "Porch")",
+				] + (buildsShed ? ["@Instantiated public let shed: Shed"] : [])),
+			]
+		}
+		await expectTwinsError(feature: feature, middle: middle, app: app(buildsShed: true)) { fixtures in
+			"""
+			\(fixtures["App"]!["Hook.swift"]):10:5: error: `Hook` receives `rope: Rope`, which `Shed` declares outside the `@Sendable` function that builds `hookBuilder: SendableErasedInstantiator<(), any Hanging>`, and SafeDI hands the builder for `Shed`’s `hookBuilder: SendableErasedInstantiator<(), any Hanging>` (`hookBuilder` of `hook_HangingSendableBuilder`) only what that function binds. Instantiate `rope` outside `Shed` and declare `@Received let rope: Rope` on `Shed`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Hook` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["Shed.swift"]):10:5: note: `Shed` declares `rope: Rope` here.
+			"""
+		}
+		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, middle: middle, app: app(buildsShed: false)), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesDeclarationOfHiddenValue_whenPluginReadsPlansOfCalledMockFromSource() async {

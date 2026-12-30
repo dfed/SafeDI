@@ -362,6 +362,27 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: forwardedPass.text).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 	}
 
+	/// `Door` opens a `Room` and a `Loft`, each with a pass that it is forwarded, and one type of the app fills the place of both.
+	/// The guest of each reads the pass of its own, never `Frame`’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachFillThePassOfItsPlace_whenDoorOpensTwoTypesThatAreForwardedAPass(reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfRoomAndLoft, openedValues: """
+		{
+			let passes = (0..<4).map { _ in Pass() }
+			func guests(of door: Door, _ first: Pass, _ second: Pass) -> [LiveGuest] {
+				[door.roomBuilder.instantiate(first).guest.instance as! LiveGuest, door.loftBuilder.instantiate(second).guest.instance as! LiveGuest]
+			}
+			let outside = guests(of: Root().door, passes[0], passes[1])
+			let inside = outside.flatMap { guests(of: ($0.frame.panel.instance as! LivePanel).door, passes[2], passes[3]) }
+			return passes + (outside + inside).flatMap { [$0.pass, $0.frame.pass] }
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// `Region` opens the room in `Yard`, whose lamp nothing hands on, and through `Town`, another library that passes the place
 	/// up and whose `House` hands its lamp on. The picture in the yard’s room would silently get the root’s lamp, whichever of
 	/// the two `Region` lists first.
@@ -1937,6 +1958,94 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 		"""
 	}
+
+	private static let textOfRoomAndLoft = """
+	// module: Feature package: shop
+
+	public protocol Guest: AnyObject, Sendable {}
+	public protocol Panel: AnyObject, Sendable {}
+
+	@Instantiable
+	public final class Pass: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Room: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, guest: SendableLazilyInstantiated<any Guest>) {
+	        self.pass = pass
+	        self.guest = guest
+	    }
+
+	    @Forwarded public let pass: Pass
+	    @Instantiated public let guest: SendableLazilyInstantiated<any Guest>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Loft: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, guest: SendableLazilyInstantiated<any Guest>) {
+	        self.pass = pass
+	        self.guest = guest
+	    }
+
+	    @Forwarded public let pass: Pass
+	    @Instantiated public let guest: SendableLazilyInstantiated<any Guest>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Frame: Instantiable, @unchecked Sendable {
+	    public init(pass: Pass, panel: SendableLazilyInstantiated<any Panel>) {
+	        self.pass = pass
+	        self.panel = panel
+	    }
+
+	    @Instantiated public let pass: Pass
+	    @Instantiated public let panel: SendableLazilyInstantiated<any Panel>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Door: Instantiable, @unchecked Sendable {
+	    public init(roomBuilder: Instantiator<Room>, loftBuilder: Instantiator<Loft>) {
+	        self.roomBuilder = roomBuilder
+	        self.loftBuilder = loftBuilder
+	    }
+
+	    @Instantiated public let roomBuilder: Instantiator<Room>
+	    @Instantiated public let loftBuilder: Instantiator<Loft>
+	}
+
+	// module: App package: shop
+	import Feature
+
+	@Instantiable(fulfillingAdditionalTypes: [Guest.self])
+	public final class LiveGuest: Instantiable, Guest, @unchecked Sendable {
+	    public init(pass: Pass, frame: Frame) {
+	        self.pass = pass
+	        self.frame = frame
+	    }
+
+	    @Received public let pass: Pass
+	    @Instantiated public let frame: Frame
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Panel.self])
+	public final class LivePanel: Instantiable, Panel, @unchecked Sendable {
+	    public init(door: Door) {
+	        self.door = door
+	    }
+
+	    @Instantiated public let door: Door
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(door: Door) {
+	        self.door = door
+	    }
+
+	    @Instantiated public let door: Door
+	}
+	"""
 
 	private static let textOfCornerOpenedInBothForms = """
 	// module: Core package: shop
