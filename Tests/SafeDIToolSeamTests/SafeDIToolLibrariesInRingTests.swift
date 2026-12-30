@@ -184,6 +184,21 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.placeBesideRing(isLampReceived: true), reversed: reversed)
 	}
 
+	/// `C3` leads back to `C1` through a builder that is handed what `C3` receives. The `Lamp` that `House` receives says nothing
+	/// of the one that `C2` makes.
+	@Test(arguments: ["Erased", "SendableErased"], [false, true])
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenTypeThatOpensRingReceivesWhatMiddleModuleMakes(firstBuilder: String, reversed: Bool) async {
+		let modules = Ring(moduleCount: 3, lampModule: 2, isEntryBeneath: true, firstBuilder: firstBuilder, isLampReceivedByEntry: true).app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", of: 2, declaredAt: ("M2", reversed ? 5 : 6), place: ("(any V)?", "vOptionalBuilder"), modules: modules, windowLine: 9, builderToChange: firstBuilder == "Erased" ? "" : " and `p1Builder` on `House` as `SendableErasedInstantiator<(), any P1>`")
+	}
+
+	@Test(arguments: ["Erased", "SendableErased"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesWhatMiddleModuleMakes(firstBuilder: String, reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Ring(moduleCount: 3, lampModule: 2, isEntryBeneath: true, entryBuilder: firstBuilder, firstBuilder: firstBuilder, isLampReceived: true, isLampReceivedByEntry: true), reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -282,6 +297,8 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		var firstBuilder = "Erased"
 		/// Whether `C1` receives the `Lamp`.
 		var isLampReceived = false
+		/// Whether `House` receives the `Lamp`.
+		var isLampReceivedByEntry = false
 		/// Which of them are forwarded an `Int`, by which the test tells the rounds apart.
 		var forwardingModules = [Int]()
 		/// The type whose forwarded value `Window` reads instead of the `Lamp`.
@@ -306,7 +323,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 		private var text: String {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-			let house = type.type("House", isLibraryType: isEntryBeneath && isEntryALibraryType, [opening(1, through: entryBuilder)])
+			let house = type.type("House", isLibraryType: isEntryBeneath && isEntryALibraryType, [opening(1, through: entryBuilder)] + (isLampReceivedByEntry ? [receivedLamp] : []))
 			let modules = (1...moduleCount).map { number in
 				let next = number % moduleCount + 1
 				return """
