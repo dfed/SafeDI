@@ -19,6 +19,8 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     awaiting-decision <seed> <reason> (a listed difference nobody has accepted yet)
     awaiting-decision-count <n> <reason> (how many the corpus's whole list holds,
                                      also those the run doesn't judge)
+    awaiting-decision-without-digest <n> (how many of them accept any
+                                     difference, since no digest names theirs)
     beyond-comparator <seed> <reason> (a listed graph the comparator cannot describe)
     open-defect <seed> <reason>      (a listed defect of this tree, not fixed yet)
     failure <seed> <class> <detail>  (an unlisted break, or values not compared)
@@ -47,7 +49,7 @@ value (classes B and F, both releases accepting and compiling cleanly) must
 reach its COMPARED_GRAPH_FLOORS entry, and no more of its entries than its
 UNCALLED_ENTRY_LIMITS entry, where it has one, may go uncalled for want of a
 sample. No list may hold a difference that awaits the maintainer's decision: the
-summary counts them by reason. Exits non-zero otherwise.
+summary counts them by reason, and those without a digest. Exits non-zero otherwise.
 
 --self-test runs the script over a planted report with such a difference, and
 over the same report without it.
@@ -141,6 +143,8 @@ def self_test():
     assert status == 0 and "No unlisted break." in summary, summary
     status, summary = outcome("awaiting-decision-count 2 calls another builder", "awaiting-decision 3 calls another builder")
     assert status == 1 and "| calls another builder | 2 |" in summary and "- `2 listed differences await the maintainer's decision`" in summary, summary
+    status, summary = outcome("awaiting-decision-count 2 calls another builder", "awaiting-decision-without-digest 1", "awaiting-decision 3 calls another builder")
+    assert status == 1 and "- `2 listed differences await the maintainer's decision, 1 without a digest, so another difference in those would pass as listed`" in summary, summary
     # The run judges none of the listed seeds.
     status, summary = outcome("awaiting-decision-count 1 calls another builder")
     assert status == 1 and "- `1 listed difference awaits the maintainer's decision`" in summary, summary
@@ -180,6 +184,7 @@ class Corpus:
         self.listed = []
         # By reason. Each shard of a corpus reports the whole list's counts.
         self.awaiting_counts = {}
+        self.awaiting_without_digest_count = 0
         self.wall_seconds = []
 
 
@@ -235,6 +240,8 @@ for path in report_paths:
             count, _, reason = rest.partition(" ")
             if corpus.awaiting_counts.setdefault(reason, int(count)) != int(count):
                 problems.append(f"the {corpus_name} corpus's shards count different differences that await a decision: {reason}")
+        elif kind == "awaiting-decision-without-digest":
+            corpus.awaiting_without_digest_count = max(corpus.awaiting_without_digest_count, int(rest))
         elif kind in ("known-break", "exempted", "awaiting-decision", "beyond-comparator", "open-defect"):
             corpus.listed.append(line)
         elif kind in ("failure", "stale", "problem"):
@@ -279,8 +286,11 @@ for corpus in corpora.values():
     for reason, count in corpus.awaiting_counts.items():
         awaiting_counts[reason] = awaiting_counts.get(reason, 0) + count
 awaiting_count = sum(awaiting_counts.values())
+without_digest_count = sum(corpus.awaiting_without_digest_count for corpus in corpora.values())
 if awaiting_count:
-    problems.append("1 listed difference awaits the maintainer's decision" if awaiting_count == 1 else f"{awaiting_count} listed differences await the maintainer's decision")
+    problems.append(("1 listed difference awaits" if awaiting_count == 1 else f"{awaiting_count} listed differences await")
+                    + " the maintainer's decision"
+                    + (f", {without_digest_count} without a digest, so another difference in those would pass as listed" if without_digest_count else ""))
 problems += findings
 
 release = ", ".join(sorted(releases)) or "unknown"
