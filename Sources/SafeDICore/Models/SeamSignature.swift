@@ -675,8 +675,8 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
-			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on,
-			/// or the level of the type that declares it (`DependencyTreeGenerator.CallPassingUpPlaces.nearestPathDeclarations`). A library that passes the place up again tells
+			/// Whether a fill of the place may read it all the same, since a library type on the way hands it on, or the
+			/// level of the type that declares it (`DependencyTreeGenerator.NearestDeclarationsOnPath`). A library that passes the place up again tells
 			/// of a value of the label that nothing hands on instead, if another way to the place holds one.
 			public internal(set) var isHandedOn: Bool {
 				get {
