@@ -2194,7 +2194,7 @@ extension DependencyTreeGenerator {
 			if let world = reading.world {
 				reading.siteWalk?.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, scopeEnums: reading.shapedBuilders.scopeEnums, root: world.world.declaration(of: world.rootVariant), in: world.world)
 				SeamCycleReentryMemo.tellLabelsOfWaysWithoutPlace(to: &reading.shapedBuilders.holes, of: reading.seam.concreteInstantiable, among: reading.holes, scopeEnums: reading.shapedBuilders.scopeEnums, in: world.world)
-				SeamValuesLostInSendableLevels(scopeEnums: reading.shapedBuilders.scopeEnums).tell(&reading.shapedBuilders.holes)
+				SeamValuesLostInSendableLevels(scopeEnums: reading.shapedBuilders.scopeEnums, instantiables: instantiables).tell(&reading.shapedBuilders.holes)
 				SeamValuesTakenIntoFills(intoFillsAbove: reading.shapedBuilders.holes, from: world.world.declaration(of: world.rootVariant), in: world.world)
 					.leaveOutLabelsTakenAlong(ofPlaces: &reading.shapedBuilders.holes)
 			}

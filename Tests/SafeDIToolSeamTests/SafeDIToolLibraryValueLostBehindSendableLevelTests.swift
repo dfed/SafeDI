@@ -84,6 +84,35 @@ struct SafeDIToolLibraryValueLostBehindSendableLevelTests: ~Copyable {
 		)
 	}
 
+	/// The one ticket of the app reaches each round, since the `Booth` only receives it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachRoundTheOneTicket_whenTheTypeAboveTheSendableBuilderOnlyReceivesIt(reversed: Bool) async throws {
+		let app = Self.app(rideBuilder: "SendableInstantiator", ticketMaker: .root)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let probe = """
+		{ () -> [Bool] in
+			func next(_ ride: Ride) -> Ride { (ride.seat as! Bench).rideBuilder.instantiate() }
+			func ticket(in ride: Ride) -> Ticket? { ((ride.seat as! Bench).picture as! Poster).ticket }
+			let root = Root()
+			let fair = root.park.fair
+			let booth = fair.gate as! Booth
+			let second = next(booth.ride)
+			let third = next(second)
+			return [booth.ticket === root.ticket] + [fair.ride, next(fair.ride), booth.ride, second, third].map { ticket(in: $0) === root.ticket }
+		}()
+		"""
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: probe,
+			splitProbe: probe,
+			filesToDelete: &files,
+		)
+	}
+
 	/// Each `Ticket` that the `Booth` makes is one more value that its plain level hands on and its `Sendable` one doesn’t.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -105,25 +134,37 @@ struct SafeDIToolLibraryValueLostBehindSendableLevelTests: ~Copyable {
 
 	// MARK: Apps
 
+	/// The type that makes the tickets.
+	private enum TicketMaker {
+		case booth
+		case root
+	}
+
 	/// - Parameters:
 	///   - rideBuilder: The builder of a `Ride` that the `Bench` holds.
-	///   - ticketCount: How many tickets, each of a type of its own, the `Booth` makes.
+	///   - ticketMaker: The type that makes the tickets. The `Booth` receives them where it doesn’t make them.
+	///   - ticketCount: How many tickets, each of a type of its own, are made.
 	///   - readsTicket: Whether the app’s `Poster` receives the first one.
-	private static func app(rideBuilder: String, ticketCount: Int = 1, readsTicket: Bool = true) -> LibraryOwnTreeApp {
+	private static func app(rideBuilder: String, ticketMaker: TicketMaker = .booth, ticketCount: Int = 1, readsTicket: Bool = true) -> LibraryOwnTreeApp {
 		let suffixes = (0..<ticketCount).map { $0 == 0 ? "" : "\($0)" }
+		let madeTickets = suffixes.map { "@Instantiated public let ticket\($0): Ticket\($0)" }
+		let (ticketsOfBooth, ticketsOfRoot) = switch ticketMaker {
+		case .booth: (madeTickets, [String]())
+		case .root: (suffixes.map { "@Received public let ticket\($0): Ticket\($0)" }, madeTickets)
+		}
 		var lines = ["// module: Session package: Town"]
 		lines += suffixes.map { type("Ticket\($0)", holding: []) }
 		lines += ["Gate", "Seat"].map { "public protocol \($0): AnyObject, Sendable {}" }
 		lines.append(type("Ride", "generateDependencyTree: true", holding: ["@Instantiated public let seat: any Seat"]))
 		lines.append(type("Fair", "generateDependencyTree: true", holding: ["@Instantiated public let gate: any Gate", "@Instantiated public let ride: Ride"]))
 		lines.append("// module: Feature package: Town\nimport Session\npublic protocol Picture: AnyObject, Sendable {}")
-		lines.append(type("Booth", "fulfillingAdditionalTypes: [(any Gate).self]", conformingTo: "Gate", holding: suffixes.map { "@Instantiated public let ticket\($0): Ticket\($0)" } + ["@Instantiated public let ride: Ride"]))
+		lines.append(type("Booth", "fulfillingAdditionalTypes: [(any Gate).self]", conformingTo: "Gate", holding: ticketsOfBooth + ["@Instantiated public let ride: Ride"]))
 		lines.append(type("Bench", "fulfillingAdditionalTypes: [(any Seat).self]", conformingTo: "Seat", holding: ["@Instantiated public let picture: any Picture", "@Instantiated public let rideBuilder: \(rideBuilder)<Ride>"]))
 		lines.append(type("Park", "generateDependencyTree: true", holding: ["@Instantiated public let fair: Fair"]))
 		lines.append("// module: App package: Town\nimport Feature\nimport Session")
 		lines.append(type("Poster", "fulfillingAdditionalTypes: [(any Picture).self]", conformingTo: "Picture", holding: readsTicket ? ["@Received(onlyIfAvailable: true) public let ticket: Ticket?"] : []))
-		lines.append(type("Root", "isRoot: true", holding: ["@Instantiated public let park: Park"]))
-		return LibraryOwnTreeApp(name: "value-lost-behind-sendable-level-\(rideBuilder)", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
+		lines.append(type("Root", "isRoot: true", holding: ticketsOfRoot + ["@Instantiated public let park: Park"]))
+		return LibraryOwnTreeApp(name: "value-lost-behind-sendable-level-\(rideBuilder)-\(ticketMaker)", text: lines.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
 	}
 
 	private static func type(_ name: String, _ arguments: String = "", conformingTo protocols: String = "", holding declarations: [String]) -> String {

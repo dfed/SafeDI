@@ -26,11 +26,17 @@
 /// second round on without a word. No way that the places are read along leads through that call, so the levels tell of it.
 struct SeamValuesLostInSendableLevels {
 	/// Each value is followed down each level once, so the work grows with the cases of the levels times the values lost.
-	init(scopeEnums: [SeamSignature.ScopeEnum]) {
+	init(scopeEnums: [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]) {
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var toFollow = [(level: SeamSignature.ScopeEnum.Key, value: SeamSignature.Hole.Field)]()
 		var work = 0
-		for sendableLevel in scopeEnums where sendableLevel.key.isSendable {
+		var labelsReceivedByType = [TypeDescription: Set<String>]()
+		let numbersByKey = Dictionary(scopeEnums.enumerated().map { ($1.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let loopsByNumber = ScopeGenerator.stronglyConnectedComponents(of: scopeEnums.map { scopeEnum in
+			work += scopeEnum.cases.count
+			return Set(scopeEnum.cases.compactMap { SeamSignature.ScopeEnum.heldKey(of: $0).flatMap { numbersByKey[$0] } })
+		})
+		for (position, sendableLevel) in scopeEnums.enumerated() where sendableLevel.key.isSendable {
 			guard let plainLevel = enumsByKey[SeamSignature.ScopeEnum.Key(seamType: sendableLevel.key.seamType, holeType: sendableLevel.key.holeType, isSendable: false, describedType: sendableLevel.key.describedType)] else { continue }
 			var valuesByLevelHeld = [HeldLevel: [SeamSignature.Hole.Field]]()
 			for enumCase in plainLevel.cases {
@@ -41,8 +47,17 @@ struct SeamValuesLostInSendableLevels {
 			for enumCase in sendableLevel.cases {
 				work += 1
 				guard let held = HeldLevel(of: enumCase), let level = SeamSignature.ScopeEnum.heldKey(of: enumCase) else { continue }
+				// A type on the loop itself is on the ways that the places are read along, and makes the level of each round.
+				guard numbersByKey[level].map({ loopsByNumber[$0] }) != loopsByNumber[position] else { continue }
 				let labelsCarried = Self.labelsCarried(by: enumCase)
-				for field in valuesByLevelHeld[held] ?? [] where !field.isSeamParameter && !labelsCarried.contains(field.property.label) {
+				for field in valuesByLevelHeld[held] ?? [] where !labelsCarried.contains(field.property.label) && !field.isSeamParameter {
+					// A value that its type only receives comes from the caller, from whom what fills a place beneath gets the same one.
+					if labelsReceivedByType[field.declaringType] == nil {
+						let dependencies = instantiables[field.declaringType]?.dependencies ?? []
+						work += dependencies.count
+						labelsReceivedByType[field.declaringType] = Set(dependencies.filter { !SeamAssembledPlaces.isBoundByItsScope($0) }.map(\.property.label))
+					}
+					guard !labelsReceivedByType[field.declaringType, default: []].contains(field.property.label) else { continue }
 					toFollow.append((level, field))
 				}
 			}
