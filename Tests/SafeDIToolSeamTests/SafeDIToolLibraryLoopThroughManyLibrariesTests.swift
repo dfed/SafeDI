@@ -148,6 +148,79 @@ struct SafeDIToolLibraryLoopThroughManyLibrariesTests: ~Copyable {
 		)
 	}
 
+	/// `Loft` opens `Kitchen` again, both itself and through the `Workshop` it holds, and `Entry` leaves the window of both ways open.
+	/// The `Kitchen` of `Workshop` is asked for a second level of `Loft` around the same innermost one, which a loop with one library
+	/// type around it hands on only at the end. Without it, that call is handed `nil` where it takes a level, which Swift refuses.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenLoopIsReachedAgainThroughLazyLibraryValue(reversed: Bool) async throws {
+		let app = Self.appReachingLoopThroughLazyValue
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
+	private static var appReachingLoopThroughLazyValue: LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let kitchen = "@Instantiated(fulfilledByType: \"Kitchen\") let kitchen: SendableErasedInstantiator<(), any Way>"
+		var app = LibraryOwnTreeApp(name: "loop-reached-again-through-a-lazy-library-value", text: """
+		// module: Base package: shop
+		public protocol Way: AnyObject, Sendable {}
+		public protocol Arch: AnyObject, Sendable {}
+		public protocol Latch: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		// module: Kitchens package: shop
+		import Base
+		\(type.type("Kitchen", isLibraryType: true, conformance: "Way", fulfilling: "(any Way)", ["@Instantiated(fulfilledByType: \"Loft\") let loft: ErasedInstantiator<Int, any Arch>"]))
+		// module: Lofts package: shop
+		import Base
+		import Kitchens
+		\(type.type("Loft", isLibraryType: true, conformance: "Arch", fulfilling: "(any Arch)", [
+			kitchen,
+			"@Instantiated let latch: LazilyInstantiated<any Latch>",
+			"@Forwarded let number: Int",
+			"@Instantiated(onlyIfAvailable: true) let window: (any Window)?",
+		]))
+		// module: Workshops package: shop
+		import Base
+		import Kitchens
+		\(type.type("Workshop", isLibraryType: true, conformance: "Latch", fulfilling: "(any Latch)", [kitchen]))
+		// module: Entries package: shop
+		import Base
+		import Kitchens
+		import Lofts
+		import Workshops
+		\(type.type("Entry", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Kitchen\") let kitchen: ErasedInstantiator<(), any Way>"]))
+		// module: App package: shop
+		import Base
+		import Entries
+		import Kitchens
+		import Lofts
+		import Workshops
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", []))
+		\(type.type("Root", isRoot: true, ["@Instantiated let entry: Entry"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		app.dependsOnlyOnImports = true
+		// Each round is opened with a number of its own, once through the loft and once through its workshop.
+		app.openedValues = """
+		{
+			let first = (Root().entry.kitchen.instantiate() as! Kitchen).loft.instantiate(1) as! Loft
+			let second = (first.kitchen.instantiate() as! Kitchen).loft.instantiate(2) as! Loft
+			let third = ((second.latch.instance as! Workshop).kitchen.instantiate() as! Kitchen).loft.instantiate(3) as! Loft
+			let fourth = ((third.latch.instance as! Workshop).kitchen.instantiate() as! Kitchen).loft.instantiate(4) as! Loft
+			return [first, second, third, fourth].map { "\\($0.number) \\($0.window is Pane)" }
+		}()
+		"""
+		return app
+	}
+
 	private static func appWithGatesForwardedNumbers(mayPlaceStayOpen: Bool) -> LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		let room = "@Instantiated let room: Instantiator<Room>"
