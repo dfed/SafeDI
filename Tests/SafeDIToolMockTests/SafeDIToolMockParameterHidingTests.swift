@@ -161,6 +161,56 @@ struct SafeDIToolMockParameterHidingTests: ~Copyable {
 		#expect(Self.nameOfFirstParameter(in: output) == "lamp_Lamp")
 	}
 
+	/// Every type of this loop leads to an `Attic` or a `Loft`, which receive the `lamp`, only past a type that makes one, and
+	/// each of the three that make one stands beneath the other two. A `Loft` still stands above a `Cellar`, so the name holds
+	/// the type.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_namesValueByItsType_whenMoreTypesOfLoopMakeItThanReceiveIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		let modules = MockLibraryTypesApplication(
+			modules: [MockLibraryTypesApplication.Module(name: "App", dependencies: [], types: [
+				"""
+				public final class Lamp: Sendable {
+				    public init() {}
+				}
+				""",
+				Self.type("Cellar", ["@Instantiated let lamp: Lamp", "@Instantiated let gardenBuilder: Instantiator<Garden>"]),
+				Self.type("Garden", ["@Instantiated let lamp: Lamp", "@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated let porchBuilder: Instantiator<Porch>"]),
+				Self.type("Hall", ["@Instantiated let lobbyBuilder: Instantiator<Lobby>"]),
+				Self.type("Lobby", ["@Instantiated let studyBuilder: Instantiator<Study>"]),
+				Self.type("Study", ["@Instantiated let atticBuilder: Instantiator<Attic>"]),
+				Self.type("Attic", ["@Received let lamp: Lamp", "@Instantiated let porchBuilder: Instantiator<Porch>"]),
+				Self.type("Porch", ["@Instantiated let lamp: Lamp", "@Instantiated let loftBuilder: Instantiator<Loft>"]),
+				Self.type("Loft", ["@Received let lamp: Lamp", "@Instantiated let cellarBuilder: Instantiator<Cellar>"]),
+				Self.type("Screen", ["@Instantiated let cellarBuilder: Instantiator<Cellar>"], isMocked: true),
+			].joined(separator: "\n\n"))],
+			program: { _ in "" },
+		).moduleFixtures(order: order)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			let lamp = Lamp()
+			func show(_ cellar: Cellar) -> Cellar {
+			    let garden = cellar.gardenBuilder.instantiate()
+			    let attic = garden.hallBuilder.instantiate().lobbyBuilder.instantiate().studyBuilder.instantiate().atticBuilder.instantiate()
+			    let porch = attic.porchBuilder.instantiate()
+			    let loft = porch.loftBuilder.instantiate()
+			    print(cellar.lamp === lamp, garden.lamp === lamp, attic.lamp === lamp, porch.lamp === lamp, loft.lamp === lamp)
+			    return loft.cellarBuilder.instantiate()
+			}
+			_ = show(show(Screen.mock(lamp_Lamp: lamp).cellarBuilder.instantiate()))
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		if let printed {
+			#expect(printed == "true true true true true\ntrue true true true true\n")
+		}
+
+		#expect(Self.nameOfFirstParameter(in: output) == "lamp_Lamp")
+	}
+
 	/// The public mock of `House` builds the loop as well, with the caller’s builder in place of the `lamp`: what one mock
 	/// builds says nothing about the names of the other.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
