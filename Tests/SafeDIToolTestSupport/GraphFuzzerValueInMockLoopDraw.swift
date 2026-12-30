@@ -26,7 +26,8 @@ import Foundation
 /// builder. `Ring` also builds `Peek`, which receives `mark: Mark?` only if available, and `Clip`, whose initializer has a
 /// parameter with a default value that counts how often it runs. In half the graphs `Panel` builds `Glance`, which receives
 /// `mark` under another name, and in some it instantiates `mark` only if available, which it can’t build. `Source` says where
-/// the types find `mark`.
+/// the types find `mark`. In some graphs with `Notes`, `Hall`’s `Desk` needs it lazily (`deskEdge`), and `Hall` also builds
+/// `Shelf`, which receives it in another lazy wrapper only if available, and holds `nil` in the mock as in the app.
 ///
 /// The probes walk three rounds of the loop, the second through the second label where there is one, and read every value: with
 /// nothing set, with `Peek` and the size of `Clip` set in the configuration of `Ring`, and, where the mock offers it, with
@@ -93,6 +94,17 @@ enum GraphFuzzerValueInMockLoopDraw {
 		let isReversed: Bool
 		/// Whether the mock is public.
 		let isPublic: Bool
+		/// How `Desk` takes `mark`.
+		let deskEdge: Edge
+
+		/// The other lazy wrapper, in which `Shelf` receives `mark`, or `nil` where no `Shelf` is built.
+		var shelfEdge: Edge? {
+			switch deskEdge {
+			case .lazy: .sendableLazy
+			case .sendableLazy: .lazy
+			case .value, .instantiator, .sendableInstantiator: nil
+			}
+		}
 
 		/// Whether `Panel` and the types beneath it get `nil` for a value that a test sets. They do once `Panel` declares the
 		/// value, which it can’t build, but where `Hall` declares it too and no function of the loop is thread-safe.
@@ -149,6 +161,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 			panelDeclaresValue: panelDeclaresValue,
 			isReversed: isReversed,
 			isPublic: source == .notes && random.percentChance(50),
+			deskEdge: isPlain ? random.element(of: [.value, .lazy, .sendableLazy]) : .value,
 		)
 	}
 
@@ -174,7 +187,8 @@ enum GraphFuzzerValueInMockLoopDraw {
 			("@Instantiated", label ?? name.lowercased(), edge.spelling(of: prefix + name))
 		}
 		let value = "\(prefix)Mark?"
-		let declarations = [
+		let besideRing = (draw.source == .notes ? ["Desk"] : []).map { built($0, .value) } + (draw.shelfEdge == nil ? [] : ["Shelf"]).map { built($0, .value) }
+		var declarations = [
 			"""
 			public final class \(prefix)Mark: Sendable {
 			    public init(_ name: String) { self.name = name }
@@ -187,7 +201,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 			}
 
 			""",
-			type("Hall", attribute: "@Instantiable(generateMock: \(draw.isPublic ? ".public" : "true"))", (draw.source == .hall ? [("@Instantiated(onlyIfAvailable: true)", "mark", value)] : []) + [built("Ring", draw.entryEdge)] + (draw.source == .notes ? [built("Desk", .value)] : [])),
+			type("Hall", attribute: "@Instantiable(generateMock: \(draw.isPublic ? ".public" : "true"))", (draw.source == .hall ? [("@Instantiated(onlyIfAvailable: true)", "mark", value)] : []) + [built("Ring", draw.entryEdge)] + besideRing),
 			type("Ring", [built("Peek", .value), built("Clip", .value), built("Panel", draw.panelEdge)] + (draw.sparePanelEdge.map { [built("Panel", $0, label: "spare")] } ?? []) + (draw.source == .keeper ? [built("Keeper", .value)] : []) + (draw.source == .ring ? [("@Instantiated", "mark", "\(prefix)Mark"), built("Vault", .value)] : [])),
 			type("Panel", (draw.panelDeclaresValue ? [("@Instantiated(onlyIfAvailable: true)", "mark", value)] : []) + [built("Ring", draw.isLoopThreadSafe ? .sendableInstantiator : .instantiator, label: "again")] + (draw.hasRename ? [built("Glance", .value)] : [])),
 			type("Peek", [("@Received(onlyIfAvailable: true)", "mark", value)]),
@@ -196,7 +210,7 @@ enum GraphFuzzerValueInMockLoopDraw {
 			+ (draw.source == .ring ? [type("Vault", [("@Instantiated(onlyIfAvailable: true)", "mark", value)])] : [])
 			+ (draw.source == .keeper ? [type("Keeper", [("@Received", "mark", "SendableLazilyInstantiated<\(prefix)Mark>")])] : [])
 			+ (draw.source == .notes ? [
-				type("Desk", [("@Received", "mark", "\(prefix)Mark")]),
+				type("Desk", [("@Received", "mark", draw.deskEdge.spelling(of: "\(prefix)Mark"))]),
 				type("Bulb", []),
 				"""
 				extension \(prefix)Mark {
@@ -204,8 +218,11 @@ enum GraphFuzzerValueInMockLoopDraw {
 				}
 
 				""",
-				type("Notes", attribute: "@Instantiable(isRoot: true)", [("@Instantiated(fulfilledByType: \"\(prefix)Bulb\", erasedToConcreteExistential: true)", "mark", "\(prefix)Mark"), built("Hall", .value)]),
+				type("Notes", attribute: "@Instantiable(isRoot: true)", [("@Instantiated(fulfilledByType: \"\(prefix)Bulb\", erasedToConcreteExistential: true)", "mark", draw.deskEdge.spelling(of: "\(prefix)Mark")), built("Hall", .value)]),
 			] : [])
+		if let shelfEdge = draw.shelfEdge {
+			declarations.append(type("Shelf", [("@Received(onlyIfAvailable: true)", "mark", "\(shelfEdge.spelling(of: "\(prefix)Mark"))?")]))
+		}
 		return [
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": "import SafeDI\n\n" + declarations.joined(separator: "\n")]),
 		]
@@ -238,6 +255,9 @@ enum GraphFuzzerValueInMockLoopDraw {
 			}
 			if draw.source == .hall {
 				readValue("hall.mark", expecting: value)
+			}
+			if let shelfEdge = draw.shelfEdge {
+				read("hall.shelf.mark?\(shelfEdge.step).name ?? \"nil\"", expecting: "nil")
 			}
 			for round in 0..<3 {
 				let ring = "ring\(round)"
