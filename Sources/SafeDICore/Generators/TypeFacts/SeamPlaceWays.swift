@@ -267,6 +267,19 @@ struct SeamPlaceWays {
 		(instantiable(fulfilling: type)?.dependencies ?? []).filter(\.isInstantiated)
 	}
 
+	/// Whether `type`, which fills a library's place, instantiates a type that the library's module can't see, so far as this
+	/// module tells: one of the module that declares `type`, or, for a library type, one that fills a place of its own tree.
+	/// Work: its own properties, once.
+	func instantiatesTypesOnlyItsCallersSee(_ type: TypeDescription) -> Bool {
+		if holesByPlaceByLibrary[type]?.values.isEmpty == false {
+			true
+		} else {
+			instantiatedDependencies(of: type).contains { dependency in
+				instantiable(fulfilling: type)?.moduleName == instantiable(fulfilling: dependency.asInstantiatedType)?.moduleName
+			}
+		}
+	}
+
 	/// Whether the module sees the type that `dependency` instantiates, and it declares no dependency.
 	func buildsFromNothing(_ dependency: Dependency) -> Bool {
 		instantiable(fulfilling: dependency.asInstantiatedType)?.dependencies.isEmpty == true
@@ -274,13 +287,17 @@ struct SeamPlaceWays {
 
 	/// Whether `type` could have to build one of its properties with `labels` before one of `dependencies`, which it instantiates,
 	/// wherever it declares them: a type in the tree of one of these receives such a label, or a sibling whose tree does, or is
-	/// one the module doesn't see. A type that receives the label of another declaration counts too. Work: each type once.
-	func waits(for labels: Set<String>, toBuild dependencies: [Dependency], of type: TypeDescription) -> Bool {
+	/// one the module doesn't see, where `countingUnseenTypes` says so. A type that receives the label of another declaration
+	/// counts too. Work: each type once.
+	func waits(for labels: Set<String>, toBuild dependencies: [Dependency], of type: TypeDescription, countingUnseenTypes: Bool) -> Bool {
 		let siblingsByLabel = Dictionary(grouping: instantiatedDependencies(of: type), by: \.property.label)
 		var visited: Set = [type]
 		var pending = dependencies.map(\.asInstantiatedType)
 		while let next = pending.popLast() {
-			guard let instantiable = instantiable(fulfilling: next) else { return true }
+			guard let instantiable = instantiable(fulfilling: next) else {
+				guard !countingUnseenTypes else { return true }
+				continue
+			}
 			guard visited.insert(instantiable.concreteInstantiable).inserted else { continue }
 			GenerationWork.record(instantiable.dependencies.count, by: .findingPlaceWays)
 			for dependency in instantiable.dependencies {

@@ -537,6 +537,34 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfferingToDeclareValueFirst_whenLibraryAboveCouldFillAnEarlierPlace() async {
+		// `Middle`’s caller may fill `theme`. `Middle` can’t tell whether that type receives `detail`, so the order is still named.
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"""
+			\(fixtures["Middle"]!["DefaultDetail.swift"]):9:5: error: `DefaultDetail` receives `settings: any Settings`, which `Screen`’s tree builds only after it calls the builder for `Screen`’s `detail: any Detail` (`detail` of `detailBuilder`), so SafeDI does not hand it to that builder. Move `DefaultDetail` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies, or declare `settings` before `detail` in `Screen`.
+			\(fixtures["Feature"]!["Screen.swift"]):11:5: note: `Screen` declares `settings: any Settings` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+						"public protocol Detail {}\npublic protocol Settings {}\npublic protocol Theme {}",
+						seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let theme: (any Theme)?", Self.detail, Self.settings]),
+					]),
+					ModuleFixture(name: "Middle", packageName: "Other", swiftFileContent: [
+						Self.detailFill(receiving: "@Received public let settings: any Settings"),
+						Self.settingsFill,
+						seamFixtureType(named: "Outer", isSeam: true, declarations: [Self.screen]),
+					].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorOfferingOnlyToFulfillThePlace_whenValuesTreeReceivesThePlace(declaresValueFirst: Bool) async {

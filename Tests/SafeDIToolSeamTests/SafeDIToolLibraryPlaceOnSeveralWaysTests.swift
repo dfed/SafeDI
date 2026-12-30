@@ -193,7 +193,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.lampAboveCallOfKeep.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
 			"""
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or move `Passage` to module `Doors` or a module that `Doors` lists among its SafeDI dependencies, so `Door` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or move `Passage` and the types it instantiates to module `Doors` or a module that `Doors` lists among its SafeDI dependencies, so `Door` fills the builder itself.
 			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 6 : 5):2: note: `Gate` declares `lamp: Lamp` here.
 			"""
 		}) {

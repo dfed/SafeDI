@@ -2836,7 +2836,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// has to fill every place the finding names.
 		private(set) var namesFillToMove = true
 		/// Where the finding names several places, the first declared of the properties each place's declaration has to stand
-		/// before (`ownPropertyDeclaredBefore`), or `nil` where one of the places has none.
+		/// before (`firstPropertyDeclaredBefore`), or `nil` where one of the places has none.
 		var mergedPropertyDeclaredBefore: SeamSignature.Hole.DeclaredProperty?
 		/// The places' properties that the message says to declare after the finding's declaration where it can't say to declare
 		/// that one before them (`propertyToDeclareBefore`), in declaration order (`offeringToDeclarePlacesAfterwards(readFrom:)`).
@@ -2852,6 +2852,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// in the declaration receive, in declaration order: the declaration can stand before that one if these stand before it
 		/// too. `nil` where they can't, or where the module doesn't tell.
 		private(set) var siblingsReceivedByFills: [Property]?
+		/// Whether a sibling above the first of the properties that the declaration is built after has to have one that leads to
+		/// a place the message names, so the library builds that one first wherever the declaration stands.
+		private(set) var isPlaceBuiltForEarlierSibling = false
+		/// Whether the type that fills the place can't move to the seam's module alone (`filledType`).
+		private(set) var movesWithTypesItInstantiates = false
 		/// For a cycle a fill closes on the seam's path, what makes two such findings one fix: the case, the closer, the
 		/// declaration it closes on, and how many declarations of the path lie beneath that declaration. The places of one
 		/// case reach the declaration along routes of their own, which only name a path; of those at one depth only the
@@ -2886,6 +2891,32 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			}
 		}
 
+		/// The type that fills the place, where the message can say to move it to the seam's module.
+		private var filledType: TypeDescription? {
+			switch kind {
+			case let .fieldNotReadable(reader, _, _, _, _),
+			     let .fieldHeldOnlyOptionally(reader, _, _),
+			     let .fieldHeldOnSomeWaysOnly(reader, _, _),
+			     let .declarationHiddenByField(reader, _, _, _),
+			     let .sendableWrapperReadBesidePlainMemo(reader, _, _, _),
+			     let .declarationBoundOnCycleReentry(reader, _, _),
+			     let .declarationBoundAfterSite(reader, _, _),
+			     let .receivesInstantiatorBuildingSite(reader, _, _),
+			     let .declarationBoundOnPathToReenteringCall(reader, _, _, _, _, _),
+			     let .fieldOfReenteringPlace(reader, _, _, _, _, _):
+				reader.filledType
+			case let .leftNilOnCycleReentry(filledType, _, _, _):
+				filledType
+			case let .closesCycleInSeamTree(_, closingType, _, fillAncestors, _, _, _):
+				fillAncestors.first?.builtType ?? closingType
+			case .fieldFormsDifferBetweenPlaces,
+			     .parameterReceivedInAnotherForm,
+			     .publicMockHandsOptionalWrapperOfRequiredValue,
+			     .placeInsideFillOfCaseOfBothRootEnums:
+				nil
+			}
+		}
+
 		/// The property on the way to the finding's own place that its declaration stands after in the declaring type: `nil` where
 		/// the declaration already stands before it, as where its tree waits for that property.
 		fileprivate var ownPropertyDeclaredBefore: SeamSignature.Hole.DeclaredProperty? {
@@ -2901,9 +2932,19 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 
 		/// The first property that leads to a place the message names and that the finding's declaration stands after, or `nil`
-		/// where one of the places has none.
+		/// where one of the places has none, where the library builds that property first anyway, and where a `@Sendable` function
+		/// on the way to the place would read the declaration no more if that stood first.
 		private var firstPropertyDeclaredBefore: SeamSignature.Hole.DeclaredProperty? {
-			mergedPlaces == nil ? ownPropertyDeclaredBefore : mergedPropertyDeclaredBefore
+			guard !isPlaceBuiltForEarlierSibling else {
+				return nil
+			}
+			guard mergedPlaces == nil else {
+				return mergedPropertyDeclaredBefore
+			}
+			guard let property = ownPropertyDeclaredBefore,
+			      !hole.declaredSitePath.drop(while: { $0 != property }).contains(where: \.property.propertyType.isSendable)
+			else { return nil }
+			return property
 		}
 
 		/// The property the message says to declare the finding's declaration before, so that the library builds the declaration
@@ -3118,9 +3159,16 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// findings are named in source order (`precedesInSourceOrder(_:)`). A declaration bound after its place is named with
 		/// every sibling that leads there too (`siblingsLeadingToPlaces`).
 		func namingShortestWay(readFrom closedWays: inout ClosedWays) -> FillFinding {
+			var named = namingShortestWayOrOrder(readFrom: &closedWays)
+			named.movesWithTypesItInstantiates = filledType.map(closedWays.placeWays.instantiatesTypesOnlyItsCallersSee) ?? false
+			return named
+		}
+
+		/// `namingShortestWay(readFrom:)`, less what moves with the type that fills the place.
+		private func namingShortestWayOrOrder(readFrom closedWays: inout ClosedWays) -> FillFinding {
 			guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = kind,
 			      let closer
-			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays).offeringToDeclarePlacesAfterwards(readFrom: closedWays.placeWays) }
+			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingWithPlace(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays).offeringToDeclarePlacesAfterwards(readFrom: closedWays.placeWays) }
 			let namedCloser = Closer(
 				caseKey: closer.caseKey,
 				closingProperty: closer.closingProperty,
@@ -3210,6 +3258,23 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			return finding
 		}
 
+		/// The finding with `isPlaceBuiltForEarlierSibling`. Of a sibling with a type that the module doesn't see it can't tell, and
+		/// the message stays.
+		private func lookingForSiblingWithPlace(readFrom placeWays: SeamPlaceWays) -> FillFinding {
+			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
+			      let builtAfter = firstPropertyDeclaredBefore?.property
+			else { return self }
+			let declaringType = declaration.declaringType
+			var finding = self
+			finding.isPlaceBuiltForEarlierSibling = placeWays.waits(
+				for: Set([builtAfter.label] + namedPlaces.lazy.filter { $0.ownerType == declaringType }.map(\.property.label)),
+				toBuild: Array(placeWays.instantiatedDependencies(of: declaringType).prefix { $0.property != builtAfter }),
+				of: declaringType,
+				countingUnseenTypes: false,
+			)
+			return finding
+		}
+
 		/// The finding with `siblingsReceivedByFills`, where the module sees the fills of the places in its declaration. A sibling
 		/// can move only where its type, which the module sees, declares nothing that it could wait for. Work: the declaring
 		/// type's own properties, once.
@@ -3231,10 +3296,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		/// The finding with `propertiesToDeclareAfter`, where the type of its declaration declares every place the message names
 		/// before it, and builds the declaration first for certain once they stand after it: no type in the tree of the declaration,
-		/// or of a sibling between the two, those that fill places included, receives one of them (`SeamPlaceWays.waits(for:toBuild:of:)`).
+		/// or of a sibling between the two, those that fill places included, receives one of them
+		/// (`SeamPlaceWays.waits(for:toBuild:of:countingUnseenTypes:)`), and it helps the declaration to stand first at all
+		/// (`firstPropertyDeclaredBefore`).
 		private func offeringToDeclarePlacesAfterwards(readFrom placeWays: SeamPlaceWays) -> FillFinding {
 			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
-			      case .other = declaration.reason
+			      firstPropertyDeclaredBefore != nil
 			else { return self }
 			let declaringType = declaration.declaringType
 			let namedProperties = Set(namedPlaces.lazy.filter { $0.ownerType == declaringType }.map(\.property))
@@ -3242,7 +3309,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let earlierDependencies = dependencies.prefix { $0.property != declaration.property }
 			let places = earlierDependencies.filter { namedProperties.contains($0.property) }
 			let siblingsBuiltFirst = dependencies.prefix(earlierDependencies.count + 1).drop { !namedProperties.contains($0.property) }.filter { !namedProperties.contains($0.property) }
-			guard places.count == namedPlaces.count, !placeWays.waits(for: Set(places.map(\.property.label)), toBuild: siblingsBuiltFirst, of: declaringType) else { return self }
+			guard places.count == namedPlaces.count, !placeWays.waits(for: Set(places.map(\.property.label)), toBuild: siblingsBuiltFirst, of: declaringType, countingUnseenTypes: true) else { return self }
 			var finding = self
 			finding.propertiesToDeclareAfter = places.map { SeamSignature.Hole.DeclaredProperty(property: $0.property, declaringType: declaringType, declarationLocation: $0.declarationLocation) }
 			return finding
@@ -3354,7 +3421,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			/// The remedy that lets the seam's tree build the place itself where `reader`'s tree already holds the type that
 			/// fulfills it: another declaration beside that one would be the second that fulfills the place's type.
 			func moveRemedy(of reader: Reader, to seamModule: ModuleIdentity) -> String {
-				SeamAccessExplanation.moveRemedy(moving: reader.filledType, withTypesItInstantiates: reader.type != reader.filledType, toSeamModuleName: seamModule.moduleName)
+				SeamAccessExplanation.moveRemedy(moving: reader.filledType, withTypesItInstantiates: movesWithTypesItInstantiates || reader.type != reader.filledType, toSeamModuleName: seamModule.moduleName)
 			}
 			/// The remedy that lets the seams' trees build the places the finding names themselves. Each is filled already, by the
 			/// type that holds the reader where the finding's own place is the one that type fills (`fillToMove`), and otherwise by
@@ -3508,7 +3575,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				] + (declaration.declarationLocation.map { [SourceDiagnostic(severity: .note, location: $0, message: "\(declaringType) declares `\(declaration.property.asSource)` here.")] } ?? [])
 			case let .leftNilOnCycleReentry(filledType, declarationLocation, declaration, seamModule):
 				let builtType = "`\(declaration.closedOnBuiltType.asSource)`"
-				let moveRemedy = SeamAccessExplanation.moveRemedy(moving: filledType, withTypesItInstantiates: false, toSeamModuleName: seamModule.moduleName)
+				let moveRemedy = SeamAccessExplanation.moveRemedy(moving: filledType, withTypesItInstantiates: movesWithTypesItInstantiates, toSeamModuleName: seamModule.moduleName)
 				return [
 					SourceDiagnostic(severity: .error, location: declarationLocation, message: "SafeDI cannot call \(namedBuilders) everywhere: a cycle builds \(builtType) again inside a `@Sendable` function, which cannot read \(builderPronoun), so its value, `\(filledType.asSource)`, would be `nil` there. \(moveRemedy.prefix(1).uppercased())\(moveRemedy.dropFirst())."),
 				]
@@ -3811,7 +3878,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				if closingProperty.asSource != advisedProperty, !hidesReceivedProperty {
 					remedies.append("instantiate `\(hole.scopeSeamType.asSource)` where \(closingTypeName) builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` (`@Instantiated let \(advisedProperty)`), so the cycle re-enters through the initializer SafeDI generates for \(seamName)")
 				}
-				remedies.append(SeamAccessExplanation.moveRemedy(moving: fillAncestors.first?.builtType ?? closingType, withTypesItInstantiates: fillAncestors.count > 1, toSeamModuleName: seamModule.moduleName))
+				remedies.append(SeamAccessExplanation.moveRemedy(moving: fillAncestors.first?.builtType ?? closingType, withTypesItInstantiates: movesWithTypesItInstantiates || fillAncestors.count > 1, toSeamModuleName: seamModule.moduleName))
 				if closesOnOwnerOfHole {
 					remedies.append("give `\(closingProperty.label)` on \(closingTypeName) another label, so the cycle closes at `\(hole.property.label)` itself")
 				}
