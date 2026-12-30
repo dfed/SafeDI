@@ -384,7 +384,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// The same loop, which the library enters at the type whose place the loop goes through as well. Each type is then built by
-	/// two declarations, and ordering its children by what both read takes the same work for each further type of the loop.
+	/// two declarations, and ordering its children at both takes the same work for each further type of the loop.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_ordersChildrenInWorkThatGrowsWithTheLoop_whenLibraryEntersLoopAtTwoTypes() async throws {
@@ -393,7 +393,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: Self.loopOfPages(size: size, isEnteredAtScreen: true)))
 		}
-		#expect(work.map { $0[.orderingSiblings, default: 0] } == [371, 647, 1_199])
+		#expect(work.map { $0[.orderingSiblings, default: 0] } == [135, 231, 423])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.orderingSiblings))
 	}
 
