@@ -623,7 +623,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [2_554, 3_870, 6_886])
+		#expect(steps == [2_550, 3_866, 6_882])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -665,7 +665,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[4_042, 10_766, 33_334], [7_520, 20_100, 62_060], [15_028, 40_088, 122_368]])
+		#expect(steps == [[3_490, 9_350, 29_038], [6_416, 17_268, 53_468], [12_820, 34_424, 105_184]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -680,7 +680,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
 		}
-		#expect(steps == [6_331, 22_031, 82_539, 22_179, 83_443, 86_123, 91_483])
+		#expect(steps == [4_951, 16_715, 61_671, 16_863, 62_575, 65_255, 70_615])
 	}
 
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
@@ -694,7 +694,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [21_256, 128_056, 870_488])
+		#expect(steps == [16_123, 77_311, 423_239])
 	}
 
 	/// The same shelves. What the ways to one place bring is compared for each label and way, and the ways grow with the shelves as

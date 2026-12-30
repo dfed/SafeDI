@@ -194,7 +194,12 @@ extension SeamSignature.Hole {
 					}
 				}
 				for index in fieldsByLabel.indices {
-					fieldsByLabel[index].fields = placeFieldsOfLabels.insert(PlaceFieldsOfLabel(fields: fieldsByLabel[index].fields)).memberAfterInsert.fields
+					let identities = fieldsByLabel[index].fields.map(\.storageIdentity)
+					if let known = placeFieldsByIdentities[identities] {
+						fieldsByLabel[index].fields = known
+					} else {
+						placeFieldsByIdentities[identities] = fieldsByLabel[index].fields
+					}
 				}
 				placeFieldsByLabel[address] = fieldsByLabel
 				return fieldsByLabel
@@ -203,18 +208,8 @@ extension SeamSignature.Hole {
 
 		private var listsOfOne = [ObjectIdentifier: [UncarriedDeclaration]]()
 		private var placeFieldsByLabel = [UnsafeRawPointer: [(label: String, fields: [ReenteringPlaceField])]]()
-		private var placeFieldsOfLabels = Set<PlaceFieldsOfLabel>()
-	}
-
-	/// A label's fields of places entered again, hashed by what tells two such lists apart.
-	private struct PlaceFieldsOfLabel: Hashable {
-		let fields: [ReenteringPlaceField]
-
-		func hash(into hasher: inout Hasher) {
-			for field in fields {
-				field.hashPlaces(into: &hasher)
-			}
-		}
+		/// The fields of one label, by the values that they share. Holding them keeps their identities their own.
+		private var placeFieldsByIdentities = [[ObjectIdentifier]: [ReenteringPlaceField]]()
 	}
 
 	/// The facts one way tells of a label, equal to those that tell it alike (`FactsOfOtherWay.tellsAlike(_:)`).

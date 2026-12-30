@@ -740,7 +740,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 
 		// 82 for each further layer, though each doubles the ways: a straight line.
-		#expect(workByLayerCount == [290, 372, 454, 536])
+		#expect(workByLayerCount == [263, 339, 415, 491])
 	}
 
 	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and

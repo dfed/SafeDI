@@ -1000,18 +1000,66 @@ public struct SeamSignature: Sendable {
 		/// first). A field of the label bound above the seam call does not lift it, as for `ReenteringCallDeclaration`.
 		public struct ReenteringPlaceField: Codable, Hashable, Sendable {
 			public init(carried: FieldOfReenteringPlace, reenteredPlace: UncarriedDeclaration.PresentedPlace, reenteredSeamModule: ModuleIdentity, fillingModule: ModuleIdentity) {
-				self.carried = carried
-				self.reenteredPlace = reenteredPlace
-				self.reenteredSeamModule = reenteredSeamModule
-				self.fillingModule = fillingModule
+				storage = Storage(Values(carried: carried, reenteredPlace: reenteredPlace, reenteredSeamModule: reenteredSeamModule, fillingModule: fillingModule))
 			}
 
-			public let carried: FieldOfReenteringPlace
+			public var carried: FieldOfReenteringPlace {
+				storage.values.carried
+			}
+
 			/// The place of the fill the call is passed, which holds this place, and the module of its seam.
-			public let reenteredPlace: UncarriedDeclaration.PresentedPlace
-			public let reenteredSeamModule: ModuleIdentity
+			public var reenteredPlace: UncarriedDeclaration.PresentedPlace {
+				storage.values.reenteredPlace
+			}
+
+			public var reenteredSeamModule: ModuleIdentity {
+				storage.values.reenteredSeamModule
+			}
+
 			/// The module that fills `reenteredPlace`: the module of the seam whose call the fills are.
-			public let fillingModule: ModuleIdentity
+			public var fillingModule: ModuleIdentity {
+				storage.values.fillingModule
+			}
+
+			/// What tells the field’s shared values from those of one made apart from it, equal or not.
+			var storageIdentity: ObjectIdentifier {
+				ObjectIdentifier(storage)
+			}
+
+			public init(from decoder: any Decoder) throws {
+				storage = try Storage(Values(from: decoder))
+			}
+
+			public func encode(to encoder: any Encoder) throws {
+				try storage.values.encode(to: encoder)
+			}
+
+			public static func == (lhs: Self, rhs: Self) -> Bool {
+				lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+			}
+
+			public func hash(into hasher: inout Hasher) {
+				storage.values.hash(into: &hasher)
+			}
+
+			private struct Values: Codable, Hashable {
+				let carried: FieldOfReenteringPlace
+				let reenteredPlace: UncarriedDeclaration.PresentedPlace
+				let reenteredSeamModule: ModuleIdentity
+				let fillingModule: ModuleIdentity
+			}
+
+			/// The immutable holder of a field's values, which every copy of the field shares: each way round a loop tells a place of
+			/// the same few.
+			private final class Storage: Sendable {
+				init(_ values: Values) {
+					self.values = values
+				}
+
+				let values: Values
+			}
+
+			private let storage: Storage
 		}
 
 		/// A declaration on the site's path that a fill's field of its label hides, where that field is a parameter of the seam
@@ -4176,6 +4224,14 @@ extension SeamSignature.Hole.UncarriedDeclaration: CustomReflectable {
 /// Reflects each stored value of a declaration under its own name, as when each was stored in the struct rather than in
 /// `Storage`.
 extension SeamSignature.Hole.CycleReentryDeclaration: CustomReflectable {
+	public var customMirror: Mirror {
+		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
+	}
+}
+
+/// Reflects each stored value of a field under its own name, as when each was stored in the struct rather than in
+/// `Storage`.
+extension SeamSignature.Hole.ReenteringPlaceField: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
 	}

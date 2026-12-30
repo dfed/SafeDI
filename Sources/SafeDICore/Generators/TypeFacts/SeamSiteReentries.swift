@@ -306,10 +306,14 @@ struct SeamCycleReentryMemo {
 	/// For each frame of a route with `frameCount` frames, the labels that the frames from it on bind on every way for the site, and
 	/// the site’s own. What a frame’s declarations bind is numbered once for each list of them, as many ways lead past one type.
 	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, onRoute levels: [Int], in places: SeamSignature.Places, siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
-		var steps = levels.count + frameCount
+		var steps = levels.count
 		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
-		var labels = [NumberedLabels](repeating: NumberedLabels(), count: frameCount)
-		for (position, level) in levels.enumerated() {
+		var labelsBeneath = NumberedLabels()
+		if let siteLabel {
+			labelsBeneath.insert(labelNumbers.number(of: siteLabel))
+		}
+		var labels = [NumberedLabels](repeating: labelsBeneath, count: frameCount)
+		for (position, level) in levels.enumerated().reversed() {
 			let list = places.levels[level].declarationList
 			var numbers = numberedLabelsByDeclarationList[list] ?? NumberedLabels()
 			if numberedLabelsByDeclarationList[list] == nil {
@@ -329,13 +333,8 @@ struct SeamCycleReentryMemo {
 				}
 				numbers = numbers.subtracting(numbersLacking)
 			}
-			labels[min(position, frameCount - 1)].formUnion(numbers)
-		}
-		if let siteLabel {
-			labels[frameCount - 1].insert(labelNumbers.number(of: siteLabel))
-		}
-		for frame in labels.indices.dropLast().reversed() {
-			labels[frame].formUnion(labels[frame + 1])
+			labelsBeneath.formUnion(numbers)
+			labels[min(position, frameCount - 1)] = labelsBeneath
 		}
 		return labels
 	}

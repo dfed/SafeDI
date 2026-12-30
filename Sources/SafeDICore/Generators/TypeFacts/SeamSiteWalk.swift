@@ -899,12 +899,16 @@ struct SeamSiteWalk {
 		/// a fill's own calls enter all the fills beside it, as many routes as triples of fills end in such a call, nearly all of
 		/// them through these levels only.
 		var levelsTold = [Set<Int>]()
+		/// By the same number, the scopes of the walk’s route whose own levels, and those of every scope above them, are all told: a
+		/// call beneath such a scope looks at the levels below it alone.
+		var scopesTold = [Set<Int>]()
 		func number(ofReenteredFill fill: ReenteredFill) -> Int {
 			if let number = numberByReenteredFill[fill] {
 				return number
 			} else {
 				numberByReenteredFill[fill] = levelsTold.count
 				levelsTold.append([])
+				scopesTold.append([])
 				return levelsTold.count - 1
 			}
 		}
@@ -1284,11 +1288,18 @@ struct SeamSiteWalk {
 				// The scope of a call that builds nothing of the seam's own beneath it has no level: the function its step opens is
 				// then the place's.
 				let levelOfCall = places.inLineLevelByDraft[reentered.level]
-				let route = SeamSignature.Places.Route(levels: levelsOnRoute + [levelOfCall].compactMap(\.self))
-				GenerationWork.record(route.levels.count, by: .findingValuesOfLaterRounds)
 				let atAnyPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: nil))
 				let atPlace = number(ofReenteredFill: ReenteredFill(fill: fillEntered, place: reentered.level))
-				let hasLevelToTell = route.levels.enumerated().contains { position, level in
+				var scopesToTell = [(scope: Int, levelCount: Int)]()
+				var toldLevelCount = levelsOnRoute.count
+				for (scope, levelCount) in zip(scopesOnRoute.reversed(), levelCountsOnRoute.reversed()) {
+					guard !scopesTold[atAnyPlace].contains(scope), !scopesTold[atPlace].contains(scope) else { break }
+					scopesToTell.append((scope, levelCount ?? 0))
+					toldLevelCount -= levelCount ?? 0
+				}
+				let levelsToTell = levelsOnRoute.dropFirst(toldLevelCount) + [levelOfCall].compactMap(\.self)
+				GenerationWork.record(levelsToTell.count, by: .findingValuesOfLaterRounds)
+				let hasLevelToTell = levelsToTell.enumerated().contains { position, level in
 					guard !levelsTold[atAnyPlace].contains(level), !levelsTold[atPlace].contains(level) else { return false }
 					let labelsFound = outsideReenteredFills[fillEntered] ?? [:]
 					let labelsNotFound = GenerationWork.taking(labels(ofLevel: level).toTell, by: .findingValuesOfLaterRounds).filter { labelsFound[$0] == nil }
@@ -1296,7 +1307,7 @@ struct SeamSiteWalk {
 					guard labelsPassed.isSuperset(of: labelsNotFound) else {
 						// A level beneath may declare the label again, which this call then can't tell of: the next route may.
 						return labelsNotFound.contains { label in
-							!labelsPassed.contains(label) && !route.levels.dropFirst(position + 1).contains { levelBeneath in
+							!labelsPassed.contains(label) && !levelsToTell.dropFirst(position + 1).contains { levelBeneath in
 								GenerationWork.record(1, by: .findingValuesOfLaterRounds)
 								return labels(ofLevel: levelBeneath).hidden.contains(label)
 							}
@@ -1305,9 +1316,22 @@ struct SeamSiteWalk {
 					levelsTold[labelsNotFound.isEmpty ? atAnyPlace : atPlace].insert(level)
 					return false
 				}
-				guard hasLevelToTell else { break }
+				guard hasLevelToTell else {
+					// Which place calls matters only from the first level on that is told there alone.
+					var number = toldLevelCount == 0 || scopesTold[atAnyPlace].contains(scopesOnRoute[scopesOnRoute.count - scopesToTell.count - 1]) ? atAnyPlace : atPlace
+					var levels = levelsToTell[...]
+					for (scope, levelCount) in scopesToTell.reversed() {
+						if !levels.prefix(levelCount).allSatisfy(levelsTold[atAnyPlace].contains) {
+							number = atPlace
+						}
+						levels = levels.dropFirst(levelCount)
+						scopesTold[number].insert(scope)
+					}
+					break
+				}
 				let labelsPassed = labelsPassed(for: reenteredHole)
-				GenerationWork.record(route.levels.reduce(0) { $0 + places.places.declarationsBeforeAnyNextProperty(ofLevel: $1).count }, by: .findingValuesOfLaterRounds)
+				let route = SeamSignature.Places.Route(levels: levelsOnRoute + [levelOfCall].compactMap(\.self))
+				GenerationWork.record(route.levels.reduce(toldLevelCount) { $0 + places.places.declarationsBeforeAnyNextProperty(ofLevel: $1).count }, by: .findingValuesOfLaterRounds)
 				let answers = SeamSignature.Places.RouteAnswers(
 					route: route,
 					siteOpensSendableFunction: reenteredHole.isSendable || levelOfCall == nil && walk.route.last?.opensSendableFunction == true,
