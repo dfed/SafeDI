@@ -25,7 +25,7 @@ import Testing
 /// Release acceptance's rules (`GraphFuzzerReleaseRule`) over a listed graph whose two releases are scripts that write the
 /// root's file by hand, so that a planted fault goes the way a release's code goes: compiled, called by the probes and
 /// compared by value.
-@Suite struct SafeDIToolReleaseRuleTests {
+struct SafeDIToolReleaseRuleTests {
 	// MARK: Tests
 
 	@Test
