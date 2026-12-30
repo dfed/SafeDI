@@ -1161,6 +1161,16 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The actor holds `Other` in a `Sendable` builder alone, and only the object in the actor’s own place reads the ledger. SafeDI
+	/// 2.4.6 builds this app without a word from Swift, though the actors share the ledger.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilder(reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: "SendableInstantiator<Other>", ledgerReaders: ["Pin"], isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
 	/// The actor holds `Other` in a `Sendable` builder and once more, not in one: SafeDI 2.4.6’s code for the library doesn’t compile
 	/// then, so the members of the actor’s own place, whose object alone reads the ledger, say `sending`.
 	@Test(arguments: ["Other", "Instantiator<Other>"], [false, true])
