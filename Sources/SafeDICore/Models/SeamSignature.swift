@@ -2013,6 +2013,81 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
+	/// A place of the tree of the library type that holds it, whichever library types pass it up.
+	struct PlaceOfLibraryType: Hashable {
+		init(of hole: Hole) {
+			seamType = hole.scopeSeamType
+			holeType = hole.holeType
+		}
+
+		init(seamType: TypeDescription, holeType: HoleType) {
+			self.seamType = seamType
+			self.holeType = holeType
+		}
+
+		let seamType: TypeDescription
+		let holeType: HoleType
+	}
+
+	/// What the levels that SafeDI 2.4.6 made of the seam say of other library types’ places.
+	struct PlacesOfOthersBefore {
+		/// Those that the seam passed up from a call that its own tree holds.
+		var passedUp = Set<PlaceOfLibraryType>()
+		/// Those that it passed up from a call inside its fill of a third type’s place.
+		var passedUpThroughFills = Set<PlaceOfLibraryType>()
+		/// Those that it filled with a type whose tree led on to a place of the seam.
+		var filledWithPlaceBeneath = Set<PlaceOfLibraryType>()
+		var visitedCaseCount = 0
+	}
+
+	/// The places of other library types on the levels that SafeDI 2.4.6 made of the seam.
+	func placesOfOthersBefore() -> PlacesOfOthersBefore {
+		struct LevelOnWay: Hashable {
+			let key: ScopeEnum.Key
+			let isInFill: Bool
+		}
+		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let keysLeadingToPlaces = Self.keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		var places = PlacesOfOthersBefore()
+		let ownKeys = Set(builders.map(\.enumKey))
+		var levelsToVisit = ownKeys.map { LevelOnWay(key: $0, isInFill: false) }
+		var visitedLevels = Set(levelsToVisit)
+		while let level = levelsToVisit.popLast() {
+			let cases = enumsByKey[level.key]?.cases ?? []
+			places.visitedCaseCount += 1 + cases.count
+			for enumCase in cases {
+				let next: LevelOnWay
+				switch enumCase.kind {
+				case .place:
+					continue
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _):
+					next = LevelOnWay(key: innerKey, isInFill: level.isInFill)
+				case let .fill(filledKey, filledLevel, innerKey, _, _):
+					guard filledKey.seamType != level.key.describedType, Self.fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) else { continue }
+					if keysLeadingToPlaces.contains(innerKey) {
+						places.filledWithPlaceBeneath.insert(PlaceOfLibraryType(seamType: filledKey.seamType, holeType: filledKey.holeType))
+					}
+					// Behind a `@Sendable` function the level holds nothing of the fill.
+					next = LevelOnWay(key: innerKey, isInFill: level.isInFill || filledLevel != nil)
+				}
+				if next.key.describedType == nil, !ownKeys.contains(next.key) {
+					let place = PlaceOfLibraryType(seamType: next.key.seamType, holeType: next.key.holeType)
+					if next.isInFill {
+						places.passedUpThroughFills.insert(place)
+					} else {
+						places.passedUp.insert(place)
+					}
+				}
+				// A fill that builds the seam again hands it a level of its own, which SafeDI 2.4.6 told apart.
+				if !ownKeys.contains(next.key), visitedLevels.insert(next).inserted {
+					levelsToVisit.append(next)
+				}
+			}
+		}
+		return places
+	}
+
 	/// Whether a case fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the place filled answers, or
 	/// the case for one that no caller is handed.
 	private static func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key, in enumsByKey: [ScopeEnum.Key: ScopeEnum], keysLeadingToPlaces: Set<ScopeEnum.Key>) -> Bool {
