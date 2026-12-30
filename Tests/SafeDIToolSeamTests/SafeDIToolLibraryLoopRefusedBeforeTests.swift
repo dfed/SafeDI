@@ -91,7 +91,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		let modules = Self.app(named: "loop-making-lamp", of: Self.ringOpenedByOneName(makingLamp: true)).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds above `Porch`’s call of `Study`, but `Porch` passes the builder for `Study`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study` and `outside` on `Lodge` as `SendableErasedInstantiator<(), any Stair>`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Porch` fills the builder itself.
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "public let lamp: Lamp?", in: "App", of: modules)):2: error: `Pane` receives `lamp: Lamp?`, which `Attic` builds above `Porch`’s call of `Study`, but `Porch` passes the builder for `Study`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study` and `outside` on `Lodge` as `SendableErasedInstantiator<(), any Stair>`, so SafeDI hands it to the builder, or move `Pane` to module `Joined` or a module that `Joined` lists among its SafeDI dependencies, so `Porch` fills the builder itself.
 			\(fixtures["Feature3"]!.compilerPath(of: "Feature3.swift")):\(Self.line(of: "public let lamp: Lamp", in: "Feature3", of: modules)):2: note: `Attic` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -106,9 +106,9 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsUnreachableOpenPlace_whenTypeOutsideLoopRefusedBeforePassesUpPlaceOfTypeOnIt(reversed: Bool) async {
 		let modules = Self.app(named: "loop-entered-by-same-place", of: Self.ringEnteredBySamePlace(seenByEntry: ["Feature1", "Feature2"])).modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Joined", diagnostics: { fixtures in
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Joined"]!.compilerPath(of: "Joined.swift")):\(Self.line(of: "public let gate: Entry", in: "Joined", of: modules)):2: error: SafeDI cannot hand every `Attic` in `Attic`’s dependency tree what the caller of `Attic` builds for `window: (any Window)?`: the tree builds `Attic` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Attic`’s tree builds it.
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "[(any Window).self]", in: "App", of: modules)):1: error: SafeDI cannot hand every `Attic` in `Porch`’s dependency tree what the caller of `Porch` builds for `window: (any Window)?`: the tree builds `Attic` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Porch`’s tree builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -203,7 +203,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[450, 594, 882], [486, 630, 918], [558, 702, 990]]),
+		(Loop.hallBehindYard, [[459, 603, 891], [495, 639, 927], [567, 711, 999]]),
 		(.roomLeadingBackToItself, [[180, 180, 180], [264, 264, 264], [432, 432, 432]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -230,7 +230,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// The steps grow with the loops, however many types they are entered at: twice the features take no more than twice the steps,
 	/// and those that a larger module takes anyway.
-	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_005, 1_725, 3_165]), (.ringOpenedAtEveryFeature, [930, 1_842, 3_666]), (.homeWithTabs, [810, 1_593, 3_249])])
+	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_026, 1_767, 3_249]), (.ringOpenedAtEveryFeature, [954, 1_890, 3_762]), (.homeWithTabs, [834, 1_641, 3_345])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithFeatures_whenLoopIsEnteredAtManyOfThem(manyFeatures: ManyFeatures, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
@@ -271,7 +271,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [207, 391, 759])
+		#expect(steps == [211, 399, 775])
 	}
 
 	// MARK: Apps

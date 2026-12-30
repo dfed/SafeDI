@@ -149,7 +149,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		}
 		// Each of the N places compares what the N calls tell of the up to N screens above them. Finding the nearest declaration of
 		// each property adds 7% at 4 screens and 2% at 16.
-		#expect(steps == [[2_516, 17_866], [15_480, 98_894], [117_440, 629_974]])
+		#expect(steps == [[2_574, 17_866], [15_594, 98_894], [117_666, 629_974]])
 	}
 
 	// MARK: Apps
