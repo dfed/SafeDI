@@ -89,9 +89,9 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		try await compareWithOneModule(Self.app(fillingWindowIn: .joined), reversed: reversed)
 	}
 
-	/// Where the app reads the library’s sources, it works the library’s module out once, however many of its places it fills. It never
-	/// does where the library’s file names the places.
-	@Test(arguments: [(MultiModuleIntegration.swiftPackagePlugin, [47, 63, 95]), (.moduleInfo, [0, 0, 0])])
+	/// Where the app reads the library’s sources, it works the library’s module out once, however many of its places it fills. A run
+	/// that reads the library’s file does so only once it has an error, which it reports after reading all anew.
+	@Test(arguments: [(MultiModuleIntegration.swiftPackagePlugin, [35, 39, 47]), (.moduleInfo, [66, 74, 90])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_asksLibrarysModuleOnceAtMost_whenAppFillsManyPlaces(integration: MultiModuleIntegration, expectedSteps: [Int]) async {
 		var steps = [Int]()

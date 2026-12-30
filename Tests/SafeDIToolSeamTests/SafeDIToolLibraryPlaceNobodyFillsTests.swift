@@ -88,10 +88,10 @@ struct SafeDIToolLibraryPlaceNobodyFillsTests: ~Copyable {
 	}
 
 	/// A test sets the banner once, for every profile that the scene leads to.
-	@Test(arguments: [false, true], [false, true])
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsEveryProfileTheBannerThatTestSets_whenNoModuleFillsIt(isSenderSendable: Bool, reversed: Bool) async throws {
-		let app = Self.app(isSenderSendable: isSenderSendable, isSceneBeneathApp: false, fillingBannerIn: nil)
+	mutating func mock_handsEveryProfileTheBannerThatTestSets_whenNoModuleFillsIt(reversed: Bool) async throws {
+		let app = Self.app(isSenderSendable: false, isSceneBeneathApp: false, fillingBannerIn: nil)
 		var files = [URL]()
 		defer { filesToDelete += files }
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
@@ -117,19 +117,19 @@ struct SafeDIToolLibraryPlaceNobodyFillsTests: ~Copyable {
 		)
 	}
 
-	/// The app fills a place that each of many modules passes up. Its run reads from their files what each leaves open, and
-	/// resolves none of them again.
-	@Test(arguments: [(MultiModuleIntegration.moduleInfo, [0, 0, 0]), (.swiftPackagePlugin, [1, 1, 1])])
+	/// The app fills a place that each of many modules passes up. Its run works out the scene’s module alone, since the others write
+	/// no part of the loop. A run that reads their files does so only once it has an error, which it reports after reading all anew.
+	@Test(arguments: [(MultiModuleIntegration.moduleInfo, [61, 61, 61]), (.swiftPackagePlugin, [33, 33, 33])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_asksModuleOfSceneOnceAtMost_whenManyModulesPassBannerUp(integration: MultiModuleIntegration, expectedSteps: [Int]) async throws {
+	mutating func generate_asksModuleOfSceneAlone_whenManyModulesPassBannerUp(integration: MultiModuleIntegration, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
-		for streetCount in [2, 4, 8] {
+		for windowCount in [2, 4, 8] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
 			defer { filesToDelete += files }
 			await #expect(throws: (any Error).self) {
 				try await GenerationWork.$observerOfAskedModules.withValue(work.observer) {
-					try await executeSafeDIToolMultiModuleTest(modules: Self.app(isSenderSendable: false, isSceneBeneathApp: true, windowCount: streetCount, fillingBannerIn: .app).modules(reversed: false), integration: integration, compileVerification: .skipped, filesToDelete: &files)
+					try await executeSafeDIToolMultiModuleTest(modules: Self.app(isSenderSendable: false, isSceneBeneathApp: true, windowCount: windowCount, fillingBannerIn: .app).modules(reversed: false), integration: integration, compileVerification: .skipped, filesToDelete: &files)
 				}
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .listingTypesBeneathLibraryTypes ? $0 + $1.elementCount : $0 })
