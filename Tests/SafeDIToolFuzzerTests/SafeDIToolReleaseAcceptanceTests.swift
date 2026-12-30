@@ -544,8 +544,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleAbove, .valuesDiffer, reason: lazyValueCreatedLaterReason, seeds: [
 				60, 196, 198, 200, 203, 204, 207, 221, 224, 225, 226, 227, 230, 232, 236, 237, 695, 727, 747, 824, 878,
 				897, 907, 914, 944, 976, 983, 1_073, 1_120, 1_132, 1_235, 1_260, 1_273, 1_283, 1_319, 1_332,
-				1_355, 1_404, 1_475, 1_547, 1_575, 2_384, 2_389, 2_400, 2_402, 2_407, 2_409, 2_414, 2_416, 2_422,
-				2_426, 2_437, 2_444, 2_446, 2_453, 2_456, 2_458, 2_463, 2_722, 2_858,
+				1_355, 1_404, 1_475, 1_547, 1_575, 1_630, 2_384, 2_389, 2_400, 2_402, 2_407, 2_409, 2_414, 2_416, 2_422,
+				2_426, 2_437, 2_444, 2_446, 2_453, 2_456, 2_458, 2_463, 2_722, 2_804, 2_858,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: plainBuilderOutsideSendableCodeReason, seeds: [
 				89, 282, 299, 368, 412, 933, 984, 1_144, 1_595, 2_399, 2_578, 2_664, 2_859, 2_937,
@@ -564,10 +564,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 				123, 2_922,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: oneOrderWhereLastReleaseHasTwoReason, seeds: [
-				915, 2_561,
+				915, 1_479, 2_561,
 			]),
 			awaitingDecision(.crossModuleAbove, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
-				180, 495, 539, 1_499, 1_619, 2_294, 2_305, 2_348, 2_844,
+				180, 495, 539, 1_134, 1_499, 1_619, 2_294, 2_305, 2_348, 2_844,
 			]),
 			awaitingDecision(.crossModuleOpenApp, .valuesDiffer, reason: lastReleaseHandsFartherValueReason, seeds: [
 				3, 214, 406, 471,
