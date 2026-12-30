@@ -2864,6 +2864,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// in the declaration receive, in declaration order: the declaration can stand before that one if these stand before it
 		/// too. `nil` where they can't, or where the module doesn't tell.
 		private(set) var siblingsReceivedByFills: [Property]?
+		/// The builder that has to be `Sendable` too for a loop to hand the place’s builder on
+		/// (`plainBuilderOpeningSendableLoop(calledFrom:)`), with the library type that declares it, or `nil` where none has to be.
+		private(set) var builderOpeningLoop: (property: Property, declaringType: TypeDescription)?
 		/// For a cycle a fill closes on the seam's path, what makes two such findings one fix: the case, the closer, the
 		/// declaration it closes on, and how many declarations of the path lie beneath that declaration. The places of one
 		/// case reach the declaration along routes of their own, which only name a path; of those at one depth only the
@@ -3123,7 +3126,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		func namingShortestWay(readFrom closedWays: inout ClosedWays) -> FillFinding {
 			guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = kind,
 			      let closer
-			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays).offeringToDeclarePlacesAfterwards(readFrom: closedWays.placeWays) }
+			else { return namingSiblings(readFrom: closedWays.placeWays).lookingForSiblingsReceivedByFills(readFrom: closedWays.placeWays).offeringToDeclarePlacesAfterwards(readFrom: closedWays.placeWays).namingBuilderOpeningLoop(readFrom: closedWays.placeWays) }
 			let namedCloser = Closer(
 				caseKey: closer.caseKey,
 				closingProperty: closer.closingProperty,
@@ -3248,6 +3251,18 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			guard places.count == namedPlaces.count, !placeWays.waits(for: Set(places.map(\.property.label)), toBuild: siblingsBuiltFirst, of: declaringType) else { return self }
 			var finding = self
 			finding.propertiesToDeclareAfter = places.map { SeamSignature.Hole.DeclaredProperty(property: $0.property, declaringType: declaringType, declarationLocation: $0.declarationLocation) }
+			return finding
+		}
+
+		/// The finding with `builderOpeningLoop`, where a library type declares that builder. A type of another module that isn’t a
+		/// library is built by the library that leads to it, which hands the place’s builder on as it is.
+		private func namingBuilderOpeningLoop(readFrom placeWays: SeamPlaceWays) -> FillFinding {
+			guard case let .declarationBoundAfterSite(_, _, seamModule) = kind,
+			      let opening = hole.plainBuilderOpeningSendableLoop(calledFrom: seamModule.moduleName),
+			      placeWays.isLibrary(opening.declaringType)
+			else { return self }
+			var finding = self
+			finding.builderOpeningLoop = opening
 			return finding
 		}
 
@@ -3607,7 +3622,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 						// unfulfilled where the caller binds the value itself.
 						// Where a loop of libraries builds a plain place again inside a `@Sendable` function, the place’s builder is
 						// `@Sendable`, and that function can hand it on only if the builder that opens the loop is too.
-						let openingRemedy = hole.plainBuilderOpeningSendableLoop(calledFrom: seamModule.moduleName).map { " and `\($0.property.label)` on `\($0.declaringType.asSource)` as `\($0.property.typeDescription.sendableTwinOfWrapper.asSource)`" } ?? ""
+						let openingRemedy = builderOpeningLoop.map { " and `\($0.property.label)` on `\($0.declaringType.asSource)` as `\($0.property.typeDescription.sendableTwinOfWrapper.asSource)`" } ?? ""
 						message += " Declare `\(reader.receiveSpelling)` on \(listed(seamsInPlaceOrder(plainPlaces)))\(openingRemedy), so SafeDI hands it to the builder\(namesSeveralBuilders ? "s" : ""), or \(fulfillRemedy(of: plainPlaces))."
 					}
 					return message

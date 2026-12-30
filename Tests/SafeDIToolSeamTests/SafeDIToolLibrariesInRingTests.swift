@@ -133,6 +133,20 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, entryBuilder: "SendableErased", firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
 	}
 
+	/// Where `House` is no library type, `Street` builds its tree and hands the place’s builder on as it is.
+	@Test(arguments: [2, 3], [false, true])
+	mutating func generate_throwsErrorThatNamesNoBuilderToChange_whenTypeThatOpensRingInModuleBeneathItIsNoLibraryType(moduleCount: Int, reversed: Bool) async {
+		let modules = Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased").app.modules(reversed: reversed)
+		await assertRefuses("lamp: Lamp", ofLastOf: moduleCount, modules: modules, reversed: reversed)
+	}
+
+	@Test(arguments: [2, 3], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRound_whenScreenOfThePlaceReceivesItAndTypeThatOpensRingIsNoLibraryType(moduleCount: Int, reversed: Bool) async throws {
+		// What the error above says to declare.
+		try await expectSameValuesAsOneModule(Ring(moduleCount: moduleCount, lampModule: moduleCount, isEntryBeneath: true, isEntryALibraryType: false, firstBuilder: "SendableErased", isLampReceived: true), reversed: reversed)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -186,8 +200,10 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		let lampModule: Int
 		var isRequired = false
 		var isFilled = true
-		/// Whether `House` is a library type of the module beneath the ring, and not a type of `Top`’s.
+		/// Whether `House` is a type of the module beneath the ring, and not of `Top`.
 		var isEntryBeneath = false
+		/// Whether `House` is a library type where it is beneath the ring.
+		var isEntryALibraryType = true
 		/// What `House` opens `C1` through.
 		var entryBuilder = "Erased"
 		/// What `C1` opens the next one through: an `ErasedInstantiator`, a `SendableErasedInstantiator` or a `LazilyInstantiated`.
@@ -218,7 +234,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 
 		private var text: String {
 			let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-			let house = type.type("House", isLibraryType: isEntryBeneath, [opening(1, through: entryBuilder)])
+			let house = type.type("House", isLibraryType: isEntryBeneath && isEntryALibraryType, [opening(1, through: entryBuilder)])
 			let modules = (1...moduleCount).map { number in
 				let next = number % moduleCount + 1
 				return """
