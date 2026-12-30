@@ -3777,7 +3777,10 @@ struct TypeFactsGraph: Sendable {
 		}
 		let record = node.scope
 		let recordFacts = recordFacts(record)
-		if let property = node.propertyID {
+		// A child asks what its own label is where it is built, which its scope answers for all alike. What fills a library type's
+		// place doesn't ask: nothing there answers it, so the question would go on to each type above the place, up to the way
+		// on which another place of that type was filled, and tell each type apart by every set of places filled above it.
+		if let property = node.propertyID, !node.key.isFill {
 			reads.append(Read(.value, label: ids.labelID(of: property)))
 		}
 		for (index, dependency) in record.instantiable.dependencies.enumerated() {

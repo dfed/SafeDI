@@ -42,24 +42,64 @@ struct SafeDIToolLibraryHubGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// A screen beneath the first one reads each builder from the first screen or from `Shell`, whichever stands nearer. A
-	/// body takes either through one parameter, so a screen has a variant for each count of builders bound above it, not one for
-	/// each mix of the two.
+	/// A screen beneath the first one is opened by a builder of the first screen or of `Shell`, whichever stands nearer. What a
+	/// builder builds doesn’t ask which one that is, so a screen has one variant, not one for each set of screens on the way.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_holdsFactsNoFasterThanTheCubeOfTheScreens_whenEachScreenLeadsBackToTheFirst() async throws {
-		try await expectFactsHeld([9: 18_870, 13: 41_502, 17: 78_214, 25: 209_238], declaresPropertiesInReverse: false)
+	mutating func generate_holdsFactsInProportionToTheScreens_whenEachScreenLeadsBackToTheFirst() async throws {
+		try await expectFactsHeld([9: 8_514, 13: 12_810, 17: 17_298, 25: 26_850], declaresPropertiesInReverse: false)
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_holdsFactsNoFasterThanTheCubeOfTheScreens_whenEachScreenLeadsBackToTheFirstAndDeclaresItsBuildersFirst() async throws {
-		try await expectFactsHeld([9: 22_934, 13: 54_238, 17: 107_110, 25: 302_134], declaresPropertiesInReverse: true)
+	mutating func generate_holdsFactsInProportionToTheScreens_whenEachScreenLeadsBackToTheFirstAndDeclaresItsBuildersFirst() async throws {
+		try await expectFactsHeld([9: 8_322, 13: 12_522, 17: 16_914, 25: 26_274], declaresPropertiesInReverse: true)
+	}
+
+	/// A home screen of a library holds N cards, each card holds the builder of a detail page that another module fills, and each
+	/// page opens the home screen again. What fills a place doesn’t ask what its own label is above it, so each type has one
+	/// variant, not one for each set of the cards on the way to it. Each page’s place still tells of every other card’s builder, so
+	/// twice the cards may be four times the work of a step, and a little more where a card doesn’t count itself.
+	@Test(arguments: ["ErasedInstantiator", "SendableErasedInstantiator"], [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksNoFasterThanTheSquareOfTheCards_whenTheDetailPageOfEachCardLeadsBackToTheHomeScreen(builder: String, isMocked: Bool) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for cards in [8, 16, 32, 64] {
+			try await work.append(countedWork(of: Self.homeScreen(cards: cards, builder: builder, isMocked: isMocked)))
+			// The larger ones would take hours if the variants doubled with each card again.
+			try #require(work[work.count - 1][.holdingWorldFacts, default: 0] <= 600 * cards, "\(cards) cards")
+		}
+		for (fewer, more) in zip(work, work.dropFirst()) {
+			let stepsThatGrowFaster = more.filter { step, count in count > 5 * fewer[step, default: 0] }
+			#expect(stepsThatGrowFaster == [:])
+		}
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Base`, whose library type `Home` builds `cards` cards with a builder of a page each, and `Pages`, whose types fill them.
+	private static func homeScreen(cards: Int, builder: String, isMocked: Bool) -> [ModuleFixture] {
+		func mocked(_ source: String) -> String {
+			isMocked ? source.replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public") : source
+		}
+		let home = seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (0..<cards).map { "@Instantiated let card\($0): Card\($0)" }, conformances: ", @unchecked Sendable")
+		let base = ModuleFixture(
+			name: "Base",
+			packageName: "Shop",
+			swiftFileContent: (0..<cards).map { "public protocol Page\($0): AnyObject, Sendable {}" }
+				+ (0..<cards).map { seamFixtureType(named: "Card\($0)", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Detail\($0)\") let page\($0)Builder: \(builder)<(), any Page\($0)>"], conformances: ", @unchecked Sendable") }
+				+ [mocked(home)],
+		)
+		let details = (0..<cards).map { card in
+			seamFixtureType(named: "Detail\(card)", isFinalClass: true, declarations: ["@Instantiated let home: Home"], conformances: ", Page\(card), @unchecked Sendable")
+				.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Page\(card)).self])")
+		}
+		let shell = seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"])
+		let pages = ModuleFixture(name: "Pages", packageName: "Shop", swiftFileContent: (details + [mocked(shell)]).map { "import Base\n\n" + $0 }, dependencies: ["Base"])
+		return [base, pages]
+	}
 
 	/// Expects `countByScreens` of the step that holds the facts of a world. A smaller count of screens that differs ends the
 	/// test, since the larger ones would take hours if the variants doubled with each screen again.
