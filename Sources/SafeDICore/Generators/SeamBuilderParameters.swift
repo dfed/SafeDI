@@ -3595,17 +3595,38 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// `findings` without those that advise a reader to receive the value only if available where another place is refused to
 		/// the same reader however it receives the value: the advice would leave the other error standing. Where a place’s fill opens a
 		/// library type again, one place of the reader can be refused for that and another for the loop it makes: the first error
-		/// names the calls that make the loop, so the second one tells nothing new.
+		/// names the calls that make the loop, so the second one tells nothing new. Nor does the error of a place inside the fill of a
+		/// `Sendable` builder, whose function binds the value outside, where the builder’s own place is refused for it: filling that
+		/// place in the library, as its error advises, brings what the fill holds along.
 		static func leavingOutUselessAdvice(_ findings: [FillFinding]) -> [FillFinding] {
 			struct Receive: Hashable {
 				let label: String
 				let type: TypeDescription
 			}
+			/// A value that a reader gets from outside the function that builds `functionProperty`.
+			struct ValueOutsideFunction: Hashable {
+				let receive: Receive
+				let declaringType: TypeDescription
+				let functionProperty: Property
+			}
+			func valueOutsideFunction(of finding: FillFinding) -> ValueOutsideFunction? {
+				if case let .declarationBoundAfterSite(reader, declaration, _) = finding.kind,
+				   case let .boundOutsideSendableFunction(functionProperty, _, _, _, _) = declaration.reason
+				{
+					ValueOutsideFunction(receive: Receive(label: reader.property.label, type: reader.type), declaringType: declaration.declaringType, functionProperty: functionProperty)
+				} else {
+					nil
+				}
+			}
+			var valuesRefusedAtFunctionsPlace = Set<ValueOutsideFunction>()
 			var receivesRefusedInAnyForm = Set<Receive>()
 			var typesDeclaringCarriedValues = [Receive: Set<TypeDescription>]()
 			for finding in findings {
 				if case let .declarationBoundAfterSite(reader, _, _) = finding.kind {
 					receivesRefusedInAnyForm.insert(Receive(label: reader.property.label, type: reader.type))
+					if let value = valueOutsideFunction(of: finding), value.functionProperty == finding.hole.property {
+						valuesRefusedAtFunctionsPlace.insert(value)
+					}
 				} else if case let .fieldOfReenteringPlace(reader, _, carried, _, _, _) = finding.kind {
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type), default: []].formUnion(carried.map(\.field.declaringType))
 				}
@@ -3615,6 +3636,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					!receivesRefusedInAnyForm.contains(Receive(label: reader.property.label, type: reader.type))
 				} else if case let .declarationBoundOnCycleReentry(reader, declaration, _) = finding.kind {
 					typesDeclaringCarriedValues[Receive(label: reader.property.label, type: reader.type)]?.contains(declaration.declaringType) != true
+				} else if let value = valueOutsideFunction(of: finding), value.functionProperty != finding.hole.property {
+					!valuesRefusedAtFunctionsPlace.contains(value)
 				} else {
 					true
 				}
