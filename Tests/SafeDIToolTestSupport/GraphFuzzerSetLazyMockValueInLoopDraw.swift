@@ -24,8 +24,8 @@
 /// `Hall` builds `Desk` through `deskBuilder`, `Desk` builds `Shed` through `shed`, and `Shed` builds `Hall` again through
 /// `hallBuilder`. `Porch` enters the loop through one to three properties. An app gives the reader `nil`: an optional wrapper
 /// gives no instance. So does the mock, until a test sets how the lamp is built. A public mock then hands it to the first reader
-/// that each property leads to. Any other mock does so only where SafeDI 2.4.6 does in either order of the properties, which
-/// `handedLamps` lists, so that no test loses a value and none passes for another reason than before.
+/// that each property leads to. Any other mock does so in fewer of these cells, which `handedLamps` lists: those where SafeDI
+/// 2.4.6 does in either order of the properties. In loops that aren’t listed here the two can differ.
 ///
 /// Every type’s name starts with `N<number>_`, so that the comparator compiles many graphs into one batch, which
 /// `GraphFuzzerTemplateOracle` judges. No corpus graph changes with this draw.
