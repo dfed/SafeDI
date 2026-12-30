@@ -2885,19 +2885,17 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: [false, true])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsOnlyLabelsOfWayTaken_whenInnerBuildsTypeHoldingPlaceInsideAndOutsideSendableFunction(screenInstantiatesMark: Bool) async throws {
+	mutating func generate_readsOnlyLabelsOfWayTaken_whenInnerBuildsTypeHoldingPlaceInsideAndOutsideSendableFunction() async throws {
 		// `Inner` builds `Panel` at its root and inside the `@Sendable` function of its `screenBuilder`. `Outer` fills `Panel`'s
-		// `service` with `DefaultService`, whose `gadget` only `App` can build. `LiveGadget` reads `id`, and `mark` where `Screen`
-		// builds one, which only the way through `screenBuilder` holds.
-		let screenDeclarations = ["@Forwarded public let id: Int"] + (screenInstantiatesMark ? ["@Instantiated public let mark: Mark"] : []) + ["@Instantiated public let panel: Panel"]
+		// `service` with `DefaultService`, whose `gadget` only `App` can build. `LiveGadget` reads `id`, which only the way through `screenBuilder` holds.
 		try await expectPlaceInsideFill(
 			feature: [
 				"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
 				seamFixtureType(named: "Mark", isFinalClass: true, declarations: [], conformances: ", Sendable"),
 				seamFixtureType(named: "Panel", declarations: ["@Instantiated public let service: any Service"], conformances: ", Sendable"),
-				seamFixtureType(named: "Screen", declarations: screenDeclarations, conformances: ", Sendable"),
+				seamFixtureType(named: "Screen", declarations: ["@Forwarded public let id: Int", "@Instantiated public let panel: Panel"], conformances: ", Sendable"),
 				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let panel: Panel", "@Instantiated public let screenBuilder: SendableInstantiator<Screen>"], conformances: ", Sendable"),
 			],
 			middle: [
@@ -2910,10 +2908,307 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			],
 			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().outer.inner.screenBuilder.instantiate(7)")],
 			expectedMiddle: """
-			MIDDLE
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Outer {
+			    nonisolated public enum SafeDIScope_Gadget {
+			        nonisolated public struct inner_serviceBuilder_Values {}
+
+			        nonisolated public enum DefaultService_Scope {
+			            nonisolated public struct gadget_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
+
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+			                    self.gadget = gadget
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let inner_serviceBuilder: (inner_serviceBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			            public init(inner_serviceBuilder: @escaping (inner_serviceBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                self.inner_serviceBuilder = inner_serviceBuilder
+			            }
+			        }
+			    }
+
+			    nonisolated public enum SafeDISendableScope_Gadget {
+			        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable { public init() {} }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let inner_serviceSendableBuilder: @Sendable (inner_serviceSendableBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			            public init(inner_serviceSendableBuilder: @escaping @Sendable (inner_serviceSendableBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                self.inner_serviceSendableBuilder = inner_serviceSendableBuilder
+			            }
+			        }
+			    }
+
+			    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>, __safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
+			        @inline(never) func __safeDI_serviceBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<any Service> {
+			            .init(panel: __safeDI_panel(up: up.panel))
+			        }
+			        @inline(never) func __safeDI_panel(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
+			        }
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
+			            return DefaultService(gadget: gadget)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(screenBuilder: { __safeDI_screenBuilder(up: up.screenBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<any Service> {
+			            .init(panel: { values_id in __safeDI_panel_(up: up.panel(values_id)) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_panel_(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
+			            return DefaultService(gadget: gadget)
+			        }
+			        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, up_above: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+			            _ = Inner.__safeDI_Inner_97C48F998EACE06E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up_above))
+			        }
+			        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values()), up_above: __safeDI_gadgetSendableBuilder.inner_serviceSendableBuilder(SafeDISendableScope_Gadget.inner_serviceSendableBuilder_Values()))
+			        self.init(inner: inner)
+			    }
+			}
+
+			public typealias __safeDI_Middle_Outer = Outer
+
+			extension Outer {
+			    public enum __safeDI_Outer_D08FBE90F284BFA9 {}
+			}
 			""",
 			expectedApp: """
-			APP
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+			    .init(panel: __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+			}
+
+			nonisolated func __safeDI_level_Inner_CD25C9E0542C74AA<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<__safeDI_Built> {
+			    .init(service: { __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
+			    .init(screenBuilder: { __safeDI_level_Inner_10C866D383716ABD(__safeDI_placeBuilder: { id in __safeDI_placeBuilder(id) }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_10C866D383716ABD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+			    .init(panel: { values_id in __safeDI_level_Inner_1AF53D66BF97AE2B(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_id) }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_1AF53D66BF97AE2B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<__safeDI_Built> {
+			    .init(service: { __safeDI_placeBuilder() })
+			}
+
+			extension Root {
+			    public init() {
+			        func __safeDI_gadgetBuilder() -> __safeDI_Middle_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder() }) })
+			        }
+			        func __safeDI_inner_serviceBuilder() -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: nil, mark: nil) })
+			        }
+			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> __safeDI_Middle_Outer.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceSendableBuilder: { _ in __safeDI_level_Inner_B5DE6097F33ED541(__safeDI_placeBuilder: { id in __safeDI_inner_serviceSendableBuilder(id: id) }) })
+			        }
+			        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder(id: Int?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: id, mark: nil) })
+			        }
+			        func __safeDI_outer() -> Outer {
+			            _ = Outer.__safeDI_Outer_D08FBE90F284BFA9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(), __safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder())
+			        }
+			        let outer: Outer = __safeDI_outer()
+			        self.init(outer: outer)
+			    }
+			}
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsOnlyValuesBuiltOnWayTaken_whenInnerBuildsTypeHoldingPlaceInsideAndOutsideSendableFunction() async throws {
+		// `Inner` builds `Panel` at its root and inside the `@Sendable` function of its `screenBuilder`. `Outer` fills `Panel`'s
+		// `service` with `DefaultService`, whose `gadget` only `App` can build. `LiveGadget` reads `id`, and the `mark` that `Screen`
+		// builds, which only the way through `screenBuilder` holds.
+		try await expectPlaceInsideFill(
+			feature: [
+				"public protocol Service: Sendable {}\npublic protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated public let service: any Service"], conformances: ", Sendable"),
+				seamFixtureType(named: "Screen", declarations: ["@Forwarded public let id: Int", "@Instantiated public let mark: Mark", "@Instantiated public let panel: Panel"], conformances: ", Sendable"),
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated public let panel: Panel", "@Instantiated public let screenBuilder: SendableInstantiator<Screen>"], conformances: ", Sendable"),
+			],
+			middle: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"], conformances: ", Sendable"),
+			],
+			app: [
+				Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Received(onlyIfAvailable: true) public let mark: Mark?"], conformances: ", Sendable"),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"], conformances: ", Sendable"),
+			],
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().outer.inner.screenBuilder.instantiate(7)")],
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Outer {
+			    nonisolated public enum SafeDIScope_Gadget {
+			        nonisolated public struct inner_serviceBuilder_Values {}
+
+			        nonisolated public enum DefaultService_Scope {
+			            nonisolated public struct gadget_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
+
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+			                    self.gadget = gadget
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let inner_serviceBuilder: (inner_serviceBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			            public init(inner_serviceBuilder: @escaping (inner_serviceBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                self.inner_serviceBuilder = inner_serviceBuilder
+			            }
+			        }
+			    }
+
+			    nonisolated public enum SafeDISendableScope_Gadget {
+			        nonisolated public struct inner_serviceSendableBuilder_Values: Sendable { public init() {} }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let inner_serviceSendableBuilder: @Sendable (inner_serviceSendableBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>
+
+			            public init(inner_serviceSendableBuilder: @escaping @Sendable (inner_serviceSendableBuilder_Values) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<__safeDI_Built>>) {
+			                self.inner_serviceSendableBuilder = inner_serviceSendableBuilder
+			            }
+			        }
+			    }
+
+			    // SafeDI counts `Gadget` as `public`: no module it reads declares it narrower. If `Gadget` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>, __safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
+			        @inline(never) func __safeDI_serviceBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<any Service> {
+			            .init(panel: __safeDI_panel(up: up.panel))
+			        }
+			        @inline(never) func __safeDI_panel(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
+			        }
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
+			            return DefaultService(gadget: gadget)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(screenBuilder: { __safeDI_screenBuilder(up: up.screenBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<any Service> {
+			            .init(panel: { values_id, values_mark in __safeDI_panel_(up: up.panel(values_id, values_mark)) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_panel_(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
+			            return DefaultService(gadget: gadget)
+			        }
+			        @inline(never) func __safeDI_inner(up: __safeDI_Feature_Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, up_above: __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+			            _ = Inner.__safeDI_Inner_D390FB8C210BB737.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up_above))
+			        }
+			        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values()), up_above: __safeDI_gadgetSendableBuilder.inner_serviceSendableBuilder(SafeDISendableScope_Gadget.inner_serviceSendableBuilder_Values()))
+			        self.init(inner: inner)
+			    }
+			}
+
+			public typealias __safeDI_Middle_Outer = Outer
+
+			extension Outer {
+			    public enum __safeDI_Outer_8C401215AF32EA68 {}
+			}
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			import class Feature.Mark
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+			    .init(panel: __safeDI_level_Inner_CD25C9E0542C74AA(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+			}
+
+			nonisolated func __safeDI_level_Inner_CD25C9E0542C74AA<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<__safeDI_Built> {
+			    .init(service: { __safeDI_placeBuilder() })
+			}
+
+			nonisolated func __safeDI_level_Inner_B5DE6097F33ED541<__safeDI_Built>(__safeDI_placeBuilder: @escaping @Sendable (Int?, Mark?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceSendableCarrier<__safeDI_Built> {
+			    .init(screenBuilder: { __safeDI_level_Inner_10C866D383716ABD(__safeDI_placeBuilder: { id, mark in __safeDI_placeBuilder(id, mark) }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_10C866D383716ABD<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Int?, Mark?) -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Screen<__safeDI_Built> {
+			    .init(panel: { values_id, values_mark in __safeDI_level_Inner_1AF53D66BF97AE2B(__safeDI_placeBuilder: { __safeDI_placeBuilder(values_id, values_mark) }) })
+			}
+
+			nonisolated func __safeDI_level_Inner_1AF53D66BF97AE2B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> __safeDI_Feature_Inner.__safeDI_ServiceCarrier_Panel<__safeDI_Built> {
+			    .init(service: { __safeDI_placeBuilder() })
+			}
+
+			extension Root {
+			    public init() {
+			        func __safeDI_gadgetBuilder() -> __safeDI_Middle_Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceBuilder: { _ in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { __safeDI_inner_serviceBuilder() }) })
+			        }
+			        func __safeDI_inner_serviceBuilder() -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: nil, mark: nil) })
+			        }
+			        @Sendable nonisolated func __safeDI_gadgetSendableBuilder() -> __safeDI_Middle_Outer.SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget> {
+			            .init(inner_serviceSendableBuilder: { _ in __safeDI_level_Inner_B5DE6097F33ED541(__safeDI_placeBuilder: { id, mark in __safeDI_inner_serviceSendableBuilder(id: id, mark: mark) }) })
+			        }
+			        @Sendable nonisolated func __safeDI_inner_serviceSendableBuilder(id: Int?, mark: Mark?) -> __safeDI_Middle_Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+			            .init(gadget: { _ in LiveGadget(id: id, mark: mark) })
+			        }
+			        func __safeDI_outer() -> Outer {
+			            _ = Outer.__safeDI_Outer_8C401215AF32EA68.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(), __safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder())
+			        }
+			        let outer: Outer = __safeDI_outer()
+			        self.init(outer: outer)
+			    }
+			}
 			""",
 		)
 	}

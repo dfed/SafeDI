@@ -26,9 +26,9 @@ import Testing
 
 /// `Street`, a library type, holds `House`, a library type of another module, and fills its place `den` with `Room`, a library type
 /// of a third, whose `window` only the app builds. `House`’s tree holds a loop of `West` and `East`, and opens `West` in a
-/// `@Sendable` function, which can’t capture the plain level that the later rounds’ `Room`s read. The function makes that level
-/// from its own, through the member for the property of `House` that leads to `East`. The member takes what `House` builds
-/// before that property, and the function has nothing to give it.
+/// `@Sendable` function, which can’t capture the plain level that the later rounds’ `Room`s read. The member for the property of
+/// `House` that leads to `East` takes what `House` builds before that property, which the function can’t give it, so `Streets` hands
+/// the function a level of its own.
 struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,26 +44,18 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// In one order the member takes a value, and an optional window would be `nil` without a word in every `West` that the
-	/// `@Sendable` function builds. In the other it takes none, but whether an app builds doesn’t depend on the order.
+	/// In one order the member takes a value that the function can’t give, so the function has a level of its own from `Streets`.
 	@Test(arguments: Tree.losingWindowInSomeOrder, [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenMemberLeadingToLaterRoundTakesValueInSomeOrder(tree: Tree, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, \(tree.importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_whenMemberLeadingToLaterRoundTakesValueInSomeOrder(tree: Tree, reversed: Bool) async throws {
+		try await compareWithOneModule(tree.app, reversed: reversed)
 	}
 
 	/// `Gate` reads the yard and `Porch` doesn’t, so the member for the yard takes the porch only where `House` declares that first.
 	@Test(arguments: 0..<6)
-	mutating func generate_throwsUnreachableOpenPlace_inEachOrderOfThreeProperties(order: Int) async {
-		let tree = Tree(name: "three properties", house: Tree.gateReadingYard(order: order))
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, \(tree.importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundItsWindow_inEachOrderOfThreeProperties(order: Int) async throws {
+		try await compareWithOneModule(Tree(name: "three properties", house: Tree.gateReadingYard(order: order)).app, reversed: false)
 	}
 
 	/// What the error above advises.
@@ -134,12 +126,11 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [196, 300, 508] : [897, 1_449, 2_553]))
+		#expect(steps == (isWindowKept ? [147, 227, 387] : [136, 216, 376]))
 	}
 
 	/// Each `Post` receives the one before it and leads to `East`, so the member for each takes the values of some of the others
-	/// in some order. Which property reads which is worked out once for the type, and what grows with the square is the labels that
-	/// the members list.
+	/// in some order. Which property reads which is worked out once for the type.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_searchesOrdersInProportionToLabelsOfEachMember_whenEachPropertyReadsTheOneBefore() async {
@@ -154,7 +145,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_551, 4_155, 13_395, 48_003])
+		#expect(steps == [161, 273, 497, 945])
 	}
 
 	private static func appOfTwoDoors(isOfficeImportedInPantries: Bool) -> LibraryOwnTreeApp {
