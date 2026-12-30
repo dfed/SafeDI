@@ -273,7 +273,7 @@ extension TypeBodies {
 		let ways = WaysOfSetInstances(to: Set(instances.map(\.property)), in: self, steps: &steps)
 		var handed = [(root: Int, call: Int, row: Int, item: Int32)]()
 		for (root, item, instance) in instances {
-			for (index, call) in bodies[root].calls.enumerated() where item < call.spot && !call.isInSendableFunction {
+			for (index, call) in bodies[root].calls.enumerated() where item < call.spot {
 				steps += call.answers.count
 				for (row, answer) in call.answers.enumerated() {
 					// What the root binds nothing for is a row of its own that no caller answers.
@@ -290,26 +290,20 @@ extension TypeBodies {
 
 	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. Each row is visited once, from
 	/// the calls of its body.
+	///
+	/// What a `@Sendable` function of a mock builds is a body of its own that is `Sendable`, whether an item, a loop’s member or a
+	/// level inside a place’s closure forms it, so the bodies tell all of them. The closures that take what a library’s type is
+	/// handed stand only in production’s calls (`ConstructionScope.seamCall`): a mock builds that type itself.
 	private func rowsTakenBySendableFunctionsAndActors(steps: inout Int) -> Set<RowOfBody> {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var rowsTaken = Set<RowOfBody>()
 		for (index, body) in bodies.enumerated() {
-			steps += body.rows.count + body.reads.count + body.calls.count
+			steps += body.rows.count + body.calls.count
 			if body.isSendable || body.scope.instantiable.declarationType == .actorType {
 				rowsTaken.formUnion(body.rows.indices.map { RowOfBody(body: index, row: $0) })
 			}
-			for read in body.reads where read.isInSendableClosure || read.isInClosureSentToActor || body.isMadeInSendableFunction(Int(read.spot)) {
-				if case let .row(row) = read.answer {
-					rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
-				}
-			}
 			for (position, call) in body.calls.enumerated() {
 				callers[Int(call.body)].append((index, position))
-				for answer in call.answers where body.captures(answer, for: call) {
-					if case let .row(row) = answer {
-						rowsTaken.insert(RowOfBody(body: index, row: Int(row)))
-					}
-				}
 			}
 		}
 		var pending = Array(rowsTaken)

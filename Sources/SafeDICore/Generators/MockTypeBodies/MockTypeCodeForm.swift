@@ -42,6 +42,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// The builders `mock()` takes for the places that its calls of other modules' public mocks fill.
 	let builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
+	var mockForm: MockTypeCodeForm? {
+		self
+	}
+
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
 	var namesAroundFunctions: [Set<String>] {
@@ -174,7 +178,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 		return lines
 	}
 
-	/// Only a type in a loop keeps a value, and each such type's function takes the places entered.
+	/// What the body of the index `body` hands on of the value of the number `value`, which its loop keeps
+	/// (`TypeBodies.valuesKeptByLoops(_:)`). Only a type in a loop keeps a value, and each such type's function takes the places entered.
 	func valueHandedOn(_ value: Int32, fromBody body: Int) -> ValueHandedOnInLoop {
 		guard let isHidden = hiddenValues.isHidden(value, inBody: body) else {
 			return .unless(condition: "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredHiddenValuesMemberName).contains(\(value))")

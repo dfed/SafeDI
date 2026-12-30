@@ -440,12 +440,12 @@ extension Dependency {
 		source.isInstantiated && property.typeDescription.isOptional
 	}
 
-	/// Whether the dependency is `@Instantiated` with `fulfilledByType`.
+	/// Whether the dependency, which is `@Instantiated`, has a `fulfilledByType`. Only what a type of a fill builds is asked
+	/// (`TypeBodies.ReadersInFills.placesLost(in:)`).
 	var namesFulfillingType: Bool {
-		switch source {
-		case let .instantiated(fulfillingTypeDescription, _):
-			fulfillingTypeDescription != nil
-		case .aliased, .forwarded, .received:
+		if case .instantiated(.some, _) = source {
+			true
+		} else {
 			false
 		}
 	}
