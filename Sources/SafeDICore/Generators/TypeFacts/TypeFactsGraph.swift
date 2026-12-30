@@ -1584,11 +1584,20 @@ struct TypeFactsGraph: Sendable {
 		static let nilOfAFillField: Int32 = -2
 
 		mutating func binding(at edge: Int, of readID: Int32) -> VariantBinding? {
-			// Every read the graph interns asks about a label: `ownReads` makes only value, optional, alias and mock reads, and
-			// no edge answers a mock read.
+			// Every read the graph interns asks about a label: `ownReads` makes only value, optional, alias, mock and fill reads.
+			// No edge answers a mock read.
 			let read = readTable[Int(readID)]
 			guard read.channel != .mock else {
 				return nil
+			}
+			guard read.channel != .fill else {
+				// Every fill on a cycle answers alike what is built in it.
+				let source = sourceByEdge[edge]
+				return if graph.nodes[Int(source)].key.isFill, graph.isOnCycle(Int(source)) {
+					VariantBinding(answer: answer(text: read.channel.name, beingBuilt: false, keyText: read.channel.name, kind: .constant, property: -1), declaration: source)
+				} else {
+					nil
+				}
 			}
 			// A member's rebinding at its top answers every read of the label from beneath it, before what its parent
 			// binds, its own label's included: a loop of one makes its own wrapper again.
@@ -1792,7 +1801,7 @@ struct TypeFactsGraph: Sendable {
 				// An alias's text follows only the form of the declaration it is bound to: the value itself, or a lazy
 				// wrapper's instance.
 				answer < 0 ? answer : optionalParameterKey(of: kinds[Int(answer)])
-			case .value, .mock:
+			case .value, .mock, .fill:
 				answer < 0 ? answer : keys[Int(answer)]
 			}
 		}
@@ -3751,9 +3760,10 @@ struct TypeFactsGraph: Sendable {
 	/// build adds forms being built to; each label its type receives, and, for a receive only if available, whether it is
 	/// handed a value, and in a mock's world what the mock root pins of it; and the label an alias is fulfilled by, unless
 	/// the type instantiates or forwards a property of that label, which the alias then renames; and, for a call that passes
-	/// fills, each label the fills' trees receive, whose declaration the call hands them. A leaf reads nothing of its own:
-	/// its scope's own dependencies read for it.
-	static func ownReads(of node: TypeFactsDeclaration, forMockGeneration: Bool, ids: inout TypeFactsWorldIDs, recordFacts: (ConstructionScope) -> TypeFactsRecordFacts, formsReadOnlyIfAvailable: inout [OnlyIfAvailableForm]) -> [Read] {
+	/// fills, each label the fills' trees receive, whose declaration the call hands them. A fill reads none of its own
+	/// label, but, where it `isOnCycle`, whether it is built in another. A leaf reads nothing of its own: its scope's own
+	/// dependencies read for it.
+	static func ownReads(of node: TypeFactsDeclaration, isOnCycle: Bool, forMockGeneration: Bool, ids: inout TypeFactsWorldIDs, recordFacts: (ConstructionScope) -> TypeFactsRecordFacts, formsReadOnlyIfAvailable: inout [OnlyIfAvailableForm]) -> [Read] {
 		var reads = [Read]()
 		switch node.key.leaf {
 		case .none:
@@ -3777,7 +3787,15 @@ struct TypeFactsGraph: Sendable {
 		}
 		let record = node.scope
 		let recordFacts = recordFacts(record)
-		if let property = node.propertyID {
+		// A child asks what its own label is where it is built, which its scope answers for all alike. What fills a library type's
+		// place asks only whether it is built in another fill, whichever place that fills, which tells the first round of a cycle
+		// from the later ones. If it asked for its own label, each type above the place would be told apart by every set of places
+		// filled above it, twice as many with each further place.
+		if node.key.isFill {
+			if isOnCycle {
+				reads.append(Read(.fill, label: ids.id(ofLabel: Read.labelOfFills)))
+			}
+		} else if let property = node.propertyID {
 			reads.append(Read(.value, label: ids.labelID(of: property)))
 		}
 		for (index, dependency) in record.instantiable.dependencies.enumerated() {

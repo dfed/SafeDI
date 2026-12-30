@@ -38,6 +38,9 @@ enum ReadChannel: UInt8, Sendable {
 	case alias
 	/// What a mock root binds or pins for a label: whether a receive only if available is passed `nil` there.
 	case mock
+	/// Whether the one that asks is built in what fills a library type's place. What fills a place asks it where it stands on a
+	/// cycle, and such a fill answers it, all under the one label `labelOfFills`, whichever place each fills.
+	case fill
 
 	/// Whether an answer to a read of the channel is a value a body is handed, which the outcomes fold decides is `nil`,
 	/// captured or a parameter. The others key the variant instead: what a mock root pins or takes for a place.
@@ -45,7 +48,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue, .alias:
 			true
-		case .mock:
+		case .mock, .fill:
 			false
 		}
 	}
@@ -56,7 +59,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue:
 			true
-		case .alias, .mock:
+		case .alias, .mock, .fill:
 			false
 		}
 	}
@@ -74,6 +77,8 @@ enum ReadChannel: UInt8, Sendable {
 			"alias"
 		case .mock:
 			"mock"
+		case .fill:
+			"fill"
 		}
 	}
 }
@@ -87,6 +92,9 @@ struct Read: Hashable, Sendable {
 		self.label = label
 		self.form = form
 	}
+
+	/// The label under which each fill asks whether it is built in another, which no property has.
+	static let labelOfFills = ""
 
 	let channel: ReadChannel
 	/// The world's ID of the label.
