@@ -1199,11 +1199,18 @@ struct TypeBodies: Sendable {
 		// Only a scope that makes a call is a call's body (`index(of:in:isSendable:isRoot:isBuiltInFill:boundByRoot:library:pending:)`).
 		guard let calledBuilders = body.scope.calledBuilders else { return }
 		var places = placesOfCall(of: calledBuilders, at: declaration, in: declarations)
-		let labelsPassedOn = Set(body.scope.publicMockCall.map(\.passedUpBuilders)?.map(\.label) ?? calledBuilders.builders.filter { !places.filledHoleTypes.contains($0.enumKey.holeType) }.map(\.label))
+		// The label of the `@Sendable` builder that the called mock reads instead of each plain builder it reads nothing from.
+		let sendableLabelByUnreadPlainLabel = body.scope.publicMockCall?.sendableLabelByUnreadPlainLabel ?? [:]
+		var labelsPassedOn = Set(body.scope.publicMockCall.map(\.passedUpBuilders)?.map(\.label) ?? calledBuilders.builders.filter { !places.filledHoleTypes.contains($0.enumKey.holeType) }.map(\.label))
+		if body.library != nil {
+			// A public mock's own levels hold the unread plain builder's level too, so its caller hands that one, as for a builder
+			// that is read. No function of this module could build it: the place may not be optional.
+			labelsPassedOn.formUnion(sendableLabelByUnreadPlainLabel.keys)
+		}
 		// A builder of places this module fills with nothing, which an internal mock takes, is read from above.
 		let labelsPassedUp = body.library == nil && body.scope.publicMockCall != nil ? labelsPassedOn.intersection(body.scope.instantiable.dependencies.map(\.property.label)) : []
 		// A plain builder that the called mock reads nothing from is handed the `@Sendable` one `mock()` takes.
-		let labelReadInPlace = (body.library == nil ? body.scope.publicMockCall : nil)?.sendableLabelByUnreadPlainLabel.filter { labelsPassedUp.contains($0.value) } ?? [:]
+		let labelReadInPlace = body.library == nil ? sendableLabelByUnreadPlainLabel.filter { labelsPassedUp.contains($0.value) } : [:]
 		if places.groupByLevel[body.library] == nil {
 			// The library's own caller is handed the levels of what this module fills with nothing, and `mock()` those it takes.
 			let builders = places.builders.filter { !labelsPassedUp.contains($0.label) && labelReadInPlace[$0.label] == nil && (body.library == nil || !labelsPassedOn.contains($0.label)) }
