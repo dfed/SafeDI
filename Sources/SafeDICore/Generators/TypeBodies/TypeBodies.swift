@@ -2900,7 +2900,7 @@ struct TypeBodies: Sendable {
 	/// needs. Production builds the two side by side, and binds the item later.
 	///
 	/// The work grows with what each such root's own calls hand, with the reads of the types it calls, and, for each item whose
-	/// value a type beneath reads so, with the root's items.
+	/// value a type beneath reads so, with the items it can't be built without.
 	private mutating func readParametersOfItemsBoundLater() {
 		var steps = 0
 		for root in roots where !bodies[root].parametersOfItems.isEmpty {
@@ -2913,6 +2913,7 @@ struct TypeBodies: Sendable {
 			}
 			let dependencies = bodies[root].scope.instantiable.dependencies
 			lazy var itemsNeededByItem = itemsNeededByItem(ofRoot: root)
+			lazy var itemsByParameter = itemsByParameter(ofRoot: root)
 			var itemsNeededByParameter = [Int: Set<Int32>]()
 			for (position, call) in bodies[root].calls.enumerated() {
 				let called = bodies[Int(call.body)]
@@ -2937,7 +2938,7 @@ struct TypeBodies: Sendable {
 						      let form = Self.form(of: value, givenBy: bodies[root].forwarded[parameter])
 						else { continue }
 						if !isInstantiatedByType {
-							let itemsNeeded = itemsNeededByParameter[parameter] ?? itemsNeeded(byItemOf: bodies[root].forwarded[parameter], ofRoot: root, needing: itemsNeededByItem)
+							let itemsNeeded = itemsNeededByParameter[parameter] ?? itemsNeeded(by: itemsByParameter[bodies[root].forwarded[parameter], default: []], needing: itemsNeededByItem)
 							itemsNeededByParameter[parameter] = itemsNeeded
 							guard !itemsNeeded.contains(call.spot) else { continue }
 						}
@@ -2951,12 +2952,17 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// The item of the body `root` that it takes `parameter` for, and every item that this one can't be built without.
-	private func itemsNeeded(byItemOf parameter: Property, ofRoot root: Int, needing itemsNeededByItem: [[Int32]]) -> Set<Int32> {
-		let items = bodies[root].items
-		var pending = items.indices.filter { ScopeGenerator.publicMockParameterProperty(of: items[$0].property) == parameter }.map(Int32.init)
-		var steps = items.count
-		var needed = Set(pending)
+	/// By parameter of the body `root`: the items that it takes the parameter for.
+	private func itemsByParameter(ofRoot root: Int) -> [Property: [Int32]] {
+		GenerationWork.record(bodies[root].items.count, by: .answeringReadsFromAbove)
+		return Dictionary(grouping: bodies[root].items.indices.lazy.map(Int32.init)) { ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int($0)].property) }
+	}
+
+	/// `items`, and every item that these can't be built without.
+	private func itemsNeeded(by items: [Int32], needing itemsNeededByItem: [[Int32]]) -> Set<Int32> {
+		var pending = items
+		var steps = 0
+		var needed = Set(items)
 		while let item = pending.popLast() {
 			steps += itemsNeededByItem[Int(item)].count
 			pending.append(contentsOf: itemsNeededByItem[Int(item)].filter { needed.insert($0).inserted })

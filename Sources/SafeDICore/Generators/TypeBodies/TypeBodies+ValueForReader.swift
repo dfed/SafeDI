@@ -323,10 +323,9 @@ extension TypeBodies {
 					optionalRowsByBody[call.body] = optionalRows(of: bodies[Int(call.body)])
 				}
 				for optionalRow in optionalRowsByBody[call.body, default: []] where !optionalRow.isHiddenByAnyType && body.origin(of: call.answers[optionalRow.row]) == .overrideOfOnlyIfAvailable {
-					guard case let .forwarded(override) = call.answers[optionalRow.row] else { continue }
 					let row = bodies[Int(call.body)].rows[optionalRow.row]
 					let value = values[Int(row.value)]
-					guard !isUnprovided(row), !value.isGivenOnlyByOverride, value.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil, !Self.isHidden(value, by: neededByType), let item = itemsByValue[value.property.instanceOrValue], item < call.spot else { continue }
+					guard !isUnprovided(row), !value.isGivenOnlyByOverride, value.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil, !Self.isHidden(value, by: neededByType), let item = itemsByValue[value.property.instanceOrValue], item < call.spot, case let .forwarded(override) = call.answers[optionalRow.row] else { continue }
 					handed.append((root, index, optionalRow.row, item, override))
 				}
 			}

@@ -2456,9 +2456,9 @@ struct RootCode {
 	private func valueBehindOverride(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		let property = body.items[item].property
-		guard let override = body.overridesBeforeMadeValues[Int32(item)] else { return Source() }
+		let override = body.overridesBeforeMadeValues[Int32(item)].map { "\(body.name(ofForwarded: Int($0), isHandedOn: true)) ?? " } ?? ""
 		let made = Source(expression: name(ofItem: item, in: function), form: property.propertyType.isLazilyInstantiated ? [.exists, .isLazy] : .exists).value
-		return Source(expression: "\(body.name(ofForwarded: Int(override), isHandedOn: true)) ?? \(made)", form: form.subtracting(.isBehindOverride))
+		return Source(expression: override + made, form: form.subtracting(.isBehindOverride))
 	}
 
 	/// What `read`, one of the body’s own reads, finds.
