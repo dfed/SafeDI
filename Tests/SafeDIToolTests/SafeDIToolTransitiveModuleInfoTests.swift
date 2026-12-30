@@ -2176,6 +2176,37 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Core", "Impl", "InnerSeamModule", "OuterSeamModule", "PlainModule"])
 	}
 
+	/// The view of the listed `Middle` already declares `Impl`’s type, since `OtherSeamModule` read it to fill its own place. The
+	/// run hasn’t read `Impl` itself then, and reads it for the place that `App` fills.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheModuleBeneathThatFillsTheHole_whenAnotherSeamsModuleReadIt() async throws {
+		func modules(appDependencies: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\n\n" + Self.leafTrackerImplementation], dependencies: ["Core"]),
+				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "OtherSeamModule", packageName: "Base", swiftFileContent: ["import Core\nimport Impl\n\n" + seamFixtureType(named: "OtherFeature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core", "Impl"]),
+				ModuleFixture(name: "Middle", packageName: "Base", swiftFileContent: ["import OtherSeamModule\nimport SeamModule\n\n" + seamFixtureType(named: "Screen", declarations: ["@Instantiated let feature: Feature"])], dependencies: ["OtherSeamModule", "SeamModule"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"])], dependencies: appDependencies),
+			]
+		}
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Middle"]),
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			filesToDelete: &filesToDelete,
+		)
+		let reference = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(appDependencies: ["Impl", "Middle", "SeamModule"]),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == reference.modules["App"]?.generatedFiles)
+		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Impl", "Middle", "SeamModule"])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsTheModuleBeneathThatFillsTheHole_whenARootCallsAnotherModulesSeam() async throws {

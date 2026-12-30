@@ -579,6 +579,19 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		])
 	}
 
+	/// Two panes call the library type whose place can't be filled, so one reason leaves both outer windows `nil`: each comment
+	/// gives it whole.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesReasonForEachOuterPlace_whenTwoFillsLeadToOnePlaceNothingCanFill(isVentRequired: Bool, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhosePanesCallOneStreet(isVentRequired: isVentRequired).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let (vent, builder) = isVentRequired ? ("any Vent", "ventBuilder") : ("(any Vent)?", "ventOptionalBuilder")
+		let comments = [1, 2].map { number in
+			"// `window\(number)` of `Room` is `nil`: what fulfills it leads to a place that nothing can fill. `Grille` receives `lamp: Lamp`, which `Yard` builds above `Lane`’s call of `Shed`, but `Lane` passes the builder for `Shed`’s `vent: \(vent)` (`vent` of `\(builder)`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Shed`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Vent` in module `Lanes` or a module it lists among its SafeDI dependencies, so `Lane` fills the builder itself."
+		}
+		#expect(Self.commentsOfPlacesLeftNil(in: output) == (reversed ? comments.reversed() : comments))
+	}
+
 	/// SafeDI 2.4.6 never asked for the required place, so an app that can't fill it was built. The outer place stays `nil`, and
 	/// the comment names the required one.
 	@Test(arguments: [NestedPlaces.requiredInnermostFilledByNothing, .fillHoldsRequiredPlaceItself], [false, true])
@@ -1141,12 +1154,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 	/// `Frame`, a library type that `Pane` calls, receives two labels in another form than `Room`, so one call passes both on. The
 	/// reason named is the label that `Frame` declares first, whichever name sorts first, and where `Frame` passes both to a
-	/// `Bracket` that alone receives them, the one that `Bracket` declares first.
-	@Test(arguments: [("candle", "lantern"), ("lantern", "candle")], ["Frame", "Bracket"])
+	/// `Bracket` that alone receives them, the one that `Bracket` declares first, also where it receives that one under a name
+	/// of its own.
+	@Test(arguments: [("candle", "lantern"), ("lantern", "candle")], [("Frame", false), ("Bracket", false), ("Bracket", true)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesLabelDeclaredFirst_whenOneCallPassesTwoLabelsReceivedInAnotherForm(labels: (first: String, second: String), receiver: String) async throws {
+	mutating func generate_namesLabelDeclaredFirst_whenOneCallPassesTwoLabelsReceivedInAnotherForm(labels: (first: String, second: String), receiver: (name: String, renamesFirst: Bool)) async throws {
 		let (first, second) = labels
-		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhoseFrameReceives(first: first, second: second, in: receiver).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.appWhoseFrameReceives(first: first, second: second, in: receiver.name, renamesFirst: receiver.renamesFirst).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
 			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `\(first)` as `\(first): LazilyInstantiated<Lamp>?` on `Room` and `\(first): Lamp?` on `Frame`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `\(first)` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let \(first): LazilyInstantiated<Lamp>`.",
 		])
@@ -1881,6 +1895,21 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "windows-leading-to-required-place", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
+	/// `Room`, which SafeDI 2.4.6 never asked for its windows where `Street` leads to it, holds two. The pane of each calls `Lane`,
+	/// whose `Yard` makes a `Lamp` above the call of `Shed`, and the `Grille` that would fill `Shed`’s vent reads that `Lamp`.
+	private static func appWhosePanesCallOneStreet(isVentRequired: Bool) -> LibraryOwnTreeApp {
+		let modules: [(String, [String])] = [
+			("Plans", ["public protocol Window1: Sendable {}\npublic protocol Window2: Sendable {}\npublic protocol Home: Sendable {}\npublic protocol Den: Sendable {}\npublic protocol Vent: Sendable {}", type("Lamp", []), type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"])]),
+			("Houses", ["import Plans", type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let den: any Den"])]),
+			("Rooms", ["import Plans", type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", [1, 2].map { "@Instantiated(onlyIfAvailable: true) public let window\($0): (any Window\($0))?" }), type("Shed", isLibraryType: true, [isVentRequired ? "@Instantiated public let vent: any Vent" : "@Instantiated(onlyIfAvailable: true) public let vent: (any Vent)?"])]),
+			("Streets", ["import Houses\nimport Plans\nimport Rooms", type("Street", isLibraryType: true, ["@Instantiated public let block: Block"])]),
+			("Lanes", ["import Plans\nimport Rooms", type("Yard", ["@Instantiated public let lamp: Lamp", "@Instantiated public let shed: Shed"]), type("Lane", isLibraryType: true, ["@Instantiated public let yard: Yard"])]),
+			("App", ["import Houses\nimport Lanes\nimport Plans\nimport Rooms\nimport Streets"] + [1, 2].map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", ["@Instantiated public let lane: Lane"]) } + [type("Grille", conformances: ", Vent", fulfilling: "Vent", ["@Received public let lamp: Lamp"]), type("Root", isRoot: true, ["@Instantiated public let street: Street"])]),
+		]
+		let text = modules.flatMap { name, declarations in ["// module: \(name) package: Town"] + declarations }.joined(separator: "\n")
+		return LibraryOwnTreeApp(name: "panes-calling-one-lane", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
 	/// The path a diagnostic cites `moduleName`’s file by: the plugin’s runs read relative paths and cite resolved ones.
 	private static func path(of moduleName: String, in fixtures: [String: FixturePaths], _ integration: MultiModuleIntegration) -> String {
 		let path = fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")
@@ -1993,9 +2022,12 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	/// An app whose `Pane` calls `Frame`, a library type that reads the instances of two values that `Room` receives lazily.
-	private static func appWhoseFrameReceives(first: String, second: String, in receiver: String) -> LibraryOwnTreeApp {
+	private static func appWhoseFrameReceives(first: String, second: String, in receiver: String, renamesFirst: Bool) -> LibraryOwnTreeApp {
 		let lazyValues = ["@Received(onlyIfAvailable: true) public let \(first): LazilyInstantiated<Lamp>?", "@Received(onlyIfAvailable: true) public let \(second): LazilyInstantiated<Bulb>?"]
-		let values = ["@Received(onlyIfAvailable: true) public let \(first): Lamp?", "@Received(onlyIfAvailable: true) public let \(second): Bulb?"]
+		let firstValue = renamesFirst
+			? "@Received(fulfilledByDependencyNamed: \"\(first)\", ofType: Lamp.self, onlyIfAvailable: true) public let light: Lamp?"
+			: "@Received(onlyIfAvailable: true) public let \(first): Lamp?"
+		let values = [firstValue, "@Received(onlyIfAvailable: true) public let \(second): Bulb?"]
 		let text = """
 		// module: Plans package: Town
 		public protocol Window: Sendable {}

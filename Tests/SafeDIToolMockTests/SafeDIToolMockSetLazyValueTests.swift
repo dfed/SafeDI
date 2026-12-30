@@ -209,6 +209,58 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		""")
 	}
 
+	/// Another module’s mock makes `Lamp`, so a test sets what that mock builds and no lamp. `Nook` gets `nil`, as in an app,
+	/// unless the test builds the `Nook` itself.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesReaderNil_whenMockOfOtherModuleMakesLampOfWhatTestSets(isPublic: Bool, isReversed: Bool) async throws {
+		let ownFiles = Self.fixtureFiles(ofTypes: [("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"])], declaresLamp: false, variant: Variant(isPublic: isPublic, isReversed: isReversed))
+		let modules = [
+			ModuleFixture(name: "Lamps", packageName: "Shop", swiftFileContentByFilePath: ["Lamps.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Bulb: Instantiable {
+				public init() {}
+			}
+
+			/// Its initializer isn’t public, so another module’s mock calls its mock.
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+				init(bulb: Bulb) {
+					self.bulb = bulb
+				}
+
+				@Instantiated public let bulb: Bulb
+			}
+			"""]),
+			ModuleFixture(name: "Porches", packageName: "Shop", swiftFileContentByFilePath: ownFiles.mapValues { "import Lamps\n" + $0 }, dependencies: ["Lamps"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			let mine = Bulb()
+			let lamp = Lamp.mock()
+			for porch in [
+				Porch.mock(),
+				Porch.mock(safeDIOverrides: .init(lamp: .init(bulb: { mine }))),
+				Porch.mock(safeDIOverrides: .init(lamp: .init(bulb: { mine }), nook: { _ in Nook(lamp: lamp) })),
+			] {
+				print(porch.room.lamp?.instance.bulb === mine, porch.nook.lamp != nil, porch.nook.lamp === lamp)
+			}
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		false false false
+		true false false
+		true true true
+
+		""")
+	}
+
 	/// `Street`’s mock takes the lamp from the test and passes it to the mock of `Porch` it calls.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
