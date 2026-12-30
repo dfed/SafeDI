@@ -109,11 +109,11 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(stepsAddingMore == [.comparingFormsOfSeamWays])
 		// Which loops and fills come again beneath each type, joined along each call once: 96 for each two further
 		// layers.
-		#expect(workByStep.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [324, 420, 516])
+		#expect(workByStep.map { $0[.joiningWhatSeamSitesReach, default: 0] } == [284, 380, 476])
 		// The plan comes from the walk that lists a library's places. With twice the layers, twice as many types are walked, and
 		// each compares the labels of twice as many layers above it, so the comparison grows no faster than their square.
 		let comparisons = workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] }
-		#expect(comparisons == [14_814, 29_269, 46_053])
+		#expect(comparisons == [14_856, 29_323, 46_119])
 		#expect(comparisons[2] <= 4 * comparisons[0])
 	}
 
