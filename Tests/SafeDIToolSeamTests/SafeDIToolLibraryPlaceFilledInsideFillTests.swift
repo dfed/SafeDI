@@ -212,7 +212,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampOfTheWayThatIsBuilt_whenLibraryLeavesAnotherWayToThePlaceNil(hallType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself. With only that receive, `window` of `Room` stays `nil`. To fill it too, declare `@Received let lamp: Lamp` on `Room`.
 			\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 26 : 25):5: note: `Villa` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -227,12 +227,33 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampThatNoLevelHandsOn_whenLevelHandsOnTheLampOfAnotherWayToThePlace(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself. With only that receive, `window` of `Room` stays `nil`. To fill it too, declare `@Received let lamp: Lamp` on `Room`.
 			\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 26 : 25):5: note: `Villa` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHallOpenedInsidePane(hallType: "Hall", isLampReceivedByPane: false, isHallOpenedByVillaToo: true)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The receives that the two errors above name fill the window too, and each picture reads the lamp nearest above it: the
+	/// one in the pane’s hall `House`’s, the one in the villa’s hall `Villa`’s.
+	@Test(arguments: [("Hall", true), ("SendableInstantiator<Hall>", true), ("Hall", false)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEachFillTheNearestLamp_whenHallAndRoomReceiveItAsTheErrorAdvises(shape: (hallType: String, isLampReceivedByPane: Bool), reversed: Bool) async throws {
+		let app = Self.app(text: Self.textOfHallOpenedInsidePane(hallType: shape.hallType, isLampReceivedByPane: shape.isLampReceivedByPane, isHallOpenedByVillaToo: true, isLampReceivedByHallAndRoom: true), openedValues: """
+		{
+			let root = Root()
+			func lamps(of hall: Hall) -> [Any] {
+				[hall.lamp, ((hall.wall as! Frame).gallery.spotBuilder.instantiate() as! Picture).lamp]
+			}
+			let house = root.town.street.block.houseBuilder.instantiate() as! House
+			let pane = (house.den as! Room).window as! Pane
+			return [root.lamp, house.lamp, root.town.villa.lamp] + lamps(of: pane.hallBuilder\(shape.hallType == "Hall" ? "" : ".instantiate()")) + lamps(of: root.town.villa.hall) as [Any]
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
 	}
 
 	/// `Manor` hands the lamp it receives to its own house, and `Wing` has one of its own for another house. One fill serves the
@@ -1708,7 +1729,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	/// `Town` calls `Street`, whose `Block` opens a `House` with a lamp, and in it a `Room` with a window. `Pane` fills the window,
 	/// receives the lamp and opens a `Hall`. The app’s `Frame` fills the hall’s wall and opens a `Gallery`, whose place `Picture`
 	/// fills, which receives the lamp. Where `Pane` receives none, `House`’s own level hands its lamp on.
-	private static func textOfHallOpenedInsidePane(hallType: String, isLampReceivedByPane: Bool, isHallOpenedByVillaToo: Bool) -> String {
+	private static func textOfHallOpenedInsidePane(hallType: String, isLampReceivedByPane: Bool, isHallOpenedByVillaToo: Bool, isLampReceivedByHallAndRoom: Bool = false) -> String {
 		let villa = """
 		@Instantiable
 		public final class Villa: Instantiable, @unchecked Sendable {
@@ -1748,10 +1769,12 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true)
 		public final class Hall: Instantiable, @unchecked Sendable {
-		    public init(wall: (any Hanging)?) {
+		    public init(\(isLampReceivedByHallAndRoom ? "lamp: Lamp, " : "")wall: (any Hanging)?) {
+		        \(isLampReceivedByHallAndRoom ? "self.lamp = lamp" : "")
 		        self.wall = wall
 		    }
 
+		    \(isLampReceivedByHallAndRoom ? "@Received public let lamp: Lamp" : "")
 		    @Instantiated(onlyIfAvailable: true) public let wall: (any Hanging)?
 		}
 
@@ -1783,10 +1806,12 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Resting.self])
 		public final class Room: Instantiable, Resting, @unchecked Sendable {
-		    public init(window: (any Viewing)?) {
+		    public init(\(isLampReceivedByHallAndRoom ? "lamp: Lamp, " : "")window: (any Viewing)?) {
+		        \(isLampReceivedByHallAndRoom ? "self.lamp = lamp" : "")
 		        self.window = window
 		    }
 
+		    \(isLampReceivedByHallAndRoom ? "@Received public let lamp: Lamp" : "")
 		    @Instantiated(onlyIfAvailable: true) public let window: (any Viewing)?
 		}
 
