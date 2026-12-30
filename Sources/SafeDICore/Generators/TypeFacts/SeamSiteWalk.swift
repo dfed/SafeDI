@@ -658,12 +658,15 @@ struct SeamSiteWalk {
 
 	/// The places of the fills that build the same as `first`, the first of them.
 	private func places(filledLike first: Int32) -> [SeamSignature.Hole] {
-		fillsBuildingTheSame[first, default: []].compactMap { fill in
-			let edge = Int(world.fills[Int(fill)].edge)
-			let call = world.graph.source(ofEdge: edge)
-			let edgeCount = world.edges(from: DeclarationID(call)).count
-			return world.graph.nodes[call].scope.hole(ofFillBeforeLast: edgeCount - 1 - (edge - world.graph.edgeOffset(of: call)))
-		}
+		fillsBuildingTheSame[first, default: []].compactMap(place(ofFill:))
+	}
+
+	/// The place that `fill` fills.
+	func place(ofFill fill: Int32) -> SeamSignature.Hole? {
+		let edge = Int(world.fills[Int(fill)].edge)
+		let call = world.graph.source(ofEdge: edge)
+		let edgeCount = world.edges(from: DeclarationID(call)).count
+		return world.graph.nodes[call].scope.hole(ofFillBeforeLast: edgeCount - 1 - (edge - world.graph.edgeOffset(of: call)))
 	}
 
 	/// The key (`ScopeGenerator.fillKey(of:)`) of the fill whose code a call that re-enters `reusedFill`
