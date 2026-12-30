@@ -313,7 +313,7 @@ enum GraphFuzzerRestoredHomes {
 		case unexpected
 	}
 
-	/// `text`, a file whose `mock()`s record no claims, without the homes it declares, and with each home a `mock()` reaches
+	/// `text`, a generated file, without the homes it declares, and with each home a `mock()` reaches
 	/// declared in that `mock()` as a local function, named `__safeDI_` and the last field its first call reads, whose
 	/// calls call it. The homes' own local functions stand beside it. Where a `mock()` calls a home `declared` does not hold,
 	/// or two functions of one name differ, `text` keeps its calls, and the homes they reach follow it, in the order they are
@@ -342,7 +342,9 @@ enum GraphFuzzerRestoredHomes {
 			for match in sharedHomeCall.matches(in: next, range: NSRange(location: 0, length: nextText.length)) {
 				let key = HomeKey(type: nextText.substring(with: match.range(at: 1)), home: nextText.substring(with: match.range(at: 2)))
 				guard reached.insert(key).inserted, let declaration = declared[key] else { continue }
-				let home = "extension \(key.type) {\n\(declaration.joined(separator: "\n"))\n}"
+				// A block of its own, as the generator writes it, so that no reader of blocks takes it for part of the one before it
+				// and leaves it out with that (base corpus seed 2808).
+				let home = "\n#if DEBUG\nextension \(key.type) {\n\(declaration.joined(separator: "\n"))\n}\n#endif"
 				homes.append(home)
 				remaining.append(home)
 			}

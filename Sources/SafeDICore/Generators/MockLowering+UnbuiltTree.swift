@@ -28,7 +28,7 @@ struct MockWorldRoot: Sendable {
 }
 
 /// A mock root, named from the facts of the module's mock roots (`MockParameterFacts`): what its lowering reads beside the
-/// module's bodies (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:context:)`).
+/// module's bodies (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:at:context:)`).
 struct UnbuiltMockRoot: Sendable {
 	/// The root of the mock root's world, with the receives only if available its promotion passes `nil`.
 	let worldRoot: MockWorldRoot
@@ -65,10 +65,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// and for the oracles that compare a clean root with its world built whole.
 	/// Its records' facts are read from, and made into, `recordFacts`: the driver's store for the module's mock graphs, or
 	/// one that reads it frozen (`TypeFactsRecordFacts.ByRecord`).
-	/// A world whose places of one hole type are read apart by the public mock built inline above them is built again with
-	/// `inlinePlaceBuilderReads` (`TypeFactsInlinePlaceBuilderReads`).
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, inlinePlaceBuilderReads: TypeFactsInlinePlaceBuilderReads? = nil, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
-		TypeFactsGraph(root: worldRoot, forMockGeneration: true, inlinePlaceBuilderReads: inlinePlaceBuilderReads, recordFacts: &recordFacts)
+	static func worldBuiltWhole(of worldRoot: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
+		TypeFactsGraph(root: worldRoot, forMockGeneration: true, recordFacts: &recordFacts)
 	}
 }
 
@@ -162,8 +160,8 @@ extension MockLowering {
 
 extension ScopeGenerator {
 	/// The mock of `instantiable`: `mock()`'s bindings from the signature of `root`, and its body from the module's bodies
-	/// (`context.typeBodies`), which hold every mocked type.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, context: MockContext) throws -> MockLowering.Result {
+	/// (`context.typeBodies`), whose root at `position` it is.
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, at position: Int, context: MockContext) throws -> MockLowering.Result {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`),
 		// but for a public mock, whose tiers and guard its plan writes.
 		if instantiable.generateMock != .public, instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
@@ -193,10 +191,8 @@ extension ScopeGenerator {
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
-		guard let laidOut = try MockLowering.typeBodyStatements(of: instantiable, from: context.typeBodies, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.inlinePlaceBuildersByFamily) else {
-			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(.nothingWritten(.mock), root: instantiable)
-		}
-		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: laidOut.statements, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorldBuiltWhole: laidOut.fulfillers, context: context)
+		let laidOut = try MockLowering.typeBodyStatements(of: instantiable, at: position, from: context.typeBodies, bindings: rootBindings(levelNames), publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.inlinePlaceBuildersByFamily)
+		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: laidOut.statements, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorld: laidOut.fulfillers, context: context)
 	}
 
 	/// The lowering of `root`, a root of `instantiable` its records laid out as `layout`: `mock()`'s bindings before its
@@ -204,7 +200,7 @@ extension ScopeGenerator {
 	/// (`@inline(never)`), which its ceiling in `Scripts/async-frame-ceilings.txt` holds: it runs after the layout returns,
 	/// so its frame is never on the stack beneath the layout's.
 	@inline(never)
-	private static func loweredUnbuiltMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, signature: MockLowering.RootSignature, layout: MockLowering.RootStatements, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, overridesBoundBeforeNodes: [OnlyIfAvailableOverride], unavailableDependencyOverrides: [OnlyIfAvailableOverride], unavailableProperties: Set<Property>, builders: [(label: String, declaration: String)], bodyIndent: String, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?, context: MockContext) -> MockLowering.Result {
+	private static func loweredUnbuiltMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, signature: MockLowering.RootSignature, layout: MockLowering.RootStatements, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, overridesBoundBeforeNodes: [OnlyIfAvailableOverride], unavailableDependencyOverrides: [OnlyIfAvailableOverride], unavailableProperties: Set<Property>, builders: [(label: String, declaration: String)], bodyIndent: String, fulfillersOfWorld: Set<FulfillerImports.Fulfiller>, context: MockContext) -> MockLowering.Result {
 		// `mock()` first binds each builder it takes apart from its label, in label order, then binds the mocked
 		// type's own receive of one again under its label, as the walk does. Each adapter of a builder to a call that passes it
 		// up in a form that takes a value is bound after the builders, which it calls. Each `@Sendable`
@@ -259,14 +255,14 @@ extension ScopeGenerator {
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
 			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
-			return MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole)
+			return MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse, fulfillersOfWorld: fulfillersOfWorld)
 		}
 		return MockLowering.Result(
 			code: mockWithTree(of: instantiable, signature: signature, surface: layout.surface, bindingLines: bindingLines, builders: builders, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context),
 			configurations: layout.surface.configurations,
 			calledHomeRows: layout.calledHomeRows,
 			moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,
-			fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole,
+			fulfillersOfWorld: fulfillersOfWorld,
 			laidOutStatements: layout.statements,
 		)
 	}

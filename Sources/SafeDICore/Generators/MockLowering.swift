@@ -33,17 +33,16 @@ public enum MockLowering {
 		/// every root (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`)
 		/// and the code binds only the value with none entered.
 		let moduleEnteredPlacesUse: MockEnteredPlacesUse?
-		/// What the file of a public mock laid out from its world built whole needs imported for the types its world builds,
-		/// read from the declarations of that world, so that no walk of its root's
-		/// scopes reads them again; `nil` for every other root.
-		let fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
+		/// What the file of the mock needs imported for the types its world builds (`TypeFactsImports`): none for a mock that
+		/// builds nothing but the mocked type.
+		let fulfillersOfWorld: Set<FulfillerImports.Fulfiller>
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements _: String? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorld: Set<FulfillerImports.Fulfiller> = [], laidOutStatements _: String? = nil) {
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows
 			self.moduleEnteredPlacesUse = moduleEnteredPlacesUse
-			self.fulfillersOfWorldBuiltWhole = fulfillersOfWorldBuiltWhole
+			self.fulfillersOfWorld = fulfillersOfWorld
 		}
 	}
 

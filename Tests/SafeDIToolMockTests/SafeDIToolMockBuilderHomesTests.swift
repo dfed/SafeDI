@@ -5192,6 +5192,145 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		#expect(homeDeclarations == (isSendable && !concreteCaller ? [] : ["    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {"]), "\(output.mockFiles)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesNoHomeOfMockedTypeNothingCalls_whenMockedTypeIsBuiltOnlyInsideFillsWithDefaultValuedArgument() async throws {
+		// `Cache`'s own `mock()` takes its default-valued argument, and the module builds `Cache` otherwise only inside the fill
+		// of `Screen`'s call, which reads no configuration. So nothing calls a home of `Cache` and no mock reads
+		// `Cache.SafeDIMockConfiguration`: neither is written.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+
+			    @Instantiated let store: Store
+			}
+
+			@Instantiable
+			public final class Store: Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Instantiated let cache: Cache
+			}
+
+			public struct Stamp {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Cache: Instantiable {
+			    public init(stamp: Stamp = Stamp()) {
+			        self.stamp = stamp
+			    }
+
+			    let stamp: Stamp
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Cache {
+		    static func mock(
+		        stamp: Stamp = Stamp()
+		    ) -> Cache {
+		        return Cache(stamp: stamp)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: ((@escaping () -> Service) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: ((@escaping () -> Service) -> Screen)?
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: ((@escaping () -> Service) -> Screen)?
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_serviceBuilder() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service() })
+		        }
+		        func __safeDI_service() -> DefaultService {
+		            let store: Store = __safeDI_store()
+		            return DefaultService(store: store)
+		        }
+		        func __safeDI_store() -> Store {
+		            let cache = Cache()
+		            return Store(cache: cache)
+		        }
+		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		"""])
+	}
+
 	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
 		try await body()
 	}

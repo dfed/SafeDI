@@ -172,7 +172,7 @@ extension ScopeGenerator {
 
 	/// The same, for a root whose builders are `builders`, whose tree's types' receivers are in `receiverModulesByLabel`'s
 	/// modules, and whose calls fill `filledFamilies`: a root left unbuilt has no builder and no call, and reads its receivers
-	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:context:)`).
+	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:at:context:)`).
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		signature: MockLowering.RootSignature,
