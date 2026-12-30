@@ -603,19 +603,16 @@ struct SeamSiteWalk {
 	/// one's places in the round it opens, so an error about them names this fill's place too. `reachedByCaller` gives what the
 	/// calls of the step's caller reach (`reachedBeneathCalls(of:)`), and is asked only where nothing beneath the fill itself tells.
 	func isToldOfBeneathItsCall(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, reachedByCaller: () -> ReachedBeneathCalls) -> Bool {
-		// The world holds no fill for the step, so nothing says what enters it again.
-		guard fill >= 0 else { return true }
-		let fillBit = reach.bitByFill[world.takenFill(world.fills[Int(fill)])]
-		if let fillBit, reach.contains(fillBit, beneath: step.callee) {
+		// The world holds no fill for the step, so nothing says what enters it again. Every fill of the tree has a bit.
+		guard fill >= 0, let fillBit = reach.bitByFill[world.takenFill(world.fills[Int(fill)])] else { return true }
+		if reach.contains(fillBit, beneath: step.callee) {
 			return true
 		} else if let bit = reach.bitByCycle[world.cycle(of: world.declaration(of: step.callee))],
 		          world.calls(of: step.callee).contains(where: { $0 >= 0 && tree.variants.contains($0) && reach.contains(bit, beneath: $0) })
 		{
 			return true
-		} else if let fillBit {
-			return reachedByCaller().contains(fillBit)
 		} else {
-			return false
+			return reachedByCaller().contains(fillBit)
 		}
 	}
 
