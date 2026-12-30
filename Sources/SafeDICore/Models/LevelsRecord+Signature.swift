@@ -125,14 +125,10 @@ extension LevelsRecord {
 		func declarationsBound(at labels: LabelsNotHanded) -> (areThoseOfItsWay: Bool, notBound: [DeclarationNotHanded]) {
 			guard !declarationsOfSharedLabels.isEmpty else { return (false, []) }
 			let boundByLabel = Dictionary(grouping: labels.declarations.filter { declarationsOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
-			GenerationWork.record(labels.declarations.count + (labels.shortestWay?.typesOnWay.count ?? 0), by: .readingLevelsRecords)
+			GenerationWork.record(labels.declarations.count, by: .readingLevelsRecords)
 			guard boundByLabel.contains(where: { $0.value.count < (declarationsOfSharedLabels[$0.key] ?? []).count }) else { return (false, []) }
-			if let way = labels.shortestWay {
-				let declarationsCarried = way.declarationsCarried
-				let declaredOnWay = way.typesOnWay.uniqued().flatMap { sharedDeclarationsByType[$0] ?? [] }.filter { boundByLabel[$0.property.label] != nil && !declarationsCarried.contains($0) }
-				if Set(declaredOnWay) == Set(boundByLabel.values.joined()) {
-					return (true, [])
-				}
+			if let way = labels.shortestWay, way.declares(Set(boundByLabel.values.joined()), inTypesDeclaring: sharedDeclarationsByType, ofLabels: { boundByLabel[$0] != nil }) {
+				return (true, [])
 			}
 			return (false, boundByLabel.keys.sorted().flatMap { label in
 				GenerationWork.taking(declarationsOfSharedLabels[label] ?? [], by: .readingLevelsRecords).filter { !labels.declarations.contains($0) }
@@ -378,7 +374,9 @@ extension StoredPublicMockPlan {
 
 	/// What a caller reads of the values each of `places` is handed, on every way of one builder to it.
 	private static func valuesByPlace(_ places: [SeamSignature.Hole]) -> [LevelsRecord.BuiltPlace: ValuesAtPlace] {
-		places.reduce(into: [:]) { $0[$1.builtPlace, default: ValuesAtPlace()].add($1) }
+		places
+			.reduce(into: [LevelsRecord.BuiltPlace: ValuesAtPlace]()) { $0[$1.builtPlace, default: ValuesAtPlace()].add($1) }
+			.mapValues(\.asReadByFill)
 	}
 
 	/// What decides which reads a fill of a place may make and what they give it, whatever says it: neither why a value is out of
@@ -393,6 +391,14 @@ extension StoredPublicMockPlan {
 		private var boundFromCallersArgument = Set<Property>()
 		private var wrappersHidden = Set<Property>()
 		private var isLeftNil = false
+
+		/// The values without the plain form of one that some way hands the place as an optional: a fill that receives it only if
+		/// available takes either form, and one that requires it can’t be handed the optional.
+		var asReadByFill: Self {
+			var asReadByFill = self
+			asReadByFill.fields = fields.filter { $0.typeDescription.isOptional || !fields.contains($0.asOptionalProperty) }
+			return asReadByFill
+		}
 
 		mutating func add(_ place: SeamSignature.Hole) {
 			let fieldsOfEveryWay = place.fieldsOfEveryWay
@@ -425,14 +431,23 @@ extension SeamSignature.Hole {
 		LevelsRecord.BuiltPlace(caseKey: fillCaseKey, isSendable: isSendable)
 	}
 
-	/// The types that declare what the way to the place goes through, the place's own last.
-	var typesOnWay: [TypeDescription] {
-		(passedUpRoute + declaredSitePath).compactMap(\.declaringType) + [ownerType]
-	}
-
-	/// The declarations whose values the place carries.
-	var declarationsCarried: Set<LevelsRecord.DeclarationNotHanded> {
-		Set(fields.lazy.map { LevelsRecord.DeclarationNotHanded(property: $0.property, declaringType: $0.declaringType) })
+	/// Whether `declarations` are those of `labels` that the types on the way to the place declare, but for those whose values the
+	/// place carries. The way is read from the place on, and no farther than to a type that tells them apart.
+	fileprivate func declares(_ declarations: Set<LevelsRecord.DeclarationNotHanded>, inTypesDeclaring declarationsByType: [TypeDescription: [LevelsRecord.DeclarationNotHanded]], ofLabels isOfLabels: (String) -> Bool) -> Bool {
+		let declarationsCarried = Set(fields.lazy.map { LevelsRecord.DeclarationNotHanded(property: $0.property, declaringType: $0.declaringType) })
+		var declaredOnWay = Set<LevelsRecord.DeclarationNotHanded>()
+		func declaresNoOther(_ type: TypeDescription?) -> Bool {
+			GenerationWork.record(1, by: .readingLevelsRecords)
+			return (type.flatMap { declarationsByType[$0] } ?? []).allSatisfy { declaration in
+				guard isOfLabels(declaration.property.label), !declarationsCarried.contains(declaration) else { return true }
+				declaredOnWay.insert(declaration)
+				return declarations.contains(declaration)
+			}
+		}
+		return declaresNoOther(ownerType)
+			&& declaredSitePath.reversed().allSatisfy { declaresNoOther($0.declaringType) }
+			&& passedUpRoute.reversed().allSatisfy { declaresNoOther($0.declaringType) }
+			&& declaredOnWay.count == declarations.count
 	}
 
 	/// Whether the place has one way, which hands it the property of `propertyByLabel` under each label or withholds the one

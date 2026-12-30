@@ -3858,17 +3858,21 @@ public struct SeamResolution: Sendable {
 		public fileprivate(set) var publicMocks: [TypeDescription: ForeignPublicMock]
 	}
 
-	/// Whether the run of `module` saw the public mock of `type`, which `declaringModule` declares. `moduleNamesSeen` keeps the
-	/// names of the modules that each module asked about sees, which are found by a walk of the target graph.
-	func publicMock(of type: TypeDescription, declaredBy declaringModule: ModuleIdentity, isSeenBy module: ModuleIdentity, keeping moduleNamesSeen: inout [String: Set<String>]) -> Bool {
-		guard let moduleName = module.moduleName, let declaringModuleName = declaringModule.moduleName else { return false }
-		if moduleName == declaringModuleName {
+	/// Whether the run of the module named `moduleName` saw `type`, which the module named `declaringModuleName` declares.
+	/// `moduleNamesSeen` keeps the names of the modules that each module asked about sees: those of a walk of the target graph,
+	/// or, where each module is run by itself, those whose public mocks and seams its view holds.
+	func declaration(of type: TypeDescription, inModuleNamed declaringModuleName: String, isSeenByModuleNamed moduleName: String, keeping moduleNamesSeen: inout [String: Set<String>]) -> Bool {
+		if moduleName == declaringModuleName || foreignDeclarationsSeenByModule?[moduleName]?.publicMocks[type] != nil {
 			return true
-		} else if let foreignDeclarationsSeenByModule {
-			return foreignDeclarationsSeenByModule[moduleName]?.publicMocks[type] != nil
+		} else if let namesSeen = moduleNamesSeen[moduleName] {
+			return namesSeen.contains(declaringModuleName)
 		} else {
-			let namesSeen = moduleNamesSeen[moduleName] ?? GenerationWork.taking(moduleNamesSeenByModule?(moduleName) ?? [], by: .findingPublicMocksCalled)
-			moduleNamesSeen[moduleName] = namesSeen
+			let namesSeen = if let foreignDeclarationsSeenByModule {
+				Set((foreignDeclarationsSeenByModule[moduleName]?.publicMocks ?? [:]).values.compactMap(\.declaringModule.moduleName) + (foreignDeclarationsSeenByModule[moduleName]?.seams ?? [:]).values.compactMap(\.declaringModule.moduleName))
+			} else {
+				moduleNamesSeenByModule?(moduleName) ?? []
+			}
+			moduleNamesSeen[moduleName] = GenerationWork.taking(namesSeen, by: .findingPublicMocksCalled)
 			return namesSeen.contains(declaringModuleName)
 		}
 	}
