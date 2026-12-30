@@ -1430,8 +1430,8 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
-	/// The same loop, closed by the lazy value a `Tag` holds. What the mock takes for the place, which is built only if
-	/// available, reaches the types inside the fill of the shelf’s place too.
+	/// The same loop, closed by the lazy value a `Tag` holds: the types inside the fill of the shelf’s place are built without
+	/// what the mock takes for the place, which is built only if available.
 	static let lazyLoopThroughCalledMockHoldsOpenPlace = Self(
 		modules: [
 			Module(name: "Kit", dependencies: [], types: #"""
