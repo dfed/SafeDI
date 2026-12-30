@@ -606,7 +606,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for cellarCount in [8, 16, 32] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.openedByEachCellar(cellarCount: cellarCount).app.modules(reversed: false)))
 		}
-		#expect(steps == [1_636, 3_764, 10_324])
+		#expect(steps == [1_624, 3_752, 10_312])
 	}
 
 	/// The levels that lead to `Attic`’s plain one are found once for the loop. Where the `Room`s double, that adds little to what the
@@ -623,7 +623,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [2_626, 3_990, 7_102])
+		#expect(steps == [2_554, 3_870, 6_886])
 	}
 
 	/// Each `Shelf` beneath the loop gets its level from the one above it, which is followed once from the loop down. Beside that, the
@@ -635,7 +635,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_185, 2_489, 5_433])
+		#expect(steps == [1_161, 2_441, 5_337])
 	}
 
 	/// One `Shelf` builds all the others, and what it binds is read once for all of them. The counts still grow with the square of
@@ -648,13 +648,12 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount, firstBuildsAll: true)))
 		}
-		#expect(steps == [1_457, 3_529, 10_361])
+		#expect(steps == [1_435, 3_491, 10_291])
 	}
 
 	/// `Pole` opens each `Room` of the loop again, and each asks for each kind of window whether its rounds find their levels made
-	/// anew. That question’s share grows with the rooms times the kinds of window: 88 steps in the first row and 352 in
-	/// the last one. The rest compares each way to a window with each loop on it, one more for each room. These are
-	/// exact counts.
+	/// anew. That question’s share grows with the rooms times the kinds of window, and stays far below the rest, which compares
+	/// each way to a window with each loop on it, one more for each room. These are exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_comparesEachWayToWindowWithEachLoopOnIt_whenEveryTypeOfTheLoopIsOpenedAgainAboveManyKindsOfPlace() async throws {
@@ -666,7 +665,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfWindows)
 		}
-		#expect(steps == [[3_910, 10_422, 32_278], [7_440, 19_696, 60_336], [15_580, 40_476, 120_988]])
+		#expect(steps == [[4_042, 10_766, 33_334], [7_520, 20_100, 62_060], [15_028, 40_088, 122_368]])
 	}
 
 	/// Each `Gate` builds the library type `Shed`, which opens the first of the shelves. Each `Shelf` binds lamps and holds a place,
@@ -681,7 +680,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for (gateCount, shelfCount, lampCount) in [(2, 4, 2), (4, 4, 2), (8, 4, 2), (2, 8, 2), (2, 16, 2), (2, 16, 4), (2, 16, 8)] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Loop.throughGatesOverShelves(gateCount: gateCount, shelfCount: shelfCount, lampCount: lampCount).modules(reversed: false)))
 		}
-		#expect(steps == [5_475, 20_491, 85_967, 19_251, 72_915, 86_255, 112_895])
+		#expect(steps == [6_331, 22_031, 82_539, 22_179, 83_443, 86_123, 91_483])
 	}
 
 	/// The same shelves. Each `Pole` leads back to `Room`, and from there past every shelf to each of their places again, so the
@@ -695,7 +694,19 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [19_086, 115_754, 816_546])
+		#expect(steps == [21_256, 128_056, 870_488])
+	}
+
+	/// The same shelves. What the ways to one place bring is compared for each label and way, and the ways grow with the shelves as
+	/// above. These are exact counts.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesWhatWaysBringOncePerLabelAndWay_whenFillsLeadBackAboveManyShelves() async throws {
+		var steps = [Int]()
+		for shelfCount in [4, 8, 16] {
+			try await steps.append(work(by: .comparingFormsOfSeamWays, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
+		}
+		#expect(steps == [32_456, 189_984, 1_261_136])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
