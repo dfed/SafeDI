@@ -1210,7 +1210,9 @@ extension DependencyTreeGenerator {
 	///   fill is handed each route's value, in both builds.
 	/// - `reenteringPlaceFields`: where neither of those holds the label, the fields of it that the places whose fills make
 	///   such calls carry (`fieldOfReenteringPlace`): inline, the type built again sits beneath such a place and reads its
-	///   field. A field bound above the seam call does not lift it either, for the same reason, until the same change.
+	///   field. A field bound above the seam call does not lift it either, for the same reason, until the same change. They
+	///   include those that the library of the place that the fill fills hides from that fill, where a `@Sendable` function
+	///   stands on the way.
 	/// - `carriedByReenteringCalls`: what such a call makes, or a type from it to the place is called with, and hands the fill where another library type’s place is filled alike.
 	///   The fill gets the value of each round. A place that the fill passes up doesn’t: its builder is handed what leads to
 	///   the first round alone, so a caller’s fill of the place would read `nil`, or an older value, in the later ones.
@@ -1250,15 +1252,23 @@ extension DependencyTreeGenerator {
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
 			declarationsOutsideReenteringPlaces = Self.byLabel(hidden.declarationsOutsideReenteringPlaces, besides: labelsReadElsewhere) { declaration, _ in declaration }
 			labelsReadElsewhere.formUnion(hidden.declarationsOutsideReenteringPlaces.keys)
+			// What the library that the hole is of hides from its fill, a place that the fill opens can’t read either, where a
+			// `@Sendable` function stands between them. Elsewhere the module’s own functions hand it the value of its round.
+			let opensInSendableFunction = hole.property.propertyType.isSendable || hole.uncarriedDeclarationsOfEveryWay.contains { declaration in
+				if case .boundOutsideSendableFunction = declaration.reason { true } else { false }
+			}
+			let placeFieldsHiddenByLibrary = (hole.reenteringPlaceFields + hole.factsOfOtherWays.flatMap(\.reenteringPlaceFields)).filter { opensInSendableFunction || $0.carried.isBehindSendableFunction }
 			let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
 			// Where a way holds no field of the label, a fill entered again reads the one of the round around it, which the function
 			// for the fill holds: its closures capture it, unless a `@Sendable` function opens the library type again.
 			let labelsOfFieldsRead = labelsReadElsewhere.union(labelsTold.onSomeWay.subtracting(hidden.labelsOfFieldsBehindSendableFunctions))
 			reenteringPlaceFields = Self.byLabel(hidden.fieldsOfReenteringPlaces, besides: labelsOfFieldsRead) {
 				$1.placeFields.number(of: SeamSignature.Hole.ReenteringPlaceField(carried: $0, reenteredPlace: place, reenteredSeamModule: hole.scopeSeamModule, fillingModule: fillingModule))
+			} + Self.byLabel(Dictionary(grouping: placeFieldsHiddenByLibrary, by: \.carried.field.property.label), besides: []) {
+				$1.placeFields.number(of: $0)
 			}
 			labels = Set(calledCopyDeclarations.map(\.label) + reenteringCallDeclarations.map(\.label) + reenteringPlaceFields.map(\.label) + declarationsOutsideReenteringPlaces.map(\.label))
-			GenerationWork.record(calledCopyDeclarations.count + declarationsOutsideReenteringPlaces.count + reenteringCallDeclarations.count + reenteringPlaceFields.count, by: .gatheringHiddenValuesOfFills)
+			GenerationWork.record(calledCopyDeclarations.count + declarationsOutsideReenteringPlaces.count + reenteringCallDeclarations.count + reenteringPlaceFields.count + placeFieldsHiddenByLibrary.count, by: .gatheringHiddenValuesOfFills)
 		}
 
 		let calledCopyDeclarations: [OfLabel<SeamSignature.Hole.UncarriedDeclaration>]

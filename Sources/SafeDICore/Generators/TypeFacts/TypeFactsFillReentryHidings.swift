@@ -809,15 +809,16 @@ extension TypeFactsGraph {
 				}
 				return declarers
 			}
-			/// The states that a path from `root` reaches through a `@Sendable` function, each state and step at most twice.
-			func statesBehindSendableFunctions(from root: Int) -> Set<Int> {
+			/// The states that a path from `root` reaches through a `@Sendable` function, each state and step at most twice. Without
+			/// `passingRootAgain` no path goes on from `root` a second time, where its place holds the values of a new round.
+			func statesBehindSendableFunctions(from root: Int, passingRootAgain: Bool) -> Set<Int> {
 				var reached: Set<Int> = [root]
 				var behind = Set<Int>()
 				var pending = [root]
 				while let state = pending.popLast() {
 					work += 1
 					let isBehind = behind.contains(state)
-					for step in steps(of: state) {
+					for step in steps(of: state) where passingRootAgain || step.target != root {
 						if isBehind || isBuiltInSendableFunctionOfItsOwn(states.stateKeys[step.target].declaration) {
 							if behind.insert(step.target).inserted {
 								pending.append(step.target)
@@ -830,7 +831,8 @@ extension TypeFactsGraph {
 				return behind
 			}
 			// Only a place that holds a field of its own asks, once a call builds its library type again.
-			lazy var statesBehind = statesBehindSendableFunctions(from: root)
+			lazy var statesBehind = statesBehindSendableFunctions(from: root, passingRootAgain: true)
+			lazy var statesBehindInOneRound = statesBehindSendableFunctions(from: root, passingRootAgain: false)
 			var visited = Set<Int>()
 			var pending = [root]
 			var reachesReenteringCall = false
@@ -855,7 +857,7 @@ extension TypeFactsGraph {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
 						let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
 						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
-							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: place, callProperty: property, calledSeam: calledType))
+							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: place, callProperty: property, calledSeam: calledType, isBehindSendableFunction: statesBehindInOneRound.contains(state)))
 							if statesBehind.contains(state) {
 								hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
 							}

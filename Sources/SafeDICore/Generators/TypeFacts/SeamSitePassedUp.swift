@@ -500,7 +500,7 @@ extension SeamSiteWalk {
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
 				for field in path.hole.fields where !field.isSeamParameter {
 					hidden.labelsOfReenteringPlacesNotHandedOn.insert(field.property.label)
-					hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(path.hole), callProperty: path.callProperty, calledSeam: path.calledSeam))
+					hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(path.hole), callProperty: path.callProperty, calledSeam: path.calledSeam, isBehindSendableFunction: path.isBehindSendableFunction))
 					if path.isBehindSendableFunction {
 						hidden.labelsOfFieldsBehindSendableFunctions.insert(field.property.label)
 					}
