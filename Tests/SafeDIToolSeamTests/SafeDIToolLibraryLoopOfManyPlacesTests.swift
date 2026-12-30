@@ -77,8 +77,9 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for (placeCount, valueCount) in [(4, 4), (8, 4), (4, 8), (8, 8), (16, 16)] {
 			try await steps.append(self.steps([.findingValuesMadeAnew, .orderingHiddenValuesOfOwnPlaces], in: Self.loopThroughFill(ofTypes: placeCount, values: valueCount)))
 		}
-		// Twice the places and the values take less than twice the steps.
-		#expect(steps == [[382, 6], [550, 6], [478, 6], [646, 6], [1_174, 6]])
+		// Twice the places and the values take less than twice the steps. A pass that starts from the levels the pass before found
+		// and finds others tells the places what the loop hands on in both of its readings.
+		#expect(steps == [[449, 6], [649, 6], [557, 6], [757, 6], [1_373, 6]])
 	}
 
 	/// `Pole` opens more and more types that each open `Room` and its place again. The ways to the place tell what `Pole` opens in as
