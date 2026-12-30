@@ -336,8 +336,8 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 	/// level of `Cellar` leads to that one, so the `Room` which the `Ladder` of a `Cellar` opens could be handed no level with a window.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenLevelOfTypeOnTheWayLeadsToNoRoom(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
-			"\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 7 : 6):2: error: SafeDI cannot hand every `Room` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Room` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"\(fixtures["App"]!["App.swift"]):3:1: error: SafeDI cannot hand every `Room` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Room` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Loop.throughAtticAndCellar(hasHall: true).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -695,7 +695,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [19_086, 115_754, 816_546])
+		#expect(steps == [19_066, 115_446, 812_846])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.

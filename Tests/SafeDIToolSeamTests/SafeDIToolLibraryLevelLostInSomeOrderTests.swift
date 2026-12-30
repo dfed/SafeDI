@@ -45,13 +45,13 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	// MARK: Tests
 
 	/// In one order the member takes a value, and an optional window would be `nil` without a word in every `West` that the
-	/// `@Sendable` function builds. In the other it takes none, but whether an app builds doesn’t depend on the order.
+	/// `@Sendable` function builds. In the other it takes none, but whether an app builds doesn’t depend on the order. The module of
+	/// `Street` can’t tell whether anyone fills an optional window, so the error is the app’s, which does.
 	@Test(arguments: Tree.losingWindowInSomeOrder, [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenMemberLeadingToLaterRoundTakesValueInSomeOrder(tree: Tree, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, \(tree.importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let modules = tree.app.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: tree.moduleOfError, diagnostics: { tree.error(in: $0, of: modules) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -59,10 +59,9 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	@Test(arguments: 0..<6)
 	mutating func generate_throwsUnreachableOpenPlace_inEachOrderOfThreeProperties(order: Int) async {
 		let tree = Tree(name: "three properties", house: Tree.gateReadingYard(order: order))
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, \(tree.importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let modules = tree.app.modules(reversed: false)
+		await assertThrowsMultiModuleError(inModule: tree.moduleOfError, diagnostics: { tree.error(in: $0, of: modules) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -73,7 +72,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		try await compareWithOneModule(Tree(name: "advised", house: Tree.westBesideEast, isPaneInStreets: true).app, reversed: reversed)
 	}
 
-	/// What the error for a member of another module’s level advises first.
+	/// The other module can hand the window on once it knows `Room`, so then the app builds.
 	@Test(arguments: Tree.losingWindowInSomeOrder.filter { !$0.importRemedy.isEmpty }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenTheOtherModuleImportsTheModuleOfTheTypeBuiltAgain(tree: Tree, reversed: Bool) async throws {
@@ -86,10 +85,13 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	/// import `Office`’s, and `Kitchen` opens one plainly.
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenModuleOpensTypeOfLoopThroughSendableInstantiatorWithoutImportingIt(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Joined", diagnostics: { fixtures in
-			"\(fixtures["Joined"]!["Joined.swift"]):9:2: error: SafeDI cannot hand every `Office` in `Office`’s dependency tree what the caller of `Office` builds for `window: (any Window)?`: the tree builds `Office` again beneath a type of another module, and only that module’s code can read it there. To fix this, import `Offices` in that module, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Office`’s tree builds it."
+		let modules = Self.appOfTwoDoors(isOfficeImportedInPantries: false).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):\(Self.line(of: "[Window.self]", in: "App", of: modules)):1: error: SafeDI cannot hand every `Office` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Office` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
+			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfTwoDoors(isOfficeImportedInPantries: false).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -141,7 +143,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [196, 300, 508] : [897, 1_449, 2_553]))
+		#expect(steps == (isWindowKept ? [195, 299, 507] : [427, 691, 1_219]))
 	}
 
 	/// Each `Post` receives the one before it and leads to `East`, so the member for each takes the values of some of the others
@@ -161,7 +163,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_551, 4_155, 13_395, 48_003])
+		#expect(steps == [655, 1_619, 4_891, 16_811])
 	}
 
 	private static func appOfTwoDoors(isOfficeImportedInPantries: Bool) -> LibraryOwnTreeApp {
@@ -204,6 +206,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			import Kitchens
 			import Joined
 			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			\(type.type("Pane", conformance: "Window", fulfilling: "Window", []))
 			""",
 			openAsWrittenUntil: nil,
 			openReversedUntil: nil,
@@ -214,7 +217,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	}
 
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.
-	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
+	fileprivate static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
 		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
 		return content.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains(declaration) }! + 1
 	}
@@ -250,6 +253,23 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		/// What the error advises first: `West`’s module can hand the window on once it knows `Room`.
 		var importRemedy: String {
 			whereRoomIsBuiltAgain == Self.beneathAnotherModulesType ? "import `Rooms` in that module, or " : ""
+		}
+
+		/// The module that fills the window, or the one that calls `Room` where every app has to fill it.
+		var moduleOfError: String {
+			isWindowRequired ? "Streets" : "App"
+		}
+
+		func error(in fixtures: [String: FixturePaths], of modules: [ModuleFixture]) -> String {
+			if isWindowRequired {
+				"""
+				\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(window)`: the tree builds `Room` again \(whereRoomIsBuiltAgain). To fix this, \(importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
+				"""
+			} else {
+				"""
+				\(fixtures["App"]!["App.swift"]):\(SafeDIToolLibraryLevelLostInSomeOrderTests.line(of: "[Window.self]", in: "App", of: modules)):1: error: SafeDI cannot hand every `Room` in `Street`’s dependency tree what the caller of `Street` builds for `window: \(window)`: the tree builds `Room` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street`’s tree builds it.
+				"""
+			}
 		}
 
 		static let losingWindowInSomeOrder = [

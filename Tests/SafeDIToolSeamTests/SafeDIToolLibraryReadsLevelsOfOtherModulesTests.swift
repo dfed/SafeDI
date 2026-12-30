@@ -73,9 +73,9 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 	/// found last comes first in the order of the properties, or wells of three depths have ways of three lengths open at once.
 	@Test(arguments: [(atticSteps: 2, wells: []), (atticSteps: 4, wells: [0, 2, 4])], [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenWaysOfSeveralLengthsLeadToItsLevels(app: (atticSteps: Int, wells: [Int]), reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Streets"]!["Streets.swift"]):\(app.wells.isEmpty ? 27 : 56):2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: (any Window)?`: the tree builds `Room` again beneath a type of another module, and only that module’s code can read it there. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it.
+			\(fixtures["App"]!["App.swift"]):5:1: error: SafeDI cannot hand every `Room` in `Street`’s dependency tree what the caller of `Street` builds for `window: (any Window)?`: the tree builds `Room` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street`’s tree builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfGate(isStreetInHouses: false, atticSteps: app.atticSteps, wells: app.wells).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -112,7 +112,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [2_340, 4_380, 8_460])
+		#expect(steps == [996, 1_820, 3_468])
 	}
 
 	/// `Room` opens the last library of a chain, each of which fills two places of the one before it. A way that leads into the
@@ -144,7 +144,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(zip(stepsOfModules[0], stepsOfModules[1]).map(-))
 		}
-		#expect(steps == [[2_474, 1_266], [3_524, 1_266], [4_562, 1_266], [5_600, 1_266]])
+		#expect(steps == [[2_474, 1_104], [3_524, 1_104], [4_562, 1_104], [5_600, 1_104]])
 	}
 
 	/// `Room` opens two chains of types, and at each rung both open one type with a window. The two ways to that window are
@@ -158,14 +158,18 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			var files = [URL]()
 			defer { filesToDelete += files }
 			let modules = Self.appOfGate(isStreetInHouses: false, libraries: libraries, rungs: rungs, atticSteps: 2).modules(reversed: false)
-			await #expect(throws: (any Error).self) {
+			// The testing library writes out the whole error that an `#expect(throws:)` catches, which takes it many minutes here.
+			do {
 				_ = try await GenerationWork.$observer.withValue(work.observer) {
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 				}
+				Issue.record("The app of \(rungs) rungs builds.")
+			} catch {
+				// SafeDI refuses the app.
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (libraries == 0 ? [2_385, 4_377, 8_553, 17_337] : [4_323, 6_315, 10_491, 19_275]))
+		#expect(steps == (libraries == 0 ? [1_301, 2_381, 4_605, 9_197] : [4_323, 6_315, 10_491, 19_275]))
 	}
 
 	// MARK: Private

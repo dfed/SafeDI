@@ -160,6 +160,8 @@ struct SafeDIToolLibraryFillTakenForAnotherTests: ~Copyable {
 		}
 		// The advice that the error gives is tried on trees built once more, which looks for the loops again.
 		#expect(steps == [969, 1_493, 2_541])
+||||||| ed8b4733d9
+		#expect(steps == [465, 733, 1_269])
 	}
 
 	// MARK: Apps
