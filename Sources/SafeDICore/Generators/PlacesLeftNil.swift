@@ -253,6 +253,10 @@ extension Scope {
 /// where it left the builder out of the call (`LevelsMadeWithoutPlaceBefore`). It left it out as well where the way from the
 /// place leads back to the first type. Such a module didn’t compile. A first type that only fills a place itself doesn’t count:
 /// there SafeDI 2.4.6 gave the second type’s place `nil`, and the module compiled.
+///
+/// Nor did it compile a module that enters such a loop ahead of the type that carries the place, by way of another type that fills
+/// the same one: the later round took the level that the other type had made for one of its own
+/// (`levelIsNamedWithoutCarrierBefore`).
 enum LoopsRefusedBefore {
 	/// Whether a tree of `roots` holds such a loop or fills such a place.
 	/// - Parameters:
@@ -265,7 +269,7 @@ enum LoopsRefusedBefore {
 		guard steps.fillsByType.contains(where: { !$0.isEmpty }) else { return false }
 		let loops = steps.loops(without: [])
 		let isWithoutPlace = steps.fillWithoutPlaceBefore(loops: loops)
-		return isWithoutPlace || steps.typeReadsLabelOfWayRound(loops: loops)
+		return isWithoutPlace || steps.levelIsNamedWithoutCarrierBefore(loops: loops) || steps.typeReadsLabelOfWayRound(loops: loops)
 	}
 
 	/// The types that a module's trees build, with the steps between them. A library type leads only to what fills its places.
@@ -406,6 +410,60 @@ enum LoopsRefusedBefore {
 				isWithoutPlace = isWithoutPlace || holeTypes.contains(where: levels.holeTypes.contains)
 			}
 			return isWithoutPlace
+		}
+
+		/// Whether SafeDI 2.4.6 named a level of its own for one that a library type’s level carries, which no module compiled.
+		///
+		/// A library type that fills another one’s place, beneath which stands a place of its own caller’s, takes the level of the
+		/// type that fills it inside a level of the other library type. Where a call that stands around this one had made the inner
+		/// level already, for the same place on another way there, SafeDI 2.4.6 took it as it was, without the level around it.
+		///
+		/// Only what it is sure to have written counts: the library type opens itself again through the place, some way from the roots
+		/// meets another library type with that inner level first, and no other one makes the level that carries it.
+		mutating func levelIsNamedWithoutCarrierBefore(loops: [Int]) -> Bool {
+			struct Carried {
+				let type: Int
+				let carrier: SeamSignature.ScopeEnum.Key
+				let level: SeamSignature.ScopeEnum.Key
+			}
+			var carried = [Carried]()
+			var typesByLevel = [SeamSignature.ScopeEnum.Key: Set<Int>]()
+			var targetsByType = builtByType
+			for (type, fills) in fillsByType.enumerated() {
+				guard !fills.isEmpty, let signature = signatureByLibraryType[type] else { continue }
+				let targetByHoleType = Dictionary(fills.map { ($0.hole.holeType, $0.target) }, uniquingKeysWith: { first, _ in first })
+				let levels = signature.levelsLedToBefore()
+				visitedStepCount += fills.count + levels.reduce(0) { $0 + 1 + $1.levels.count }
+				let levelsByKey = Dictionary(levels.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+				var levelsMade = Set<SeamSignature.ScopeEnum.Key>()
+				var levelsToVisit = signature.builders.filter { !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey)
+				while let key = levelsToVisit.popLast() {
+					guard let target = targetByHoleType[key.holeType], levelsMade.insert(key).inserted, let level = levelsByKey[key] else { continue }
+					targetsByType[type].insert(target)
+					typesByLevel[key, default: []].insert(type)
+					levelsToVisit += level.levels
+					if loops[target] == loops[type] {
+						carried += level.carriedLevels.map { Carried(type: type, carrier: key, level: $0) }
+					}
+				}
+			}
+			let candidates = carried.filter { typesByLevel[$0.carrier]?.count == 1 && typesByLevel[$0.level, default: []].count > 1 }
+			guard !candidates.isEmpty else { return false }
+			let root = types.count
+			visitedStepCount += targetsByType.reduce(root) { $0 + $1.count }
+			let typesAbove = ImmediateDominators.find(from: root, successors: targetsByType.map { $0.sorted() } + [typesBuiltByRoots.sorted()], target: \.self)
+			let tree = DominatorTree(immediateDominators: typesAbove, root: root)
+			// What the types that make a level span in the tree: a type stands above all of them where it spans as much.
+			let spanByLevel = Dictionary(Set(candidates.map(\.level)).map { level in
+				let intervals = typesByLevel[level, default: []].map(tree.interval(of:)).filter { $0.enter >= 0 }
+				visitedStepCount += intervals.count
+				return (level, (enter: intervals.map(\.enter).min() ?? -1, leave: intervals.map(\.leave).max() ?? -1))
+			}, uniquingKeysWith: { first, _ in first })
+			return candidates.contains { candidate in
+				let interval = tree.interval(of: candidate.type)
+				let span = spanByLevel[candidate.level] ?? interval
+				return interval.enter >= 0 && (span.enter < interval.enter || span.leave > interval.leave)
+			}
 		}
 
 		/// Whether what fills a place of a library type that a loop is entered at reads a label that a step on the loop’s way back to
