@@ -124,9 +124,10 @@ extension LevelsRecord {
 		func declarationsBound(at labels: LabelsNotHanded) -> (areThoseOfItsWay: Bool, notBound: [DeclarationNotHanded]) {
 			guard !declarationsOfSharedLabels.isEmpty else { return (false, []) }
 			let boundByLabel = Dictionary(grouping: labels.declarations.filter { declarationsOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
-			GenerationWork.record(labels.declarations.count + (labels.shortestWay?.typesOnWay.count ?? 0), by: .readingLevelsRecords)
+			GenerationWork.record(labels.declarations.count, by: .readingLevelsRecords)
 			guard boundByLabel.contains(where: { $0.value.count < (declarationsOfSharedLabels[$0.key] ?? []).count }) else { return (false, []) }
 			if let way = labels.shortestWay {
+				GenerationWork.record(way.typesOnWay.count, by: .readingLevelsRecords)
 				let declarationsCarried = way.declarationsCarried
 				let declaredOnWay = way.typesOnWay.uniqued().flatMap { sharedDeclarationsByType[$0] ?? [] }.filter { boundByLabel[$0.property.label] != nil && !declarationsCarried.contains($0) }
 				if Set(declaredOnWay) == Set(boundByLabel.values.joined()) {

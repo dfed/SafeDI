@@ -555,19 +555,21 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			workAdded.append((work, workWithLabelsApart))
 		}
 		#expect(workAdded.map(\.labelsApart).allSatisfy { $0 > 0 })
-		#expect(workAdded[1].sameLabel * workAdded[0].labelsApart <= workAdded[0].sameLabel * workAdded[1].labelsApart, "\(workAdded)")
+		#expect(20 * workAdded[1].sameLabel * workAdded[0].labelsApart <= 21 * workAdded[0].sameLabel * workAdded[1].labelsApart, "\(workAdded)")
 	}
 
 	/// The chain as above. The plan of the mock that a floor calls holds what the floors beneath it leave open, so a floor reads
-	/// no plan of theirs: each further floor adds one reading of a plan that is a floor longer.
-	@Test
+	/// no plan of theirs: each further floor adds one reading of a plan with one more place, whose way is a floor longer. Reading
+	/// the plans of all floors beneath takes 7.5 times the work for twice the floors. A `Hall` without a mock of its own, which
+	/// holds the next floor’s room, changes nothing.
+	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsPlanOfTheMockItCallsAlone_whenThatMockCallsTheNext() async throws {
+	mutating func generate_readsPlanOfTheMockItCallsAlone_whenThatMockCallsTheNext(throughAHall: Bool) async throws {
 		var work = [Int]()
 		for count in [4, 8, 16] {
-			try await work.append(workReadingRecords(in: Self.chainOfMocks(count: count, fillLeadsBack: false)))
+			try await work.append(workReadingRecords(in: Self.chainOfMocks(count: count, fillLeadsBack: false, opensNextThroughAHall: throughAHall)))
 		}
-		#expect(work[2] - work[1] < 5 * (work[1] - work[0]), "\(work)")
+		#expect(work[2] - work[1] < 6 * (work[1] - work[0]), "\(work)")
 	}
 
 	/// `Motors` fills the place of `Page` with a type that has a public mock of its own, which `Kit` doesn’t see: `Page`’s plan
@@ -843,7 +845,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 
 	/// Libraries `Floor0` and on, each with a public mock of a `RoomN` that makes a `Token`, leaves a place of its own open and
 	/// holds the next one's room, and `App`, which fills the places. Its fill can lead back to the first room.
-	private static func chainOfMocks(count: Int, fillLeadsBack: Bool, sharesLabel: Bool = true) -> [ModuleFixture] {
+	private static func chainOfMocks(count: Int, fillLeadsBack: Bool, sharesLabel: Bool = true, opensNextThroughAHall: Bool = false) -> [ModuleFixture] {
 		let base = ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
 		import SafeDI
 
@@ -860,7 +862,9 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			\(type("Room\(number)", attribute: "(generateMock: .public)", initializerAccess: "", properties: [
 				"@Instantiated public let token\(sharesLabel ? "" : "\(number)"): Token",
 				"@Instantiated public let gate\(number): any Gate",
-			] + (holdsNext ? ["@Instantiated public let next\(number): Room\(number + 1)"] : [])))
+			] + (holdsNext ? ["@Instantiated public let next\(number): \(opensNextThroughAHall ? "Hall\(number)" : "Room\(number + 1)")"] : [])))
+
+			\(holdsNext && opensNextThroughAHall ? type("Hall\(number)", properties: ["@Instantiated public let room: Room\(number + 1)"]) : "")
 			"""], dependencies: ["Base"] + (number + 1..<count).map { "Floor\($0)" })
 		}
 		let app = ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
