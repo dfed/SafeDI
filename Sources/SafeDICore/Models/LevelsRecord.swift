@@ -21,21 +21,40 @@
 /// What a module's file says of the builders one of its public mocks (`StoredPublicMockPlan`) takes: the builders, the
 /// levels they open, and the members of each level, each member once, however many ways through the type's tree lead to it.
 ///
-/// It holds no way to a place, and of a declaration that a level does not hand on its label alone. A module that reads it to
-/// call the mock fills the places from it. A run that has to report an error about a fill works out what the error names from the
-/// declarations in the same file.
+/// It holds no way to a place, and of a declaration that a level does not hand on its label alone, with the type of each such
+/// label in one list for all places. A module that reads it to call the mock fills the places from it. A run that has to report
+/// an error about a fill works out what the error names from the declarations in the same file.
+///
+/// A file holds the record only of a plan whose places read back from it as its run computed them
+/// (`StoredPublicMockPlan.holdingRecordForFile()`): a module that calls any other mock computes the plan.
 ///
 /// It carries diagnostic payload, where each value and place is declared, so it is not `Equatable`.
 public struct LevelsRecord: Codable, Sendable {
-	public init(builders: [SeamSignature.Builder], levels: [Level]) {
+	public init(builders: [SeamSignature.Builder], levels: [Level], declarationsNotHanded: [DeclarationNotHanded]) {
 		self.builders = builders
 		self.levels = levels
+		self.declarationsNotHanded = declarationsNotHanded
 	}
 
 	/// The builders `mock()` takes, in the order its signature takes them.
 	public let builders: [SeamSignature.Builder]
 	/// Every level the builders reach: the type's own, then those of the libraries it calls, each once.
 	public let levels: [Level]
+	/// The declarations of the labels that some way to a place does not hand on, or replaces, in the order of their labels: what a
+	/// type that receives such a label only if available would have been given. A place that is not handed a label is not handed
+	/// any declaration of it listed here, except those its ways do not bind (`Place.NotHanded.declarationsNotBound`).
+	public let declarationsNotHanded: [DeclarationNotHanded]
+	/// A declaration that some way to a place does not hand on.
+	public struct DeclarationNotHanded: Codable, Hashable, Sendable {
+		public init(property: Property, declaringType: TypeDescription) {
+			self.property = property
+			self.declaringType = declaringType
+		}
+
+		public let property: Property
+		public let declaringType: TypeDescription
+	}
+
 	/// A level: the type a builder is handed, or a type nested in one, with one member for each property that leads to a place.
 	public struct Level: Codable, Sendable {
 		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, moduleNameOfSeamTypeAlias: String?, typeName: String, rootTypeName: String?, builderLabel: String, describesActor: Bool, takesValuesPositionally: Bool, labelsWithheld: [String], members: [Member]) {
@@ -119,7 +138,7 @@ public struct LevelsRecord: Codable, Sendable {
 	/// A place of the library or mock whose level it is a member of: a property whose type no declaration that module sees
 	/// fulfills. Whether its builder is `@Sendable` follows from the builder whose levels lead to it.
 	public struct Place: Codable, Sendable {
-		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property]) {
+		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, notHandedByPlainBuilder: NotHanded, notHandedBySendableBuilder: NotHanded) {
 			self.ownerType = ownerType
 			self.property = property
 			self.instantiatedType = instantiatedType
@@ -129,10 +148,8 @@ public struct LevelsRecord: Codable, Sendable {
 			self.libraryModule = libraryModule
 			self.tierAccess = tierAccess
 			self.accessCause = accessCause
-			self.labelsWithheld = labelsWithheld
-			self.labelsReplaced = labelsReplaced
-			self.wrappersHiddenByFields = wrappersHiddenByFields
-			self.boundFromCallersArgument = boundFromCallersArgument
+			self.notHandedByPlainBuilder = notHandedByPlainBuilder
+			self.notHandedBySendableBuilder = notHandedBySendableBuilder
 		}
 
 		/// The type that declares the property.
@@ -151,19 +168,43 @@ public struct LevelsRecord: Codable, Sendable {
 		public let tierAccess: AccessLevel
 		/// How the narrowest type the place names is proven, or `nil` when every type it names is `public`.
 		public let accessCause: TypeAccessProof.Cause?
-		/// The labels that a type on a way to the place declares, where no level of that way describes the type, and that no
-		/// member hands on, sorted: read as the labels a level withholds (`Level.labelsWithheld`).
-		public let labelsWithheld: [String]
-		/// The labels of which some way to the place hands a value that is not the one a receive reads there where one module
-		/// holds the library and the fill, sorted. A fill that receives one is an error, whatever the place carries.
-		public let labelsReplaced: [String]
-		/// The `LazilyInstantiated` and `SendableLazilyInstantiated` declarations on some way to the place that a parameter of
-		/// the library that opens it hides there, in the order of their labels: the place carries the parameter's value, so a
-		/// fill that receives the declared wrapper is an error (`FillFinding.Kind.declarationHiddenByField`).
-		public let wrappersHiddenByFields: [Property]
-		/// The declarations among those withheld at the place that every way which withholds them binds from the argument the
-		/// mock's caller passes (`SeamSignature.Hole.UncarriedDeclaration.isBoundFromCallersArgument`), in the order of their
-		/// labels: a fill that receives one reads the caller's own declaration, and is no error where the caller has it.
-		public let boundFromCallersArgument: [Property]
+		/// What the ways of the mock's plain builder to the place do not hand on.
+		public let notHandedByPlainBuilder: NotHanded
+		/// What the ways of the mock's `@Sendable` builder to the place do not hand on. A value can be in reach of one builder's ways
+		/// and not of the other's, as one bound outside the `@Sendable` function.
+		public let notHandedBySendableBuilder: NotHanded
+
+		/// What the ways of one builder to the place do not hand on, beyond what the levels on them say.
+		public struct NotHanded: Codable, Sendable {
+			public init(labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], declarationsNotBound: [DeclarationNotHanded]) {
+				self.labelsWithheld = labelsWithheld
+				self.labelsReplaced = labelsReplaced
+				self.wrappersHiddenByFields = wrappersHiddenByFields
+				self.boundFromCallersArgument = boundFromCallersArgument
+				self.declarationsNotBound = declarationsNotBound
+			}
+
+			/// The labels that a type on a way to the place declares, where no level of that way describes the type, and that no
+			/// member hands on, sorted: read as the labels a level withholds (`Level.labelsWithheld`).
+			public let labelsWithheld: [String]
+			/// The labels of which some way to the place hands a value that is not the one a receive reads there where one module
+			/// holds the library and the fill, sorted. A fill that receives one is an error, whatever the place carries.
+			public let labelsReplaced: [String]
+			/// The `LazilyInstantiated` and `SendableLazilyInstantiated` declarations on some way to the place that a parameter of
+			/// the library that opens it hides there, in the order of their labels: the place carries the parameter's value, so a
+			/// fill that receives the declared wrapper is an error (`FillFinding.Kind.declarationHiddenByField`).
+			public let wrappersHiddenByFields: [Property]
+			/// The declarations among those withheld at the place that every way which withholds them binds from the argument the
+			/// mock's caller passes (`SeamSignature.Hole.UncarriedDeclaration.isBoundFromCallersArgument`), in the order of their
+			/// labels: a fill that receives one reads the caller's own declaration, and is no error where the caller has it.
+			public let boundFromCallersArgument: [Property]
+
+			/// Those of `LevelsRecord.declarationsNotHanded` that no way to the place binds, though one binds another declaration of
+			/// their label, in the same order.
+			public let declarationsNotBound: [DeclarationNotHanded]
+
+			/// That of a place whose levels say all.
+			static let none = Self(labelsWithheld: [], labelsReplaced: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], declarationsNotBound: [])
+		}
 	}
 }

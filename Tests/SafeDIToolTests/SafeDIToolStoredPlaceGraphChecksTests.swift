@@ -236,6 +236,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 					members: members,
 				)
 			},
+			declarationsNotHanded: [],
 		)
 	}
 

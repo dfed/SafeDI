@@ -822,6 +822,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		LevelsRecord.Member.self,
 		LevelsRecord.Kind.self,
 		LevelsRecord.Place.self,
+		LevelsRecord.Place.NotHanded.self,
+		LevelsRecord.DeclarationNotHanded.self,
 		SeamSignature.Receiver.self,
 		SeamSignature.NestedSeamCall.self,
 		SeamSignature.Parameter.self,
@@ -3435,6 +3437,8 @@ extension LevelsRecord.Level: BinarySample {}
 extension LevelsRecord.Member: BinarySample {}
 extension LevelsRecord.Kind: BinarySample {}
 extension LevelsRecord.Place: BinarySample {}
+extension LevelsRecord.Place.NotHanded: BinarySample {}
+extension LevelsRecord.DeclarationNotHanded: BinarySample {}
 extension SeamSignature.Receiver: BinarySample {}
 extension SeamSignature.NestedSeamCall: BinarySample {}
 extension SeamSignature.Parameter: BinarySample {}

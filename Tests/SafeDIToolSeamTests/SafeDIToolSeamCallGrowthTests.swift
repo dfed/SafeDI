@@ -237,6 +237,34 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_166, 19_242, 128_578])
 	}
 
+	/// N shelves in a row each hold a place whose fill opens the first of them again, so N² ways lead to the place of `Room`, and
+	/// each tells of the 2N lamps on the shelves. Nearly all of them tell a lamp with the declarations of an earlier way, which
+	/// needs no hash of what these hold.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_hashesFewFormsOfAValue_whenManyWaysTellItWithTheDeclarationsOfAnEarlierWay() async throws {
+		var work = [Int]()
+		for shelves in [4, 8, 16] {
+			try await work.append(countedWork(of: Self.libraryOfShelvesWhoseFillsLeadBackToTheRoom(shelves))[.hashingFormsOfSeamWays, default: 0])
+		}
+		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924.
+		#expect(work == [152, 4_082, 33_340])
+	}
+
+	/// N screens each hold four services of the hub that opens them and a library's bar whose place the hub fills again. A route
+	/// for each pair of screens leads to a screen, on each of which the labels of all the hub's services have a form. Nearly all of
+	/// these routes keep the lists that earlier ones made.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_keepsFormsOfEachLabelOnce_whenManyScreensLeadBackToTheHubThatOpensThem() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [8, 16, 32] {
+			try await work.append(countedWork(of: Self.hubOfScreensThatLeadBack(screens)))
+		}
+		#expect(work.map { $0[.keepingFormsOfSeamWays, default: 0] } == [2_624, 6_208, 18_496])
+		#expect(work.map { $0[.findingSeamWays, default: 0] } == [338, 1_186, 4_418])
+	}
+
 	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
 	/// or twice the values each is forwarded, may write twice the names and be twice the work.
 	@Test(arguments: [false, true])
@@ -301,7 +329,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			let calledLibraryWork = try await countedWork(of: Array(modules.prefix(1)))
 			try await work.append(countedWork(of: modules).merging(calledLibraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
 		}
-		#expect(work == [346, 682, 366, 702, 742, 1_414])
+		#expect(work == [332, 652, 352, 672, 712, 1_352])
 		#expect((work[3] - work[2]).isAtMost(1, times: work[1] - work[0]))
 	}
 
@@ -1075,6 +1103,38 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
 			], importing: ["Porches"]),
+		]
+	}
+
+	private static func libraryOfShelvesWhoseFillsLeadBackToTheRoom(_ count: Int) -> [ModuleFixture] {
+		let shelves = (0..<count).map { index in
+			finalClass("Shelf\(index)", ["@Instantiated let lamp\(index)A: Lamp", "@Instantiated let lamp\(index)B: Lamp", "@Instantiated let post: any Post"] + (index + 1 < count ? ["@Instantiated let next: SendableInstantiator<Shelf\(index + 1)>"] : []))
+		}
+		let gates = (0..<2).map { seamFixtureType(named: "Gate\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shed: Shed"]) }
+		return [
+			module("Porches", [placeProtocol("Post"), finalClass("Lamp")] + shelves + [seamFixtureType(named: "Shed", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shelf: SendableInstantiator<Shelf0>"])] + gates),
+			module("Houses", [
+				placeProtocol("Window"),
+				finalClass("Room", ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"] + (0..<2).map { "@Instantiated let gate\($0): SendableInstantiator<Gate\($0)>" }),
+				fill("Pole", of: "Post", ["@Instantiated let room: Instantiator<Room>"]),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let room: Instantiator<Room>"]),
+			], importing: ["Porches"]),
+		]
+	}
+
+	private static func hubOfScreensThatLeadBack(_ count: Int) -> [ModuleFixture] {
+		let screens = (0..<count).map { screen in
+			finalClass("Screen\(screen)", (0..<4).map { "@Received let service\(4 * screen + $0): Service" } + ["@Instantiated let bar: Bar"])
+		}
+		let hub = finalClass("Hub", (0..<4 * count).map { "@Instantiated let service\($0): Service" } + (0..<count).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+		return [
+			module("Bars", [placeProtocol("Opening"), finalClass("Service"), seamFixtureType(named: "Bar", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Router\") let openerBuilder: ErasedInstantiator<(), any Opening>"])]),
+			module("Hubs", [
+				placeProtocol("Banner"),
+				fill("Router", of: "Opening", ["@Instantiated let hubBuilder: Instantiator<Hub>", "@Instantiated(onlyIfAvailable: true) let banner: (any Banner)?"]),
+				hub,
+				seamFixtureType(named: "Flow", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
+			] + screens, importing: ["Bars"]),
 		]
 	}
 

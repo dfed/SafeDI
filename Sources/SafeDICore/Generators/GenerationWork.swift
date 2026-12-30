@@ -185,6 +185,11 @@ public struct GenerationWork: Sendable {
 		/// a loop through a fill builds again in a `@Sendable` function, and each label of each way. Where a way comes back to a
 		/// type of a loop, also each label that the loop binds.
 		case comparingFormsOfSeamWays
+		/// Keeping the forms that the labels reach the scopes of a seam's tree in (`SeamSiteWays.FormsByLabel.shareBlocks(unlike:among:)`):
+		/// each form in a block of labels whose forms no earlier route to any scope has alike, once. It grows with the memory that the routes
+		/// hold. Each route once kept a form of each label, so screens that all lead back to the hub that opens them kept one for each
+		/// pair of screens and each label.
+		case keepingFormsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
 		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
 		/// comparison of two unlike forms of one hash. The places in the tree of a declaration are not read, only counted.
@@ -231,6 +236,10 @@ public struct GenerationWork: Sendable {
 		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
 		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
 		case makingDeclarationsPlacesLack
+		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it
+		/// (`PropertiesByLabel`): each declaration such a call tells of, and those of its label under another type. It grows with
+		/// what the calls tell of, not with that times what the calls before them told of.
+		case comparingDeclarationsOfPresentingCalls
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -856,6 +865,10 @@ public struct GenerationWork: Sendable {
 		/// dependency, and each value in the lists of a filled place. For each missed label that something in such a loop binds:
 		/// the edges that lead from what binds it to such a place, once for each state their parent is met in, six at most.
 		case findingValuesTakenIntoFills
+		/// Generating a module a second time, computing every library type's signature and public mock's plan, after a run that read
+		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
+		/// module that is refused needs one, to say what the files leave out.
+		case generatingAgainWithoutStoredBlocks
 	}
 
 	/// The step that did the work.

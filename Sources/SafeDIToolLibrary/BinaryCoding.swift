@@ -1750,7 +1750,7 @@ enum BinaryDifferenceSlot: Int, CaseIterable {
 	case uncarriedDeclarations
 	/// `SeamSignature.Hole.factsOfOtherWays`, their uncarried declarations each without `builtAfter`.
 	case factsOfOtherWays
-	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, `LevelsRecord.Level.labelsWithheld`, and a `LevelsRecord.Place`’s
+	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, `LevelsRecord.Level.labelsWithheld`, and a `LevelsRecord.Place.NotHanded`’s
 	/// `labelsWithheld` and `labelsReplaced`, each sorted.
 	case labelsBoundLater
 }

@@ -1294,11 +1294,12 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 	}
 
 	/// The promotion both paths decide for each mock root `comparisons` compares, by mocked type, recording an issue for a
-	/// root compared twice or whose two promotions differ.
+	/// root whose two promotions differ, on its two paths or in two modules. A module that calls a mock whose plan its
+	/// file leaves out works that mock out itself.
 	private static func promotionsByMockedType(of comparisons: AsyncStream<MockRootPromotionComparison>) async -> [String: String] {
 		var promotions = [String: String]()
 		for await comparison in comparisons {
-			#expect(promotions[comparison.mockedType] == nil, "The mock of \(comparison.mockedType) was compared twice")
+			#expect((promotions[comparison.mockedType] ?? comparison.records) == comparison.records)
 			#expect(comparison.records == comparison.scopes)
 			promotions[comparison.mockedType] = comparison.records
 		}
