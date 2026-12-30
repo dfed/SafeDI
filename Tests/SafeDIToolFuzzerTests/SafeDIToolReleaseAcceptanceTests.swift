@@ -668,11 +668,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	/// How many of `listedSeeds` await a decision, a report line for each reason. A run judges a part of a corpus, so its
-	/// report counts the whole list.
+	/// report counts the whole list, and how many of the list accept any difference of their class, since no digest ties
+	/// them to one.
 	private static func awaitingDecisionLines(of listedSeeds: [ListedSeed]) -> [String] {
-		Dictionary(grouping: listedSeeds.filter { $0.kind == .awaitingDecision }, by: \.reason)
+		let awaitingSeeds = listedSeeds.filter { $0.kind == .awaitingDecision }
+		return Dictionary(grouping: awaitingSeeds, by: \.reason)
 			.sorted { $0.key < $1.key }
 			.map { reason, seeds in "awaiting-decision-count \(seeds.count) \(reason)" }
+			+ ["awaiting-decision-without-digest \(awaitingSeeds.count { $0.expectedDetails == nil && $0.expectedDetailsDigest == nil })"]
 	}
 
 	private static func listedSeeds(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, kind: ListedSeed.Kind, reason: String, seeds: [UInt64]) -> [ListedSeed] {
@@ -1008,19 +1011,20 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
-	func awaitingDecisionLines_countSeedsByReason_whenOthersAreListedForAnotherKind() {
-		func listedSeed(_ seed: UInt64, _ kind: ListedSeed.Kind, _ reason: String) -> ListedSeed {
-			ListedSeed(corpus: .base, seed: seed, kind: kind, verdictClass: .valuesDiffer, reason: reason)
+	func awaitingDecisionLines_countSeedsByReasonAndThoseWithoutDigest_whenOthersAreListedForAnotherKind() {
+		func listedSeed(_ seed: UInt64, _ kind: ListedSeed.Kind, _ reason: String, digest: String? = nil) -> ListedSeed {
+			ListedSeed(corpus: .base, seed: seed, kind: kind, verdictClass: .valuesDiffer, reason: reason, expectedDetailsDigest: digest)
 		}
 		#expect(Self.awaitingDecisionLines(of: [
 			listedSeed(0, .awaitingDecision, "reads another value"),
 			listedSeed(1, .exemption, "reads another value"),
-			listedSeed(2, .awaitingDecision, "calls another builder"),
+			listedSeed(2, .awaitingDecision, "calls another builder", digest: "0123456789abcdef"),
 			listedSeed(3, .awaitingDecision, "reads another value"),
 			listedSeed(4, .openDefect, "crashes"),
 		]) == [
 			"awaiting-decision-count 1 calls another builder",
 			"awaiting-decision-count 2 reads another value",
+			"awaiting-decision-without-digest 2",
 		])
 	}
 
