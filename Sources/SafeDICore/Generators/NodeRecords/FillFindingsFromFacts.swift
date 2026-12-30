@@ -628,6 +628,11 @@ enum FillFindingsFromFacts {
 					placeFieldLabelsBoundByFillKey[fill.key] = boundFields.map(\.property.label).filter { label in boundFill.hole.fields.contains { $0.property.label == label } }
 				}
 				var declarationsCalledCopiesLeaveOut = hidings[fill.key]?.calledCopyDeclarations ?? [:]
+				if let hidden = hidings[fill.key] {
+					for (label, declarations) in hidden.declarationsOutsideReenteringPlaces where declarationsCalledCopiesLeaveOut[label] == nil && hidden.pathDeclarations[label] == nil {
+						declarationsCalledCopiesLeaveOut[label] = declarations
+					}
+				}
 				if scope.publicMockCall != nil {
 					for (label, declarations) in inheritedCalledCopyDeclarations where declarationsCalledCopiesLeaveOut[label] == nil {
 						declarationsCalledCopiesLeaveOut[label] = declarations

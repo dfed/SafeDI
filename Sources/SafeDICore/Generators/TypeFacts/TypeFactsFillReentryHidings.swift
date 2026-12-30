@@ -841,6 +841,8 @@ extension TypeFactsGraph {
 			var visited = Set<Int>()
 			var pending = [root]
 			var reachesReenteringCall = false
+			/// The fills that already hide what `pathHole` leaves outside its function: many calls beneath it can make one fill.
+			var keysToldOfPlace = Set<String>()
 			while let state = pending.popLast() {
 				guard visited.insert(state).inserted else { continue }
 				work += 1
@@ -850,6 +852,11 @@ extension TypeFactsGraph {
 					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
 					for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 						hidden.calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
+					}
+					if keysToldOfPlace.insert(fillEdge.key).inserted {
+						let declarations = pathHole.uncarriedDeclarationsOfEveryWay
+						work += declarations.count
+						hidden.add(declarationsOutsideReenteringPlace: declarations)
 					}
 					if let property = property(of: declaration) {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
