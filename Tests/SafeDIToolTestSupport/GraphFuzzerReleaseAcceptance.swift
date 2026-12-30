@@ -227,7 +227,7 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 
 	/// The property that the builder of a place is declared for in a release's generated files for `fixture`. A drawn corpus
 	/// calls nothing that only generated code calls, so it has no such place.
-	func declaredProperties(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> GraphFuzzerReleaseRule.DeclaredProperty {
+	func declaredProperties(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> GraphFuzzerReleaseRule.DeclaredPropertyOfPlace {
 		try loopMatrixSource(of: fixture)?.declaredProperties(generatedFiles: generatedFiles, seed: fixture.seed) ?? { _, _ in nil }
 	}
 
@@ -1060,7 +1060,7 @@ enum GraphFuzzerReleaseAcceptance {
 		probes: [DifferentialValueProbe],
 		among rules: Set<GraphFuzzerReleaseRule>,
 	) throws -> Set<GraphFuzzerReleaseRule>? {
-		func declaredProperties(of path: DifferentialValuePath) throws -> GraphFuzzerReleaseRule.DeclaredProperty {
+		func declaredProperties(of path: DifferentialValuePath) throws -> GraphFuzzerReleaseRule.DeclaredPropertyOfPlace {
 			try corpus.declaredProperties(of: fixture, generatedFiles: path.modules.reduce(into: [:]) { files, module in files.merge(module.generatedFiles) { first, _ in first } })
 		}
 		return try GraphFuzzerReleaseRule.explaining(comparison.differencesBeyondLaterLazyInstances, among: rules, probes: probes, older: declaredProperties(of: graph.knownRight), current: declaredProperties(of: graph.feature))

@@ -37,11 +37,12 @@ import Foundation
 /// and whose second doesn’t.
 enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	/// Generated code hands a place’s builder a value more than the older release’s does. A value less, or another one, isn’t
-	/// explained.
+	/// explained. The rule doesn’t say that the added value is the right one.
 	case builderIsHandedAnotherValueToo = "builder-is-handed-another-value-too"
 	/// Generated code reaches a builder through other functions of its own than the older release’s does. The builder is the
-	/// same one: the one handed in under the same label, for the same property of the same type. One that builds an equal
-	/// value for another property is another builder.
+	/// same one: the one handed in under the same label, for the same property of the same type, on a way that passes that
+	/// type equally often. One that builds an equal value for another property is another builder, and so is the one of an
+	/// earlier round of a loop.
 	case builderIsReachedThroughOtherFunctions = "builder-is-reached-through-other-functions"
 
 	/// The rules in force: none until the maintainer has confirmed them. A graph that only a rule not in force would explain
@@ -52,9 +53,18 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 		lhs.rawValue < rhs.rawValue
 	}
 
-	/// What the rules read of one release’s generated code: the property a place’s builder is declared for, `Row.badge`, by
-	/// the name of the probe that supplies the builder and the place’s name, the labels that lead to it.
-	typealias DeclaredProperty = (_ probe: String, _ place: String) -> String?
+	/// The property that a place’s builder is declared for, and the round of a loop it stands for.
+	struct DeclaredProperty: Equatable {
+		/// `Row.badge`.
+		let name: String
+		/// How often the labels that lead to the place pass the property’s type, each time once more round a loop. A type may
+		/// hold what an earlier round built, so the builders of two rounds are two, though declared once.
+		let round: Int
+	}
+
+	/// What the rules read of one release’s generated code: the property of a place, by the name of the probe that supplies
+	/// its builder and the place’s name, the labels that lead to it.
+	typealias DeclaredPropertyOfPlace = (_ probe: String, _ place: String) -> DeclaredProperty?
 
 	/// The rules among `rules` that together explain every one of `differences`, or `nil` where a difference is left that none
 	/// of them explains or the graph’s other probes don’t vouch for it.
@@ -67,8 +77,8 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 		_ differences: [DifferentialValueDifference],
 		among rules: Set<GraphFuzzerReleaseRule>,
 		probes: [DifferentialValueProbe],
-		older: DeclaredProperty,
-		current: DeclaredProperty,
+		older: DeclaredPropertyOfPlace,
+		current: DeclaredPropertyOfPlace,
 	) -> Set<GraphFuzzerReleaseRule>? {
 		let typesAPersonCalls = Set(probes.map(\.name).filter { !isCalledByGeneratedCodeAlone(probe: $0) }.map(calledType(ofProbe:)))
 		var explaining = Set<GraphFuzzerReleaseRule>()
@@ -106,7 +116,7 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 
 	// MARK: Private
 
-	private func explains(_ difference: DifferentialValueDifference, older: DeclaredProperty, current: DeclaredProperty) -> Bool {
+	private func explains(_ difference: DifferentialValueDifference, older: DeclaredPropertyOfPlace, current: DeclaredPropertyOfPlace) -> Bool {
 		switch self {
 		case .builderIsHandedAnotherValueToo:
 			// The builder's first argument is `handed0`, and the values it holds stand beneath it, one line for each.

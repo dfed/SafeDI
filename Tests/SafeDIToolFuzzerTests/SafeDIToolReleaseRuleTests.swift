@@ -191,6 +191,8 @@ struct SafeDIToolReleaseRuleTests {
 		case builderOfAnotherProperty
 		/// It reaches the right builder at the first place of the loop and another property's at the second.
 		case builderOfAnotherPropertyInTheSecondRound
+		/// It reaches the first round’s builder in the second, the same property’s on the way through one `Row` less.
+		case builderOfTheFirstRoundInTheSecond
 		/// The initializer that a person calls reaches the builder of another parameter, beside a difference a rule explains.
 		case personsInitializerCallsAnotherBuilder
 		/// The value of a lazily instantiated wrapper is created earlier, beside a difference a rule explains.
@@ -204,6 +206,8 @@ struct SafeDIToolReleaseRuleTests {
 				RootCode(spareIsHanded: ["x = 1"])
 			case .valueLess:
 				RootCode(spareIsHanded: ["x = 1", "y = 2"])
+			case .builderOfTheFirstRoundInTheSecond:
+				RootCode(rowHoldsItsNextRound: true, second: "row().leaf")
 			case .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .personsInitializerCallsAnotherBuilder, .creationOrder, .reversedPropertiesReachAnotherBuilder:
 				RootCode()
 			}
@@ -221,6 +225,8 @@ struct SafeDIToolReleaseRuleTests {
 				RootCode(scope: .panelHoldingRow, first: "other", second: "other")
 			case .builderOfAnotherPropertyInTheSecondRound:
 				RootCode(scope: .panelHoldingRow, second: "other")
+			case .builderOfTheFirstRoundInTheSecond:
+				RootCode(rowHoldsItsNextRound: true)
 			case .personsInitializerCallsAnotherBuilder:
 				RootCode(scope: .panelHoldingRow, personsFirst: "spareBuilder")
 			case .creationOrder:
@@ -232,7 +238,7 @@ struct SafeDIToolReleaseRuleTests {
 
 		var currentOfReversedProperties: RootCode {
 			switch self {
-			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .personsInitializerCallsAnotherBuilder, .creationOrder:
+			case .valueLess, .noValue, .otherValue, .builderOfAnotherProperty, .builderOfAnotherPropertyInTheSecondRound, .builderOfTheFirstRoundInTheSecond, .personsInitializerCallsAnotherBuilder, .creationOrder:
 				current
 			case .reversedPropertiesReachAnotherBuilder:
 				RootCode(scope: .panelHoldingRow, first: "other", second: "other")
@@ -250,6 +256,8 @@ struct SafeDIToolReleaseRuleTests {
 		}
 
 		var scope = Scope.row
+		/// Whether the builders of a `Row` hold those of the `Row` that a loop builds in its next round.
+		var rowHoldsItsNextRound = false
 		/// The properties of the structure that the builder of `spare` is handed, which is handed none where there are none.
 		var spareIsHanded = [String]()
 		/// The builder that makes the `A` of the root, and the one that makes the `A` of `Mid`.
@@ -268,6 +276,7 @@ struct SafeDIToolReleaseRuleTests {
 			case .panelHoldingRow:
 				("SafeDIScope_Panel", "__safeDI_leaf.row()")
 			}
+			let nextRow = "() -> SafeDIScope_Row.__safeDI_Builder<__safeDI_Built>"
 			let root = "Self.__safeDI_mid\(createsSpareFirst ? "MakingSpareFirst" : "")(leaf: row.\(second), spare: { row.spare(\(spareIsHanded.isEmpty ? "" : "SafeDIValues()")) })"
 			return """
 			extension S378_Root {
@@ -278,7 +287,8 @@ struct SafeDIToolReleaseRuleTests {
 				}
 				public enum SafeDIScope_Row {
 					public struct __safeDI_Builder<__safeDI_Built> {
-						public init(leaf: @escaping () -> __safeDI_Built, other: @escaping () -> __safeDI_Built, spare: @escaping \(spareType)) {
+						public init(leaf: @escaping () -> __safeDI_Built, other: @escaping () -> __safeDI_Built, spare: @escaping \(spareType)\(rowHoldsItsNextRound ? ", row: @escaping \(nextRow)" : "")) {
+							\(rowHoldsItsNextRound ? "self.row = row" : "")
 							self.leaf = leaf
 							self.other = other
 							self.spare = spare
@@ -287,6 +297,7 @@ struct SafeDIToolReleaseRuleTests {
 						public let leaf: () -> __safeDI_Built
 						public let other: () -> __safeDI_Built
 						public let spare: \(spareType)
+						\(rowHoldsItsNextRound ? "public let row: \(nextRow)" : "")
 					}
 				}
 				public enum SafeDIScope_Panel {
