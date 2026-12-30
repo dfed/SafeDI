@@ -1163,11 +1163,32 @@ struct SafeDIToolReleaseAcceptanceTests {
 	@Test
 	func classify_countsMocksWithoutSamples_whenNoProbeCanCallThem() {
 		let probes = [DifferentialValueProbe("S0_Root0()")]
-		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .cleanRun(), mocksWithoutSamples: { _ in 2 }) { _ in probes }
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .cleanRun(), probeNamesByEntry: { _ in ["S0_T1.mock": [], "S0_T2.mock": []] }) { _ in probes }
 		#expect(classification == .comparesValues(
 			GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, rootProbeCount: 1, mockProbeCount: 0, skippedProbeCounts: [.requiresParameterWithoutSample: 2]),
 			probes: probes,
 		))
+	}
+
+	/// A probe that only the older release's code gets hides whatever it compared, so it is no skip where this tree offers
+	/// the same entry.
+	@Test
+	func classify_reportsValuesNotComparedAndNamesProbe_whenOnlyOlderReleasesEntryOfTheSameLabelsIsCalled() {
+		let older = GraphFuzzerReleaseRun.compiledRun(generatedFiles: ["S0_Root0+SafeDI.swift": "older"], stderr: "")
+		let classification = GraphFuzzerReleaseAcceptance.classify(
+			older: older,
+			current: .compiledRun(generatedFiles: ["S0_Root0+SafeDI.swift": "current"], stderr: ""),
+			probeNamesByEntry: { $0.values.contains("older")
+				? ["S0_Root0(engine:)": ["S0_Root0(engine: each place)"], "S0_Root0(removed:)": ["S0_Root0(removed: each place)"]]
+				: ["S0_Root0(engine:)": []]
+			},
+		) { _ in [DifferentialValueProbe("S0_Root0()")] }
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(
+			verdictClass: .valuesNotCompared,
+			rootProbeCount: 1,
+			skippedProbeCounts: [.requiresParameterWithoutSample: 1],
+			details: "Nothing writes these probes for this tree’s generated code, which offers what they call as the older release does. The probes’ writer knows no value for a type as this tree spells it:\nS0_Root0(engine: each place)",
+		)))
 	}
 
 	@Test
