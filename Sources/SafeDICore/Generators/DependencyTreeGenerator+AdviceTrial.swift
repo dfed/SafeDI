@@ -19,6 +19,15 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
+	/// What a generator does that only tries the advice of an error (`namingPlacesLeftNilByAdvice(of:)`): it builds the trees and
+	/// checks them, and writes no code.
+	public enum AdviceTrial: Sendable {
+		/// Leaves the places `nil` that a build leaves `nil` (`PlacesLeftNil`).
+		case leavingPlacesNil
+		/// Reports each fill that is an error wherever its place could stay `nil`.
+		case reportingPlacesLeftNil
+	}
+
 	/// `error`, which also names every receive that library types need besides where a place would stay `nil` once the
 	/// error’s advice is followed.
 	///
@@ -32,14 +41,16 @@ extension DependencyTreeGenerator {
 	/// Where the trees have an error with the advice followed, nothing is added: that error is reported next, and is read in
 	/// the same way then. Nor can a library’s run know which places an app that calls it fills.
 	///
-	/// All of it is on the failure path only. A round builds each module’s trees once, as a build of all of them does, and once
-	/// more those of a module that leaves a place `nil`; there are at most `mostRoundsOfAdvice`. A run that read stored
+	/// All of it is on the failure path only. The first round builds each module’s trees once, as a build of all of them does,
+	/// but writes no code, and a later one only those that a new receive reaches; there are at most `mostRoundsOfAdvice`. A run that read stored
 	/// signatures tries nothing, since `generate` runs again without them before it reports an error.
 	func namingPlacesLeftNilByAdvice(of error: DependencyTreeGeneratorError) async -> DependencyTreeGeneratorError {
 		var receives = AdvisedReceives()
-		guard !seams.readsStoredSignature,
-		      !receives.add(error.receivesToDeclareOnLibraryTypes).isEmpty,
-		      case let .leavingPlacesNil(placesLeftNil, firstErrors) = await outcomeOfTrial(of: receives)
+		var triedLibraries = [String: TriedModule]()
+		guard !seams.readsStoredSignature else { return error }
+		let receivesNamed = receives.add(error.receivesToDeclareOnLibraryTypes)
+		guard !receivesNamed.isEmpty,
+		      case let .leavingPlacesNil(placesLeftNil, firstErrors) = await outcomeOfTrial(of: receives, newReceives: receivesNamed, triedLibraries: &triedLibraries)
 		else { return error }
 		var receivesBesides = [AdvisedReceive]()
 		var errorsLeft = firstErrors
@@ -47,7 +58,7 @@ extension DependencyTreeGenerator {
 			let newReceives = receives.add(errorsLeft.flatMap(\.receivesToDeclareOnLibraryTypes))
 			guard !newReceives.isEmpty else { break }
 			receivesBesides += newReceives
-			errorsLeft = switch await outcomeOfTrial(of: receives) {
+			errorsLeft = switch await outcomeOfTrial(of: receives, newReceives: newReceives, triedLibraries: &triedLibraries) {
 			case .complete: []
 			case let .leavingPlacesNil(_, errors): errors
 			case let .failing(error): [error]
@@ -85,33 +96,73 @@ extension DependencyTreeGenerator {
 		case failing(DependencyTreeGeneratorError)
 	}
 
+	/// What the trees of one module come to with receives declared.
+	private struct TriedModule {
+		let storedSeamSignatures: [StoredSeamSignature]
+		/// The names of the places that stay `nil` though a type would fill them.
+		let placesLeftNil: [String]
+		/// What filling those places is refused for, where any stays `nil`.
+		let error: DependencyTreeGeneratorError?
+	}
+
 	/// What this module’s trees and those of the libraries beneath it come to with `receives` declared, each module once.
-	private func outcomeOfTrial(of receives: AdvisedReceives) async -> TrialOutcome {
+	/// - Parameters:
+	///   - newReceives: Those of `receives` that the trial before this one didn’t declare.
+	///   - triedLibraries: The libraries of the trial before by name, of which only those that read one of `newReceives` are
+	///     tried again. This trial leaves its own there.
+	private func outcomeOfTrial(of receives: AdvisedReceives, newReceives: [AdvisedReceive], triedLibraries: inout [String: TriedModule]) async -> TrialOutcome {
 		let seams = seams.replacingDeclarations { receives.declared(on: $0) }
-		// Each library’s signatures are worked out by its own trees and read by every module above it, as a build does.
-		var signaturesByModuleName = [String: [StoredSeamSignature]]()
+		let typesWithNewReceive = Set(newReceives.map(\.libraryType))
+		var namesTriedAgain = Set<String>()
 		var placesLeftNil = [String]()
 		var errors = [DependencyTreeGeneratorError]()
+		func read(_ module: TriedModule) {
+			let newPlaces = module.placesLeftNil.filter { !placesLeftNil.contains($0) }
+			if !newPlaces.isEmpty {
+				placesLeftNil += newPlaces
+				errors += [module.error].compactMap(\.self)
+			}
+		}
 		do {
-			for module in seams.librariesInDependencyOrder() + [nil] {
-				let trees = try await trial(of: module, receives: receives, seams: seams, signaturesByModuleName: signaturesByModuleName, reportsPlacesLeftNil: false).validatedTrees()
-				let names = trees.callsLeavingPlacesNil.flatMap { $0.namesOfPlacesLeftNil() }.filter { !placesLeftNil.contains($0) }
-				if !names.isEmpty {
-					placesLeftNil += names
-					do {
-						_ = try await trial(of: module, receives: receives, seams: seams, signaturesByModuleName: signaturesByModuleName, reportsPlacesLeftNil: true).validatedTrees()
-					} catch let error as DependencyTreeGeneratorError {
-						errors.append(error)
-					}
-				}
-				if let module {
-					signaturesByModuleName[module.name] = trees.storedSeamSignatures
+			// Each library’s signatures are worked out by its own trees and read by every module above it, as a build does.
+			for library in seams.librariesInDependencyOrder() {
+				let visible = try library.seam.visibleDeclarations()
+				let librariesSeen = seams.foreignDeclarations(seenByModuleNamed: library.name).seams.values.lazy.compactMap(\.declaringModule.moduleName)
+				if let triedLibrary = triedLibraries[library.name],
+				   !visible.instantiables.values.contains(where: { typesWithNewReceive.contains($0.concreteInstantiable) }),
+				   !librariesSeen.contains(where: namesTriedAgain.contains)
+				{
+					read(triedLibrary)
+				} else {
+					namesTriedAgain.insert(library.name)
+					let triedLibrary = try await tried(library, receives: receives, seams: seams, signaturesByModuleName: triedLibraries.mapValues(\.storedSeamSignatures))
+					triedLibraries[library.name] = triedLibrary
+					read(triedLibrary)
 				}
 			}
+			try await read(tried(nil, receives: receives, seams: seams, signaturesByModuleName: triedLibraries.mapValues(\.storedSeamSignatures)))
 		} catch {
 			return (error as? DependencyTreeGeneratorError).map(TrialOutcome.failing) ?? .complete
 		}
 		return placesLeftNil.isEmpty ? .complete : .leavingPlacesNil(placesLeftNil, errors: errors)
+	}
+
+	/// What the trees of `library`, or of this module where it is `nil`, come to with `receives` declared.
+	private func tried(_ library: SeamResolution.Library?, receives: AdvisedReceives, seams: SeamResolution, signaturesByModuleName: [String: [StoredSeamSignature]]) async throws -> TriedModule {
+		func trees(_ adviceTrial: AdviceTrial) async throws -> DependencyTrees {
+			try await trial(adviceTrial, of: library, receives: receives, seams: seams, signaturesByModuleName: signaturesByModuleName).validatedTrees()
+		}
+		let treesLeavingPlacesNil = try await trees(.leavingPlacesNil)
+		let placesLeftNil = treesLeavingPlacesNil.callsLeavingPlacesNil.flatMap { $0.namesOfPlacesLeftNil() }
+		var error = treesLeavingPlacesNil.errorOfPlacesLeftNil
+		if error == nil, !placesLeftNil.isEmpty {
+			do {
+				_ = try await trees(.reportingPlacesLeftNil)
+			} catch let errorOfPlaces as DependencyTreeGeneratorError {
+				error = errorOfPlaces
+			}
+		}
+		return TriedModule(storedSeamSignatures: treesLeavingPlacesNil.storedSeamSignatures, placesLeftNil: placesLeftNil, error: error)
 	}
 
 	/// The module’s trees, checked as they are before their code is generated.
@@ -125,7 +176,7 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - seams: This module’s view of the library types, with `receives` declared.
 	///   - signaturesByModuleName: The signatures of the library types beneath it.
-	private func trial(of library: SeamResolution.Library?, receives: AdvisedReceives, seams: SeamResolution, signaturesByModuleName: [String: [StoredSeamSignature]], reportsPlacesLeftNil: Bool) throws -> DependencyTreeGenerator {
+	private func trial(_ adviceTrial: AdviceTrial, of library: SeamResolution.Library?, receives: AdvisedReceives, seams: SeamResolution, signaturesByModuleName: [String: [StoredSeamSignature]]) throws -> DependencyTreeGenerator {
 		if let library {
 			let visible = try library.seam.visibleDeclarations()
 			return DependencyTreeGenerator(
@@ -142,7 +193,7 @@ extension DependencyTreeGenerator {
 					moduleNamesSeenByModule: seams.moduleNamesSeenByModule,
 				),
 				plainTypeDeclarations: visible.plainTypeDeclarations,
-				reportsPlacesLeftNil: reportsPlacesLeftNil,
+				adviceTrial: adviceTrial,
 				storedSeamSignaturesByModuleName: signaturesByModuleName,
 			)
 		} else {
@@ -157,7 +208,7 @@ extension DependencyTreeGenerator {
 				unreadImports: unreadImports,
 				viewInstantiablesByModuleName: viewInstantiablesByModuleName,
 				viewDeclaringModules: viewDeclaringModules,
-				reportsPlacesLeftNil: reportsPlacesLeftNil,
+				adviceTrial: adviceTrial,
 				storedSeamSignaturesByModuleName: signaturesByModuleName,
 			)
 		}

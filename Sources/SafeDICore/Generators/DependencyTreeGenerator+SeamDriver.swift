@@ -523,7 +523,7 @@ extension DependencyTreeGenerator {
 		ownAccessProof: OwnAccessProof,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], callsLeavingPlacesNil: [SeamCall]) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace], callsLeavingPlacesNil: [SeamCall], errorOfPlacesLeftNil: DependencyTreeGeneratorError?) {
 		let (seamRoots, placesLeftNilToSettle) = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		var world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNilToSettle, typeFacts: &typeFacts)
 		// Asked only once a place is about to stay `nil`, since it reads library types that no tree of the module reaches.
@@ -532,6 +532,7 @@ extension DependencyTreeGenerator {
 			leavesNoPlaceNil = true
 			world = try seamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavesNoPlaceNil: true, leavingNil: [:], typeFacts: &typeFacts)
 		}
+		var errorOfPlacesLeftNil: DependencyTreeGeneratorError?
 		var judgements = [FillFindingsFromFacts.Recorded?](repeating: nil, count: world.roots.count)
 		let (refusedAtFirst, readsFillsMadeAgain) = refusedFills(in: world, readsFillsMadeAgain: true)
 		if let refusedAtFirst {
@@ -547,6 +548,10 @@ extension DependencyTreeGenerator {
 				leavesNoPlaceNil = try await self.leavesNoPlaceNil(in: world, calling: seamRoots, foreignSeamRoots: foreignSeamRoots)
 			}
 			if !placesLeftNil.isEmpty, !leavesNoPlaceNil {
+				// The world still holds every fill, unless a library type of the module left a place `nil` as it was settled.
+				if adviceTrial != nil, placesLeftNilToSettle.isEmpty {
+					errorOfPlacesLeftNil = .fillFindings(Self.fillFindings(of: fillJudgements(in: world).compactMap { $0.map(FillFindingsSource.facts) }, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks))
+				}
 				// Judged again with those places left out, a run reports only what stays an error. No further place can come to
 				// be refused, since each fill left is judged as it was.
 				let placesLeftNil = placesLeftNilToSettle.merging(placesLeftNil) { toSettle, refused in toSettle.merging(refused) { reason, _ in reason } }
@@ -587,7 +592,7 @@ extension DependencyTreeGenerator {
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
 			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index, leavesNoPlaceNil: leavesNoPlaceNil))
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces, world.callsLeavingPlacesNil)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces, world.callsLeavingPlacesNil, errorOfPlacesLeftNil)
 	}
 
 	/// Of `reachableTypes`, those that spell a seam of another module whose signature takes a builder, sorted: one look-up for
@@ -625,9 +630,9 @@ extension DependencyTreeGenerator {
 	/// `leavesNoPlaceNil(calling:)` of every library type of another module that this one sees, those that no tree of the module
 	/// reaches included: SafeDI 2.4.6 gave the required place `nil`, so no build that holds such a library compiled, whether or
 	/// not a tree calls it, and none relies on a place left `nil` here. Also `true` where the generator only asks which errors
-	/// stand behind such places (`reportsPlacesLeftNil`).
+	/// stand behind such places (`AdviceTrial.reportingPlacesLeftNil`).
 	private func seesLibraryThatLeavesNoPlaceNil(foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> Bool {
-		if reportsPlacesLeftNil {
+		if adviceTrial == .reportingPlacesLeftNil {
 			true
 		} else {
 			try await Self.leavesNoPlaceNil(calling: computeForeignSeamRoots(besides: foreignSeamRoots).values)
