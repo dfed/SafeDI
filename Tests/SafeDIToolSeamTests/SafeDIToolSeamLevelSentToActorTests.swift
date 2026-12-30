@@ -721,8 +721,49 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		"""
 		for swiftLanguageMode in ["5", "6"] {
 			app.swiftLanguageMode = swiftLanguageMode
-			try await expectSameValuesAsInOneModule(app, reversed: reversed)
+			try await expect(app, toOpen: "Array(repeating: true, count: \(3 * usersOfPage.count))", reversed: reversed)
 		}
+	}
+
+	/// Each builder of the actor `Sheet` reads the actor’s level once, and still makes a new actor with a new `Pin` whenever it
+	/// is called. The `Pin`s of one builder read the users of the same page.
+	@Test(arguments: [(UserOfPage.instantiable, 1), (.instantiable, 9), (.plainClass, 1), (.anyProtocol, 1)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesPinForEachActor_whenBuilderOfActorIsCalledTwice(usersOfPage: (kind: UserOfPage, count: Int), reversed: Bool) async throws {
+		for isInLoop in [false, true] {
+			var app = Self.appWhosePageIsForwardedUsers(usersOfPage.kind, count: usersOfPage.count, isInLoop: isInLoop, isReadByPin: true)
+			app.openedValues = """
+			{
+				let users = (0..<\(usersOfPage.count)).map { _ in User() }
+				let sheetBuilder = Root().pageBuilder.instantiate(\(Self.usersHandedToPage(count: usersOfPage.count))).sheetBuilder
+				let pins = (0..<2).map { _ in sheetBuilder.instantiate().badge as! Pin }
+				return [pins[0] !== pins[1], pins[0].user1 === users[0], pins[1].user1 === users[0]]
+			}()
+			"""
+			try await expect(app, toOpen: "[true, true, true]", reversed: reversed)
+		}
+	}
+
+	/// `Page` builds the actor `Sheet` beside its ledger, and its `Wing` builds one beside a note, both with the one function that
+	/// takes the actor’s level. The actor leads back to the page, so SafeDI writes a closure for the level where it knows that every
+	/// value the level is handed is `Sendable`, and Swift 6.2 then accepts the library. A note that isn’t `Sendable` may be held in
+	/// the level, so the function takes the level as it is and Swift refuses the library.
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesLibraryThatSwiftRefuses_whenOneOfTwoCallersHandsTheActorsLevelAValueThatIsNotSendable(sheet: String, reversed: Bool) async throws {
+		let app = Self.appWhosePageAndWingBuildAnActor(sheet: sheet, isNoteSendable: false)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "Pages")
+		#expect(failure.standardError.contains("risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	@Test(arguments: ["Sheet", "Instantiator<Sheet>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsActorsOfPageAndWing_whenBothHandTheActorsLevelSendableValues(sheet: String, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhosePageAndWingBuildAnActor(sheet: sheet, isNoteSendable: true), reversed: reversed)
 	}
 
 	/// Each page hands the router it is forwarded a closure that opens its actor, so the router holds the actor’s builder. A
@@ -811,7 +852,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			return released
 		}()
 		"""
-		try await expectSameValuesAsInOneModule(app, reversed: reversed)
+		try await expect(app, toOpen: "Array(repeating: true, count: \(3 * usersOfPage.count))", reversed: reversed)
 	}
 
 	/// The function that gives an actor its level is declared once, and each builder takes the same few lines: a page with twice
@@ -955,7 +996,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	/// The actor `Sheet` holds a `Tray`, a class that isn’t `Sendable`, whose place is read from the actor’s level, and leads back to
 	/// its page. Swift 6.2 doesn’t let the actor hold a tray made from a plain parameter (“sending 'tray' risks causing data
 	/// races”), so the actor’s function takes a closure that hands it the level, though only the tray takes the level. Where the
-	/// actor has a place of its own too, both are made of the same level.
+	/// actor has a place of its own too, both are made of what that closure hands over.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsActorOfThePage_whenActorThatBuildsThePageAgainHoldsClassWithPlace(sheet: String, reversed: Bool) async throws {
@@ -1460,6 +1501,13 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			#expect(failure.moduleName == refusedModule)
 			#expect(["risks causing data races", "isolated value cannot be sent"].contains { failure.standardError.contains($0) }, "Unexpected compiler output \(failure.standardError)")
 		}
+	}
+
+	/// Expects that what `app` opens is `values`, in its own modules and written as one module.
+	private mutating func expect(_ app: LibraryOwnTreeApp, toOpen values: String, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: values, splitProbe: app.probe, filesToDelete: &files)
 	}
 
 	private mutating func expectSameValuesAsInOneModule(_ app: LibraryOwnTreeApp, oneModuleOf appInOneModule: LibraryOwnTreeApp? = nil, reversed: Bool) async throws {
@@ -3168,6 +3216,72 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				}
 			}()
 			""",
+		)
+	}
+
+	/// A library whose `Page`, forwarded a ledger, and `Wing`, forwarded a note, each build the actor `Sheet`, which is no library
+	/// type and leads back to the page. Only the actor’s `Tray` has a place.
+	private static func appWhosePageAndWingBuildAnActor(sheet: String, isNoteSendable: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: "page-and-wing-build-actor",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			@Instantiable
+			public final class Ledger: Instantiable, Sendable {
+				public init() {}
+			}
+			@Instantiable
+			public final class Note: Instantiable\(isNoteSendable ? ", Sendable" : "") {
+				public init() {}
+			}
+			@Instantiable
+			public final class Tray: Instantiable {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable
+			public final class Tab: Instantiable {
+				public init(tray: Tray, pageBuilder: Instantiator<Page>) { self.tray = tray; self.pageBuilder = pageBuilder }
+				@Received public let tray: Tray
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(tray: Tray, tab: Tab) { self.tray = tray; self.tab = tab }
+				@Instantiated public let tray: Tray
+				@Instantiated public let tab: Tab
+			}
+			@Instantiable
+			public final class Wing: Instantiable {
+				public init(note: Note, sheet: \(sheet)) { self.note = note; self.sheet = sheet }
+				@Forwarded public let note: Note
+				@Instantiated public let sheet: \(sheet)
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(ledger: Ledger, sheet: \(sheet), wingBuilder: Instantiator<Wing>) { self.ledger = ledger; self.sheet = sheet; self.wingBuilder = wingBuilder }
+				@Forwarded public let ledger: Ledger
+				@Instantiated public let sheet: \(sheet)
+				@Instantiated public let wingBuilder: Instantiator<Wing>
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+				@Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			swiftLanguageMode: "6",
 		)
 	}
 
