@@ -973,28 +973,12 @@ struct RootReads {
 		var captured = Set<Int>()
 		var toVisit = [(function: Int, row: Int)]()
 		func mark(_ answer: TypeBody.Answer, in function: Int) {
-			let body = bodies[functions[function].body]
-			switch answer {
-			case let .row(row):
-				if captured.insert(index(ofRow: row, in: function)).inserted {
-					toVisit.append((function, Int(row)))
+			let body = functions[function].body
+			bodies.forEachRow(takenBy: answer, in: body) { taken in
+				let holder = taken.body == body ? function : self.function(ofBody: Int32(taken.body))
+				if captured.insert(functions[holder].firstRow + taken.row).inserted {
+					toVisit.append((holder, taken.row))
 				}
-			case let .handed(call, row):
-				if captured.insert(index(ofRow: row, handedByCallAt: call, of: function)).inserted {
-					toVisit.append((self.function(ofBody: bodies[Int(body.calls[Int(call)].body)].placeBuilder), Int(row)))
-				}
-			case let .level(use):
-				let use = body.levelUses[Int(use)]
-				mark(use.answer, in: function)
-				for field in use.fields {
-					mark(body.reads[Int(field)].answer, in: function)
-				}
-			case let .item(item):
-				if case let .keptByLoop(read, _) = body.items[Int(item)].kind {
-					mark(body.reads[Int(read)].answer, in: function)
-				}
-			case .made, .forwarded, .field, .nothing, .notBoundYet:
-				break
 			}
 		}
 		for (caller, function) in functions.enumerated() where function.sharedName == nil {
@@ -1009,14 +993,7 @@ struct RootReads {
 					mark(answer, in: caller)
 				}
 			}
-			for read in body.reads where read.isInSendableClosure || body.isMadeInSendableFunction(Int(read.spot)) {
-				mark(read.answer, in: caller)
-			}
-			for item in body.items where item.property.propertyType.isSendable {
-				if case let .place(use) = item.kind {
-					mark(.level(use), in: caller)
-				}
-			}
+			bodies.forEachAnswerCapturedOutsideCalls(in: function.body) { mark($0, in: caller) }
 		}
 		while let (function, row) = toVisit.popLast() {
 			guard !rows[functions[function].firstRow + row].takesInstance else { continue }
