@@ -317,6 +317,8 @@ struct LoopValueWalk {
 	private var cellByBuilder = [[Int]: Int]()
 	private var numberByName = [String: Int]()
 	private let familyByKey: [String: Int]
+	/// The keys that some type receives: what else is declared on the way can't be anyone’s nearest value.
+	private let received: Set<String>
 
 	init(records: [BodySteps], typesBuilt: Set<String>, limit: Int) {
 		self.records = records
@@ -327,6 +329,7 @@ struct LoopValueWalk {
 				rootByType[type] = (index, body)
 			}
 		}
+		received = Set(records.lazy.flatMap(\.bodies).flatMap(\.dependencies).filter { $0.source == .received }.map(\.from))
 		// The properties that a rename joins are one family: a value of one of them can stand where another is asked for.
 		var parents = [String: String]()
 		func top(_ key: String) -> String {
@@ -464,7 +467,7 @@ struct LoopValueWalk {
 			}
 		}
 		var declared = given
-		for (index, dependency) in body.dependencies.enumerated() where dependency.source != .received {
+		for (index, dependency) in body.dependencies.enumerated() where dependency.source != .received && received.contains(dependency.key) {
 			declared[dependency.key] = Nearest(value: values[index], isByOrder: false)
 		}
 		for (index, dependency) in body.dependencies.enumerated() {
