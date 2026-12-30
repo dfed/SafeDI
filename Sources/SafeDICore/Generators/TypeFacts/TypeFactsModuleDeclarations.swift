@@ -155,7 +155,9 @@ struct TypeFactsModuleDeclarations {
 		for child in children.indices {
 			guard let property = graph.nodes[built[child]].property else { continue }
 			for sibling in children.indices where sibling != child && (reached[child].contains(sibling) || start[sibling] < start[child]) {
-				if let before = graph.nodes[built[sibling]].property { first[property, default: []].insert(before) }
+				if let before = graph.nodes[built[sibling]].property {
+					first[property, default: []].insert(before)
+				}
 			}
 		}
 		return first

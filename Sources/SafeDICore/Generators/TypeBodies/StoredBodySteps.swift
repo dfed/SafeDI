@@ -36,8 +36,14 @@ extension StoredBodySteps {
 		private(set) var numbers = [Int]()
 		private var indexByName = [String: Int]()
 
-		mutating func write(_ number: Int) { numbers.append(number) }
-		mutating func write(_ flag: Bool) { numbers.append(flag ? 1 : 0) }
+		mutating func write(_ number: Int) {
+			numbers.append(number)
+		}
+
+		mutating func write(_ flag: Bool) {
+			numbers.append(flag ? 1 : 0)
+		}
+
 		mutating func write(_ name: String) {
 			if let index = indexByName[name] {
 				numbers.append(index)
@@ -50,19 +56,25 @@ extension StoredBodySteps {
 
 		mutating func write<Element>(_ list: [Element], _ writeElement: (inout Self, Element) -> Void) {
 			numbers.append(list.count)
-			for element in list { writeElement(&self, element) }
+			for element in list {
+				writeElement(&self, element)
+			}
 		}
 
 		mutating func write<Wrapped>(_ optional: Wrapped?, _ writeWrapped: (inout Self, Wrapped) -> Void) {
 			numbers.append(optional == nil ? 0 : 1)
-			if let optional { writeWrapped(&self, optional) }
+			if let optional {
+				writeWrapped(&self, optional)
+			}
 		}
 	}
 
 	struct Reader {
 		struct Malformed: Error {}
 
-		init(_ stored: StoredBodySteps) { self.stored = stored }
+		init(_ stored: StoredBodySteps) {
+			self.stored = stored
+		}
 
 		private let stored: StoredBodySteps
 		private var position = 0
@@ -73,7 +85,10 @@ extension StoredBodySteps {
 			return stored.numbers[position - 1]
 		}
 
-		mutating func flag() throws -> Bool { try number() == 1 }
+		mutating func flag() throws -> Bool {
+			try number() == 1
+		}
+
 		mutating func name() throws -> String {
 			let index = try number()
 			guard stored.names.indices.contains(index) else { throw Malformed() }
