@@ -177,13 +177,14 @@ public struct LevelsRecord: Codable, Sendable {
 
 		/// What the ways of one builder to the place do not hand on, beyond what the levels on them say.
 		public struct NotHanded: Codable, Sendable {
-			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, declarationsNotBound: [DeclarationNotHanded], labelsNotOnWay: [String], declarationsNotWithheld: [DeclarationNotHanded]) {
+			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, typesOffItsWay: [TypeDescription], declarationsNotBound: [DeclarationNotHanded], labelsNotOnWay: [String], declarationsNotWithheld: [DeclarationNotHanded]) {
 				self.labelsWithheld = labelsWithheld
 				self.labelsReplaced = labelsReplaced
 				self.labelsBoundAbove = labelsBoundAbove
 				self.wrappersHiddenByFields = wrappersHiddenByFields
 				self.boundFromCallersArgument = boundFromCallersArgument
 				self.bindsWhatItsWayDeclares = bindsWhatItsWayDeclares
+				self.typesOffItsWay = typesOffItsWay
 				self.declarationsNotBound = declarationsNotBound
 				self.labelsNotOnWay = labelsNotOnWay
 				self.declarationsNotWithheld = declarationsNotWithheld
@@ -212,6 +213,10 @@ public struct LevelsRecord: Codable, Sendable {
 			/// and the place does not carry. `declarationsNotBound` is then empty: where many types of a library declare one label,
 			/// listing at each place those it does not bind would grow with the square of the types.
 			public let bindsWhatItsWayDeclares: Bool
+			/// The types on other ways to the place whose declarations it binds too, where `bindsWhatItsWayDeclares`, sorted: a type
+			/// is reached both from the one it's built by and from another that builds the same. As `labelsNotOnWay`, only a record
+			/// that would not read back without them lists any.
+			public let typesOffItsWay: [TypeDescription]
 			/// Those of `LevelsRecord.declarationsNotHanded` that no way to the place binds, though one binds another declaration of
 			/// their label, in the same order.
 			public let declarationsNotBound: [DeclarationNotHanded]
@@ -226,7 +231,7 @@ public struct LevelsRecord: Codable, Sendable {
 			public let declarationsNotWithheld: [DeclarationNotHanded]
 
 			/// That of a place whose levels say all.
-			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, declarationsNotBound: [], labelsNotOnWay: [], declarationsNotWithheld: [])
+			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, typesOffItsWay: [], declarationsNotBound: [], labelsNotOnWay: [], declarationsNotWithheld: [])
 		}
 	}
 }

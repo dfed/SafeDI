@@ -26,7 +26,8 @@ import Testing
 /// Which override a type that a dependency loop builds again is built with, where the loop builds it through several
 /// properties or beneath a place that has no override. Each test compiles a fixture and its generated mock with a program
 /// that prints the name of each type at the paths it walks, and compares the print with published SafeDI 2.4.6’s, which it equals but
-/// for the line that `mock_takesOwnOverrideOnEachWayRound_whenOneWayBuildsTypeThroughAnotherProperty` names. Both orders of
+/// for the lines that `mock_takesOwnOverrideOnEachWayRound_whenOneWayBuildsTypeThroughAnotherProperty` and
+/// `mock_takesOwnOverrideInEveryRound_whenPlainAndSendableBuildersEnterLoop` name. Both orders of
 /// each type’s properties print the same. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes
 /// without judging.
 struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
@@ -219,6 +220,50 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` builds a `Panel` that no override reaches, and beneath it `Row` builds a `Service`, which takes the override of
+	/// the `Service` above it. That override’s own entry for `panelBuilder` reaches the `Panel` which that `Service` builds, as in
+	/// an application the builder builds the same thing in every round. Published 2.4.6 leaves the entry out there in the public
+	/// mock, whose loop has `@Sendable` functions.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOwnOverrideInEveryRound_whenPlainAndSendableBuildersEnterLoop(isPublic: Bool, reversesProperties: Bool) async throws {
+		let overrides = [
+			#"plainBuilder: .init(panelBuilder: .init(name: "S"), name: "A")"#,
+			#"sendableBuilder: .init(panelBuilder: .init(name: "T"), name: "B")"#,
+		]
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Home", isMocked: true, isMockedPublicly: isPublic, properties: [("plainBuilder", "Instantiator<Service>", nil), ("sendableBuilder", "SendableInstantiator<Service>", nil)]),
+					FixtureType(name: "Service", properties: [("panelBuilder", "Instantiator<Panel>", nil), ("store", "Store", nil)]),
+					FixtureType(name: "Store", properties: [("screenBuilder", "Instantiator<Screen>", nil)]),
+					FixtureType(name: "Screen", properties: [("panel", "Panel", nil)]),
+					FixtureType(name: "Panel", properties: [("screenBuilder", "Instantiator<Screen>", nil), ("row", "Row", nil)]),
+					FixtureType(name: "Row", properties: [("service", "Service", nil)]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: "let root = Home.mock(safeDIOverrides: .init(\((reversesProperties ? overrides.reversed() : overrides).joined(separator: ", "))))",
+			printed: #"""
+			plainBuilder.panelBuilder = S
+			plainBuilder.panelBuilder.row.service.panelBuilder = S
+			plainBuilder.store.screenBuilder.panel = panel
+			plainBuilder.store.screenBuilder.panel.row.service = A
+			plainBuilder.store.screenBuilder.panel.row.service.panelBuilder = S
+			plainBuilder.store.screenBuilder.panel.row.service.panelBuilder.row.service.panelBuilder = S
+			plainBuilder.store.screenBuilder.panel.screenBuilder.panel.row.service.panelBuilder = S
+			sendableBuilder.panelBuilder = T
+			sendableBuilder.panelBuilder.row.service.panelBuilder = T
+			sendableBuilder.store.screenBuilder.panel = panel
+			sendableBuilder.store.screenBuilder.panel.row.service = B
+			sendableBuilder.store.screenBuilder.panel.row.service.panelBuilder = T
+			sendableBuilder.store.screenBuilder.panel.row.service.panelBuilder.row.service.panelBuilder = T
+			sendableBuilder.store.screenBuilder.panel.screenBuilder.panel.row.service.panelBuilder = T
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -229,6 +274,8 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		var conformsTo = "Node"
 		var isDeclaredToFulfillIt = false
 		var isMocked = false
+		/// Whether the type’s mock is public.
+		var isMockedPublicly = false
 		var takesName = true
 		var properties = [(label: String, type: String, fulfilledByType: String?)]()
 		var receivedOnlyIfAvailable = [(label: String, type: String)]()
@@ -273,7 +320,7 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 			let labeledTypes = reversesProperties ? received + stored : stored + received
 			let parameters = (labeledTypes.map { "\($0.label): \($0.type)" } + (type.takesName ? ["name: String = \"\(name)\""] : [])).joined(separator: ", ")
 			return """
-			@Instantiable\(type.isMocked ? "(generateMock: true)" : type.isDeclaredToFulfillIt ? "(fulfillingAdditionalTypes: [\(type.conformsTo).self])" : "")
+			@Instantiable\(type.isMockedPublicly ? "(generateMock: .public)" : type.isMocked ? "(generateMock: true)" : type.isDeclaredToFulfillIt ? "(fulfillingAdditionalTypes: [\(type.conformsTo).self])" : "")
 			public final class \(type.name): Instantiable, \(type.conformsTo) {
 			    public init(\(parameters)) {
 			\(labeledTypes.map { "        self.\($0.label) = \($0.label)\n" }.joined())        \(type.takesName ? "self.name = name" : "name = \"\(name)\"")

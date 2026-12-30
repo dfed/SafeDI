@@ -487,6 +487,152 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	/// `Page` opens each pane itself and through `Side`, which it builds first, so the plan is told of the longer way first and the file
+	/// of the shorter. The place in a pane lies beneath the builders that both declare, and `Side` lacks the `side` that `Page` hands
+	/// on: the file names `Side` beside the types on its own way. With no plan stored, `App` worked the mock out again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlan_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
+		let paneBuilders = (0..<3).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
+
+			\(Self.type("Side", properties: paneBuilders))
+
+			\((0..<3).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
+	}
+
+	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
+	/// `Cart`’s place through its plain builder too. The lists that correct that place hold for the mock’s own builder: read back by
+	/// the kind of the builder that opens the level, they seemed to say nothing, and `Upper`’s file left `Hall`’s plan out.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlans_whenAnotherLibrarysCircleOpensItsLevelByAnotherKindOfBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Token", properties: []))
+			"""]),
+			ModuleFixture(name: "Lower", packageName: "shop", swiftFileContentByFilePath: ["Lower.swift": """
+			import Base
+			import SafeDI
+
+			\(Self.type("Cart", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let detailBuilder: SendableInstantiator<Search>", "@Instantiated public let gate: any Gate"]))
+
+			\(Self.type("Search", properties: ["@Instantiated public let token: Token", "@Instantiated public let helpBuilder: Instantiator<Shelf>"]))
+
+			\(Self.type("Shelf", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let listBuilder: Instantiator<Cart>"]))
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Base
+			import Lower
+			import SafeDI
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let token: Token", "@Instantiated public let detailBuilder: SendableInstantiator<Door>"]))
+
+			\(Self.type("Door", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let helpBuilder: SendableInstantiator<Stair>", "@Instantiated public let next: Cart"]))
+
+			\(Self.type("Stair", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let listBuilder: SendableInstantiator<Hall>", "@Received(onlyIfAvailable: true) public let token: Token?"]))
+			"""], dependencies: ["Base", "Lower"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Upper"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Hall", "Stair"])
+	}
+
+	/// The libraries of the test above, below an app whose `Motor` fills the gate and holds the lamp that a test sets. As in the finished
+	/// app, a fill of its own stands at each cart, in later rounds too, each with that lamp, and each `Stair` holds the token of the
+	/// `Hall` that leads to it.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_buildsEachRoundAsTheFinishedApp_whenAnotherLibrarysCircleOpensItsLevelByAnotherKindOfBuilder(integration: MultiModuleIntegration, isReversed: Bool) async throws {
+		func type(_ name: String, attribute: String = "", conformances: String = "", properties: [String]) -> String {
+			Self.type(name, attribute: attribute, conformances: conformances, initializerAccess: attribute.contains("public") ? "" : "public ", properties: isReversed ? properties.reversed() : properties)
+		}
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {
+			    var lamp: Lamp { get }
+			}
+
+			\(type("Token", properties: []))
+
+			\(type("Lamp", properties: []))
+			"""]),
+			ModuleFixture(name: "Lower", packageName: "shop", swiftFileContentByFilePath: ["Lower.swift": """
+			import Base
+			import SafeDI
+
+			\(type("Cart", attribute: "(generateMock: .public)", properties: ["@Instantiated public let detailBuilder: SendableInstantiator<Search>", "@Instantiated public let gate: any Gate"]))
+
+			\(type("Search", properties: ["@Instantiated public let token: Token", "@Instantiated public let helpBuilder: Instantiator<Shelf>"]))
+
+			\(type("Shelf", attribute: "(generateMock: .public)", properties: ["@Instantiated public let listBuilder: Instantiator<Cart>"]))
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Base
+			import Lower
+			import SafeDI
+
+			\(type("Hall", attribute: "(generateMock: .public)", properties: ["@Instantiated public let token: Token", "@Instantiated public let detailBuilder: SendableInstantiator<Door>"]))
+
+			\(type("Door", attribute: "(generateMock: .public)", properties: ["@Instantiated public let helpBuilder: SendableInstantiator<Stair>", "@Instantiated public let next: Cart"]))
+
+			\(type("Stair", attribute: "(generateMock: .public)", properties: ["@Instantiated public let listBuilder: SendableInstantiator<Hall>", "@Received(onlyIfAvailable: true) public let token: Token?"]))
+			"""], dependencies: ["Base", "Lower"]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Base
+			import SafeDI
+			import Upper
+
+			\(type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: ["@Received public let lamp: Lamp"]))
+
+			\(type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let lamp: Lamp", "@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Base", "Lower", "Upper"]),
+		]
+		let statements = [
+			"let lamp = Lamp()",
+			"let hall = Home.mock(safeDIOverrides: .init(lamp: { lamp })).hall",
+			"func carts(_ cart: Cart) -> [Cart] { let next = cart.detailBuilder.instantiate().helpBuilder.instantiate().listBuilder.instantiate(); return [cart, next, next.detailBuilder.instantiate().helpBuilder.instantiate().listBuilder.instantiate()] }",
+			"let door = hall.detailBuilder.instantiate()",
+			"let stair = door.helpBuilder.instantiate()",
+			"let laterHall = stair.listBuilder.instantiate()",
+			"let laterDoor = laterHall.detailBuilder.instantiate()",
+			"let gates = (carts(door.next) + carts(laterDoor.next)).map { $0.gate }",
+			"let lampCount = gates.filter { $0.lamp === lamp }.count",
+			"let gateCount = Set(gates.map { ObjectIdentifier($0) }).count",
+			"let holdsItsHallsToken = stair.token === hall.token && laterDoor.helpBuilder.instantiate().token === laterHall.token && hall.token !== laterHall.token",
+			"return \"\\(gateCount) gates, \\(lampCount) with the lamp, \\(holdsItsHallsToken)\"",
+		]
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [
+			.init(name: "circle opened by another kind of builder", modules: modules, integration: integration, probePaths: [
+				.init(name: "gates and tokens of two rounds", expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: "6 gates, 6 with the lamp, true"),
+			]),
+		])
+		#expect(outcomes == [compileVerificationIsEnabled ? .passed : .valuesNotJudged])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_generatesOnce_whenItReadsThePlansOfMocksThatOpenNineDoors() async throws {
@@ -672,6 +818,126 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		        let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
 		        return Home(page: page)
 		    }
+		}
+		#endif
+		""")
+	}
+
+	/// `Middle` lists `Halls`, but not `Bottom`, which `Halls` lists, so `Screen`’s plan leaves `Lamp` open. `Top` lists `Bottom`, but not
+	/// `Halls`: only `Screen`’s plan tells it that its own mock builds `Lamp`, whose public mock the parameter’s default calls.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_callsMockOfATypeThatTheCalledMocksPlanLeavesOpen_whenModuleOfTheTypeBetweenIsNotListed() async throws {
+		let integration = MultiModuleIntegration.moduleInfo
+		let modules = [
+			ModuleFixture(name: "Bottom", packageName: "shop", swiftFileContentByFilePath: ["Bottom.swift": """
+			import SafeDI
+
+			\(Self.type("Lamp", attribute: "(generateMock: .public)", initializerAccess: "", properties: []))
+			"""]),
+			ModuleFixture(name: "Halls", packageName: "shop", swiftFileContentByFilePath: ["Halls.swift": """
+			import Bottom
+			import SafeDI
+
+			\(Self.type("Hall", properties: ["@Instantiated public let lamp: Lamp"]))
+			"""], dependencies: ["Bottom"]),
+			ModuleFixture(name: "Middle", packageName: "shop", swiftFileContentByFilePath: ["Middle.swift": """
+			import Halls
+			import SafeDI
+
+			\(Self.type("Screen", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Halls"]),
+			ModuleFixture(name: "Top", packageName: "shop", swiftFileContentByFilePath: ["Top.swift": """
+			import Bottom
+			import Middle
+			import SafeDI
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let screen: Screen"]))
+			"""], dependencies: ["Bottom", "Middle"]),
+		]
+		let count = GenerationWorkCount(of: [.generatingAgainWithoutStoredBlocks])
+		let output = try await GenerationWork.$observer.withValue(count.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesToDelete)
+		}
+		#expect(count.elementCount == 0)
+		#expect(output.modules["Top"]?.generatedFiles["Top.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Bottom)
+		import Bottom
+		#endif
+		#if canImport(Halls)
+		import Halls
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Page {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        public var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    public static func mock(
+		        lampBuilder: (() -> Lamp)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        Page.__safeDI_mock(lampBuilder: lampBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        lampBuilder __safeDI_lampBuilder: (() -> Lamp)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Page {
+		        func __safeDI_lampBuilder_() -> Screen.SafeDIMockScope_Lamp.__safeDI_Builder<Lamp> {
+		            .init(hall: { _ in __safeDI_hall() })
+		        }
+		        func __safeDI_hall() -> Screen.SafeDIMockScope_Lamp.Hall_Scope.__safeDI_Builder<Lamp> {
+		            .init(lamp: { _ in __safeDI_lamp() })
+		        }
+		        func __safeDI_lamp() -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_CBF29CE484222325.self\(integration.seamCallComment(type: "Lamp", declaringModule: "Bottom"))
+		            return Lamp.__safeDI_mock()
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_344F5DB539193CDB.self\(integration.seamCallComment(type: "Screen", declaringModule: "Middle"))
+		            return Screen.__safeDI_mock(lampBuilder: __safeDI_lampBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_lampBuilder_(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return Page(screen: screen)
+		    }
+		}
+
+		extension Page {
+		    public enum __safeDI_Page_mock_60E552021D3999A9 {}
 		}
 		#endif
 		""")
@@ -892,6 +1158,264 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.modules["App"]?.generatedFiles ?? [:])")
+	}
+
+	/// Every round of the circle of `Hall` is `@Sendable`, so its public mock reads nothing from its plain builder. The public mock of
+	/// `Lift` calls it and is handed that builder’s level by its own caller. It writes no function for that level, which could only
+	/// return `nil` for a gate that isn’t optional.
+	@Test
+	mutating func generate_handsOnTheLevelOfThePlainBuilder_whenPublicMockCallsAMockThatReadsOnlyTheSendableOne() async throws {
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", initializerAccess: "", properties: ["@Instantiated public let gate: any Gate", "@Instantiated public let hallBuilder: SendableInstantiator<Hall>"]))
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let pageBuilder: SendableInstantiator<Page>", "@Instantiated public let stairBuilder: SendableInstantiator<Stair>"]))
+
+			\(Self.type("Stair", initializerAccess: "", properties: ["@Instantiated public let pageBuilder: SendableInstantiator<Page>"]))
+			"""]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Attic", initializerAccess: "", properties: ["@Instantiated public let hall: Hall"]))
+
+			\(Self.type("Lift", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>"]))
+			"""], dependencies: ["Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Upper"]?.generatedFiles["Upper.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Kit)
+		import Kit
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Lift {
+		    nonisolated public enum SafeDIMockScope_Gate {
+		        nonisolated public enum Attic_Scope {
+		            nonisolated public struct hall_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let hall: (hall_Values) -> Hall.SafeDIMockScope_Gate.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hall: @escaping (hall_Values) -> Hall.SafeDIMockScope_Gate.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hall = hall
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(hall: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_Gate {
+		        nonisolated public struct atticBuilder_Values: Sendable {}
+
+		        nonisolated public struct atticBuilder_Sendable_Values: Sendable {}
+
+		        nonisolated public enum Attic_Scope {
+		            nonisolated public struct hall_Sendable_Values: Sendable {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		                public let hall_Sendable: @Sendable (hall_Sendable_Values) -> Hall.SafeDISendableMockScope_Gate.__safeDI_Builder<__safeDI_Built>
+
+		                public init(hall_Sendable: @escaping @Sendable (hall_Sendable_Values) -> Hall.SafeDISendableMockScope_Gate.__safeDI_Builder<__safeDI_Built>) {
+		                    self.hall_Sendable = hall_Sendable
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                    self.init(hall_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let atticBuilder: @Sendable (atticBuilder_Values) -> SafeDIMockScope_Gate.Attic_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let atticBuilder_Sendable: @Sendable (atticBuilder_Sendable_Values) -> SafeDISendableMockScope_Gate.Attic_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(atticBuilder: @escaping @Sendable (atticBuilder_Values) -> SafeDIMockScope_Gate.Attic_Scope.__safeDI_Builder<__safeDI_Built>, atticBuilder_Sendable: @escaping @Sendable (atticBuilder_Sendable_Values) -> SafeDISendableMockScope_Gate.Attic_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.atticBuilder = atticBuilder
+		                self.atticBuilder_Sendable = atticBuilder_Sendable
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(atticBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, atticBuilder_Sendable: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            atticBuilder: __safeDI_Upper_Attic_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                atticBuilder: atticBuilder
+		            )
+		        }
+
+		        public var atticBuilder: __safeDI_Upper_Attic_MockConfiguration { __safeDI_storage.atticBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                atticBuilder: __safeDI_Upper_Attic_MockConfiguration
+		            ) {
+		                self.atticBuilder = atticBuilder
+		            }
+
+		            let atticBuilder: __safeDI_Upper_Attic_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        gateSendableBuilder: @escaping @Sendable () -> any Gate,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Lift {
+		        Lift.__safeDI_mock(gateSendableBuilder: .init(__safeDI_noScope: gateSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        gateSendableBuilder __safeDI_gateSendableBuilder: Lift.SafeDISendableMockScope_Gate.__safeDI_Builder<any Gate>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Lift {
+		        @Sendable nonisolated func __safeDI_hall(up: Hall.SafeDIMockScope_Gate.__safeDI_Builder<any Gate>, up_above: Hall.SafeDISendableMockScope_Gate.__safeDI_Builder<any Gate>, safeDIOverrides: Hall.SafeDIOverrides) -> Hall {
+		            _ = Hall.__safeDI_Hall_mock_E6D856B05B818FB3.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Hall", declaringModule: "Kit"))
+		            return Hall.__safeDI_mock(gateBuilder: up, gateSendableBuilder: up_above, safeDIOverrides: safeDIOverrides)
+		        }
+		        @Sendable nonisolated func __safeDI_atticBuilder(up: SafeDIMockScope_Gate.Attic_Scope.__safeDI_Builder<any Gate>, up_above: SafeDISendableMockScope_Gate.Attic_Scope.__safeDI_Builder<any Gate>, safeDIOverrides: __safeDI_Upper_Attic_MockConfiguration) -> Attic {
+		            let hall: Hall = __safeDI_hall(up: up.hall(SafeDIMockScope_Gate.Attic_Scope.hall_Values()), up_above: up_above.hall_Sendable(SafeDISendableMockScope_Gate.Attic_Scope.hall_Sendable_Values()), safeDIOverrides: safeDIOverrides.hall?() ?? .init())
+		            return Attic.__safeDI_init(hall: hall, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_atticBuilder__overrides = safeDIOverrides.atticBuilder
+		        let __safeDI_gateSendableBuilder_atticBuilder = __safeDI_gateSendableBuilder.atticBuilder
+		        let __safeDI_gateSendableBuilder_atticBuilder_Sendable = __safeDI_gateSendableBuilder.atticBuilder_Sendable
+		        let atticBuilder = SendableInstantiator<Attic> {
+		            __safeDI_atticBuilder(up: __safeDI_gateSendableBuilder_atticBuilder(SafeDISendableMockScope_Gate.atticBuilder_Values()), up_above: __safeDI_gateSendableBuilder_atticBuilder_Sendable(SafeDISendableMockScope_Gate.atticBuilder_Sendable_Values()), safeDIOverrides: __safeDI_atticBuilder__overrides)
+		        }
+		        return Lift(atticBuilder: atticBuilder)
+		    }
+		}
+
+		extension Lift {
+		    public enum __safeDI_Lift_mock_0D4940A877CEAAB0 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Attic` is constructed within the public mock trees of module `Upper`.
+		nonisolated public struct __safeDI_Upper_Attic_MockConfiguration: Sendable {
+		    public init(
+		        hall: (@Sendable () -> Hall.SafeDIOverrides)? = nil,
+		        _ safeDIBuilder: (@Sendable (Hall) -> Attic)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            hall: hall,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var hall: (@Sendable () -> Hall.SafeDIOverrides)? { __safeDI_storage.hall }
+		    /// Overrides how `Attic` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Hall) -> Attic)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            hall: (@Sendable () -> Hall.SafeDIOverrides)?,
+		            safeDIBuilder: (@Sendable (Hall) -> Attic)?
+		        ) {
+		            self.hall = hall
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let hall: (@Sendable () -> Hall.SafeDIOverrides)?
+		        let safeDIBuilder: (@Sendable (Hall) -> Attic)?
+		    }
+		}
+
+		extension Attic {
+		    static func __safeDI_init(hall: Hall, safeDIBuilder: (@Sendable (Hall) -> Attic)?) -> Attic {
+		        if let safeDIBuilder { safeDIBuilder(hall) } else { Attic(hall: hall) }
+		    }
+		}
+		#endif
+
+		""", "Unexpected output \(output.modules["Upper"]?.generatedFiles ?? [:])")
+	}
+
+	/// The libraries of the test above, below an app whose `Motor` fills the gate and holds the token that a test sets. As in the
+	/// finished app, each page of each round has a fill of its own with that token.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_fillsThePlaceOfEveryRound_whenPublicMockCallsAMockThatReadsOnlyTheSendableBuilder(integration: MultiModuleIntegration, isReversed: Bool) async throws {
+		func type(_ name: String, attribute: String = "", conformances: String = "", initializerAccess: String = "", properties: [String]) -> String {
+			Self.type(name, attribute: attribute, conformances: conformances, initializerAccess: initializerAccess, properties: isReversed ? properties.reversed() : properties)
+		}
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {
+			    var token: Token { get }
+			}
+
+			\(type("Token", initializerAccess: "public ", properties: []))
+
+			\(type("Page", properties: ["@Instantiated public let gate: any Gate", "@Instantiated public let hallBuilder: SendableInstantiator<Hall>"]))
+
+			\(type("Hall", attribute: "(generateMock: .public)", properties: ["@Instantiated public let pageBuilder: SendableInstantiator<Page>", "@Instantiated public let stairBuilder: SendableInstantiator<Stair>"]))
+
+			\(type("Stair", properties: ["@Instantiated public let pageBuilder: SendableInstantiator<Page>"]))
+			"""]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Kit
+			import SafeDI
+
+			\(type("Attic", properties: ["@Instantiated public let hall: Hall"]))
+
+			\(type("Lift", attribute: "(generateMock: .public)", properties: ["@Instantiated public let atticBuilder: SendableInstantiator<Attic>"]))
+			"""], dependencies: ["Kit"]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+			import Upper
+
+			\(type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", initializerAccess: "public ", properties: ["@Received public let token: Token"]))
+
+			\(type("Home", attribute: "(generateMock: true)", initializerAccess: "public ", properties: ["@Instantiated public let token: Token", "@Instantiated public let lift: Lift"]))
+			"""], dependencies: ["Kit", "Upper"]),
+		]
+		let statements = [
+			"let token = Token()",
+			"let lift = Home.mock(safeDIOverrides: .init(token: { token })).lift",
+			"func pages(_ attic: Attic) -> [Page] { let page = attic.hall.pageBuilder.instantiate(); return [page, page.hallBuilder.instantiate().pageBuilder.instantiate(), attic.hall.stairBuilder.instantiate().pageBuilder.instantiate()] }",
+			"let gates = (pages(lift.atticBuilder.instantiate()) + pages(lift.atticBuilder.instantiate())).map { $0.gate }",
+			"return \"\\(Set(gates.map { ObjectIdentifier($0) }).count) gates, \\(gates.filter { $0.token === token }.count) with the token\"",
+		]
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [
+			.init(name: "mock that reads only its Sendable builder", modules: modules, integration: integration, probePaths: [
+				.init(name: "gates of two attics", expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: "6 gates, 6 with the token"),
+			]),
+		])
+		#expect(outcomes == [compileVerificationIsEnabled ? .passed : .valuesNotJudged])
 	}
 
 	/// `Motor` fills the place of `Page` and opens `Hall`, whose public mock calls `Page`’s. The loop leads through three modules,
@@ -1677,6 +2201,7 @@ extension LevelsRecord {
 				wrappersHiddenByFields: notHanded.wrappersHiddenByFields,
 				boundFromCallersArgument: notHanded.boundFromCallersArgument,
 				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
+				typesOffItsWay: notHanded.typesOffItsWay,
 				declarationsNotBound: notHanded.declarationsNotBound,
 				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
 				declarationsNotWithheld: notHanded.declarationsNotWithheld,

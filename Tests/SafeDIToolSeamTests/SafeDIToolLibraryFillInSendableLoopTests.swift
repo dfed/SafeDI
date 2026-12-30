@@ -617,7 +617,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			work.append(totals.recorded.filter { $0.step == .sharingMarksOfOneFunction }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(work == [10, 20, 40, 80, 160])
+		#expect(work == [16, 32, 64, 128, 256])
 	}
 
 	/// `Shop` opens N houses, whose lamps each lead back through a `Sendable` builder of their own and open one chain of N types

@@ -825,11 +825,9 @@ struct SeamSiteWays {
 			} else {
 				var lists = Set<Int>()
 				var labelsBound: Set<Int32>?
-				for child in children {
-					guard let level = places.levels(of: [child.step.step(after: visit.step)])?.first else {
-						labelsBound = []
-						break
-					}
+				// Each step enters a type that is built in line and leads to a place, so each has one level: a fill reads a route
+				// itself, and what a fill builds is the only child of its scope.
+				for level in places.levels(of: children.map { $0.step.step(after: visit.step) }) ?? [] {
 					let list = places.places.levels[level].declarationList
 					guard lists.insert(list).inserted else { continue }
 					let labelsOfList = Set(declarations(ofList: list).filter { !$0.isCycleParameter && !$0.hides }.map(\.label))

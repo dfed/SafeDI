@@ -2022,6 +2022,81 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
+	/// A place of the tree of the library type that holds it, whichever library types pass it up.
+	struct PlaceOfLibraryType: Hashable {
+		init(of hole: Hole) {
+			seamType = hole.scopeSeamType
+			holeType = hole.holeType
+		}
+
+		init(seamType: TypeDescription, holeType: HoleType) {
+			self.seamType = seamType
+			self.holeType = holeType
+		}
+
+		let seamType: TypeDescription
+		let holeType: HoleType
+	}
+
+	/// What the levels that SafeDI 2.4.6 made of the seam say of other library types’ places.
+	struct PlacesOfOthersBefore {
+		/// Those that the seam passed up from a call that its own tree holds.
+		var passedUp = Set<PlaceOfLibraryType>()
+		/// Those that it passed up from a call inside its fill of a third type’s place.
+		var passedUpThroughFills = Set<PlaceOfLibraryType>()
+		/// Those that it filled with a type whose tree led on to a place of the seam.
+		var filledWithPlaceBeneath = Set<PlaceOfLibraryType>()
+		var visitedCaseCount = 0
+	}
+
+	/// The places of other library types on the levels that SafeDI 2.4.6 made of the seam.
+	func placesOfOthersBefore() -> PlacesOfOthersBefore {
+		struct LevelOnWay: Hashable {
+			let key: ScopeEnum.Key
+			let isInFill: Bool
+		}
+		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let keysLeadingToPlaces = Self.keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		var places = PlacesOfOthersBefore()
+		let ownKeys = Set(builders.map(\.enumKey))
+		var levelsToVisit = ownKeys.map { LevelOnWay(key: $0, isInFill: false) }
+		var visitedLevels = Set(levelsToVisit)
+		while let level = levelsToVisit.popLast() {
+			let cases = enumsByKey[level.key]?.cases ?? []
+			places.visitedCaseCount += 1 + cases.count
+			for enumCase in cases {
+				let next: LevelOnWay
+				switch enumCase.kind {
+				case .place:
+					continue
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _):
+					next = LevelOnWay(key: innerKey, isInFill: level.isInFill)
+				case let .fill(filledKey, filledLevel, innerKey, _, _):
+					guard filledKey.seamType != level.key.describedType, Self.fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) else { continue }
+					if keysLeadingToPlaces.contains(innerKey) {
+						places.filledWithPlaceBeneath.insert(PlaceOfLibraryType(seamType: filledKey.seamType, holeType: filledKey.holeType))
+					}
+					// Behind a `@Sendable` function the level holds nothing of the fill.
+					next = LevelOnWay(key: innerKey, isInFill: level.isInFill || filledLevel != nil)
+				}
+				if next.key.describedType == nil, !ownKeys.contains(next.key) {
+					let place = PlaceOfLibraryType(seamType: next.key.seamType, holeType: next.key.holeType)
+					if next.isInFill {
+						places.passedUpThroughFills.insert(place)
+					} else {
+						places.passedUp.insert(place)
+					}
+				}
+				// A fill that builds the seam again hands it a level of its own, which SafeDI 2.4.6 told apart.
+				if !ownKeys.contains(next.key), visitedLevels.insert(next).inserted {
+					levelsToVisit.append(next)
+				}
+			}
+		}
+		return places
+	}
+
 	/// Whether a case fills a place of a called library type that SafeDI 2.4.6 asked for: the enum of the place filled answers, or
 	/// the case for one that no caller is handed.
 	private static func fillsPlaceAskedForBefore(_ enumCase: ScopeEnum.Case, placeKey: ScopeEnum.Key, in enumsByKey: [ScopeEnum.Key: ScopeEnum], keysLeadingToPlaces: Set<ScopeEnum.Key>) -> Bool {
@@ -3302,6 +3377,15 @@ public struct SeamCall: Sendable {
 	/// would be to fill it (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
 	var reasonsLeftNil = [String: String]()
 
+	/// The names of the places at those cases, in the order of the places: one for each case, whose places one fill serves.
+	func namesOfPlacesLeftNil() -> [String] {
+		guard !reasonsLeftNil.isEmpty else { return [] }
+		var casesNamed = Set<String>()
+		return holes.compactMap { hole in
+			reasonsLeftNil[hole.fillCaseKey] != nil && casesNamed.insert(hole.fillCaseKey).inserted ? "`\(hole.property.label)` of `\(hole.ownerType.asSource)`" : nil
+		}
+	}
+
 	/// The hole types of the places at those cases.
 	var holeTypesLeftNil: Set<SeamSignature.HoleType> {
 		reasonsLeftNil.isEmpty ? [] : Set(holes.lazy.filter { reasonsLeftNil[$0.fillCaseKey] != nil }.map(\.holeType))
@@ -3944,6 +4028,38 @@ public struct SeamResolution: Sendable {
 			callersVisibleInstantiables: callersVisibleInstantiables,
 			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
 			carriesUnreadTypeComment: carriesUnreadTypeComment,
+		)
+	}
+
+	/// This resolution once each declaration, of whichever module, is what `declaration` makes of it. The library types’
+	/// signatures are worked out from those, whatever their modules stored.
+	func replacingDeclarations(_ declaration: @escaping @Sendable (Instantiable) -> Instantiable) -> SeamResolution {
+		func replacing(_ foreignSeams: [TypeDescription: ForeignSeam]) -> [TypeDescription: ForeignSeam] {
+			foreignSeams.mapValues { seam in
+				ForeignSeam(
+					declaringModule: seam.declaringModule,
+					visibleDeclarations: {
+						let visibleDeclarations = try seam.visibleDeclarations()
+						return VisibleDeclarations(instantiables: visibleDeclarations.instantiables.mapValues(declaration), plainTypeDeclarations: visibleDeclarations.plainTypeDeclarations)
+					},
+					callComment: seam.callComment,
+					declaringModuleMockCondition: seam.declaringModuleMockCondition,
+				)
+			}
+		}
+		return SeamResolution(
+			currentModule: currentModule,
+			currentModuleMockCondition: currentModuleMockCondition,
+			generatedSeams: generatedSeams,
+			foreignSeams: replacing(foreignSeams),
+			foreignPublicMocks: foreignPublicMocks,
+			foreignDeclarationsSeenByModule: foreignDeclarationsSeenByModule?.mapValues { ForeignDeclarations(seams: replacing($0.seams), publicMocks: $0.publicMocks) },
+			moduleNamesSeenByModule: moduleNamesSeenByModule,
+			callersComputeFromTargetGraph: callersComputeFromTargetGraph,
+			callersVisibleInstantiables: callersVisibleInstantiables?.mapValues(declaration),
+			callersVisiblePlainTypeDeclarations: callersVisiblePlainTypeDeclarations,
+			carriesUnreadTypeComment: carriesUnreadTypeComment,
+			generatesPlainDependencyTreeInitializers: generatesPlainDependencyTreeInitializers,
 		)
 	}
 

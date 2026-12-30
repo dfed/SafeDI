@@ -26,8 +26,8 @@ import Testing
 
 /// The per-type facts of a fill (`TypeFactsGraph`'s fill channel): the edge to a fill binds the fields of the place it
 /// fills, in their declared order, so what the fill's tree reads of them stops at the call, and the fill binds its hole's
-/// property as being built for its tree beneath it, as the tree's fill does (`fillUnderConstruction`), while the fill's own
-/// read of that label is the caller's. A fill the channel does not model yet is refused by name and counted, and keeps the
+/// property as being built for its tree beneath it, as the tree's fill does (`fillUnderConstruction`), while the fill itself
+/// asks nothing of that label. A fill the channel does not model yet is refused by name and counted, and keeps the
 /// fact owed (`TypeFactsOwedFacts.fillBeingBuilt`).
 struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 	// MARK: Initialization
@@ -46,11 +46,11 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_answersPlaceOfOneSeamApart_whenItIsCalledInsideFillOfPlaceWithItsPlacesLabelAndBesideIt() async throws {
+	mutating func generate_answersPlaceOfOneSeamOnce_whenItIsCalledInsideFillOfPlaceWithItsPlacesLabelAndBesideIt() async throws {
 		// `Root` calls `Home`, filling its `service` with `LiveService`, which calls `Inner`, and calls `Inner` itself too.
-		// `Inner`'s place is also `service`: the fill of it reads that label of its caller, which inside the fill of
-		// `Home`'s `service` is still being built and beside it is none. The two places of `inner` are two variants, and no
-		// answer is owed.
+		// `Inner`'s place is also `service`, but the fill of it asks nothing of that label, which inside the fill of `Home`'s
+		// `service` is still being built and beside it is none. So the two places of `inner` are one variant, and no answer
+		// is owed.
 		let report = try await rootReport(of: [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Service {}",
@@ -66,7 +66,7 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 		])
 
 		let inner = try #require(report.nodes.firstIndex { $0.description == "Inner as inner: Inner" })
-		#expect(report.variantCountsByNode[inner] == 2, "\(report.world)")
+		#expect(report.variantCountsByNode[inner] == 1, "\(report.world)")
 		for node in report.nodes where node.description.hasSuffix(" fill") {
 			#expect(!node.owedFacts.contains("fillBeingBuilt"), "\(node.description)")
 		}
@@ -127,13 +127,11 @@ struct SafeDIToolSeamFillChannelFactsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_stopsFillsReadsOfFieldsAtTheCall_whenFillReceivesValueTheSeamsTreeDeclaresBeforeThePlace() async throws {
 		// `LiveService` receives `session`, which `Home` declares before both places: each fill binds it as a field, so
-		// neither the call nor `Root` reads it from above, and each fill's own read of its place's label is the caller's.
+		// neither the call nor `Root` reads it from above. Neither fill asks what its place's own label is above the call.
 		let report = try await rootReport(of: Self.twoPlacesFilledByOneType)
 
 		let call = try #require(report.nodes.first { $0.description == "Home as home: Home" })
-		#expect(!call.readsFromAbove.contains { $0.hasSuffix("(session)") }, "\(call.readsFromAbove)")
-		#expect(call.readsFromAbove.contains("value(service)"), "\(call.readsFromAbove)")
-		#expect(call.readsFromAbove.contains("value(backup)"), "\(call.readsFromAbove)")
+		#expect(call.readsFromAbove == ["value(home)"], "\(call.readsFromAbove)")
 		#expect(report.fillRefusals == [nil, nil], "\(report.fillRefusals)")
 		let world = report.graph
 		let fieldLabels = (0..<world.fillCount).map { index in

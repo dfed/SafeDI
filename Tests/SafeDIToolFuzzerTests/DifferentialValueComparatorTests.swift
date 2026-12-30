@@ -1789,7 +1789,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<2>.instance: <4> B
 		<3>.instance: <5> B (built before the probe's value)
 		creation order: <5> <1> <4>
-		instances not met: 0
 
 		""")
 	}
@@ -1853,7 +1852,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <5> LazilyInstantiated<X> (instance read last)
 		<5>.instance: <3> X (seen)
 		creation order: <1> <3> <2> <4>
-		instances not met: 0
 		probe RootBuilderFirst.readDuringConstruction()
 		<1> RootBuilderFirst
 		  cBuilder: Instantiator<C>
@@ -1864,7 +1862,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <5> LazilyInstantiated<X> (instance read last)
 		<5>.instance: <3> X (built before the probe's value) (seen)
 		creation order: <3> <1> <2> <4>
-		instances not met: 0
 		probe RootBuilderFirst.capturedPreBuilt()
 		<1> RootBuilderFirst
 		  cBuilder: Instantiator<C>
@@ -1875,7 +1872,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <5> LazilyInstantiated<X> (instance read last)
 		<5>.instance: <3> X (built before the probe's value) (seen)
 		creation order: <3> <1> <2> <4>
-		instances not met: 0
 		probe RootLazyFirst.lazy()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1886,7 +1882,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		<2>.instance: <4> X (seen)
 		creation order: <1> <4> <3> <5>
-		instances not met: 0
 		probe RootLazyFirst.readDuringConstruction()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1897,7 +1892,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		<2>.instance: <4> X (built before the probe's value) (seen)
 		creation order: <4> <1> <3> <5>
-		instances not met: 0
 		probe RootLazyFirst.capturedPreBuilt()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1908,7 +1902,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		<2>.instance: <4> X (built before the probe's value) (seen)
 		creation order: <4> <1> <3> <5>
-		instances not met: 0
 
 		""")
 	}
@@ -1954,7 +1947,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <3> LazilyInstantiated<X> (instance read last)
 		<3>.instance: <2> X (seen)
 		creation order: <2> <1>
-		instances not met: 0
 
 		""")
 	}
@@ -2010,7 +2002,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      a: <3> A (seen)
 		  a: <3> A (seen)
 		creation order: <3> <1> <2> <4>
-		instances not met: 0
 
 		""")
 	}
@@ -2086,7 +2077,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<5>.instance: <10> B (built before the probe's value)
 		<6>.instance: <11> B (built before the probe's value)
 		creation order: <7> <8> <9> <10> <11> <1>
-		instances not met: 0
 
 		""")
 	}
@@ -2135,7 +2125,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<2>.instance: <3> B
 		  a: <4> A
 		creation order: <1> <4> <3>
-		instances not met: 0
 
 		""")
 	}
@@ -2188,7 +2177,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<3>.instance: <6> B
 		<5>.instance: <7> B
 		creation order: <1> <2> <4> <6> <7>
-		instances not met: 0
 
 		""")
 	}

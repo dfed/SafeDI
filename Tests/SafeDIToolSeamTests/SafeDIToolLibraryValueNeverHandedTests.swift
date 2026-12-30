@@ -85,6 +85,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 	}
 
 	/// Each type beneath `Pane`, and each place of `House`, is looked at once for the lamp, not once for each of the other.
+	/// The error says to declare a receive, so `House` is looked at once more with it declared.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesNeverHandedInLineWithTypesAndPlaces_whenManyTypesStandBeneathWhatFillsManyPlaces() async throws {
@@ -105,7 +106,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 			}
 			steps.append(stepsOfShades)
 		}
-		#expect(steps == [[436, 628, 1_012], [472, 664, 1_048], [544, 736, 1_120]])
+		#expect(steps == [[546, 778, 1_242], [590, 822, 1_286], [678, 910, 1_374]])
 	}
 
 	// MARK: Apps
