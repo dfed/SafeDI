@@ -290,6 +290,17 @@ enum LoopsRefusedBefore {
 			}
 		}
 
+		/// A place of the tree of the library type that holds it, whichever library types pass it up.
+		private struct PlaceOfTree: Hashable {
+			init(of hole: SeamSignature.Hole) {
+				typeHoldingPlace = hole.scopeSeamType
+				holeType = hole.holeType
+			}
+
+			let typeHoldingPlace: TypeDescription
+			let holeType: SeamSignature.HoleType
+		}
+
 		init(from roots: [Instantiable], in instantiables: [TypeDescription: Instantiable], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) {
 			var indexByType = [TypeDescription: Int]()
 			func index(of instantiable: Instantiable) -> Int {
@@ -512,19 +523,29 @@ enum LoopsRefusedBefore {
 		}
 
 		/// The library types of loops that a way from outside the loop meets first, with the places of those that every such way
-		/// meets in the tree of a library type that passes them up: that one fills the others itself.
+		/// meets in the tree of a library type that passes them up: that one fills the others itself. A library type of the loop
+		/// that passes up the same place as one outside it opens the type that holds the place again, so its place counts too.
 		private mutating func libraryTypesMetFirst(byLoops loops: [Int]) -> (types: Set<Int>, holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]) {
 			var typesToVisit = Array(typesBuiltByRoots)
 			var holeTypesPassedUp = [Int: Set<SeamSignature.HoleType>]()
+			var placesFilledFromOutside = [Int: Set<PlaceOfTree>]()
 			for type in types.indices {
 				visitedStepCount += builtByType[type].count + fillsByType[type].count
 				typesToVisit += builtByType[type].filter { loops[$0] != loops[type] }
 				for fill in fillsByType[type] where loops[fill.target] != loops[type] {
+					placesFilledFromOutside[loops[fill.target], default: []].insert(PlaceOfTree(of: fill.hole))
 					if let typeHoldingPlace = fill.typeHoldingPlace, loops[typeHoldingPlace] == loops[fill.target] {
 						holeTypesPassedUp[typeHoldingPlace, default: []].insert(fill.hole.holeType)
 					} else {
 						typesToVisit.append(fill.target)
 					}
+				}
+			}
+			for type in types.indices {
+				guard let places = placesFilledFromOutside[loops[type]] else { continue }
+				visitedStepCount += fillsByType[type].count
+				for fill in fillsByType[type] where loops[fill.target] == loops[type] && places.contains(PlaceOfTree(of: fill.hole)) {
+					holeTypesPassedUp[type, default: []].insert(fill.hole.holeType)
 				}
 			}
 			var typesMetFirst = Set(typesToVisit)

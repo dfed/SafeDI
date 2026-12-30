@@ -99,6 +99,48 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
+	/// `Entry` stands outside the ring and opens its first feature, whose place for a `Study` it passes up. `Loft` stands on the ring
+	/// and passes the same place up. Between the two stands the `Study` itself, with a lamp that the place doesn’t hand it, which SafeDI
+	/// 2.4.6 refused the app for.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsUnreachableOpenPlace_whenTypeOutsideLoopRefusedBeforePassesUpPlaceOfTypeOnIt(reversed: Bool) async {
+		let modules = Self.app(named: "loop-entered-by-same-place", of: Self.ringEnteredBySamePlace(seenByEntry: ["Feature1", "Feature2"])).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Joined", diagnostics: { fixtures in
+			"""
+			\(fixtures["Joined"]!.compilerPath(of: "Joined.swift")):\(Self.line(of: "public let gate: Entry", in: "Joined", of: modules)):2: error: SafeDI cannot hand every `Attic` in `Attic`’s dependency tree what the caller of `Attic` builds for `window: (any Window)?`: the tree builds `Attic` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Attic`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same ring, where `Entry` doesn’t see the module of `Attic`, so it passes up the place that `Attic` fills and none of
+	/// `Attic`’s own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInEveryRound_whenTypeOutsideLoopRefusedBeforePassesUpOnlyPlacesOfTypeItOpens(reversed: Bool) async throws {
+		let app = Self.app(named: "loop-entered-by-its-own-places", of: Self.ringEnteredBySamePlace(seenByEntry: ["Feature1"]))
+		var files = [URL]()
+		defer { filesToDelete += files }
+		func atticExpression(inWorkshop workshop: String) -> String {
+			"((\(workshop) as! Workshop).inside.instantiate() as! Attic)"
+		}
+		func atticOfNextRound(after attic: String) -> String {
+			atticExpression(inWorkshop: "(((\(attic).ahead as! Study).down.instantiate() as! Loft).right.instantiate())")
+		}
+		let first = atticExpression(inWorkshop: "Root().porch.gate.outside.instantiate()")
+		let second = atticOfNextRound(after: first)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: "[true, true, true]",
+			splitProbe: "[\([first, second, atticOfNextRound(after: second)].map { "\($0).window is Pane" }.joined(separator: ", "))]",
+			filesToDelete: &files,
+		)
+	}
+
 	/// `Porch` opens `Study` again inside the `@Sendable` function that opens `Attic`, by the name that `Lodge` opens it by in plain
 	/// code. SafeDI 2.4.6 left the place `nil` in later rounds.
 	@Test(arguments: [false, true])
@@ -161,7 +203,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[237, 285, 381], [273, 321, 417], [345, 393, 489]]),
+		(Loop.hallBehindYard, [[264, 312, 408], [300, 348, 444], [372, 420, 516]]),
 		(.roomLeadingBackToItself, [[132, 132, 132], [216, 216, 216], [384, 384, 384]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -482,6 +524,22 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			],
 			declarationsOfBase: moduleBetween.declarations,
 			porch: "@Instantiated public let gate: Lodge",
+			paneReadsLampIfAvailable: true,
+		)
+	}
+
+	/// Four features in a ring: `Workshop` opens `Attic` and `Study`, `Attic` holds a `Study`, `Study` receives the lamp and opens
+	/// `Loft`, and `Loft`, which sees the first two, opens `Workshop` again. `Entry` opens `Workshop` from outside the ring.
+	private static func ringEnteredBySamePlace(seenByEntry: [String]) -> [Module] {
+		appModules(
+			joining: [
+				("Feature1", ["Base"], [feature("Workshop", "Way", [opening("Attic", "inside", "ErasedInstantiator<(), any Stair>"), opening("Study", "ahead", "ErasedInstantiator<(), any Arch>")])]),
+				("Feature2", ["Base"], [feature("Attic", "Stair", [window, "@Instantiated public let ahead: any Arch"])]),
+				("Feature3", ["Base"], [feature("Study", "Arch", ["@Received public let lamp: Lamp", opening("Loft", "down", "ErasedInstantiator<(), any Gate>")])]),
+				("Feature4", ["Base", "Feature1", "Feature2"], [feature("Loft", "Gate", [opening("Workshop", "right", "ErasedInstantiator<(), any Way>")])]),
+				("Middle", ["Base"] + seenByEntry, [type("Entry", "generateDependencyTree: true", holding: [opening("Workshop", "outside", "ErasedInstantiator<(), any Way>")])]),
+			],
+			porch: "@Instantiated public let gate: Entry",
 			paneReadsLampIfAvailable: true,
 		)
 	}
