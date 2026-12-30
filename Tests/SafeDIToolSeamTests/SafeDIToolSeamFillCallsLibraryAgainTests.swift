@@ -443,12 +443,11 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// Of these, 28, 70, 126 and 196 look up the struct of each case that hands on values, `7 * (n * n - n - 2)`. They came with
 		// the structs that libraries share by the values they are handed. They grow with the square of the places on each library
 		// type, so in line with the app’s places. So do the steps that list the types and the places beneath each library type and
-		// that order siblings. 36, 53, 74 and 99 look for values of levels that no round of the loop opened, about two for each place.
-		// 15, 23, 33 and 45 ask which levels give a value, one for each call of a level, `n * n + n + 3`, and twice as many count
-		// the column that says when each child starts, one for each edge of a world of a library.
+		// that order siblings. 15, 23, 33 and 45 ask which levels give a value, one for each call of a level, `n * n + n + 3`, and
+		// twice as many count the column that says when each child starts, one for each edge of a world of a library.
 		// As many as those that ask which levels give a value look for the loops that SafeDI refused before (`findingLoopsRefusedBefore`).
 		// 33, 49, 69 and 93, `2 * n * n + 2 * n + 9`, list the properties of the types that the libraries’ scopes build.
-		#expect(steps == [5_087, 7_586, 10_760, 14_639])
+		#expect(steps == [5_051, 7_533, 10_686, 14_540])
 		// Each scope in the trees of the library types that the app calls, read once for a label received in two forms. It’s counted by
 		// itself since it got a name; before that, each called type’s tree was read apart and no step said so.
 		#expect(scopesReadForLabels == [22, 31, 42, 55])

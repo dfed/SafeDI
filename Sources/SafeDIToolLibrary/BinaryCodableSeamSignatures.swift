@@ -748,6 +748,7 @@ extension SeamSignature.Hole.FieldOfReenteringPlace: BinarySchemaMember {
 				BinaryLayoutField("reenteringPlace", \.reenteringPlace),
 				BinaryLayoutField("callProperty", \.callProperty),
 				BinaryLayoutField("calledSeam", \.calledSeam),
+				BinaryLayoutField("isBehindSendableFunction", \.isBehindSendableFunction),
 			],
 			unwrittenProperties: [],
 		)
@@ -759,6 +760,7 @@ extension SeamSignature.Hole.FieldOfReenteringPlace: BinarySchemaMember {
 			reenteringPlace: reader.read(),
 			callProperty: reader.read(),
 			calledSeam: reader.read(),
+			isBehindSendableFunction: reader.read(),
 		)
 	}
 
@@ -767,6 +769,7 @@ extension SeamSignature.Hole.FieldOfReenteringPlace: BinarySchemaMember {
 		writer.write(reenteringPlace)
 		writer.write(callProperty)
 		writer.write(calledSeam)
+		writer.write(isBehindSendableFunction)
 	}
 }
 
