@@ -2517,23 +2517,10 @@ struct TypeBodies: Sendable {
 							// No way leads through the called library's place itself, so its level is made around the one that a way leads to.
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
 						} else if level.keys.count > 1 {
-							// Every way to the level inside takes values that no type has built yet where the loop is entered, so that level is
-							// made too, of the ones beneath it that a way without values leads to.
-							let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
-							if let madeLevel = library.level(level.keys[level.keys.count - 1], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]), !madeLevel.leavesOutValues {
-								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, spot: made.spot)
-							}
 							// A place of a called library on the way may take a value that the type holding it builds before. The level of that
 							// place takes it then, so the level is made around that one, with no value left out.
-							if use == nil, let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
+							if let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
 								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, levelsHeldInMade: level.keys.count - madeLevels, spot: made.spot)
-							}
-							if use == nil {
-								// Where the library whose place takes that value is called by another one, that one's level holds its level. A way
-								// to more than the innermost level would have been found above, so only the one around it can be made of others.
-								use = library.level(level.keys[level.keys.count - 2], holding: level.keys[level.keys.count - 1], madeOfLevelsOn: waysThroughFills(from: ownKey, in: library)).map { madeLevel in
-									TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, levelsHeldInMade: 2, spot: made.spot)
-								}
 							}
 						}
 					}

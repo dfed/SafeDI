@@ -461,6 +461,10 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.listingFieldsOfEveryWay: [52, 136, 400],
 			.joiningWhatSeamSitesReach: [356, 1_416, 4_236],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
+			// Each level is asked of the values that it leaves out, or that a level above it does.
+			.findingValuesLeftOutOfLevels: [2_376, 4_920, 10_800],
+			// The labels are settled again for every 64 declarations of the loops.
+			.settlingLabelsOfLevels: [360, 748, 1_660],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
@@ -676,9 +680,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		// 3y² + 61y + 538 for y yards. A pass that starts from the levels the pass before found tells the places twice; told once, they
+		// 3y² + 59y + 522 for y yards. A pass that starts from the levels the pass before found tells the places twice; told once, they
 		// took 2y² + 48y + 452, so the second telling never adds more than half.
-		#expect(counts == [1_218, 2_282, 5_562])
+		#expect(counts == [1_186, 2_234, 5_482])
 	}
 
 	// MARK: Private

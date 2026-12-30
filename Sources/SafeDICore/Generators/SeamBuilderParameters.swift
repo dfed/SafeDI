@@ -2659,7 +2659,7 @@ extension DependencyTreeGenerator {
 			// first, whether a field carries the label or the fill reads it from the caller's scope.
 			// This rejection keeps a builder struct's re-entry of a reopened level safe, which carries nothing bound above it (the
 			// reopened level's deliberate gap in `SeamScopeEnumsByType.routeStep`).
-			if !isHandedNil, let declaration = values.declarationsReboundByCycles.first {
+			if !isHandedNil, let declaration = values.declarationsReboundByCycles.first(where: { !$0.isHandedToOptionalReads || !property.typeDescription.isOptional }) {
 				findings.append(.init(hole: hole, kind: .declarationBoundOnCycleReentry(reader: reader, declaration: declaration, seamModule: seamModule)))
 			} else if !isHandedNil, !values.reenteringCallDeclarations.isEmpty, let findingOfOrder = findingOfLaterDeclaration() {
 				findings.append(findingOfOrder)

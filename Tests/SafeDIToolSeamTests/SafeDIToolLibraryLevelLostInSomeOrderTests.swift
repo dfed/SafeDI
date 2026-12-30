@@ -66,6 +66,89 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		}
 	}
 
+	/// `Room` opens a `Shelf` itself and through a `Nook` that a `@Sendable` function builds, and what fills the shelf’s `hat` opens
+	/// `Den`, which holds a `Room` again. The function reads no level that a round makes. SafeDI once made one there where the nook’s
+	/// builder stands first, and what the shelf or the nook makes was left out of it: the filler of `Den`’s `vent` read the app’s
+	/// first lamp in every later round. Where neither makes a value the error still says the same in both orders.
+	@Test(arguments: LampMaker.allCases, [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenLoopLeadsThroughSendableFunctionToPlaceThatIsAlsoOpenedOutside(lampMaker: LampMaker, isNookFirst: Bool) async {
+		let modules = Self.modulesOfShelfOnTwoWays(lampMaker: lampMaker, isNookFirst: isNookFirst, nookBuilder: "SendableInstantiator<Nook>", denBuilder: "SendableInstantiator<Den>")
+
+		await assertThrowsMultiModuleError(inModule: "Middle", diagnostics: { fixtures in
+			"\(fixtures["Middle"]!["Den.swift"]):10:5: error: SafeDI cannot hand every `Den` in `House`’s dependency tree what the caller of `House` builds for `vent: any Vent`: the tree builds `Den` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Vent` in module `Middle` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it."
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Plain builders lead round the same loop, and only the way through the nook makes the lamp: the shelf that `Room` opens itself
+	/// hands on the one that the room’s caller has. Where that way came first SafeDI read it alone, and the filler of `Den`’s `vent`
+	/// got the app’s first lamp in every later round instead of the nook’s.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenOnlyOneOfTwoWaysToPlaceMakesValueThatLaterRoundsMiss(isNookFirst: Bool) async {
+		let modules = Self.modulesOfShelfOnTwoWays(lampMaker: .nook, isNookFirst: isNookFirst, nookBuilder: "Instantiator<Nook>", denBuilder: "Instantiator<Den>") + [
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				"import Kit\nimport Middle\n\n" + seamFixtureType(named: "VentFill", isFinalClass: true, declarations: ["@Received public let lamp: Lamp"], conformances: ", Vent, @unchecked Sendable").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Vent).self])\n"),
+				"import Kit\nimport Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let lamp: Lamp", "@Instantiated public let houseBuilder: Instantiator<House>"], conformances: ", @unchecked Sendable"),
+			], dependencies: ["Kit", "Middle"]),
+		]
+
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["VentFill.swift"]):10:5: error: `VentFill` receives `lamp: Lamp`, which `Nook` declares between where `House` instantiates `denBuilder: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI hands the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the same values at every level of that cycle. Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
+			\(fixtures["Kit"]!["Nook.swift"]):8:5: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Room` opens a `Shelf` itself and through a `Nook` that is handed a lamp, and leads to the next `Room` through `cap` too, so its
+	/// loops bind more labels than stand above the place. The way past the nook hands on no lamp of its round.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnCycleReentry_whenOneWayOfSeveralLoopsIsHandedValue(reversed: Bool) async {
+		func type(_ name: String, _ properties: [String], isLibraryType: Bool = false, isRoot: Bool = false, fulfilling place: String? = nil) -> String {
+			SafeDIToolLibraryLoopInsideLoopTests.Loops.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformance: place, fulfilling: place.map { "(any \($0))" }, properties)
+		}
+		let shelfBuilder = "@Instantiated let shelfBuilder: Instantiator<Shelf>"
+		let modules = LibraryOwnTreeApp(
+			name: "nook is handed a lamp",
+			text: """
+			// module: Kit package: shop
+			public protocol Cap: AnyObject, Sendable {}
+			public protocol Hat: AnyObject, Sendable {}
+			public protocol Vent: AnyObject, Sendable {}
+			\(type("Lamp", []))
+			\(type("Nook", ["@Forwarded let lamp: Lamp", shelfBuilder]))
+			\(type("Room", ["@Instantiated let roomShelfBuilder: Instantiator<Shelf>", "@Instantiated(fulfilledByType: \"CapFill\") let cap: ErasedInstantiator<(), any Cap>", "@Instantiated let nookBuilder: Instantiator<Nook>"], isLibraryType: true))
+			\(type("Shelf", ["@Received let lamp: Lamp", "@Instantiated let hat: LazilyInstantiated<any Hat>"]))
+			// module: Middle package: shop
+			import Kit
+			\(type("CapFill", ["@Instantiated let room: Instantiator<Room>"], fulfilling: "Cap"))
+			\(type("HatFill", ["@Instantiated let den: Instantiator<Den>"], fulfilling: "Hat"))
+			\(type("Den", ["@Instantiated let vent: any Vent", "@Instantiated let room: Room"]))
+			\(type("House", ["@Instantiated let den: Instantiator<Den>"], isLibraryType: true))
+			// module: App package: shop
+			import Kit
+			import Middle
+			\(type("VentFill", ["@Received(onlyIfAvailable: true) let lamp: Lamp?"], fulfilling: "Vent"))
+			\(type("Root", ["@Instantiated let lamp: Lamp", "@Instantiated let house: Instantiator<House>"], isRoot: true))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `Nook` declares between where `House` instantiates `den: Instantiator<Den>` and where `HatFill` instantiates it again. Inline, the `Den` built again receives `Nook`’s `lamp`, but SafeDI hands the builder for `Den`’s `vent: any Vent` (`vent` of `ventBuilder`) the same values at every level of that cycle. Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
+			\(fixtures["Kit"]!["Kit.swift"]):\(Self.line(of: " let lamp: ", in: "Kit", of: modules)):2: note: `Nook` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// What the error above advises.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -213,6 +296,25 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		)
 	}
 
+	/// Every further nook is a way to the one shelf, whose filler leads back. What each way binds is read once, and the ways are never
+	/// compared with one another.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForValuesOfLaterRoundsInProportionToWays_whenRoomOpensShelfThroughManyNooks() async {
+		var steps = [Int]()
+		for nooks in [8, 16, 32, 64] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.modulesOfShelfOnTwoWays(lampMaker: .nook, isNookFirst: false, nookBuilder: "Instantiator<Nook>", denBuilder: "Instantiator<Den>", furtherNooks: nooks)
+			_ = await GenerationWork.$observer.withValue(work.observer) {
+				try? await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [756, 1_060, 1_668, 2_884])
+	}
+
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.
 	private static func line(of declaration: String, in moduleName: String, of modules: [ModuleFixture]) -> Int {
 		let content = modules.first { $0.name == moduleName }!.swiftFileContentByFilePath["\(moduleName).swift"]!
@@ -220,6 +322,43 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	}
 
 	// MARK: Tree
+
+	/// Which type of the library’s module makes the lamp that the app’s type reads.
+	enum LampMaker: CaseIterable {
+		case shelf
+		case nook
+		case nothing
+	}
+
+	/// `Room` opens a `Shelf` itself and through a `Nook`. What fills the shelf’s `hat` opens `Den`, which holds a `Room` again and has
+	/// a `vent` that only the app fills. Each of `furtherNooks` more types is a nook too.
+	private static func modulesOfShelfOnTwoWays(lampMaker: LampMaker, isNookFirst: Bool, nookBuilder: String, denBuilder: String, furtherNooks: Int = 0) -> [ModuleFixture] {
+		func type(_ name: String, _ declarations: [String], isSeam: Bool = false, conformances: String = "") -> String {
+			seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations, conformances: conformances + ", @unchecked Sendable")
+		}
+		let rooms = ["@Instantiated public let nookBuilder: \(nookBuilder)", "@Instantiated public let shelfBuilder: Instantiator<Shelf>"]
+		let hat = "@Instantiated public let hat: any Hat"
+		let shelfBuilder = "@Instantiated public let shelfBuilder: Instantiator<Shelf>"
+		let (nook, shelf) = switch lampMaker {
+		case .shelf: ([shelfBuilder], ["@Instantiated public let lamp: Lamp", hat])
+		case .nook: (["@Instantiated public let lamp: Lamp", shelfBuilder], ["@Received public let lamp: Lamp", hat])
+		case .nothing: ([shelfBuilder], [hat])
+		}
+		return [
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [
+				"public protocol Hat: AnyObject, Sendable {}\npublic protocol Vent: AnyObject, Sendable {}",
+				type("Lamp", []),
+				type("Room", (isNookFirst ? rooms : rooms.reversed()) + (0..<furtherNooks).map { "@Instantiated public let nook\($0)Builder: Instantiator<Nook\($0)>" }, isSeam: true),
+				type("Nook", nook),
+				type("Shelf", shelf),
+			] + (0..<furtherNooks).map { type("Nook\($0)", nook) }),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
+				type("House", ["@Instantiated public let denBuilder: \(denBuilder)"], isSeam: true),
+				type("Den", ["@Instantiated public let vent: any Vent", "@Instantiated public let room: Room"]),
+				type("HatFill", ["@Instantiated public let denBuilder: Instantiator<Den>"], conformances: ", Hat").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Hat).self])\n"),
+			].map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
+		]
+	}
 
 	/// The app, by what `House` and the types only it builds declare.
 	struct Tree: CustomTestStringConvertible {
