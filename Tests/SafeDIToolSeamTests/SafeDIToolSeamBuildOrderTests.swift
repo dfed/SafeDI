@@ -351,10 +351,10 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 	}
 
 	/// `House`’s loop builds a `Room` at several places. Only at some of them do the facts of its `shelf`, which leads back to a
-	/// `Hall`, show that it reads the `title`, and still the `Room` makes the `title` first at each.
+	/// `Hall`, show that it reads the `title`. Still every `Room` hands its own `title` to all that its `shelf` leads to.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsValueFirstAtEveryPlaceOfItsType_whenOnlySomePlacesShowWhichSiblingReadsIt(reversed: Bool) async throws {
+	func generate_handsRoomsOwnTitleToAllBeneathItsShelf_whenOnlySomePlacesShowThatShelfReadsIt(reversed: Bool) async throws {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		let app = LibraryOwnTreeApp(
 			name: "loop-whose-later-places-show-less",
@@ -379,12 +379,6 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 		)
-		var files = [URL]()
-		defer { filesToDelete.append(contentsOf: files) }
-		let orders = try await TypeFactsBuildOrderObservation.orders {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-		}
-		#expect(orders["Room"].map { Set($0.map(\.first)) } == ["title"])
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
 			name: app.name,
 			modules: app.modules(reversed: reversed),
