@@ -2248,8 +2248,6 @@ struct TypeBodies: Sendable {
 		var plainLevelsByStart = [TypeBody.LevelWays.Start: [SeamSignature.ScopeEnum.Key: TypeBody.MadeLevel?]]()
 		/// One entry for each level of a library's own root that a call hands on through fills, dropped when this function returns.
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
-		/// The same, but for the ways through places whose instantiators forward a value, which `waysThroughFillsByLevel` includes.
-		var waysWithoutForwardedValuesByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
 		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, in library: TypeBody.Library) -> TypeBody.Library.WaysThroughFills {
 			if let ways = waysThroughFillsByLevel[key] {
 				return ways
@@ -2282,16 +2280,9 @@ struct TypeBodies: Sendable {
 				return LevelOfBuiltType(key: builtKey)
 			}
 		}
-		/// The way through fills from the level `key` to `level`, or to what its first `madeLevels` levels are made around: the
-		/// shortest, unless a member on it takes a forwarded value that nothing hands on there.
+		/// The shortest way through fills from the level `key` to `level`, or to what its first `madeLevels` levels are made around.
 		func wayThroughFills(from key: SeamSignature.ScopeEnum.Key, to level: TypeBody.Level, madeLevels: Int = 0, in library: TypeBody.Library) -> [TypeBody.LevelStep]? {
-			let ways = waysThroughFills(from: key, in: library)
-			let end = madeLevels > 0 ? TypeBody.Level(keys: Array(level.keys[madeLevels...])) : level
-			guard let way = ways.way(to: end, in: library) else { return nil }
-			guard level.levelsHandingValues(toMembersOf: way, madeLevels: madeLevels) == nil else { return way }
-			let waysWithoutValues = waysWithoutForwardedValuesByLevel[key] ?? library.waysThroughFills(from: key, includingForwardedValues: false)
-			waysWithoutForwardedValuesByLevel[key] = waysWithoutValues
-			return waysWithoutValues.way(to: end, in: library)
+			waysThroughFills(from: key, in: library).way(to: madeLevels > 0 ? TypeBody.Level(keys: Array(level.keys[madeLevels...])) : level, in: library)
 		}
 		/// The way through fills from the level `key` to what the fewest outer levels of `level` are made around, and how many these are.
 		func wayThroughFillsAroundFewestLevels(from key: SeamSignature.ScopeEnum.Key, to level: TypeBody.Level, in library: TypeBody.Library) -> (way: [TypeBody.LevelStep], madeLevels: Int)? {
@@ -2536,9 +2527,7 @@ struct TypeBodies: Sendable {
 							if use == nil {
 								// Where the library whose place takes that value is called by another one, that one's level holds its level. A way
 								// to more than the innermost level would have been found above, so only the one around it can be made of others.
-								let ways = waysWithoutForwardedValuesByLevel[ownKey] ?? library.waysThroughFills(from: ownKey, includingForwardedValues: false)
-								waysWithoutForwardedValuesByLevel[ownKey] = ways
-								use = library.level(level.keys[level.keys.count - 2], holding: level.keys[level.keys.count - 1], madeOfLevelsOn: ways).map { madeLevel in
+								use = library.level(level.keys[level.keys.count - 2], holding: level.keys[level.keys.count - 1], madeOfLevelsOn: waysThroughFills(from: ownKey, in: library)).map { madeLevel in
 									TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, levelsHeldInMade: 2, spot: made.spot)
 								}
 							}

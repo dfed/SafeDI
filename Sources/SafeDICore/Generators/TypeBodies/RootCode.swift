@@ -2263,9 +2263,8 @@ struct RootCode {
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
 		let foundLevel = found.expression + (use.callsClosure ? "()" : "")
 		let handed = (use.levelMadeAround.map { level in
-			let levelsHandingValues = level.levelsHandingValues(toMembersOf: wayToHeldLevel, madeLevels: level.keys.count - use.levelsHeldInMade) ?? []
-			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, handing: levelsHandingValues.map { $0.map(Self.nameOfForwardedValue(ofLevelAt:)) }, writtenIn: body.library)
-			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofLevelOfCalledLibrary: $0, of: held, in: body) } ?? held : nil, holding: use.levelsHeldInMade, whichReadsValuesOf: Set(levelsHandingValues.compactMap(\.self)), in: body)
+			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, writtenIn: body.library)
+			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofLevelOfCalledLibrary: $0, of: held, in: body) } ?? held : nil, holding: use.levelsHeldInMade, in: body)
 		} ?? foundLevel) + (use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }
@@ -2360,18 +2359,11 @@ struct RootCode {
 	}
 
 	/// The level that the members of `way`, which take no values, lead to one after another from the level `level`. A place that
-	/// a library holds in an instantiator returns the builder of the level, which is called: with the value of `values` at the
-	/// member's position, where the instantiator forwards one.
-	private static func source(readingAlong way: [TypeBody.LevelStep], from level: String, handing values: [String?] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
-		way.enumerated().reduce(level) { level, member in
-			let (index, step) = member
-			return source(reading: step, of: level, writtenIn: typeOfLibrary) + (step.scopeEnum.cases[step.position].isHeldInInstantiator ? "(\(values.indices.contains(index) ? values[index] ?? "()" : "()"))" : "")
+	/// a library holds in an instantiator returns the builder of the level, which is called.
+	private static func source(readingAlong way: [TypeBody.LevelStep], from level: String, writtenIn typeOfLibrary: TypeDescription?) -> String {
+		way.reduce(level) { level, step in
+			source(reading: step, of: level, writtenIn: typeOfLibrary) + (step.scopeEnum.cases[step.position].isHeldInInstantiator ? "(())" : "")
 		}
-	}
-
-	/// The name of what the places are built with that the level at `index` of those made around another one holds.
-	private static func nameOfForwardedValue(ofLevelAt index: Int) -> String {
-		"\(ReservedName.forwardedValuePrefix)\(index)"
 	}
 
 	/// What the member `step` of `level`, which takes no values, returns. A member that a closure holds is called.
@@ -2388,16 +2380,15 @@ struct RootCode {
 	}
 
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
-	/// once declares. The last `heldCount` of its keys are the levels that `held` is of. `held` reads what the places are built with
-	/// that the levels at `indicesOfValuesRead` hold.
-	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, whichReadsValuesOf indicesOfValuesRead: Set<Int> = [], in body: TypeBody) -> String {
+	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
+	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
 		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
 		var value = held ?? "nil"
-		for (index, key) in keys.enumerated().reversed() {
+		for key in keys.reversed() {
 			var levels = levelsWithoutScope(ofLevel: key, in: body)
-			value = levels.call(ofLevel: key, handing: levels.builder(ofLevel: key, returning: value, whichReads: indicesOfValuesRead.contains(index) ? Self.nameOfForwardedValue(ofLevelAt: index) : nil))
+			value = levels.call(ofLevel: key, handing: levels.builder(ofLevel: key, returning: value))
 		}
 		var declaredKeys = Set<SeamSignature.ScopeEnum.Key>()
 		let functions = keys.flatMap { key in
