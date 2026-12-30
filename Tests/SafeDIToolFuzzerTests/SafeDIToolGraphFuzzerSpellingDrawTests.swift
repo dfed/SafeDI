@@ -312,44 +312,18 @@ struct SafeDIToolGraphFuzzerSpellingDrawTests {
 	///
 	/// - A mock builds the type that conforms to the property’s protocol where `fulfilledByType` names a type no
 	///   declaration gives, which is `nil` in the app’s own tree. Release 2.4.6 does the same.
-	/// - A mock’s code spells a protocol the source names in `ofType: Readable.self` without `any`, which draws a
-	///   warning under `ExistentialAny`. Release 2.4.6 does so at some of these places.
 	/// - A plain `LazilyInstantiated` read beneath a `Sendable` builder in a loop is captured by a `@Sendable` closure, which
 	///   the compiler refuses, as “Sendable wrappers” in the Manual says.
-	/// - In a mock whose types form a loop, a receive only if available of a `LazilyInstantiated` under a new label is
-	///   handed the instance the wrapper holds, not the wrapper. Release 2.4.6 hands it the wrapper.
 	private static let knownFailures: [KnownFailure: Set<String>] = [
 		.wrongValue: [
 			"spellingAtPlace: Instantiated value, fulfilledByType only if available, nothing fulfills it, mock, plain builders, declared once, written, moduleInfo",
 			"spellingAtPlace: Instantiated value, fulfilledByType only if available, nothing fulfills it, mockLoop, Sendable builders, declared once, written, moduleInfo",
 			"spellingAtPlace: Instantiated value, fulfilledByType only if available, nothing fulfills it, mockLoop, plain builders, declared once, written, moduleInfo",
 		],
-		.warning: [
-			"spellingAtPlace: Renamed value, new label, erased only if available, from above, protocol built as LazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, from above, protocol built as SendableLazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, from above, protocol built, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, from above, protocol built, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, from above, protocol forwarded, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, from above, protocol forwarded, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol built as LazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol built as LazilyInstantiated, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol built as SendableLazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol built as SendableLazilyInstantiated, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol built, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol built, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol forwarded, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, new label, erased only if available, own property, protocol forwarded, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, same label, erased only if available, protocol built as LazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, same label, erased only if available, protocol built as SendableLazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, same label, erased only if available, protocol built, mock, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed value, same label, erased only if available, protocol forwarded, mock, plain builders, declared once, written, moduleInfo",
-		],
 		.doesNotCompile: [
 			"lazyHandedThroughSendable: forwardedLazy, beside forwarded, frame instantiator, Sendable cells, read onlyIfAvailable, in a loop, reversed, moduleInfo",
 			"lazyHandedThroughSendable: lazy, beside none, frame none, Sendable cells, read required, in a loop, written, moduleInfo",
 			"lazyHandedThroughSendable: lazy, beside none, frame value, Sendable cells, read required, in a loop, written, moduleInfo",
-			"spellingAtPlace: Renamed LazilyInstantiated, new label, same type only if available, built, mockLoop, plain builders, declared once, written, moduleInfo",
-			"spellingAtPlace: Renamed SendableLazilyInstantiated, new label, same type only if available, built, mockLoop, plain builders, declared once, written, moduleInfo",
 			"spellingAtPlace: Renamed value, same label, erased only if available, built as LazilyInstantiated, beneathLoop, Sendable builders, declared once, reversed, swiftPackagePlugin",
 			"spellingAtPlace: Renamed value, same label, erased only if available, protocol built as LazilyInstantiated, beneathLoop, Sendable builders, declared once, written, moduleInfo",
 		],
