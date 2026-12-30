@@ -26,6 +26,10 @@ extension TypeBody {
 		case declaredByType
 		/// A dependency of the mocked type is the value, and `mock()` offers an override in front of it, for the types beneath.
 		case declaredByTypeBehindOverride
+		/// The mocked type of a public mock is forwarded the value, and `mock()` takes an override in front of it for the types
+		/// beneath. A type that renames the value as an optional (`TypeBody.ReadValue.isRenamedAsOptional`) names the forwarded
+		/// one, and no other type reads it here.
+		case declaredByTypeBesideOverride
 		/// `mock()` takes the value for types beneath the mocked type, in front of the optional form the type is forwarded.
 		case takenInFrontOfForwarded
 		/// `mock()` offers the value as an override of what is received only if available, also inside a lazy wrapper.
@@ -42,14 +46,14 @@ extension TypeBody {
 		var isOverride: Bool {
 			switch self {
 			case .declaredByTypeBehindOverride, .overrideOfOnlyIfAvailable: true
-			case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
+			case .declaredByType, .declaredByTypeBesideOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 			}
 		}
 
 		/// Whether the value stands nearer to what the body's type builds than a declaration that the type reads from above.
 		var isNearerThanReadsOfType: Bool {
 			switch self {
-			case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded: true
+			case .declaredByType, .declaredByTypeBehindOverride, .declaredByTypeBesideOverride, .takenInFrontOfForwarded: true
 			case .overrideOfOnlyIfAvailable, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 			}
 		}
@@ -130,7 +134,7 @@ extension TypeBodies {
 			bindings = body.isRoot && !body.hidesFromReader(value) ? bindings.filter { binding in
 				switch origin(of: binding, in: body) {
 				case .overrideOfOnlyIfAvailable: true
-				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
+				case .declaredByType, .declaredByTypeBehindOverride, .declaredByTypeBesideOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .takenForInstantiatingType, .madeForTypesBeneath: false
 				}
 			} : []
 		}
@@ -154,6 +158,7 @@ extension TypeBodies {
 			return switch origin(of: binding, in: body) {
 			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
 			case .declaredByType, .declaredByTypeBehindOverride: 1
+			case .declaredByTypeBesideOverride: value.isRenamedAsOptional ? 0 : nil
 			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
 			case .takenForInstantiatingType: isWrapper ? rankOfWrapper : value.isTakenForItself ? 0 : 4
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
@@ -282,6 +287,46 @@ extension TypeBodies {
 					let value = values[Int(held.value)]
 					guard value.property == instance, !held.isRequired, !value.isGivenOnlyByOverride, !value.passesUnprovided, !value.isUnprovidedInSendableFunction, !value.isTakenForItself, !rowsTaken.contains(RowOfBody(body: Int(call.body), row: row)), ways.hands(instance, at: call, of: root, to: row, in: self) else { continue }
 					handed.append((root, index, row, item))
+				}
+			}
+		}
+		return handed
+	}
+
+	/// What a mock makes for a type that requires it and also offers an override of, since another type declares a value of the
+	/// label that nothing in the module builds: for each type that receives the value only if available, not beneath such a
+	/// declaration, the call of the root that hands it and the item that makes it. An app gives such a type the value made, so
+	/// the mock does wherever no test sets the override. A type that needs the label in another form, itself or beneath it,
+	/// keeps the override alone.
+	///
+	/// The work grows with the items of the roots whose mocks offer such an override and with what their calls hand, and once with the
+	/// rows and reads of each body that such a root calls.
+	func valuesMadeBehindOverrides() -> [(root: Int, call: Int, row: Int, item: Int32, override: Int32)] {
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+		var handed = [(root: Int, call: Int, row: Int, item: Int32, override: Int32)]()
+		var optionalRowsByBody = [Int32: [OptionalRow]]()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
+			let body = bodies[root]
+			steps += body.items.count
+			var itemsByValue = [Property: Int32]()
+			for (index, item) in body.items.enumerated() where item.origin == .madeForTypesBeneath && !item.property.typeDescription.isOptional && itemsByValue[item.property.instanceOrValue] == nil {
+				itemsByValue[item.property.instanceOrValue] = Int32(index)
+			}
+			guard !itemsByValue.isEmpty else { continue }
+			let neededByType = neededFromAbove(by: body)
+			for (index, call) in body.calls.enumerated() {
+				steps += call.answers.count
+				guard call.answers.contains(where: { body.origin(of: $0) == .overrideOfOnlyIfAvailable }) else { continue }
+				if optionalRowsByBody[call.body] == nil {
+					optionalRowsByBody[call.body] = optionalRows(of: bodies[Int(call.body)])
+				}
+				for optionalRow in optionalRowsByBody[call.body, default: []] where !optionalRow.isHiddenByAnyType && body.origin(of: call.answers[optionalRow.row]) == .overrideOfOnlyIfAvailable {
+					guard case let .forwarded(override) = call.answers[optionalRow.row] else { continue }
+					let row = bodies[Int(call.body)].rows[optionalRow.row]
+					let value = values[Int(row.value)]
+					guard !isUnprovided(row), !value.isGivenOnlyByOverride, !Self.isHidden(value, by: neededByType), let item = itemsByValue[value.property.instanceOrValue], item < call.spot else { continue }
+					handed.append((root, index, optionalRow.row, item, override))
 				}
 			}
 		}
