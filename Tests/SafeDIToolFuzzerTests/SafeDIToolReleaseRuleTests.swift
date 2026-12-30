@@ -65,6 +65,7 @@ struct SafeDIToolReleaseRuleTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func explaining_findsNoRule_whenNoProbeCallsTheTypeAsAPersonDoes() {
 		let probe = DifferentialValueProbe(name: "Screen(__safeDI_badge: each place)", expression: "Screen()")
 		let difference = DifferentialValueDifference(probe: probe.name, path: ["handed0", "handed0"], feature: "handed0: Int 1", knownRight: "(absent)")
@@ -76,6 +77,7 @@ struct SafeDIToolReleaseRuleTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func fixture_reversesEachTypesPropertiesAlone_whenATypeHasSeveral() {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: ["""
 		@Instantiable
