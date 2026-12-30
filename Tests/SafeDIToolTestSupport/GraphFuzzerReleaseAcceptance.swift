@@ -513,6 +513,7 @@ struct GraphFuzzerRefusedLazyCapture: Equatable, Sendable {
 
 	/// The base corpus's graphs, in seed order.
 	static let baseCorpusCaptures = [
+		GraphFuzzerRefusedLazyCapture(seed: 3_548, label: "lazyT0", instanceTypeName: "S3548_T1"),
 		GraphFuzzerRefusedLazyCapture(seed: 3_630, label: "lazyT2", instanceTypeName: "S3630_T2"),
 		GraphFuzzerRefusedLazyCapture(seed: 4_312, label: "lazyT3", instanceTypeName: "S4312_T3"),
 	]

@@ -18857,9 +18857,8 @@ struct GraphFuzzerToolRuns {
 	/// (`GraphFuzzerOracle.holeBuilderNames(in:)`) without its second place of a hole are not all among those with it,
 	/// when the tool accepts both, or `nil`. Adding a place beneath a seam adds names and never changes one (the design's
 	/// output stability), so that a hand-written caller of the seam, or of a public mock, that names a case keeps
-	/// compiling; but for the shape the design accepts, a known issue: an internal consumer that passes up the places of a
-	/// second public mock of the hole's type names the builders it takes for the two mocks apart, after each called type.
-	/// Two calls of one public mock share one builder, so a second call only adds a case.
+	/// compiling. An internal consumer that passes up the places of two public mocks of one hole type takes one builder for
+	/// both, and two calls of one public mock share one builder too, so a second call only adds a case.
 	var holeNameStabilityFailure: GraphFuzzerFailure? {
 		guard case let .accepted(generatedFiles, _) = firstOutcome,
 		      let withoutSecondHolePlaceOutcome,
