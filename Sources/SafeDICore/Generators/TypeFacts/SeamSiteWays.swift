@@ -91,7 +91,8 @@ struct SeamSiteWays {
 		let step: SeamSiteWalkStep?
 		/// The form each label reaches the scope in, before the scope binds anything itself.
 		let forms: FormsByLabel
-		/// The fills the route enters, by number, or what of them the scope's calls into fills again tell (`FillsOnRoute`).
+		/// The fills the route enters that something beneath them tells of, by number, or what of them the scope's calls into fills
+		/// again tell (`FillsOnRoute`).
 		let fills: Int32
 		/// The types on the route, the scope's own among them, that a loop through what fills another library type's place comes
 		/// back to where it can hand on something of an earlier round: a label that it binds anew and the type doesn't, or, inside a
@@ -351,7 +352,9 @@ struct SeamSiteWays {
 
 	/// The fills on a route, as far as the walk tells two routes to one scope apart by them.
 	private enum FillsOnRoute: Hashable {
-		/// The fills of the route above, and the last one.
+		/// The fills of the route above, and the last one. Only fills that a scope beneath them can tell of
+		/// (`SeamSiteWalk.isToldOfBeneathItself(_:along:)`): told apart by all of them, there would be as many routes to a scope as
+		/// orders in which library types that open each other can stand above it.
 		case entered(above: Int32, last: Int32)
 		/// Around a scope that only enters fills again (`SeamSiteWalk.fillsOnlyEnteredAgain(byScopeOf:)`): for each of them, the
 		/// fill it enters. Where a fill's calls enter all the fills beside it, there are as many routes to such a scope as pairs
@@ -541,6 +544,8 @@ struct SeamSiteWays {
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
+		/// By fill and the variant it builds, whether a scope beneath it can tell of it, once asked.
+		private var isToldOfByFillAndVariant = [RowPair: Bool]()
 		private var typesComingBack = Numbered<TypeDescription>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
 		private var loopsComingBack = [DeclarationID: LoopsComingBack?]()
@@ -947,7 +952,7 @@ struct SeamSiteWays {
 						fillsTold = fills
 					}
 				}
-				let arriving = arrival(at: scope, along: route, fillsTold: fillsTold)
+				let arriving = arrival(at: scope, along: route, fillsTold: fillsTold, in: walk)
 				if first == nil, firstRoute(route) {
 					first = arriving
 				} else {
@@ -1032,12 +1037,12 @@ struct SeamSiteWays {
 
 		/// - Parameter fillsTold: What the scope's calls tell of the fills on the route, by number, where it only enters fills
 		///   again. It holds no place, so which types of a loop the route builds tells nothing of it either.
-		private mutating func arrival(at scope: Int, along route: Route, fillsTold: Int32?) -> (visit: Visit, childIndex: Int) {
+		private mutating func arrival(at scope: Int, along route: Route, fillsTold: Int32?, in walk: SeamSiteWalk) -> (visit: Visit, childIndex: Int) {
 			let parent = visits[route.parent]
 			let child = route.child
 			let step = child.step.step(after: parent.step)
 			var fills = fillsTold ?? parent.fills
-			if fillsTold == nil, case let .fill(fill, _) = step.kind {
+			if fillsTold == nil, case let .fill(fill, _) = step.kind, isToldOfBeneathItself(fill, along: child.step, in: walk) {
 				fills = fillsOnRoutes.number(of: .entered(above: fills, last: fill))
 			}
 			let forms: FormsByLabel
@@ -1061,6 +1066,19 @@ struct SeamSiteWays {
 				parent.builtLoopTypes
 			}
 			return (Visit(scope: scope, key: child.key, parent: route.parent, step: step, forms: forms, fills: fills, typesOfLoopsThroughFills: typesOfLoopsThroughFills, goesRoundNoLoop: goesRoundNoLoop, builtLoopTypes: builtLoopTypes), child.index)
+		}
+
+		/// Whether a scope beneath `fill`, which `step` enters, can tell of it. Asked of the walk once for each
+		/// variant that a fill builds.
+		private mutating func isToldOfBeneathItself(_ fill: Int32, along step: SeamSiteWalkStep.OwnPart, in walk: SeamSiteWalk) -> Bool {
+			let asked = RowPair(first: fill, second: step.callee)
+			if let known = isToldOfByFillAndVariant[asked] {
+				return known
+			} else {
+				let isTold = walk.isToldOfBeneathItself(fill, along: step)
+				isToldOfByFillAndVariant[asked] = isTold
+				return isTold
+			}
 		}
 
 		/// The identity of the declaration of a loop that the scope of `key` builds. A fill's own scope builds none.
