@@ -44,16 +44,82 @@ struct SharedLazyValueTests {
 	}
 
 	@Test
-	func instance_isCreatedOnce_whenFirstReadFromManyThreadsAtOnce() {
+	func instance_isCreatedOnce_whenReadFromManyThreadsAfterItsFirstRead() {
 		let creations = Counter()
-		let systemUnderTest = __safeDI_SharedLazyValue {
-			Thread.sleep(forTimeInterval: 0.02)
-			return BuiltProduct(countedBy: creations)
-		}
+		let systemUnderTest = __safeDI_SharedLazyValue { BuiltProduct(countedBy: creations) }
 		let instances = Instances()
+		instances.append(systemUnderTest.instance)
 		onThreads(16) { _ in instances.append(systemUnderTest.instance) }
 		#expect(instances.areOneObject)
 		#expect(creations.number == 1)
+	}
+
+	@Test(arguments: 0..<20)
+	func instance_isOneObjectForEveryThread_whenEachThreadCreatesOneAtTheSameMoment(_: Int) {
+		let creations = Counter()
+		let gate = Gate(for: 16)
+		let systemUnderTest = __safeDI_SharedLazyValue {
+			gate.pass()
+			return BuiltProduct(countedBy: creations)
+		}
+		let instances = Instances()
+		#expect(endInTime(16) { _ in instances.append(systemUnderTest.instance) })
+		#expect(instances.areOneObject)
+		#expect(creations.number == 16)
+	}
+
+	@Test
+	func instance_isReturned_whenItsCreationWaitsForAQueueThatReadsIt() {
+		let creationHasBegun = DispatchSemaphore(value: 0)
+		let queue = DispatchQueue(label: "SharedLazyValueTests")
+		let onQueue = DispatchSpecificKey<Bool>()
+		queue.setSpecific(key: onQueue, value: true)
+		let systemUnderTest = __safeDI_SharedLazyValue {
+			if DispatchQueue.getSpecific(key: onQueue) == nil {
+				creationHasBegun.signal()
+				queue.sync {}
+			}
+			return BuiltProduct(countedBy: Counter())
+		}
+		let instances = Instances()
+		queue.async {
+			creationHasBegun.wait()
+			instances.append(systemUnderTest.instance)
+		}
+		#expect(endInTime(1) { _ in instances.append(systemUnderTest.instance) })
+		#expect(instances.areOneObject)
+	}
+
+	@Test
+	func instance_canBeReadByADroppedInstancesDeinitializer() {
+		let gate = Gate(for: 2)
+		let readsOfReleased = Counter()
+		let link = Link()
+		let systemUnderTest = __safeDI_SharedLazyValue {
+			gate.pass()
+			return Releasable(link)
+		}
+		link.read = {
+			_ = systemUnderTest.instance
+			return BuiltProduct(countedBy: readsOfReleased)
+		}
+		#expect(endInTime(2) { _ in _ = systemUnderTest.instance })
+		#expect(readsOfReleased.number == 1)
+		link.read = { BuiltProduct(countedBy: Counter()) }
+	}
+
+	@Test
+	func instance_canBeReadByADeinitializer_whenItsClosureHeldTheObject() {
+		let readsOfReleased = Counter()
+		let link = Link()
+		let systemUnderTest = sharedLazyValue(holding: Releasable(link))
+		link.read = {
+			_ = systemUnderTest.instance
+			return BuiltProduct(countedBy: readsOfReleased)
+		}
+		#expect(endInTime(1) { _ in _ = systemUnderTest.instance })
+		#expect(readsOfReleased.number == 1)
+		link.read = { BuiltProduct(countedBy: Counter()) }
 	}
 
 	@Test
@@ -156,8 +222,24 @@ struct SharedLazyValueTests {
 		#expect(captured == nil)
 	}
 
+	private func sharedLazyValue(holding object: Releasable) -> __safeDI_SharedLazyValue<BuiltProduct> {
+		__safeDI_SharedLazyValue {
+			_ = object
+			return BuiltProduct(countedBy: Counter())
+		}
+	}
+
 	/// Runs `work` on `count` threads of its own, handed their index, and returns once all are done.
 	private func onThreads(_ count: Int, _ work: @escaping @Sendable (Int) -> Void) {
+		group(of: count, work).wait()
+	}
+
+	/// Like `onThreads`, but gives up after ten seconds and says whether all were done by then.
+	private func endInTime(_ count: Int, _ work: @escaping @Sendable (Int) -> Void) -> Bool {
+		group(of: count, work).wait(timeout: .now() + 10) == .success
+	}
+
+	private func group(of count: Int, _ work: @escaping @Sendable (Int) -> Void) -> DispatchGroup {
 		let group = DispatchGroup()
 		for index in 0..<count {
 			group.enter()
@@ -166,7 +248,7 @@ struct SharedLazyValueTests {
 				group.leave()
 			}
 		}
-		group.wait()
+		return group
 	}
 
 	private final class BuiltProduct: Sendable {
@@ -238,6 +320,19 @@ struct SharedLazyValueTests {
 
 		private let condition = NSCondition()
 		private var missing: Int
+	}
+
+	/// Reads what `link` says when it’s released.
+	private final class Releasable: Sendable {
+		init(_ link: Link) {
+			self.link = link
+		}
+
+		deinit {
+			_ = link.read()
+		}
+
+		private let link: Link
 	}
 
 	private final class ProductThatIsNotSendable {
