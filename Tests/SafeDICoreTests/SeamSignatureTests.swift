@@ -118,7 +118,7 @@ struct SeamSignatureTests {
 		let reenteredByCycle = SeamSignature.Hole.CycleReentryDeclaration(property: lamp, declaringType: house, declarationLocation: nil, parameterTakingType: nil, closedOnProperty: window, closedOnBuiltType: house, closedOnDeclaringType: house, reenteringType: house)
 		let reenteredByCall = SeamSignature.Hole.ReenteringCallDeclaration(property: lamp, declaringType: house, declarationLocation: nil, pathPlace: place, callingType: house, callProperty: window, canBeDeclaredBeforeCall: true, calledSeam: house, reenteredPlace: place, reenteredSeamModule: module, fillingModule: module)
 		let field = SeamSignature.Hole.Field(property: lamp, access: .public, declaringType: house, declarationLocation: nil, isReceivedOnlyIfAvailable: false)
-		let reenteringPlaceField = SeamSignature.Hole.ReenteringPlaceField(carried: .init(field: field, reenteringPlace: place, callProperty: window, calledSeam: house), reenteredPlace: place, reenteredSeamModule: module, fillingModule: module)
+		let reenteringPlaceField = SeamSignature.Hole.ReenteringPlaceField(carried: .init(field: field, reenteringPlace: place, callProperty: window, calledSeam: house, isBehindSendableFunction: false), reenteredPlace: place, reenteredSeamModule: module, fillingModule: module)
 		return [
 			("nothing", .init(label: "lamp")),
 			("not handed on", .init(label: "lamp", fields: [], uncarriedDeclarations: [uncarried], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])),

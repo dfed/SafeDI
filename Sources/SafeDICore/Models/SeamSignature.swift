@@ -876,11 +876,12 @@ public struct SeamSignature: Sendable {
 		/// passes a fill of the same seam call on, with that call: inline, the seam built again sits beneath that place, so a
 		/// read of the label the passed fill makes from the caller's scope finds the field.
 		public struct FieldOfReenteringPlace: Codable, Hashable, Sendable {
-			public init(field: Field, reenteringPlace: UncarriedDeclaration.PresentedPlace, callProperty: Property, calledSeam: TypeDescription) {
+			public init(field: Field, reenteringPlace: UncarriedDeclaration.PresentedPlace, callProperty: Property, calledSeam: TypeDescription, isBehindSendableFunction: Bool) {
 				self.field = field
 				self.reenteringPlace = reenteringPlace
 				self.callProperty = callProperty
 				self.calledSeam = calledSeam
+				self.isBehindSendableFunction = isBehindSendableFunction
 			}
 
 			public let field: Field
@@ -890,6 +891,9 @@ public struct SeamSignature: Sendable {
 			/// again, such as one that passes its place up, which the message names as written.
 			public let callProperty: Property
 			public let calledSeam: TypeDescription
+			/// Whether some way from the place to the call leads through a `@Sendable` function, which hands no such value on to
+			/// what the passed fill opens.
+			public let isBehindSendableFunction: Bool
 		}
 
 		/// A field of a place whose fill builds the filled seam again (`FieldOfReenteringPlace`), recorded on a place inside the
