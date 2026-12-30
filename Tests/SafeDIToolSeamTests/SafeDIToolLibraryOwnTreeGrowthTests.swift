@@ -346,7 +346,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			let modules = Self.loopOfScreensThroughFrame(size: size)
 			try await walked.append(countedWork(of: modules)[.walkingTreeForBuilders, default: 0])
 		}
-		#expect(walked == [1_058, 1_406, 2_102])
+		#expect(walked == [642, 852, 1_272])
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
