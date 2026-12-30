@@ -59,7 +59,8 @@ does one with more on the older side alone: a probe that a helper no longer know
 how to write is left out without a word, and a renamed parameter splits one probe
 in two. --write-check-counts takes the numbers from a
 run's reports. It writes a lower number only with a REASON, which it notes in the
-file.
+file. A graph every pull request judges fails without a number; one only the whole
+lists hold, or a seed drawn afresh, is counted in the summary.
 
 --self-test runs the script over a planted report with such a difference, and
 over the same report without it.
@@ -84,6 +85,7 @@ WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 251
 # have no stored number of probes.
 DRAWN_CORPORA = {"base", "base-large", "seam", "public-mock"}
 CHECK_COUNTS_PATH = os.environ.get("RELEASE_ACCEPTANCE_CHECK_COUNTS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "release-acceptance-check-counts.txt")
+PULL_REQUEST_SEED_COUNTS = dict(CORPUS_SEED_COUNTS)
 judges_whole_lists = os.environ.get("SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST") == "1"
 if judges_whole_lists:
     CORPUS_SEED_COUNTS.update(WHOLE_LIST_SEED_COUNTS)
@@ -228,7 +230,7 @@ def self_test():
     name = "cross-module-closures"
     count = CORPUS_SEED_COUNTS[name]
 
-    def outcome(*listed_lines, roots=(), skips=(), arguments=None, stored=f"{name} 0 2+0x{count}"):
+    def outcome(*listed_lines, roots=(), skips=(), arguments=None, stored=f"{name} 0 2+0x{count}", name=name, count=count, judges_whole_list=False):
         report = "\n".join([
             f"release-acceptance release=2.4.6 corpus={name} seeds=0..<{count}",
             *(f"seed {seed} B roots={dict(roots).get(seed, 2)} mocks=0{dict(skips).get(seed, '')}" for seed in range(count)),
@@ -243,7 +245,7 @@ def self_test():
             stored_path = os.path.join(directory, "check-counts.txt")
             with open(stored_path, "w", encoding="utf-8") as file:
                 file.write(stored + "\n")
-            run = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), *(arguments(directory) if arguments else [directory, f"{name}=1"])], capture_output=True, text=True, env={**os.environ, "RELEASE_ACCEPTANCE_CHECK_COUNTS": stored_path})
+            run = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), *(arguments(directory) if arguments else [directory, f"{name}=1"])], capture_output=True, text=True, env={**os.environ, "RELEASE_ACCEPTANCE_CHECK_COUNTS": stored_path, **({"SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST": "1"} if judges_whole_list else {})})
             with open(stored_path, encoding="utf-8") as file:
                 return run.returncode, file.read() if arguments else run.stdout
 
@@ -270,6 +272,12 @@ def self_test():
     assert status == 0, summary
     status, summary = outcome(stored=f"{name} 0 2+0x{count - 1}")
     assert status == 1 and f"1 graphs of the {name} corpus, the first seed {count - 1}, have no stored number of probes" in summary, summary
+    # The whole list's graphs past the part every pull request judges need no number.
+    pull_request_count = PULL_REQUEST_SEED_COUNTS["cross-module-filled"]
+    status, summary = outcome(name="cross-module-filled", count=WHOLE_LIST_SEED_COUNTS["cross-module-filled"], judges_whole_list=True, stored=f"cross-module-filled 0 2+0x{pull_request_count}")
+    assert status == 0 and f"{WHOLE_LIST_SEED_COUNTS['cross-module-filled'] - pull_request_count} without a stored number" in summary, summary
+    status, summary = outcome(name="cross-module-filled", count=WHOLE_LIST_SEED_COUNTS["cross-module-filled"], judges_whole_list=True, stored=f"cross-module-filled 0 2+0x{pull_request_count - 1}")
+    assert status == 1 and f"1 graphs of the cross-module-filled corpus, the first seed {pull_request_count - 1}, have no stored number of probes" in summary, summary
     status, stored = outcome(roots=((7, 1),), arguments=lambda directory: ["--write-check-counts", directory])
     assert status == 1 and stored == f"{name} 0 2+0x{count}\n", stored
     status, stored = outcome(roots=((7, 1),), arguments=lambda directory: ["--write-check-counts", directory, "its mock is gone"])
@@ -424,8 +432,9 @@ for name, corpus in corpora.items():
             problems.append(f"{name} seed {seed} is compared by {count[0]} root and {count[1]} mock probes, with {count[2]} only the older release has, not the {stored[seed][0]}, {stored[seed][1]} and {stored[seed][2]} stored for it: find the ones that are gone")
         elif count is not None and count != stored[seed]:
             more_count += 1
-    if unstored_seeds and name not in DRAWN_CORPORA:
-        problems.append(f"{len(unstored_seeds)} graphs of the {name} corpus, the first seed {unstored_seeds[0]}, have no stored number of probes (--write-check-counts)")
+    required_seeds = [seed for seed in unstored_seeds if seed < PULL_REQUEST_SEED_COUNTS[name]]
+    if required_seeds and name not in DRAWN_CORPORA:
+        problems.append(f"{len(required_seeds)} graphs of the {name} corpus, the first seed {required_seeds[0]}, have no stored number of probes (--write-check-counts)")
     check_count_lines[name] = f"Probes against the stored numbers: {more_count} graphs with more, {len(unstored_seeds)} without a stored number"
 awaiting_counts = {}
 for corpus in corpora.values():
