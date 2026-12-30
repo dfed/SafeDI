@@ -361,67 +361,89 @@ extension DependencyTreeGenerator {
 			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn, let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, amongOwners: ownersByOptionalHoleType[holeType, default: []], root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world) else { return ReenteringTables.emptyList }
 			return reenterings.callDeclarations.list(fills.reenteringCallDeclarations, holdingOnly: labels, work: &workInOrder)
 		}
+		/// A place of a library type, whichever call its builder is passed to.
+		struct PlaceOfLibrary: Hashable {
+			init(_ place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace) {
+				seamType = place.seamType
+				ownerType = place.ownerType
+				property = place.property
+			}
+
+			init(_ hole: SeamSignature.Hole) {
+				seamType = hole.scopeSeamType
+				ownerType = hole.ownerType
+				property = hole.property
+			}
+
+			let seamType: TypeDescription
+			let ownerType: TypeDescription
+			let property: Property
+		}
+		/// The labels that the ways to the places of one property carry, by the type that declares them.
+		struct LabelsCarried {
+			var byType = [TypeDescription: Set<String>]()
+			/// Those of the ways through each place that a call inside a fill passes on the fill of.
+			var byTypeThroughPlace = [PlaceOfLibrary: [TypeDescription: Set<String>]]()
+		}
+		/// The sites with a place of one property of one type, which one fill serves. The order of the properties decides whether two
+		/// ways lead to one of them or to two.
+		let sitesByPlace = Dictionary(grouping: ownSites.indices) { OwnedProperty(owner: ownSites[$0].owner.concreteInstantiable, property: ownSites[$0].property) }
+		var labelsCarriedByPlace = [OwnedProperty: LabelsCarried]()
+		/// What the ways to the places that share a fill with `place` carry, gathered once.
+		///
+		/// The work grows with the fills around those ways, with what they carry, and with what their lists hold.
+		func labelsCarried(toPlacesOf place: OwnedProperty) -> LabelsCarried {
+			if let known = labelsCarriedByPlace[place] {
+				return known
+			} else {
+				let ways = sitesByPlace[place, default: []].flatMap { waysBySite[$0] }
+				var labelsCarried = LabelsCarried()
+				for list in Set(ways.map(\.insideFills.reenteringCallDeclarationsPassedByFills)) {
+					for declaration in reenterings.callDeclarations.declarations(in: list, work: &workInOrder) {
+						labelsCarried.byTypeThroughPlace[PlaceOfLibrary(declaration.reenteredPlace)] = [:]
+					}
+				}
+				for way in ways {
+					workInOrder += way.fillsAround.count + way.contents.fields.count
+					for field in way.contents.fields {
+						labelsCarried.byType[field.declaringType, default: []].insert(field.property.label)
+					}
+					for place in way.fillsAround.compactMap(\.hole).map(PlaceOfLibrary.init) {
+						guard var labelsThroughPlace = labelsCarried.byTypeThroughPlace.removeValue(forKey: place) else { continue }
+						workInOrder += way.contents.fields.count
+						for field in way.contents.fields {
+							labelsThroughPlace[field.declaringType, default: []].insert(field.property.label)
+						}
+						labelsCarried.byTypeThroughPlace[place] = labelsThroughPlace
+					}
+				}
+				labelsCarriedByPlace[place] = labelsCarried
+				return labelsCarried
+			}
+		}
 		/// By each list of what a fill passes on inside the fills around `ways`, which lead to `site`, the list of what no round hands
 		/// the place. The fill makes the call that opens the library type again, and passes on the level that it was handed. Where
-		/// another way to the place leads through that call too, the fill opens a level there in every round, which holds what the way
-		/// carries: the declaration itself, or the value of its label that the calling type is handed. Such a way leads through the
-		/// place that the call is passed the fill of. One through another place of the same library doesn’t, though it can carry the same.
+		/// another way to a place of the property leads through that call too, the fill opens a level there in every round, which holds
+		/// what the way carries: the declaration itself, or the value of its label that the calling type is handed. Such a way leads
+		/// through the place that the call is passed the fill of. One through another place of the same library doesn’t, though it can
+		/// carry the same.
 		///
 		/// Where the library type that is opened again is itself opened by a fill, any way that carries the value counts. Its level is
 		/// one of its own there, which the call of each round opens anew. Where this tree opens the type, its places stand in the
 		/// tree’s own level, which is made once.
-		///
-		/// The work grows with the fills around the ways, with what those that count carry, and with what the lists hold.
 		func callDeclarationsPassedByFills(leadingTo site: OwnSite, along ways: [WayToSite]) -> [Int: Int] {
-			let lists = Set(ways.map(\.insideFills.reenteringCallDeclarationsPassedByFills)).subtracting([ReenteringTables.emptyList])
-			guard !site.property.propertyType.isSendable, !lists.isEmpty else { return [:] }
-			struct PlaceOfLibrary: Hashable {
-				init(_ place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace) {
-					seamType = place.seamType
-					ownerType = place.ownerType
-					property = place.property
-				}
-
-				init(_ hole: SeamSignature.Hole) {
-					seamType = hole.scopeSeamType
-					ownerType = hole.ownerType
-					property = hole.property
-				}
-
-				let seamType: TypeDescription
-				let ownerType: TypeDescription
-				let property: Property
-			}
-			var labelsCarriedByPlace = [PlaceOfLibrary: [TypeDescription: Set<String>]]()
-			for list in lists {
-				for declaration in reenterings.callDeclarations.declarations(in: list, work: &workInOrder) {
-					labelsCarriedByPlace[PlaceOfLibrary(declaration.reenteredPlace)] = [:]
-				}
-			}
-			var labelsCarriedByType = [TypeDescription: Set<String>]()
 			// By each list, the library types that a fill opens on a way with it: those of the places after the first.
 			var typesOpenedByFills = [Int: Set<TypeDescription>]()
-			for way in ways {
-				workInOrder += way.fillsAround.count + way.contents.fields.count
-				for field in way.contents.fields {
-					labelsCarriedByType[field.declaringType, default: []].insert(field.property.label)
-				}
-				let places = way.fillsAround.compactMap(\.hole)
-				typesOpenedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills, default: []].formUnion(places.dropFirst().map(\.scopeSeamType))
-				for place in places.map(PlaceOfLibrary.init) {
-					guard var labelsCarriedThroughPlace = labelsCarriedByPlace.removeValue(forKey: place) else { continue }
-					workInOrder += way.contents.fields.count
-					for field in way.contents.fields {
-						labelsCarriedThroughPlace[field.declaringType, default: []].insert(field.property.label)
-					}
-					labelsCarriedByPlace[place] = labelsCarriedThroughPlace
-				}
+			for way in ways where way.insideFills.reenteringCallDeclarationsPassedByFills != ReenteringTables.emptyList {
+				workInOrder += way.fillsAround.count
+				typesOpenedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills, default: []].formUnion(way.fillsAround.compactMap(\.hole).dropFirst().map(\.scopeSeamType))
 			}
-			return lists.sorted().reduce(into: [Int: Int]()) { passedByList, list in
-				let typesWithLevelOfTheirOwn = typesOpenedByFills[list, default: []]
-				passedByList[list] = reenterings.callDeclarations.list(list, leavingOut: { declaration in
-					let labelsCarried = typesWithLevelOfTheirOwn.contains(declaration.calledSeam) ? labelsCarriedByType : labelsCarriedByPlace[PlaceOfLibrary(declaration.reenteredPlace), default: [:]]
-					return [declaration.declaringType, declaration.callingType].contains { labelsCarried[$0]?.contains(declaration.property.label) == true }
+			guard !site.property.propertyType.isSendable, !typesOpenedByFills.isEmpty else { return [:] }
+			let labelsCarried = labelsCarried(toPlacesOf: OwnedProperty(owner: site.owner.concreteInstantiable, property: site.property))
+			return typesOpenedByFills.sorted { $0.key < $1.key }.reduce(into: [Int: Int]()) { passedByList, opened in
+				passedByList[opened.key] = reenterings.callDeclarations.list(opened.key, leavingOut: { declaration in
+					let labelsByType = opened.value.contains(declaration.calledSeam) ? labelsCarried.byType : labelsCarried.byTypeThroughPlace[PlaceOfLibrary(declaration.reenteredPlace), default: [:]]
+					return [declaration.declaringType, declaration.callingType].contains { labelsByType[$0]?.contains(declaration.property.label) == true }
 				}, work: &workInOrder)
 			}
 		}
