@@ -217,7 +217,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for rooms in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryWhoseTypesEachOpenALibraryType(rooms))[.listingPlacesInTrees, default: 0])
 		}
-		#expect(work == [444, 1_532, 5_628])
+		#expect(work == [435, 1_511, 5_583])
 	}
 
 	/// `Room` builds N library types, and what fills the place beneath each builds `Room` again, so each call enters the fill of
@@ -232,9 +232,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		#expect(work.map { $0[.findingSeamWays, default: 0] } == [290, 1_602, 10_370])
 		// 16 labels a way at each size. With the fills on each way told apart, it was 23, 31 and 47.
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_692, 26_412, 170_076])
-		// 12 levels and labels a way at each size. With the levels of each way listed anew, it was 23, 30 and 35.
-		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [3_166, 19_242, 128_578])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [4_572, 25_656, 164_976])
+		// 9, 9 and 10 levels and labels a way. With the levels of each way listed anew, it was 23, 30 and 35.
+		#expect(work.map { $0[.findingValuesOfLaterRounds, default: 0] } == [2_484, 15_034, 100_326])
 	}
 
 	/// N shelves in a row each hold a place whose fill opens the first of them again, so N² ways lead to the place of `Room`, and
@@ -248,7 +248,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryOfShelvesWhoseFillsLeadBackToTheRoom(shelves))[.hashingFormsOfSeamWays, default: 0])
 		}
 		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924.
-		#expect(work == [152, 4_082, 33_340])
+		#expect(work == [114, 3_437, 28_575])
 	}
 
 	/// N screens each hold four services of the hub that opens them and a library's bar whose place the hub fills again. A route
