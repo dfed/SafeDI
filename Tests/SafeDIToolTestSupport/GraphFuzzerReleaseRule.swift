@@ -39,11 +39,6 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	/// Generated code hands a place’s builder a value more than the older release’s does. A value less, or another one, isn’t
 	/// explained. The rule doesn’t say that the added value is the right one.
 	case builderIsHandedAnotherValueToo = "builder-is-handed-another-value-too"
-	/// Generated code reaches a builder through other functions of its own than the older release’s does. The builder is the
-	/// same one: the one handed in under the same label, for the same property of the same type, on a way that passes that
-	/// type equally often. One that builds an equal value for another property is another builder, and so is the one of an
-	/// earlier round of a loop.
-	case builderIsReachedThroughOtherFunctions = "builder-is-reached-through-other-functions"
 
 	/// The rules in force: none until the maintainer has confirmed them. A graph that only a rule not in force would explain
 	/// stays class F.
@@ -53,39 +48,22 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 		lhs.rawValue < rhs.rawValue
 	}
 
-	/// The property that a place’s builder is declared for, and the round of a loop it stands for.
-	struct DeclaredProperty: Equatable {
-		/// `Row.badge`.
-		let name: String
-		/// How often the labels that lead to the place pass the property’s type, each time once more round a loop. A type may
-		/// hold what an earlier round built, so the builders of two rounds are two, though declared once.
-		let round: Int
-	}
-
-	/// What the rules read of one release’s generated code: the property of a place, by the name of the probe that supplies
-	/// its builder and the place’s name, the labels that lead to it.
-	typealias DeclaredPropertyOfPlace = (_ probe: String, _ place: String) -> DeclaredProperty?
-
 	/// The rules among `rules` that together explain every one of `differences`, or `nil` where a difference is left that none
 	/// of them explains or the graph’s other probes don’t vouch for it.
 	/// - Parameters:
 	///   - differences: The comparison's, with those it leaves out beside samples of different places.
 	///   - probes: Every probe the comparison ran.
-	///   - older: The properties of the older release’s generated code.
-	///   - current: The properties of this tree’s generated code.
 	static func explaining(
 		_ differences: [DifferentialValueDifference],
 		among rules: Set<GraphFuzzerReleaseRule>,
 		probes: [DifferentialValueProbe],
-		older: DeclaredPropertyOfPlace,
-		current: DeclaredPropertyOfPlace,
 	) -> Set<GraphFuzzerReleaseRule>? {
 		let typesAPersonCalls = Set(probes.map(\.name).filter { !isCalledByGeneratedCodeAlone(probe: $0) }.map(calledType(ofProbe:)))
 		var explaining = Set<GraphFuzzerReleaseRule>()
 		for difference in differences {
 			guard isCalledByGeneratedCodeAlone(probe: difference.probe),
 			      typesAPersonCalls.contains(calledType(ofProbe: difference.probe)),
-			      let rule = rules.sorted().first(where: { $0.explains(difference, older: older, current: current) })
+			      let rule = rules.sorted().first(where: { $0.explains(difference) })
 			else {
 				return nil
 			}
@@ -116,22 +94,12 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 
 	// MARK: Private
 
-	private func explains(_ difference: DifferentialValueDifference, older: DeclaredPropertyOfPlace, current: DeclaredPropertyOfPlace) -> Bool {
+	private func explains(_ difference: DifferentialValueDifference) -> Bool {
 		switch self {
 		case .builderIsHandedAnotherValueToo:
 			// The builder's first argument is `handed0`, and the values it holds stand beneath it, one line for each.
 			guard difference.knownRight == Self.absent, difference.feature != Self.absent else { return false }
 			return difference.path.suffix(2).contains { $0.wholeMatch(of: #/handed\d+/#) != nil }
-		case .builderIsReachedThroughOtherFunctions:
-			guard let olderSample = Self.sample(in: difference.knownRight), let currentSample = Self.sample(in: difference.feature),
-			      olderSample.line == currentSample.line,
-			      olderSample.place != currentSample.place,
-			      Self.suppliedLabel(ofPlace: olderSample.place) == Self.suppliedLabel(ofPlace: currentSample.place),
-			      let olderProperty = older(difference.probe, olderSample.place)
-			else {
-				return false
-			}
-			return olderProperty == current(difference.probe, currentSample.place)
 		}
 	}
 
@@ -145,16 +113,5 @@ enum GraphFuzzerReleaseRule: String, CaseIterable, Comparable, Sendable {
 	/// The type whose initializer or mock the probe calls: `Screen` of `Screen(badge: …)` and of `Screen.mock()`.
 	private static func calledType(ofProbe probe: String) -> Substring {
 		probe.prefix { $0 != "(" && $0 != "." }
-	}
-
-	/// The line of a sample without the name of the place whose builder made it, and that name.
-	private static func sample(in line: String) -> (line: String, place: String)? {
-		guard let match = line.firstMatch(of: #/ \(sample ([^()]+)\)/#) else { return nil }
-		return (line.replacingCharacters(in: match.range, with: ""), String(match.1))
-	}
-
-	/// The label the builder of a place was handed in under.
-	private static func suppliedLabel(ofPlace place: String) -> String? {
-		place.components(separatedBy: " > ").first
 	}
 }

@@ -225,12 +225,6 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		return { source.probeNamesByEntry(generatedFiles: $0, seed: fixture.seed) }
 	}
 
-	/// The property that the builder of a place is declared for in a release's generated files for `fixture`. A drawn corpus
-	/// calls nothing that only generated code calls, so it has no such place.
-	func declaredProperties(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> GraphFuzzerReleaseRule.DeclaredPropertyOfPlace {
-		try loopMatrixSource(of: fixture)?.declaredProperties(generatedFiles: generatedFiles, seed: fixture.seed) ?? { _, _ in nil }
-	}
-
 	/// The source that a listed corpus writes `fixture` from, or `nil` for a drawn corpus.
 	private func loopMatrixSource(of fixture: GraphFuzzerFixture) throws -> GraphFuzzerLoopMatrixSource? {
 		switch self {
@@ -453,7 +447,6 @@ enum GraphFuzzerReleaseAnnotation: String, CaseIterable, Comparable, Sendable {
 	case newGeneratedWarning = "new-generated-warning"
 	/// The graph differs from the older release, and a rule explains it (`GraphFuzzerReleaseRule`): class B.
 	case builderIsHandedAnotherValueToo = "builder-is-handed-another-value-too"
-	case builderIsReachedThroughOtherFunctions = "builder-is-reached-through-other-functions"
 
 	static func < (lhs: Self, rhs: Self) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -958,7 +951,7 @@ enum GraphFuzzerReleaseAcceptance {
 				}
 				let comparedVerdict = Self.verdict(verdict, comparing: result)
 				let fixture = try corpus.fixture(forSeed: seed)
-				if case let .success(comparison) = result, let explaining = try await rulesExplaining(comparison, ofGraphWith: comparedVerdict, fixture: fixture, corpus: corpus, graph: graph, probes: probes, older: older, current: current, among: rules, filesToDelete: &filesToDelete) {
+				if case let .success(comparison) = result, let explaining = try await rulesExplaining(comparison, ofGraphWith: comparedVerdict, fixture: fixture, corpus: corpus, probes: probes, older: older, current: current, among: rules, filesToDelete: &filesToDelete) {
 					verdicts.append((seed, Self.verdict(comparedVerdict, explainedBy: explaining)))
 				} else {
 					verdicts.append((seed, comparedVerdict))
@@ -1009,7 +1002,6 @@ enum GraphFuzzerReleaseAcceptance {
 		ofGraphWith verdict: GraphFuzzerReleaseVerdict,
 		fixture: GraphFuzzerFixture,
 		corpus: GraphFuzzerReleaseAcceptanceCorpus,
-		graph: DifferentialValueGraph,
 		probes: [DifferentialValueProbe],
 		older: GraphFuzzerRelease,
 		current: GraphFuzzerRelease,
@@ -1017,7 +1009,7 @@ enum GraphFuzzerReleaseAcceptance {
 		filesToDelete: inout [URL],
 	) async throws -> Set<GraphFuzzerReleaseRule>? {
 		guard !rules.isEmpty, verdict.isBreakOfValuesAlone,
-		      let explaining = try rulesExplaining(comparison, of: fixture, corpus: corpus, graph: graph, probes: probes, among: rules)
+		      let explaining = GraphFuzzerReleaseRule.explaining(comparison.differencesBeyondLaterLazyInstances, among: rules, probes: probes)
 		else {
 			return nil
 		}
@@ -1030,7 +1022,7 @@ enum GraphFuzzerReleaseAcceptance {
 		let comparedVerdict = Self.verdict(reversedVerdict, comparing: .success(reversedComparison))
 		switch comparedVerdict.verdictClass {
 		case .valuesAgree where comparedVerdict.lostParameters.isEmpty, .valuesDiffer where comparedVerdict.isBreakOfValuesAlone:
-			return try rulesExplaining(reversedComparison, of: reversed, corpus: corpus, graph: reversedGraph, probes: reversedProbes, among: rules).map(explaining.union)
+			return GraphFuzzerReleaseRule.explaining(reversedComparison.differencesBeyondLaterLazyInstances, among: rules, probes: reversedProbes).map(explaining.union)
 		case .valuesAgree, .valuesDiffer, .olderReleaseRejects, .currentRejects, .currentDoesNotCompile, .currentDrawsNewGeneratedWarning, .currentTraps, .valuesNotCompared:
 			return nil
 		}
@@ -1045,25 +1037,9 @@ enum GraphFuzzerReleaseAcceptance {
 			switch rule {
 			case .builderIsHandedAnotherValueToo:
 				.builderIsHandedAnotherValueToo
-			case .builderIsReachedThroughOtherFunctions:
-				.builderIsReachedThroughOtherFunctions
 			}
 		}
 		return verdict
-	}
-
-	private static func rulesExplaining(
-		_ comparison: DifferentialValueComparison,
-		of fixture: GraphFuzzerFixture,
-		corpus: GraphFuzzerReleaseAcceptanceCorpus,
-		graph: DifferentialValueGraph,
-		probes: [DifferentialValueProbe],
-		among rules: Set<GraphFuzzerReleaseRule>,
-	) throws -> Set<GraphFuzzerReleaseRule>? {
-		func declaredProperties(of path: DifferentialValuePath) throws -> GraphFuzzerReleaseRule.DeclaredPropertyOfPlace {
-			try corpus.declaredProperties(of: fixture, generatedFiles: path.modules.reduce(into: [:]) { files, module in files.merge(module.generatedFiles) { first, _ in first } })
-		}
-		return try GraphFuzzerReleaseRule.explaining(comparison.differencesBeyondLaterLazyInstances, among: rules, probes: probes, older: declaredProperties(of: graph.knownRight), current: declaredProperties(of: graph.feature))
 	}
 
 	// MARK: Running a release
