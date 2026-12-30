@@ -145,6 +145,8 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 		case libraryBeneath
 		/// As `libraryBeneath`, with two errors at once.
 		case libraryBeneathTwoErrors
+		/// As `libraryBeneath`, with a second type that reads the lamp, whose error names the same receive.
+		case libraryBeneathTwoReaders
 
 		var errors: [String] {
 			switch self {
@@ -162,6 +164,11 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 					Self.errorOfFill(readBy: "Pane3", lamp: 1, callOfRoom: 2, by: "Town", in: "Towns"),
 					Self.errorOfFill(readBy: "Town", lamp: 2, callOfRoom: 2, by: "Street2", in: "Streets") + " With only the receives that these errors name, `window` of `Room1` stays `nil`. To fill it too, declare `@Received let lamp1: Lamp1` on `Room1` and `@Received let lamp1: Lamp1` on `Room3`.",
 				]
+			case .libraryBeneathTwoReaders:
+				[
+					Self.errorOfFill(readBy: "Pane2", lamp: 1, callOfRoom: 3, by: "Town", in: "Towns"),
+					Self.errorOfFill(readBy: "Plant", lamp: 1, callOfRoom: 3, by: "Town", in: "Towns") + " With only the receives that these errors name, `window` of `Room1` stays `nil`. To fill it too, declare `@Received let lamp1: Lamp1` on `Room1` and `@Received let lamp1: Lamp1` on `Room2`.",
+				]
 			}
 		}
 
@@ -171,7 +178,7 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 			case .oneTown: ["Room1", "Room2"]
 			case .barnsWithShelves: ["Room1", "Room2", "Room3"]
 			case .twoTowns: ["Room2"]
-			case .libraryBeneath, .libraryBeneathTwoErrors: ["Room1"]
+			case .libraryBeneath, .libraryBeneathTwoErrors, .libraryBeneathTwoReaders: ["Room1"]
 			}
 		}
 
@@ -180,8 +187,8 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 			switch (self, followedAdvice) {
 			case (_, .none), (.oneTown, .first), (.barnsWithShelves, .first), (.twoTowns, .first): [:]
 			case (.oneTown, .all), (.barnsWithShelves, .all), (.twoTowns, .all): [1: [1], 2: [2], 3: [3]]
-			case (.libraryBeneath, .first): [3: [1]]
-			case (.libraryBeneath, .all): [1: [1], 2: [1], 3: [1]]
+			case (.libraryBeneath, .first), (.libraryBeneathTwoReaders, .first): [3: [1]]
+			case (.libraryBeneath, .all), (.libraryBeneathTwoReaders, .all): [1: [1], 2: [1], 3: [1]]
 			case (.libraryBeneathTwoErrors, .first): [2: [1, 2]]
 			case (.libraryBeneathTwoErrors, .all): [1: [1], 2: [1, 2], 3: [1]]
 			}
@@ -193,6 +200,7 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 			case .none: false
 			case .first, .all: true
 			}
+			let hasPlant = self == .libraryBeneathTwoReaders
 			let lampsOfRooms = lampsOfRooms(followedAdvice: followedAdvice)
 			func lampOnBarn(_ number: Int) -> String {
 				isAdvisedFormOnBarn ? Self.lamp(number) : "@Received(onlyIfAvailable: true) public let lamp\(number): Lamp\(number)?"
@@ -226,15 +234,15 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 					Self.type("Town", isLibraryType: true, [Self.street(1), Self.street(3), Self.barnBuilder(1)]),
 					Self.type("Barn1", isLibraryType: true, [lampOnBarn(2), Self.otherTownBuilder]),
 				])
-			case .libraryBeneath:
+			case .libraryBeneath, .libraryBeneathTwoReaders:
 				(3, [
 					Self.pane(1, [Self.otherTownBuilder]),
 					Self.type("Town", isLibraryType: true, [Self.street(1)]),
 					Self.type("OtherTown", isLibraryType: true, [Self.street(2), Self.street(3)]),
 				], [
-					Self.pane(2, [Self.lamp(1)]),
+					Self.pane(2, [Self.lamp(1)] + (hasPlant ? ["@Instantiated public let plant: Plant"] : [])),
 					Self.pane(3, [Self.otherTownBuilder]),
-				])
+				] + (hasPlant ? [Self.type("Plant", [Self.lamp(1)])] : []))
 			case .libraryBeneathTwoErrors:
 				(3, [
 					Self.pane(1, [Self.lamp(2), Self.otherTownBuilder]),
@@ -250,7 +258,7 @@ struct SafeDIToolLibraryAdviceLeavingPlaceNilTests: ~Copyable {
 				numbers.map(declaration).joined(separator: "\n")
 			}
 			let barnOfRoot = switch self {
-			case .oneTown, .twoTowns, .libraryBeneath, .libraryBeneathTwoErrors: [String]()
+			case .oneTown, .twoTowns, .libraryBeneath, .libraryBeneathTwoErrors, .libraryBeneathTwoReaders: [String]()
 			case .barnsWithShelves: ["@Instantiated public let barn3: Barn3"]
 			}
 			let text = """

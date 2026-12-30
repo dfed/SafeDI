@@ -846,7 +846,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	}
 
 	/// The library types are settled once with the innermost place left `nil`, then once more with none, as the required place
-	/// around them all asks for.
+	/// around them all asks for. That is an error whose advice declares a receive, so they are settled again with it declared.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPlacesLeftNilInProportionToFills_whenRequiredPlaceNeverAskedForBeforeIsAroundThemAll() async throws {
@@ -857,7 +857,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
 			}
 		}
-		#expect(steps == [112, 240, 496])
+		#expect(steps == [184, 352, 688])
 	}
 
 	/// Each `Town` of a ring leaves its places `nil`, or one does and the ring leads back to it through the others. Either way each
