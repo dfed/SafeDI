@@ -165,6 +165,43 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		)
 	}
 
+	/// `Loft` fills the place of the `Study` for the `Den` that it opens, and `Entry`, which leads to the ring, does so too without a
+	/// `Loft`. SafeDI 2.4.6 handed the `Loft` in later rounds what `Entry` had made, which has another type, so it never compiled the
+	/// app, whether or not the `Pane` reads what each round makes.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsUnreachableOpenPlace_whenLoopIsEnteredAheadOfTypeThatCarriesItsPlace(paneReadsLamp: Bool, reversed: Bool) async {
+		let modules = Self.app(named: "loop-entered-ahead", of: Self.ringEnteredAheadOfCarrier(paneReadsLamp: paneReadsLamp)).modules(reversed: reversed)
+		await expectUnreachableStudy(in: modules)
+	}
+
+	/// Each `Stage` stands on the way round, and is one more type to look at.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypes_whenLoopIsEnteredAheadOfTypeThatCarriesItsPlace() async {
+		var steps = [Int]()
+		for stageCount in [4, 8, 16] {
+			let work = GenerationWorkTotals()
+			let modules = Self.app(named: "loop-entered-ahead-\(stageCount)", of: Self.ringEnteredAheadOfCarrier(paneReadsLamp: false, stageCount: stageCount)).modules(reversed: false)
+			await GenerationWork.$observer.withValue(work.observer) {
+				await expectUnreachableStudy(in: modules)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [648, 792, 1_080])
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectUnreachableStudy(in modules: [ModuleFixture]) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "[(any Window).self]", in: "App", of: modules)):1: error: SafeDI cannot hand every `Study` in `Porch`’s dependency tree what the caller of `Porch` builds for `window: (any Window)?`: the tree builds `Study` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Porch`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// SafeDI 2.4.6 built these apps with a `nil`, which one module fills.
 	@Test(arguments: Loop.allBuiltBefore, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -203,8 +240,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[459, 603, 891], [495, 639, 927], [567, 711, 999]]),
-		(.roomLeadingBackToItself, [[180, 180, 180], [264, 264, 264], [432, 432, 432]]),
+		(Loop.hallBehindYard, [[504, 648, 936], [564, 708, 996], [684, 828, 1_116]]),
+		(.roomLeadingBackToItself, [[204, 204, 204], [312, 312, 312], [528, 528, 528]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypesAndLabels_whenLoopLeadsThroughManyTypes(loop: Loop, expectedSteps: [[Int]]) async throws {
@@ -230,7 +267,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// The steps grow with the loops, however many types they are entered at: twice the features take no more than twice the steps,
 	/// and those that a larger module takes anyway.
-	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_026, 1_767, 3_249]), (.ringOpenedAtEveryFeature, [954, 1_890, 3_762]), (.homeWithTabs, [834, 1_641, 3_345])])
+	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_101, 1_914, 3_540]), (.ringOpenedAtEveryFeature, [1_053, 2_085, 4_149]), (.homeWithTabs, [873, 1_716, 3_492])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithFeatures_whenLoopIsEnteredAtManyOfThem(manyFeatures: ManyFeatures, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
@@ -271,7 +308,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [211, 399, 775])
+		#expect(steps == [260, 496, 968])
 	}
 
 	// MARK: Apps
@@ -609,6 +646,29 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		)
 	}
 
+	/// Four features in a ring: `Loft`, which sees the next two, opens a `Den`, the `Den` a `Study`, and both open an `Attic`, which
+	/// makes a lamp and opens a `Loft` again, by way of `stageCount` stages. `Entry` opens the `Den` from outside the ring.
+	private static func ringEnteredAheadOfCarrier(paneReadsLamp: Bool, stageCount: Int = 0) -> [Module] {
+		let stages: [Module] = (0..<stageCount).map { index in
+			let isLast = index == stageCount - 1
+			let next = isLast ? opening("Loft", "down", "ErasedInstantiator<(), any Gate>") : opening("Stage\(index + 1)", "next", "ErasedInstantiator<(), any Step\(index + 1)>")
+			return ("Stages\(index)", ["Base"], [feature("Stage\(index)", "Step\(index)", [next])])
+		}
+		return appModules(
+			joining: stages + [
+				("Feature4", ["Base"], [feature("Attic", "Arch", [stages.isEmpty ? opening("Loft", "down", "ErasedInstantiator<(), any Gate>") : opening("Stage0", "down", "ErasedInstantiator<(), any Step0>"), lamp])]),
+				("Feature3", ["Base"], [feature("Study", "Stair", [window, opening("Attic", "ahead", "ErasedInstantiator<(), any Arch>"), lampIfAvailable])]),
+				("Feature2", ["Base"], [feature("Den", "Way", [opening("Study", "inside", "ErasedInstantiator<(), any Stair>"), opening("Attic", "ahead", "ErasedInstantiator<(), any Arch>")])]),
+				("Feature1", ["Base", "Feature2", "Feature3"], [feature("Loft", "Gate", ["@Instantiated public let right: Instantiator<Den>"])]),
+				("Middle", ["Base", "Feature2", "Feature3"], [type("Entry", "generateDependencyTree: true", holding: [opening("Den", "outside", "ErasedInstantiator<(), any Way>")])]),
+			],
+			declarationsOfBase: stages.indices.map { "public protocol Step\($0): Sendable {}" },
+			porch: "@Instantiated public let gate: Entry",
+			paneReadsLampIfAvailable: true,
+			paneReadsLamp: paneReadsLamp,
+		)
+	}
+
 	private static let window = "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"
 	private static let lamp = "@Instantiated public let lamp: Lamp"
 	private static let lampIfAvailable = "@Received(onlyIfAvailable: true) public let lamp: Lamp?"
@@ -678,8 +738,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	}
 
 	/// The modules of features, with a base beneath them, a library that joins them in its `Porch`, and an app that fills the
-	/// `Window` with a `Pane` that reads the lamp.
-	private static func appModules(joining features: [Module], declarationsOfBase: [String] = [], porch: String..., paneReadsLampIfAvailable: Bool) -> [Module] {
+	/// `Window` with a `Pane` that reads the lamp, or nothing.
+	private static func appModules(joining features: [Module], declarationsOfBase: [String] = [], porch: String..., paneReadsLampIfAvailable: Bool, paneReadsLamp: Bool = true) -> [Module] {
 		let seenByJoined = ["Base"] + features.map(\.name)
 		return [
 			("Base", [], [
@@ -689,9 +749,9 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		] + features + [
 			("Joined", seenByJoined, [type("Porch", "generateDependencyTree: true", holding: porch)]),
 			("App", seenByJoined + ["Joined"], [
-				type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformingTo: "Window", holding: [
+				type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformingTo: "Window", holding: paneReadsLamp ? [
 					paneReadsLampIfAvailable ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp",
-				]),
+				] : []),
 				type("Root", "isRoot: true", holding: [lamp, "@Instantiated public let porch: Porch"]),
 			]),
 		]

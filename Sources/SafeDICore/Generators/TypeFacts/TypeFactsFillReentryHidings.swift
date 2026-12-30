@@ -354,6 +354,9 @@ extension TypeFactsGraph {
 				return known
 			} else {
 				states.declarations.append(states.declarations[index])
+				if states.indicesReceived.contains(index) {
+					states.indicesReceived.insert(states.declarations.count - 1)
+				}
 				states.counterpartNotHandedOn[index] = states.declarations.count - 1
 				states.indicesNotHandedOn.insert(states.declarations.count - 1)
 				return states.declarations.count - 1

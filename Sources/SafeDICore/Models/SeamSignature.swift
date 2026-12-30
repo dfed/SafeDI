@@ -1995,21 +1995,30 @@ public struct SeamSignature: Sendable {
 
 	/// Each scope enum with the enums that SafeDI 2.4.6 made its level lead to, in the order the signature lists them: not one
 	/// beneath a fulfiller’s own level, nor one that leads through a place it never asked for (`sitesBefore()`).
-	func levelsLedToBefore() -> [(key: ScopeEnum.Key, levels: [ScopeEnum.Key])] {
+	/// `carriedLevels` are those of a type that fills a place of a library type called, which that library type’s own level holds.
+	func levelsLedToBefore() -> [(key: ScopeEnum.Key, levels: [ScopeEnum.Key], carriedLevels: [ScopeEnum.Key])] {
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		let keysLeadingToPlaces = Self.keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
 		return scopeEnums.map { scopeEnum in
-			(scopeEnum.key, scopeEnum.cases.compactMap { enumCase in
+			var levels = [ScopeEnum.Key]()
+			var carriedLevels = [ScopeEnum.Key]()
+			for enumCase in scopeEnum.cases {
 				switch enumCase.kind {
 				case .place:
-					nil
+					break
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _):
-					innerKey
-				case let .fill(filledKey, _, innerKey, _, _):
-					filledKey.seamType != scopeEnum.key.describedType && Self.fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) ? innerKey : nil
+					levels.append(innerKey)
+				case let .fill(filledKey, filledEnumType, innerKey, _, _):
+					if filledKey.seamType != scopeEnum.key.describedType, Self.fillsPlaceAskedForBefore(enumCase, placeKey: filledKey, in: enumsByKey, keysLeadingToPlaces: keysLeadingToPlaces) {
+						levels.append(innerKey)
+						if filledEnumType != nil {
+							carriedLevels.append(innerKey)
+						}
+					}
 				}
-			})
+			}
+			return (scopeEnum.key, levels, carriedLevels)
 		}
 	}
 
