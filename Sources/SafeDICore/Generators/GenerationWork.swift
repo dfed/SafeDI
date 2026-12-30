@@ -385,7 +385,7 @@ public struct GenerationWork: Sendable {
 		/// times per module. Those of modules it doesn’t depend on aren’t read.
 		case listingLibraryTypesAModuleSees
 		/// Finding the public mocks of other modules that a module's own mocks call, rather than those which one of them calls
-		/// (`DependencyTreeGenerator.typesCalledDirectly(among:byMockRootsNamed:in:)`): each type with its dependencies
+		/// (`DependencyTreeGenerator.CalledPublicMockWalk`): each type with its dependencies
 		/// twice at most, once to find the calls and once to find the loops that lead through several modules, and, where a target
 		/// graph says what a module sees, the modules that each called mock’s module sees.
 		case findingPublicMocksCalled
