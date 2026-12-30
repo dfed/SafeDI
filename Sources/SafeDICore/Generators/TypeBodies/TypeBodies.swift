@@ -5146,10 +5146,12 @@ extension TypeBody {
 
 /// For the trial with stops alone: whether a value that a loop keeps led to a row, and whether the second run leaves those out.
 public enum RareAnswers {
-	public nonisolated(unsafe) static var foundRowOfKeptValue = false
-	public nonisolated(unsafe) static var leavesOutRowsOfKeptValues = false
+	nonisolated(unsafe) public static var foundRowOfKeptValue = false
+	nonisolated(unsafe) public static var leavesOutRowsOfKeptValues = false
 	static func row<Row>(of row: Row?) -> Row? {
-		if row != nil { foundRowOfKeptValue = true }
+		if row != nil {
+			foundRowOfKeptValue = true
+		}
 		return row
 	}
 }
