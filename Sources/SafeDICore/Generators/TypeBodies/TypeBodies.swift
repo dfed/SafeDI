@@ -2644,13 +2644,14 @@ struct TypeBodies: Sendable {
 				} else {
 					false
 				}
-				let kept: [SeamSignature.ScopeEnum.Key]? = if handsSendableLevel {
+				// The called function's own fills read this level, so it was formed with every level that its places hold
+				// (`levelsHeld(by:of:places:isInLibrarysOwnTree:)`). A function that a closure of this one calls, or that takes one for
+				// what its places hold, builds nothing that leads to an open place, and none such is handed a level.
+				var held: [SeamSignature.ScopeEnum.Key] = if handsSendableLevel {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
-					if !made.within.isEmpty || bodies[body].placeBuilder >= 0 {
-						nil
-					} else if isHandedOnUnchanged {
+					if isHandedOnUnchanged {
 						[]
 					} else {
 						bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
@@ -2658,7 +2659,6 @@ struct TypeBodies: Sendable {
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
-				guard var held = kept else { break }
 				// A level that holds others is made here alone, and only where the library's own levels lead to it, or around an own level
 				// of the library that these show nothing around. So a library has only so many of them, however its types open one
 				// another. Made around the loop once more, any other would hold what the level handed to the function returns anyway.
