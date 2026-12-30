@@ -63,6 +63,14 @@ struct SafeDIToolLibraryFillsPlaceWithItselfTests: ~Copyable {
 		try await compareWithOneModule(Self.fourScreensInALoop(screenWithWindow: place.screen, windowIsOptional: place.isOptional), reversed: reversed, modulesBeneath: nil)
 	}
 
+	/// `Lobby` hands on more values than a call lists one by one, and `Lofts` isn’t told of it. The app’s code read a value from a struct
+	/// that doesn’t have it.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsThePlaceInEveryRound_whenScreenOfModuleThatLibraryIsNotToldOfHandsOnManyValues(windowIsOptional: Bool, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.screenOfManyValuesInALoop(windowIsOptional: windowIsOptional), reversed: reversed, modulesBeneath: nil)
+	}
+
 	/// `Screen0` settles its signature in two passes however many screens the ring has, and each other screen in one.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -168,6 +176,96 @@ struct SafeDIToolLibraryFillsPlaceWithItselfTests: ~Copyable {
 		public final class Root: Instantiable, @unchecked Sendable {
 		    public init(loft: ErasedInstantiator<(), any LoftScreen>) { self.loft = loft }
 		    @Instantiated(fulfilledByType: "Loft") public let loft: ErasedInstantiator<(), any LoftScreen>
+		}
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		app.dependsOnlyOnImports = true
+		return app
+	}
+
+	/// `Lobby` opens `Loft`, which opens `Office`, which opens `Lobby`. `Offices` imports `Lobbies`, and `Lofts` imports `Offices` alone.
+	/// `Lobby` hands on the `Account` it receives, its window and eight values of its own.
+	private static func screenOfManyValuesInALoop(windowIsOptional: Bool) -> LibraryOwnTreeApp {
+		let window = windowIsOptional ? "(any Window)?" : "any Window"
+		let lamps = (0..<8).map { "Lamp\($0)" }
+		var app = LibraryOwnTreeApp(name: "screen-of-many-values-in-a-loop", text: """
+		// module: Base package: shop
+		import SafeDI
+		@Instantiable
+		public final class Account: Instantiable {
+		    public init() {}
+		}
+		public protocol LoftScreen: AnyObject {}
+		public protocol GarageScreen: AnyObject {}
+		public protocol Window: AnyObject {}
+		// module: Lobbies package: shop
+		import Base
+		import SafeDI
+		\(lamps.map { """
+		@Instantiable
+		public final class \($0): Instantiable {
+		    public init() {}
+		}
+		""" }.joined(separator: "\n"))
+		@Instantiable(generateDependencyTree: true)
+		public final class Lobby: Instantiable {
+		    public init(account: Account, \(lamps.map { "\($0.lowercased()): \($0)" }.joined(separator: ", ")), window: \(window), loft: ErasedInstantiator<(), any LoftScreen>, garage: ErasedInstantiator<(), any GarageScreen>) {
+		        self.account = account
+		        \(lamps.map { "self.\($0.lowercased()) = \($0.lowercased())" }.joined(separator: "; "))
+		        self.window = window
+		        self.loft = loft
+		        self.garage = garage
+		    }
+		    @Received public let account: Account
+		\(lamps.map { "    @Instantiated public let \($0.lowercased()): \($0)" }.joined(separator: "\n"))
+		    @Instantiated\(windowIsOptional ? "(onlyIfAvailable: true)" : "") public let window: \(window)
+		    @Instantiated(fulfilledByType: "Loft") public let loft: ErasedInstantiator<(), any LoftScreen>
+		    @Instantiated(fulfilledByType: "Garage") public let garage: ErasedInstantiator<(), any GarageScreen>
+		}
+		// module: Offices package: shop
+		import Base
+		import Lobbies
+		import SafeDI
+		@Instantiable(generateDependencyTree: true)
+		public final class Office: Instantiable {
+		    public init(account: Account, lobby: Instantiator<Lobby>) { self.account = account; self.lobby = lobby }
+		    @Received public let account: Account
+		    @Instantiated public let lobby: Instantiator<Lobby>
+		}
+		// module: Lofts package: shop
+		import Base
+		import Offices
+		import SafeDI
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any LoftScreen).self])
+		public final class Loft: Instantiable, LoftScreen {
+		    public init(account: Account, office: Instantiator<Office>) { self.account = account; self.office = office }
+		    @Received public let account: Account
+		    @Instantiated public let office: Instantiator<Office>
+		}
+		// module: Garages package: shop
+		import Base
+		import SafeDI
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any GarageScreen).self])
+		public final class Garage: Instantiable, GarageScreen {
+		    public init(account: Account) { self.account = account }
+		    @Received public let account: Account
+		}
+		// module: App package: shop
+		import Base
+		import Garages
+		import Lobbies
+		import Lofts
+		import Offices
+		import SafeDI
+		@Instantiable(fulfillingAdditionalTypes: [(any Window).self])
+		public final class Pane: Instantiable, Window {
+		    public init(account: Account) { self.account = account }
+		    @Received public let account: Account
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+		    public init(account: Account, lobby: Instantiator<Lobby>) { self.account = account; self.lobby = lobby }
+		    @Instantiated public let account: Account
+		    @Instantiated public let lobby: Instantiator<Lobby>
 		}
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		app.dependsOnlyOnImports = true
