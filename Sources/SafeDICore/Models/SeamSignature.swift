@@ -3478,9 +3478,10 @@ struct CalledBuilders: Sendable {
 			guard let keys = builderKeysByHoleType[hole.holeType], keys.count > 1 else { continue }
 			let ways = [hole] + hole.waysFromOtherRoot
 			for key in keys where builderKeysByCase[hole.fillCaseKey]?.contains(key) != true && reach.reaches(holeAt: index, from: key) {
-				// The library's plain and `@Sendable` root enums hold the same enums nested by type, so either reaches a place that
-				// only the other's builder leads to: the place says which one does.
-				if ways.contains(where: { $0.scopeSeamType != key.seamType || SeamSignature.ScopeEnum.rootKey(of: $0).isSendable == key.isSendable }) {
+				// The library’s plain and `@Sendable` root enums hold the same enums nested by type, so either reaches a place that
+				// only the other’s builder leads to: the place says which one does. A place that a deeper library hands up says it of
+				// that library’s builders, so its fill keeps the first builder alone.
+				if ways.contains(where: { $0.scopeSeamType == key.seamType && SeamSignature.ScopeEnum.rootKey(of: $0).isSendable == key.isSendable }) {
 					builderKeysByCase[hole.fillCaseKey, default: []].append(key)
 				}
 			}
