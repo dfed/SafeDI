@@ -54,11 +54,10 @@ struct SeamLoopsThroughFills {
 		/// The place that the level leads to.
 		let place: SeamLevelsOfSteps.Place
 
-		/// What is bound on the way round, of the labels that `isIncluded` names. A route reads few of them at most of its frames,
-		/// so what no caller needs isn’t built.
-		func declarationsBetween(ofLabels isIncluded: (String) -> Bool) -> [SeamCycleReentryBetween] {
+		/// What is bound on the way round, but the label that the loop comes back for.
+		func declarationsBetween() -> [SeamCycleReentryBetween] {
 			bound.compactMap { between in
-				between.property.label == closedOnProperty.label || !isIncluded(between.property.label) ? nil : SeamCycleReentryBetween(
+				between.property.label == closedOnProperty.label ? nil : SeamCycleReentryBetween(
 					property: between.property,
 					declaringType: between.declaringType,
 					declarationLocation: between.declarationLocation,
@@ -67,6 +66,17 @@ struct SeamLoopsThroughFills {
 					reenteringType: between.reenteringType,
 				)
 			}
+		}
+
+		/// Tells the loop’s declarations apart from those of loops with another list, while the list is held. Many routes come back
+		/// round one loop with one list. `nil` where it binds nothing.
+		var identityOfDeclarations: IdentityOfDeclarations? {
+			bound.addressOfElements.map { IdentityOfDeclarations(address: $0, declaration: declaration) }
+		}
+
+		struct IdentityOfDeclarations: Hashable {
+			fileprivate let address: UnsafeRawPointer
+			fileprivate let declaration: DeclarationID
 		}
 
 		private let closedOnProperty: Property

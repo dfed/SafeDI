@@ -153,14 +153,16 @@ extension SeamSignature.Hole {
 	private struct IdentityOfFacts: Hashable {
 		/// `nil` where the facts hold what isn't shared.
 		init?(_ facts: FactsOfOtherWay) {
-			guard facts.cycleReentryDeclarations.isEmpty, facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
+			guard facts.reenteringCallDeclarations.isEmpty, facts.declarationsHiddenByFields.isEmpty, facts.typesTakingParameters.isEmpty else { return nil }
 			fields = facts.fields.map(\.identity)
 			uncarriedDeclarations = facts.uncarriedDeclarations.map(\.identity)
+			cycleReentryDeclarations = facts.cycleReentryDeclarations.map(\.identity)
 			reenteringPlaceFields = facts.reenteringPlaceFields.addressOfElements
 		}
 
 		private let fields: [ObjectIdentifier]
 		private let uncarriedDeclarations: [ObjectIdentifier]
+		private let cycleReentryDeclarations: [ObjectIdentifier]
 		private let reenteringPlaceFields: UnsafeRawPointer?
 	}
 
@@ -475,8 +477,13 @@ extension SeamSignature.Hole {
 
 	/// Takes from every way what calls that open a library type again hide of the labels for which `isLeftOut` holds.
 	mutating func leaveOutReenterings(ofLabels isLeftOut: (String) -> Bool) {
-		reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
-		reenteringPlaceFields.removeAll { isLeftOut($0.carried.field.property.label) }
+		// Removing nothing would still copy a list that other ways share, and ways are told apart by the lists they share.
+		if reenteringCallDeclarations.contains(where: { isLeftOut($0.property.label) }) {
+			reenteringCallDeclarations.removeAll { isLeftOut($0.property.label) }
+		}
+		if reenteringPlaceFields.contains(where: { isLeftOut($0.carried.field.property.label) }) {
+			reenteringPlaceFields.removeAll { isLeftOut($0.carried.field.property.label) }
+		}
 		for index in factsOfOtherWays.indices where isLeftOut(factsOfOtherWays[index].label) && !(factsOfOtherWays[index].reenteringCallDeclarations.isEmpty && factsOfOtherWays[index].reenteringPlaceFields.isEmpty) {
 			factsOfOtherWays[index].reenteringCallDeclarations = []
 			factsOfOtherWays[index].reenteringPlaceFields = []
@@ -1021,7 +1028,7 @@ extension SeamSignature.Hole.ReenteringPlaceField {
 
 extension Array {
 	/// Where the list's elements stand, which copies of the list share; `nil` where it has none.
-	fileprivate var addressOfElements: UnsafeRawPointer? {
+	var addressOfElements: UnsafeRawPointer? {
 		isEmpty ? nil : withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
 	}
 }
