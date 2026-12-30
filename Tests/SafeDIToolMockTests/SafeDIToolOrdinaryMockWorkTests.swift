@@ -395,11 +395,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			try await steps.append(cost(ofFiles: ["Screen.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
 		}
 		#expect(steps[0] > 0)
-		if growsValues {
-			#expect(steps[2] - steps[1] <= 4 * (steps[1] - steps[0]), "\(steps)")
-		} else {
-			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
-		}
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	/// Each mocked type opens a loop of its own, so each mock enters places, and what the module declares for them is asked of
@@ -718,12 +714,12 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
-	/// Public mocks that are each forwarded an optional lamp share a loop whose every type renames it, as the optional and as a lamp.
+	/// Mocks that are each forwarded an optional lamp share a loop whose every type renames it, as the optional and as a lamp.
 	/// Marking the renames goes once over the bodies. Each public mock writes the loop’s functions itself, as
 	/// many as in 2.4.6, so the mocks and the types grow apart here.
-	@Test(arguments: [(mocks: 1, links: 0), (mocks: 0, links: 1)])
+	@Test(arguments: [(mocks: 1, links: 0), (mocks: 0, links: 1)], [true, false])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenPublicMocksShareLoopThatRenamesForwardedOptional(growing: (mocks: Int, links: Int)) async throws {
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenMocksShareLoopThatRenamesForwardedOptional(growing: (mocks: Int, links: Int), isPublic: Bool) async throws {
 		var steps = [Int]()
 		for size in [16, 32, 64] {
 			let mocks = 100..<100 + (growing.mocks == 0 ? 16 : size)
@@ -732,7 +728,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				"public final class Lamp {}\n",
 			] + mocks.map { mock in
 				Self.type("Screen\(mock)", ["@Forwarded lamp: Lamp?", "@Instantiated linkBuilder: Instantiator<Link100>"], hasMock: true)
-					.replacing("generateMock: true", with: "generateMock: .public")
+					.replacing("generateMock: true", with: "generateMock: \(isPublic ? ".public" : "true")")
 			} + links.map { link in
 				Self.type("Link\(link)", [
 					"@Received(fulfilledByDependencyNamed:\"lamp\",ofType:Lamp?.self,onlyIfAvailable:true) outerLamp\(link): Lamp?",
@@ -775,7 +771,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 			steps.append(stepsByLinkCount)
 		}
-		#expect(steps == [[235, 875], [1_311, 4_661]])
+		#expect(steps == [[235, 875], [1_312, 4_662]])
 	}
 
 	/// `Page` builds values only if available that nothing builds, in a loop of `Stop`s with one way round through a `Sendable`
