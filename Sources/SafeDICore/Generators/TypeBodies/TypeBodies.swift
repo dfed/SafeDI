@@ -253,6 +253,9 @@ struct TypeBodies: Sendable {
 						bodies[index].calls[call].answers[position] = .level(Int32(bodies[index].levelUses.count))
 						bodies[index].calls[call].forms[position] = [.exists, .isNotSendableWrapper]
 						bodies[index].levelUses.append(TypeBody.LevelUse(level: level, levelMadeAround: values[Int(level)].level, spot: made.spot))
+						if notesValuesLost, let library = bodies[index].library, let holeType = values[Int(level)].level?.keys.last?.holeType {
+							holeTypesEmptyInLaterRounds[library, default: []].insert(holeType)
+						}
 					} else {
 						bodies[index].calls[call].answers[position] = .nothing
 						bodies[index].calls[call].forms[position] = []
@@ -263,6 +266,9 @@ struct TypeBodies: Sendable {
 			for item in bodies[index].items {
 				if case let .place(use) = item.kind, !isHanded(.level(use), in: index), let level = values[Int(bodies[index].levelUses[Int(use)].level)].level, level.isOfPlacesBuiltOnlyIfAvailable {
 					bodies[index].levelUses[Int(use)].levelMadeAround = level
+					if notesValuesLost, let library = bodies[index].library {
+						holeTypesEmptyInLaterRounds[library, default: []].insert(level.keys[level.keys.count - 1].holeType)
+					}
 					bodies[index].levelUses[Int(use)].answer = .nothing
 				}
 			}
@@ -288,16 +294,9 @@ struct TypeBodies: Sendable {
 		})
 	}
 
-	/// Whether some library's own root lacks a level of places built only if available, which stay `nil` there.
-	var leavesOptionalPlacesNil: Bool {
-		levelsLackingAtRoots.contains(where: \.isOfPlacesBuiltOnlyIfAvailable)
-	}
-
 	/// The hole types of the levels that the tree of the library's own root at the position `position` reads where nothing
 	/// can hand it any, for places that something has to build, each with the reason.
-	/// - Parameter leavesNoPlaceNil: Whether places built only if available count as well, since no app relies on a `nil` there
-	///   (`PlacesLeftNil`).
-	func levelsLacking(atRoot position: Int, leavesNoPlaceNil: Bool) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
+	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
 		for row in root.rows {
@@ -305,7 +304,7 @@ struct TypeBodies: Sendable {
 			let holeType = level.keys[level.keys.count - 1].holeType
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
-			} else if leavesNoPlaceNil || !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) || levelsLackedAnew.contains(level), reasons[holeType] == nil {
+			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) || levelsLackedAnew.contains(level), reasons[holeType] == nil {
 				reasons[holeType] = .insideSendableFunction
 			}
 		}
@@ -584,6 +583,9 @@ struct TypeBodies: Sendable {
 	private(set) var libraries = [TypeDescription: TypeBody.Library]()
 	/// The places inside a public mock’s fills, until its bodies are all bound.
 	private var readersInFills = ReadersInFills()
+	/// The hole types of the places built only if available that a later round of a loop finds empty, whatever the library’s caller
+	/// builds for them, by the library.
+	private(set) var holeTypesEmptyInLaterRounds = [TypeDescription: Set<SeamSignature.HoleType>]()
 	private var indexByValue = [TypeBody.ReadValue: Int32]()
 	/// By library.
 	private var typesOfHeldLevels = [TypeDescription: TypesOfHeldLevels]()

@@ -883,6 +883,10 @@ public struct GenerationWork: Sendable {
 	/// Called with the work of a counted step each time the step runs, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?
 
+	/// `observer` for the work of a library's module that a run asks which places a later round of a loop leaves `nil`, which
+	/// is that module's own work done once more.
+	@TaskLocal public static var observerOfAskedModules: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?
+
 	/// What `work` returns, run with no `observer`: work a test's check does, which no run does, so the tests that count a
 	/// run's work count none of it. A synchronous scope of a task-local value inlined into an async function aborts a
 	/// release build of SafeDI's tests compiled one file at a time with Swift 6.2 on Linux ("freed pointer was not the last
