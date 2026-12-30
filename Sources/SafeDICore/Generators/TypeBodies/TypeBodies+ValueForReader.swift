@@ -248,8 +248,8 @@ extension TypeBodies {
 	/// The instances of a lazy wrapper to hand to the types that a mock’s root builds and that read it only if available, where a
 	/// type beneath the mocked type requires the wrapper as an optional, so that the mock makes it. An app gives such a reader
 	/// `nil`, since a wrapper that may be `nil` gives no instance, and so does the mock, until a test sets what the wrapper
-	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value. Which readers then get it is
-	/// 2.4.6’s answer (`WaysOfSetInstances`).
+	/// makes (`ReadForm.isOnlyWhereSet`). A label that the mocked type declares itself is that value. `WaysOfSetInstances` says
+	/// which readers then get it.
 	///
 	/// A `@Sendable` function and an `actor` get `nil` all the same: SafeDI doesn’t know whether the instance is `Sendable`, and
 	/// Swift refuses both for one that isn’t. A wrapper that a public mock is passed gives its instance to no reader, as in an app that
@@ -1232,9 +1232,9 @@ extension Property {
 	}
 }
 
-/// Which readers of a lazy wrapper’s instance a mock hands what a test sets (`TypeBodies.instancesThatTestsSet()`): those that
-/// 2.4.6 hands it in either order of the mocked type’s properties, so that no test loses a value. Every other reader gets
-/// `nil`, as in an app.
+/// Which readers of a lazy wrapper’s instance a mock hands what a test sets (`TypeBodies.instancesThatTestsSet()`). An app gives
+/// such a reader `nil`, so the fewer a mock serves, the nearer it is to an app. The rule starts from the readers that 2.4.6
+/// serves in either order of the mocked type’s properties, and doesn’t serve exactly those.
 ///
 /// A public mock hands it to each. So does any other mock where a type beneath the mocked type makes the value at once and hands
 /// it to the same reader. Else only a dependency loop gets it, on which some type reads the value or hands it on to another type
@@ -1242,9 +1242,10 @@ extension Property {
 /// loop then gets it to hand it to the loop, where it or a type beneath it builds types on the loop through two properties, or
 /// where nothing makes the value and the mocked type hands it to a loop directly too.
 ///
-/// `GraphFuzzerSetLazyMockValueInLoopDraw` lists what 2.4.6 does for each way into a loop. No simpler rule gives the same: its
-/// answer follows from which functions a mock shared between the calls of a loop. Where two types on a loop read the value, a
-/// mock here hands it to a few readers that 2.4.6 gives `nil`, and never the reverse.
+/// `GraphFuzzerSetLazyMockValueInLoopDraw` lists the ways into a loop with one reader, for which the answer is 2.4.6’s: it
+/// follows from which functions a mock shared between the calls of a loop. In other loops, such as those of a type that builds
+/// itself, with two readers, or with a type between the mocked type and the loop, a mock here leaves out some readers that 2.4.6
+/// serves, and serves a few that 2.4.6 gives `nil`.
 ///
 /// The work grows with the calls of the module’s bodies and what they hand, once per module. An answer takes a few look-ups.
 private struct WaysOfSetInstances {
@@ -1303,7 +1304,7 @@ private struct WaysOfSetInstances {
 				// The mocked type builds each as the loop does, so its readers get what the loop hands them.
 				false
 			} else if readerCount > 1, callCount > 1 {
-				// One reader’s answer is every reader’s here, so none that 2.4.6 serves is left out.
+				// One reader’s answer is every reader’s here, so some get the value that 2.4.6 gives `nil`.
 				handsOn || readsItself && !hasLoopsOwn || !isGiven
 			} else if loopsOwnLeadsToReader, callCount != bodies.count + 1 || Set(bodies).count > 1 {
 				// The loop’s own way hands the reader nothing, and the other ways don’t outweigh it.
