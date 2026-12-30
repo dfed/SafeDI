@@ -460,6 +460,12 @@ struct RootReads {
 		functionByBody[Int(body)] ?? 0
 	}
 
+	/// Whether the function that builds the body of index `body` takes the instance of the row `row` (`Row.takesInstance`). A body
+	/// written in place has no function that takes one.
+	func takesInstance(ofRow row: Int32, inBody body: Int32) -> Bool {
+		functionByBody[Int(body)].map { rows[index(ofRow: row, in: $0)].takesInstance } ?? false
+	}
+
 	/// The body of the function of index `index`.
 	func body(of index: Int) -> TypeBody {
 		bodies[functions[index].body]
@@ -745,6 +751,42 @@ struct RootReads {
 				}
 			}
 		}
+		return made
+	}
+
+	/// What the types of each loop of calls make again for the loop, by the loop's first body (`TypeBody.loopOfCalls`).
+	struct ValuesMadeByLoops {
+		/// The labels of the values that a type of the loop hands the loop itself, in whatever form.
+		fileprivate(set) var labelsByLoop = [Int32: Set<String>]()
+		/// What the types that the loop builds can be instantiated as.
+		fileprivate(set) var typesByLoop = [Int32: Set<TypeDescription>]()
+
+		/// Whether the loop makes `property` again, or a value of its type.
+		func makes(_ property: Property, inLoop loop: Int32) -> Bool {
+			labelsByLoop[loop]?.contains(property.label) == true || typesByLoop[loop]?.contains(property.typeDescription.asInstantiatedType) == true
+		}
+	}
+
+	/// The work grows with the functions that are in a loop and what their calls hand.
+	func valuesMadeByLoops() -> ValuesMadeByLoops {
+		var made = ValuesMadeByLoops()
+		var steps = functions.count
+		for function in functions where bodies[function.body].isInLoopOfCalls {
+			let body = bodies[function.body]
+			made.typesByLoop[body.loopOfCalls, default: []].formUnion(body.scope.instantiable.instantiableTypes)
+			for call in body.calls {
+				let called = bodies[Int(call.body)]
+				guard called.loopOfCalls == body.loopOfCalls else { continue }
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					if case .row = answer {
+						continue
+					}
+					made.labelsByLoop[body.loopOfCalls, default: []].insert(values[Int(called.rows[row].value)].property.label)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .findingCapturesOfRoot)
 		return made
 	}
 

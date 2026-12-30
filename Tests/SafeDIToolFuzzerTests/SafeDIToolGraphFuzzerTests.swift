@@ -10621,7 +10621,6 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedyRelabelLeavesSeamLabelInTwoFormsReason = "An error at a receive that a declaration of its label hides advises relabeling the hiding declaration, which leaves a seam's tree receiving the label in two forms, which a seam rejects (\"Receive `t0Builder` the same way in every type of the tree\"; seed 1935: relabeling `t0Builder: SendableInstantiator<S1935_T0>` on `S1935_T2` leaves `S1935_T1` receiving `t0Builder: Instantiator<S1935_T0>?` and `S1935_T4` receiving `t0Builder: Instantiator<S1935_T0>`)"
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
-	static let loopLazyWrapperCapturedByASendableBuilderReason = "A `Sendable` builder in a loop captures a `LazilyInstantiated` declared above it (Intended: SafeDI leaves this to the compiler, which reports the capture; accepted only while the last stable release refuses the graph for the same value, 2.4.6 with an error of its own, which release acceptance checks: `GraphFuzzerRefusedLazyCapture`)"
 
 	/// Why a graph remedied as SafeDI advises does not compile: the advice declares a loop's builder as `SendableInstantiator`,
 	/// and the function that is then `@Sendable` captures a `LazilyInstantiated` the advice does not name. Release 2.4.6
@@ -10883,11 +10882,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
-		),
-		GraphFuzzerKnownIssue(
-			reason: loopLazyWrapperCapturedByASendableBuilderReason,
-			signatures: GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.map { .compilerError(containing: $0.compilerErrorText) },
-			seeds: GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.map(\.seed),
 		),
 		GraphFuzzerKnownIssue(
 			reason: remedyLeavesLazyWrapperCapturedReason,

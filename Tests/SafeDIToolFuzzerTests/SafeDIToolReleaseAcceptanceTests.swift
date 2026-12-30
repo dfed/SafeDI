@@ -936,13 +936,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
-	func refusedLazyCapture_hasNoProblem_whenOlderToolRefusesTheGraphForTheCapturedValue() throws {
-		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
-		let older = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: Self.refusal(of: capture)))
-		#expect(try capture.problem(in: Self.verdict(older: older, current: Self.runCapturing(capture))) == nil)
-	}
-
-	@Test
 	func listedSeed_accountsForItsBreak_onlyWhenTheDetailsAreTheExpectedOnes() throws {
 		let listedSeed = try #require(Self.lazyValuesCapturedBySendableBuilders.first)
 		let expectedDetails = try #require(listedSeed.expectedDetails)
@@ -1012,28 +1005,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 			digests.keys.map { "\(corpus.rawValue) \($0)" }
 		})
 		#expect(digested == listed)
-	}
-
-	@Test
-	func refusedLazyCapture_hasNoProblem_whenTheCompilerReportsTheCaptureInTheOlderReleasesCodeToo() throws {
-		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
-		#expect(try capture.problem(in: Self.verdict(older: Self.runCapturing(capture), current: Self.runCapturing(capture))) == nil)
-	}
-
-	@Test
-	func refusedLazyCapture_hasAProblemBesideTheBreak_whenOlderReleaseBuildsTheGraph() throws {
-		// The planted fault: an app the older release builds, whose code now captures a lazy value.
-		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
-		let verdict = try Self.verdict(older: .cleanRun(), current: Self.runCapturing(capture))
-		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: capture.compilerErrorText))
-		#expect(capture.problem(in: verdict) == Self.problem(of: capture, verdictClass: "D"))
-	}
-
-	@Test
-	func refusedLazyCapture_hasAProblem_whenOlderToolRefusesTheGraphForAnotherReasonToo() throws {
-		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
-		let older = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: "\(Self.refusal(of: capture))\nerror: Dependency cycle detected"))
-		#expect(try capture.problem(in: Self.verdict(older: older, current: Self.runCapturing(capture))) == Self.problem(of: capture, verdictClass: "A/tool"))
 	}
 
 	@Test
@@ -1588,13 +1559,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		var mockProbeCount = 0
 		var comparedSeedSum = GraphFuzzerSeedSetSum()
 		var comparedSeedCount = 0
-		let lazyCaptures = configuration.corpus == .base ? GraphFuzzerRefusedLazyCapture.baseCorpusCaptures : []
 		for (seed, verdict) in verdicts {
-			// The corpus accepts the compiler's message about these graphs only while the older release refuses them.
-			if let problem = lazyCaptures.first(where: { $0.seed == seed })?.problem(in: verdict) {
-				report.append("failure \(seed) lazy-capture \(problem)")
-				Issue.record(Comment(rawValue: problem))
-			}
 			if let problem = verdict.trapListProblem(ofSeed: seed) {
 				report.append("stale \(seed) trap \(problem)")
 				Issue.record(Comment(rawValue: problem))
@@ -1775,30 +1740,6 @@ struct SafeDIToolReleaseAcceptanceTests {
 		// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
 		private let lock = NSLock()
 		nonisolated(unsafe) private var unsafeRecorded = Set<CheckIssue>()
-	}
-
-	/// An error of an older release's tool about `capture`.
-	private static func refusal(of capture: GraphFuzzerRefusedLazyCapture) -> String {
-		"/scratch/Fixture/App.swift:36:2: error: @Received property `\(capture.label): \(capture.instanceTypeName)` cannot be received inside a `@Sendable` function, \(capture.olderReleaseErrorText) on `Root`"
-	}
-
-	/// A run whose generated code does not compile for `capture`.
-	private static func runCapturing(_ capture: GraphFuzzerRefusedLazyCapture) -> GraphFuzzerReleaseRun {
-		.compiledRun(exitCode: 1, stderr: "/scratch/Generated/Root+SafeDI.swift:9:4: error: \(capture.compilerErrorText)")
-	}
-
-	private static func problem(of capture: GraphFuzzerRefusedLazyCapture, verdictClass: String) -> String {
-		"Seed \(capture.seed) captures `\(capture.label)` in a `@Sendable` closure, which the base corpus accepts only while the older release refuses the graph for it, but the older release does not (class \(verdictClass)). Remove it from `GraphFuzzerRefusedLazyCapture.baseCorpusCaptures`."
-	}
-
-	/// The verdict on a graph from what each release did with it, before values.
-	private static func verdict(older: GraphFuzzerReleaseRun, current: GraphFuzzerReleaseRun) throws -> GraphFuzzerReleaseVerdict {
-		switch GraphFuzzerReleaseAcceptance.classify(older: older, current: current, probes: noProbes) {
-		case let .decided(verdict):
-			verdict
-		case .comparesValues:
-			throw GraphFuzzerInfrastructureError(description: "Both releases build the graph.")
-		}
 	}
 
 	private static func noProbes(_: [String: String]) -> [DifferentialValueProbe] {

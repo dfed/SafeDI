@@ -20,7 +20,7 @@
 
 /// The wrappers that are not `Sendable` which the `@Sendable` functions of one root would capture
 /// (`ScopeGenerator.NonSendableWrapperCapture`), read from the root's answers, but for those in a loop of types that
-/// `isLeftToTheCompiler(_:of:)` names. Made only for a root whose answers find that
+/// `isLeftToTheCompiler(_:ofBody:)` names. Made only for a root whose answers find that
 /// one may be captured (`RootReads.mayCaptureNonSendableWrapper()`), so a root that captures none pays nothing for it.
 ///
 /// The walk goes breadth first from the root, a body's reads before its calls, its calls in build order and what each hands
@@ -106,6 +106,7 @@ struct RootCaptures {
 	/// Whether the roots are mocks.
 	private let isOfMocks: Bool
 	private let hiddenValues: MockValuesHiddenInLoops
+	private let valuesMadeByLoops: RootReads.ValuesMadeByLoops
 	private var states = [State]()
 	private var visitedBodies = Set<Int>()
 	private var stateByRow = [VisitedRow: Int]()
@@ -133,6 +134,7 @@ struct RootCaptures {
 		self.module = module
 		self.isOfMocks = isOfMocks
 		self.hiddenValues = hiddenValues
+		valuesMadeByLoops = reads.valuesMadeByLoops()
 		visitedBodies.formUnion(roots)
 		states = roots.map { State(body: $0, caller: nil) }
 		var next = 0
@@ -180,7 +182,7 @@ struct RootCaptures {
 						false
 					}
 					let handed = isParameter ? wrapper : handing(wrapper, answering: call.answers[row], to: Int32(row), by: call, in: body, ofIndex: state.body)
-					guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, of: called) else { continue }
+					guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, ofBody: call.body) else { continue }
 					let reached = reach(handed, in: Int(call.body), from: index)
 					for declaration in declarations {
 						states[reached].declarations.append(self.index(of: declaration))
@@ -217,7 +219,7 @@ struct RootCaptures {
 			steps += 1
 			let call = body.calls[Int(use.call)]
 			let handed = handing(declared, answering: .row(passed.row), to: use.row, by: call, in: body, ofIndex: state.body)
-			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
+			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), ofBody: call.body) else { continue }
 			let reached = reach(handed, in: Int(call.body), from: index)
 			if let ownDeclaration {
 				states[reached].declarations.append(self.index(of: ownDeclaration))
@@ -231,7 +233,7 @@ struct RootCaptures {
 			let caller = module.bodies[Int(use.body)]
 			let call = caller.calls[Int(use.call)]
 			let handed = handing(passed, answering: call.answers[Int(use.row)], to: use.row, by: call, in: caller, ofIndex: Int(use.body))
-			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), of: module.bodies[Int(call.body)]) else { continue }
+			guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(Int(use.row), ofBody: call.body) else { continue }
 			let reached = reach(handed, in: Int(call.body), from: index)
 			states[reached].callers.append(index)
 		}
@@ -253,7 +255,7 @@ struct RootCaptures {
 			steps += call.answers.count
 			for (row, answer) in call.answers.enumerated() where answer == .item(spot) {
 				let handed = handing(passed, answering: answer, to: Int32(row), by: call, in: body, ofIndex: state.body)
-				guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, of: module.bodies[Int(call.body)]) else { continue }
+				guard handed.builder != nil || handed.isInLibrarysFunction || !isLeftToTheCompiler(row, ofBody: call.body) else { continue }
 				let reached = reach(handed, in: Int(call.body), from: index)
 				states[reached].callers.append(index)
 			}
@@ -261,10 +263,17 @@ struct RootCaptures {
 	}
 
 	/// Whether SafeDI leaves it to the compiler to report a capture of the plain lazy wrapper that a call outside every
-	/// `@Sendable` function hands the row `row` of `body`: the body’s type is in a loop, and what reads the row reads the instance.
-	/// 2.4.6 builds some of these roots in the Swift 5 language mode, where the capture is a warning.
-	private func isLeftToTheCompiler(_ row: Int, of body: TypeBody) -> Bool {
-		!module.values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && module.isInLoop(typeOf: body)
+	/// `@Sendable` function hands the row `row` of the body of index `index`: the body’s type is in a loop that makes the value
+	/// again, or a value of its type, and what reads the row reads the instance. 2.4.6 builds some of these roots in the Swift 5
+	/// language mode, where the capture is a warning. It builds none whose loop makes neither. A function that takes the instance
+	/// captures no wrapper.
+	private func isLeftToTheCompiler(_ row: Int, ofBody index: Int32) -> Bool {
+		let body = module.bodies[Int(index)]
+		let property = module.values[Int(body.rows[row].value)].property
+		guard !property.propertyType.isNonSendableWrapper, module.isInLoop(typeOf: body) else { return false }
+		// Where the loop has a `Sendable` builder, a plain function calls into it and is not in it itself.
+		let bodyInLoop = module.sendableCopy(of: body).map { module.bodies[$0] } ?? body
+		return reads.takesInstance(ofRow: Int32(row), inBody: index) || valuesMadeByLoops.makes(property, inLoop: bodyInLoop.loopOfCalls)
 	}
 
 	/// The dependency of the type of the body of the index `index` that instantiates `property`, where the module can't build
