@@ -707,8 +707,11 @@ struct SeamCycleReentryMemo {
 	/// Tells each of `holes`, a type’s own places, of the values of a loop that some round’s levels leave out
 	/// (`SeamValuesLeftOutOfLevels`).
 	mutating func tellValuesLeftOutOfLevels(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
-		guard holes.contains(where: { $0.innerSeamType == nil }), let declarations = loopsHandingSendableLevel.declarationsOnLoops(from: root, in: world) else { return }
+		guard holes.contains(where: { $0.innerSeamType == nil }), var declarations = loopsHandingSendableLevel.declarationsOnLoops(from: root, in: world) else { return }
 		for reads in SeamValuesLeftOutOfLevels.Reads.allCases {
+			if reads == .requiringValue {
+				loopsHandingSendableLevel.addStepsBuildingAgain(to: &declarations)
+			}
 			var valuesLeftOut = SeamValuesLeftOutOfLevels(scopeEnums: scopeEnums, of: seamType, bindingOnLoops: declarations, for: reads)
 			valuesLeftOut.tell(&holes)
 			guard valuesLeftOut.handsOnOptionalParameter else { break }

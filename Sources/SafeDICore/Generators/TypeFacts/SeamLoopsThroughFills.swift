@@ -670,6 +670,8 @@ struct SeamLoopsThroughFills {
 		fileprivate(set) var boundByType = [TypeDescription: [(label: String, declaringType: TypeDescription)]]()
 		/// The places of a library type that each fill fills.
 		fileprivate(set) var placesByFillStep = [SeamLevelsOfSteps.Step: [SeamSignature.Hole]]()
+		/// The steps by which the loops build each type of the seam’s own tree again, once `addStepsBuildingAgain(to:)` has found them.
+		fileprivate(set) var stepsBuildingAgainByType = [TypeDescription: Set<SeamLevelsOfSteps.Step>]()
 	}
 
 	/// The declarations on the loops of the tree, or `nil` where no loop can come back through a fill. The tree is read once, and
@@ -766,6 +768,13 @@ struct SeamLoopsThroughFills {
 		}
 		GenerationWork.record(steps, by: .findingValuesLeftOutOfLevels)
 		return declarationsOnLoops
+	}
+
+	/// Adds the steps by which the loops build each type again to `declarationsOnLoops`, which `declarationsOnLoops(from:in:)` found.
+	mutating func addStepsBuildingAgain(to declarationsOnLoops: inout DeclarationsOnLoops) {
+		for type in Set(typeByPart.values) {
+			declarationsOnLoops.stepsBuildingAgainByType[type] = stepsBuildingAgain(type)
+		}
 	}
 
 	private struct LoopsOfTypes {
