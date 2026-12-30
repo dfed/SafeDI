@@ -454,7 +454,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			.flatMap { $0.split(separator: "\n") }
 			.filter { !$0.drop { $0 == " " || $0 == "\t" }.hasPrefix("//") }
 			.joined(separator: "\n")
-		return (code, Self.byteCount(of: moduleInfo, leavingOut: Data(TestTemporaryDirectory.root.path.utf8)))
+		return try (code, Self.byteCount(of: moduleInfo, leavingOut: Data(TestTemporaryDirectory.root.path.utf8)) - Self.byteCountOfChecksums(in: moduleInfo))
 	}
 
 	/// How long `data` is without the places where `path` stands in it. A `.safedi` spells the path of each source file, so
@@ -467,6 +467,15 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			searched = found.upperBound..<data.endIndex
 		}
 		return count
+	}
+
+	/// How many bytes the checksums of the `.safedi` that `data` holds take, its own and one for each module it refers to. A
+	/// checksum takes a byte for every seven bits up to its highest one. It covers the paths of the source files too, so its
+	/// length changes with the folder of each test, and two equal libraries would otherwise differ by a few bytes.
+	private static func byteCountOfChecksums(in data: Data) throws -> Int {
+		let moduleInfo = try ModuleInfoFile.reading(moduleInfoData: data, readingView: true)
+		let checksums = try [#require(moduleInfo.ownEntryChecksum)] + moduleInfo.view.references.map(\.checksum)
+		return checksums.reduce(0) { $0 + max(1, (UInt64.bitWidth - $1.leadingZeroBitCount + 6) / 7) }
 	}
 
 	/// The elements each counted step of `generate` counts over `modules`.
