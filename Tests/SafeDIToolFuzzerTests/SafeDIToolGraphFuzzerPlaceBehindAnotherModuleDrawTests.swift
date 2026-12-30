@@ -77,8 +77,9 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 			for isReversed in [false, true] {
 				#expect(reported.count { $0.gateHoldsBadge == holdsBadge && $0.isReversed == isReversed } >= 3, "badge \(holdsBadge), reversed \(isReversed)")
 			}
-			#expect(reported.contains { $0.streetHoldsHouse == holdsBadge }, "street holds a house \(holdsBadge)")
 		}
+		// The same `Street`s beside a `House`, which SafeDI builds.
+		#expect(draws.count { $0.blockForm.isSendable && !$0.gateIsInStreets && $0.streetHoldsGate && $0.streetHoldsHouse && $0.answer == .handsEveryRoundItsWindow } >= 10)
 	}
 
 	/// Judges every seed of the floor, in one batch of the comparator.
