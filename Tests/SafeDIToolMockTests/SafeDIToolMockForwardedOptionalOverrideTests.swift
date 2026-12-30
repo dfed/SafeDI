@@ -197,6 +197,182 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
+	/// An app builds `Ceiling` and `Rug` above `Room`, which can’t hand them the lamp that it is forwarded: they get the entry or
+	/// nothing, as from SafeDI 2.4.6. `Desk`, which `Room` builds with the same function as the `Desk` beneath `Ceiling`, gets the
+	/// forwarded lamp.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideAloneToTypesAboveMockedType_whenTypeBeneathReadsForwardedValue(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Received", "ceiling", "Ceiling"),
+					("@Instantiated", "corner", "Corner"),
+					("@Instantiated", "desk", "Desk"),
+				]),
+				FixtureType("Corner", properties: [
+					("@Received", "rug", "Rug"),
+				]),
+				FixtureType("Ceiling", properties: [
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", "shelfBuilder", "Instantiator<Shelf>"),
+				]),
+				FixtureType("Rug", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp?.self, onlyIfAvailable: true)"#, "outerLamp", "Lamp?"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#, "readingLamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    print([room.lamp, room.desk.readingLamp, room.ceiling.desk.readingLamp, room.ceiling.shelfBuilder.instantiate().lamp, room.corner.rug.outerLamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "nil", "nil", "nil"]
+			["forwarded", "override", "override", "override", "override"]
+			""",
+		)
+	}
+
+	/// As above, where the mocked type is forwarded a lazy lamp. The entry holds the lamp itself, and replaces the forwarded one for
+	/// the mocked type too, as in 2.4.6. A mock binds the entry in a wrapper of its own for `Ceiling`, under a name apart.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideAloneToTypeAboveMockedType_whenTypeBeneathReadsForwardedLazyValue(reversesProperties: Bool) async throws {
+		let lazyLamp = (#"@Received(fulfilledByDependencyNamed: "lamp", ofType: LazilyInstantiated<Lamp>.self, onlyIfAvailable: true)"#, "readingLamp", "LazilyInstantiated<Lamp>?")
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "LazilyInstantiated<Lamp>?"),
+					("@Forwarded", "lamp_lazilyInstantiated_override", "Int"),
+					("@Received", "ceiling", "Ceiling"),
+					("@Instantiated", "desk", "Desk"),
+				]),
+				FixtureType("Ceiling", properties: [lazyLamp]),
+				FixtureType("Desk", properties: [lazyLamp]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: LazilyInstantiated { Lamp("forwarded") }, lamp_lazilyInstantiated_override: 7), Room.mock(lamp: nil, lamp_lazilyInstantiated_override: 7, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    print([room.lamp, room.desk.readingLamp, room.ceiling.readingLamp].map { $0?.instance.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "nil"]
+			["override", "override", "override"]
+			""",
+		)
+	}
+
+	/// A public mock binds the entry in front of the forwarded lamp only where a type beneath `Room` reads it there: Swift would
+	/// warn of a binding that nothing reads.
+	@Test
+	mutating func mock_bindsOverrideAlone_whenOnlyTypeAbovePubliclyMockedTypeReadsIt() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable
+				public final class Lamp: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Room: Instantiable {
+				    public init(lamp: Lamp?, ceiling: Ceiling) {
+				        self.lamp = lamp
+				        self.ceiling = ceiling
+				    }
+				    @Forwarded let lamp: Lamp?
+				    @Received let ceiling: Ceiling
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Ceiling: Instantiable {
+				    public init(readingLamp: Lamp?) {
+				        self.readingLamp = readingLamp
+				    }
+				    @Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true) let readingLamp: Lamp?
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Room+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Room {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            ceiling: ((Lamp?) -> Ceiling)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                ceiling: ceiling
+		            )
+		        }
+
+		        public var ceiling: ((Lamp?) -> Ceiling)? { __safeDI_storage.ceiling }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                ceiling: ((Lamp?) -> Ceiling)?
+		            ) {
+		                self.ceiling = ceiling
+		            }
+
+		            let ceiling: ((Lamp?) -> Ceiling)?
+		        }
+		    }
+
+		    public static func mock(
+		        lamp: Lamp?,
+		        ceiling: Ceiling? = nil,
+		        lamp_Lamp: Lamp? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Room {
+		        Room.__safeDI_mock(lamp: lamp, ceiling: ceiling, lamp_Lamp: lamp_Lamp, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        lamp: Lamp?,
+		        ceiling: Ceiling? = nil,
+		        lamp_Lamp: Lamp? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Room {
+		        let lamp_Lamp_override: Lamp? = lamp_Lamp
+		        func __safeDI_ceiling(safeDIBuilder: ((Lamp?) -> Ceiling)?) -> Ceiling {
+		            let readingLamp: Lamp? = lamp_Lamp_override // Declared as Ceiling.readingLamp
+		            return if let safeDIBuilder { safeDIBuilder(readingLamp) } else { Ceiling(readingLamp: readingLamp) }
+		        }
+		        let ceiling: Ceiling = if let ceiling { ceiling } else { __safeDI_ceiling(safeDIBuilder: safeDIOverrides.ceiling) }
+		        return Room(lamp: lamp, ceiling: ceiling)
+		    }
+		}
+
+		extension Room {
+		    public enum __safeDI_Room_mock_8BE2C346C1BCA821 {}
+		}
+		#endif
+		""")
+	}
+
 	/// `Vault` declares a lamp that nothing builds, so it gets `nil`, as in an app. The entry, which the mock binds under a name of
 	/// its own beside the forwarded lamp, reaches the `Shelf` beneath `Vault` and the readers of the forwarded lamp, as from
 	/// SafeDI 2.4.6.

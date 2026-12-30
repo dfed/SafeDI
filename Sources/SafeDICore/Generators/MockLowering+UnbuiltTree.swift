@@ -231,13 +231,15 @@ extension ScopeGenerator {
 			guard override.forwardedParameterName != nil, let name = override.nameBesideForwardedValue, !layout.bindings.namesOfValuesUnread.contains(name) else { return nil }
 			return "\(bodyIndent)let \(name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)"
 		}
-		bindingLines += signature.overridesBound(among: overridesRead, leavingOut: unreadNames).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
+		// Only a type beneath the mocked one reads the forwarded value here, so nothing may read it in a public mock either.
+		bindingLines += signature.overridesBound(among: overridesRead, leavingOut: layout.bindings.namesOfValuesUnread).filter { publicMockRoot == nil || $0.forwardedParameterName != nil }.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(overridesSource)\(override.name)\(override.forwardedParameterName.map { " ?? \($0)" } ?? "")"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
 			"\(bodyIndent)let \(signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
-		bindingLines += signature.lazilyInstantiatedBindingLines(leavingOut: unreadNames, indent: bodyIndent)
+		let wrapperNamesUnread = layout.bindings.namesOfValuesUnread.intersection(signature.wrapperNamesBesideForwardedValues.values)
+		bindingLines += signature.lazilyInstantiatedBindingLines(leavingOut: unreadNames.union(wrapperNamesUnread), indent: bodyIndent)
 		bindingLines += layout.bindings.receiverBindingLines
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
