@@ -4800,6 +4800,8 @@ struct TypeBodies: Sendable {
 		// The rows whose level only an instance of another type takes, which the actor then holds.
 		let heldByInstances = Set(toVisit).subtracting(takenByActorsThemselves)
 		var handedValuesInLoop = [RowOfBody]()
+		// The rows whose level some caller reads from a member of a plain level.
+		var readFromPlainLevels = [RowOfBody]()
 		// The rows handed the level that the library’s caller hands over, or one that it stores, both of which the caller may keep.
 		var handedToLibrary = [RowOfBody]()
 		while let taken = toVisit.popLast() {
@@ -4808,6 +4810,9 @@ struct TypeBodies: Sendable {
 			for (caller, call) in callers[taken.body] {
 				let made = bodies[caller].calls[call]
 				let answer = made.answers[taken.row]
+				if case let .level(use) = answer, let (scopeEnum, position) = bodies[caller].levelUses[Int(use)].member, !scopeEnum.key.isSendable, !scopeEnum.cases[position].isHeldInInstantiator {
+					readFromPlainLevels.append(taken)
+				}
 				if case let .level(use) = answer, bodies[caller].levelUses[Int(use)].isOfLevelItself, case .forwarded = bodies[caller].levelUses[Int(use)].answer {
 					handedToLibrary.append(taken)
 				}
@@ -4874,10 +4879,12 @@ struct TypeBodies: Sendable {
 		let mayBeReadUnchecked = takingLevels(from: readUnchecked)
 		let readUncheckedInLoops = heldByActorsInLoops.subtracting(sent)
 		readByClosures.formUnion(takenByActorsThemselves.intersection(mayHoldValues).union(readUncheckedInLoops))
+		let mayComeFromPlainLevels = readByClosures.isEmpty ? [] : takingLevels(from: readFromPlainLevels + handedToLibrary)
 		for taken in readByClosures {
 			bodies[taken.body].rows[taken.row].isReadByClosureForActor = true
 			bodies[taken.body].rows[taken.row].isReadUncheckedForActor = mayBeReadUnchecked.contains(taken) || readUncheckedInLoops.contains(taken)
 			bodies[taken.body].rows[taken.row].isReadByWrappersOfActor = actorsStoppedInLoops.contains(taken.body)
+			bodies[taken.body].rows[taken.row].isReadByLazyPlacesOfActor = mayComeFromPlainLevels.contains(taken)
 		}
 		if !sent.isEmpty || !readByClosures.isEmpty {
 			for index in bodies.indices {

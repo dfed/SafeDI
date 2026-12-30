@@ -109,6 +109,19 @@ struct SafeDIToolGraphFuzzerLoopValueMadeLateDrawTests {
 		}
 	}
 
+	/// `House` enters the loop at the type that makes its lamp late and at the one that leads there. The next round’s level has
+	/// to take the lamp of its round, which no level did before each of the two ways into the loop was looked at.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_whenHouseEntersTheLoopAtTheLateMakerAndAtTheTypeThatLeadsThere() async throws {
+		let draws = [UInt64(2_954), 3_147, 7_884, 8_132, 9_097, 12_746].map(GraphFuzzerLoopValueMadeLateDraw.draw(seed:))
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: draws.map(GraphFuzzerLoopValueMadeLateDraw.graph(of:)))
+		for (draw, outcome) in zip(draws, outcomes) {
+			#expect(Set(draw.entrances) == [.room, .hall] && draw.hall == .afterTheNextType, "Seed \(draw.seed) no longer draws the shape")
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
+		}
+	}
+
 	/// The oracle fails a graph whose probe expects what the graph does not read, so a pass means the values were compared.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

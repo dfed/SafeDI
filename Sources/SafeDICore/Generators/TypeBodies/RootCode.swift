@@ -389,11 +389,15 @@ struct RootCode {
 	/// function builds at once still calls the closure: Swift would take a level that is handed on beside a parameter for the
 	/// parameter’s own.
 	///
+	/// A lazy value that fills a place of the actor goes on calling the closure where the level may come from a plain one
+	/// (`TypeBody.Row.isReadByLazyPlacesOfActor`). Swift then refuses the library, as it refuses SafeDI 2.4.6’s code: an app in the
+	/// Swift 5 language mode could otherwise share an object with the actor without a word from Swift.
+	///
 	/// A level that Swift has to refuse stays in the closure (`TypeBody.Row.isReadByWrappersOfActor`), and so does a mock’s, as it
 	/// may hold a builder that a test goes on using
 	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
 	///
-	/// It reads each answer of the function’s calls once.
+	/// It reads each answer of the function’s calls, and each of its items, once.
 	private func namesOfRowsReadFirst(in index: Int, apartFrom namesAround: Set<String>) -> [Int: String] {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
@@ -416,6 +420,16 @@ struct RootCode {
 			GenerationWork.record(1 + call.answers.count, by: .writingFunctionLines)
 			for answer in call.answers {
 				read(answer)
+			}
+		}
+		// A lazy value of a place that the app fills is made around the level’s member, not around a call. An instantiator there keeps
+		// the member itself.
+		for item in body.items where !item.property.propertyType.isConstant && !item.property.propertyType.isAnyInstantiator {
+			if case let .place(use) = item.kind {
+				GenerationWork.record(1, by: .writingFunctionLines)
+				if case let .row(row) = body.levelUses[Int(use)].answer, !body.rows[Int(row)].isReadByLazyPlacesOfActor {
+					read(.level(use))
+				}
 			}
 		}
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(levelNames[index]).union(memberNames[index])
