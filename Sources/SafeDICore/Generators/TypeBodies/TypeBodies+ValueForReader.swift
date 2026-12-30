@@ -288,6 +288,40 @@ extension TypeBodies {
 		return handed
 	}
 
+	/// What a mock makes for a type that requires it and also offers an override of, since another type declares a value of the
+	/// label that nothing in the module builds: for each type that receives the value only if available, not beneath such a
+	/// declaration, the call of the root that hands it and the item that makes it. An app gives such a type the value made, so
+	/// the mock does wherever no test sets the override. A type that needs the label in another form, itself or beneath it,
+	/// keeps the override alone.
+	///
+	/// The work grows with the items of the roots whose mocks offer such an override and with what their calls hand.
+	func valuesMadeBehindOverrides() -> [(root: Int, call: Int, row: Int, item: Int32, override: Int32)] {
+		var steps = roots.count
+		defer { GenerationWork.record(steps, by: .answeringReadsFromAbove) }
+		var handed = [(root: Int, call: Int, row: Int, item: Int32, override: Int32)]()
+		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
+			let body = bodies[root]
+			steps += body.items.count
+			var itemsByValue = [Property: Int32]()
+			for (index, item) in body.items.enumerated() where item.origin == .madeForTypesBeneath && !item.property.typeDescription.isOptional && itemsByValue[item.property.instanceOrValue] == nil {
+				itemsByValue[item.property.instanceOrValue] = Int32(index)
+			}
+			guard !itemsByValue.isEmpty else { continue }
+			let neededByType = neededFromAbove(by: body)
+			for (index, call) in body.calls.enumerated() {
+				steps += call.answers.count
+				for optionalRow in optionalRows(of: bodies[Int(call.body)]) where !optionalRow.isHiddenByAnyType && body.origin(of: call.answers[optionalRow.row]) == .overrideOfOnlyIfAvailable {
+					guard case let .forwarded(override) = call.answers[optionalRow.row] else { continue }
+					let row = bodies[Int(call.body)].rows[optionalRow.row]
+					let value = values[Int(row.value)]
+					guard !isUnprovided(row), !value.isGivenOnlyByOverride, !Self.isHidden(value, by: neededByType), let item = itemsByValue[value.property.instanceOrValue], item < call.spot else { continue }
+					handed.append((root, index, optionalRow.row, item, override))
+				}
+			}
+		}
+		return handed
+	}
+
 	/// The rows whose value a `@Sendable` function or an `actor` takes, in the body or beneath it. Each row is visited once, from
 	/// the calls of its body.
 	private func rowsTakenBySendableFunctionsAndActors(steps: inout Int) -> Set<RowOfBody> {

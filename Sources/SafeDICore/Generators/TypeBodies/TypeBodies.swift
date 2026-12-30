@@ -339,6 +339,7 @@ struct TypeBodies: Sendable {
 			leaveOutUnusedRows(rowsNotHandedOn)
 			markRowsHiddenFromReaders()
 			leaveOutOverridesOfDeclaredValues()
+			handValuesMadeBehindOverrides()
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -3186,12 +3187,23 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Hands the types beneath a mock's root what the mock makes, behind the override that a test may set
+	/// (`valuesMadeBehindOverrides()`).
+	private mutating func handValuesMadeBehindOverrides() {
+		for (root, call, row, item, override) in valuesMadeBehindOverrides() {
+			bodies[root].overridesBeforeMadeValues[item] = override
+			bodies[root].calls[call].answers[row] = .item(item)
+			bodies[root].calls[call].forms[row].insert(.isBehindOverride)
+		}
+	}
+
 	/// Joins the row of what is read past a type that instantiates a value only if available, where nothing builds it
 	/// (`TypeBody.ReadValue.passesUnprovided`), with the row of what such a type itself gets, or else the row of the value
 	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
 	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
 	/// capture it. So does a body that some mock’s root hands `nil` for the one and an override for the other
-	/// (`leaveOutOverridesOfDeclaredValues()`), and each body that hands the two on.
+	/// (`leaveOutOverridesOfDeclaredValues()`), or an override for the one and what the mock makes behind it for the other
+	/// (`handValuesMadeBehindOverrides()`), and each body that hands the two on.
 	///
 	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
@@ -3215,9 +3227,9 @@ struct TypeBodies: Sendable {
 		for root in roots where bodies[root].offersOverridesOfOnlyIfAvailable {
 			for call in bodies[root].calls {
 				steps += call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer != .nothing {
+				for (row, answer) in call.answers.enumerated() {
 					let called = RowOfBody(body: Int(call.body), row: row)
-					if let own = ownRows[called], call.answers[own] == .nothing {
+					if let own = ownRows[called], answer != .nothing && call.answers[own] == .nothing || call.forms[own].contains(.isBehindOverride) {
 						rowsKeptApart.append(called)
 					}
 				}
