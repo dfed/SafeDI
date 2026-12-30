@@ -61,6 +61,10 @@ struct NumberedLabels {
 		}
 	}
 
+	func contains(_ number: Int) -> Bool {
+		number / 64 < words.count && words[number / 64] & (1 << UInt64(number % 64)) != 0
+	}
+
 	/// The labels of the set that `other` lacks.
 	func subtracting(_ other: Self) -> Self {
 		var rest = self
