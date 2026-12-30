@@ -324,8 +324,19 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		let lines = work.map { $0[.writingFunctionLines, default: 0] }
 		#expect(lines == [156, 724, 3_020, 12_228])
+		// These two steps grow in a straight line with the lines, but the chain's first lines take none of them. At four libraries
+		// that fixed part weighs more than the margin, so they are compared from six on, and held to the exact counts at every size.
+		let countsWithFixedPart: [GenerationWork.Step: [Int]] = [
+			.makingLevelsHoldingOthers: [76, 436, 1_948, 8_068],
+			.answeringReadsFromAbove: [229, 1_225, 5_389, 22_225],
+		]
+		for (step, counts) in countsWithFixedPart {
+			#expect(work.map { $0[step, default: 0] } == counts)
+		}
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
-			let counts = work.map { $0[step, default: 0] }
+			let sizes = (countsWithFixedPart[step] == nil ? 0 : 1)..<work.count
+			let counts = work[sizes].map { $0[step, default: 0] }
+			let lines = lines[sizes]
 			return zip(zip(counts.dropFirst(), counts), zip(lines.dropFirst(), lines)).contains { counts, lines in counts.0 * lines.1 * 10 > counts.1 * lines.0 * 11 }
 		}
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
