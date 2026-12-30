@@ -497,9 +497,9 @@ struct TypeBody: Sendable {
 		/// that may not be `Sendable`, or any value where it is a loop’s: the function takes a closure that reads the level, and
 		/// calls it for each read.
 		var isReadByClosureForActor = false
-		/// Whether that closure’s result isn’t `sending`, since a caller reads the level from a member that doesn’t say so either:
-		/// one of a loop (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or one of another library, whose place holds
-		/// the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
+		/// Whether that closure’s result isn’t `sending`: a caller reads the level once for every actor of a loop
+		/// (`SeamSignature.ScopeEnum.Case.isLevelOfLoopTakenByActor`), or from a member of another library that doesn’t say so
+		/// either, whose place holds the level (`SeamSignature.ScopeEnum.Case.isLevelInPlaceTakenByActor`).
 		var isReadUncheckedForActor = false
 		/// Whether the builders and lazy wrappers of the actor that the body builds call that closure themselves, so that Swift
 		/// refuses the actor (`TypeBodies.actorsWithPlacesAppsMustFill(among:callers:countingStepsIn:)`).
