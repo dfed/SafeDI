@@ -340,6 +340,11 @@ struct TypeBodies: Sendable {
 			markRowsHiddenFromReaders()
 			leaveOutOverridesOfDeclaredValues()
 			leaveOutOverridesBesidePlaces()
+			for (root, call, row, item, override) in valuesMadeBehindOverrides() {
+				bodies[root].overridesBeforeMadeValues[item] = override
+				bodies[root].calls[call].answers[row] = .item(item)
+				bodies[root].calls[call].forms[row].insert(.isBehindOverride)
+			}
 			joinRowsAnsweredAlike()
 			markLoopMembersMadeInSendableFunctions()
 		} else {
@@ -3340,7 +3345,7 @@ struct TypeBodies: Sendable {
 				steps += call.answers.count
 				for (row, answer) in call.answers.enumerated() where answer != .nothing {
 					let called = RowOfBody(body: Int(call.body), row: row)
-					if let own = ownRows[called], call.answers[own] == .nothing {
+					if let own = ownRows[called], call.answers[own] == .nothing || call.forms[own].contains(.isBehindOverride) {
 						rowsKeptApart.append(called)
 					}
 				}

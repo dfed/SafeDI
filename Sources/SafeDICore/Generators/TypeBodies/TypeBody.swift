@@ -1312,6 +1312,9 @@ struct TypeBody: Sendable {
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
+	/// By item of a mock's root that makes a value: which of the values handed to the root is the override that stands before it
+	/// (`TypeBodies.valuesMadeBehindOverrides()`).
+	var overridesBeforeMadeValues = [Int32: Int32]()
 	/// The loops (`TypeBodies.loopsOfTypes()`) in which other types build a mock root's type again, empty for every other body
 	/// and where no type reads a value only if available.
 	var loopsOfMockedType = Set<Int>()
@@ -1565,6 +1568,10 @@ struct ReadForm: OptionSet, Sendable {
 	/// The value is the instance of a lazy wrapper that a mock makes, and is there only where a test sets what makes it
 	/// (`TypeBodies.instancesThatTestsSet()`). Only what a mock’s root hands has this form, never a row.
 	static let isOnlyWhereSet = ReadForm(rawValue: 32)
+	/// The value is one that a mock makes for a type that requires it, and an override that the mock also offers for it stands
+	/// before it where a test sets one (`TypeBodies.valuesMadeBehindOverrides()`). Only what a mock’s root hands has this
+	/// form, never a row.
+	static let isBehindOverride = ReadForm(rawValue: 64)
 }
 
 extension TypeBody.ReadValue {
