@@ -559,6 +559,80 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Upper"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Hall", "Stair"])
 	}
 
+	/// The libraries of the test above, below an app whose `Motor` fills the gate and holds the lamp that a test sets. As in the finished
+	/// app, a fill of its own stands at each cart, in later rounds too, each with that lamp, and each `Stair` holds the token of the
+	/// `Hall` that leads to it.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_buildsEachRoundAsTheFinishedApp_whenAnotherLibrarysCircleOpensItsLevelByAnotherKindOfBuilder(integration: MultiModuleIntegration, isReversed: Bool) async throws {
+		func type(_ name: String, attribute: String = "", conformances: String = "", properties: [String]) -> String {
+			Self.type(name, attribute: attribute, conformances: conformances, initializerAccess: attribute.contains("public") ? "" : "public ", properties: isReversed ? properties.reversed() : properties)
+		}
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {
+			    var lamp: Lamp { get }
+			}
+
+			\(type("Token", properties: []))
+
+			\(type("Lamp", properties: []))
+			"""]),
+			ModuleFixture(name: "Lower", packageName: "shop", swiftFileContentByFilePath: ["Lower.swift": """
+			import Base
+			import SafeDI
+
+			\(type("Cart", attribute: "(generateMock: .public)", properties: ["@Instantiated public let detailBuilder: SendableInstantiator<Search>", "@Instantiated public let gate: any Gate"]))
+
+			\(type("Search", properties: ["@Instantiated public let token: Token", "@Instantiated public let helpBuilder: Instantiator<Shelf>"]))
+
+			\(type("Shelf", attribute: "(generateMock: .public)", properties: ["@Instantiated public let listBuilder: Instantiator<Cart>"]))
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Base
+			import Lower
+			import SafeDI
+
+			\(type("Hall", attribute: "(generateMock: .public)", properties: ["@Instantiated public let token: Token", "@Instantiated public let detailBuilder: SendableInstantiator<Door>"]))
+
+			\(type("Door", attribute: "(generateMock: .public)", properties: ["@Instantiated public let helpBuilder: SendableInstantiator<Stair>", "@Instantiated public let next: Cart"]))
+
+			\(type("Stair", attribute: "(generateMock: .public)", properties: ["@Instantiated public let listBuilder: SendableInstantiator<Hall>", "@Received(onlyIfAvailable: true) public let token: Token?"]))
+			"""], dependencies: ["Base", "Lower"]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Base
+			import SafeDI
+			import Upper
+
+			\(type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: ["@Received public let lamp: Lamp"]))
+
+			\(type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let lamp: Lamp", "@Instantiated public let hall: Hall"]))
+			"""], dependencies: ["Base", "Lower", "Upper"]),
+		]
+		let statements = [
+			"let lamp = Lamp()",
+			"let hall = Home.mock(safeDIOverrides: .init(lamp: { lamp })).hall",
+			"func carts(_ cart: Cart) -> [Cart] { let next = cart.detailBuilder.instantiate().helpBuilder.instantiate().listBuilder.instantiate(); return [cart, next, next.detailBuilder.instantiate().helpBuilder.instantiate().listBuilder.instantiate()] }",
+			"let door = hall.detailBuilder.instantiate()",
+			"let stair = door.helpBuilder.instantiate()",
+			"let laterHall = stair.listBuilder.instantiate()",
+			"let laterDoor = laterHall.detailBuilder.instantiate()",
+			"let gates = (carts(door.next) + carts(laterDoor.next)).map { $0.gate }",
+			"let lampCount = gates.filter { $0.lamp === lamp }.count",
+			"let gateCount = Set(gates.map { ObjectIdentifier($0) }).count",
+			"let holdsItsHallsToken = stair.token === hall.token && laterDoor.helpBuilder.instantiate().token === laterHall.token && hall.token !== laterHall.token",
+			"return \"\\(gateCount) gates, \\(lampCount) with the lamp, \\(holdsItsHallsToken)\"",
+		]
+		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: [
+			.init(name: "circle opened by another kind of builder", modules: modules, integration: integration, probePaths: [
+				.init(name: "gates and tokens of two rounds", expression: "{ () -> String in \(statements.joined(separator: "; ")) }()", expected: "6 gates, 6 with the lamp, true"),
+			]),
+		])
+		#expect(outcomes == [compileVerificationIsEnabled ? .passed : .valuesNotJudged])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_generatesOnce_whenItReadsThePlansOfMocksThatOpenNineDoors() async throws {
