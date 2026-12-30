@@ -241,6 +241,20 @@ struct SeamCycleReentryMemo {
 
 	private var labelsSomeWayLacksByFill = [Int32: Set<String>]()
 
+	/// What the ways to `hole` tell of, found once for each hole: many calls on a route, and many routes, fill one.
+	mutating func labelsTold(onWaysTo hole: SeamSignature.Hole) -> SeamSignature.Hole.LabelsTold {
+		if let known = labelsToldByHole[hole.identity] {
+			return known.labels
+		} else {
+			let labels = hole.labelsTold
+			labelsToldByHole[hole.identity] = (hole, labels)
+			return labels
+		}
+	}
+
+	/// Each with its hole, which holds the identity.
+	private var labelsToldByHole = [ObjectIdentifier: (hole: SeamSignature.Hole, labels: SeamSignature.Hole.LabelsTold)]()
+
 	/// For each frame of a route with `frameCount` frames, the labels whose nearest declaration for the site stands at the frame or
 	/// beneath it, and the site’s own.
 	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, positionsBoundAt: [String: Int], siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {

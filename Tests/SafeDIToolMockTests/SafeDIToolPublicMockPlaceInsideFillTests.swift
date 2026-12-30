@@ -1272,7 +1272,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(stepsFound == [145, 173, 201])
+		#expect(stepsFound == [51, 63, 75])
 	}
 
 	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill

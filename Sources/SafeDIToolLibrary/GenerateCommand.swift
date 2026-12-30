@@ -326,6 +326,7 @@ public struct Generate: AsyncParsableCommand {
 	/// The run that reads no stored block and no projection, after a run that read one threw `error`.
 	private func generateComputingEverySignature(buildLog: BuildLog, afterDiscarding error: any Error, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		errorOfDiscardedRunThatReadStoredBlocks = error
+		GenerationWork.record(1, by: .generatingAgainWithoutStoredBlocks)
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
 		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
