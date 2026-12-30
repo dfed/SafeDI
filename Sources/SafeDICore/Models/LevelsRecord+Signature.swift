@@ -124,9 +124,9 @@ extension LevelsRecord {
 		func declarationsBound(at labels: LabelsNotHanded) -> (areThoseOfItsWay: Bool, notBound: [DeclarationNotHanded]) {
 			guard !declarationsOfSharedLabels.isEmpty else { return (false, []) }
 			let boundByLabel = Dictionary(grouping: labels.declarations.filter { declarationsOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
-			GenerationWork.record(labels.declarations.count + (labels.onlyWay?.typesOnWay.count ?? 0), by: .readingLevelsRecords)
+			GenerationWork.record(labels.declarations.count + (labels.shortestWay?.typesOnWay.count ?? 0), by: .readingLevelsRecords)
 			guard boundByLabel.contains(where: { $0.value.count < (declarationsOfSharedLabels[$0.key] ?? []).count }) else { return (false, []) }
-			if let way = labels.onlyWay {
+			if let way = labels.shortestWay {
 				let declarationsCarried = way.declarationsCarried
 				let declaredOnWay = way.typesOnWay.uniqued().flatMap { sharedDeclarationsByType[$0] ?? [] }.filter { boundByLabel[$0.property.label] != nil && !declarationsCarried.contains($0) }
 				if Set(declaredOnWay) == Set(boundByLabel.values.joined()) {
@@ -195,9 +195,9 @@ extension LevelsRecord {
 		private(set) var replaced = Set<String>()
 		/// Those that the place carries a value under whose property a type farther up a way to it binds too.
 		private(set) var boundAbove = Set<String>()
-		/// The way to the place, where there is one alone.
-		var onlyWay: SeamSignature.Hole? {
-			placesAdded.count == 1 && placesAdded[0].factsOfOtherWays.isEmpty && placesAdded[0].waysFromOtherRoot.isEmpty ? placesAdded[0] : nil
+		/// The shortest way to the place, where one builder leads there: the one whose types a module that reads the record goes by.
+		var shortestWay: SeamSignature.Hole? {
+			placesAdded.count == 1 ? placesAdded[0] : nil
 		}
 
 		private var placesAdded = [SeamSignature.Hole]()
