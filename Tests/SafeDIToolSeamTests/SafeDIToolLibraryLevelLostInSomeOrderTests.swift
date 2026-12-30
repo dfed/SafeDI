@@ -69,7 +69,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	/// `Room` opens a `Shelf` itself and through a `Nook` that a `@Sendable` function builds, and what fills the shelf’s `hat` opens
 	/// `Den`, which holds a `Room` again. The function reads no level that a round makes. SafeDI once made one there where the nook’s
 	/// builder stands first, and what the shelf or the nook makes was left out of it: the filler of `Den`’s `vent` read the app’s
-	/// first lamp in every later round. Where neither makes a value the error still says the same in both orders.
+	/// first lamp in every later round.
 	@Test(arguments: LampMaker.allCases, [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenLoopLeadsThroughSendableFunctionToPlaceThatIsAlsoOpenedOutside(lampMaker: LampMaker, isNookFirst: Bool) async {
 		let modules = Self.modulesOfShelfOnTwoWays(lampMaker: lampMaker, isNookFirst: isNookFirst, nookBuilder: "SendableInstantiator<Nook>", denBuilder: "SendableInstantiator<Den>")
@@ -224,7 +224,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [196, 300, 508] : [897, 1_449, 2_553]))
+		#expect(steps == (isWindowKept ? [196, 300, 508] : [906, 1_458, 2_562]))
 	}
 
 	/// Each `Post` receives the one before it and leads to `East`, so the member for each takes the values of some of the others
@@ -312,7 +312,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [756, 1_060, 1_668, 2_884])
+		#expect(steps == [740, 1_044, 1_652, 2_868])
 	}
 
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.
@@ -327,7 +327,6 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	enum LampMaker: CaseIterable {
 		case shelf
 		case nook
-		case nothing
 	}
 
 	/// `Room` opens a `Shelf` itself and through a `Nook`. What fills the shelf’s `hat` opens `Den`, which holds a `Room` again and has
@@ -342,7 +341,6 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		let (nook, shelf) = switch lampMaker {
 		case .shelf: ([shelfBuilder], ["@Instantiated public let lamp: Lamp", hat])
 		case .nook: (["@Instantiated public let lamp: Lamp", shelfBuilder], ["@Received public let lamp: Lamp", hat])
-		case .nothing: ([shelfBuilder], [hat])
 		}
 		return [
 			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContent: [

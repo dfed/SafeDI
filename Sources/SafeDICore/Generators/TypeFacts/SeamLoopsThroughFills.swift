@@ -771,9 +771,12 @@ struct SeamLoopsThroughFills {
 	}
 
 	/// Adds the steps by which the loops build each type again to `declarationsOnLoops`, which `declarationsOnLoops(from:in:)` found.
+	/// A step of a type outside the loop only enters it, so the level that it opens is the first round’s own.
 	mutating func addStepsBuildingAgain(to declarationsOnLoops: inout DeclarationsOnLoops) {
-		for type in Set(typeByPart.values) {
-			declarationsOnLoops.stepsBuildingAgainByType[type] = stepsBuildingAgain(type)
+		let loopByPart = findLoopsOfTypes().loopByPart
+		let loopsByType = partsByType.mapValues { parts in Set(parts.map { loopByPart[$0] }) }
+		for (type, loops) in loopsByType {
+			declarationsOnLoops.stepsBuildingAgainByType[type] = stepsBuildingAgain(type).filter { loopsByType[$0.type]?.isDisjoint(with: loops) == false }
 		}
 	}
 

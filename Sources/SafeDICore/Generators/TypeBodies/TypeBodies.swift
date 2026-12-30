@@ -151,19 +151,57 @@ struct TypeBodies: Sendable {
 		}
 	}
 
+	/// Whether a type on some way to the places of a level that `level` holds makes a value beside what fills those places, which
+	/// the ways hand on. What the app fills is handed the values of its own case in the round that opens it, while what fills a
+	/// place of a called library type hands them no further. A builder that is received from a loop is refused where the caller’s
+	/// module is generated, so none counts. The levels of a library type are read once for each that calls it.
+	private mutating func bindsValues(onWaysTo level: TypeBody.Level, in library: TypeBody.Library) -> Bool {
+		level.keys.contains { key in
+			let holeTypes = holeTypesWithValuesOnWays[library.type]?[key.seamType] ?? {
+				var holeTypes = Set<SeamSignature.HoleType>()
+				for scopeEnum in GenerationWork.taking(library.scopeEnums(for: key), by: .answeringReadsFromAbove) {
+					for enumCase in scopeEnum.cases {
+						let leadsOn = switch enumCase.kind {
+						case .place: key.seamType != library.type
+						case .nested, .inner, .fill: true
+						}
+						let bindsValue = leadsOn && (enumCase.values?.fields ?? []).contains { field in
+							!field.isSeamParameter && !field.isDeferredParameter && !field.isBoundByPublicMockRoot
+								&& !field.property.propertyType.isInstantiator && field.property.typeDescription != scopeEnum.key.holeType.builtType
+						}
+						if bindsValue {
+							holeTypes.insert(scopeEnum.key.holeType)
+						}
+					}
+				}
+				return holeTypes
+			}()
+			holeTypesWithValuesOnWays[library.type, default: [:]][key.seamType] = holeTypes
+			return holeTypes.contains(key.holeType)
+		}
+	}
+
+	/// By a library type and one that it calls, or itself, the hole types of the places that `bindsValues(onWaysTo:in:)` holds for.
+	private var holeTypesWithValuesOnWays = [TypeDescription: [TypeDescription: Set<SeamSignature.HoleType>]]()
+
 	/// Notes the places of `level` as lost where `library`’s root makes the level for a `@Sendable` function from its own
 	/// `Sendable` one, `ownKey`, which leads there only through members that take a value in some order of the properties
 	/// along the way. The function has no value to give, so in that order nothing would hand it the level, and its places would
-	/// be `nil` without a word. Whether a library compiles must not depend on the order, so every order is an error. SafeDI
-	/// 2.4.6's code names a builder there that nothing declares, and doesn't compile.
+	/// be `nil` without a word, unless the function can make the level with no value left out. Whether a library compiles must not
+	/// depend on the order, so every order is an error. SafeDI 2.4.6's code names a builder there that nothing declares, and
+	/// doesn't compile.
 	private mutating func notePlacesLostInSomeOrder(of level: TypeBody.Level, from ownKey: SeamSignature.ScopeEnum.Key, in library: TypeBody.Library) {
 		guard notesValuesLost else { return }
 		var types = typesReadingFromAbove ?? TypesReadingFromAbove(in: instantiables)
 		var levels = levelsInEveryOrder[ownKey] ?? LevelsInEveryOrder(from: ownKey, of: library, typesReadingFromAbove: &types)
-		typesReadingFromAbove = types
 		let leadsInEveryOrder = levels.leadsInEveryOrder(to: level)
 		levelsInEveryOrder[ownKey] = levels
-		guard leadsInEveryOrder == false else { return }
+		// Where the ways take values in another order, the function there makes the level around the one that a called library’s place
+		// holds, unless that would leave a value out.
+		let isMadeInOtherOrders = leadsInEveryOrder == false && level.keys.count > 1 && !bindsValues(onWaysTo: level, in: library)
+			&& levels.leadToLevelMadeInEveryOrder(level.keys[level.keys.count - 1], in: library, typesReadingFromAbove: &types)
+		typesReadingFromAbove = types
+		guard leadsInEveryOrder == false, !isMadeInOtherOrders else { return }
 		holeTypesReadWithoutValues[library.type, default: []].insert(ownKey.holeType)
 	}
 
@@ -2517,10 +2555,24 @@ struct TypeBodies: Sendable {
 							// No way leads through the called library's place itself, so its level is made around the one that a way leads to.
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, spot: made.spot)
 						} else if level.keys.count > 1 {
+							// Every way to the level inside takes values that no type has built yet where the loop is entered, so that level is
+							// made too, of the ones beneath it that a way without values leads to. Such a level leaves out what a type on the
+							// way to its places makes, so none is made where one makes anything.
+							let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
+							if !bindsValues(onWaysTo: level, in: library), let madeLevel = library.level(level.keys[level.keys.count - 1], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]), !madeLevel.leavesOutValues {
+								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, spot: made.spot)
+							}
 							// A place of a called library on the way may take a value that the type holding it builds before. The level of that
 							// place takes it then, so the level is made around that one, with no value left out.
-							if let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
+							if use == nil, let (way, madeLevels) = wayThroughFillsAroundFewestLevels(from: ownKey, to: level, in: library) {
 								use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), way: way, levelMadeAround: level, levelsHeldInMade: level.keys.count - madeLevels, spot: made.spot)
+							}
+							if use == nil {
+								// Where the library whose place takes that value is called by another one, that one's level holds its level. A way
+								// to more than the innermost level would have been found above, so only the one around it can be made of others.
+								use = library.level(level.keys[level.keys.count - 2], holding: level.keys[level.keys.count - 1], madeOfLevelsOn: waysThroughFills(from: ownKey, in: library)).map { madeLevel in
+									TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: typeOfLibrary), made: madeLevel, levelMadeAround: level, levelsHeldInMade: 2, spot: made.spot)
+								}
 							}
 						}
 					}

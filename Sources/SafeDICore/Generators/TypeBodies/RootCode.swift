@@ -2265,7 +2265,7 @@ struct RootCode {
 		let foundLevel = found.expression + (use.callsClosure ? "()" : "")
 		let handed = (use.levelMadeAround.map { level in
 			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, writtenIn: body.library)
-			return source(ofLevel: level, around: found.exists ? held : nil, holding: use.levelsHeldInMade, in: body)
+			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofLevelOfCalledLibrary: $0, of: held, in: body) } ?? held : nil, holding: use.levelsHeldInMade, in: body)
 		} ?? foundLevel) + (use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }
@@ -2427,7 +2427,7 @@ struct RootCode {
 					let value = switch member {
 					case let .read(way):
 						way.last.map { Self.source(reading: $0, of: Self.source(readingAlong: Array(way.dropLast()), from: readsLevel ? "level" : handed, writtenIn: body.library), writtenIn: body.library) } ?? (readsLevel ? "level" : handed)
-					case let .made(held): readsLevel ? sources[held].insideClosure : sources[held].inFunction
+					case let .made(held, _): readsLevel ? sources[held].insideClosure : sources[held].inFunction
 					}
 					return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }")
 				}
@@ -2436,6 +2436,32 @@ struct RootCode {
 			sources[index] = (opensLevelFromValues ? source(isInsideClosure: true) : "", source(isInsideClosure: false))
 		}
 		return sources[0].inFunction
+	}
+
+	/// The level `made` of a library that the body's tree calls, which the function of `body` makes of `handed`, the level it is
+	/// handed. One function makes each part, since a part can hold itself again.
+	private func source(ofLevelOfCalledLibrary made: TypeBody.MadeLevel, of handed: String, in body: TypeBody) -> String {
+		let library = body.library.flatMap { module.libraries[$0] }
+		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
+		let functions = made.parts.enumerated().map { index, part in
+			let type = library?.type(of: TypeBody.Level(keys: [part.scopeEnum.key] + [part.levelHeld].compactMap(\.self))) ?? part.scopeEnum.type
+			let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
+				let value = switch member {
+				case let .read(way): Self.source(readingAlong: way, from: handed, writtenIn: body.library)
+				case let .made(held, outerLevels):
+					outerLevels.isEmpty
+						? "\(Self.nameOfFunctionMakingLevel(at: held))()"
+						: source(ofLevel: TypeBody.Level(keys: outerLevels + [made.parts[held].scopeEnum.key]), around: "\(Self.nameOfFunctionMakingLevel(at: held))()", in: body)
+				}
+				return "\(enumCase.name.spelledAsArgumentLabel): { \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: []))\(value) }"
+			}
+			return "\(bodyIndent)func \(Self.nameOfFunctionMakingLevel(at: index))() -> \(type.asSource) {\n\(bodyIndent)\(ScopeGenerator.standardIndent).init(\(members.joined(separator: ", ")))\n\(bodyIndent)}"
+		}
+		return "{\n\(functions.joined(separator: "\n"))\n\(bodyIndent)return \(Self.nameOfFunctionMakingLevel(at: 0))()\n\(ScopeGenerator.standardIndent)}()"
+	}
+
+	private static func nameOfFunctionMakingLevel(at part: Int) -> String {
+		"\(ReservedName.levelMakerPrefix)\(part == 0 ? "" : "\(part + 1)")"
 	}
 
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
