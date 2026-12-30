@@ -1546,8 +1546,8 @@ extension DependencyTreeGenerator {
 	/// A level stays marked where an actor that isn’t a library type builds a library type too, held in a builder, lazily or
 	/// as an instance: the level then holds that type’s level as well. That goes for the actor’s levels of every hole type, also
 	/// of one that the other library type leaves no place of: an object in the actor’s own place may share a value too. Swift
-	/// refused 2.4.6’s code for such a library, so no app relies on it. It took the code where the actor holds the library
-	/// type only in a `Sendable` builder, whose level is `Sendable`: there the actor’s own places lose the mark.
+	/// refused 2.4.6’s code for such a library, unless the actor holds that type in a `Sendable` builder alone: then it refused
+	/// some and built the others, unsafe apps too. The app whose objects share only `Sendable` values builds with the mark.
 	///
 	/// It reads each case twice, whatever the loop holds.
 	private static func unmarkingLevelsSentInLoops(of scopeEnums: [SeamSignature.ScopeEnum], libraryTypesOfLoop: (SeamSignature.ScopeEnum.Key) -> Set<TypeDescription>) -> [SeamSignature.ScopeEnum] {
@@ -1559,7 +1559,7 @@ extension DependencyTreeGenerator {
 			for enumCase in scopeEnum.cases {
 				guard case .inner = enumCase.kind else { continue }
 				keysOfLevelsHoldingLibraryTypes.insert(scopeEnum.key)
-				if !scopeEnum.key.isSendable, scopeEnum.key.describedType != nil {
+				if scopeEnum.key.describedType != nil {
 					declarationsHoldingLibraryTypes.insert(scopeEnum.key.declaration)
 				}
 			}
