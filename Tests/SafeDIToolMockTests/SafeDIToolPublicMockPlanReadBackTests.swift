@@ -519,6 +519,46 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
 	}
 
+	/// The two libraries’ circles share labels. `Cart` opens its search in a `@Sendable` function, while the mock of `Hall` leads into
+	/// `Cart`’s place through its plain builder too. The lists that correct that place hold for the mock’s own builder: read back by
+	/// the kind of the builder that opens the level, they seemed to say nothing, and `Upper`’s file left `Hall`’s plan out.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlans_whenAnotherLibrarysCircleOpensItsLevelByAnotherKindOfBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Token", properties: []))
+			"""]),
+			ModuleFixture(name: "Lower", packageName: "shop", swiftFileContentByFilePath: ["Lower.swift": """
+			import Base
+			import SafeDI
+
+			\(Self.type("Cart", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let detailBuilder: SendableInstantiator<Search>", "@Instantiated public let gate: any Gate"]))
+
+			\(Self.type("Search", properties: ["@Instantiated public let token: Token", "@Instantiated public let helpBuilder: Instantiator<Shelf>"]))
+
+			\(Self.type("Shelf", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let listBuilder: Instantiator<Cart>"]))
+			"""], dependencies: ["Base"]),
+			ModuleFixture(name: "Upper", packageName: "shop", swiftFileContentByFilePath: ["Upper.swift": """
+			import Base
+			import Lower
+			import SafeDI
+
+			\(Self.type("Hall", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let token: Token", "@Instantiated public let detailBuilder: SendableInstantiator<Door>"]))
+
+			\(Self.type("Door", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let helpBuilder: SendableInstantiator<Stair>", "@Instantiated public let next: Cart"]))
+
+			\(Self.type("Stair", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let listBuilder: SendableInstantiator<Hall>", "@Received(onlyIfAvailable: true) public let token: Token?"]))
+			"""], dependencies: ["Base", "Lower"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Upper"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Hall", "Stair"])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_generatesOnce_whenItReadsThePlansOfMocksThatOpenNineDoors() async throws {
