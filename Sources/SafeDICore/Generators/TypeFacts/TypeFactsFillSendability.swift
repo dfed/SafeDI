@@ -325,7 +325,8 @@ enum TypeFactsFillSendability {
 			self.isEnteredFromOutside = isEnteredFromOutside
 			work += graph.nodes.count + graph.edgeCount
 			var keyByFillEdge = [Int32?](repeating: nil, count: graph.edgeCount)
-			var componentsByKey = [KeyOfTree: Set<Int>]()
+			// By a tree and a key of it.
+			var componentsByKey = [NumberPair: Set<Int>]()
 			// An edge from one tree into another says that trees share nodes, and then the calls of one lie beneath the other's:
 			// the trees count as one. A module's graph has such edges, whose trees are numbered by component.
 			let treesShareNodes = graph.nodes.indices.contains { node in
@@ -336,7 +337,7 @@ enum TypeFactsFillSendability {
 			for call in calls {
 				let component = componentByNode[Int(call.node)]
 				for key in call.fills.map(\.key) + call.dispatchers.map(\.key) {
-					componentsByKey[KeyOfTree(tree: treeByComponent[component], key: key), default: []].insert(component)
+					componentsByKey[NumberPair(treeByComponent[component], key), default: []].insert(component)
 				}
 				for fill in call.fills {
 					keyByFillEdge[Int(fill.edge)] = fill.key
@@ -374,7 +375,7 @@ enum TypeFactsFillSendability {
 		/// and the other numbered after it, or the key goes up a branch on which no call has it, but no higher than the highest
 		/// call that has it.
 		func isResolved(_ key: Int32, above component: Int) -> Bool {
-			guard let calls = callsByKey[KeyOfTree(tree: treeByComponent[component], key: key)] else { return false }
+			guard let calls = callsByKey[NumberPair(treeByComponent[component], key)] else { return false }
 			// The higher calls come first: the last of them says the last component of all.
 			var low = 0
 			var high = calls.count
@@ -397,17 +398,12 @@ enum TypeFactsFillSendability {
 		let keyByFillEdge: [Int32?]
 
 		/// Trees that share nodes count as one (`init`).
-		private struct KeyOfTree: Hashable {
-			let tree: Int32
-			let key: Int32
-		}
-
 		private let treeByComponent: [Int32]
 		/// By component, how many components the longest way down from it passes.
 		private let heights: [Int]
-		/// By key that calls of several components have, those components from the highest down: the height of each, and the
+		/// By tree and key that calls of several components have, those components from the highest down: the height of each, and the
 		/// last numbered of it and those before it.
-		private let callsByKey: [KeyOfTree: [(height: Int, lastComponent: Int)]]
+		private let callsByKey: [NumberPair: [(height: Int, lastComponent: Int)]]
 
 		func isLoop(_ component: Int) -> Bool {
 			nodesByComponent[component].count > 1

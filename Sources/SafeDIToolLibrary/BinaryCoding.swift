@@ -42,6 +42,16 @@ protocol BinaryCodable {
 
 	/// Appends this value to `writer`.
 	func write(to writer: inout BinaryWriter)
+
+	/// Whether the type is a ``BinaryPosition``. Asking the type itself, not Swift's runtime (`is any BinaryPosition.Type`),
+	/// spares every run a search through all of the tool's conformances for each type it asks about.
+	static var isPosition: Bool { get }
+}
+
+extension BinaryCodable {
+	static var isPosition: Bool {
+		false
+	}
 }
 
 /// A struct or enum whose layout is part of the schema of the files in ``BinaryFile``.
@@ -79,6 +89,12 @@ extension BinarySchemaMember {
 /// A line and column in a source file, which a module info file writes as absent where a declaration another module
 /// records is read without positions (``BinaryWriter/writingPositionsAsAbsent(_:)``).
 protocol BinaryPosition: BinaryCodable {}
+
+extension BinaryPosition {
+	static var isPosition: Bool {
+		true
+	}
+}
 
 protocol BinaryTag: RawRepresentable, CaseIterable where RawValue == UInt8 {}
 
@@ -365,7 +381,7 @@ struct BinaryWriter {
 	/// only when it holds one. A ``BinaryPosition`` is written as absent inside ``writingPositionsAsAbsent(_:)``, as
 	/// `Optional`'s own coder writes it.
 	mutating func writeOptional<Value: BinaryCodable>(_ value: Value?, flaggedIn flags: inout BinaryFieldFlags) {
-		if let value, !(writesPositionsAsAbsent && Value.self is any BinaryPosition.Type) {
+		if let value, !(writesPositionsAsAbsent && Value.isPosition) {
 			flags.append(true)
 			write(value)
 		} else {
@@ -1661,7 +1677,7 @@ extension Optional: BinaryCodable where Wrapped: BinaryCodable {
 	}
 
 	func write(to writer: inout BinaryWriter) {
-		if let self, !(writer.writesPositionsAsAbsent && Wrapped.self is any BinaryPosition.Type) {
+		if let self, !(writer.writesPositionsAsAbsent && Wrapped.isPosition) {
 			writer.write(true)
 			writer.write(self)
 		} else {

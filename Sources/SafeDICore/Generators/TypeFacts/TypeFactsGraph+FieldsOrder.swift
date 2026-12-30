@@ -113,7 +113,7 @@ extension TypeFactsGraph {
 			let children = childEdges.map { edge in
 				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
-			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives.ofChildren(of: 0) : siblingOrderReceives.ofChildren(of: index), facts: propertyFactsOfNodes, waits: waitsByType[TypeInTree(tree: nodes[index].key.tree, type: builtTypes[index])] ?? [:])
+			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives.ofChildren(of: 0) : siblingOrderReceives.ofChildren(of: index), facts: propertyFactsOfNodes, waits: waitsByType[NumberPair(nodes[index].key.tree, builtTypes[index])] ?? [:])
 			if let observer, !forMockGeneration, hasRoot {
 				observer(TypeFactsBuildOrderObservation(
 					type: nodes[index].scope.instantiable.concreteInstantiable.asSource,
@@ -207,14 +207,14 @@ extension TypeFactsGraph {
 		followsEdge: (Int) -> Bool,
 		siblingOrderReceives: SiblingOrderReceives,
 		facts: TypeFactsPropertyFacts,
-	) -> [TypeInTree: [Int32: Set<Int32>]] {
-		var nodesByType = [TypeInTree: [Int]]()
+	) -> [NumberPair: [Int32: Set<Int32>]] {
+		var nodesByType = [NumberPair: [Int]]()
 		for index in graph.nodes.indices where graph.nodes[index].key.leaf == .none && graph.edgeIndices(from: index).contains(where: { followsEdge($0) && carrierEdges[$0] != nil }) {
-			nodesByType[TypeInTree(tree: graph.nodes[index].key.tree, type: builtTypes[index]), default: []].append(index)
+			nodesByType[NumberPair(graph.nodes[index].key.tree, builtTypes[index]), default: []].append(index)
 		}
-		var firstNodeByType = [TypeInTree: Int32]()
+		var firstNodeByType = [NumberPair: Int32]()
 		for index in graph.nodes.indices where graph.nodes[index].key.leaf == .none {
-			let type = TypeInTree(tree: graph.nodes[index].key.tree, type: builtTypes[index])
+			let type = NumberPair(graph.nodes[index].key.tree, builtTypes[index])
 			if firstNodeByType[type] == nil {
 				firstNodeByType[type] = Int32(index)
 			}
@@ -231,7 +231,7 @@ extension TypeFactsGraph {
 					let childrenAtFirstDeclaration = children.map { child in
 						guard graph.nodes[Int(child.node)].key.leaf == .none else { return child }
 						var childAtFirstDeclaration = child
-						childAtFirstDeclaration.node = firstNodeByType[TypeInTree(tree: graph.nodes[Int(child.node)].key.tree, type: builtTypes[Int(child.node)])] ?? child.node
+						childAtFirstDeclaration.node = firstNodeByType[NumberPair(graph.nodes[Int(child.node)].key.tree, builtTypes[Int(child.node)])] ?? child.node
 						return childAtFirstDeclaration
 					}
 					// Where every child stands at its type's first declaration already, the answer would be the one above.
@@ -248,12 +248,6 @@ extension TypeFactsGraph {
 			}
 			return waits.isEmpty ? nil : waits
 		}
-	}
-
-	/// A type as one tree builds it.
-	private struct TypeInTree: Hashable {
-		let tree: Int32
-		let type: Int32
 	}
 
 	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.

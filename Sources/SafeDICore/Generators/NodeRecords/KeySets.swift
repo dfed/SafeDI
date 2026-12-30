@@ -45,7 +45,7 @@ struct KeySets: Sendable {
 		halves.count - 2 + unionByPair.count
 	}
 
-	struct Halves: Hashable {
+	struct Halves {
 		let lower: ID
 		let upper: ID
 	}
@@ -73,7 +73,7 @@ struct KeySets: Sendable {
 		work += 1
 		guard set != other, other != Self.empty else { return set }
 		guard set != Self.empty else { return other }
-		let pair = Halves(lower: min(set, other), upper: max(set, other))
+		let pair = NumberPair(min(set, other), max(set, other))
 		if let union = unionByPair[pair] {
 			return union
 		} else {
@@ -101,9 +101,9 @@ struct KeySets: Sendable {
 	}
 
 	private let height: Int
-	private var setByHalves = [Halves: ID]()
-	private var unionByPair = [Halves: ID]()
-	private var intersectionByPair = [Halves: ID]()
+	private var setByHalves = [NumberPair: ID]()
+	private var unionByPair = [NumberPair: ID]()
+	private var intersectionByPair = [NumberPair: ID]()
 
 	/// The sets are of one height, so both are the set of the number itself where one is, and the recursion ends there; it is
 	/// as deep as the tree is high.
@@ -111,7 +111,7 @@ struct KeySets: Sendable {
 		work += 1
 		guard set != other else { return set }
 		guard set != Self.empty, other != Self.empty else { return Self.empty }
-		let pair = Halves(lower: min(set, other), upper: max(set, other))
+		let pair = NumberPair(min(set, other), max(set, other))
 		if let intersection = intersectionByPair[pair] {
 			return intersection
 		} else {
@@ -124,13 +124,14 @@ struct KeySets: Sendable {
 
 	private mutating func set(of halves: Halves) -> ID {
 		guard halves.lower != Self.empty || halves.upper != Self.empty else { return Self.empty }
-		if let set = setByHalves[halves] {
+		let pair = NumberPair(halves.lower, halves.upper)
+		if let set = setByHalves[pair] {
 			return set
 		} else {
 			let set = self.halves.count
 			self.halves.append(halves)
 			counts.append(counts[halves.lower] + counts[halves.upper])
-			setByHalves[halves] = set
+			setByHalves[pair] = set
 			return set
 		}
 	}

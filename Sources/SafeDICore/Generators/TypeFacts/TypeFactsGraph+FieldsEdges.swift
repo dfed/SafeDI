@@ -252,6 +252,17 @@ struct TypeFactsNodeEdges: RandomAccessCollection, Sendable {
 		column.fact(edge, from: node)
 	}
 
+	/// How many edges the node has beside `other`, a list with one element for each. A loop over the numbers below it reads both
+	/// without `zip`, whose iterators make Swift's runtime search the tool's conformances for this type once in every run.
+	func countBeside(_ other: ArraySlice<Int32>) -> Int {
+		Swift.min(endIndex - startIndex, other.count)
+	}
+
+	/// The edge at `position` among the node's, from 0.
+	func edge(at position: Int) -> TypeFactsEdge {
+		self[startIndex + position]
+	}
+
 	private let column: TypeFactsEdgeColumn
 	private let node: Int
 }
