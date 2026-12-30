@@ -26,7 +26,7 @@ import Testing
 
 /// A carrier level takes its values positionally where its longest case takes at most eight values, each at least as
 /// visible as the carrier's members are where the seam's type caps them, and in run structs otherwise
-/// (`SeamCarrierValues.positionalLevels(of:memberAccess:)`). The seam's module decides, and records the decision on its
+/// (`SeamCarrierValues.recordHowMembersTakeValues(in:memberAccess:)`). The seam's module decides, and records the decision on its
 /// enums for its callers. Each test sits on one side of one of the two bounds.
 struct SafeDIToolSeamCarrierTransportTests: ~Copyable {
 	// MARK: Initialization

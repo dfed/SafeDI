@@ -2366,10 +2366,11 @@ public struct SeamSignature: Sendable {
 		/// the children it builds before the property, and, for the seam itself, its parameters first. The case's payload
 		/// struct holds them.
 		public struct Values: Codable, Equatable, Sendable {
-			public init(typeName: String, fields: [Hole.Field], labelsBoundLater: Set<String> = []) {
+			public init(typeName: String, fields: [Hole.Field], labelsBoundLater: Set<String> = [], runs: [ValuesRun] = []) {
 				self.typeName = typeName
 				self.fields = fields
 				self.labelsBoundLater = labelsBoundLater
+				self.runs = runs
 			}
 
 			public let typeName: String
@@ -2380,6 +2381,24 @@ public struct SeamSignature: Sendable {
 			/// or passes a place up depends on them: a public mock's guard hashes them (`CallShape.ScopeEnum.Case`). A seam's
 			/// caller reads none, and a seam's guard leaves them out.
 			public let labelsBoundLater: Set<String>
+			/// Every run of the values that the case's are the first of, by where each ends, or none where the case takes its
+			/// values positionally: decided once, by the seam's own module (`SeamCarrierValues.recordHowMembersTakeValues(in:memberAccess:)`), and recorded
+			/// here. The struct of a run holds the run before it, and a caller sees only the cases that still lead to a place, so
+			/// it can't tell from them where the other runs end. The cases of one sequence of values share the list.
+			public internal(set) var runs: [ValuesRun]
+		}
+
+		/// A run of a level's values, which a struct holds (`SeamCarrierValues`).
+		public struct ValuesRun: Codable, Hashable, Sendable {
+			public init(end: Int, typeName: String) {
+				self.end = end
+				self.typeName = typeName
+			}
+
+			/// Where the run ends among the values.
+			public let end: Int
+			/// The name of the run's struct.
+			public let typeName: String
 		}
 
 		public struct Case: Codable, Equatable, Sendable {
@@ -2485,7 +2504,7 @@ public struct SeamSignature: Sendable {
 			public internal(set) var kind: Kind
 			/// What the type the enum describes binds before the case's property; for a case of a `@Sendable` enum, what the seam
 			/// that its call builds is forwarded, or `nil`.
-			public let values: Values?
+			public internal(set) var values: Values?
 			/// The name of the struct the member of the case in the enum's builder struct takes: the payload struct's, or, for a
 			/// case of a `@Sendable` enum that carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
@@ -2540,7 +2559,7 @@ public struct SeamSignature: Sendable {
 		/// says. A module that calls the seam may not know the type, or know another by its name.
 		public let describesActor: Bool
 		/// Whether this carrier enum's level hands its members their values positionally rather than in run structs: decided
-		/// once, by the seam's own module (`SeamCarrierValues.positionalLevels(of:memberAccess:)`), and recorded here, so a
+		/// once, by the seam's own module (`SeamCarrierValues.recordHowMembersTakeValues(in:memberAccess:)`), and recorded here, so a
 		/// caller reads the decision and never computes it again. `false` for every other enum.
 		public internal(set) var takesValuesPositionally: Bool
 		/// The labels the file of the module that declares the enum says its level withholds (`LevelsRecord.Level.labelsWithheld`),

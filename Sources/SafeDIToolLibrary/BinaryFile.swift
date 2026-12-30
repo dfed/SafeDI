@@ -195,6 +195,7 @@ enum BinaryFile {
 			SeamSignature.ScopeEnum.self,
 			SeamSignature.ScopeEnum.Key.self,
 			SeamSignature.ScopeEnum.Values.self,
+			SeamSignature.ScopeEnum.ValuesRun.self,
 			SeamSignature.ScopeEnum.Case.self,
 			SeamSignature.ScopeEnum.Case.Kind.self,
 			SeamSignature.Builder.self,
