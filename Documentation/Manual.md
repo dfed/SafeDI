@@ -1915,7 +1915,7 @@ A custom build lists modules as under Tuist, or passes `--transitive-module-info
 
 Generated mocks build only the types of the modules a run reads, and take any other type as a `mock()` parameter. Under Bazel, a run reads the modules its module’s trees need, but no others. To have a mock build a type from a module further down, list that module, which removes that parameter from the `mock()`.
 
-The compiler does not check these lists. SafeDI reports a missing entry in a root’s tree, at the property that instantiates the type, with an error that says what to list. A generated mock that reaches such a type takes it as a required `mock()` parameter instead, as [Dependency kinds in the generated mock](#dependency-kinds-in-the-generated-mock) describes, and SafeDI reports nothing.
+The compiler does not check these lists. SafeDI reports a missing entry in a root’s tree, at the property that instantiates the type, with an error that says what to list. The exception is an `onlyIfAvailable: true` hole of a seam that the tree calls, which can stay `nil` without an error, as the table’s last row says. A generated mock that reaches such a type takes it as a required `mock()` parameter instead, as [Dependency kinds in the generated mock](#dependency-kinds-in-the-generated-mock) describes, and SafeDI reports nothing.
 
 A module that uses types another module re-exports with `@_exported import` lists the module that declares them too: SafeDI does not follow the re-export. Under Bazel a tree needs no such entry, since the rule finds the declaring module beneath the one that re-exports it.
 
