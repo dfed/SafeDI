@@ -264,7 +264,7 @@ final class SeamFactsNode: SeamShapingNode {
 				let child = frames[top].routeChildren[frames[top].nextChild]
 				// Where the walk goes down only some routes, a scope no visit of it has the key of is read as another visit builds it,
 				// and as closed where that leads back to a scope whose children are being found.
-				if !child.isHole, child.leadsOn, let childKey = child.childKey.map(walk.keyVisited(for:)), childrenByKey[childKey] != nil || !openKeys.contains(childKey) {
+				if let childKey = frames[top].childKeys[frames[top].nextChild], childrenByKey[childKey] != nil || !openKeys.contains(childKey) {
 					guard let childChildren = childrenByKey[childKey] else {
 						// The child's children first; the child's node follows when its frame is done.
 						frames.append(enterChildren(of: childKey))
@@ -286,6 +286,8 @@ final class SeamFactsNode: SeamShapingNode {
 		private struct ChildrenFrame {
 			let key: SeamRouteKey
 			let routeChildren: [SeamRouteChild]
+			/// The key that stands for the scope each of them builds where the walk goes down to it.
+			let childKeys: [SeamRouteKey?]
 			var nextChild = 0
 			var childByEdge = [Int32: SeamFactsNode]()
 		}
@@ -296,7 +298,11 @@ final class SeamFactsNode: SeamShapingNode {
 			if key.fillEdge < 0 {
 				declarationsAbove.append(world.declaration(of: key.variant))
 			}
-			return ChildrenFrame(key: key, routeChildren: routeChildren)
+			return ChildrenFrame(
+				key: key,
+				routeChildren: routeChildren,
+				childKeys: routeChildren.map { $0.isHole || !$0.leadsOn ? nil : $0.childKey.map(walk.keyVisited(for:)) },
+			)
 		}
 
 		/// Whether the own builder function of the scope `key`, which `step` builds, is `@Sendable`. The fill's function is the

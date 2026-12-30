@@ -39,7 +39,7 @@ struct LabelNumbers {
 
 /// A set of labels by their numbers (`LabelNumbers`). The sites of a loop each ask every frame of their route which of the loop’s
 /// labels they aren’t told of yet, and such a question reads a word for each 64 labels instead of hashing every one.
-struct NumberedLabels {
+struct NumberedLabels: Hashable {
 	/// - Returns: Whether the set lacked `number`.
 	@discardableResult
 	mutating func insert(_ number: Int) -> Bool {
@@ -71,12 +71,19 @@ struct NumberedLabels {
 		for index in words.indices.prefix(other.words.count) {
 			rest.words[index] &= ~other.words[index]
 		}
+		while rest.words.last == 0 {
+			rest.words.removeLast()
+		}
 		return rest
 	}
 
 	/// How many labels of the set `other` lacks.
 	func count(notIn other: Self) -> Int {
-		subtracting(other).words.reduce(0) { $0 + $1.nonzeroBitCount }
+		var count = 0
+		for (index, word) in words.enumerated() {
+			count += (word & ~(index < other.words.count ? other.words[index] : 0)).nonzeroBitCount
+		}
+		return count
 	}
 
 	/// The numbers of the set that `other` lacks.

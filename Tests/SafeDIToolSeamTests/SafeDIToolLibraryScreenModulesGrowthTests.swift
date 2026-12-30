@@ -67,6 +67,20 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 		try await expectWork(of: Self.halls, waysAndForms: [8: [48, 548], 16: [80, 1_796], 32: [144, 6_596]])
 	}
 
+	/// The home screen and a menu that every screen builds each open all the screens, so every screen leads back to every
+	/// other, and what fills their places can stand above a screen in each order. A way for each set of screens above one
+	/// multiplied them until ten screens took all the memory there is. What is left still triples with each screen here, and a
+	/// little less than that further on (`Documentation/Design/growth-debt.md`).
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsNoWayForEachSetOfScreensAbove_whenHomeAndMenuOpenEveryScreen() async throws {
+		for (count, limits) in [3: [122, 7_772], 4: [478, 55_244], 5: [1_810, 308_576], 6: [5_692, 1_239_684]] as KeyValuePairs {
+			let work = try await countedWork(of: Self.screensBuildingMenu(count))
+			let counts = [work[.findingSeamWays, default: 0], work[.comparingFillsOfSeamWays, default: 0]]
+			try #require(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(count): \(counts)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -112,6 +126,39 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 		let shell = seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ordered([session] + (0..<count).map(builder)))
 		let sharedModule = ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: ["\(imports)\n\(shell)"], dependencies: modulesBeneath)
 		return [baseModule] + screenModules + [sharedModule]
+	}
+
+	/// `Base`, `Shared`, whose `Menu` opens `Home` and `count` screens, a module for each screen, which builds the menu, `Start`,
+	/// whose `Home` opens the screens too, and `Joined`, which builds `Home` and sees them all. The first screen holds a place that
+	/// no app fills.
+	private static func screensBuildingMenu(_ count: Int) -> [ModuleFixture] {
+		func builder(of type: String, filling fulfilledType: String) -> String {
+			"@Instantiated(fulfilledByType: \"\(type)\") let \(type.prefix(1).lowercased())\(type.dropFirst())Builder: ErasedInstantiator<(), any \(fulfilledType)>"
+		}
+		let screenBuilders = (0..<count).map { builder(of: "Screen\($0)", filling: "Screening\($0)") }
+		let lampReceived = "@Received(onlyIfAvailable: true) let lamp: Lamp?"
+		let baseModule = ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+			(["Homing", "Bannering"] + (0..<count).map { "Screening\($0)" }).map { "public protocol \($0): AnyObject {}" }.joined(separator: "\n"),
+			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: []),
+		])
+		let sharedModule = ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: [
+			"import Base\n\n" + seamFixtureType(named: "Menu", isFinalClass: true, declarations: screenBuilders + [builder(of: "Home", filling: "Homing")]),
+		], dependencies: ["Base"])
+		func module(_ name: String, declaring type: String, fulfilling fulfilledType: String, declarations: [String], dependencies: [String]) -> ModuleFixture {
+			let imports = dependencies.map { "import \($0)\n" }.joined()
+			return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: [
+				"\(imports)\n" + seamFixtureType(named: type, isSeam: true, isFinalClass: true, declarations: declarations, conformances: ", \(fulfilledType)"),
+			], dependencies: dependencies)
+		}
+		let screenModules = (0..<count).map { screen in
+			module("Screens\(screen)", declaring: "Screen\(screen)", fulfilling: "Screening\(screen)", declarations: ["@Instantiated let menu: Menu", lampReceived] + (screen == 0 ? ["@Instantiated(onlyIfAvailable: true) let banner: (any Bannering)?"] : []), dependencies: ["Base", "Shared"])
+		}
+		let startModule = module("Start", declaring: "Home", fulfilling: "Homing", declarations: screenBuilders + ["@Instantiated let lamp: Lamp"], dependencies: ["Base"])
+		let modulesBeneath = ["Base", "Shared"] + screenModules.map(\.name) + ["Start"]
+		let joinedModule = ModuleFixture(name: "Joined", packageName: "Shop", swiftFileContent: [
+			modulesBeneath.map { "import \($0)\n" }.joined() + "\n" + seamFixtureType(named: "Entry", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Home\") let home: any Homing"]),
+		], dependencies: modulesBeneath)
+		return [baseModule, sharedModule] + screenModules + [startModule, joinedModule]
 	}
 
 	/// `Kit`, whose library type `House` has two rooms with a place each, and `Feature`, whose library type `Shop` opens `count`

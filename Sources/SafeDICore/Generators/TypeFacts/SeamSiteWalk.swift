@@ -163,6 +163,18 @@ struct SeamRouteKey: Hashable, Sendable {
 		let fill: Int32
 		let variant: VariantID
 	}
+
+	/// The types and fills above the scope that the key keeps.
+	var kept: [Kept] {
+		cyclesAbove.map(Kept.cycle) + fillCyclesAbove.map(Kept.cycleOfFill) + fillsTakenAbove.map(Kept.fill)
+	}
+
+	/// A type or a fill above a scope.
+	enum Kept: Hashable {
+		case cycle(CycleID)
+		case cycleOfFill(CycleID)
+		case fill(FillTaken)
+	}
 }
 
 /// One edge of a key's scope as the seam's tree takes it, in build order (`SeamSiteWalk.children(of:)`).
@@ -271,6 +283,20 @@ struct SeamSiteWalk {
 
 	/// The sets of fills’ keys that the seam's own sites name (`FillAroundSite.enclosingKeys`).
 	private(set) var fillKeySets: FillKeySets
+
+	/// What tells apart each fill that a variant's own call passes.
+	lazy var ownFillsByVariant: [VariantID: Set<TypeFactsTakenFill>] = {
+		var fillsByDeclaration = [DeclarationID: Set<TypeFactsTakenFill>]()
+		for index in tree.fills {
+			let fill = world.fills[Int(index)]
+			fillsByDeclaration[DeclarationID(TypeFactsGraph.source(ofEdge: Int(fill.edge), in: world.graph)), default: []].insert(world.takenFill(fill))
+		}
+		var ownFills = [VariantID: Set<TypeFactsTakenFill>]()
+		for variant in tree.variants {
+			ownFills[variant] = fillsByDeclaration[world.declaration(of: variant)]
+		}
+		return ownFills
+	}()
 
 	/// The route to the scope the last event is at, root first.
 	private(set) var route = [SeamSiteWalkStep]()
@@ -385,7 +411,7 @@ struct SeamSiteWalk {
 			callerCounts.append(0)
 			return scopes.count - 1
 		}
-		var entered = [Entered(scope: add(rootKey, as: SeamRouteScope(rootKey, isInSendableFunction: false), reachedThrough: nil), children: children(of: rootKey))]
+		var entered = [Entered(scope: add(rootKey, as: SeamRouteScope(rootKey, isInSendableFunction: false, ownFills: ownFillsByVariant[rootKey.variant] ?? []), reachedThrough: nil), children: children(of: rootKey))]
 		while let top = entered.last {
 			guard top.next < top.children.count else {
 				fromTheLeavesUp.append(top.scope)
@@ -395,7 +421,7 @@ struct SeamSiteWalk {
 			entered[entered.count - 1].next += 1
 			let child = top.children[top.next]
 			guard let childKey = keyEntered(by: child) else { continue }
-			let scope = SeamRouteScope(childKey, isInSendableFunction: scopes[top.scope].isInSendableFunction || child.step.opensSendableFunction)
+			let scope = SeamRouteScope(childKey, isInSendableFunction: scopes[top.scope].isInSendableFunction || child.step.opensSendableFunction, ownFills: ownFillsByVariant[childKey.variant] ?? [])
 			let known = numberByScope[scope]
 			let number = known ?? add(childKey, as: scope, reachedThrough: (top.scope, scopes[top.scope].children.count))
 			scopes[top.scope].children.append(SeamRouteGraph.Child(index: top.next, step: child.step, key: childKey, scope: number))
@@ -1010,8 +1036,12 @@ struct SeamSiteWalk {
 				nodeByChild.setValue(node, for: ChildOfScope(scope: parent, property: property.asUnwrappedProperty))
 			}
 		}
-		/// By the scope that holds a place, however many routes lead there, and the edge that builds it.
-		var siteByPlace = [NumberPair: Int]()
+		/// A place, by the scope that holds it, however many routes lead there, and the edge that builds it.
+		struct PlaceInScope: Hashable {
+			let scope: Int
+			let edge: Int32
+		}
+		var siteByPlace = [PlaceInScope: Int]()
 		/// The visit of each of `sites`.
 		var visitBySite = [Int]()
 		/// The path of each place that a later route than the first names (`PlacedSite.namesPlace`), by the path of the first.
@@ -1296,10 +1326,10 @@ struct SeamSiteWalk {
 				let cycleParameterLabelsAtPosition = cycleParametersAtPosition?.map(\.labels)
 				let positionsOfLaterRounds = Set((cycleParametersAtPosition ?? []).indices.filter { cycleParametersAtPosition?[$0].isOfLaterRound == true })
 				let pathOnRoute = walk.sitePath(to: hole)
-				let firstSite = ways.flatMap { siteByPlace[NumberPair($0.scope(ofVisit: walk.visit), hole.level.edge)] }
+				let firstSite = ways.flatMap { siteByPlace[PlaceInScope(scope: $0.scopeAndFillsTaken(ofVisit: walk.visit), edge: hole.level.edge)] }
 				let sitePath = firstSite.map { sites[$0].placed.path } ?? pathOnRoute
 				if firstSite == nil, let ways {
-					siteByPlace[NumberPair(ways.scope(ofVisit: walk.visit), hole.level.edge)] = sites.count
+					siteByPlace[PlaceInScope(scope: ways.scopeAndFillsTaken(ofVisit: walk.visit), edge: hole.level.edge)] = sites.count
 				}
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				let namesPlace = if let firstSite, let ways, namingPathByFirstPath[sitePath] == nil {

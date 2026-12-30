@@ -184,6 +184,12 @@ public struct GenerationWork: Sendable {
 		/// hold. Each route once kept a form of each label, so screens that all lead back to the hub that opens them kept one for each
 		/// pair of screens and each label.
 		case keepingFormsOfSeamWays
+		/// Comparing the fills around the scopes that the routes of a seam's tree reach (`SeamSiteWays.FillAround`), of each fill
+		/// alone: each fill around the scope on each route to it, and for each fill once per way to leave it, each label that some
+		/// scope declares. With them, finding the visit that stands for a route that the walk doesn't go down
+		/// (`SeamSiteWays.keyVisited(for:)`): each visit of the scope, each time one is asked for. Library types that all open each
+		/// other through what an app fills once made a visit for each order in which they can stand above a scope.
+		case comparingFillsOfSeamWays
 		/// Hashing the forms in which the ways to one place tell of one label, once there are more than are compared one by one
 		/// (`SeamSignature.Hole.joining(_:)`): each declaration of each form that no compared one tells alike, once, and each
 		/// comparison of two unlike forms of one hash. The places in the tree of a declaration are not read, only counted.
