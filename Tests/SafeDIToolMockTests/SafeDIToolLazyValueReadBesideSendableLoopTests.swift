@@ -141,15 +141,17 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 
 	/// `Page` opens `Menu`, whose `SendableInstantiator` opens `Page` again. `Landing` above them receives the lamp as a
 	/// `SendableLazilyInstantiated` too, which nothing provides, so its function reads the label twice and finds two different
-	/// answers: `Menu` still gets the lamp of `Home`. SafeDI 2.4.6 refuses this app, so there is no print of its to compare.
+	/// answers: `Menu` still gets the lamp of `Home`. `Porch` makes a lamp of its own for the pages it opens. SafeDI 2.4.6's
+	/// code prints the same.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func root_handsInstanceToSendableBuilder_whenOneTypeReceivesLabelAsAnotherLazyWrapper(reversed: Bool) async throws {
 		try await expectReleasedValues(
 			of: [
 				Self.lamp,
-				Self.type("Page", reversed: reversed, properties: [("@Instantiated", "menuBuilder", "Instantiator<Menu>")]),
+				Self.type("Page", reversed: reversed, properties: [("@Instantiated", "menuBuilder", "Instantiator<Menu>"), ("@Instantiated", "porchBuilder", "Instantiator<Porch>")]),
 				Self.type("Menu", reversed: reversed, properties: [("@Instantiated", "pageBuilder", "SendableInstantiator<Page>"), ("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+				Self.type("Porch", reversed: reversed, properties: [("@Instantiated", "lamp", "SendableLazilyInstantiated<Lamp>"), ("@Instantiated", "pageBuilder", "SendableInstantiator<Page>")]),
 				Self.type("Landing", reversed: reversed, properties: [("@Instantiated", "pageBuilder", "Instantiator<Page>"), ("@Instantiated", "firstPage", "Page"), ("@Received(onlyIfAvailable: true)", "lamp", "SendableLazilyInstantiated<Lamp>?")]),
 				Self.type("Home", attribute: "isRoot: true", reversed: reversed, properties: [("@Instantiated", "landingBuilder", "Instantiator<Landing>"), ("@Instantiated", "lamp", "LazilyInstantiated<Lamp>")]),
 			],
@@ -163,6 +165,8 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 			print("menu:", menu.lamp === lamp)
 			print("menu, page, menu:", menu.pageBuilder.instantiate().menuBuilder.instantiate().lamp === lamp)
 			print("first page, menu:", landing.firstPage.menuBuilder.instantiate().lamp === lamp)
+			let porch = landing.firstPage.porchBuilder.instantiate()
+			print("first page, porch, page, menu:", porch.pageBuilder.instantiate().menuBuilder.instantiate().lamp === porch.lamp.instance)
 			""",
 			printed: """
 			home is made
@@ -171,6 +175,8 @@ struct SafeDIToolLazyValueReadBesideSendableLoopTests: ~Copyable {
 			menu: true
 			menu, page, menu: true
 			first page, menu: true
+			made app's
+			first page, porch, page, menu: true
 			""",
 			filesToDelete: &filesToDelete,
 		)
