@@ -315,15 +315,19 @@ struct SafeDIToolGraphFuzzerLibraryActorDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 84
 
-	/// Two seeds of the floor for each way the place of `Frame` holds an actor, and for each way `Page` does. An actor that
-	/// stands only in a place held in a plain builder and doesn’t build the next one is left out: Swift takes what that builder
-	/// returns for new, as with SafeDI 2.4.6.
+	/// Two seeds of the floor for each way the place of `Frame` holds an actor, for each way `Page` does, and for each loop in
+	/// which a sheet builds the page again. An actor that stands only in a place held in a plain builder and doesn’t build the
+	/// next one is left out: Swift takes what that builder returns for new, as with SafeDI 2.4.6.
 	private static let seedsOfActorsThatWouldShareTheLedger: [UInt64] = {
 		let actors = (UInt64(0)..<floorSeedCount).map(GraphFuzzerLibraryActorDraw.draw(seed:))
 			.filter { $0.isActor && ($0.place != .builder || $0.isBuiltByPage || $0.again != nil) }
-		let inPlaces = GraphFuzzerLibraryActorDraw.Place.allCases.flatMap { place in actors.filter { $0.place == place }.prefix(2) }
-		let ofPages = [false, true].flatMap { isHeld in actors.filter { $0.place == nil && $0.isHeldByPage == isHeld }.prefix(2) }
-		return Set((inPlaces + ofPages).map(\.seed)).sorted()
+		let withoutLoop = actors.filter { $0.loopThroughPage == nil }
+		let inPlaces = GraphFuzzerLibraryActorDraw.Place.allCases.flatMap { place in withoutLoop.filter { $0.place == place }.prefix(2) }
+		let ofPages = [false, true].flatMap { isHeld in withoutLoop.filter { $0.place == nil && $0.isHeldByPage == isHeld }.prefix(2) }
+		let inLoops = GraphFuzzerLibraryActorDraw.LoopThroughPage.allCases.flatMap { loop in
+			[false, true].flatMap { isSheetLibraryType in actors.filter { $0.loopThroughPage == loop && $0.isSheetLibraryType == isSheetLibraryType }.prefix(2) }
+		}
+		return Set((inPlaces + ofPages + inLoops).map(\.seed)).sorted()
 	}()
 
 	/// The first four seeds of the floor whose sheet is an actor that holds a `Tray` and keeps a plain builder of the next sheet.

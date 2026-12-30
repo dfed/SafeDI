@@ -616,10 +616,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSameValuesAsInOneModule(Self.appWhosePinReadsLedger(LedgerOfPage(type: "Ledger", sheet: sheet, reader: .ofNothing)), reversed: reversed)
 	}
 
-	/// The actor leads back to the `Page` that builds it, so no member of the page’s levels says `sending`: with it, Swift
-	/// refuses each app whose root is on the main actor. Swift takes the app, whose `Pin` only reads a `Sendable` ledger. It
-	/// refuses the same types in one module where the root is on the main actor, so the values are compared with one module
-	/// whose root isn’t.
+	/// The actor leads back to the `Page` that builds it, and the member that returns its level says `sending`. Swift takes the
+	/// app, whose `Pin` only reads a `Sendable` ledger, wherever the root’s code runs. It refuses the same types in one module
+	/// where the root is on the main actor, so the values are compared with one module whose root isn’t.
 	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachActorTheLedgerOfItsPage_whenActorBuildsThePageAgain(loop: LoopThroughPage, reversed: Bool) async throws {
@@ -632,9 +631,42 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
-	/// The page is forwarded a ledger that isn’t `Sendable`, and the member that returns the actor’s level takes it. `Pin` doesn’t
-	/// read it, so no actor shares it. The actor’s function takes a closure that reads the level, whose result isn’t `sending`,
-	/// as the member’s isn’t: with it, Swift refuses the library’s code.
+	/// Each page is forwarded a ledger that isn’t `Sendable`, and the app’s `Pin` puts it into the page’s actor, so the two would
+	/// share it. SafeDI 2.4.6 builds this app without a word from Swift.
+	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorThatBuildsThePageAgainWouldShareTheLedgerOfItsPage(loop: LoopThroughPage, reversed: Bool) async throws {
+		for (sheet, isRootOnMainActor) in [("Sheet", false), ("Sheet", true), ("Instantiator<Sheet>", false), ("LazilyInstantiated<Sheet>", false)] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorBuildsThePageAgain(loop, sheet: sheet, ledgerIsForwarded: true, isLedgerSendable: false, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
+	/// The place of the actor in the loop of `Pages` is filled by another library, whose `Medal` leaves a place open that the
+	/// app’s `Pin` fills with the root’s ledger. SafeDI 2.4.6’s code for the app doesn’t compile, for a fault of its own.
+	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenAnotherLibraryFillsTheLoopOfTheActorAndPinReadsTheLedgerOfTheRoot(loop: LoopThroughPage, reversed: Bool) async throws {
+		for (isPinInSecondActor, isRootOnMainActor) in [(false, false), (false, true), (true, false), (true, true)] {
+			try await expectSwiftRefusesApp(Self.appWhoseLibraryFillsTheLoopOfAnActor(loop, isPinInSecondActor: isPinInSecondActor, isLedgerSendable: false, isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
+	/// The same app, whose ledger the actors may share.
+	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheRoot_whenAnotherLibraryFillsTheLoopOfTheActorAndLedgerIsSendable(loop: LoopThroughPage, reversed: Bool) async throws {
+		for (isPinInSecondActor, isRootOnMainActor) in [(false, false), (false, true), (true, false), (true, true)] {
+			// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
+			try await expectSameValuesAsInOneModule(
+				Self.appWhoseLibraryFillsTheLoopOfAnActor(loop, isPinInSecondActor: isPinInSecondActor, isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor),
+				oneModuleOf: Self.appWhoseLibraryFillsTheLoopOfAnActor(loop, isPinInSecondActor: isPinInSecondActor, isLedgerSendable: true, isRootOnMainActor: false),
+				reversed: reversed,
+			)
+		}
+	}
+
+	/// Each page is forwarded a ledger that isn’t `Sendable`, and the member that returns the actor’s level takes it. `Pin` doesn’t
+	/// read it, so no actor shares it, and Swift takes the app.
 	@Test(arguments: LoopThroughPage.builtByTheLibrary, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsActorsOfEachPage_whenActorBuildsThePageAgainAndPinReadsNothingOfThePage(loop: LoopThroughPage, reversed: Bool) async throws {
@@ -648,10 +680,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// From nine values on, a library’s level takes them in one struct, which Swift doesn’t know to be `Sendable`, whatever
-	/// they are. The actor `Sheet` builds its `Page` again in a loop, whose members don’t say `sending`, so the actor’s
-	/// function takes a closure that hands it the level. Swift 6.2 refuses the level itself (“sending value of non-Sendable
-	/// type … risks causing data races”). SafeDI knows that an `@Instantiable` class is `Sendable`, and doesn’t know it of
-	/// another class or of `any Guest`; the code is the same for all. Outside a loop the member’s result is `sending`.
+	/// they are. The actor `Sheet` builds its `Page` again in a loop, or doesn’t. SafeDI knows that an `@Instantiable` class is
+	/// `Sendable`, and doesn’t know it of another class or of `any Guest`.
 	@Test(arguments: [(UserOfPage.instantiable, 8), (.instantiable, 9), (.instantiable, 10), (.plainClass, 9), (.anyProtocol, 9)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsPinEachValueOfItsPage_whenPageOfActorIsForwardedManyValues(usersOfPage: (kind: UserOfPage, count: Int), reversed: Bool) async throws {
@@ -985,10 +1015,10 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
-	/// The actor’s function takes a closure whose result isn’t `sending`, and reads the level inside the initializer’s call.
+	/// The actor’s function takes a closure that returns the level as `sending`, and calls it inside the initializer’s call.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsTheActorPlainClosure_whenActorBuildsThePageAgain() async throws {
+	mutating func generate_readsTheLevelInsideTheActorsInitializerCall_whenActorBuildsThePageAgain() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: Self.appWhoseActorBuildsThePageAgain(LoopThroughPage(isActorLibraryType: true, leadsThroughTab: false), ledgerIsForwarded: true, isLedgerSendable: false, isLedgerRead: false, isRootOnMainActor: false).modules(reversed: false),
 			integration: .swiftPackagePlugin,
@@ -1004,9 +1034,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		extension Page {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
-		        public let sheet: (Ledger) -> __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
+		        public let sheet: (Ledger) -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>
 
-		        public init(sheet: @escaping (Ledger) -> __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
+		        public init(sheet: @escaping (Ledger) -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<__safeDI_Built>) {
 		            self.sheet = sheet
 		        }
 		    }
@@ -1014,7 +1044,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_ledger ledger: Ledger, __safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
-		        @inline(never) func __safeDI_sheet(up: @escaping () -> __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
+		        @inline(never) func __safeDI_sheet(up: @escaping () -> sending __safeDI_Pages_Sheet.__safeDI_BadgeCarrier<any Badge>) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_E22D8EEB19E4A37D.self
 		            return Sheet(__safeDI_badgeBuilder: up())
 		        }
@@ -1076,7 +1106,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// The actor isn’t a library type and holds the page’s builder itself, whose closure captures the level. SafeDI 2.4.6’s
-	/// code for the library doesn’t compile, so no app relies on it, and the member says `sending` as outside a loop.
+	/// code for the library doesn’t compile, so no app relies on it.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftRefuses_whenActorThatIsNoLibraryTypeHoldsTheBuilderOfThePageThatBuildsIt(reversed: Bool) async throws {
@@ -1135,8 +1165,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// The library of `Other` has an internal class of the actor’s name, which holds `Other`; the actor holds no other library
-	/// type. So its member doesn’t say `sending`, or Swift would refuse this app, whose objects share nothing, for its root on
-	/// the main actor. The one module, which can’t hold both, calls the class `Folder`.
+	/// type. Swift takes the app, whose objects share nothing, also where its root is on the main actor. The one module, which
+	/// can’t hold both, calls the class `Folder`.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsBothPlaces_whenAnotherLibrarysClassOfTheActorsNameHoldsAnotherLibraryType(isRootOnMainActor: Bool, reversed: Bool) async throws {
@@ -2941,6 +2971,97 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 					pageBuilder = pin.\(next.label)\(loop.leadsThroughTab ? ".instantiate().pageBuilder" : "")
 					return pin.ledger === ledger
 				}
+			}()
+			""",
+		)
+	}
+
+	/// A library `Pages` whose actor `Sheet` builds its `Page` again (`loop`), a library `Streets` whose `Medal` fills the actor’s
+	/// place and whose `Street` holds the page, and an app whose `Pin` fills the place that `Medal` leaves open, or that a second
+	/// actor in `Medal` does, and reads the root’s ledger.
+	private static func appWhoseLibraryFillsTheLoopOfAnActor(_ loop: LoopThroughPage, isPinInSecondActor: Bool, isLedgerSendable: Bool, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+		let next = loop.leadsThroughTab ? (label: "tabBuilder", type: "Instantiator<Tab>") : (label: "pageBuilder", type: "Instantiator<Page>")
+		// What isn’t `Sendable` can’t be read from outside the actor.
+		let sendable = isLedgerSendable ? (protocolPromise: ": Sendable", promise: ", Sendable", isolation: "nonisolated ") : (protocolPromise: "", promise: "", isolation: "")
+		let tab = """
+		@Instantiable
+		public final class Tab: Instantiable {
+			public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+			@Instantiated public let pageBuilder: Instantiator<Page>
+		}
+
+		"""
+		let warden = """
+		@Instantiable
+		public actor Warden: Instantiable {
+			public init(crest: any Crest, alleyBuilder: Instantiator<Alley>) { self.crest = crest; self.alleyBuilder = alleyBuilder }
+			@Instantiated \(sendable.isolation)public let crest: any Crest
+			@Instantiated public let alleyBuilder: Instantiator<Alley>
+		}
+		@Instantiable
+		public final class Alley: Instantiable {
+			public init(streetBuilder: Instantiator<Street>) { self.streetBuilder = streetBuilder }
+			@Instantiated public let streetBuilder: Instantiator<Street>
+		}
+
+		"""
+		let heldByMedal = isPinInSecondActor ? (label: "warden", type: "Warden") : (label: "crest", type: "any Crest")
+		return LibraryOwnTreeApp(
+			name: "library-that-fills-the-loop-of-an-actor",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge\(sendable.protocolPromise) {}
+			@Instantiable\(loop.isActorLibraryType ? "(generateDependencyTree: true)" : "")
+			public actor Sheet: Instantiable {
+				public init(badge: any Badge, \(next.label): \(next.type)) { self.badge = badge; self.\(next.label) = \(next.label) }
+				@Instantiated \(sendable.isolation)public let badge: any Badge
+				@Instantiated public let \(next.label): \(next.type)
+			}
+			\(loop.leadsThroughTab ? tab : "")@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(sheet: Sheet) { self.sheet = sheet }
+				@Instantiated public let sheet: Sheet
+			}
+			// module: Streets package: Shop
+			import Pages
+			public protocol Crest\(sendable.protocolPromise) {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Street: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Medal: Instantiable, Badge\(sendable.promise) {
+				public init(\(heldByMedal.label): \(heldByMedal.type)) { self.\(heldByMedal.label) = \(heldByMedal.label) }
+				@Instantiated public let \(heldByMedal.label): \(heldByMedal.type)
+			}
+			\(isPinInSecondActor ? warden : "")// module: App package: Shop
+			import Pages
+			import Streets
+			@Instantiable
+			public final class Ledger: Instantiable\(sendable.promise) {
+				public init() {}
+			\(isLedgerSendable ? "" : "\tpublic var entries = 0\n")}
+			@Instantiable(fulfillingAdditionalTypes: [(any Crest).self])
+			public final class Pin: Instantiable, Crest\(sendable.promise) {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(isRoot: true\(isRootOnMainActor ? #", generatedInitializerAttributes: "@MainActor""# : ""))
+			\(isRootOnMainActor ? "@MainActor " : "")public final class Root: Instantiable {
+				public init(ledger: Ledger, street: Street) { self.ledger = ledger; self.street = street }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let street: Street
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				let root = Root()
+				return ((root.street.page.sheet.badge as! Medal)\(isPinInSecondActor ? ".warden" : "").crest as! Pin).ledger === root.ledger
 			}()
 			""",
 		)
