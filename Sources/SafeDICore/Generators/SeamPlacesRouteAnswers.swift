@@ -56,6 +56,11 @@ extension SeamSignature.Places {
 		///   the route binds another value: a later round’s place reads that one, so the seam’s caller has not what every round reads.
 		init(route: Route, siteOpensSendableFunction: Bool, places: SeamSignature.Places, labels: inout LabelNumbers, cycleParameterLabelsAtPosition: [[String]]? = nil, positionsOfLaterRounds: Set<Int> = [], fillEntriesOpenedByClosingCalls: [Int: Set<String>] = [:], labelsReboundByLoops: Set<String> = []) {
 			self.route = route
+			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
+			// function it opens.
+			openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil || fillEntriesOpenedByClosingCalls[$0] != nil }
+			// Only the last one can be the innermost function around a place, so every label asks for the same one.
+			let lastOpening = openingPositions.last
 			binds.reserveCapacity(route.levels.reduce(0) { $0 + places.declarationLists[places.levels[$1].declarationList].count })
 			for (position, level) in route.levels.enumerated() {
 				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
@@ -67,17 +72,17 @@ extension SeamSignature.Places {
 					indices = indices.filter { !declarations[$0].isCycleParameter || $0 == firstParameter }.flatMap { $0 == firstParameter ? taken : [$0] }
 				}
 				for index in indices {
+					if case let .handedByLevelsAlone(_, place) = declarations[index].reason, !siteOpensSendableFunction, lastOpening.map({ $0 < position || $0 == position && !place.property.propertyType.isSendable }) != false {
+						// The place’s builder is made in the round that opens it, and what fills it reads the levels of that round. Where the
+						// called library opens the last `@Sendable` function on its way to a plain place, that round’s levels are opened inside it.
+						continue
+					}
 					let label = numbers[index]
 					// A label bound again moves to its later place, without a look at the labels between.
 					labels.lastBindByNumber[label] = binds.count
 					binds.append(Bind(label: label, position: position, declaration: index, isOfLaterRound: declarations[index].isCycleParameter && positionsOfLaterRounds.contains(position)))
 				}
 			}
-			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
-			// function it opens.
-			openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil || fillEntriesOpenedByClosingCalls[$0] != nil }
-			// Only the last one can be the innermost function around a place, so every label asks for the same one.
-			let lastOpening = openingPositions.last
 			let lastOpeningIsOfFill = lastOpening.map { fillEntriesOpenedByClosingCalls[$0] != nil } ?? false
 			levelOfLastFillOpened = lastOpeningIsOfFill ? lastOpening.map { route.levels[$0] } : nil
 			// A closing call opens a fill's function inside the fill's closure, which binds the fill's fields: the function of the

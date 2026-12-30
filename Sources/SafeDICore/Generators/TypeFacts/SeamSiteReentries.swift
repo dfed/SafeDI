@@ -41,6 +41,54 @@ struct SeamCycleReentryMemo {
 	/// For each scope, what a place in a call beneath it is told (`SeamAssembledPlaces.declarationsBetween(closedOn:closedOnProperty:cycles:memo:)`).
 	/// Every call on a route through the scope holds this one list, not a copy of its own.
 	fileprivate var declarationsBetween = [SeamCycleReentryScope: [SeamCycleReentryBetween]]()
+	/// The same for each loop through a fill, with the loop, whose identity is its own only while it is held.
+	private var declarationsOnLoops = [SeamLoopsThroughFills.Loop.IdentityOfDeclarations: (loop: SeamLoopsThroughFills.Loop, declarations: DeclarationsOnLoop)]()
+
+	/// What a loop through a fill binds on its way round, with the number of each label.
+	fileprivate struct DeclarationsOnLoop {
+		var list = [SeamCycleReentryBetween]()
+		var labels = [Int]()
+	}
+
+	/// What the places are told of the declarations in each of these lists, by where the list’s elements stand, and with the list,
+	/// so that no other can stand there. Many ways tell a place of the same declaration, and ways are compared by what they share.
+	private var reentriesByList = [UnsafeRawPointer: (list: [SeamCycleReentryBetween], reentries: [ReentryOfList: SeamSignature.Hole.CycleReentryDeclaration])]()
+
+	/// What tells one place of a declaration otherwise than another.
+	fileprivate struct ReentryOfList: Hashable {
+		let index: Int
+		/// The declaration of the type that declares the property on which the cycle closes, or the type itself where the cycle closes
+		/// on what fills a place.
+		let closedOnDeclaringDeclaration: DeclarationID
+		let ownerOfFilledPlace: TypeDescription?
+		let placeIsInFurtherSendableFunction: Bool
+	}
+
+	/// What a place is told of the declaration at `reentry.index` of `list`, `makeReentry()` the first time.
+	fileprivate mutating func reentry(_ reentry: ReentryOfList, of list: [SeamCycleReentryBetween], orMake makeReentry: () -> SeamSignature.Hole.CycleReentryDeclaration) -> SeamSignature.Hole.CycleReentryDeclaration {
+		guard let address = list.addressOfElements else { return makeReentry() }
+		if let known = reentriesByList[address]?.reentries[reentry] {
+			return known
+		} else {
+			let made = makeReentry()
+			reentriesByList[address, default: (list, [:])].reentries[reentry] = made
+			return made
+		}
+	}
+
+	/// What `loop` binds on its way round (`SeamLoopsThroughFills.Loop.declarationsBetween()`), one list for all routes that share it.
+	fileprivate mutating func declarationsBetween(on loop: SeamLoopsThroughFills.Loop) -> DeclarationsOnLoop {
+		guard let identity = loop.identityOfDeclarations else { return DeclarationsOnLoop() }
+		if let known = declarationsOnLoops[identity] {
+			return known.declarations
+		} else {
+			let list = loop.declarationsBetween()
+			let declarations = DeclarationsOnLoop(list: list, labels: list.map { labelNumbers.number(of: $0.property.label) })
+			declarationsOnLoops[identity] = (loop, declarations)
+			return declarations
+		}
+	}
+
 	/// For how many places of a declaration, each beneath other members, the calls beneath that close a cycle on it take nothing.
 	fileprivate var scopesTakingNothing = [DeclarationID: Int]()
 	/// For a declaration with many such places, the members of its group that every way from it round to itself passes.
@@ -255,22 +303,73 @@ struct SeamCycleReentryMemo {
 	/// Each with its hole, which holds the identity.
 	private var labelsToldByHole = [ObjectIdentifier: (hole: SeamSignature.Hole, labels: SeamSignature.Hole.LabelsTold)]()
 
-	/// For each frame of a route with `frameCount` frames, the labels whose nearest declaration for the site stands at the frame or
-	/// beneath it, and the site’s own.
-	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, positionsBoundAt: [String: Int], siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
-		GenerationWork.record(positionsBoundAt.count + frameCount, by: .findingValuesMadeAnew)
-		var labels = [NumberedLabels](repeating: NumberedLabels(), count: frameCount)
-		for (label, position) in positionsBoundAt where labelsSomeWayLacksByFrame[position]?.contains(label) != true {
-			labels[min(position, frameCount - 1)].insert(labelNumbers.number(of: label))
+	/// What cycles hand the owner of the place that `fill` fills anew on some way to it, found once for each scope that fills places.
+	/// One type fills each place of a case, so what one of them tells of holds for all.
+	fileprivate mutating func declarationsReboundByCycles(ofFill fill: Int32, at step: SeamPlacesLevelID, on walk: SeamSiteWalk, in world: TypeFactsGraph) -> [SeamSignature.Hole.CycleReentryDeclaration] {
+		if let known = declarationsReboundByFill[fill] {
+			return known
+		} else {
+			let scope = world.declaration(of: step.variant)
+			let declarationsByCase = declarationsReboundByCaseOfScope[scope] ?? {
+				var declarationsByCase = [String: [SeamSignature.Hole.CycleReentryDeclaration]]()
+				var labelsByCase = [String: Set<String>]()
+				for hole in GenerationWork.taking(world.graph.nodes[Int(scope)].scope.holesFilled, by: .findingValuesLeftOutOfLevels) {
+					let declarations = GenerationWork.taking(hole.cycleReentryDeclarations + hole.factsOfOtherWays.flatMap(\.cycleReentryDeclarations), by: .findingValuesLeftOutOfLevels)
+					for var declaration in declarations where declaration.property != hole.property && labelsByCase[hole.fillCaseKey, default: []].insert(declaration.property.label).inserted {
+						declaration.isToldByCalledType = true
+						declarationsByCase[hole.fillCaseKey, default: []].append(declaration)
+					}
+				}
+				return declarationsByCase
+			}()
+			declarationsReboundByCaseOfScope[scope] = declarationsByCase
+			let declarations = declarationsByCase.isEmpty ? [] : walk.filledHole(ofEdge: step).flatMap { declarationsByCase[$0.fillCaseKey] } ?? []
+			declarationsReboundByFill[fill] = declarations
+			return declarations
 		}
+	}
+
+	private var declarationsReboundByFill = [Int32: [SeamSignature.Hole.CycleReentryDeclaration]]()
+	private var declarationsReboundByCaseOfScope = [DeclarationID: [String: [SeamSignature.Hole.CycleReentryDeclaration]]]()
+
+	/// For each frame of a route with `frameCount` frames, the labels that the frames from it on bind on every way for the site, and
+	/// the site’s own. What a frame’s declarations bind is numbered once for each list of them, as many ways lead past one type.
+	fileprivate mutating func labelsBoundBeneath(framesUpTo frameCount: Int, onRoute levels: [Int], in places: SeamSignature.Places, siteLabel: String?, butLabelsAtFrames labelsSomeWayLacksByFrame: [Int: Set<String>]) -> [NumberedLabels] {
+		var steps = levels.count
+		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
+		var labelsBeneath = NumberedLabels()
 		if let siteLabel {
-			labels[frameCount - 1].insert(labelNumbers.number(of: siteLabel))
+			labelsBeneath.insert(labelNumbers.number(of: siteLabel))
 		}
-		for frame in labels.indices.dropLast().reversed() {
-			labels[frame].formUnion(labels[frame + 1])
+		var labels = [NumberedLabels](repeating: labelsBeneath, count: frameCount)
+		for (position, level) in levels.enumerated().reversed() {
+			let list = places.levels[level].declarationList
+			var numbers = numberedLabelsByDeclarationList[list] ?? NumberedLabels()
+			if numberedLabelsByDeclarationList[list] == nil {
+				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
+				steps += declarations.count
+				// A later round’s function can be handed a cycle parameter from above the frame, so none counts as bound here.
+				for declaration in declarations where !declaration.isCycleParameter {
+					numbers.insert(labelNumbers.number(of: declaration.field.property.label))
+				}
+				numberedLabelsByDeclarationList[list] = numbers
+			}
+			if let labelsSomeWayLacks = labelsSomeWayLacksByFrame[position] {
+				steps += labelsSomeWayLacks.count
+				var numbersLacking = NumberedLabels()
+				for label in labelsSomeWayLacks {
+					numbersLacking.insert(labelNumbers.number(of: label))
+				}
+				numbers = numbers.subtracting(numbersLacking)
+			}
+			labelsBeneath.formUnion(numbers)
+			labels[min(position, frameCount - 1)] = labelsBeneath
 		}
 		return labels
 	}
+
+	/// The labels of each list of declarations, but its cycle parameters’, once a route has led past it.
+	private var numberedLabelsByDeclarationList = [Int: NumberedLabels]()
 
 	/// A loop on a route that comes back inside a `@Sendable` function, some step of which can’t hand on the level that the route
 	/// goes down to a place.
@@ -560,19 +659,24 @@ struct SeamCycleReentryMemo {
 			let labelsOfCase = Set((hole.enumPlace?.values ?? []).map(\.property.label))
 			return declarations.filter { declaration in
 				let label = declaration.property.label
-				return if declaration.property == hole.property {
+				return if declaration.property == hole.property || declaration.isToldByCalledType {
+					// What another library type’s module tells of its own loops is settled there.
 					true
 				} else if labelsOfCase.contains(label) {
 					hole.holeType.builtType.isOptional && isOfLevelNoRoundOpened(label, at: hole)
 				} else {
 					!(labelsHeld.contains(label) || isHandedToOwner(declaration, at: hole)) || isBoundTooLate(label, at: hole) || isValueOfEarlierRound(label, at: hole) || isLostByLevelMadeAnew(label, at: hole)
 				}
+			}.map { declaration in
+				var declaration = declaration
+				declaration.isToldByCalledType = false
+				return declaration
 			}
 		}
 		for position in holes.indices where holes[position].innerSeamType == nil {
 			let hole = holes[position]
 			let declarations = declarationsLeft(of: hole.cycleReentryDeclarations, fields: hole.fields, at: hole)
-			if declarations.count < hole.cycleReentryDeclarations.count {
+			if declarations.count < hole.cycleReentryDeclarations.count || hole.cycleReentryDeclarations.contains(where: \.isToldByCalledType) {
 				holes[position].cycleReentryDeclarations = declarations
 			}
 			// The place gets the list back once, since each write to a hole copies its fields.
@@ -580,7 +684,7 @@ struct SeamCycleReentryMemo {
 			var leavesOutAny = false
 			for (index, facts) in hole.factsOfOtherWays.enumerated() {
 				let declarations = declarationsLeft(of: facts.cycleReentryDeclarations, fields: facts.fields, at: hole)
-				if declarations.count < facts.cycleReentryDeclarations.count {
+				if declarations.count < facts.cycleReentryDeclarations.count || facts.cycleReentryDeclarations.contains(where: \.isToldByCalledType) {
 					factsOfOtherWays[index].cycleReentryDeclarations = declarations
 					leavesOutAny = true
 				}
@@ -631,6 +735,20 @@ struct SeamCycleReentryMemo {
 
 		let ownerType: TypeDescription
 		let label: String
+	}
+
+	/// Tells each of `holes`, a type’s own places, of the values of a loop that some round’s levels leave out
+	/// (`SeamValuesLeftOutOfLevels`).
+	mutating func tellValuesLeftOutOfLevels(to holes: inout [SeamSignature.Hole], of seamType: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], root: DeclarationID, in world: TypeFactsGraph) {
+		guard holes.contains(where: { $0.innerSeamType == nil }), var declarations = loopsHandingSendableLevel.declarationsOnLoops(from: root, in: world) else { return }
+		for reads in SeamValuesLeftOutOfLevels.Reads.allCases {
+			if reads == .requiringValue {
+				loopsHandingSendableLevel.addStepsBuildingAgain(to: &declarations)
+			}
+			var valuesLeftOut = SeamValuesLeftOutOfLevels(scopeEnums: scopeEnums, of: seamType, bindingOnLoops: declarations, for: reads)
+			valuesLeftOut.tell(&holes)
+			guard valuesLeftOut.handsOnOptionalParameter else { break }
+		}
 	}
 
 	/// Tells each of `holes`, a type's own places that its levels name, of the declarations outside a `@Sendable` function that
@@ -870,9 +988,11 @@ extension SeamAssembledPlaces {
 			guard let position = positionsBoundAt()[label], position >= frame else { return true }
 			return isThroughFill && !isBoundOnEveryWay(label, at: position, beneath: frame)
 		}
-		/// Tells of `declarationsBetween`. With `isHandedValuesOfOwner`, what a loop through a fill builds again can receive those that
-		/// the owner of the filled place declares.
-		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool, isHandedValuesOfOwner: Bool = false) {
+		/// Tells of those of `declarationsBetween` that `isIncluded` names by position. With `isHandedValuesOfOwner`, what a loop through a
+		/// fill builds again can receive those that the owner of the filled place declares.
+		/// - Parameter tellsOfSomeWays: Whether the site is told of a label that a library type on the route binds on only some ways to
+		///   its place.
+		func append(_ declarationsBetween: [SeamCycleReentryBetween], closedOn declaration: DeclarationID, atFrame frame: Int, isThroughFill: Bool, tellsOfSomeWays: Bool, isHandedValuesOfOwner: Bool = false, where isIncluded: (Int) -> Bool = { _ in true }) {
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			let isFilled = declaringDeclaration < 0
 			let closedOnDeclaringType: TypeDescription? = if isFilled {
@@ -883,23 +1003,32 @@ extension SeamAssembledPlaces {
 			}
 			guard let closedOnDeclaringType else { return }
 			let typeBuiltAgain = world.graph.nodes[Int(declaration)].scope.instantiable
-			for between in declarationsBetween where isTold(between.property.label, atFrame: frame, isThroughFill: isThroughFill) {
+			for index in declarationsBetween.indices where isIncluded(index) && isTold(declarationsBetween[index].property.label, atFrame: frame, isThroughFill: tellsOfSomeWays) {
+				let between = declarationsBetween[index]
 				let isHandedValue = isHandedValuesOfOwner && between.declaringType == closedOnDeclaringType
 				// It receives the value already, so every round’s level holds the one of its round.
 				guard !isHandedValue || !typeBuiltAgain.dependencies.contains(where: { $0.source.isReceived && $0.property.label == between.property.label }) else { continue }
 				labelsOfReentries.insert(between.property.label)
 				numberedLabelsTold.insert(memo.labelNumbers.number(of: between.property.label))
-				reentries.append(SeamSignature.Hole.CycleReentryDeclaration(
-					property: between.property,
-					declaringType: between.declaringType,
-					declarationLocation: between.declarationLocation,
-					parameterTakingType: between.parameterTakingType,
-					closedOnProperty: between.closedOnProperty,
-					closedOnBuiltType: concreteType(of: declaration),
-					closedOnDeclaringType: closedOnDeclaringType,
-					reenteringType: between.reenteringType,
+				let reentry = SeamCycleReentryMemo.ReentryOfList(
+					index: index,
+					closedOnDeclaringDeclaration: declaringDeclaration,
+					ownerOfFilledPlace: isFilled ? closedOnDeclaringType : nil,
 					placeIsInFurtherSendableFunction: isThroughFill && !isHandedValue || sendableDepthByFrame[frame] < siteSendableDepth,
-				))
+				)
+				reentries.append(memo.reentry(reentry, of: declarationsBetween) {
+					SeamSignature.Hole.CycleReentryDeclaration(
+						property: between.property,
+						declaringType: between.declaringType,
+						declarationLocation: between.declarationLocation,
+						parameterTakingType: between.parameterTakingType,
+						closedOnProperty: between.closedOnProperty,
+						closedOnBuiltType: concreteType(of: declaration),
+						closedOnDeclaringType: closedOnDeclaringType,
+						reenteringType: between.reenteringType,
+						placeIsInFurtherSendableFunction: reentry.placeIsInFurtherSendableFunction,
+					)
+				})
 			}
 		}
 		for (frame, variant) in frameVariants.enumerated() {
@@ -910,16 +1039,18 @@ extension SeamAssembledPlaces {
 			let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
 			membersAboveByGroup[group, default: []].append(declaration)
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
-			append(declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo), closedOn: declaration, atFrame: frame, isThroughFill: false)
+			append(declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo), closedOn: declaration, atFrame: frame, isThroughFill: false, tellsOfSomeWays: false)
 		}
 		if let siteProperty {
 			let owner = world.graph.nodes[Int(world.declaration(of: hole.level.variant))].scope.instantiable
 			let holeType = SeamSignature.Hole.holeType(of: siteProperty, declaredBy: owner.dependencies.first { $0.property == siteProperty })
 			let frames = frameVariants.map { $0.map(world.declaration) }
 			let declarationsBeneath = declarationsBuilt(along: walk.route) + [Self.target(of: hole.level, in: world)]
-			let loopsHandingOn = memo.loopsThroughFills(handing: siteSendableDepth > 0 ? .sendableLevel : .plainLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
+			// A place that is `Sendable` itself can be read from a `Sendable` level outside every `@Sendable` function.
+			let isReadFromSendableLevel = siteSendableDepth > 0 || memo.levelsOfSteps?.hasSendableLevelsAlone(owner.concreteInstantiable, leadingTo: holeType) == true
+			let loopsHandingOn = memo.loopsThroughFills(handing: isReadFromSendableLevel ? .sendableLevel : .plainLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
 			// A later round of a place that no `@Sendable` function encloses can stand in one, with a level made anew.
-			let loopsHandingOnInSendableFunctions = siteSendableDepth > 0 ? [] : memo.loopsThroughFills(handing: .sendableLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
+			let loopsHandingOnInSendableFunctions = isReadFromSendableLevel ? [] : memo.loopsThroughFills(handing: .sendableLevel, along: frames, leavingThrough: declarationsBeneath, toPlacesOf: [holeType], in: world)
 			// An owner that gets no plain level loses none.
 			let loopsMakingLevelsAnew = memo.levelsOfSteps?.hasPlainLevel(owner.concreteInstantiable, leadingTo: holeType) == true ? memo.innermostLoopsInSendableFunctions(along: frames, leadingTo: holeType, in: world) : []
 			// Few labels are looked up one by one. Where the loops bind more of them than the site has above it, the labels bound
@@ -944,24 +1075,28 @@ extension SeamAssembledPlaces {
 			/// The labels that a loop that comes back to `frame` can’t tell of: they are bound beneath it, or an outer frame told of them.
 			func labelsSettled(atFrame frame: Int) -> NumberedLabels {
 				if labelsBoundBeneathFrames.isEmpty {
-					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, positionsBoundAt: positionsBoundAt(), siteLabel: siteLabel, butLabelsAtFrames: labelsSomeWayLacksByFrame)
+					labelsBoundBeneathFrames = memo.labelsBoundBeneath(framesUpTo: frames.count, onRoute: answers.route.levels, in: places, siteLabel: siteLabel, butLabelsAtFrames: labelsSomeWayLacksByFrame)
 				}
 				var settled = labelsBoundBeneathFrames[frame]
 				settled.formUnion(numberedLabelsTold)
 				return settled
 			}
-			func mayTell(of loop: SeamLoopsThroughFills.Loop) -> Bool {
-				looksLabelsUp ? mayTell(ofAnyOf: loop.labels, atFrame: loop.frame) : !loop.numberedLabels.isSubset(of: labelsSettled(atFrame: loop.frame))
+			func mayTell(of loop: SeamLoopsThroughFills.Loop, butSettled settled: NumberedLabels) -> Bool {
+				looksLabelsUp ? mayTell(ofAnyOf: loop.labels, atFrame: loop.frame) : !loop.numberedLabels.isSubset(of: settled)
 			}
-			for loop in loopsHandingOn where mayTell(of: loop) {
+			for loop in loopsHandingOn {
+				let settled = looksLabelsUp ? numberedLabelsTold : labelsSettled(atFrame: loop.frame)
+				guard mayTell(of: loop, butSettled: settled) else { continue }
+				let declarations = memo.declarationsBetween(on: loop)
 				// A step that hands on no `Sendable` level can hand on a plain one of its round, so there only a level made anew can lack
 				// what the library type binds on some ways alone.
-				append(loop.declarationsBetween { isTold($0, atFrame: loop.frame, isThroughFill: siteSendableDepth == 0) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
+				append(declarations.list, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true, tellsOfSomeWays: !isReadFromSendableLevel) { !settled.contains(declarations.labels[$0]) }
 			}
-			for loop in loopsHandingOnInSendableFunctions where mayTell(of: loop) {
+			for loop in loopsHandingOnInSendableFunctions where mayTell(of: loop, butSettled: looksLabelsUp ? NumberedLabels() : labelsSettled(atFrame: loop.frame)) {
 				let labelsLost = memo.labelsLostByLevelsMadeAnew(among: loop.labels.filter { isTold($0, atFrame: loop.frame, isThroughFill: true) }, before: owner.concreteInstantiable, leadingTo: holeType)
 				guard !labelsLost.isEmpty else { continue }
-				append(loop.declarationsBetween { labelsLost.contains($0) && isTold($0, atFrame: loop.frame, isThroughFill: true) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true)
+				let declarations = memo.declarationsBetween(on: loop).list
+				append(declarations, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true, tellsOfSomeWays: true) { labelsLost.contains(declarations[$0].property.label) }
 			}
 			for loop in loopsMakingLevelsAnew {
 				let labelsNotSettled = memo.labels(onLoopsOf: loop, before: owner.concreteInstantiable, leadingTo: holeType, butSettled: looksLabelsUp ? NumberedLabels() : labelsSettled(atFrame: loop.frame), in: world)
@@ -973,7 +1108,8 @@ extension SeamAssembledPlaces {
 				// The ways round are walked only where some value is lost.
 				let loop = memo.loopMakingLevelsAnew(loop, ofLabels: labelsLost, leadingTo: holeType, in: world)
 				let reentriesBefore = reentries.count
-				append(loop.declarationsBetween { labelsLost.contains($0) && isTold($0, atFrame: loop.frame, isThroughFill: true) }, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true, isHandedValuesOfOwner: true)
+				let declarations = memo.declarationsBetween(on: loop).list
+				append(declarations, closedOn: loop.declaration, atFrame: loop.frame, isThroughFill: true, tellsOfSomeWays: true, isHandedValuesOfOwner: true) { labelsLost.contains(declarations[$0].property.label) }
 				labelsLostByLevelsMadeAnew.formUnion(reentries.dropFirst(reentriesBefore).map(\.property.label))
 			}
 			let place = SeamLevelsOfSteps.DeclaredPlace(holeType: holeType, ownerType: owner.concreteInstantiable, property: siteProperty)
@@ -988,6 +1124,15 @@ extension SeamAssembledPlaces {
 					closedOnDeclaringType: declaringDeclaration >= 0 ? concreteType(of: declaringDeclaration) : nil,
 					reenteringType: loop.reenteringType,
 				))
+			}
+		}
+		// What another library type can’t hand its own place in a later round, it can’t hand what stands beneath the place either,
+		// however many libraries further down. The step after a fill’s is the fill’s own frame, and what it builds comes after.
+		for (position, step) in walk.route.enumerated() {
+			guard case let .fill(fill, _) = step.kind else { continue }
+			for declaration in GenerationWork.taking(memo.declarationsReboundByCycles(ofFill: fill, at: step.level, on: walk, in: world), by: .findingValuesLeftOutOfLevels) where isTold(declaration.property.label, atFrame: position + 2, isThroughFill: true) {
+				labelsOfReentries.insert(declaration.property.label)
+				reentries.append(declaration)
 			}
 		}
 		return reentries
@@ -1096,7 +1241,7 @@ extension SeamAssembledPlaces {
 					frame: loop.frame,
 					builtType: world.graph.nodes[Int(loop.declaration)].scope.instantiable.concreteInstantiable,
 					declaringDeclaration: route[loop.frame - 1].declaringDeclaration,
-					declarationsBetween: loop.declarationsBetween { _ in true },
+					declarationsBetween: memo.declarationsBetween(on: loop).list,
 					handedThroughFill: loop.place,
 				))
 			}

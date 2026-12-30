@@ -493,6 +493,9 @@ public struct SeamSignature: Sendable {
 				/// and what the cycle passes it. Where the declaring type, the seam or a type in its tree, receives it under an
 				/// alias, `alias` says what fulfills it.
 				case boundOutsideSendableFunction(functionProperty: Property, function: SendableFunction, isForwarded: Bool, cycleParameter: CycleParameterOrigin?, alias: AliasOrigin?)
+				/// It is bound in `seam`’s tree above `place`, a place of `seam`, whose levels alone hand it to what fills `place`. The
+				/// place it is told of stands beneath that fill, which another module writes.
+				case handedByLevelsAlone(seam: TypeDescription, place: PresentedPlace)
 			}
 
 			/// The `@Sendable` function a place is built inside, which decides whether a value can be forwarded into it.
@@ -768,17 +771,20 @@ public struct SeamSignature: Sendable {
 		/// built again receives that declaration through the function's parameter; a fill, which reads the scope struct or
 		/// the caller's scope, reads the same value at every level of the cycle.
 		public struct CycleReentryDeclaration: Codable, Hashable, Sendable {
-			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription, reenteringType: TypeDescription, calledSeamType: TypeDescription? = nil, placeIsInFurtherSendableFunction: Bool = false) {
-				self.property = property
-				self.declaringType = declaringType
-				self.declarationLocation = declarationLocation
-				self.parameterTakingType = parameterTakingType
-				self.closedOnProperty = closedOnProperty
-				self.closedOnBuiltType = closedOnBuiltType
-				self.closedOnDeclaringType = closedOnDeclaringType
-				self.reenteringType = reenteringType
-				self.calledSeamType = calledSeamType
-				self.placeIsInFurtherSendableFunction = placeIsInFurtherSendableFunction
+			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription, reenteringType: TypeDescription, calledSeamType: TypeDescription? = nil, placeIsInFurtherSendableFunction: Bool = false, isHandedToOptionalReads: Bool = false) {
+				storage = Storage(Values(
+					property: property,
+					declaringType: declaringType,
+					declarationLocation: declarationLocation,
+					parameterTakingType: parameterTakingType,
+					closedOnProperty: closedOnProperty,
+					closedOnBuiltType: closedOnBuiltType,
+					closedOnDeclaringType: closedOnDeclaringType,
+					reenteringType: reenteringType,
+					calledSeamType: calledSeamType,
+					placeIsInFurtherSendableFunction: placeIsInFurtherSendableFunction,
+					isHandedToOptionalReads: isHandedToOptionalReads,
+				))
 			}
 
 			/// Where a loop leaves the place that `ownerType` declares for `property` `nil` (`declarationLeavingNil`).
@@ -799,33 +805,140 @@ public struct SeamSignature: Sendable {
 
 			/// The declaration between the function and the cycle-closing scope, or, where a scope between takes the label as
 			/// a parameter of a builder function a cycle nested inside closes on, the declaration that cycle passes it.
-			public let property: Property
-			public let declaringType: TypeDescription
-			public let declarationLocation: Dependency.DeclarationLocation?
+			public var property: Property {
+				storage.values.property
+			}
+
+			public var declaringType: TypeDescription {
+				storage.values.declaringType
+			}
+
+			public var declarationLocation: Dependency.DeclarationLocation? {
+				storage.values.declarationLocation
+			}
+
 			/// The type whose builder function takes the label as a parameter between the function and the cycle-closing
 			/// scope, when a cycle nested inside passes it `property`, or `nil` when `declaringType` is between itself.
-			public let parameterTakingType: TypeDescription?
+			public var parameterTakingType: TypeDescription? {
+				storage.values.parameterTakingType
+			}
+
 			/// The property whose builder function the cycle closes on, the concrete type it builds, which an erased instantiator's
 			/// type does not name, and the type that declares it.
-			public let closedOnProperty: Property
-			public let closedOnBuiltType: TypeDescription
-			public let closedOnDeclaringType: TypeDescription
+			public var closedOnProperty: Property {
+				storage.values.closedOnProperty
+			}
+
+			public var closedOnBuiltType: TypeDescription {
+				storage.values.closedOnBuiltType
+			}
+
+			public var closedOnDeclaringType: TypeDescription {
+				storage.values.closedOnDeclaringType
+			}
+
 			/// The type that instantiates `closedOnProperty` again, closing the cycle.
-			public let reenteringType: TypeDescription
+			public var reenteringType: TypeDescription {
+				storage.values.reenteringType
+			}
+
 			/// Where the cycle is in the tree of a seam that passes the place up, around its call of the seam the place came
 			/// from, the seam whose scope the place's builder takes: that seam's tree, not the cycle's, hands the builder its
 			/// values, so the label reaches each level's builder only as a value that seam receives. `nil` for a cycle in the
 			/// tree of the seam that holds the place.
-			public let calledSeamType: TypeDescription?
+			public var calledSeamType: TypeDescription? {
+				storage.values.calledSeamType
+			}
+
 			/// Whether a `@Sendable` function beneath the closed-on scope's own builds the place. A value the closed-on type
 			/// received would be bound outside that function, which hands the place's builder no value bound outside it, so
 			/// the message does not offer that receive. It is `true` as well where the cycle closes beneath what fills another
 			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
 			/// what the closed-on type received in that one.
-			public let placeIsInFurtherSendableFunction: Bool
+			public var placeIsInFurtherSendableFunction: Bool {
+				storage.values.placeIsInFurtherSendableFunction
+			}
+
+			/// Whether a fill that takes an optional value reads the one of its own level all the same: a library type on the way takes
+			/// it as an optional value itself and hands it on, while a fill that requires the value reads its caller’s own.
+			public var isHandedToOptionalReads: Bool {
+				storage.values.isHandedToOptionalReads
+			}
+
 			/// Whether the declaration was read from another module's file, which holds its label alone, as
 			/// `UncarriedDeclaration.isReadFromRecord`: `property` then has no type that says what it gives a reader.
-			var isReadFromRecord = false
+			var isReadFromRecord: Bool {
+				get {
+					storage.values.isReadFromRecord
+				}
+				set {
+					var values = storage.values
+					values.isReadFromRecord = newValue
+					storage = Storage(values)
+				}
+			}
+
+			/// Whether the place stands beneath a place of another library type, which tells this of its own loops. Read while the
+			/// seam’s places are listed, and never written.
+			var isToldByCalledType: Bool {
+				get {
+					storage.values.isToldByCalledType
+				}
+				set {
+					var values = storage.values
+					values.isToldByCalledType = newValue
+					storage = Storage(values)
+				}
+			}
+
+			/// What tells the declaration's shared values from those of one made apart from it, equal or not.
+			var identity: ObjectIdentifier {
+				ObjectIdentifier(storage)
+			}
+
+			public init(from decoder: any Decoder) throws {
+				storage = try Storage(Values(from: decoder))
+			}
+
+			public func encode(to encoder: any Encoder) throws {
+				try storage.values.encode(to: encoder)
+			}
+
+			public static func == (lhs: Self, rhs: Self) -> Bool {
+				lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+			}
+
+			public func hash(into hasher: inout Hasher) {
+				storage.values.hash(into: &hasher)
+			}
+
+			private struct Values: Codable, Hashable {
+				let property: Property
+				let declaringType: TypeDescription
+				let declarationLocation: Dependency.DeclarationLocation?
+				let parameterTakingType: TypeDescription?
+				let closedOnProperty: Property
+				let closedOnBuiltType: TypeDescription
+				let closedOnDeclaringType: TypeDescription
+				let reenteringType: TypeDescription
+				let calledSeamType: TypeDescription?
+				let placeIsInFurtherSendableFunction: Bool
+				let isHandedToOptionalReads: Bool
+				var isReadFromRecord = false
+				var isToldByCalledType = false
+			}
+
+			/// The immutable holder of a declaration's values, which every copy of the declaration shares: each way round a loop tells
+			/// a place of the same few.
+			private final class Storage: Sendable {
+				init(_ values: Values) {
+					self.values = values
+				}
+
+				let values: Values
+			}
+
+			private var storage: Storage
 		}
 
 		/// A declaration on the path from the root of a fill of the seam call whose tree holds this place, inside another fill
@@ -904,18 +1017,66 @@ public struct SeamSignature: Sendable {
 		/// first). A field of the label bound above the seam call does not lift it, as for `ReenteringCallDeclaration`.
 		public struct ReenteringPlaceField: Codable, Hashable, Sendable {
 			public init(carried: FieldOfReenteringPlace, reenteredPlace: UncarriedDeclaration.PresentedPlace, reenteredSeamModule: ModuleIdentity, fillingModule: ModuleIdentity) {
-				self.carried = carried
-				self.reenteredPlace = reenteredPlace
-				self.reenteredSeamModule = reenteredSeamModule
-				self.fillingModule = fillingModule
+				storage = Storage(Values(carried: carried, reenteredPlace: reenteredPlace, reenteredSeamModule: reenteredSeamModule, fillingModule: fillingModule))
 			}
 
-			public let carried: FieldOfReenteringPlace
+			public var carried: FieldOfReenteringPlace {
+				storage.values.carried
+			}
+
 			/// The place of the fill the call is passed, which holds this place, and the module of its seam.
-			public let reenteredPlace: UncarriedDeclaration.PresentedPlace
-			public let reenteredSeamModule: ModuleIdentity
+			public var reenteredPlace: UncarriedDeclaration.PresentedPlace {
+				storage.values.reenteredPlace
+			}
+
+			public var reenteredSeamModule: ModuleIdentity {
+				storage.values.reenteredSeamModule
+			}
+
 			/// The module that fills `reenteredPlace`: the module of the seam whose call the fills are.
-			public let fillingModule: ModuleIdentity
+			public var fillingModule: ModuleIdentity {
+				storage.values.fillingModule
+			}
+
+			/// What tells the field’s shared values from those of one made apart from it, equal or not.
+			var storageIdentity: ObjectIdentifier {
+				ObjectIdentifier(storage)
+			}
+
+			public init(from decoder: any Decoder) throws {
+				storage = try Storage(Values(from: decoder))
+			}
+
+			public func encode(to encoder: any Encoder) throws {
+				try storage.values.encode(to: encoder)
+			}
+
+			public static func == (lhs: Self, rhs: Self) -> Bool {
+				lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+			}
+
+			public func hash(into hasher: inout Hasher) {
+				storage.values.hash(into: &hasher)
+			}
+
+			private struct Values: Codable, Hashable {
+				let carried: FieldOfReenteringPlace
+				let reenteredPlace: UncarriedDeclaration.PresentedPlace
+				let reenteredSeamModule: ModuleIdentity
+				let fillingModule: ModuleIdentity
+			}
+
+			/// The immutable holder of a field's values, which every copy of the field shares: each way round a loop tells a place of
+			/// the same few.
+			private final class Storage: Sendable {
+				init(_ values: Values) {
+					self.values = values
+				}
+
+				let values: Values
+			}
+
+			private let storage: Storage
 		}
 
 		/// A declaration on the site's path that a fill's field of its label hides, where that field is a parameter of the seam
@@ -3501,6 +3662,39 @@ struct CalledBuilders: Sendable {
 		return labelsHandedToPlaces.labels(ofPlaceFor: hole.sitePath.last, in: enumPlace.levelKey).contains(label)
 	}
 
+	/// Of each enum that some level leads to, the values that the levels above it bind themselves on some way: of each label those of
+	/// the first two types found to declare it, which tell whether one type alone does. A caller’s own value isn’t among them. An enum
+	/// is read again only where a further way to it brings one that it had not.
+	func fieldsBoundAboveLevels() -> [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]] {
+		var fieldsByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]()
+		var declaringTypesByKey = [SeamSignature.ScopeEnum.Key: [String: [TypeDescription]]]()
+		var toVisit = scopeEnums.map { (key: $0.key, fields: [SeamSignature.Hole.Field](), isStart: true) }
+		var next = 0
+		while next < toVisit.count {
+			let (key, fieldsAdded, isStart) = toVisit[next]
+			next += 1
+			for enumCase in enumsByKey[key]?.cases ?? [] {
+				let keyBeneath: SeamSignature.ScopeEnum.Key? = switch enumCase.kind {
+				case .place: nil
+				case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _): key
+				}
+				guard let keyBeneath else { continue }
+				let fields = GenerationWork.taking(fieldsAdded + (isStart ? (enumCase.values?.fields ?? []).filter { !$0.isSeamParameter && !$0.isDeferredParameter && !$0.isBoundByPublicMockRoot } : []), by: .listingLabelsOutOfReach)
+				let fieldsBeneath = fields.filter { field in
+					let declaringTypes = declaringTypesByKey[keyBeneath]?[field.property.label] ?? []
+					guard declaringTypes.count < 2, !declaringTypes.contains(field.declaringType) else { return false }
+					declaringTypesByKey[keyBeneath, default: [:]][field.property.label] = declaringTypes + [field.declaringType]
+					return true
+				}
+				if !fieldsBeneath.isEmpty {
+					fieldsByKey[keyBeneath, default: []] += fieldsBeneath
+					toVisit.append((keyBeneath, fieldsBeneath, false))
+				}
+			}
+		}
+		return fieldsByKey
+	}
+
 	/// How a member of `scopeEnum`, a carrier's, takes `fields`, its case's values, or `nil` where it takes them positionally.
 	func carrierUse(ofEnum scopeEnum: SeamSignature.ScopeEnum, fields: [SeamSignature.Hole.Field]) -> SeamCarrierValues.Use? {
 		guard !fields.isEmpty, let values = carrierValuesBySeam[scopeEnum.key.seamType] else { return nil }
@@ -4156,6 +4350,22 @@ extension SeamSignature.Hole.Field: CustomReflectable {
 /// Reflects each stored value of a declaration under its own name, as when each was stored in the struct rather than in
 /// `Storage`.
 extension SeamSignature.Hole.UncarriedDeclaration: CustomReflectable {
+	public var customMirror: Mirror {
+		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
+	}
+}
+
+/// Reflects each stored value of a declaration under its own name, as when each was stored in the struct rather than in
+/// `Storage`.
+extension SeamSignature.Hole.CycleReentryDeclaration: CustomReflectable {
+	public var customMirror: Mirror {
+		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
+	}
+}
+
+/// Reflects each stored value of a field under its own name, as when each was stored in the struct rather than in
+/// `Storage`.
+extension SeamSignature.Hole.ReenteringPlaceField: CustomReflectable {
 	public var customMirror: Mirror {
 		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
 	}
