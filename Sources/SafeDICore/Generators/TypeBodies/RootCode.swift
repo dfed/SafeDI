@@ -389,11 +389,15 @@ struct RootCode {
 	/// function builds at once still calls the closure: Swift would take a level that is handed on beside a parameter for the
 	/// parameter’s own.
 	///
+	/// A lazy value that fills a place of the actor goes on calling the closure where the level may come from a plain one
+	/// (`TypeBody.Row.isReadByLazyPlacesOfActor`). Swift then refuses the library, as it refuses SafeDI 2.4.6’s code: an app in the
+	/// Swift 5 language mode could otherwise share an object with the actor without a word from Swift.
+	///
 	/// A level that Swift has to refuse stays in the closure (`TypeBody.Row.isReadByWrappersOfActor`), and so does a mock’s, as it
 	/// may hold a builder that a test goes on using
 	/// (`TypeCodeForm.readsPlainLevelsBeforeWrappersOfActorsInLoops`).
 	///
-	/// It reads each answer of the function’s calls once.
+	/// It reads each answer of the function’s calls, and each of its items, once.
 	private func namesOfRowsReadFirst(in index: Int, apartFrom namesAround: Set<String>) -> [Int: String] {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
@@ -416,6 +420,16 @@ struct RootCode {
 			GenerationWork.record(1 + call.answers.count, by: .writingFunctionLines)
 			for answer in call.answers {
 				read(answer)
+			}
+		}
+		// A lazy value of a place that the app fills is made around the level’s member, not around a call. An instantiator there keeps
+		// the member itself.
+		for item in body.items where !item.property.propertyType.isConstant && !item.property.propertyType.isAnyInstantiator {
+			if case let .place(use) = item.kind {
+				GenerationWork.record(1, by: .writingFunctionLines)
+				if case let .row(row) = body.levelUses[Int(use)].answer, !body.rows[Int(row)].isReadByLazyPlacesOfActor {
+					read(.level(use))
+				}
 			}
 		}
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[function.firstRow + $0] }).union(levelNames[index]).union(memberNames[index])
@@ -1436,6 +1450,7 @@ struct RootCode {
 				return use.rowReadThroughMembersWithoutValues.map { row in
 					let handed = self.source(of: callOfLevel.answers[Int(row)], given: callOfLevel.forms[Int(row)], in: function).expression + (use.callsClosure ? "()" : "")
 					let level = Self.source(readingAlong: use.way, from: handed, writtenIn: body.library)
+					// The place itself takes the builder that an instantiator holds, so the last member isn't called.
 					return Source(expression: use.member.map { Self.source(reading: $0, of: level, writtenIn: body.library) } ?? level, form: callOfFill.forms[Int(row)])
 				} ?? Source()
 			case .item, .made, .forwarded, .handed, .nothing, .notBoundYet:
@@ -2237,8 +2252,9 @@ struct RootCode {
 		let wayToHeldLevel = use.levelMadeAround == nil ? [] : use.way
 		let foundLevel = found.expression + (use.callsClosure ? "()" : "")
 		let handed = (use.levelMadeAround.map { level in
-			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, writtenIn: body.library)
-			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofMade: $0, of: held, opensLevelFromValues: false, in: body) } ?? held : nil, in: body)
+			let levelsHandingValues = level.levelsHandingValues(toMembersOf: wayToHeldLevel, madeLevels: level.keys.count - use.levelsHeldInMade) ?? []
+			let held = Self.source(readingAlong: wayToHeldLevel, from: foundLevel, handing: levelsHandingValues.map { $0.map(Self.nameOfForwardedValue(ofLevelAt:)) }, writtenIn: body.library)
+			return source(ofLevel: level, around: found.exists ? use.made.map { source(ofLevelOfCalledLibrary: $0, of: held, in: body) } ?? held : nil, holding: use.levelsHeldInMade, whichReadsValuesOf: Set(levelsHandingValues.compactMap(\.self)), in: body)
 		} ?? foundLevel) + (use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.levelMadeAround == nil ? use.way : [], from: handed, writtenIn: body.library)
 		guard let (scopeEnum, position) = use.member else { return level }
@@ -2333,17 +2349,18 @@ struct RootCode {
 	}
 
 	/// The level that the members of `way`, which take no values, lead to one after another from the level `level`. A place that
-	/// a library holds in an instantiator returns the builder of the level, which is called.
-	private static func source(readingAlong way: some Sequence<TypeBody.LevelStep>, from level: String, writtenIn typeOfLibrary: TypeDescription?) -> String {
-		way.reduce(level) { level, step in
-			source(reading: step, of: level, writtenIn: typeOfLibrary) + (step.scopeEnum.cases[step.position].isHeldInInstantiator ? "(())" : "")
+	/// a library holds in an instantiator returns the builder of the level, which is called: with the value of `values` at the
+	/// member's position, where the instantiator forwards one.
+	private static func source(readingAlong way: [TypeBody.LevelStep], from level: String, handing values: [String?] = [], writtenIn typeOfLibrary: TypeDescription?) -> String {
+		way.enumerated().reduce(level) { level, member in
+			let (index, step) = member
+			return source(reading: step, of: level, writtenIn: typeOfLibrary) + (step.scopeEnum.cases[step.position].isHeldInInstantiator ? "(\(values.indices.contains(index) ? values[index] ?? "()" : "()"))" : "")
 		}
 	}
 
-	/// What builds the levels of `key`’s library from one builder. The initializer made it, which it does for every level that a use
-	/// names.
-	private func levelsWithoutScope(ofLevel key: SeamSignature.ScopeEnum.Key, in body: TypeBody) -> ScopeGenerator.LevelsWithoutScope {
-		levelsWithoutScope[LevelsWithoutScopeSource(library: body.library, seamType: key.seamType)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
+	/// The name of what the places are built with that the level at `index` of those made around another one holds.
+	private static func nameOfForwardedValue(ofLevelAt index: Int) -> String {
+		"\(ReservedName.forwardedValuePrefix)\(index)"
 	}
 
 	/// What the member `step` of `level`, which takes no values, returns. A member that a closure holds is called.
@@ -2353,16 +2370,23 @@ struct RootCode {
 		return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum, writtenIn: typeOfLibrary)))")
 	}
 
+	/// What builds the levels of `key`’s library from one builder. The initializer made it, which it does for every level that a use
+	/// names.
+	private func levelsWithoutScope(ofLevel key: SeamSignature.ScopeEnum.Key, in body: TypeBody) -> ScopeGenerator.LevelsWithoutScope {
+		levelsWithoutScope[LevelsWithoutScopeSource(library: body.library, seamType: key.seamType)] ?? ScopeGenerator.LevelsWithoutScope(scopeEnums: [], knownTypes: nil)
+	}
+
 	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
-	/// once declares. The last `heldCount` of its keys are the levels that `held` is of.
-	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, in body: TypeBody) -> String {
+	/// once declares. The last `heldCount` of its keys are the levels that `held` is of. `held` reads what the places are built with
+	/// that the levels at `indicesOfValuesRead` hold.
+	private func source(ofLevel level: TypeBody.Level, around held: String?, holding heldCount: Int = 1, whichReadsValuesOf indicesOfValuesRead: Set<Int> = [], in body: TypeBody) -> String {
 		// The level itself is what its library's own root is handed.
 		let keys = held == nil ? level.keys : level.keys.dropLast(heldCount)
 		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
 		var value = held ?? "nil"
-		for key in keys.reversed() {
+		for (index, key) in keys.enumerated().reversed() {
 			var levels = levelsWithoutScope(ofLevel: key, in: body)
-			value = levels.call(ofLevel: key, handing: levels.builder(ofLevel: key, returning: value))
+			value = levels.call(ofLevel: key, handing: levels.builder(ofLevel: key, returning: value, whichReads: indicesOfValuesRead.contains(index) ? Self.nameOfForwardedValue(ofLevelAt: index) : nil))
 		}
 		var declaredKeys = Set<SeamSignature.ScopeEnum.Key>()
 		let functions = keys.flatMap { key in
@@ -2399,8 +2423,8 @@ struct RootCode {
 					let readsLevel = capturesLevel || isInsideClosure
 					let value = switch member {
 					case let .read(way):
-						way.last.map { Self.source(reading: $0, of: Self.source(readingAlong: way.dropLast(), from: readsLevel ? "level" : handed, writtenIn: body.library), writtenIn: body.library) } ?? (readsLevel ? "level" : handed)
-					case let .made(held): readsLevel ? sources[held].insideClosure : sources[held].inFunction
+						way.last.map { Self.source(reading: $0, of: Self.source(readingAlong: Array(way.dropLast()), from: readsLevel ? "level" : handed, writtenIn: body.library), writtenIn: body.library) } ?? (readsLevel ? "level" : handed)
+					case let .made(held, _): readsLevel ? sources[held].insideClosure : sources[held].inFunction
 					}
 					return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }")
 				}
@@ -2409,6 +2433,32 @@ struct RootCode {
 			sources[index] = (opensLevelFromValues ? source(isInsideClosure: true) : "", source(isInsideClosure: false))
 		}
 		return sources[0].inFunction
+	}
+
+	/// The level `made` of a library that the body's tree calls, which the function of `body` makes of `handed`, the level it is
+	/// handed. One function makes each part, since a part can hold itself again.
+	private func source(ofLevelOfCalledLibrary made: TypeBody.MadeLevel, of handed: String, in body: TypeBody) -> String {
+		let library = body.library.flatMap { module.libraries[$0] }
+		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
+		let functions = made.parts.enumerated().map { index, part in
+			let type = library?.type(of: TypeBody.Level(keys: [part.scopeEnum.key] + [part.levelHeld].compactMap(\.self))) ?? part.scopeEnum.type
+			let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
+				let value = switch member {
+				case let .read(way): Self.source(readingAlong: way, from: handed, writtenIn: body.library)
+				case let .made(held, outerLevels):
+					outerLevels.isEmpty
+						? "\(Self.nameOfFunctionMakingLevel(at: held))()"
+						: source(ofLevel: TypeBody.Level(keys: outerLevels + [made.parts[held].scopeEnum.key]), around: "\(Self.nameOfFunctionMakingLevel(at: held))()", in: body)
+				}
+				return "\(enumCase.name.spelledAsArgumentLabel): { \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues), capturing: []))\(value) }"
+			}
+			return "\(bodyIndent)func \(Self.nameOfFunctionMakingLevel(at: index))() -> \(type.asSource) {\n\(bodyIndent)\(ScopeGenerator.standardIndent).init(\(members.joined(separator: ", ")))\n\(bodyIndent)}"
+		}
+		return "{\n\(functions.joined(separator: "\n"))\n\(bodyIndent)return \(Self.nameOfFunctionMakingLevel(at: 0))()\n\(ScopeGenerator.standardIndent)}()"
+	}
+
+	private static func nameOfFunctionMakingLevel(at part: Int) -> String {
+		"\(ReservedName.levelMakerPrefix)\(part == 0 ? "" : "\(part + 1)")"
 	}
 
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.

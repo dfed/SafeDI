@@ -47,11 +47,26 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.lampApp(maker: app.maker, windowIsOptional: app.windowIsOptional, paneReadsLamp: true).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Door` declares between where `House` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s \(app.windowIsOptional ? "`window: (any Window)?` (`window` of `windowOptionalBuilder`)" : "`window: any Window` (`window` of `windowBuilder`)") the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp`, which `Door` declares between where `House` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Shed`’s \(app.windowIsOptional ? "`window: (any Window)?` (`window` of `windowOptionalBuilder`)" : "`window: any Window` (`window` of `windowBuilder`)") the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 11 : 12):2: note: `Door` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Three rooms of what fills `Door`’s place each make a lamp and open the `Door` again behind a `Sendable` builder, so
+	/// `Passage` enters its place again beneath each of three lamps. The error names the room that `Passage` declares first,
+	/// however many of the ways back SafeDI follows.
+	@Test(arguments: [["Attic", "Cellar", "Porch"], ["Attic", "Porch", "Cellar"], ["Cellar", "Attic", "Porch"], ["Cellar", "Porch", "Attic"], ["Porch", "Attic", "Cellar"], ["Porch", "Cellar", "Attic"]])
+	mutating func generate_namesTheRoomDeclaredFirst_whenThreeRoomsMakeTheValueBeforeTheFillIsEnteredAgain(rooms: [String]) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `\(rooms[0])` declares between where `Door` instantiates `hall: any Hall` and where `Door` instantiates it again. Inline, the `Passage` built again receives `\(rooms[0])`’s `lamp`, but SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(["Attic": 20, "Cellar": 26, "Porch": 32][rooms[0]]!):2: note: `\(rooms[0])` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.lampRoomsApp(rooms: rooms).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -153,7 +168,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			[("Attic", "Room"), reversed ? ("Room", "Attic") : ("Room", "Room")].map { outer, inner in
 				"""
-				\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `title: Title?`, which `Room` declares between where `\(outer)` instantiates `yardBuilder: Instantiator<Yard>` and where `\(inner)` instantiates it again. Inline, the `Yard` built again receives `Room`’s `title`, but SafeDI hands the builder for `Yard`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let title: Title?` on `Yard`, so each `Yard` receives the `title` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `title: Title?`, which `Room` declares between where `\(outer)` instantiates `yardBuilder: Instantiator<Yard>` and where `\(inner)` instantiates it again. Inline, the `Yard` built again receives `Room`’s `title`, but SafeDI hands the builder for `Yard`’s `window: any Window` (`window` of `windowSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let title: Title?` on `Yard`, so each `Yard` receives the `title` of its own level and hands it on, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 21 : 23):2: note: `Room` declares `title: Title` here.
 				"""
 			}.joined(separator: "\n")
@@ -208,7 +223,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.lampInsideDoor(typesOnTheWay: [("Porch", [LampInsideDoor.hall, LampInsideDoor.lamp]), ("Gate", [LampInsideDoor.hall])]).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Yard` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Yard` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 6 : 7):2: note: `Yard` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -285,7 +300,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			waysAround.filter { !reversed || $0.property != "roomBuilder: Instantiator<Room>" }.map { wayAround in
 				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `\(wayAround.outer)` instantiates `\(wayAround.property)` and where `\(wayAround.inner)` instantiates it again. Inline, the `\(wayAround.builtAgain)` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `\(wayAround.outer)` instantiates `\(wayAround.property)` and where `\(wayAround.inner)` instantiates it again. Inline, the `\(wayAround.builtAgain)` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 				\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 10 : 11):2: note: `Door` declares `lamp: Lamp` here.
 				"""
 			}.joined(separator: "\n")
@@ -374,7 +389,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			[("porchBuilder: Instantiator<Porch>", "Yard", "Porch"), ("yard: Yard", "Attic", "Yard")].map { property, reenteringType, type in
 				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `House` instantiates `\(property)` and where `\(reenteringType)` instantiates it again. Inline, the `\(type)` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Porch`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Door` declares between where `House` instantiates `\(property)` and where `\(reenteringType)` instantiates it again. Inline, the `\(type)` built again receives `Door`’s `lamp`, but SafeDI hands the builder for `Porch`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 				\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 11 : 10):2: note: `Door` declares `lamp: Lamp` here.
 				"""
 			}.joined(separator: "\n")
@@ -410,7 +425,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			["House", "Passage"].map { type in
 				"""
-				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between where `\(type)` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Loft`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies.
+				\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Passage` declares between where `\(type)` instantiates `yard: Yard` and where `Passage` instantiates it again. Inline, the `Yard` built again receives `Passage`’s `lamp`, but SafeDI hands the builder for `Loft`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 12 : 11):2: note: `Passage` declares `lamp: Lamp` here.
 				"""
 			}.joined(separator: "\n")
@@ -443,7 +458,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.loopInPlainAndSendableFunctions(nookReceivesLamp: false).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares between where `Hall` instantiates `nookBuilder: Instantiator<Nook>` and where `Hall` instantiates it again. Inline, the `Nook` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Nook`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Nook`, so each `Nook` receives the `lamp` of its own level and hands it on, or declare an @Instantiable type that fulfills `Window` in module `Rooms` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `lamp: Lamp?`, which `Hall` declares between where `Hall` instantiates `nookBuilder: Instantiator<Nook>` and where `Hall` instantiates it again. Inline, the `Nook` built again receives `Hall`’s `lamp`, but SafeDI hands the builder for `Nook`’s `window: (any Window)?` (`window` of `windowOptionalSendableBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Nook`, so each `Nook` receives the `lamp` of its own level and hands it on, or move `Pane` to module `Rooms` or a module that `Rooms` lists among its SafeDI dependencies.
 			\(fixtures["Rooms"]!["Rooms.swift"]):17:2: note: `Hall` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -498,6 +513,27 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"] + (maker == .root ? [lamp] : [])))
 		"""
 		return LibraryOwnTreeApp(name: "place-beside-loop-\(maker.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func lampRoomsApp(rooms: [String]) -> LibraryOwnTreeApp {
+		let text = """
+		// module: Doors package: Port
+		public protocol Hall: Sendable {}
+		\(type("Door", "generateDependencyTree: true", ["@Instantiated public let hall: any Hall"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: Sendable {}
+		\(type("Lamp", "", []))
+		\(type("Passage", "fulfillingAdditionalTypes: [(any Hall).self]", conformance: "Hall", ["@Instantiated public let window: any Window"] + rooms.map { "@Instantiated public let \($0.lowercased()): \($0)" }))
+		\(rooms.sorted().map { type($0, "", ["@Instantiated public let doorBuilder: SendableInstantiator<Door>", "@Instantiated public let lamp: Lamp"]) }.joined(separator: "\n"))
+		\(type("House", "generateDependencyTree: true", ["@Instantiated public let door: Door"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [(any Window).self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "lamp-rooms", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	enum HoldsWindow: String, CaseIterable, CustomTestStringConvertible {
@@ -1293,7 +1329,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 				),
 				refusal: Refusal(
 					readerAndLine: ("RealMark", 6),
-					error: "`title: Title`, which `Ring0`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring0`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					error: "`title: Title`, which `Ring0`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring0`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or move `RealMark` to module `Home` or a module that `Home` lists among its SafeDI dependencies.",
 					makerAndLine: ("Ring2", 19),
 				),
 			),
@@ -1313,7 +1349,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 				),
 				refusal: Refusal(
 					readerAndLine: ("Reader", 11),
-					error: "`title: Title?`, which `Ring1`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring2>`, because a cycle inside `Ring1`’s tree passes it (`Ring0` declares `title: Title`), and SafeDI hands the builder for `Ring2`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring2` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					error: "`title: Title?`, which `Ring1`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring2>`, because a cycle inside `Ring1`’s tree passes it (`Ring0` declares `title: Title`), and SafeDI hands the builder for `Ring2`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring2` too, so that function binds it, or move `RealMark` and the types it instantiates to module `Home` or a module that `Home` lists among its SafeDI dependencies.",
 					makerAndLine: ("Ring0", 5),
 				),
 			),
@@ -1333,7 +1369,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 				),
 				refusal: Refusal(
 					readerAndLine: ("RealMark", 6),
-					error: "`title: Title?`, which `Ring3`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring3`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or declare an @Instantiable type that fulfills `Mark` in module `Home` or a module it lists among its SafeDI dependencies.",
+					error: "`title: Title?`, which `Ring3`’s builder function takes as a parameter outside the `@Sendable` function that builds `next: SendableInstantiator<Ring1>`, because a cycle inside `Ring3`’s tree passes it (`Ring2` declares `title: Title`), and SafeDI hands the builder for `Ring1`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. Declare `@Forwarded let title: Title` on `Ring1` too, so that function binds it, or move `RealMark` to module `Home` or a module that `Home` lists among its SafeDI dependencies.",
 					makerAndLine: ("Ring2", 17),
 				),
 			),

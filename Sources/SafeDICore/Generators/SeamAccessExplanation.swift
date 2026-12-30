@@ -328,6 +328,14 @@ enum SeamAccessExplanation {
 		return "declare an @\(InstantiableVisitor.macroName) type that fulfills \(name(fulfilledType)) in \(module) or a module it lists among its SafeDI dependencies\(effectClause)"
 	}
 
+	/// Where `fulfillingType`, which a caller of a seam fills the seam's place with, must be declared so that the seam's tree
+	/// builds the place itself: module `seamModuleName` or a module it lists. Another type of the caller's module that
+	/// `fulfillingType` instantiates moves along with it (`withTypesItInstantiates`), since the seam's module cannot see it.
+	static func moveRemedy(moving fulfillingType: TypeDescription, withTypesItInstantiates: Bool, toSeamModuleName seamModuleName: String?) -> String {
+		let module = seamModuleName.map { "module `\($0)`" } ?? "this module"
+		return "move \(name(fulfillingType))\(withTypesItInstantiates ? " and the types it instantiates" : "") to \(module) or a module that \(seamModuleName.map { "`\($0)`" } ?? "this module") lists among its SafeDI dependencies"
+	}
+
 	// MARK: Private
 
 	private static func name(_ type: TypeDescription) -> String {

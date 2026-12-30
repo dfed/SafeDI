@@ -205,7 +205,8 @@ public struct GenerationWork: Sendable {
 		case presentingPassedUpPlaces
 		/// Gathering what the calls inside fills hide from a fill of a library call around them: for a call that passes places
 		/// up, each declaration on each path to such a call and each field of the place whose fill holds the path, once for all
-		/// fills told of the same paths, and what each hole such a call passes a fill for leaves uncarried
+		/// fills told of the same paths, and what each hole such a call passes a fill for holds and leaves uncarried,
+		/// and what each type from the call to that hole is called with
 		/// (`SeamSiteWalk.callsPassingUpPlaces(of:view:walk:seamType:fulfillersHaveLevels:)`); then, once per hole and what is
 		/// hidden from it, each label that the hole doesn't hold (`DependencyTreeGenerator.HiddenFromFill`). Many routes
 		/// can lead through one path, and each fill can stand inside each of the others, which adds nothing here.
@@ -230,6 +231,10 @@ public struct GenerationWork: Sendable {
 		/// seam's levels declare: a further way through the same fills adds none. A value bound outside a `@Sendable` function is
 		/// made once for each place that lacks it, since the declaration names the function on the way to that place.
 		case makingDeclarationsPlacesLack
+		/// Telling which declarations a call that presents a type's own place back adds to those of the calls before it
+		/// (`PropertiesByLabel`): each declaration such a call tells of, and those of its label under another type. It grows with
+		/// what the calls tell of, not with that times what the calls before them told of.
+		case comparingDeclarationsOfPresentingCalls
 		/// Putting in source order what the calls inside fills hide from the seam's own places
 		/// (`DependencyTreeGenerator.ReenteringTable`): each declaration of each list that is joined. Places told of the same
 		/// lists share one sorted list; a place told of others sorts its own, which it stores.
@@ -375,6 +380,10 @@ public struct GenerationWork: Sendable {
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves
 		/// each module once.
 		case resolvingWhatAPublicMocksModuleSees
+		/// Listing the library types and public mocks that a module sees, under the SwiftPM plugin’s target graph
+		/// (`SeamResolution.foreignDeclarations(seenByModuleNamed:)`): each that the module or one it depends on declares, a few
+		/// times per module. Those of modules it doesn’t depend on aren’t read.
+		case listingLibraryTypesAModuleSees
 		/// Finding the facts producers still owe each declaration of a world (`TypeFactsGraph.owedFactsByNode`): each
 		/// declaration, each edge, and each declaration a walk down from the fills reaches, once per world. Asked of each
 		/// declaration with a walk up its parents, a chain of n declarations walked n² parents.
@@ -597,6 +606,9 @@ public struct GenerationWork: Sendable {
 		/// And, for a library type's own tree, the ways that its code led to a
 		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
 		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
+		/// Also what the check for a place lost in some property order asks (`TypesReadingFromAbove`): for each property of a type
+		/// on a loop, those that wait for it, each with the properties that read it. That grows with the square of one type's
+		/// properties where each reads the one before.
 		case findingPlacesAskedForBefore
 		/// Finding which places built only if available stay `nil`, because their fill is an error or leads to one
 		/// (`PlacesLeftNil`): each label the tree of a type that fills a place reads, once a world for each such type, and for each
@@ -605,6 +617,12 @@ public struct GenerationWork: Sendable {
 		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
 		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
+
+		/// Finding whether SafeDI 2.4.6 refused a module for a loop of library types (`LoopsRefusedBefore`): each value that a plain
+		/// type builds and each place of a library type beneath the module’s trees, once; and for each label that a library type of
+		/// such a loop receives, each step of the loop once, and each fill that a call from outside the loop meets first; and each
+		/// level of a library type whose place is filled by one that passes a place up, once. A fixed number of times a module.
+		case findingLoopsRefusedBefore
 		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
 		/// loop, once each time that it is read. The number of times doesn't grow with a ring of library types that fill each
 		/// other's places, nor with a chain of places built only if available, each of whose fills is an error only while

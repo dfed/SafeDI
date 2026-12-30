@@ -75,7 +75,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		let steps = try await work(by: .findingValuesMadeAnew, ofTypes: [4, 8, 16], timesValues: [2, 4, 8], in: Self.hallsPassedAlong)
 		// The last eight cellars add 496, 1,022 and 3,358, twice as much as the four before them or a little more. What the halls add
 		// grows with their square, since the house opens the loop at each of them.
-		#expect(steps == [[800, 1_916, 5_912], [1_030, 2_468, 7_598], [1_526, 3_490, 10_956]])
+		#expect(steps == [[772, 1_804, 5_488], [1_002, 2_356, 7_174], [1_498, 3_378, 10_532]])
 	}
 
 	/// `RealMark` fills the place of a ring whose types take turns between thread-safe and plain builders. Only where it reads
@@ -99,11 +99,12 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for typeCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesMadeAnew, in: Self.modules(of: Self.ring(typeCount: typeCount, isTitleOutside: false)).dropLast()))
 		}
-		#expect(steps == [608, 788, 1_148])
+		#expect(steps == [596, 776, 1_136])
 	}
 
 	/// A function of the loop takes a value of every window’s builder from above, whose labels its own body has too. A search for a
-	/// free name goes on from where the label’s last one ended, so a further window adds as many tries as the one before.
+	/// free name goes on from where the label’s last one ended, so a further window adds as many tries as the one before,
+	/// and the two steps that look whether a type of a value it hands over is one the file can’t name safely.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_triesNamesInProportionToThePlaces_whenLoopLeadsThroughAnotherLibrary() async throws {
@@ -111,7 +112,7 @@ struct SafeDIToolLibraryCountedWalksTests: ~Copyable {
 		for windowCount in [5, 10, 20] {
 			try await steps.append(work(by: .settlingReadsOfRoot, in: Self.modules(of: Self.windowsOfPassage(windowCount: windowCount))))
 		}
-		#expect(steps == [117, 237, 477])
+		#expect(steps == [127, 257, 517])
 	}
 
 	// MARK: Private

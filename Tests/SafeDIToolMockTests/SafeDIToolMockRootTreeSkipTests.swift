@@ -749,6 +749,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	/// The advice would hide `screenBuilder: SendableInstantiator<Screen>` from the type that receives it, which SafeDI refuses too.
+	@Test(arguments: [(screenReceives: true, deskReceives: false), (screenReceives: false, deskReceives: true)])
+	mutating func mock_leavesOutBuilderOfPublicMocksType_whenAnotherTypeReceivesThePropertyThatFillClosesItsCycleThrough(receivers: (screenReceives: Bool, deskReceives: Bool)) async {
+		let messages = await errorMessagesGenerating(screenHolding: "screenBuilder: SendableInstantiator<Screen>", fillHolding: "screenBuilder: SendableInstantiator<Screen>", screenReceives: receivers.screenReceives, deskReceives: receivers.deskReceives)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceSendableBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: SendableInstantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			receivers.screenReceives
+				? "note: `Screen`’s mock builds `screenBuilder: SendableInstantiator<Screen>`, which `Screen` receives here."
+				: "note: `Screen` instantiates `screenBuilder: SendableInstantiator<Screen>` here.",
+		])
+	}
+
 	/// What that error advises.
 	@Test
 	mutating func mock_buildsFill_whenFillHoldsBuilderOfPublicMocksTypeAsCycleErrorAdvises() async {
@@ -2858,8 +2870,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	/// The errors for the public mock of `Screen`, which holds `screenProperty` beside a `Panel` whose `Service` the app’s
-	/// `DefaultService` fills, which holds `fillProperty`.
-	private mutating func errorMessagesGenerating(screenHolding screenProperty: String, fillHolding fillProperty: String) async -> [String] {
+	/// `DefaultService` fills, which holds `fillProperty`. With `screenReceives`, `Screen` receives its property, and with
+	/// `deskReceives`, a `Desk` beneath `DefaultService` receives the fill’s.
+	private mutating func errorMessagesGenerating(screenHolding screenProperty: String, fillHolding fillProperty: String, screenReceives: Bool = false, deskReceives: Bool = false) async -> [String] {
 		func label(of property: String) -> String {
 			String(property.prefix { $0 != ":" })
 		}
@@ -2875,7 +2888,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    }
 
 			    @Instantiated let panel: Instantiator<Panel>
-			    @Instantiated let \(screenProperty)
+			    @\(screenReceives ? "Received" : "Instantiated") let \(screenProperty)
 			}
 
 			@Instantiable
@@ -2891,12 +2904,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			app: """
 			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
 			public final class DefaultService: Service, Instantiable {
+			    public init(\(fillProperty)\(deskReceives ? ", desk: Desk" : "")) {
+			        self.\(label(of: fillProperty)) = \(label(of: fillProperty))\(deskReceives ? "\n        self.desk = desk" : "")
+			    }
+
+			    @Instantiated let \(fillProperty)\(deskReceives ? "\n    @Instantiated let desk: Desk" : "")
+			}
+			\(deskReceives ? """
+
+			@Instantiable
+			public final class Desk: Instantiable {
 			    public init(\(fillProperty)) {
 			        self.\(label(of: fillProperty)) = \(label(of: fillProperty))
 			    }
 
-			    @Instantiated let \(fillProperty)
+			    @Received let \(fillProperty)
 			}
+
+			""" : "")
 
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {

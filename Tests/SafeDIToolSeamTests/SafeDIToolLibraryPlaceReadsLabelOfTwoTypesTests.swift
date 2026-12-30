@@ -137,27 +137,33 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		)
 	}
 
-	/// `Yard` makes a lamp that nothing hands on, beneath the fan of `Loft`. The pane in the yard’s room would silently get `nil`,
-	/// whichever `Region` lists first.
-	@Test(arguments: [false, true])
+	/// `Yard` makes a lamp that nothing hands on, beneath a fan of `Loft` or a lamp that `Loft` hands on. The pane in the yard’s room
+	/// would silently get `nil`, or the loft’s lamp in place of the yard’s, whichever `Region` lists first.
+	@Test(arguments: ["Fan", "Lamp"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsErrorNamingItemThatNothingHandsOn_whenAnotherTypeHasItsLabelAboveIt(reversed: Bool) async throws {
+	mutating func generate_throwsErrorNamingItemThatNothingHandsOn_whenAnotherTypeHasItsLabelAboveIt(typeOfItemAbove: String, reversed: Bool) async throws {
 		let app = Self.app(
-			openingRoomIn: "Loft", of: ["@Instantiated let yardBuilder: Instantiator<Yard>", "@Instantiated let item: Fan"],
+			openingRoomIn: "Loft", of: ["@Instantiated let yardBuilder: Instantiator<Yard>", "@Instantiated let item: \(typeOfItemAbove)"],
 			besides: SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Yard", ["@Instantiated let room: LazilyInstantiated<Room>", "@Instantiated let item: Lamp"]),
 		)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let error = await #expect(throws: SafeDIToolMultiModuleTestError.self) {
-			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-		}
-		let messages = try "\(#require(error).underlyingError)".split(separator: "\n").map { line in
-			["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
-		}
-		#expect(messages == [
-			"error: `Pane` receives `item: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let item: Lamp?` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.",
-			"note: `Yard` declares `item: Lamp` here.",
-		])
+		try await expectErrorNamingItemOfYard(in: app, reversed: reversed)
+	}
+
+	/// `Region` opens the room in `Shed`, beneath a lamp that `Loft` hands on, and in `Yard`, whose lamp nothing hands on. The pane in
+	/// the yard’s room would silently get `nil`, so the loft’s lamp must not stand for both, whichever `Region` lists first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNamingItemThatNothingHandsOn_whenAnotherWayHandsItOn(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = Self.app(
+			openingRoomIn: "Loft", of: ["@Instantiated let item: Lamp", "@Instantiated let shedBuilder: Instantiator<Shed>"],
+			andIn: "Yard",
+			besides: """
+			\(type.type("Shed", ["@Instantiated let room: LazilyInstantiated<Room>"]))
+			\(type.type("Yard", ["@Instantiated let room: LazilyInstantiated<Room>", "@Instantiated let item: Lamp"]))
+			""",
+		)
+		try await expectErrorNamingItemOfYard(in: app, reversed: reversed)
 	}
 
 	/// `Street` hands on neither value. The `Lamp` that `Pane` reads in one module is `House`’s, though `Block`, further out,
@@ -283,11 +289,34 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		)
 	}
 
+	/// The same three library types. The app fills the window’s place, in one case with a type that reads `third` of the screen
+	/// that holds it, so every round of the loop hands the builder of the window on.
+	@Test(arguments: [(isThirdReadByPane: false, reversed: false), (isThirdReadByPane: false, reversed: true), (isThirdReadByPane: true, reversed: true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLoopOfThreeModulesItsWindows_whenOneLabelIsValueAndBuilder(app parameters: (isThirdReadByPane: Bool, reversed: Bool)) async throws {
+		let app = Self.loopOfThreeModules(
+			screens: ["C", "B", "A"],
+			openings: ["A", "B", "C"],
+			pane: parameters.isThirdReadByPane ? ["@Received(onlyIfAvailable: true) let third: ErasedInstantiator<(), any COpening>?"] : [],
+		)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: parameters.reversed),
+			oneModule: app.oneModule(reversed: parameters.reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	// MARK: Libraries
 
 	/// - Parameter screens: What the names of the three library types begin with, in the order of their modules.
 	/// - Parameter openings: What the names of the protocols they fulfill begin with.
-	private static func loopOfThreeModules(screens: [String], openings: [String]) -> LibraryOwnTreeApp {
+	/// - Parameter pane: What the app’s type that fills the window’s place declares; without it the place stays open.
+	private static func loopOfThreeModules(screens: [String], openings: [String], pane: [String]? = nil) -> LibraryOwnTreeApp {
 		func screen(_ index: Int, _ declarations: [String]) -> String {
 			SafeDIToolLibraryLoopInsideLoopTests.Loops.type("\(screens[index])Screen", isLibraryType: true, conformance: "\(openings[index])Opening", fulfilling: "\(openings[index])Opening", declarations)
 		}
@@ -317,6 +346,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		import Feature1
 		import Feature2
 		import Feature3
+		\(pane.map { SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Pane", conformance: "Window", fulfilling: "Window", $0) } ?? "")
 		\(SafeDIToolLibraryLoopInsideLoopTests.Loops.type("Root", isRoot: true, [builder("first", of: 0)]))
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
@@ -400,8 +430,25 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// `Region`, a library type, opens the room in `Town`, whose `House` hands its lamp on, and in the type `opener`.
-	private static func app(openingRoomIn opener: String, of declarations: [String], besides otherType: String = "") -> LibraryOwnTreeApp {
+	/// Expects the error for a lamp that `Yard` makes and nothing hands to the app’s `Pane`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectErrorNamingItemOfYard(in app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let error = await #expect(throws: SafeDIToolMultiModuleTestError.self) {
+			try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		let messages = try "\(#require(error).underlyingError)".split(separator: "\n").map { line in
+			["error: ", "note: "].lazy.compactMap { line.range(of: $0) }.first.map { String(line[$0.lowerBound...]) } ?? String(line)
+		}
+		#expect(messages == [
+			"error: `Pane` receives `item: Lamp?`, which `Yard` builds above `Region`’s call of `Room`, but `Region` passes the builder for `Room`’s `window: any Window` (`window` of `windowBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let item: Lamp?` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Regions` or a module it lists among its SafeDI dependencies, so `Region` fills the builder itself.",
+			"note: `Yard` declares `item: Lamp` here.",
+		])
+	}
+
+	/// `Region`, a library type, opens the room in `Town`, whose `House` hands its lamp on, in the type `opener`, and in `otherOpener`.
+	private static func app(openingRoomIn opener: String, of declarations: [String], andIn otherOpener: String? = nil, besides otherType: String = "") -> LibraryOwnTreeApp {
 		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
 		return LibraryOwnTreeApp(name: "item-on-two-ways-\(opener)", text: """
 		// module: Shapes package: shop
@@ -425,7 +472,7 @@ struct SafeDIToolLibraryPlaceReadsLabelOfTwoTypesTests: ~Copyable {
 		import Towns
 		\(otherType)
 		\(type.type(opener, declarations))
-		\(type.type("Region", isLibraryType: true, ["@Instantiated let townBuilder: SendableInstantiator<Town>", "@Instantiated let openerBuilder: Instantiator<\(opener)>"]))
+		\(type.type("Region", isLibraryType: true, ["@Instantiated let townBuilder: SendableInstantiator<Town>", "@Instantiated let openerBuilder: Instantiator<\(opener)>"] + (otherOpener.map { ["@Instantiated let otherOpenerBuilder: Instantiator<\($0)>"] } ?? [])))
 		// module: App package: shop
 		import Shapes
 		import Rooms

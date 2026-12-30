@@ -109,6 +109,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSeamReentrySteps,
 			.findingSeamWays,
 			.findingTypesWithLevel,
+			.comparingDeclarationsOfPresentingCalls,
 			.comparingLevelsAskedFor,
 			.makingLevelsHoldingOthers,
 			.findingValuesMadeAnew,
@@ -139,6 +140,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingFilledFamiliesOfCalls,
 			.keepingHiddenValuesOfPlaces,
 			.listingFieldsOfEveryWay,
+			.listingLibraryTypesAModuleSees,
 			.listingPlacesInTrees,
 			.listingPlacesLeftNil,
 			.listingPropertiesOfScopes,
@@ -382,7 +384,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
-		#expect(steps == [60, 116, 228, 452])
+		#expect(steps == [100, 196, 388, 772])
 	}
 
 	@Test
@@ -390,7 +392,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
 		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
 		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
-		// N screens, so what the paths declare is N² of the steps (2N² + 12N + 18).
+		// N screens. A place reads what `Frame` declares once for all paths, so that adds N and not N² (20N + 28 steps).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
@@ -401,7 +403,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [98, 242, 722, 2_450])
+		#expect(steps == [108, 188, 348, 668])
 	}
 
 	@Test
@@ -454,7 +456,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `Hub` builds N places, and `Session` fills each with a type that builds `Vault`, a library type that builds `Hub`,
 		// again. `Writer`, a library type of `Session`'s, builds `Hub` too, so each fill stands inside each of the N others: some
 		// N⁴ routes lead to a call that enters a fill again, through N paths. What fills each of the N places is told of what the
-		// N paths declare (6N² + 8N). A copy for each route made it grow with N⁴, in memory too.
+		// N paths declare and what the calls on them hand on, and of what the types on the way to each of the N² places
+		// that these calls fill are forwarded (7N² + 13N in all). A copy for each route made it grow with N⁴, in memory too.
 		var gathered = [Int]()
 		var kept = [Int]()
 		for count in [4, 8, 16] {
@@ -462,7 +465,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			gathered.append(work[.gatheringHiddenValuesOfFills, default: 0])
 			kept.append(work[.keepingHiddenValuesOfPlaces, default: 0])
 		}
-		#expect(gathered == [128, 448, 1_664])
+		#expect(gathered == [164, 552, 2_000])
 		#expect(kept == [36, 68, 132])
 	}
 
@@ -502,7 +505,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [20, 36, 68, 132])
+		#expect(steps == [22, 38, 70, 134])
 	}
 
 	@Test(arguments: [true, false])
