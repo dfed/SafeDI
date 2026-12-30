@@ -569,12 +569,11 @@ struct DifferentialValueRetentionDifference: Equatable, CustomStringConvertible 
 /// What the comparator found: each path's canonical description, and every difference between them that the
 /// comparison does not exempt, probe by probe. The paths agree when there is none.
 struct DifferentialValueComparison {
-	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, differencesBeyondLaterLazyInstances: [DifferentialValueDifference] = [], retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = []) {
+	init(featureDescription: String, knownRightDescription: String, differences: [DifferentialValueDifference], differsOnlyInLaterLazyInstances: Bool = false, retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)] = []) {
 		self.featureDescription = featureDescription
 		self.knownRightDescription = knownRightDescription
 		self.differences = differences
 		self.differsOnlyInLaterLazyInstances = differsOnlyInLaterLazyInstances
-		self.differencesBeyondLaterLazyInstances = differencesBeyondLaterLazyInstances
 		self.retentionJudgments = retentionJudgments
 	}
 
@@ -585,11 +584,6 @@ struct DifferentialValueComparison {
 	/// instantiated wrappers that the feature path creates later (`ProbeComparison.differsOnlyInLaterLazyInstances`).
 	/// `differences` still names each such order.
 	let differsOnlyInLaterLazyInstances: Bool
-	/// `differences`, without each creation order in which the feature path only creates instances of lazily instantiated
-	/// wrappers later, and with what `differences` leaves out beside samples of different places: that the objects are
-	/// created in another order once two such samples count as a pair, and each value that only one path hands a builder.
-	/// Whoever accepts one of `differences` reads these (`GraphFuzzerReleaseRule`).
-	let differencesBeyondLaterLazyInstances: [DifferentialValueDifference]
 	/// For a graph that judges retention, what the comparator found of each probe's retention experiments, by probe name,
 	/// in the order of the probes.
 	let retentionJudgments: [(probe: String, judgment: DifferentialValueRetention.Judgment)]
@@ -1114,7 +1108,6 @@ enum DifferentialValueOracle {
 				knownRightDescription: probes.map(\.knownRightText).joined(),
 				differences: probes.flatMap(\.differences).filter { !graph.exemptions.contains($0) },
 				differsOnlyInLaterLazyInstances: !differingProbes.isEmpty && differingProbes.allSatisfy(\.differsOnlyInLaterLazyInstances),
-				differencesBeyondLaterLazyInstances: probes.flatMap(\.differencesBeyondLaterLazyInstances).filter { !graph.exemptions.contains($0) },
 				retentionJudgments: retentionJudgments,
 			))
 		}
@@ -2730,14 +2723,12 @@ private struct ComparedProbe {
 		if feature.agreesInEveryJudgedLine(with: knownRight, judgingInstancesNotMet: judgingInstancesNotMet) {
 			differences = []
 			differsOnlyInLaterLazyInstances = false
-			differencesBeyondLaterLazyInstances = []
 			spentTraversals = []
 		} else {
 			var comparison = ProbeComparison(feature: DescribedProbe(feature), knownRight: DescribedProbe(knownRight), creationOrderScope: graph.creationOrderScope, judgesInstancesNotMet: judgingInstancesNotMet)
 			comparison.compare()
 			differences = comparison.differences
 			differsOnlyInLaterLazyInstances = comparison.differsOnlyInLaterLazyInstances
-			differencesBeyondLaterLazyInstances = comparison.differencesBeyondLaterLazyInstances
 			spentTraversals = comparison.spentTraversals
 		}
 		featureText = graph.keepsDescriptions ? feature.text : ""
@@ -2751,7 +2742,6 @@ private struct ComparedProbe {
 	let knownRightRetentionLines: [Substring]
 	let differences: [DifferentialValueDifference]
 	let differsOnlyInLaterLazyInstances: Bool
-	let differencesBeyondLaterLazyInstances: [DifferentialValueDifference]
 	let spentTraversals: [ProbeComparison.SpentTraversal]
 }
 
@@ -2985,7 +2975,6 @@ private struct ProbeComparison {
 	}
 
 	private(set) var differences = [DifferentialValueDifference]()
-	private(set) var differencesBeyondLaterLazyInstances = [DifferentialValueDifference]()
 	/// The compared nodes at which the probe spent its traversals, in the order the descriptions print them. A node
 	/// beneath a difference is not compared, so one there is part of that difference.
 	private(set) var spentTraversals = [SpentTraversal]()
@@ -3011,8 +3000,7 @@ private struct ProbeComparison {
 		let knownRightDeferredIndices = knownRight.topLevel.dropFirst()
 		let firstHandedIndex = knownRightDeferredIndices.firstIndex { knownRight.lines[$0].handedArgument != nil } ?? knownRightDeferredIndices.endIndex
 		compareDeferred(knownRightDeferredIndices[..<firstHandedIndex], featureIndexByKey: featureDeferredIndexByToken)
-		let creationOrder = differenceInCreationOrder()
-		if let creationOrder {
+		if let creationOrder = differenceInCreationOrder() {
 			differences.append(creationOrder.difference)
 			createsOnlyLazyInstancesLater = creationOrder.movesOnlyLazyInstancesLater
 		}
@@ -3027,12 +3015,7 @@ private struct ProbeComparison {
 			knownRightTokenByFeatureToken[featureToken] = knownRightToken
 			featureTokenByKnownRightToken[knownRightToken] = featureToken
 		}
-		if creationOrder?.movesOnlyLazyInstancesLater != false, let creationOrderOfAllPairs = differenceInCreationOrder(), !creationOrderOfAllPairs.movesOnlyLazyInstancesLater {
-			differencesBeyondLaterLazyInstances.append(creationOrderOfAllPairs.difference)
-		}
 		compareDeferred(knownRightDeferredIndices[firstHandedIndex...], featureIndexByKey: featureDeferredIndexByToken)
-		noteArgumentsOnlyOnePathHands()
-		differencesBeyondLaterLazyInstances = differences.filter { !createsOnlyLazyInstancesLater || $0 != creationOrder?.difference } + differencesBeyondLaterLazyInstances
 	}
 
 	// MARK: Private
@@ -3189,22 +3172,6 @@ private struct ProbeComparison {
 			difference: DifferentialValueDifference(probe: knownRight.name, path: ["creation order"], feature: line(featureOrderOfBoth), knownRight: line(knownRightOrder)),
 			movesOnlyLazyInstancesLater: feature.instancesNotMet == knownRight.instancesNotMet && Self.order(featureOrderOfBoth, movesOnly: knownRight.tokensOfLazyInstances, laterThan: knownRightOrder),
 		)
-	}
-
-	/// Notes each argument that one path alone hands the builder of two paired instances. `compareDeferred(_:featureIndexByKey:)`
-	/// reads only the arguments that both hand it.
-	private mutating func noteArgumentsOnlyOnePathHands() {
-		func argumentKeys(of probe: DescribedProbe, tokenOnKnownRightPath: (String) -> String?) -> [(key: String, index: Int)] {
-			probe.topLevel.dropFirst().filter { probe.lines[$0].handedArgument != nil }.compactMap { index in
-				tokenOnKnownRightPath(probe.lines[index].deferredWrapperToken).map { (probe.lines[index].topLevelKey(token: $0), index) }
-			}
-		}
-		let featureArguments = argumentKeys(of: feature) { knownRightTokenByFeatureToken[$0] }
-		let knownRightArguments = argumentKeys(of: knownRight) { featureTokenByKnownRightToken[$0] == nil ? nil : $0 }
-		let featureKeys = Set(featureArguments.map(\.key))
-		let knownRightKeys = Set(knownRightArguments.map(\.key))
-		differencesBeyondLaterLazyInstances += knownRightArguments.filter { !featureKeys.contains($0.key) }.map { difference(at: .knownRightOnly($0.index)) }
-		differencesBeyondLaterLazyInstances += featureArguments.filter { !knownRightKeys.contains($0.key) }.map { difference(at: .featureOnly($0.index)) }
 	}
 
 	/// Whether `order` is `earlierOrder` with some of `movableTokens` moved to a later place: the tokens that may not move
