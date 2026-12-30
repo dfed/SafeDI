@@ -238,7 +238,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .readingPlacesOfEveryHoleType ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [212, 332, 572])
+		#expect(steps == [112, 176, 304])
 	}
 
 	/// `Library` receives the `Lamp`, and no type on the ring makes one: the caller of `Lobby`’s own builder reads the one that
@@ -323,7 +323,7 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .orderingHiddenValuesOfOwnPlaces ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [30, 54, 102])
+		#expect(steps == [38, 62, 110])
 	}
 
 	/// A ring whose `Window` holds a place.
