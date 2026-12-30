@@ -3654,8 +3654,8 @@ public struct SkippedConfirmingPass: Sendable {
 extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
 	var isOfLoopRule: Bool {
 		switch kind {
-		case .declarationBoundOnCycleReentry, .leftNilOnCycleReentry, .declarationBoundOnPathToReenteringCall, .fieldOfReenteringPlace: true
-		case .fieldNotReadable, .fieldHeldOnlyOptionally, .fieldHeldOnSomeWaysOnly, .declarationHiddenByField, .sendableWrapperReadBesidePlainMemo, .declarationBoundAfterSite, .receivesInstantiatorBuildingSite, .closesCycleInSeamTree, .fieldFormsDifferBetweenPlaces, .parameterReceivedInAnotherForm, .publicMockHandsOptionalWrapperOfRequiredValue, .placeInsideFillOfCaseOfBothRootEnums: false
+		case .declarationBoundOnCycleReentry, .leftNilOnCycleReentry, .declarationBoundOnPathToReenteringCall, .fieldOfReenteringPlace, .declarationBoundAfterSite: true
+		case .fieldNotReadable, .fieldHeldOnlyOptionally, .fieldHeldOnSomeWaysOnly, .declarationHiddenByField, .sendableWrapperReadBesidePlainMemo, .receivesInstantiatorBuildingSite, .closesCycleInSeamTree, .fieldFormsDifferBetweenPlaces, .parameterReceivedInAnotherForm, .publicMockHandsOptionalWrapperOfRequiredValue, .placeInsideFillOfCaseOfBothRootEnums: false
 		}
 	}
 }

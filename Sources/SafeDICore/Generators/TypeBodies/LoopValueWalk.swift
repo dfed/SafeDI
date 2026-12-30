@@ -572,12 +572,12 @@ struct LoopValueWalk {
 	}
 
 	/// What the use of the index `use` of a level reads.
-	private mutating func read(_ index: Int, in context: Context) throws -> Found {
+	private mutating func read(_ index: Int, in context: Context, of known: Value? = nil) throws -> Found {
 		try step()
 		let body = body(context)
 		let use = body.uses[index]
 		guard !use.isFunction, !use.fillersMemberTakesValues else { throw Stop(reason: "a function of a level", isWrong: false) }
-		let found = try value(use.answer, in: context)
+		let found = try known ?? value(use.answer, in: context)
 		var read: Found
 		func made(of value: Value) -> Value {
 			use.made == nil || value.isNone ? value : .level(.made(record: context.record, body: context.body, use: index, part: 0, from: value))
@@ -688,6 +688,32 @@ struct LoopValueWalk {
 		return numberByName.count - 1
 	}
 
+	/// What an owner of a level hands on when the level’s place builder is called: what the call itself is handed isn’t known yet.
+	private indirect enum Later {
+		case argument(depth: Int, row: Int)
+		case known(Value)
+		case read(record: Int, body: Int, use: Int, of: Later, fields: [Value])
+	}
+
+	private mutating func later(_ answer: BodySteps.Answer, in owner: Context, handing handed: [Int: [Later]]) throws -> Later {
+		switch answer {
+		case let .handed(call, row):
+			if let rows = handed[call] { return rows[row] }
+			return try .known(value(answer, in: owner))
+		case let .level(use):
+			let body = body(owner)
+			let read = try later(body.uses[use].answer, in: owner, handing: handed)
+			if case let .known(value) = read {
+				guard case let .value(value) = try self.read(use, in: owner, of: value) else { throw Stop(reason: "a fill as a level", isWrong: false) }
+				return .known(value)
+			}
+			let fields: [Value] = try body.kind == .type || body.kind == .libraryCall ? body.uses[use].fields.map { try value(body.reads[$0].answer, in: owner) } : owner.fields
+			return .read(record: owner.record, body: owner.body, use: use, of: read, fields: fields)
+		case .item, .made, .forwarded, .field, .row, .nothing, .notBoundYet:
+			return try .known(value(answer, in: owner))
+		}
+	}
+
 	/// Whether the body called with `rows` where `given` is declared can show anything that no state before it showed.
 	///
 	/// Whether a value is the nearest one of its family depends on what the levels hold (the structure) and on which of that family’s
@@ -715,36 +741,61 @@ struct LoopValueWalk {
 			for call in context.handed.keys.sorted() { structure += [-7, call]; context.handed[call]?.forEach(add) }
 			if let frame = context.frame {
 				structure.append(-9)
-				for case let .cell(cell, family)? in frame.items { cells[family, default: []].append(cell) }
-			}
-			if let owner = context.owner {
-				structure += [-8, owner.context.record, owner.context.body, owner.call]
-				addWhatIsReadLater(of: owner.context, after: owner.call)
-			}
-		}
-		/// A level’s place builder calls the level that its owner forms next, and reads of the owner only what that call hands over.
-		func addWhatIsReadLater(of owner: Context, after index: Int) {
-			let calls = self.body(owner).calls
-			guard calls.indices.contains(index + 1), calls[index + 1].spot == calls[index].spot else { structure.append(-10); return }
-			for answer in calls[index + 1].answers {
-				if case let .handed(call, row) = answer, call == index {
-					structure += [-11, row]
-				} else if case let .level(use) = answer, case let .handed(call, row) = self.body(owner).uses[use].answer, call == index {
-					structure += [-12, use, row]
-					owner.fields.forEach(add)
-				} else if let value = try? value(answer, in: owner) {
-					add(value)
-				} else {
-					structure.append(-13)
-					add(owner)
+				for item in frame.items {
+					switch item {
+					case nil: structure.append(-15)
+					case Value.none?: structure.append(-16)
+					case let .cell(cell, family)?:
+						structure += [-17, family]
+						cells[family, default: []].append(cell)
+					case .level?: structure.append(-18)
+					}
 				}
 			}
-			// The call after that one is reached the same way.
-			addWhatIsReadLater(of: owner, after: index + 1)
+			if let owner = context.owner {
+				structure.append(-8)
+				let rows = records[context.record].bodies[self.body(context).placeBuilder].rows
+				addWhatIsReadLater(of: owner.context, after: owner.call, handing: [owner.call: (0..<rows).map { .argument(depth: 0, row: $0) }], depth: 0)
+			}
+		}
+		func add(_ later: Later) {
+			switch later {
+			case let .argument(depth, row): structure += [-11, depth, row]
+			case let .known(value): add(value)
+			case let .read(record, body, use, value, fields):
+				structure += [-12, record, body, use]
+				add(value)
+				fields.forEach(add)
+			}
+		}
+		/// A level’s place builder calls what its owner calls next, handing it `handed`. Where that is the owner’s own place builder, the
+		/// call goes on to the owner’s owner, and only where it ends and with which values counts, not over how many rounds it went.
+		func addWhatIsReadLater(of owner: Context, after index: Int, handing handed: [Int: [Later]], depth: Int) {
+			let calls = self.body(owner).calls
+			guard calls.indices.contains(index + 1), calls[index + 1].spot == calls[index].spot else { structure.append(-10); return }
+			steps += 1
+			let call = calls[index + 1]
+			guard let answers = try? call.answers.map({ try later($0, in: owner, handing: handed) }) else {
+				structure.append(-13)
+				add(owner)
+				return
+			}
+			let called = records[owner.record].bodies[call.body]
+			if called.kind == .placeBuilder {
+				guard let outer = owner.owner else { structure.append(-10); return }
+				addWhatIsReadLater(of: outer.context, after: outer.call, handing: [outer.call: answers], depth: depth)
+			} else {
+				structure += [-14, owner.record, call.body]
+				answers.forEach(add)
+				if called.placeBuilder >= 0 {
+					var handed = handed
+					handed[index + 1] = (0..<records[owner.record].bodies[called.placeBuilder].rows).map { .argument(depth: depth + 1, row: $0) }
+					addWhatIsReadLater(of: owner, after: index + 1, handing: handed, depth: depth + 1)
+				}
+			}
 		}
 		rows.forEach(add)
 		steps += structure.count
-		if ProcessInfo.processInfo.environment["TRIALSHOW"] != nil { FileHandle.standardError.write(Data("S \(records[record].bodies[body].type) \(structure.count) \(structure.prefix(400))\n".utf8)) }
 		let shape = numberByStructure[structure] ?? numberByStructure.count
 		numberByStructure[structure] = shape
 		for (key, nearest) in given.sorted(by: { $0.key < $1.key }) {
