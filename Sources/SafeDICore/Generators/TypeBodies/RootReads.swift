@@ -1110,6 +1110,12 @@ struct RootReads {
 		}
 	}
 
+	/// Whether the value of `row` is itself a lazy wrapper that isn’t `Sendable`, which its reader takes as one.
+	func isPlainWrapper(_ row: TypeBody.Row) -> Bool {
+		let type = values[Int(row.value)].property.typeDescription.unwrapped.propertyType
+		return type.isLazilyInstantiated && !type.isSendable
+	}
+
 	/// Whether the value of `row` is a builder that isn’t `Sendable`.
 	func isPlainBuilder(_ row: TypeBody.Row) -> Bool {
 		let type = values[Int(row.value)].property.propertyType
