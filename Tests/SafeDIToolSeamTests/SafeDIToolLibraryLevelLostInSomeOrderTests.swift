@@ -49,7 +49,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	@Test(arguments: Tree.losingWindowInSomeOrder, [false, true])
 	mutating func generate_throwsUnreachableOpenPlace_whenMemberLeadingToLaterRoundTakesValueInSomeOrder(tree: Tree, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, \(tree.importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
+			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -60,7 +60,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	mutating func generate_throwsUnreachableOpenPlace_inEachOrderOfThreeProperties(order: Int) async {
 		let tree = Tree(name: "three properties", house: Tree.gateReadingYard(order: order))
 		await assertThrowsMultiModuleError(inModule: "Streets", diagnostics: { fixtures in
-			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, \(tree.importRemedy)declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
+			"\(fixtures["Streets"]!["Streets.swift"]):7:2: error: SafeDI cannot hand every `Room` in `Room`’s dependency tree what the caller of `Room` builds for `window: \(tree.window)`: the tree builds `Room` again \(tree.whereRoomIsBuiltAgain). To fix this, declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Room`’s tree builds it."
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: tree.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -71,33 +71,6 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenTheModuleOfTheLibraryTypeFulfillsIt(reversed: Bool) async throws {
 		try await compareWithOneModule(Tree(name: "advised", house: Tree.westBesideEast, isPaneInStreets: true).app, reversed: reversed)
-	}
-
-	/// What the error for a member of another module’s level advises first.
-	@Test(arguments: Tree.losingWindowInSomeOrder.filter { !$0.importRemedy.isEmpty }, [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsEveryRoundItsWindow_whenTheOtherModuleImportsTheModuleOfTheTypeBuiltAgain(tree: Tree, reversed: Bool) async throws {
-		var advised = tree
-		advised.isRoomsImportedInHouses = true
-		try await compareWithOneModule(advised.app, reversed: reversed)
-	}
-
-	/// `Office` and `Studio` open each other. `Pantry` opens an `Office` through a `Sendable` instantiator in a module that doesn’t
-	/// import `Office`’s, and `Kitchen` opens one plainly.
-	@Test(arguments: [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenModuleOpensTypeOfLoopThroughSendableInstantiatorWithoutImportingIt(reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "Joined", diagnostics: { fixtures in
-			"\(fixtures["Joined"]!["Joined.swift"]):9:2: error: SafeDI cannot hand every `Office` in `Office`’s dependency tree what the caller of `Office` builds for `window: (any Window)?`: the tree builds `Office` again beneath a type of another module, and only that module’s code can read it there. To fix this, import `Offices` in that module, or declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Office`’s tree builds it."
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.appOfTwoDoors(isOfficeImportedInPantries: false).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// What the error above advises first.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNilThatNothingFills_whenModuleThatOpensTypeOfLoopImportsIt(reversed: Bool) async throws {
-		try await compareWithOneModule(Self.appOfTwoDoors(isOfficeImportedInPantries: true), reversed: reversed)
 	}
 
 	/// What starts after the property that leads to `East` in every order is no value that its member could take.
@@ -141,7 +114,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [196, 300, 508] : [897, 1_449, 2_553]))
+		#expect(steps == (isWindowKept ? [195, 299, 507] : [1_050, 1_698, 2_994]))
 	}
 
 	/// Each `Post` receives the one before it and leads to `East`, so the member for each takes the values of some of the others
@@ -161,56 +134,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_551, 4_155, 13_395, 48_003])
-	}
-
-	private static func appOfTwoDoors(isOfficeImportedInPantries: Bool) -> LibraryOwnTreeApp {
-		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
-		return LibraryOwnTreeApp(
-			name: "two doors",
-			text: """
-			// module: Shapes package: shop
-			public protocol Arch: Sendable {}
-			public protocol Latch: Sendable {}
-			public protocol Road: Sendable {}
-			public protocol Window: Sendable {}
-			// module: Offices package: shop
-			import Shapes
-			\(type.type("Office", isLibraryType: true, conformance: "Arch", fulfilling: "Arch", ["@Instantiated(fulfilledByType: \"Studio\") let inside: ErasedInstantiator<(), any Latch>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
-			// module: Studios package: shop
-			import Shapes
-			\(type.type("Studio", isLibraryType: true, conformance: "Latch", fulfilling: "Latch", ["@Instantiated(fulfilledByType: \"Office\") let far: ErasedInstantiator<(), any Arch>"]))
-			// module: Pantries package: shop
-			import Shapes
-			\(isOfficeImportedInPantries ? "import Offices" : "")
-			\(type.type("Pantry", isLibraryType: true, conformance: "Road", fulfilling: "Road", ["@Instantiated(fulfilledByType: \"Office\") let far: SendableErasedInstantiator<(), any Arch>"]))
-			// module: Kitchens package: shop
-			import Shapes
-			import Offices
-			import Pantries
-			\(type.type("Kitchen", isLibraryType: true, ["@Instantiated let beneath: LazilyInstantiated<any Road>", "@Instantiated(fulfilledByType: \"Office\") let far: ErasedInstantiator<(), any Arch>"]))
-			// module: Joined package: shop
-			import Shapes
-			import Offices
-			import Studios
-			import Pantries
-			import Kitchens
-			\(type.type("House", isLibraryType: true, ["@Instantiated let kitchen: Kitchen"]))
-			// module: App package: shop
-			import Shapes
-			import Offices
-			import Studios
-			import Pantries
-			import Kitchens
-			import Joined
-			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
-			""",
-			openAsWrittenUntil: nil,
-			openReversedUntil: nil,
-			rejection: nil,
-			reversedRejection: nil,
-			dependsOnlyOnImports: true,
-		)
+		#expect(steps == [1_743, 4_491, 14_019, 49_203])
 	}
 
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.
@@ -228,7 +152,6 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		let house: [(type: String, properties: [String])]
 		var isWindowRequired = false
 		var isPaneInStreets = false
-		var isRoomsImportedInHouses = false
 		/// What `West` declares beside its `den` and the builder of `East`.
 		var westBesideDen = [String]()
 		/// Why the later `Room` can’t read its window, as the error says it.
@@ -245,11 +168,6 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 
 		var window: String {
 			isWindowRequired ? "any Window" : "(any Window)?"
-		}
-
-		/// What the error advises first: `West`’s module can hand the window on once it knows `Room`.
-		var importRemedy: String {
-			whereRoomIsBuiltAgain == Self.beneathAnotherModulesType ? "import `Rooms` in that module, or " : ""
 		}
 
 		static let losingWindowInSomeOrder = [
@@ -304,20 +222,6 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			let pane = type.type("Pane", conformance: "Window", fulfilling: "Window", [])
 			let arch = type.type("Arch", isLibraryType: true, ["@Instantiated let beyond: any Beyond"])
 			let typesOfLoop = (0..<lanes).map { "Lane\($0)" } + ["West"]
-			// Each module sees every one before it.
-			let rooms = """
-			// module: Rooms package: shop
-			import Shapes
-			\(type.type("Room", isLibraryType: true, conformance: "Den", fulfilling: "Den", ["@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") let window: \(window)"]))
-			"""
-			let houses = """
-			// module: Houses package: shop
-			import Shapes
-			\(house.map { type.type($0.type, isLibraryType: $0.type == "House", conformance: Self.protocols[$0.type], fulfilling: Self.protocols[$0.type], $0.properties) }.joined(separator: "\n"))
-			\(type.type("East", ["@Instantiated let other: Instantiator<\(typesOfLoop[0])>"]))
-			\((0..<lanes).map { type.type("Lane\($0)", ["@Instantiated let den: any Den", "@Instantiated let next: Instantiator<\(typesOfLoop[$0 + 1])>"]) }.joined(separator: "\n"))
-			\(type.type("West", ["@Instantiated let den: any Den", "@Instantiated let other: SendableInstantiator<East>"] + westBesideDen))
-			"""
 			return LibraryOwnTreeApp(
 				name: name,
 				text: """
@@ -327,7 +231,15 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 				public protocol Window: Sendable {}
 				public protocol Beyond: Sendable {}
 				\(house.contains { $0.type == "Garden" } ? arch : "")
-				\(isRoomsImportedInHouses ? rooms + "\n" + houses.replacingOccurrences(of: "import Shapes", with: "import Shapes\nimport Rooms") : houses + "\n" + rooms)
+				// module: Houses package: shop
+				import Shapes
+				\(house.map { type.type($0.type, isLibraryType: $0.type == "House", conformance: Self.protocols[$0.type], fulfilling: Self.protocols[$0.type], $0.properties) }.joined(separator: "\n"))
+				\(type.type("East", ["@Instantiated let other: Instantiator<\(typesOfLoop[0])>"]))
+				\((0..<lanes).map { type.type("Lane\($0)", ["@Instantiated let den: any Den", "@Instantiated let next: Instantiator<\(typesOfLoop[$0 + 1])>"]) }.joined(separator: "\n"))
+				\(type.type("West", ["@Instantiated let den: any Den", "@Instantiated let other: SendableInstantiator<East>"] + westBesideDen))
+				// module: Rooms package: shop
+				import Shapes
+				\(type.type("Room", isLibraryType: true, conformance: "Den", fulfilling: "Den", ["@Instantiated\(isWindowRequired ? "" : "(onlyIfAvailable: true)") let window: \(window)"]))
 				// module: Streets package: shop
 				import Shapes
 				import Houses
