@@ -23,10 +23,11 @@
 ///
 /// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
 struct MockTypeCodeForm: TypeCodeForm {
-	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, hiddenValues: MockValuesHiddenInLoops = .init()) {
+	init(of types: MockTypeBodies, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], bodiesWithoutOverrides: Set<Int>? = nil, slotsFollowingNearestLeftOut: Set<Int32> = [], hiddenValues: MockValuesHiddenInLoops = .init()) {
 		self.types = types
 		self.hiddenValues = hiddenValues
 		self.bodiesWithoutOverrides = bodiesWithoutOverrides
+		self.slotsFollowingNearestLeftOut = slotsFollowingNearestLeftOut
 		self.publicMock = publicMock
 		self.builders = builders
 	}
@@ -37,6 +38,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// The bodies whose functions construct their type, and those they build in place, without asking for a closure instead of
 	/// an initializer, since no override arrives there (`MockTypePlaces.bodiesWithoutOverrides(ofMockWriting:in:)`).
 	let bodiesWithoutOverrides: Set<Int>?
+	/// The slots of the members whose calls are entered left out where the nearest place of the type built was
+	/// (`MockTypePlaces.slotsFollowingNearestLeftOut(ofMockWriting:isPublic:in:)`).
+	let slotsFollowingNearestLeftOut: Set<Int32>
 	/// What the root of a public mock names; `nil` for an internal mock and for a function that mocks share.
 	let publicMock: PublicMockRootNames?
 	/// The builders `mock()` takes for the places that its calls of other modules' public mocks fill.
@@ -138,13 +142,17 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
 			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.sharedWalkKeyBySlot[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.constructionBySlot[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
-			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : ""))"
+			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : "")\(followsNearestLeftOut(entered) ? ", \(ReservedName.mockEnteringNearestLeftOutArgumentLabel): true" : ""))"
 		} else if entered.entersNearestOfType {
 			"\(places).\(ReservedName.mockEnteringNearestFunctionName)(\(override))"
 		} else {
 			"\(places).\(ReservedName.mockPassingFunctionName)(\(override))"
 		}
 		return [TypeConstruction.Argument(label: ReservedName.mockEnteredPlacesParameterName, value: value)]
+	}
+
+	private func followsNearestLeftOut(_ entered: MockTypePlaces.Call) -> Bool {
+		entered.readsNearestOfType && !entered.isCut && slotsFollowingNearestLeftOut.contains(entered.slot)
 	}
 
 	/// The configuration with no overrides that a call hands beside its own, where it may repeat one above it that no override

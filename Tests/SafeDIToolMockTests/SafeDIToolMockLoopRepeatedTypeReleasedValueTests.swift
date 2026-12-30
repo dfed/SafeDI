@@ -219,6 +219,136 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen`, which a `@Sendable` function builds, builds a `Panel` that no override reaches, and beneath that one `Row`
+	/// builds a `Service`, which takes the override of the `Service` above it. That override’s own entry for `panelBuilder`
+	/// isn’t for the `Panel`s beneath the one without an override. A plain function builds that `panelBuilder`’s `Panel` too.
+	/// In a loop without a `@Sendable` function, and where only `@Sendable` functions build it, the entry is for them, as
+	/// `mock_takesOwnOverride_whenTypeBuiltAsOneTypeRepeatsPlaceWithoutOverride` and the tests below show.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesNoOverrideBeneathPlaceWithoutOverride_whenSendableFunctionBuildsLoop(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Home", isMocked: true, properties: [("serviceBuilder", "Instantiator<Service>", nil)]),
+					FixtureType(name: "Service", properties: [("panelBuilder", "Instantiator<Panel>", nil), ("store", "Store", nil)]),
+					FixtureType(name: "Store", properties: [("screenBuilder", "SendableInstantiator<Screen>", nil)]),
+					FixtureType(name: "Screen", properties: [("panel", "Panel", nil)]),
+					FixtureType(name: "Panel", properties: [("screenBuilder", "SendableInstantiator<Screen>", nil), ("row", "Row", nil)]),
+					FixtureType(name: "Row", properties: [("service", "Service", nil)]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: #"let root = Home.mock(safeDIOverrides: .init(serviceBuilder: .init(panelBuilder: .init(name: "S"), name: "A")))"#,
+			printed: #"""
+			serviceBuilder = A
+			serviceBuilder.panelBuilder = S
+			serviceBuilder.panelBuilder.screenBuilder.panel = S
+			serviceBuilder.panelBuilder.row.service = A
+			serviceBuilder.panelBuilder.row.service.panelBuilder = S
+			serviceBuilder.store.screenBuilder.panel = panel
+			serviceBuilder.store.screenBuilder.panel.row.service = A
+			serviceBuilder.store.screenBuilder.panel.row.service.panelBuilder = panel
+			serviceBuilder.store.screenBuilder.panel.row.service.panelBuilder.row.service.panelBuilder = panel
+			serviceBuilder.store.screenBuilder.panel.screenBuilder.panel.row.service.panelBuilder = panel
+			"""#,
+		)
+	}
+
+	/// `Home` builds the loop through a `SendableInstantiator`, so only `@Sendable` functions build a `Panel`. The override’s
+	/// entry for `panelBuilder` then reaches every `Panel` that builder makes, beneath the one without an override too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOwnOverrideBeneathPlaceWithoutOverride_whenOnlySendableFunctionsBuildLoop(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Home", isMocked: true, properties: [("serviceBuilder", "SendableInstantiator<Service>", nil)]),
+					FixtureType(name: "Service", properties: [("panelBuilder", "Instantiator<Panel>", nil), ("store", "Store", nil)]),
+					FixtureType(name: "Store", properties: [("screenBuilder", "Instantiator<Screen>", nil)]),
+					FixtureType(name: "Screen", properties: [("panel", "Panel", nil)]),
+					FixtureType(name: "Panel", properties: [("screenBuilder", "Instantiator<Screen>", nil), ("row", "Row", nil)]),
+					FixtureType(name: "Row", properties: [("service", "Service", nil)]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: #"let root = Home.mock(safeDIOverrides: .init(serviceBuilder: .init(panelBuilder: .init(name: "S"), name: "A")))"#,
+			printed: #"""
+			serviceBuilder = A
+			serviceBuilder.panelBuilder = S
+			serviceBuilder.panelBuilder.screenBuilder.panel = S
+			serviceBuilder.panelBuilder.row.service.panelBuilder = S
+			serviceBuilder.store.screenBuilder.panel = panel
+			serviceBuilder.store.screenBuilder.panel.row.service = A
+			serviceBuilder.store.screenBuilder.panel.row.service.panelBuilder = S
+			serviceBuilder.store.screenBuilder.panel.row.service.panelBuilder.row.service.panelBuilder = S
+			serviceBuilder.store.screenBuilder.panel.screenBuilder.panel.row.service.panelBuilder = S
+			"""#,
+		)
+	}
+
+	/// Plain functions build a `Panel` here too, for `Screen` and `Row`, but only `@Sendable` ones build the `Panel` of
+	/// `Service`’s builder, whose entry the test sets. So that builder’s own functions decide, not every function of its type.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOwnOverrideBeneathPlaceWithoutOverride_whenOnlyOtherPropertiesBuildTypeInPlainFunctions(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Home", isMocked: true, properties: [("serviceBuilder", "Instantiator<Service>", nil)]),
+					FixtureType(name: "Service", properties: [("panelBuilder", "SendableInstantiator<Panel>", nil), ("screenBuilder", "Instantiator<Screen>", nil)]),
+					FixtureType(name: "Screen", properties: [("innerBuilder", "Instantiator<Panel>", nil)]),
+					FixtureType(name: "Panel", properties: [("screenBuilder", "Instantiator<Screen>", nil), ("rowBuilder", "SendableInstantiator<Row>", nil)]),
+					FixtureType(name: "Row", properties: [("service", "Service", nil), ("innerBuilder", "Instantiator<Panel>", nil)]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: #"let root = Home.mock(safeDIOverrides: .init(serviceBuilder: .init(panelBuilder: .init(name: "S"), name: "A")))"#,
+			printed: #"""
+			serviceBuilder.panelBuilder = S
+			serviceBuilder.panelBuilder.screenBuilder.innerBuilder = S
+			serviceBuilder.screenBuilder.innerBuilder = panel
+			serviceBuilder.screenBuilder.innerBuilder.rowBuilder.innerBuilder = panel
+			serviceBuilder.screenBuilder.innerBuilder.rowBuilder.service = A
+			serviceBuilder.screenBuilder.innerBuilder.rowBuilder.service.panelBuilder = S
+			serviceBuilder.screenBuilder.innerBuilder.rowBuilder.service.panelBuilder.rowBuilder.service.panelBuilder = S
+			"""#,
+		)
+	}
+
+	/// `Service` builds a `Panel` through two properties. A plain function builds the one of `panelBuilder`, and only `@Sendable`
+	/// ones that of `sendablePanelBuilder`, and each entry reaches the `Panel`s beneath the one without an override by its own.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesEachOverrideByFunctionsOfItsProperty_whenTwoPropertiesBuildTypeInLoop(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Home", isMocked: true, properties: [("serviceBuilder", "Instantiator<Service>", nil)]),
+					FixtureType(name: "Service", properties: [("panelBuilder", "Instantiator<Panel>", nil), ("sendablePanelBuilder", "SendableInstantiator<Panel>", nil), ("screenBuilder", "Instantiator<Screen>", nil)]),
+					FixtureType(name: "Screen", properties: [("innerBuilder", "Instantiator<Panel>", nil)]),
+					FixtureType(name: "Panel", properties: [("screenBuilder", "SendableInstantiator<Screen>", nil), ("rowBuilder", "Instantiator<Row>", nil)]),
+					FixtureType(name: "Row", properties: [("service", "Service", nil)]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: #"let root = Home.mock(safeDIOverrides: .init(serviceBuilder: .init(\#(reversesProperties ? #"sendablePanelBuilder: .init(name: "S"), panelBuilder: .init(name: "P")"# : #"panelBuilder: .init(name: "P"), sendablePanelBuilder: .init(name: "S")"#), name: "A")))"#,
+			printed: #"""
+			serviceBuilder.panelBuilder = P
+			serviceBuilder.sendablePanelBuilder = S
+			serviceBuilder.screenBuilder.innerBuilder = panel
+			serviceBuilder.screenBuilder.innerBuilder.screenBuilder.innerBuilder = panel
+			serviceBuilder.screenBuilder.innerBuilder.screenBuilder.innerBuilder.rowBuilder.service = A
+			serviceBuilder.screenBuilder.innerBuilder.screenBuilder.innerBuilder.rowBuilder.service.panelBuilder = panel
+			serviceBuilder.screenBuilder.innerBuilder.screenBuilder.innerBuilder.rowBuilder.service.sendablePanelBuilder = S
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

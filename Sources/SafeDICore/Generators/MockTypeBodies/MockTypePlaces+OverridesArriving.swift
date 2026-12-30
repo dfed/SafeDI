@@ -65,4 +65,39 @@ extension MockTypePlaces {
 		}
 		return withoutOverrides.isEmpty ? nil : withoutOverrides
 	}
+
+	/// The members whose calls the mock writing the functions of `reads` enters left out where the nearest place of the type
+	/// built was, though they read their caller’s configuration (`MockEnteredPlacesUse.findsNearestLeftOut`), by slot.
+	///
+	/// The way there passes a call of another type that the configurations leave out, and that takes the configuration of the
+	/// nearest place of its type nonetheless: a `Panel` built left out builds another `Service`, which takes the
+	/// configuration of the `Service` above it, with the member that a test set for its `Panel`. In an internal mock that
+	/// member is for that `Panel` too where every function building the member’s property is `@Sendable`, or none is, as in
+	/// 2.4.6. Where a plain one builds it too, the `Panel` takes what the nearest `Panel` above it has: nothing. So it does in
+	/// every public mock whose loop holds a `@Sendable` function. The property counts, not the type: another property may
+	/// build a `Panel` in a plain function. 2.4.6 gives some of these mocks two answers, one for each order of the
+	/// properties; this rule reads no order.
+	///
+	/// Cost: one look at each call of the functions the mock itself writes, asked only where some type is built left out.
+	func slotsFollowingNearestLeftOut(ofMockWriting reads: RootReads, isPublic: Bool, in module: TypeBodies) -> Set<Int32> {
+		guard use?.leavesOut == true, !readsFieldBeforeNearest else { return [] }
+		let written = reads.functions.filter { $0.sharedName == nil && takesSendablePlaces[$0.body] }.map(\.body)
+		GenerationWork.record(written.reduce(written.count) { $0 + calls[$1].count }, by: .findingPlacesOfMockTypes)
+		var typesLeftOut = Set<Configuration>()
+		var bodiesReadingOwnMember = [Int32: Set<Int>]()
+		for caller in written {
+			for (call, entered) in calls[caller].enumerated() where entered.readsNearestOfType {
+				let called = Int(module.bodies[caller].calls[call].body)
+				if entered.isCut {
+					typesLeftOut.insert(Configuration(of: module.bodies[called]))
+				} else {
+					bodiesReadingOwnMember[entered.slot, default: []].insert(called)
+				}
+			}
+		}
+		return Set(bodiesReadingOwnMember.lazy.filter { _, bodies in
+			(isPublic || bodies.contains { !module.bodies[$0].isSendable })
+				&& bodies.contains { body in typesLeftOut.contains { $0 != Configuration(of: module.bodies[body]) } }
+		}.map(\.key))
+	}
 }
