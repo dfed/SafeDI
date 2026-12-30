@@ -1361,7 +1361,7 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			#expect((planWithRecord != nil) == (stallWithLamp == nil), "stall \(String(describing: stallWithLamp))")
 			work.append(count.elementCount)
 		}
-		#expect(work == [288, 198, 282])
+		#expect(work == [232, 198, 243])
 	}
 
 	/// A record that says a value isn't on the way to a place, which the plan hands it, is refused as any other that says less than

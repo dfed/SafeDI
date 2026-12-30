@@ -36,6 +36,12 @@ extension LevelsRecord {
 		return (holes, reader.scopeEnums(holding: holes))
 	}
 
+	/// The places of `placesHandedToCallers()`, or those of them that `places` holds.
+	func ways(to places: Set<BuiltPlace>?) -> [SeamSignature.Hole] {
+		var reader = LevelsRecordReader(self)
+		return reader.holes(of: places)
+	}
+
 	/// `labels` without those that the levels on the ways to the place and the record's own place say are out of its reach.
 	func labelsNotSaid(of labels: [BuiltPlace: LabelsOutOfReach]) -> [BuiltPlace: LabelsOutOfReach] {
 		var reader = LevelsRecordReader(self)
@@ -117,7 +123,7 @@ private struct LevelsRecordReader {
 	}
 
 	/// The holes of the places the builders reach.
-	mutating func holes() -> [SeamSignature.Hole] {
+	mutating func holes(of places: Set<LevelsRecord.BuiltPlace>? = nil) -> [SeamSignature.Hole] {
 		let reached = reachedFromBuilders()
 		var holes = [SeamSignature.Hole]()
 		// A level is reached after the one that its shortest way comes from, whose way it goes on.
@@ -130,7 +136,7 @@ private struct LevelsRecordReader {
 			let level = record.levels[reached.levels[index].opening.level]
 			let formsInLevel = withholding(labelsOfLevelAt: reached.levels[index].opening.level, from: reached.levels[index].forms)
 			for (position, member) in level.members.enumerated() {
-				if case let .place(place?) = member.kind {
+				if case let .place(place?) = member.kind, places?.contains(LevelsRecord.BuiltPlace(caseKey: level.fillCaseKey(of: member), isSendable: reached.levels[index].opening.isSendable)) != false {
 					holes.append(hole(of: place, at: position, ofLevelAt: index, reachedBy: wayToLevel, handing: formsInLevel, in: reached))
 				}
 			}

@@ -654,7 +654,7 @@ extension SeamSignature.Hole {
 
 	/// Whether `declaration`, which the place leaves uncarried, is one that a called copy of a fill on the place's path leaves
 	/// uncarried: that is nearer the place than every field of its label.
-	private func isNearerThanFields(_ declaration: UncarriedDeclaration) -> Bool {
+	func isNearerThanFields(_ declaration: UncarriedDeclaration) -> Bool {
 		guard !declaration.isBoundFromCallersArgument, case let .boundByPassingUpSeam(_, _, place) = declaration.reason else { return false }
 		return !place.isPresentation(of: self)
 	}
