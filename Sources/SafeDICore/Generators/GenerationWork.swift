@@ -186,7 +186,7 @@ public struct GenerationWork: Sendable {
 		/// type of a loop, also each label that the loop binds.
 		case comparingFormsOfSeamWays
 		/// Keeping the forms that the labels reach the scopes of a seam's tree in (`SeamSiteWays.FormsByLabel.shareBlocks(unlike:among:)`):
-		/// each block of labels whose forms no earlier route to any scope has alike, once. It grows with the memory that the routes
+		/// each form in a block of labels whose forms no earlier route to any scope has alike, once. It grows with the memory that the routes
 		/// hold. Each route once kept a form of each label, so screens that all lead back to the hub that opens them kept one for each
 		/// pair of screens and each label.
 		case keepingFormsOfSeamWays

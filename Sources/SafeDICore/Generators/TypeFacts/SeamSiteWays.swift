@@ -198,7 +198,7 @@ struct SeamSiteWays {
 			for block in blocks.indices where block >= others.blocks.count || !blocks[block].sharesStorage(with: others.blocks[block]) {
 				let (isNew, shared) = known.insert(blocks[block])
 				if isNew {
-					GenerationWork.record(Block.size, by: .keepingFormsOfSeamWays)
+					GenerationWork.record(blocks[block].formCount, by: .keepingFormsOfSeamWays)
 				} else {
 					blocks[block] = shared
 				}
@@ -229,6 +229,11 @@ struct SeamSiteWays {
 
 			var positions: Range<Int> {
 				forms.indices
+			}
+
+			/// How many of the labels have a form.
+			var formCount: Int {
+				forms.count { $0 != nil }
 			}
 
 			subscript(position: Int) -> Form? {
