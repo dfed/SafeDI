@@ -592,9 +592,7 @@ private struct LevelsRecordReader {
 				}
 				let held = Opening(level: level, isSendable: isSendable, builder: opening.builder)
 				if let known = indexByOpening[number(of: held)] {
-					// A way back to a level the walk starts at hands on what was made on the way there. The level itself is handed
-					// nothing, so its places are told of that as of any other way.
-					if reached.levels[known].add(forms, aboveLibrary: formsAboveLibrary, from: (index, position)), !isPending[known] {
+					if reached.levels[known].parent != nil, reached.levels[known].add(forms, aboveLibrary: formsAboveLibrary, from: (index, position)), !isPending[known] {
 						isPending[known] = true
 						pending.append(known)
 					}

@@ -1727,23 +1727,19 @@ struct PublicMockCall: Sendable {
 		return builders.filter { !calledBuilders.routesReachOnly(filledSites, by: $0) }
 	}
 
-	/// For each plain builder that the called mock reads nothing from and whose places the caller doesn’t fill, the label of the
-	/// `@Sendable` builder it reads every such place from: in a loop with a plain and a `@Sendable` way back, both builders
-	/// reach a place, and the mock reads it from the `@Sendable` one in every round. The caller's `mock()` takes the
-	/// `@Sendable` builder alone, as with SafeDI 2.4.6, and the call passes it for both. Without it the plain one would be a
-	/// parameter whose value reaches no type, or, where no place on its own routes is left open and it is no builder of
-	/// `passedUpBuilders`, a level of functions that nothing calls and that hand `nil` for the place.
+	/// For each plain builder of `passedUpBuilders` that the called mock reads nothing from, the label of the `@Sendable`
+	/// builder it reads every such place from: in a loop with a plain and a `@Sendable` way back, both builders reach a
+	/// place, and the mock reads it from the `@Sendable` one in every round. The caller's `mock()` takes the `@Sendable`
+	/// builder alone, as with SafeDI 2.4.6, and the call passes it for both. Without it the plain one would be a parameter
+	/// whose value reaches no type.
 	var sendableLabelByUnreadPlainLabel: [String: String] {
-		let calledBuilders = calledBuilders
+		let passedUpBuilders = passedUpBuilders
 		let sendableBuilders = passedUpBuilders.filter(\.enumKey.isSendable)
 		guard !sendableBuilders.isEmpty else { return [:] }
 		let labelByHoleType = Dictionary(sendableBuilders.map { ($0.enumKey.holeType, $0.label) }, uniquingKeysWith: { first, _ in first })
 		let filledSites = calledBuilders.siteNumbers(of: Set(filledHoles.map(\.site)))
 		var labels = [String: String]()
-		for builder in builders where !builder.enumKey.isSendable
-			&& calledBuilders.routesReachOnlySitesOfBothFamilies(besides: filledSites, by: builder)
-			&& !calledBuilders.reachesOnly(filledSites, from: builder.enumKey, onRoutesOf: nil)
-		{
+		for builder in passedUpBuilders where !builder.enumKey.isSendable && calledBuilders.routesReachOnlySitesOfBothFamilies(besides: filledSites, by: builder) {
 			labels[builder.label] = labelByHoleType[builder.enumKey.holeType]
 		}
 		return labels

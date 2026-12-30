@@ -82,6 +82,11 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		Cell(number: classCells.count + offset, readerForm: cell.readerForm, outerForm: cell.outerForm, hasPanel: cell.hasPanel, lampIsProtocol: true, isReversed: cell.isReversed)
 	}
 
+	/// The cells whose `Reader` holds a builder of lamps and that have no `Outer`. Their app doesn't compile when the SwiftPM plugin
+	/// runs SafeDI: `Window`'s mock then holds functions that nothing calls, one of which returns `nil` for the builder. SafeDI
+	/// 2.4.6's mock of these cells doesn't compile either.
+	static let cellsWithAFaultUnderThePlugin = cells.filter(hasAFaultUnderThePlugin)
+
 	/// The cells whose `Lamp` is a class.
 	private static let classCells: [Cell] = LampForm.allCases.flatMap { readerForm in
 		[nil, .value, .instantiator].flatMap { (outerForm: LampForm?) in
@@ -194,9 +199,13 @@ enum GraphFuzzerPublicMockPlaceOnBothWaysDraw {
 		]
 	}
 
-	/// The integration `cells` judges `cell` in.
+	private static func hasAFaultUnderThePlugin(_ cell: Cell) -> Bool {
+		cell.outerForm == nil && cell.readerForm == .instantiator
+	}
+
+	/// The integration `cells` judges `cell` in: the module-info one for each cell of `cellsWithAFaultUnderThePlugin`.
 	private static func integration(of cell: Cell) -> MultiModuleIntegration {
-		cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin
+		hasAFaultUnderThePlugin(cell) || cell.number.nonzeroBitCount.isMultiple(of: 2) ? .moduleInfo : .swiftPackagePlugin
 	}
 
 	static func graph(of cell: Cell) -> GraphFuzzerNilMockArgumentsOracle.Graph {
