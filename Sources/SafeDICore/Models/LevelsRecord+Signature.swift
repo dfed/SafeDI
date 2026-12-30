@@ -113,20 +113,29 @@ extension LevelsRecord {
 
 	/// The record with the labels of `labelsNotHanded` that no level on a way to the place says, listed at the place.
 	private func listing(_ labelsNotHanded: [BuiltPlace: LabelsNotHanded]) -> Self {
-		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
+		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.boundAbove.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
 			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 		)
 		// Most labels have one declaration, which each place that is not handed the label is not handed.
 		let declarationsOfSharedLabels = Dictionary(grouping: declarationsNotHanded, by: \.property.label).filter { $0.value.count > 1 }
-		let labelsShared = declarationsNotHanded.map(\.property.label).uniqued().filter { declarationsOfSharedLabels[$0] != nil }
-		func declarationsNotBound(at place: BuiltPlace) -> [DeclarationNotHanded] {
-			guard !labelsShared.isEmpty, let bound = labelsNotHanded[place]?.declarations else { return [] }
-			return labelsShared.flatMap { label in
-				let declarations = declarationsOfSharedLabels[label] ?? []
-				let notBound = declarations.filter { !bound.contains($0) }
-				return notBound.count < declarations.count ? notBound : []
+		let sharedDeclarationsByType = Dictionary(grouping: declarationsOfSharedLabels.isEmpty ? [] : declarationsNotHanded.filter { declarationsOfSharedLabels[$0.property.label] != nil }, by: \.declaringType)
+		/// Whether the place binds what its way declares, and otherwise what it does not bind of the labels it binds something of.
+		func declarationsBound(at labels: LabelsNotHanded) -> (areThoseOfItsWay: Bool, notBound: [DeclarationNotHanded]) {
+			guard !declarationsOfSharedLabels.isEmpty else { return (false, []) }
+			let boundByLabel = Dictionary(grouping: labels.declarations.filter { declarationsOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
+			GenerationWork.record(labels.declarations.count + (labels.onlyWay?.typesOnWay.count ?? 0), by: .readingLevelsRecords)
+			guard boundByLabel.contains(where: { $0.value.count < (declarationsOfSharedLabels[$0.key] ?? []).count }) else { return (false, []) }
+			if let way = labels.onlyWay {
+				let declarationsCarried = way.declarationsCarried
+				let declaredOnWay = way.typesOnWay.uniqued().flatMap { sharedDeclarationsByType[$0] ?? [] }.filter { boundByLabel[$0.property.label] != nil && !declarationsCarried.contains($0) }
+				if Set(declaredOnWay) == Set(boundByLabel.values.joined()) {
+					return (true, [])
+				}
 			}
+			return (false, boundByLabel.keys.sorted().flatMap { label in
+				GenerationWork.taking(declarationsOfSharedLabels[label] ?? [], by: .readingLevelsRecords).filter { !labels.declarations.contains($0) }
+			})
 		}
 		return Self(
 			builders: builders,
@@ -146,13 +155,16 @@ extension LevelsRecord {
 						let caseKey = level.fillCaseKey(of: member)
 						func notHanded(isSendable: Bool) -> Place.NotHanded {
 							let place = BuiltPlace(caseKey: caseKey, isSendable: isSendable)
-							guard let labels = remaining[place] else { return .none }
+							guard let labels = remaining[place], let labelsOfPlace = labelsNotHanded[place] else { return .none }
+							let declarationsBound = declarationsBound(at: labelsOfPlace)
 							return Place.NotHanded(
 								labelsWithheld: labels.withheld.sorted(),
 								labelsReplaced: labels.replaced.sorted(),
+								labelsBoundAbove: labelsOfPlace.boundAbove.sorted(),
 								wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(),
-								boundFromCallersArgument: labelsNotHanded[place]?.boundFromCallersArgument.sorted() ?? [],
-								declarationsNotBound: declarationsNotBound(at: place),
+								boundFromCallersArgument: labelsOfPlace.boundFromCallersArgument.sorted(),
+								bindsWhatItsWayDeclares: declarationsBound.areThoseOfItsWay,
+								declarationsNotBound: declarationsBound.notBound,
 							)
 						}
 						return Member(
@@ -181,6 +193,14 @@ extension LevelsRecord {
 		/// that builds the place on that way.
 		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		private(set) var replaced = Set<String>()
+		/// Those that the place carries a value under whose property a type farther up a way to it binds too.
+		private(set) var boundAbove = Set<String>()
+		/// The way to the place, where there is one alone.
+		var onlyWay: SeamSignature.Hole? {
+			placesAdded.count == 1 && placesAdded[0].factsOfOtherWays.isEmpty && placesAdded[0].waysFromOtherRoot.isEmpty ? placesAdded[0] : nil
+		}
+
+		private var placesAdded = [SeamSignature.Hole]()
 		/// The declarations of all of those labels.
 		private(set) var declarations = Set<DeclarationNotHanded>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
@@ -200,6 +220,7 @@ extension LevelsRecord {
 
 		/// Adds what every way to `hole` says.
 		mutating func add(_ hole: SeamSignature.Hole) {
+			placesAdded.append(hole)
 			for way in hole.ways {
 				let carriedFields = Dictionary(way.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 				var labelsWithoutField = Set<String>()
@@ -224,6 +245,8 @@ extension LevelsRecord {
 						if case .boundByPassingUpSeam = declaration.reason, carriedFields[declaration.property.label]?.isSeamParameter == true {
 							addHidden(declaration.property)
 						}
+					} else {
+						boundAbove.insert(declaration.property.label)
 					}
 				}
 				if !labelsWithoutField.isEmpty {
@@ -399,6 +422,16 @@ extension StoredPublicMockPlan {
 extension SeamSignature.Hole {
 	fileprivate var builtPlace: LevelsRecord.BuiltPlace {
 		LevelsRecord.BuiltPlace(caseKey: fillCaseKey, isSendable: isSendable)
+	}
+
+	/// The types that declare what the way to the place goes through, the place's own last.
+	var typesOnWay: [TypeDescription] {
+		(passedUpRoute + declaredSitePath).compactMap(\.declaringType) + [ownerType]
+	}
+
+	/// The declarations whose values the place carries.
+	var declarationsCarried: Set<LevelsRecord.DeclarationNotHanded> {
+		Set(fields.lazy.map { LevelsRecord.DeclarationNotHanded(property: $0.property, declaringType: $0.declaringType) })
 	}
 
 	/// Whether the place has one way, which hands it the property of `propertyByLabel` under each label or withholds the one

@@ -534,6 +534,54 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Middle"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [.simple(name: "Hall")])
 	}
 
+	/// Each of three libraries has a public mock whose type makes a `token` and holds the next one's type, so the value nearest to a
+	/// place hides those farther up. A library that stored no plan for it left every module above to work out each mock beneath.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlan_whenEveryMockOfAChainBindsTheSameLabel(fillLeadsBack: Bool) async throws {
+		let modules = Self.chainOfMocks(count: 3, fillLeadsBack: fillLeadsBack)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect((0..<3).map { output.modules["Floor\($0)"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) } == [["Room0"], ["Room1"], ["Room2"]])
+	}
+
+	/// The chain as above. With each label a type's own, the plans hold as many values, and none hides another.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsWithTheChainAsWithLabelsApart_whenEveryMockBindsTheSameLabel() async throws {
+		var workAdded = [(sameLabel: Int, labelsApart: Int)]()
+		for count in [4, 8] {
+			let work = try await workReadingRecords(in: Self.chainOfMocks(count: count, fillLeadsBack: false))
+			let workWithLabelsApart = try await workReadingRecords(in: Self.chainOfMocks(count: count, fillLeadsBack: false, sharesLabel: false))
+			workAdded.append((work, workWithLabelsApart))
+		}
+		#expect(workAdded.map(\.labelsApart).allSatisfy { $0 > 0 })
+		#expect(workAdded[1].sameLabel * workAdded[0].labelsApart <= workAdded[0].sameLabel * workAdded[1].labelsApart, "\(workAdded)")
+	}
+
+	/// `Page` holds types that each leave a `gate` open. What a way binds of that label is what the types on it declare, so the
+	/// file lists for no place what the others declare.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_storesAsMuchForEachFurtherType_whenManyTypesLeaveAPlaceOfOneLabelOpen() async throws {
+		var bytes = [Int]()
+		for count in [32, 64, 128] {
+			let wings = (0..<count).map { Self.type("Wing\($0)", properties: ["@Instantiated public let gate: any Gate"]) }
+			let kit = ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(wings.joined(separator: "\n\n"))
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: (0..<count).map { "@Instantiated public let wing\($0): Wing\($0)" }))
+			"""])
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [kit], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let path = try #require(output.modules["Kit"]?.moduleInfoOutputPath)
+			try bytes.append(Data(contentsOf: URL(fileURLWithPath: path)).count)
+		}
+		#expect((bytes[2] - bytes[1]) * 10 <= (bytes[1] - bytes[0]) * 23, "\(bytes)")
+	}
+
 	/// The loop of `Page` and `Panel` reads `token` from above it, or `Panel` declares it, through plain and `@Sendable` builders.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -586,6 +634,52 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 			\(type("Home", attribute: "(generateMock: true)", properties: home))
 			"""], dependencies: ["Kit"]),
 		]
+	}
+
+	/// Libraries `Floor0` and on, each with a public mock of a `RoomN` that makes a `Token`, leaves a place of its own open and
+	/// holds the next one's room, and `App`, which fills the places. Its fill can lead back to the first room.
+	private static func chainOfMocks(count: Int, fillLeadsBack: Bool, sharesLabel: Bool = true) -> [ModuleFixture] {
+		let base = ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": """
+		import SafeDI
+
+		public protocol Gate: AnyObject, Sendable {}
+
+		\(type("Token", properties: []))
+		"""])
+		let floors = (0..<count).reversed().map { number in
+			let holdsNext = number + 1 < count
+			return ModuleFixture(name: "Floor\(number)", packageName: "shop", swiftFileContentByFilePath: ["Floor\(number).swift": """
+			import Base
+			\(holdsNext ? "import Floor\(number + 1)\n" : "")import SafeDI
+
+			\(type("Room\(number)", attribute: "(generateMock: .public)", initializerAccess: "", properties: [
+				"@Instantiated public let token\(sharesLabel ? "" : "\(number)"): Token",
+				"@Instantiated public let gate\(number): any Gate",
+			] + (holdsNext ? ["@Instantiated public let next\(number): Room\(number + 1)"] : [])))
+			"""], dependencies: ["Base"] + (number + 1..<count).map { "Floor\($0)" })
+		}
+		let app = ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+		import Base
+		import Floor0
+		import SafeDI
+
+		\(type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: [
+			"@Received(onlyIfAvailable: true) public let token: Token?",
+		] + (fillLeadsBack ? ["@Instantiated public let roomBuilder: Instantiator<Room0>"] : [])))
+
+		\(type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let room: Room0"]))
+		"""], dependencies: ["Base"] + (0..<count).map { "Floor\($0)" })
+		return [base] + floors + [app]
+	}
+
+	/// How much is read of the records that the files hold, or made of them, while every module of `modules` is generated.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workReadingRecords(in modules: [ModuleFixture]) async throws -> Int {
+		let count = GenerationWorkCount(of: [.readingLevelsRecords, .comparingFormsOfSeamWays, .orderingRowsOfTypeBodies])
+		try await GenerationWork.$observer.withValue(count.observer) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		return count.elementCount
 	}
 
 	private static func type(_ name: String, attribute: String = "", conformances: String = "", initializerAccess: String = "public ", properties: [String]) -> String {

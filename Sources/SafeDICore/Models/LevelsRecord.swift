@@ -42,7 +42,8 @@ public struct LevelsRecord: Codable, Sendable {
 	public let levels: [Level]
 	/// The declarations of the labels that some way to a place does not hand on, or replaces, in the order of their labels: what a
 	/// type that receives such a label only if available would have been given. A place that is not handed a label is not handed
-	/// any declaration of it listed here, except those its ways do not bind (`Place.NotHanded.declarationsNotBound`).
+	/// any declaration of it listed here, except those its ways do not bind (`Place.NotHanded.bindsWhatItsWayDeclares` and
+	/// `Place.NotHanded.declarationsNotBound`).
 	public let declarationsNotHanded: [DeclarationNotHanded]
 	/// A declaration that some way to a place does not hand on.
 	public struct DeclarationNotHanded: Codable, Hashable, Sendable {
@@ -176,11 +177,13 @@ public struct LevelsRecord: Codable, Sendable {
 
 		/// What the ways of one builder to the place do not hand on, beyond what the levels on them say.
 		public struct NotHanded: Codable, Sendable {
-			public init(labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], declarationsNotBound: [DeclarationNotHanded]) {
+			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, declarationsNotBound: [DeclarationNotHanded]) {
 				self.labelsWithheld = labelsWithheld
 				self.labelsReplaced = labelsReplaced
+				self.labelsBoundAbove = labelsBoundAbove
 				self.wrappersHiddenByFields = wrappersHiddenByFields
 				self.boundFromCallersArgument = boundFromCallersArgument
+				self.bindsWhatItsWayDeclares = bindsWhatItsWayDeclares
 				self.declarationsNotBound = declarationsNotBound
 			}
 
@@ -190,6 +193,9 @@ public struct LevelsRecord: Codable, Sendable {
 			/// The labels of which some way to the place hands a value that is not the one a receive reads there where one module
 			/// holds the library and the fill, sorted. A fill that receives one is an error, whatever the place carries.
 			public let labelsReplaced: [String]
+			/// The labels under which the place carries the nearest value, while a type farther up its way binds another value of the
+			/// same property, sorted. A fill that receives one reads what the place carries, and a loop through the fill hides both.
+			public let labelsBoundAbove: [String]
 			/// The `LazilyInstantiated` and `SendableLazilyInstantiated` declarations on some way to the place that a parameter of
 			/// the library that opens it hides there, in the order of their labels: the place carries the parameter's value, so a
 			/// fill that receives the declared wrapper is an error (`FillFinding.Kind.declarationHiddenByField`).
@@ -199,12 +205,16 @@ public struct LevelsRecord: Codable, Sendable {
 			/// labels: a fill that receives one reads the caller's own declaration, and is no error where the caller has it.
 			public let boundFromCallersArgument: [Property]
 
+			/// Whether the place's one way binds, of the labels it is not handed or that are bound above, what the types on it declare
+			/// and the place does not carry. `declarationsNotBound` is then empty: where many types of a library declare one label,
+			/// listing at each place those it does not bind would grow with the square of the types.
+			public let bindsWhatItsWayDeclares: Bool
 			/// Those of `LevelsRecord.declarationsNotHanded` that no way to the place binds, though one binds another declaration of
 			/// their label, in the same order.
 			public let declarationsNotBound: [DeclarationNotHanded]
 
 			/// That of a place whose levels say all.
-			static let none = Self(labelsWithheld: [], labelsReplaced: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], declarationsNotBound: [])
+			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, declarationsNotBound: [])
 		}
 	}
 }

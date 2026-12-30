@@ -293,8 +293,10 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
 				BinaryLayoutField("labelsReplaced", \.labelsReplaced),
+				BinaryLayoutField("labelsBoundAbove", \.labelsBoundAbove),
 				BinaryLayoutField("wrappersHiddenByFields", absentWhenEmpty: \.wrappersHiddenByFields),
 				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
+				BinaryLayoutField("bindsWhatItsWayDeclares", \.bindsWhatItsWayDeclares),
 				BinaryLayoutField("declarationsNotBound", absentWhenEmpty: \.declarationsNotBound),
 			],
 			unwrittenProperties: [],
@@ -306,8 +308,10 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 		try self.init(
 			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
 			labelsReplaced: reader.readDifference(in: .labelsBoundLater),
+			labelsBoundAbove: reader.readDifference(in: .labelsBoundLater),
 			wrappersHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			bindsWhatItsWayDeclares: fieldFlags.next(),
 			declarationsNotBound: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 		)
 		try fieldFlags.finish()
@@ -318,9 +322,11 @@ extension LevelsRecord.Place.NotHanded: BinarySchemaMember {
 		let fieldsStart = writer.startFields()
 		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
 		writer.writeDifference(of: labelsReplaced, in: .labelsBoundLater)
+		writer.writeDifference(of: labelsBoundAbove, in: .labelsBoundLater)
 		// Whole at each place, not as a difference: each lists the few wrappers that this place’s own fields hide.
 		writer.writeAbsentWhenEmpty(wrappersHiddenByFields, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
+		fieldFlags.append(bindsWhatItsWayDeclares)
 		writer.writeAbsentWhenEmpty(declarationsNotBound, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
