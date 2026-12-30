@@ -204,7 +204,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await workBesideChain.append(countedWork(of: Self.libraryOpenedAgainBeneathItsFill(types: types, placeStandsBesideChain: true))[.makingDeclarationsHiddenFromFills, default: 0])
 		}
 		#expect(work == [0, 0, 0])
-		#expect(workBesideChain == [176, 656, 2_516])
+		// The place lists each label three times: as what the calls hide, as what they don’t hand on, and as what they could if they
+		// opened a level of their own. The last came with places that a second way hands a value, and made it 264 from 176 at 5 types.
+		#expect(workBesideChain == [264, 984, 3_774])
 	}
 
 	/// Each room of `House` holds a place and opens `Door`, whose fill builds every room again, so each room stands on a way
@@ -247,8 +249,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for shelves in [4, 8, 16] {
 			try await work.append(countedWork(of: Self.libraryOfShelvesWhoseFillsLeadBackToTheRoom(shelves))[.hashingFormsOfSeamWays, default: 0])
 		}
-		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924.
-		#expect(work == [114, 3_437, 28_575])
+		// Hashed whenever a way tells a lamp, it was 352, 10,162 and 100,924. With few shelves the ways now differ in nothing that asks
+		// for a hash. From 16 shelves on it grows with the square of them: with 32 it’s 85,553.
+		#expect(work == [0, 243, 19_729])
 	}
 
 	/// N screens each hold four services of the hub that opens them and a library's bar whose place the hub fills again. A route
