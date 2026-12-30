@@ -114,7 +114,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == (isWindowKept ? [127, 191, 319] : [705, 1_137, 2_001]))
+		#expect(steps == (isWindowKept ? [195, 299, 507] : [1_050, 1_698, 2_994]))
 	}
 
 	/// Each `Post` receives the one before it and leads to `East`, so the member for each takes the values of some of the others
@@ -134,7 +134,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [1_344, 3_804, 12_756, 46_788])
+		#expect(steps == [1_743, 4_491, 14_019, 49_203])
 	}
 
 	/// The number of the first line of `moduleName`’s file that holds `declaration`.

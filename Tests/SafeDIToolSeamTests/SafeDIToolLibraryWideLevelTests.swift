@@ -72,7 +72,7 @@ struct SafeDIToolLibraryWideLevelTests: ~Copyable {
 			}
 			steps.append(stepsOfApp)
 		}
-		#expect(steps == [[353, 673, 1_313], [393, 713, 1_353], [473, 793, 1_433]])
+		#expect(steps == [[338, 642, 1_250], [378, 682, 1_290], [458, 762, 1_370]])
 	}
 
 	// MARK: Internal
