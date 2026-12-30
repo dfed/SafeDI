@@ -342,12 +342,16 @@ struct SeamPlacesDrafts: Sendable {
 			// The fills this variant takes, which the routes beneath any of them take above.
 			var fillsTakenBeneathFills = fillsTakenAbove
 			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
-			for (index, edge) in world.edgeFacts(from: declaration).enumerated() where edge.isFill {
-				if let fill = takenFillByEdge[edgeOffset + index] {
+			let edges = world.edgeFacts(from: declaration)
+			for edge in edges.startIndex..<edges.endIndex where edges[edge].isFill {
+				if let fill = takenFillByEdge[edgeOffset + edge - edges.startIndex] {
 					fillsTakenBeneathFills.insert(fill)
 				}
 			}
-			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where !(edge.isFill && takenFillByEdge[edgeOffset + index].map(fillsTakenAbove.contains) == true) {
+			let callees = world.calls(of: variant)
+			for index in 0..<edges.countBeside(callees) {
+				let (edge, callee) = (edges.edge(at: index), callees[callees.startIndex + index])
+				guard !(edge.isFill && takenFillByEdge[edgeOffset + index].map(fillsTakenAbove.contains) == true) else { continue }
 				// What the callee has above it on the routes through this call.
 				let (some, every, someFills, everyFill): (Set<CycleID>, Set<CycleID>, Set<CycleID>, Set<CycleID>)
 				if edge.isFill {
