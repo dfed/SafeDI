@@ -219,6 +219,42 @@ struct SafeDIToolMockLoopRepeatedTypeReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen`, which a `@Sendable` function builds, builds a `Panel` that no override reaches, and beneath that one `Row`
+	/// builds a `Service`, which takes the override of the `Service` above it. That override’s own entry for `panelBuilder`
+	/// isn’t for the `Panel`s beneath the one without an override. In a loop without a `@Sendable` function it is, as
+	/// `mock_takesOwnOverride_whenTypeBuiltAsOneTypeRepeatsPlaceWithoutOverride` shows.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesNoOverrideBeneathPlaceWithoutOverride_whenSendableFunctionBuildsLoop(reversesProperties: Bool) async throws {
+		try await expectPrint(
+			of: Self.fixture(
+				protocols: [],
+				types: [
+					FixtureType(name: "Home", isMocked: true, properties: [("serviceBuilder", "Instantiator<Service>", nil)]),
+					FixtureType(name: "Service", properties: [("panelBuilder", "Instantiator<Panel>", nil), ("store", "Store", nil)]),
+					FixtureType(name: "Store", properties: [("screenBuilder", "SendableInstantiator<Screen>", nil)]),
+					FixtureType(name: "Screen", properties: [("panel", "Panel", nil)]),
+					FixtureType(name: "Panel", properties: [("screenBuilder", "SendableInstantiator<Screen>", nil), ("row", "Row", nil)]),
+					FixtureType(name: "Row", properties: [("service", "Service", nil)]),
+				],
+				reversesProperties: reversesProperties,
+			),
+			running: #"let root = Home.mock(safeDIOverrides: .init(serviceBuilder: .init(panelBuilder: .init(name: "S"), name: "A")))"#,
+			printed: #"""
+			serviceBuilder = A
+			serviceBuilder.panelBuilder = S
+			serviceBuilder.panelBuilder.screenBuilder.panel = S
+			serviceBuilder.panelBuilder.row.service = A
+			serviceBuilder.panelBuilder.row.service.panelBuilder = S
+			serviceBuilder.store.screenBuilder.panel = panel
+			serviceBuilder.store.screenBuilder.panel.row.service = A
+			serviceBuilder.store.screenBuilder.panel.row.service.panelBuilder = panel
+			serviceBuilder.store.screenBuilder.panel.row.service.panelBuilder.row.service.panelBuilder = panel
+			serviceBuilder.store.screenBuilder.panel.screenBuilder.panel.row.service.panelBuilder = panel
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

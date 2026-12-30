@@ -193,12 +193,13 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 		var program = Self.comparison
 		var comparisons = [String]()
 		for form in [MockEnteredPlacesDeclarationForm.plain, .sendable] {
-			for leavesOut in [false, true] {
-				for readsFieldBeforeNearest in [false, true] {
+			for (leavesOut, findsNearestLeftOut) in [(false, false), (true, false)] + (form == .plain ? [] : [(true, true)]) {
+				for readsFieldBeforeNearest in findsNearestLeftOut ? [false] : [false, true] {
 					let use = MockEnteredPlacesUse(
 						entersNearest: true,
 						passes: true,
 						leavesOut: leavesOut,
+						findsNearestLeftOut: findsNearestLeftOut,
 						leavesRepeatsOut: leavesOut && readsFieldBeforeNearest,
 						readsFieldBeforeNearest: readsFieldBeforeNearest,
 						sharesWalkKeys: readsFieldBeforeNearest,
@@ -212,6 +213,7 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 						entersNearest: use.entersNearest,
 						passes: use.passes,
 						leavesOut: use.leavesOut,
+						findsNearestLeftOut: use.findsNearestLeftOut,
 						leavesRepeatsOut: use.leavesRepeatsOut,
 						readsFieldBeforeNearest: use.readsFieldBeforeNearest,
 						sharesWalkKeys: use.sharesWalkKeys,
