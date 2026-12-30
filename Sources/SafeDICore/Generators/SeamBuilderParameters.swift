@@ -361,32 +361,11 @@ extension DependencyTreeGenerator {
 			guard holeType.builtType.isOptional, fills.reenteringCallDeclarations != fills.reenteringCallDeclarationsNotHandedOn, let labels = siteWalk.reentryMemo.labelsOfLevelsNoRoundOpened(leadingTo: holeType, of: site.owner.concreteInstantiable, amongOwners: ownersByOptionalHoleType[holeType, default: []], root: factsView.world.declaration(of: factsView.rootVariant), in: factsView.world) else { return ReenteringTables.emptyList }
 			return reenterings.callDeclarations.list(fills.reenteringCallDeclarations, holdingOnly: labels, work: &workInOrder)
 		}
-		/// By each list of what a fill passes on inside the fills around `ways`, which lead to `site`, the list of what no round hands
-		/// the place. The fill makes the call that opens the library type again, and passes on the level that it was handed. Where
-		/// another way to the place leads through that call too, the fill opens a level there in every round, which holds what the way
-		/// carries: the declaration itself, or the value of its label that the calling type is handed.
-		///
-		/// The work grows with what the ways carry and what the lists hold.
-		func callDeclarationsPassedByFills(leadingTo site: OwnSite, along ways: [WayToSite]) -> [Int: Int] {
-			let lists = Set(ways.map(\.insideFills.reenteringCallDeclarationsPassedByFills)).subtracting([ReenteringTables.emptyList])
-			guard !site.property.propertyType.isSendable, !lists.isEmpty else { return [:] }
-			workInOrder += ways.reduce(0) { $0 + $1.contents.fields.count }
-			var labelsCarriedByType = [TypeDescription: Set<String>]()
-			for field in ways.lazy.flatMap(\.contents.fields) {
-				labelsCarriedByType[field.declaringType, default: []].insert(field.property.label)
-			}
-			return Dictionary(uniqueKeysWithValues: lists.sorted().map { list in
-				(list, reenterings.callDeclarations.list(list, leavingOut: { declaration in
-					[declaration.declaringType, declaration.callingType].contains { labelsCarriedByType[$0]?.contains(declaration.property.label) == true }
-				}, work: &workInOrder))
-			})
-		}
 		var holes = [SeamSignature.Hole]()
 		for (index, (ownSite, ways)) in zip(ownSites, waysBySite).enumerated() {
 			let internalName = builderInternalNames.internalName(ofBuilderLabeled: builderLabels[index])
 			let scopeTypeName = scopeTypeNames.name(of: ownSite)
 			let additions = presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()]
-			let listsPassedByFills = callDeclarationsPassedByFills(leadingTo: ownSite, along: ways)
 			let holeOfEachWay = ways.map { way in
 				(hole: ownSiteHole(
 					of: seam,
@@ -404,8 +383,7 @@ extension DependencyTreeGenerator {
 					reenteringCallDeclarations: reenterings.callDeclarations.inSourceOrder(
 						additions.reenteringCallDeclarations
 							.adding(ownSite.property.propertyType.isSendable ? way.insideFills.reenteringCallDeclarations : way.insideFills.reenteringCallDeclarationsNotHandedOn)
-							.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite))
-							.adding(listsPassedByFills[way.insideFills.reenteringCallDeclarationsPassedByFills] ?? ReenteringTables.emptyList),
+							.adding(callDeclarationsOfLevelsNoRoundOpened(inside: way.insideFills, at: ownSite)),
 						work: &workInOrder,
 					),
 					reenteringPlaceFields: reenterings.placeFields.inSourceOrder(additions.reenteringPlaceFields.adding(way.insideFills.reenteringPlaceFields), work: &workInOrder),
@@ -1180,7 +1158,6 @@ extension DependencyTreeGenerator {
 					callDeclarationsNotHandedOn += ofLabel.declarations(numberedIn: &reenterings)
 				}
 			}
-			reenteringCallDeclarationsPassedByFills = reenterings.callDeclarations.list(of: unhidden(\.reenteringCallDeclarationsPassedByFills, reenterings: &reenterings))
 			let placeFields = unhidden(\.reenteringPlaceFields, reenterings: &reenterings)
 			reenteringCallDeclarations = reenterings.callDeclarations.list(of: callDeclarations)
 			reenteringPlaceFields = reenterings.placeFields.list(of: placeFields)
@@ -1197,9 +1174,6 @@ extension DependencyTreeGenerator {
 		/// (`DeclarationOnPathToReenteringCall.isHandedOn`), or a `@Sendable` function stands between the filled place and the
 		/// owner of this one.
 		fileprivate let reenteringCallDeclarationsNotHandedOn: Int
-		/// The list of those of `reenteringCallDeclarations` that a fill of another library type’s place passes on
-		/// (`HiddenFromFill.reenteringCallDeclarationsPassedByFills`).
-		fileprivate let reenteringCallDeclarationsPassedByFills: Int
 		fileprivate private(set) var calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		/// What the calls that build a filled seam again hand its fill themselves (`HiddenFromFill.carriedByReenteringCalls`).
 		fileprivate private(set) var carriedByReenteringCalls: [SeamSignature.Hole.UncarriedDeclaration]
@@ -1266,9 +1240,6 @@ extension DependencyTreeGenerator {
 			reenteringCallDeclarationsNotHandedOn = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
 				$0.isHandedOn ? nil : $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 			}
-			reenteringCallDeclarationsPassedByFills = Self.byLabel(hidden.pathDeclarations, besides: labelsReadElsewhere) {
-				$0.isHandedOn && !$0.isReceived && $0.call.isMadeByFill ? $1.callDeclarations.number(of: $0.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule)) : nil
-			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
 			labelsReadElsewhere.formUnion(hidden.pathDeclarations.keys)
 			let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
@@ -1287,8 +1258,6 @@ extension DependencyTreeGenerator {
 		/// By their numbers in `ReenteringTables`, since many fills of one seam's tree are hidden the same declarations.
 		let reenteringCallDeclarations: [OfLabel<Int>]
 		let reenteringCallDeclarationsNotHandedOn: [OfLabel<Int>]
-		/// Those that the call could hand on if it opened a level of its own (`DeclarationOnPathToReenteringCall.Call.isMadeByFill`).
-		let reenteringCallDeclarationsPassedByFills: [OfLabel<Int>]
 		let reenteringPlaceFields: [OfLabel<Int>]
 
 		/// The labels of all three.
@@ -1449,13 +1418,6 @@ extension DependencyTreeGenerator {
 			guard labels.containsAny(of: labelsOfList) else { return list }
 			work += numbers.count
 			return self.list(of: numbers.filter { !labels.contains(declarations[$0].declaration.label) })
-		}
-
-		/// `list` without what `isLeftOut` names.
-		mutating func list(_ list: Int, leavingOut isLeftOut: (Declaration) -> Bool, work: inout Int) -> Int {
-			let numbers = lists[list].numbers
-			work += numbers.count
-			return self.list(of: numbers.filter { !isLeftOut(declarations[$0].declaration) })
 		}
 
 		/// The number of the list of what the list `list` holds of `labels`, made once for all places told of the same.
@@ -2846,12 +2808,11 @@ extension DependencyTreeGenerator {
 
 		/// A call that re-enters a fill, which every declaration on the path to it shares.
 		final class Call: Sendable {
-			init(pathHole: SeamSignature.Hole, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription, isMadeByFill: Bool) {
+			init(pathHole: SeamSignature.Hole, callingType: TypeDescription, callProperty: Property, calledSeam: TypeDescription) {
 				pathPlace = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole)
 				self.callingType = callingType
 				self.callProperty = callProperty
 				self.calledSeam = calledSeam
-				self.isMadeByFill = isMadeByFill
 			}
 
 			/// The place of the fill whose tree holds the path.
@@ -2860,18 +2821,12 @@ extension DependencyTreeGenerator {
 			let callingType: TypeDescription
 			let callProperty: Property
 			let calledSeam: TypeDescription
-			/// Whether what fills a place of another library type makes the call. It passes on the levels that it was handed itself, so
-			/// a place inside the fill gets nothing of what the way round makes. A type that the seam's own code builds opens a level of
-			/// its own for its call.
-			let isMadeByFill: Bool
 		}
 
 		let declaration: Declaration
 		/// Whether the call hands the place the value that its own round makes: its type builds the value before the call, and
 		/// no `@Sendable` function, whose level takes no value, stands between the two.
 		let isHandedOn: Bool
-		/// Whether a library type on the path only receives the value, which every round then gets from above the path.
-		let isReceived: Bool
 		let call: Call
 		/// Whether the type whose scope makes the call declares the value itself, after the call, and could declare it before, for
 		/// the call to hand on.

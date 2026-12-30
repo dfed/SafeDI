@@ -23,11 +23,10 @@ import Testing
 @testable import SafeDICore
 @testable import SafeDIToolTestSupport
 
-/// `Library`, `Attic`, `Parlor` and `Terrace` are screens of four modules. `Library` opens `Attic`, which holds a `Parlor`, and that
-/// opens `Terrace`, which opens `Library` again. `Entry` opens the first `Library`. Both `Entry` and `Terrace` see the modules of
-/// `Library` and `Attic` and leave `Library`’s place for a `Ramp` to their callers. `Attic` has a place for a `Window`, built only if
-/// available, which nothing on the way round the loop hands on. SafeDI 2.4.6 refused the module that joins them for the lamp that
-/// `Parlor` receives.
+/// `Attic`, `Library`, `Parlor` and `Terrace` are screens of three modules. `Attic` opens `Library` through a `Sendable`
+/// instantiator of its `Hall`, and `Library`, which makes a lamp, opens `Attic` again. `Attic` has a place for a `Window`, built only
+/// if available, which nothing on the way round the loop hands on. SafeDI 2.4.6 refused the module that joins them for the lamp
+/// that `Parlor` receives.
 struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 	// MARK: Initialization
 
@@ -49,7 +48,7 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 	mutating func generate_throwsUnreachableOpenPlace_whenAppFillsPlaceThatLaterRoundFindsEmpty(integration: MultiModuleIntegration, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(Self.appPath(in: fixtures, integration: integration)):9:1: error: SafeDI cannot hand every `Attic` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Attic` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
+			\(Self.appPath(in: fixtures, integration: integration)):7:1: error: SafeDI cannot hand every `Attic` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Attic` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(fillingWindowIn: .app).modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -62,7 +61,7 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 	mutating func generate_throwsUnreachableOpenPlace_whenAnotherLibraryPassesTheEmptyPlaceUp(integration: MultiModuleIntegration) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(Self.appPath(in: fixtures, integration: integration)):10:1: error: SafeDI cannot hand every `Attic` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Attic` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
+			\(Self.appPath(in: fixtures, integration: integration)):8:1: error: SafeDI cannot hand every `Attic` in `House`’s dependency tree what the caller of `House` builds for `window: (any Window)?`: the tree builds `Attic` again in a dependency loop, where nothing on the way round hands it on. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.app(fillingWindowIn: .app, throughStreet: true).modules(reversed: false), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -151,8 +150,6 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		import Attics
 		import Libraries
 		import Parlors
-		import Terraces
-		import Entries
 		import Joined
 		import SafeDI
 		@Instantiable(generateDependencyTree: true)
@@ -175,13 +172,24 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		public final class Lamp: Instantiable, @unchecked Sendable {
 		    public init() {}
 		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Entry: Instantiable, @unchecked Sendable {
+		    public init(within: any Step) { self.within = within }
+		    @Instantiated public let within: any Step
+		}
 		// module: Attics package: shop
 		import Base
 		import SafeDI
+		@Instantiable
+		public final class Hall: Instantiable, @unchecked Sendable {
+		    public init(across: SendableErasedInstantiator<(), any Bridge>) { self.across = across }
+		    @Instantiated(fulfilledByType: "Library") public let across: SendableErasedInstantiator<(), any Bridge>
+		}
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lane).self])
 		public final class Attic: Instantiable, Lane, @unchecked Sendable {
-		    public init(ramp: any Ramp, window: (any Window)?) { self.ramp = ramp; self.window = window }
-		    @Instantiated public let ramp: any Ramp
+		    public init(beneath: ErasedInstantiator<(), any Ramp>, hall: Hall, window: (any Window)?) { self.beneath = beneath; self.hall = hall; self.window = window }
+		    @Instantiated(fulfilledByType: "Parlor") public let beneath: ErasedInstantiator<(), any Ramp>
+		    @Instantiated public let hall: Hall
 		    @Instantiated(onlyIfAvailable: true) public let window: (any Window)?
 		}
 		// module: Libraries package: shop
@@ -189,46 +197,29 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		import SafeDI
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Bridge).self])
 		public final class Library: Instantiable, Bridge, @unchecked Sendable {
-		    public init(up: ErasedInstantiator<(), any Lane>, beneath: ErasedInstantiator<(), any Ramp>) { self.up = up; self.beneath = beneath }
-		    @Instantiated(fulfilledByType: "Attic") public let up: ErasedInstantiator<(), any Lane>
-		    @Instantiated(fulfilledByType: "Parlor") public let beneath: ErasedInstantiator<(), any Ramp>
+		    public init(down: ErasedInstantiator<(), any Lane>, lamp: Lamp) { self.down = down; self.lamp = lamp }
+		    @Instantiated(fulfilledByType: "Attic") public let down: ErasedInstantiator<(), any Lane>
+		    @Instantiated public let lamp: Lamp
 		}
 		// module: Parlors package: shop
 		import Base
 		import SafeDI
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Ramp).self])
 		public final class Parlor: Instantiable, Ramp, @unchecked Sendable {
-		    public init(lamp: Lamp, down: ErasedInstantiator<(), any Step>) { self.lamp = lamp; self.down = down }
-		    @Received public let lamp: Lamp
-		    @Instantiated(fulfilledByType: "Terrace") public let down: ErasedInstantiator<(), any Step>
+		    public init(lamp: Lamp?) { self.lamp = lamp }
+		    @Received(onlyIfAvailable: true) public let lamp: Lamp?
 		}
-		// module: Terraces package: shop
-		import Base
-		import Attics
-		import Libraries
-		import SafeDI
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Step).self])
 		public final class Terrace: Instantiable, Step, @unchecked Sendable {
-		    public init(across: ErasedInstantiator<(), any Bridge>) { self.across = across }
-		    @Instantiated(fulfilledByType: "Library") public let across: ErasedInstantiator<(), any Bridge>
-		}
-		// module: Entries package: shop
-		import Base
-		import Attics
-		import Libraries
-		import SafeDI
-		@Instantiable(generateDependencyTree: true)
-		public final class Entry: Instantiable, @unchecked Sendable {
-		    public init(outside: ErasedInstantiator<(), any Bridge>) { self.outside = outside }
-		    @Instantiated(fulfilledByType: "Library") public let outside: ErasedInstantiator<(), any Bridge>
+		    public init(down: ErasedInstantiator<(), any Lane>, lamp: Lamp?) { self.down = down; self.lamp = lamp }
+		    @Instantiated(fulfilledByType: "Attic") public let down: ErasedInstantiator<(), any Lane>
+		    @Received(onlyIfAvailable: true) public let lamp: Lamp?
 		}
 		// module: Joined package: shop
 		import Base
 		import Attics
 		import Libraries
 		import Parlors
-		import Terraces
-		import Entries
 		import SafeDI
 		\(window == .joined ? pane : "")
 		\(doors.map { "public protocol Door\($0): AnyObject, Sendable {}" }.joined(separator: "\n"))
@@ -246,16 +237,13 @@ struct SafeDIToolLibraryPlaceEmptyInLaterRoundTests: ~Copyable {
 		import Attics
 		import Libraries
 		import Parlors
-		import Terraces
-		import Entries
 		\(throughStreet ? "import Streets\n" : "")import Joined
 		import SafeDI
 		\(window == .app ? pane : "")
 		\(doors.map { "@Instantiable(fulfillingAdditionalTypes: [(any Door\($0)).self])\npublic final class Gate\($0): Instantiable, Door\($0), @unchecked Sendable {\n    public init() {}\n}" }.joined(separator: "\n"))
 		@Instantiable(isRoot: true)
 		public final class Root: Instantiable {
-		    public init(lamp: Lamp, library: \(library)) { self.lamp = lamp; self.library = library }
-		    @Instantiated public let lamp: Lamp
+		    public init(library: \(library)) { self.library = library }
 		    @Instantiated public let library: \(library)
 		}
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
