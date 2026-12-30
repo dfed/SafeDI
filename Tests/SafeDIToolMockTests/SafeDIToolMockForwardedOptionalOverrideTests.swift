@@ -563,6 +563,46 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
+	/// As above in an ordinary mock, where `Shelf` stands outside a loop, and `Hall` in one renames the optional in every round.
+	/// 2.4.6 gives `Shelf` the override, and `Hall` the override or the forwarded lamp, by how it writes the loop’s functions.
+	@Test(arguments: [false, true], ["Instantiator", "SendableInstantiator"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsForwardedValueToRenameOfOptionalInEveryRound_whenTestSetsOverrideForAnotherRename(reversesProperties: Bool, hallBuilder: String) async throws {
+		let renameOfOptional = #"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp?.self, onlyIfAvailable: true)"#
+		let renameOfLamp = #"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "shelf", "Shelf"),
+					("@Instantiated", "hallBuilder", "\(hallBuilder)<Hall>"),
+				]),
+				FixtureType("Shelf", properties: [(renameOfOptional, "shelfLamp", "Lamp?")]),
+				FixtureType("Hall", properties: [
+					(renameOfOptional, "hallLamp", "Lamp?"),
+					("@Instantiated", "garage", "Garage"),
+				]),
+				FixtureType("Garage", properties: [
+					(renameOfLamp, "readingLamp", "Lamp?"),
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_Lamp: Lamp("override"))), Room.mock(lamp: nil, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let hall = room.hallBuilder.instantiate()
+			    let nextHall = hall.garage.hallBuilder.instantiate()
+			    print([room.shelf.shelfLamp, hall.hallLamp, hall.garage.readingLamp, nextHall.hallLamp, nextHall.garage.readingLamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: """
+			["forwarded", "forwarded", "forwarded", "forwarded", "forwarded"]
+			["forwarded", "forwarded", "override", "forwarded", "override"]
+			["nil", "nil", "override", "nil", "override"]
+			""",
+		)
+	}
+
 	/// `Garage` declares a lamp that nothing builds, so from the second `Hall` on every type gets `nil`, as in an app. In the first
 	/// one `Shelf`, which renames the optional, gets the forwarded lamp, and `Desk` the parameter for its own rename.
 	@Test(arguments: [false, true])
@@ -606,7 +646,55 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
-	/// As above, where the public mock’s type is forwarded a lazy lamp: the parameter takes a lazy lamp too, which stands in front
+	/// `Garage` declares a lamp that nothing builds, so every `Shelf` beneath one gets `nil` for its rename of the optional, as in
+	/// an app: in each round where `Room` builds a `Garage`, and from the second on where it builds a `Hall`. The lamp the test
+	/// sets for `Desk`’s rename changes none of them.
+	@Test(arguments: [false, true], ["true", ".public"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesRenameOfOptionalNothingBeneathTypeThatDeclaresLabel_whenLoopIsEnteredAtTwoTypes(reversesProperties: Bool, mock: String) async throws {
+		let override = #"lamp_Lamp: Lamp("override")"#
+		try await expectPrint(
+			ofTypes: [
+				FixtureType("Room", arguments: "generateMock: \(mock)", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "garage", "Garage"),
+					("@Instantiated", "hall", "Hall"),
+				]),
+				FixtureType("Garage", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "hall", "Hall"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "desk", "Desk"),
+					("@Instantiated", "shelf", "Shelf"),
+					("@Instantiated", "garageBuilder", "Instantiator<Garage>"),
+				]),
+				FixtureType("Desk", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#, "readingLamp", "Lamp?"),
+				]),
+				FixtureType("Shelf", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp?.self, onlyIfAvailable: true)"#, "shelfLamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: Lamp("forwarded"), \(mock == "true" ? "safeDIOverrides: .init(\(override))" : override))] {
+			    for hall in [room.garage.hall, room.hall] {
+			        let nextHall = hall.garageBuilder.instantiate().hall
+			        print([hall, nextHall, nextHall.garageBuilder.instantiate().hall].map { $0.shelf.shelfLamp?.name ?? "nil" })
+			    }
+			}
+			""",
+			printed: """
+			["nil", "nil", "nil"]
+			["forwarded", "nil", "nil"]
+			["nil", "nil", "nil"]
+			["forwarded", "nil", "nil"]
+			""",
+		)
+	}
+
+	/// Where a public mock’s type is forwarded a lazy lamp: the parameter takes a lazy lamp too, which stands in front
 	/// of the forwarded one for the mocked type as well. The mock of 2.4.6 doesn’t compile.
 	@Test(arguments: [false, true], ["LazilyInstantiated", "SendableLazilyInstantiated"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
