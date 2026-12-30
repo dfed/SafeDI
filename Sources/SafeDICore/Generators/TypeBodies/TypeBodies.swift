@@ -2527,21 +2527,17 @@ struct TypeBodies: Sendable {
 				} else {
 					false
 				}
-				let kept: [SeamSignature.ScopeEnum.Key]? = if handsSendableLevel {
+				// No member of this function's level returns one that is made inside another level of the call, or whose places the
+				// caller's closure builds.
+				guard handsSendableLevel || !bodies[body].formsLevel || made.within.isEmpty && bodies[body].placeBuilder < 0 else { break }
+				var held: [SeamSignature.ScopeEnum.Key] = if handsSendableLevel {
 					// Beneath a `@Sendable` function no place reads what the levels around it hand, so the case holds the level alone.
 					[]
 				} else if bodies[body].formsLevel {
-					if !made.within.isEmpty || bodies[body].placeBuilder >= 0 {
-						nil
-					} else if isHandedOnUnchanged {
-						[]
-					} else {
-						bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
-					}
+					isHandedOnUnchanged ? [] : bodies[index].levelsHeldAtPlaces + level.keys.dropFirst(1 + bodies[body].levelsHeldAtPlaces.count)
 				} else {
 					bodies[index].members[position].place?.property.propertyType.isSendable == true ? [] : level.keys
 				}
-				guard var held = kept else { break }
 				// A level that holds others is made here alone, and only where the library's own levels lead to it, or around an own level
 				// of the library that these show nothing around. So a library has only so many of them, however its types open one
 				// another. Made around the loop once more, any other would hold what the level handed to the function returns anyway.
@@ -2701,9 +2697,6 @@ struct TypeBodies: Sendable {
 			let answeredByNothing = answersOfPlacesByNothing()
 			lookUps += answeredByNothing.steps
 			answersPlacesAlone = true
-			for (index, read) in answeredByNothing.reads {
-				answer(read: read, in: index)
-			}
 			for (index, call, row) in answeredByNothing.rows {
 				hand(row: Int32(row), ofBody: Int(bodies[index].calls[call].body), atCall: call, of: index)
 			}
@@ -3436,10 +3429,11 @@ struct TypeBodies: Sendable {
 		return Set([property, property.asUnwrappedProperty] + (property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []))
 	}
 
-	/// The reads and the rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a
-	/// place of another module takes, and how many answers finding them looked at. A row that a type reads too, at any depth
-	/// beneath the call, isn't one of them.
-	private func answersOfPlacesByNothing() -> (reads: [(body: Int, read: Int)], rows: [(body: Int, call: Int, row: Int)], steps: Int) {
+	/// The rows of calls, in the bodies of types a mock builds, that nothing answers and that only what fills a place of another
+	/// module takes, and how many answers finding them looked at. A row that a type reads too, at any depth beneath the call,
+	/// isn't one of them. A place that the type declares itself reads nothing that the type builds only after it, since the
+	/// place’s signature lists no such value.
+	private func answersOfPlacesByNothing() -> (rows: [(body: Int, call: Int, row: Int)], steps: Int) {
 		func isNothing(_ answer: TypeBody.Answer) -> Bool {
 			if case .nothing = answer {
 				true
@@ -3448,7 +3442,6 @@ struct TypeBodies: Sendable {
 			}
 		}
 		var steps = 0
-		var reads = [(body: Int, read: Int)]()
 		var rowsOfTypes = Set<RowOfBody>()
 		var toVisit = [RowOfBody]()
 		func note(_ answer: TypeBody.Answer, in body: Int) {
@@ -3463,12 +3456,8 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		for (index, body) in bodies.enumerated() {
 			let fields = Set(body.levelUses.lazy.flatMap(\.fields))
-			for (position, read) in body.reads.enumerated() {
-				if !fields.contains(Int32(position)) {
-					note(read.answer, in: index)
-				} else if isNothing(read.answer), !read.isRequired, !body.isRoot {
-					reads.append((index, position))
-				}
+			for (position, read) in body.reads.enumerated() where !fields.contains(Int32(position)) {
+				note(read.answer, in: index)
 			}
 			for (call, called) in body.calls.enumerated() {
 				callers[Int(called.body)].append((index, call))
@@ -3491,7 +3480,7 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
-		return (reads, rows, steps)
+		return (rows, steps)
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
@@ -4365,13 +4354,7 @@ struct TypeBodies: Sendable {
 			RowOfBody(body: index, row: Int(row))
 		case let .handed(call, row):
 			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
-		case let .item(item):
-			if case let .keptByLoop(read, _) = bodies[index].items[Int(item)].kind {
-				row(answering: bodies[index].reads[Int(read)].answer, in: index)
-			} else {
-				nil
-			}
-		case .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			nil
 		}
 	}

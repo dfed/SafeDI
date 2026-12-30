@@ -2414,8 +2414,8 @@ struct RootCode {
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
 	/// The member of a level that is no carrier's takes one struct, since the library makes only levels that hold others.
 	private static func namesOfUnreadValues(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, passedAs carrierValues: SeamCarrierValues?) -> [String] {
-		guard let use = carrierValues?.use(ofEnum: scopeEnum.type, fields: enumCase.values?.fields ?? []) else { return ["_"] }
-		return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
+		let use = carrierValues?.use(ofEnum: scopeEnum.type, fields: enumCase.values?.fields ?? [])
+		return [String](repeating: "_", count: use.map { ($0.run == nil ? 0 : 1) + $0.extras.count } ?? 1)
 	}
 
 	/// The type of `scopeEnum`, as code in the extension of the library type `typeOfLibrary` spells it, or that of an app’s root,

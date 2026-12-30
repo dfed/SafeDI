@@ -389,14 +389,12 @@ extension SeamSignature.Hole {
 		GenerationWork.taking(fields + factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
 	}
 
-	/// The labels the place carries a field of on every way to it.
+	/// The labels the place carries a field of on every way to it. Asked of a place as its signature lists it, never of one joined
+	/// for a call (`waysFromOtherRoot`): only what a library type publishes asks, and its calls hold every place.
 	var labelsCarriedOnEveryWay: Set<String> {
 		var labels = Set(fields.map(\.property.label))
 		for facts in factsOfOtherWays where facts.fields.isEmpty {
 			labels.remove(facts.label)
-		}
-		for way in waysFromOtherRoot {
-			labels.formIntersection(way.labelsCarriedOnEveryWay)
 		}
 		return labels
 	}
