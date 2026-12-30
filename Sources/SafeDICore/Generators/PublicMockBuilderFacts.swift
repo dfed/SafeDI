@@ -168,6 +168,7 @@ extension DependencyTreeGenerator {
 			placesWalk.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: builders.scopeEnums, of: instantiable.concreteInstantiable, in: world)
 			var holesTold = try readHoles()
 			placesWalk.reentryMemo.leaveOutLabelsHandedInEachRound(ofPlaces: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
+			placesWalk.reentryMemo.tellValuesLeftOutOfLevels(to: &holesTold, of: instantiable.concreteInstantiable, scopeEnums: builders.scopeEnums, root: rootDeclaration, in: world)
 			holes = zip(holes, holesTold).map { hole, told in
 				hole.builtType.isOptional ? hole : told
 			}

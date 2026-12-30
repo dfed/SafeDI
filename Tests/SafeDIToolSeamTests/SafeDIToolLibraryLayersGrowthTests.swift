@@ -461,6 +461,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			.listingFieldsOfEveryWay: [52, 136, 400],
 			.joiningWhatSeamSitesReach: [356, 1_416, 4_236],
 			.makingDeclarationsPlacesLack: [536, 1_328, 3_680],
+			// Each level holds one bit for each value that the loops bind, 64 of them in one step.
+			.findingValuesLeftOutOfLevels: [3_136, 6_552, 17_944],
 		]
 		for step in GenerationWork.Step.allCases {
 			let counts = work.map { $0[step, default: 0] }
@@ -676,7 +678,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let homes = ModuleFixture(name: "Homes", packageName: "Shop", swiftFileContent: otherTypes + foyers + yards, dependencies: ["Doors"])
 			try await counts.append(countedWork(of: [doors, homes])[.findingValuesMadeAnew, default: 0])
 		}
-		#expect(counts == [964, 1_732, 4_036])
+		#expect(counts == [932, 1_684, 3_956])
 	}
 
 	// MARK: Private
