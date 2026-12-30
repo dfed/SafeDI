@@ -89,6 +89,87 @@ struct SafeDIToolMockLoopEntryReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A way round this loop enters more than 16 places, so the mocks declare the longer form of the types that hold them, here for
+	/// `Sendable` builders. `Hall` builds a `Lantern` of its own, which hides the one that a test sets from what `Hall` builds, but
+	/// the way comes back to the `Den` that the mock entered first, whose `shade` is the lantern that the test sets.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderTheSetValueInEveryRound_whenLoopOfSendableBuildersHasManyPlaces(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		let roomCount = 16
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("House", arguments: "generateMock: .public", properties: [("@Instantiated", "den", "Den")]),
+				FixtureType("Den", properties: [
+					("@Received(fulfilledByDependencyNamed: \"lantern\", ofType: Lantern.self, onlyIfAvailable: true)", "shade", "Lantern?"),
+					("@Instantiated", "next", "SendableInstantiator<Room1>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Instantiated", "lantern", "Lantern"),
+					("@Instantiated", "den", "Den"),
+				]),
+				FixtureType("Lantern", properties: [("@Received", "den", "Den")]),
+			] + (1...roomCount).map { room in
+				FixtureType("Room\(room)", properties: [("@Instantiated", "next", "SendableInstantiator<\(room == roomCount ? "Hall" : "Room\(room + 1)")>")])
+			},
+			areSendable: true,
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: """
+			let set = Lantern(den: House.mock().den)
+			for house in [House.mock(), House.mock(lantern: set)] {
+				var den = house.den
+				for _ in 0..<3 {
+					let hall = den\(String(repeating: ".next.instantiate()", count: roomCount + 1))
+					print(den.shade.map { $0 === set ? "set" : "another" } ?? "nil", hall.lantern === set, hall.lantern.den === hall.den)
+					den = hall.den
+				}
+			}
+			""",
+			printed: """
+			nil false true
+			nil false true
+			nil false true
+			set false true
+			set false true
+			set false true
+			""",
+		)
+	}
+
+	/// Each `Door` builds an `Attic` of its own, which hides the one that a test sets for good: the way comes back to the
+	/// `roomMaker` that the mocked `Attic` opened, and the `Room` there gets nothing.
+	@Test(arguments: ["5", "6"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesReaderNil_whenTypeOfLoopBuildsTheSetValueItselfOnTheWayBack(swiftLanguageMode: String, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Attic", arguments: "generateMock: .public", properties: [
+					("@Received(onlyIfAvailable: true)", "room", "Room?"),
+					("@Instantiated", "roomMaker", "LazilyInstantiated<Room>"),
+				]),
+				FixtureType("Room", properties: [
+					("@Instantiated", "doorBuilder", "Instantiator<Door>"),
+					("@Received(onlyIfAvailable: true)", "attic", "Attic?"),
+				]),
+				FixtureType("Door", properties: [
+					("@Instantiated", "attic", "Attic"),
+					("@Instantiated", "room", "LazilyInstantiated<Room>"),
+				]),
+			],
+			swiftLanguageMode: swiftLanguageMode,
+			reversesProperties: reversesProperties,
+			running: #"""
+			let set = Attic.mock()
+			func name(_ room: Room, whereSet set: Attic) -> String { room.attic.map { $0 === set ? "set" : "another" } ?? "nil" }
+			let room = Attic.mock(attic: set).roomMaker.instance
+			print(name(room, whereSet: set), name(room.doorBuilder.instantiate().attic.roomMaker.instance, whereSet: set))
+			"""#,
+			printed: """
+			set nil
+			""",
+		)
+	}
+
 	/// `Panel` builds the `Pane` that a test may set, and the loop goes on from it: every `Card` from there on gets nothing, also
 	/// where the way comes back to the `cardBuilder` that `Card` opened before. An app gives none of them the `Pane` either.
 	@Test(arguments: ["5", "6"], [false, true])

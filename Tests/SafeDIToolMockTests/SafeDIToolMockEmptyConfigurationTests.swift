@@ -267,6 +267,103 @@ struct SafeDIToolMockEmptyConfigurationTests: ~Copyable {
 		)
 	}
 
+	/// The same where the value’s default is `nil`, beside what a configuration holds without closures: the configuration of an
+	/// `Anchor`, or the overrides of one whose own module’s mock builds it. Only a value that isn’t `nil` counts as set.
+	@Test(arguments: ["5", "6"], [(anchorIsPublic: true, isReversed: false), (true, true), (false, false), (false, true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesValueOnceForEachInstance_whenThreadSafeLoopAsksWhetherItIsNotNil(swiftLanguageMode: String, order: (anchorIsPublic: Bool, isReversed: Bool)) async throws {
+		let boatProperties = ["@Instantiated public let anchor: Anchor", "@Received let crewBuilder: SendableInstantiator<Crew>"]
+		let modules = [
+			ModuleFixture(name: "Tools", packageName: "Shop", swiftFileContentByFilePath: ["Tools.swift": """
+			import SafeDI
+
+			@Instantiable public struct Rope: Instantiable, Sendable {
+			    public init() { isSpare = false }
+			    public init(isSpare: Bool) { self.isSpare = isSpare }
+			    public let isSpare: Bool
+			}
+
+			@Instantiable(generateMock: .public) public struct Anchor: Instantiable, Sendable {
+			    \(order.anchorIsPublic ? "public " : "")init(rope: Rope) {
+			        self.rope = rope
+			    }
+
+			    @Instantiated public let rope: Rope
+			}
+			"""], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode)),
+			ModuleFixture(name: "Kit", packageName: "Shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+			import Tools
+
+			@Instantiable public final class Boat: Instantiable, Sendable {
+			    public init(anchor: Anchor, crewBuilder: SendableInstantiator<Crew>, note: String? = nil) {
+			        self.anchor = anchor
+			        self.crewBuilder = crewBuilder
+			        self.note = note
+			    }
+
+			    \((order.isReversed ? boatProperties.reversed() : boatProperties).joined(separator: "\n    "))
+			    public let note: String?
+			}
+
+			/// Its initializer isn’t public, so another module’s mock calls its mock.
+			@Instantiable(generateMock: .public) public final class Crew: Instantiable, Sendable {
+			    init(boatBuilder: SendableInstantiator<Boat>) {
+			        self.boatBuilder = boatBuilder
+			    }
+
+			    @Received public let boatBuilder: SendableInstantiator<Boat>
+			}
+			"""], dependencies: ["Tools"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode)),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Feature.swift": """
+			import Kit
+			import SafeDI
+
+			@Instantiable(generateMock: true) public final class Fleet: Instantiable {
+			    public init(boatBuilder: SendableInstantiator<Boat>, crewBuilder: SendableInstantiator<Crew>) {
+			        self.boatBuilder = boatBuilder
+			        self.crewBuilder = crewBuilder
+			    }
+
+			    @Instantiated let boatBuilder: SendableInstantiator<Boat>
+			    @Instantiated let crewBuilder: SendableInstantiator<Crew>
+			}
+			"""], dependencies: ["Kit", "Tools"], compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode)),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		let spareAnchor = order.anchorIsPublic ? ".init(rope: { Rope(isSpare: true) })" : "{ .init(rope: { Rope(isSpare: true) }) }"
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: #"""
+			nonisolated(unsafe) var calls = 0
+			@Sendable nonisolated func next(_ note: String?) -> String? {
+			    calls += 1
+			    return note
+			}
+			@MainActor func tell(_ name: String, _ overrides: @escaping @Sendable () -> Crew.SafeDIOverrides) {
+			    calls = 0
+			    let crew = Fleet.mock(safeDIOverrides: .init(boatBuilder: .init(note: "far"), crewBuilder: overrides)).crewBuilder.instantiate()
+			    let boats = [crew.boatBuilder.instantiate(), crew.boatBuilder.instantiate()]
+			    print("\(name): \(boats.map { $0.note ?? "nil" }) \(boats.map(\.anchor.rope.isSpare)), calls: \(calls)")
+			}
+			tell("empty", { .init(boatBuilder: .init()) })
+			tell("nil", { .init(boatBuilder: .init(note: next(nil))) })
+			tell("note", { .init(boatBuilder: .init(note: next("near"))) })
+			tell("rope", { .init(boatBuilder: .init(anchor: \#(spareAnchor))) })
+			"""#,
+			filesToDelete: &filesToDelete,
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		empty: ["far", "far"] [false, false], calls: 0
+		nil: ["far", "far"] [false, false], calls: 2
+		note: ["near", "near"] [false, false], calls: 2
+		rope: ["nil", "nil"] [true, true], calls: 0
+
+		""")
+	}
+
 	/// A configuration that a `@Sendable` function reads holds each value as a closure, which runs once for each instance
 	/// that the test’s builder makes, also where the mock first asks whether the value is the default.
 	@Test(arguments: ["5", "6"])
