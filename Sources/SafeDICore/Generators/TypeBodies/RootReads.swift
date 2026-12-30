@@ -398,6 +398,7 @@ struct RootReads {
 		}
 		guard !parametersHandedNil.isEmpty else { return }
 		itemsSharingCreation.removeAll()
+		callsSharingCreation.removeAll()
 		functionsMakingSharedValues.removeAll()
 		mayCaptureDeclaredWrapper = false
 		for row in rows.indices {
@@ -847,6 +848,9 @@ struct RootReads {
 	/// function captures, and the declared wrapper takes the value from it.
 	private(set) var itemsSharingCreation = Set<LoopMember>()
 
+	/// The calls that create the values of `itemsSharingCreation`.
+	private(set) var callsSharingCreation = Set<TypeCodeCall>()
+
 	/// The functions that create the values of `itemsSharingCreation`, and those that they call.
 	private(set) var functionsMakingSharedValues = Set<Int>()
 
@@ -969,8 +973,11 @@ struct RootReads {
 	private mutating func findFunctionsMakingSharedValues() {
 		var toVisit = [Int]()
 		for member in itemsSharingCreation {
-			for call in bodies[functions[member.function].body].calls where Int(call.spot) == member.item && !call.isInPlace {
-				toVisit.append(function(ofBody: call.body))
+			let body = functions[member.function].body
+			guard case let .built(built, call, _) = bodies[body].items[member.item].kind else { continue }
+			callsSharingCreation.insert(TypeCodeCall(caller: body, call: call))
+			if !bodies[body].calls[Int(call)].isInPlace {
+				toVisit.append(function(ofBody: built))
 			}
 		}
 		while let next = toVisit.popLast() {
