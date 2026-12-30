@@ -95,7 +95,7 @@ public struct GenerationWork: Sendable {
 		/// each level filed under its hole type, each level of its hole type a root enum reads, and each value that a seam called
 		/// in a `@Sendable` level is forwarded, once for each called seam. Finding the levels
 		/// an actor keeps (`DependencyTreeGenerator.markLevelsKeptByActors`) reads each case twice and each level once more, and
-		/// finding those whose loop leads through another library type (`unmarkingLevelsSentInLoops`) reads each case twice.
+		/// finding those whose loop leads through another library type (`markingLevelsTakenInLoops`) reads each case once.
 		/// Finding the forms of the levels' builders (`LevelBuilderForms`) reads each case twice, and each level once for each
 		/// way a place beneath it is spelled. It grows with the levels, never with the levels times the hole types.
 		case declaringLevelsOfHoleTypes
