@@ -32,7 +32,8 @@
 /// the one that is an error, or filled by a library between
 /// (`SeamSignature.isOfModuleWithRequiredPlaceBeneathFulfillersLevel`, `SeamCall.leavesNoPlaceNil`). No app can rely on a `nil`
 /// there: SafeDI 2.4.6 gave the required place `nil` too, so the library never compiled. The same goes for a module whose fill
-/// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`).
+/// requires a value that SafeDI 2.4.6 never handed on (`ValuesNeverHandedBefore`), and for a module with a loop of library types
+/// that SafeDI 2.4.6 refused (`LoopsRefusedBefore`), which marks the module's library types as such a required place does.
 ///
 /// Deliberate gap (item 143 of the 2.4.8 list): one module builds the outer place that stays `nil` here, and can hand the
 /// inner one its value.
@@ -233,4 +234,408 @@ extension Scope {
 			}
 		}
 	}
+}
+
+/// Whether SafeDI 2.4.6 refused a module for a loop of library types.
+///
+/// A module can close a loop through places it fills: a room’s place takes a hall, and the hall's place takes the room again.
+/// Where the hall receives a label that the room doesn’t, the call that opens the room again hands the hall the builder of the
+/// first round. SafeDI 2.4.6 reported that, whether or not the hall requires the value, and also where what reads the label
+/// stands beside the loop, such as a porch at another place of the room. SafeDI hands each round its own values now, so the
+/// module is built. No app relies on a place that stays `nil` beside such a loop (`PlacesLeftNil`).
+///
+/// Only what SafeDI 2.4.6 is sure to have refused counts: a label that a step on the way back to a type hands on, where a
+/// loop is entered at that type, or a loop within that one is.
+///
+/// Nor did SafeDI 2.4.6 build a module that fills a library type’s place with another library type that passes a place of its own
+/// up, where both take a plain builder for the place and SafeDI 2.4.6 made the first type’s level without the second’s: in a
+/// `@Sendable` function, where it named a builder that nothing declares, or again round a loop of the first type’s own levels,
+/// where it left the builder out of the call (`LevelsMadeWithoutPlaceBefore`). It left it out as well where the way from the
+/// place leads back to the first type. Such a module didn’t compile. A first type that only fills a place itself doesn’t count:
+/// there SafeDI 2.4.6 gave the second type’s place `nil`, and the module compiled.
+enum LoopsRefusedBefore {
+	/// Whether a tree of `roots` holds such a loop or fills such a place.
+	/// - Parameters:
+	///   - roots: The types whose own trees the module generates.
+	///   - instantiables: The declarations that the module sees.
+	///   - seamRoots: The library types that those trees call, with their signatures.
+	static func areHeld(byTreesOf roots: [Instantiable], in instantiables: [TypeDescription: Instantiable], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> Bool {
+		var steps = Steps(from: roots, in: instantiables, calling: seamRoots)
+		defer { GenerationWork.record(steps.visitedStepCount, by: .findingLoopsRefusedBefore) }
+		guard steps.fillsByType.contains(where: { !$0.isEmpty }) else { return false }
+		let loops = steps.loops(without: [])
+		let isWithoutPlace = steps.fillWithoutPlaceBefore(loops: loops)
+		return isWithoutPlace || steps.typeReadsLabelOfWayRound(loops: loops)
+	}
+
+	/// The types that a module's trees build, with the steps between them. A library type leads only to what fills its places.
+	private struct Steps {
+		struct Fill {
+			let hole: SeamSignature.Hole
+			/// The labels that the place hands what fills it on some way.
+			let labelsHandedOn: Set<String>
+			let target: Int
+			/// The library type whose own tree holds the place, where this one passes it up and the module’s trees lead to that one
+			/// elsewhere too.
+			var typeHoldingPlace: Int?
+
+			/// Whether the place opens what fills it inside a `@Sendable` function.
+			var isInSendableFunction: Bool {
+				switch hole.property.propertyType {
+				case .sendableInstantiator, .sendableErasedInstantiator: true
+				case .constant, .instantiator, .erasedInstantiator, .lazilyInstantiated, .sendableLazilyInstantiated: false
+				}
+			}
+		}
+
+		init(from roots: [Instantiable], in instantiables: [TypeDescription: Instantiable], calling seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) {
+			var indexByType = [TypeDescription: Int]()
+			func index(of instantiable: Instantiable) -> Int {
+				let type = instantiable.concreteInstantiable
+				if let index = indexByType[type] {
+					return index
+				} else {
+					indexByType[type] = types.count
+					types.append(instantiable)
+					return types.count - 1
+				}
+			}
+			func typesBuilt(by instantiable: Instantiable) -> (all: Set<Int>, inSendableFunctions: Set<Int>) {
+				var built = Set<Int>()
+				var builtInSendableFunctions = Set<Int>()
+				for dependency in instantiable.dependencies where dependency.isInstantiated {
+					visitedStepCount += 1
+					if let builtInstantiable = DependencyTreeGenerator.productionInstantiable(fulfilling: dependency.asInstantiatedType, in: instantiables) {
+						let builtType = index(of: builtInstantiable)
+						built.insert(builtType)
+						switch dependency.property.propertyType {
+						case .sendableInstantiator, .sendableErasedInstantiator:
+							builtInSendableFunctions.insert(builtType)
+						case .constant, .instantiator, .erasedInstantiator, .lazilyInstantiated, .sendableLazilyInstantiated:
+							break
+						}
+					}
+				}
+				return (built, builtInSendableFunctions)
+			}
+			for root in roots {
+				let built = typesBuilt(by: root)
+				typesBuiltByRoots.formUnion(built.all)
+				typesOpenedInSendableFunctionsByRoots.formUnion(built.inSendableFunctions)
+			}
+			var type = 0
+			while type < types.count {
+				let labelsBoundByType = Set(types[type].dependencies.compactMap { dependency in
+					switch dependency.source {
+					case .instantiated, .aliased, .forwarded: dependency.property.label
+					case .received: nil
+					}
+				})
+				labelsBound.append(labelsBoundByType)
+				if let signature = (seamRoots[types[type].concreteInstantiable] ?? nil)?.signature {
+					// A forwarded value is a parameter too, but each call gives it anew.
+					labelsReceivedByLibraryType[type] = signature.parameters.map(\.property.label).filter { !labelsBoundByType.contains($0) }
+					signatureByLibraryType[type] = signature
+					let plainPlaces = Set(signature.builders.lazy.filter { !$0.enumKey.isSendable && !$0.leadsOnlyThroughFulfillersLevels }.map(\.enumKey.holeType))
+					visitedStepCount += signature.builders.count
+					fillsByType.append(signature.holes.compactMap { hole in
+						visitedStepCount += 1
+						if let fulfiller = DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) {
+							return Fill(hole: hole, labelsHandedOn: Set(hole.fieldsOfEveryWay.map(\.property.label)), target: index(of: fulfiller))
+						} else {
+							if plainPlaces.contains(hole.holeType) {
+								typesPassingUpPlainPlace.insert(type)
+							}
+							return nil
+						}
+					})
+					builtByType.append([])
+					openedInSendableFunctionsByType.append([])
+				} else {
+					let built = typesBuilt(by: types[type])
+					builtByType.append(built.all)
+					openedInSendableFunctionsByType.append(built.inSendableFunctions)
+					fillsByType.append([])
+				}
+				type += 1
+			}
+			for type in fillsByType.indices {
+				visitedStepCount += fillsByType[type].count
+				for index in fillsByType[type].indices {
+					let holder = indexByType[fillsByType[type][index].hole.scopeSeamType]
+					fillsByType[type][index].typeHoldingPlace = holder == type ? nil : holder
+				}
+			}
+		}
+
+		/// Whether a library type that passes a plain place up fills a place whose level SafeDI 2.4.6 made without that one.
+		/// - Parameter loops: The loop of each type.
+		mutating func fillWithoutPlaceBefore(loops: [Int]) -> Bool {
+			// The types that SafeDI 2.4.6 built at places it asked for: none beneath a library type that fills a place.
+			var typesBuiltBefore = typesBuiltByRoots
+			var typesOpenedInSendableFunctions = typesOpenedInSendableFunctionsByRoots
+			// Those that a type which isn’t a library type builds itself.
+			var typesBuiltThemselves = typesBuiltByRoots
+			var typesToVisit = Array(typesBuiltByRoots)
+			while let type = typesToVisit.popLast() {
+				typesOpenedInSendableFunctions.formUnion(openedInSendableFunctionsByType[type])
+				let libraryTypesHeld = fillsByType[type].compactMap(\.typeHoldingPlace)
+				typesBuiltThemselves.formUnion(builtByType[type].union(libraryTypesHeld))
+				visitedStepCount += builtByType[type].count + fillsByType[type].count
+				for builtType in builtByType[type].union(libraryTypesHeld).union(fillsByType[type].map(\.target).filter { signatureByLibraryType[$0] == nil }) where typesBuiltBefore.insert(builtType).inserted {
+					typesToVisit.append(builtType)
+				}
+			}
+			var isWithoutPlace = false
+			for type in typesBuiltBefore {
+				let holeTypes = fillsByType[type].filter { typesPassingUpPlainPlace.contains($0.target) }.map(\.hole.holeType)
+				guard !holeTypes.isEmpty, let signature = signatureByLibraryType[type] else { continue }
+				let levels = LevelsMadeWithoutPlaceBefore(of: signature, isOpenedInSendableFunction: typesOpenedInSendableFunctions.contains(type), isOpenedAgain: typesBuiltThemselves.contains(type) && fillsByType[type].contains { loops[$0.target] == loops[type] })
+				visitedStepCount += levels.visitedStepCount
+				isWithoutPlace = isWithoutPlace || holeTypes.contains(where: levels.holeTypes.contains)
+			}
+			return isWithoutPlace
+		}
+
+		/// Whether what fills a place of a library type that a loop is entered at reads a label that a step on the loop’s way back to
+		/// that type hands on and the place doesn’t. SafeDI 2.4.6 made the builder of the place once, before the way round, and reported
+		/// the label as one declared on the path to the call that opens the library type again. It never did for a step in a
+		/// `@Sendable` function.
+		///
+		/// A loop within the loop counts as well: one that is left without the types that the outer loop is entered at, or without
+		/// one of them.
+		mutating func typeReadsLabelOfWayRound(loops: [Int]) -> Bool {
+			let typesMetFirst = libraryTypesMetFirst(byLoops: loops).types
+			guard !typesMetFirst.isEmpty else { return false }
+			var isRead = typeReadsLabelOfWayRound(leavingOut: [])
+			isRead = typeReadsLabelOfWayRound(leavingOut: typesMetFirst) || isRead
+			// Each such type by itself, those of separate loops at once. A loop with many isn’t asked, so that the work stays in line
+			// with the types.
+			let typesByLoop = Dictionary(grouping: typesMetFirst.sorted()) { loops[$0] }.values.filter { (2...4).contains($0.count) }
+			for index in 0..<4 {
+				let typesLeftOut = Set(typesByLoop.compactMap { $0.count > index ? $0[index] : nil })
+				if !typesLeftOut.isEmpty {
+					isRead = typeReadsLabelOfWayRound(leavingOut: typesLeftOut) || isRead
+				}
+			}
+			return isRead
+		}
+
+		/// The same for the loops that are left without the types given, each of which stands above such a loop.
+		private mutating func typeReadsLabelOfWayRound(leavingOut typesLeftOut: Set<Int>) -> Bool {
+			let loops = loops(without: typesLeftOut)
+			let (typesMetFirst, holeTypesPassedUp) = libraryTypesMetFirst(byLoops: loops)
+			// The labels that the last step of a way round hands each type a loop is entered at.
+			var labelsByType = [Int: Set<String>]()
+			for (type, fills) in fillsByType.enumerated() {
+				visitedStepCount += fills.count
+				for fill in fills where !fill.isInSendableFunction && typesMetFirst.contains(fill.target) && loops[fill.target] == loops[type] {
+					labelsByType[fill.target, default: []].formUnion(fill.labelsHandedOn)
+				}
+			}
+			// Those of the steps before it, for each type of a loop with few such types.
+			let typesByLoop = Dictionary(grouping: typesMetFirst.sorted()) { loops[$0] }.filter { $0.value.count <= 4 }
+			for index in 0..<4 {
+				let typeByLoop = typesByLoop.compactMapValues { $0.count > index ? $0[index] : nil }
+				guard !typeByLoop.isEmpty else { continue }
+				for (type, labels) in labelsHandedOn(onWaysBackTo: typeByLoop, loops: loops, leavingOut: typesLeftOut) {
+					labelsByType[type, default: []].formUnion(labels)
+				}
+			}
+			// A way round ends where it meets a type that stands above it.
+			return placesLackLabelRead(of: labelsByType, atOnly: holeTypesPassedUp, endingAt: typesLeftOut)
+		}
+
+		/// The labels that a step hands on somewhere on a way round to the type given for its loop, not the type’s own step. One in
+		/// a `@Sendable` function doesn’t count.
+		///
+		/// A way passes a type once, so a loop within the loop is no part of it where it’s left at the type it was entered at. A step
+		/// of a loop within the loop with more than eight types isn’t asked about, so that the work stays in line with the steps.
+		private mutating func labelsHandedOn(onWaysBackTo typeByLoop: [Int: Int], loops: [Int], leavingOut typesLeftOut: Set<Int>) -> [Int: Set<String>] {
+			let loopsWithin = self.loops(without: typesLeftOut.union(typeByLoop.values))
+			// The steps of each loop within, by the type they lead from, with the types where a way enters and leaves it.
+			var stepsByLoopWithin = [Int: [Int: Set<Int>]]()
+			var typesEntered = Set<Int>()
+			var typesLeft = Set<Int>()
+			for type in types.indices where typeByLoop[loops[type]] != nil {
+				let targets = builtByType[type].union(fillsByType[type].map(\.target)).filter { loops[$0] == loops[type] }
+				visitedStepCount += targets.count
+				let targetsWithin = targets.filter { loopsWithin[$0] == loopsWithin[type] }
+				stepsByLoopWithin[loopsWithin[type], default: [:]][type] = targetsWithin
+				typesEntered.formUnion(targets.subtracting(targetsWithin))
+				if targetsWithin.count < targets.count {
+					typesLeft.insert(type)
+				}
+			}
+			var labelsByType = [Int: Set<String>]()
+			for (type, fills) in fillsByType.enumerated() {
+				guard let lastType = typeByLoop[loops[type]], type != lastType else { continue }
+				visitedStepCount += fills.count
+				for fill in fills where !fill.isInSendableFunction && loops[fill.target] == loops[type] {
+					guard !fill.labelsHandedOn.isSubset(of: labelsByType[lastType] ?? []) else { continue }
+					if loopsWithin[fill.target] != loopsWithin[type] || isStepOnWay(from: type, to: fill.target, amongSteps: stepsByLoopWithin[loopsWithin[type]] ?? [:], enteredAt: typesEntered, leftAt: typesLeft) {
+						labelsByType[lastType, default: []].formUnion(fill.labelsHandedOn)
+					}
+				}
+			}
+			return labelsByType
+		}
+
+		/// Whether a way through a loop takes the step from `type` to `target` without passing a type twice: no type of the loop
+		/// stands both on every way to `type` and on every way on from `target`.
+		private mutating func isStepOnWay(from type: Int, to target: Int, amongSteps targetsByType: [Int: Set<Int>], enteredAt typesEntered: Set<Int>, leftAt typesLeft: Set<Int>) -> Bool {
+			guard targetsByType.count <= 8 else { return false }
+			func typesLedTo(from firstTypes: Set<Int>, without typeLeftOut: Int) -> Set<Int> {
+				var typesLedTo = firstTypes.subtracting([typeLeftOut])
+				var typesToVisit = Array(typesLedTo)
+				while let type = typesToVisit.popLast() {
+					for target in targetsByType[type] ?? [] where target != typeLeftOut && typesLedTo.insert(target).inserted {
+						typesToVisit.append(target)
+					}
+				}
+				return typesLedTo
+			}
+			visitedStepCount += targetsByType.count
+			return !targetsByType.keys.contains { typeLeftOut in
+				!typesLedTo(from: typesEntered.intersection(targetsByType.keys), without: typeLeftOut).contains(type)
+					&& typesLedTo(from: [target], without: typeLeftOut).isDisjoint(with: typesLeft)
+			}
+		}
+
+		/// The loop of each type, where nothing leads to or from the types given.
+		func loops(without typesLeftOut: Set<Int>) -> [Int] {
+			ScopeGenerator.stronglyConnectedComponents(of: types.indices.map { type in
+				typesLeftOut.contains(type) ? [] : builtByType[type].union(fillsByType[type].map(\.target)).subtracting(typesLeftOut)
+			})
+		}
+
+		/// The library types of loops that a way from outside the loop meets first, with the places of those that every such way
+		/// meets in the tree of a library type that passes them up: that one fills the others itself.
+		private mutating func libraryTypesMetFirst(byLoops loops: [Int]) -> (types: Set<Int>, holeTypesPassedUp: [Int: Set<SeamSignature.HoleType>]) {
+			var typesToVisit = Array(typesBuiltByRoots)
+			var holeTypesPassedUp = [Int: Set<SeamSignature.HoleType>]()
+			for type in types.indices {
+				visitedStepCount += builtByType[type].count + fillsByType[type].count
+				typesToVisit += builtByType[type].filter { loops[$0] != loops[type] }
+				for fill in fillsByType[type] where loops[fill.target] != loops[type] {
+					if let typeHoldingPlace = fill.typeHoldingPlace, loops[typeHoldingPlace] == loops[fill.target] {
+						holeTypesPassedUp[typeHoldingPlace, default: []].insert(fill.hole.holeType)
+					} else {
+						typesToVisit.append(fill.target)
+					}
+				}
+			}
+			var typesMetFirst = Set(typesToVisit)
+			// A type that isn’t a library type leads on to those that it builds.
+			while let type = typesToVisit.popLast() {
+				for builtType in builtByType[type] where typesMetFirst.insert(builtType).inserted {
+					typesToVisit.append(builtType)
+				}
+			}
+			holeTypesPassedUp = holeTypesPassedUp.filter { !typesMetFirst.contains($0.key) }
+			return (typesMetFirst.union(holeTypesPassedUp.keys).filter { type in fillsByType[type].contains { loops[$0.target] == loops[type] } }, holeTypesPassedUp)
+		}
+
+		/// Whether what fills the places of library types reads one of the labels given for the type that its place doesn’t hand on.
+		/// - Parameters:
+		///   - labelsByType: The labels asked about, by the library type.
+		///   - holeTypesByType: The places asked about, by the library type, or all of them for one without an entry.
+		///   - lastTypes: The types whose own trees aren’t followed.
+		private mutating func placesLackLabelRead(of labelsByType: [Int: Set<String>], atOnly holeTypesByType: [Int: Set<SeamSignature.HoleType>], endingAt lastTypes: Set<Int>) -> Bool {
+			var typesToVisit = [(type: Int, labels: Set<String>)]()
+			for (type, labels) in labelsByType {
+				for fill in fillsByType[type] where holeTypesByType[type]?.contains(fill.hole.holeType) != false {
+					typesToVisit.append((fill.target, labels.subtracting(fill.labelsHandedOn).subtracting([fill.hole.property.label])))
+				}
+			}
+			// A type is asked once for each label, whichever loops hand the label on.
+			var labelsVisitedByType = [Int: Set<String>]()
+			var isRead = false
+			while let (type, labels) = typesToVisit.popLast() {
+				let labelsToVisit = labels.subtracting(labelsVisitedByType[type] ?? [])
+				guard !labelsToVisit.isEmpty else { continue }
+				labelsVisitedByType[type, default: []].formUnion(labelsToVisit)
+				visitedStepCount += labelsToVisit.count * (1 + builtByType[type].count + fillsByType[type].count)
+				let labelsReceived = labelsReceivedByLibraryType[type] ?? types[type].dependencies.compactMap { dependency in
+					switch dependency.source {
+					case .received: dependency.property.label
+					case let .aliased(fulfillingProperty, _, _): fulfillingProperty.label
+					case .instantiated, .forwarded: nil
+					}
+				}
+				isRead = isRead || labelsReceived.contains(where: labelsToVisit.contains)
+				guard !lastTypes.contains(type) else { continue }
+				let labelsBeneath = labelsToVisit.subtracting(labelsBound[type])
+				for builtType in builtByType[type] {
+					typesToVisit.append((builtType, labelsBeneath))
+				}
+				for fill in fillsByType[type] {
+					typesToVisit.append((fill.target, labelsBeneath.subtracting(fill.labelsHandedOn)))
+				}
+			}
+			return isRead
+		}
+
+		private var types = [Instantiable]()
+		/// The labels that each type binds for what it builds.
+		private var labelsBound = [Set<String>]()
+		/// What the types without a signature build themselves, by the type.
+		private var builtByType = [Set<Int>]()
+		/// What fills the places of each library type.
+		private(set) var fillsByType = [[Fill]]()
+		private var labelsReceivedByLibraryType = [Int: [String]]()
+		private var typesBuiltByRoots = Set<Int>()
+		/// The types that a `Sendable` instantiator of the roots opens, and of each type without a signature.
+		private var typesOpenedInSendableFunctionsByRoots = Set<Int>()
+		private var openedInSendableFunctionsByType = [Set<Int>]()
+		private var signatureByLibraryType = [Int: SeamSignature]()
+		/// The library types with a place that they take a plain builder for and nothing here fills.
+		private var typesPassingUpPlainPlace = Set<Int>()
+		private(set) var visitedStepCount = 0
+	}
+}
+
+/// The places of a library type whose levels SafeDI 2.4.6 made without the builder of the place that a library type filling them
+/// passes up (`LoopsRefusedBefore`).
+private struct LevelsMadeWithoutPlaceBefore {
+	/// - Parameters:
+	///   - signature: The signature of the library type.
+	///   - isOpenedInSendableFunction: Whether the module opens the library type through a `Sendable` instantiator.
+	///   - isOpenedAgain: Whether a tree that builds the library type itself leads back to it through a place.
+	init(of signature: SeamSignature, isOpenedInSendableFunction: Bool, isOpenedAgain: Bool) {
+		let levels = signature.levelsLedToBefore()
+		var indexByKey = [SeamSignature.ScopeEnum.Key: Int]()
+		for (index, level) in levels.enumerated() {
+			indexByKey[level.key] = index
+		}
+		let steps = levels.map { level in Set(level.levels.compactMap { indexByKey[$0] }) }
+		visitedStepCount = levels.reduce(0) { $0 + 1 + $1.levels.count }
+		// The levels that a `@Sendable` one makes although they aren’t, with every level that leads to one that does.
+		var levelsAbove = [[Int]](repeating: [], count: levels.count)
+		for (index, targets) in steps.enumerated() {
+			for target in targets {
+				levelsAbove[target].append(index)
+			}
+		}
+		var levelsToVisit = levels.indices.filter { levels[$0].key.isSendable && levels[$0].levels.contains { !$0.isSendable } }
+		var leadsToPlainLevelInSendableFunction = Set(levelsToVisit)
+		while let level = levelsToVisit.popLast() {
+			for above in levelsAbove[level] where leadsToPlainLevelInSendableFunction.insert(above).inserted {
+				levelsToVisit.append(above)
+			}
+		}
+		let loops = ScopeGenerator.stronglyConnectedComponents(of: steps)
+		var levelCountByLoop = [Int: Int]()
+		for loop in loops {
+			levelCountByLoop[loop, default: 0] += 1
+		}
+		holeTypes = Set(signature.builders.lazy.filter { builder in
+			guard !builder.leadsOnlyThroughFulfillersLevels, let level = indexByKey[builder.enumKey] else { return false }
+			return leadsToPlainLevelInSendableFunction.contains(level)
+				|| (!builder.enumKey.isSendable && (isOpenedInSendableFunction || isOpenedAgain || steps[level].contains(level) || levelCountByLoop[loops[level], default: 0] > 1))
+		}.map(\.enumKey.holeType))
+	}
+
+	let holeTypes: Set<SeamSignature.HoleType>
+	let visitedStepCount: Int
 }

@@ -297,6 +297,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
+		.findingLoopsRefusedBefore: Unit(of: .seam, asserting: .noInteraction),
 		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.readingTypesOfLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.matchingReceiversToParameters: Unit(of: .seam, asserting: .noInteraction),
@@ -383,6 +384,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.printingLostValues: Unit(of: .tree, asserting: .noInteraction),
 		.findingDeclarationsHiddenByReenteringCalls: Unit(of: .tree, asserting: .noInteraction),
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
+		.listingLibraryTypesAModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		// Folds each mock root's own world, as release 2.4.6 folds the receives its pins apply to: "Each mock root writes its own

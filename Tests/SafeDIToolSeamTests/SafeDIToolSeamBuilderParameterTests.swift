@@ -611,7 +611,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// fulfilling declaration is `Service`'s, which `App` knows only from the hole.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):10:5: error: `DefaultUserService` receives `theme: Theme`, which `Home` builds after `profile`, since `Theme` receives `profile` only if available, so SafeDI does not hand it to the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`). Receive `profile` on `Theme` some other way, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):10:5: error: `DefaultUserService` receives `theme: Theme`, which `Home` builds after `profile`, since `Theme` receives `profile` only if available, so SafeDI does not hand it to the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`). Receive `profile` on `Theme` some other way, or move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Base"]!["Home.swift"]):9:5: note: `Home` declares `theme: Theme` here.
 			"""
 		}) {
@@ -1990,7 +1990,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// and the struct carries the seam's received `theme` no more, which `Home`'s hides.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `theme: Theme`, which `Home` builds after `profile`, since `Theme` receives `profile` only if available, so SafeDI does not hand it to the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`). Receive `profile` on `Theme` some other way, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `theme: Theme`, which `Home` builds after `profile`, since `Theme` receives `profile` only if available, so SafeDI does not hand it to the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`). Receive `profile` on `Theme` some other way, or move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Home.swift"]):9:5: note: `Home` declares `theme: Theme` here.
 			"""
 		}) {
@@ -3328,7 +3328,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// names both builders, in the order of their places' types and labels, whichever file declares each place.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `badge: Badge?`, which `Service`’s tree builds only after it calls the builders for `Account`’s `userService: any UserService` (`userService` of `defaultUserService_UserServiceBuilder`) and `Profile`’s `userService: AnyUserService` (`userService` of `defaultUserService_AnyUserServiceBuilder`), so SafeDI does not hand it to those builders. Declare an @Instantiable type that fulfills `DefaultUserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `badge: Badge?`, which `Service`’s tree builds only after it calls the builders for `Account`’s `userService: any UserService` (`userService` of `defaultUserService_UserServiceBuilder`) and `Profile`’s `userService: AnyUserService` (`userService` of `defaultUserService_AnyUserServiceBuilder`), so SafeDI does not hand it to those builders. Move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Service.swift"]):9:5: note: `Service` declares `badge: Badge` here.
 			"""
 		}) {
@@ -3392,7 +3392,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// whichever file declares each place.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `logger: Logger`, which `Service` declares outside the `@Sendable` function that builds `holderBuilder: SendableInstantiator<Holder>`, and SafeDI hands the builders for `Account`’s `userService: any UserService` (`userService` of `defaultUserService_UserServiceSendableBuilder`) and `Profile`’s `userService: AnyUserService` (`userService` of `defaultUserService_AnyUserServiceSendableBuilder`) only what that function binds. Instantiate `logger` outside `Service` and declare `@Received let logger: Logger` on `Service`, so the builders’ caller reads its own, or declare an @Instantiable type that fulfills `DefaultUserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `logger: Logger`, which `Service` declares outside the `@Sendable` function that builds `holderBuilder: SendableInstantiator<Holder>`, and SafeDI hands the builders for `Account`’s `userService: any UserService` (`userService` of `defaultUserService_UserServiceSendableBuilder`) and `Profile`’s `userService: AnyUserService` (`userService` of `defaultUserService_AnyUserServiceSendableBuilder`) only what that function binds. Instantiate `logger` outside `Service` and declare `@Received let logger: Logger` on `Service`, so the builders’ caller reads its own, or move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Service.swift"]):8:5: note: `Service` declares `logger: Logger` here.
 			"""
 		}) {
@@ -3425,7 +3425,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// leaves the field of `Inner`'s struct that `DefaultService`'s fill binds, so the error offers only the fulfilling type.
 		await assertThrowsMultiModuleError(inModule: "Upper", diagnostics: { fixtures in
 			"""
-			\(fixtures["Upper"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `logger: Logger`, which `Inner` declares outside the `@Sendable` function that builds `gadget: SendableLazilyInstantiated<any Gadget>`, and SafeDI hands the builder for `DefaultService`’s `gadget: SendableLazilyInstantiated<any Gadget>` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Gadget` in module `Middle` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Upper"]!["LiveGadget.swift"]):10:5: error: `LiveGadget` receives `logger: Logger`, which `Inner` declares outside the `@Sendable` function that builds `gadget: SendableLazilyInstantiated<any Gadget>`, and SafeDI hands the builder for `DefaultService`’s `gadget: SendableLazilyInstantiated<any Gadget>` (`gadget` of `gadgetSendableBuilder`) only what that function binds. Move `LiveGadget` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Inner.swift"]):8:5: note: `Inner` declares `logger: Logger` here.
 			"""
 		}) {
@@ -3512,7 +3512,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// it, whichever file declares each seam.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `theme: Theme`, which `Home` builds after `profile`, since `Theme` receives `profile` only if available, so SafeDI does not hand it to the builders for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) in `ServiceA`’s tree and `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) in `ServiceB`’s tree. Receive `profile` on `Theme` some other way, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `theme: Theme`, which `Home` builds after `profile`, since `Theme` receives `profile` only if available, so SafeDI does not hand it to the builders for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) in `ServiceA`’s tree and `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`) in `ServiceB`’s tree. Receive `profile` on `Theme` some other way, or move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Home.swift"]):9:5: note: `Home` declares `theme: Theme` here.
 			"""
 		}) {
@@ -4392,7 +4392,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// fill reads `z`, which inline builds before `p2`. A deliberate gap of the start order, reported with the reorder.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["ZLedger.swift"]):9:5: error: `ZLedger` receives `z: Z`, which `Service`’s dependency tree builds after `p2`, since `Z` requires `p1`, which carries another builder, so SafeDI does not hand it to the builder for `P2`’s `ledger: any Ledger` (`ledger` of `ledgerBuilder`). Declare `z` before `p2` in `Service`, or declare an @Instantiable type that fulfills `Ledger` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["ZLedger.swift"]):9:5: error: `ZLedger` receives `z: Z`, which `Service`’s dependency tree builds after `p2`, since `Z` requires `p1`, which carries another builder, so SafeDI does not hand it to the builder for `P2`’s `ledger: any Ledger` (`ledger` of `ledgerBuilder`). Declare `z` before `p2` in `Service`, or move `ZLedger` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Service.swift"]):11:5: note: `Service` declares `z: Z` here.
 			"""
 		}) {
@@ -4428,7 +4428,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		let others = requiresAsManyPropertiesAsCarriers ? ["@Instantiated let other1: Other1", "@Instantiated let other2: Other2"] : []
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["ZLedger.swift"]):9:5: error: `ZLedger` receives `z: Z`, which `Service`’s dependency tree builds after `p2`, since `Z` requires `p3`, which carries another builder, so SafeDI does not hand it to the builder for `P2`’s `ledger: any Ledger` (`ledger` of `ledgerBuilder`). Declare `z` before `p2` in `Service`, or declare an @Instantiable type that fulfills `Ledger` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["ZLedger.swift"]):9:5: error: `ZLedger` receives `z: Z`, which `Service`’s dependency tree builds after `p2`, since `Z` requires `p3`, which carries another builder, so SafeDI does not hand it to the builder for `P2`’s `ledger: any Ledger` (`ledger` of `ledgerBuilder`). Declare `z` before `p2` in `Service`, or move `ZLedger` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Service.swift"]):\(requiresAsManyPropertiesAsCarriers ? 27 : 23):5: note: `Service` declares `z: Z` here.
 			"""
 		}) {
@@ -4557,15 +4557,15 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 	mutating func generate_advisesForwardingIntoSendableFunction_onlyWhenEveryOtherPropertyBuildsTheTypeWithInstantiator(builderType: String, pageType: String) async {
 		let forwarding = switch (pageType, builderType) {
 		case ("Instantiator<Page>", "SendableInstantiator<Page>"):
-			"Declare `@Forwarded let title: Title` on `Page`, so that function binds it, or declare"
+			"Declare `@Forwarded let title: Title` on `Page`, so that function binds it, or move"
 		case ("Instantiator<Page>", _):
-			"Declare `@Forwarded let title: Title` on `Page`, and `pageBuilder` as `SendableInstantiator<Page>`, so that function binds it, or declare"
+			"Declare `@Forwarded let title: Title` on `Page`, and `pageBuilder` as `SendableInstantiator<Page>`, so that function binds it, or move"
 		case (_, _):
-			"Declare"
+			"Move"
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `RealMark` receives `title: Title`, which `Hall` declares outside the `@Sendable` function that builds `pageBuilder: \(builderType)`, and SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. \(forwarding) an @Instantiable type that fulfills `Mark` in module `Homes` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `RealMark` receives `title: Title`, which `Hall` declares outside the `@Sendable` function that builds `pageBuilder: \(builderType)`, and SafeDI hands the builder for `Page`’s `mark: any Mark` (`mark` of `markSendableBuilder`) only what that function binds. \(forwarding) `RealMark` to module `Homes` or a module that `Homes` lists among its SafeDI dependencies.
 			\(fixtures["Homes"]!["Homes.swift"]):26:5: note: `Hall` declares `title: Title` here.
 			"""
 		}) {
@@ -6364,7 +6364,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// struct does not carry it; `DefaultUserService` receives it only if available.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `badge: Badge?`, which `Service`’s tree builds only after it calls the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `badge: Badge?`, which `Service`’s tree builds only after it calls the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`), so SafeDI does not hand it to that builder. Move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Service.swift"]):9:5: note: `Service` declares `badge: Badge` here.
 			"""
 		}) {
@@ -6391,7 +6391,7 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		// `Mid` as what builds it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `badge: Badge?`, which `Mid` builds only after `Service`’s tree calls the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["DefaultUserService.swift"]):9:5: error: `DefaultUserService` receives `badge: Badge?`, which `Mid` builds only after `Service`’s tree calls the builder for `Profile`’s `userService: any UserService` (`userService` of `userServiceBuilder`), so SafeDI does not hand it to that builder. Move `DefaultUserService` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Mid.swift"]):9:5: note: `Mid` declares `badge: Badge` here.
 			"""
 		}) {

@@ -361,7 +361,8 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 				BinaryLayoutField("holdsPlaceFilledElsewhere", \.holdsPlaceFilledElsewhere),
 				BinaryLayoutField("isHandedOn", \.isHandedOn),
 			],
-			unwrittenProperties: ["isReadFromRecord"],
+			// Only a finding's declaration holds `labelsOnlySeamHolds`: the run that reports it works them out from its own fills.
+			unwrittenProperties: ["isReadFromRecord", "labelsOnlySeamHolds"],
 		)
 	}
 

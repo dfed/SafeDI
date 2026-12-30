@@ -697,7 +697,8 @@ enum SeamDeclarationGraph {
 
 		/// Whether a `@Sendable` function of `loop` reads the plain level of a type that nothing it runs binds: something that it
 		/// builds takes a step back to the type, no declaration of what it builds has that step among the edges left, and not every
-		/// way there from what the function itself builds passes the type.
+		/// way there from what the function itself builds passes the type. A type that a `@Sendable` function of the loop builds itself is
+		/// no such type: whoever opens that function reads the type’s plain level from a `Sendable` one.
 		private func readsLevelBoundOutside(
 			loop: Int,
 			plainTargets: [TypeDescription: Set<TypeDescription>],
@@ -708,6 +709,7 @@ enum SeamDeclarationGraph {
 			// the first node of the graph, before all of these.
 			var nodes = loopsThroughFills.targetsInSendableFunctions[loop, default: []].sorted()
 			var stepsLeft = [nodes.indices.map { $0 + 1 }]
+			let typeInSendableFunctionCount = nodes.count
 			var indices = [Int: Int]()
 			for (index, node) in nodes.enumerated() {
 				indices[node] = index + 1
@@ -739,7 +741,7 @@ enum SeamDeclarationGraph {
 			let dominatorTree = DominatorTree(immediateDominators: ImmediateDominators.find(from: 0, successors: stepsLeft, target: \.self), root: 0)
 			return stepsBack.contains { source, target in
 				guard let index = indices[target] else { return true }
-				return !dominatorTree.dominates(index, source)
+				return index > typeInSendableFunctionCount && !dominatorTree.dominates(index, source)
 			}
 		}
 

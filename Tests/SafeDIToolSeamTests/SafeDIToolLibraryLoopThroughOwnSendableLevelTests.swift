@@ -46,7 +46,7 @@ struct SafeDIToolLibraryLoopThroughOwnSendableLevelTests: ~Copyable {
 	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenPlainBuildersOpenTheHallBeforeTheShade(lockType: String, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Declare an @Instantiable type that fulfills `Shading` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Shade` receives `lock: \(lockType)`, which `Attic` declares outside the `@Sendable` function that builds `light: any Light`, and SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) only what that function binds. Move `Shade` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!["Kit.swift"]):\(reversed ? 16 : 15):2: note: `Attic` declares `lock: Lock` here.
 			"""
 		}) {
