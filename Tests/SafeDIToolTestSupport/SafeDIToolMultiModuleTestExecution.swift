@@ -890,7 +890,7 @@ private struct WrittenModule {
 /// The transitive dependencies of each of `modules`, by module name, each in the order the modules were given.
 /// Throws when a module's name repeats, or a dependency does not name a module given before it or names one that omits
 /// its module name.
-private func transitiveDependenciesByModuleName(of modules: [ModuleFixture]) throws -> [String: [String]] {
+func transitiveDependenciesByModuleName(of modules: [ModuleFixture]) throws -> [String: [String]] {
 	let moduleNames = modules.map(\.name)
 	var transitiveDependencies = [String: [String]]()
 	for module in modules {
