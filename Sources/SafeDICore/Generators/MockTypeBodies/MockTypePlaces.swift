@@ -431,7 +431,6 @@ struct MockTypePlaces: Sendable {
 				}
 			},
 			leavesOut: mayBeLeftOut.contains(true),
-			findsNearestLeftOut: mayBeLeftOut.contains(true) && !readsFieldBeforeNearest && mayFindNearestLeftOut(in: module),
 			leavesRepeatsOut: leavesRepeatsOut,
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
 			sharesWalkKeys: sharedWalkKeyBySlot.contains { $0 != nil },
@@ -441,26 +440,6 @@ struct MockTypePlaces: Sendable {
 			readsNearestOfType: calls.contains { $0.contains(where: \.readsNearestOfType) },
 			mostPlacesOnPath: slotCount + bodiesEnteredUnderNoSlot,
 		)
-	}
-
-	/// Whether a call can read its caller's configuration while the nearest place of its type was entered left out. The way
-	/// there passes a call of another type that the configurations leave out, and that takes the configuration of the nearest
-	/// place of its type nonetheless.
-	private func mayFindNearestLeftOut(in module: TypeBodies) -> Bool {
-		var typesLeftOut = Set<Configuration>()
-		var typesRead = Set<Configuration>()
-		for (caller, body) in module.bodies.enumerated() {
-			for (call, called) in body.calls.enumerated() where calls[caller][call].readsNearestOfType {
-				let type = Configuration(of: module.bodies[Int(called.body)])
-				if calls[caller][call].isCut {
-					typesLeftOut.insert(type)
-				} else {
-					typesRead.insert(type)
-				}
-			}
-		}
-		GenerationWork.record(calls.reduce(0) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
-		return typesLeftOut.count > 1 ? !typesRead.isEmpty : !typesLeftOut.isEmpty && !typesRead.subtracting(typesLeftOut).isEmpty
 	}
 
 	/// The form of the places the function of the body of the index `index` takes.

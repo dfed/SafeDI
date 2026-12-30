@@ -48,12 +48,6 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let passes: Bool
 	/// Whether some call enters a place left out, or from one entered so.
 	let leavesOut: Bool
-	/// Whether a call that reads its caller’s configuration can find that the nearest place of its type was left out
-	/// (`MockTypePlaces.mayFindNearestLeftOut(in:)`). Where the places are `Sendable`, the call then enters its place left
-	/// out too. Where they are plain, it takes its caller’s member. Both are what 2.4.6 does, which writes a loop that a
-	/// `@Sendable` function is part of place by place, and any other as one function per property. Where 2.4.6’s answer for a
-	/// loop with a `@Sendable` function hangs on the order of the properties, this one doesn’t.
-	var findsNearestLeftOut = false
 	/// Whether some call hands a configuration without overrides beside its own field (`MockTypePlaces.leavesRepeatsOut`).
 	var leavesRepeatsOut = false
 	/// Whether the calls read their own field before the nearest of their type.
@@ -99,7 +93,6 @@ extension MockEnteredPlacesUse {
 			entersNearest: uses.contains(where: \.entersNearest),
 			passes: uses.contains(where: \.passes),
 			leavesOut: uses.contains(where: \.leavesOut),
-			findsNearestLeftOut: form != .plain && uses.contains(where: \.findsNearestLeftOut),
 			leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
 			readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
 			alsoEntersNearestFirst: uses.contains(where: \.readsFieldBeforeNearest) && uses.contains { !$0.readsFieldBeforeNearest && $0.slotCount > 0 },

@@ -313,7 +313,6 @@ extension DependencyTreeGenerator {
 					entersNearest: use.entersNearest,
 					passes: use.passes,
 					leavesOut: use.leavesOut,
-					findsNearestLeftOut: use.findsNearestLeftOut,
 					leavesRepeatsOut: use.leavesRepeatsOut,
 					readsFieldBeforeNearest: use.readsFieldBeforeNearest,
 					sharesWalkKeys: use.sharesWalkKeys,
