@@ -45,7 +45,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 	// MARK: Tests
 
 	/// In one order the member takes a value that the function can’t give, so the function has a level of its own from `Streets`.
-	@Test(arguments: Tree.losingWindowInSomeOrder, [false, true])
+	@Test(arguments: Tree.takingValueInSomeOrder, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenMemberLeadingToLaterRoundTakesValueInSomeOrder(tree: Tree, reversed: Bool) async throws {
 		try await compareWithOneModule(tree.app, reversed: reversed)
@@ -58,15 +58,15 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 		try await compareWithOneModule(Tree(name: "three properties", house: Tree.gateReadingYard(order: order)).app, reversed: false)
 	}
 
-	/// What the error above advises.
+	/// `Streets` fills the place itself, so nothing is handed up.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenTheModuleOfTheLibraryTypeFulfillsIt(reversed: Bool) async throws {
 		try await compareWithOneModule(Tree(name: "advised", house: Tree.westBesideEast, isPaneInStreets: true).app, reversed: reversed)
 	}
 
-	/// What the error for a member of another module’s level advises first.
-	@Test(arguments: Tree.losingWindowInSomeOrder.filter { !$0.importRemedy.isEmpty }, [false, true])
+	/// `Houses` knows `Room`, whose level it then hands on itself.
+	@Test(arguments: Tree.takingValueInSomeOrder.filter { !$0.importRemedy.isEmpty }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundItsWindow_whenTheOtherModuleImportsTheModuleOfTheTypeBuiltAgain(tree: Tree, reversed: Bool) async throws {
 		var advised = tree
@@ -236,7 +236,7 @@ struct SafeDIToolLibraryLevelLostInSomeOrderTests: ~Copyable {
 			whereRoomIsBuiltAgain == Self.beneathAnotherModulesType ? "import `Rooms` in that module, or " : ""
 		}
 
-		static let losingWindowInSomeOrder = [
+		static let takingValueInSomeOrder = [
 			Tree(name: "west beside east", house: westBesideEast),
 			Tree(name: "west beside east, window required", house: westBesideEast, isWindowRequired: true),
 			Tree(name: "east under two labels", house: [("House", [west, east, "@Instantiated let eastToo: Instantiator<East>"])]),
