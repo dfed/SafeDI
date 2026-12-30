@@ -2013,31 +2013,34 @@ struct SeamSiteWalk {
 	}
 
 	/// `ownWords`, `wordCount` for each variant of `tree`, with those of every variant a variant reaches joined into its own,
-	/// up `callers`.
+	/// up `callers`. The variants of a loop reach one another, so they have the same words, which are joined once for the loop:
+	/// joining them variant by variant went round the loop again for each word that another of its variants brought.
 	private static func joiningIntoCallers(_ ownWords: [UInt64], wordCount: Int, of tree: TypeFactsTree, callers: TypeFactsTreeColumn<[VariantID]>) -> [UInt64] {
-		var words = ownWords
-		var pending = Array(tree.variants)
-		var wordsJoined = 0
-		defer { GenerationWork.record(wordsJoined, by: .joiningWhatSeamSitesReach) }
-		while let variant = pending.popLast() {
-			let firstWord = tree.variants.position(of: Int(variant)) * wordCount
-			wordsJoined += callers[Int(variant)].count * wordCount
-			for caller in callers[Int(variant)] {
-				let callersFirstWord = tree.variants.position(of: Int(caller)) * wordCount
-				var changed = false
+		let callersByPosition = tree.variants.map { variant in
+			Set(callers[Int(variant)].map { tree.variants.position(of: Int($0)) })
+		}
+		let loopByPosition = ScopeGenerator.stronglyConnectedComponents(of: callersByPosition)
+		var positionsByLoop = [[Int]](repeating: [], count: (loopByPosition.max() ?? -1) + 1)
+		for (position, loop) in loopByPosition.enumerated() {
+			positionsByLoop[loop].append(position)
+		}
+		var wordsByLoop = [UInt64](repeating: 0, count: positionsByLoop.count * wordCount)
+		// A loop is numbered after every loop that calls it, so the last one has all its words before they go to its callers.
+		for (loop, positions) in positionsByLoop.enumerated().reversed() {
+			for position in positions {
 				for word in 0..<wordCount {
-					let joined = words[callersFirstWord + word] | words[firstWord + word]
-					if joined != words[callersFirstWord + word] {
-						words[callersFirstWord + word] = joined
-						changed = true
-					}
+					wordsByLoop[loop * wordCount + word] |= ownWords[position * wordCount + word]
 				}
-				if changed {
-					pending.append(caller)
+			}
+			let loopsCalling = Set(positions.flatMap { callersByPosition[$0].map { loopByPosition[$0] } }).subtracting([loop])
+			for loopCalling in loopsCalling {
+				for word in 0..<wordCount {
+					wordsByLoop[loopCalling * wordCount + word] |= wordsByLoop[loop * wordCount + word]
 				}
 			}
 		}
-		return words
+		GenerationWork.record(tree.variants.reduce(0) { $0 + callers[Int($1)].count } * wordCount, by: .joiningWhatSeamSitesReach)
+		return loopByPosition.flatMap { wordsByLoop[($0 * wordCount)..<(($0 + 1) * wordCount)] }
 	}
 
 	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call. With it, whether the

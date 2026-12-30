@@ -177,7 +177,7 @@ public struct GenerationWork: Sendable {
 		case findingScopesOnSeveralRoutes
 		/// Finding which loops and which fills of a library's tree come again beneath each of its types, along every call and along
 		/// those that pass no fill (`SeamSiteWalk.joiningIntoCallers(_:wordCount:of:callers:)`): a word for every 64 loops and fills,
-		/// at each call of a type each time that what the type reaches has grown.
+		/// at each call of a type once.
 		case joiningWhatSeamSitesReach
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
@@ -325,7 +325,8 @@ public struct GenerationWork: Sendable {
 		case holdingBodiesPublicMocksShare
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key that a summary joins
-		/// into a larger one or that is copied for a second path. A node stands for every place of its declaration, so the
+		/// into a larger one or that is copied for a second path. Each case of the levels that a call's routes pass
+		/// through counts too, once for each time that what it leads to grows. A node stands for every place of its declaration, so the
 		/// declarations and the keys count, not the paths.
 		case foldingFillSendability
 		/// Finding which fills of a world's calls generate code and lead to a place (`TypeFactsDrawnFills`): each node and
@@ -354,9 +355,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
 		/// each way that tells it anew.
 		case listingLabelsOutOfReach
-		/// Finding the function that a level carrying a fill's level leads to (`ScopeGenerator.FillDispatcher`): each function
-		/// of the call that returns a level, once for the call, and each look-up of a level or of a function by its key.
-		/// Counted only by a call that hands on such levels.
+		/// Finding the levels of called seams that a call's routes pass through (`ScopeGenerator.FillDispatcher`): each function
+		/// of the call that returns a level, once for the call, and each look-up of a level by a case that leads into it or on
+		/// to it. A level stands for every route through it, so the levels and their cases count, not the routes. Counted only
+		/// by a call with such routes.
 		case findingFunctionsOfCarriedLevels
 		/// Printing the findings of fills to put them in source order (`FillFinding.inSourceOrder(_:)`): one element for each
 		/// finding ordered among others, never one for each comparison. Counted only by a run that reports such findings or
@@ -833,7 +835,8 @@ public struct GenerationWork: Sendable {
 		/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`):
 		/// each value that a case of the call's dispatchers carries once for the whole call, each field of a fill, and, for each
 		/// label handed so, each case that leads to a dispatcher once for each round until nothing changes, and each case that
-		/// leads to a fill that takes the label.
+		/// leads to a fill that takes the label, and the cases of the levels that routes pass through, once and again for
+		/// each time that what one of them leads to grows (`LevelsPassedThrough.waysOut`).
 		case findingMemosHandedToFills
 
 		/// Listing the labels that a place which a call passes up carries on each way to it
