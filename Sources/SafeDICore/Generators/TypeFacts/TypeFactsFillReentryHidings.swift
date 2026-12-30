@@ -64,27 +64,38 @@ extension TypeFactsGraph {
 
 	/// The labels that each fill of `call` holds the value of its own round of, by the fill's key: those that every way from the
 	/// called type to the fill's places binds. A value that the called type is handed, or that a way lacks or can't carry, can
-	/// be one from further out.
-	private func labelsOfOwnRound(ofFillsOf call: DeclarationID, work: inout Int) -> [String: Set<String>] {
+	/// be one from further out, and a builder of the label is no value of it.
+	private func labelsOfOwnRound(ofFillsOf call: DeclarationID, work: inout Int) -> [String: LabelsOfOwnRound] {
 		let scope = scope(of: call)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
 			holeArguments: scope.holeArguments,
 			dispatchers: callDispatchers(ofCall: call) ?? [],
 		)
-		var labelsByKey = [String: Set<String>]()
+		var labelsByKey = [String: LabelsOfOwnRound]()
 		// A place's first fill stands for every way to it.
 		for (fill, _, _) in callFills where labelsByKey[fill.key] == nil {
-			var labels = Set(fill.fields.lazy.filter { !$0.isSeamParameter }.map(\.property.label))
+			var labels = Set(fill.fields.lazy.filter { !$0.isSeamParameter && !$0.property.propertyType.isAnyInstantiator }.map(\.property.label))
+			var labelsHeldLazily = Set<String>()
 			for place in fill.caseHoles where !labels.isEmpty {
-				work += 1 + labels.count
+				let fields = place.fieldsOfEveryWay
+				work += 1 + labels.count + fields.count
 				labels.formIntersection(place.labelsTold.onEveryWay)
+				labels.subtract(fields.lazy.filter(\.property.propertyType.isAnyInstantiator).map(\.property.label))
+				labelsHeldLazily.formUnion(fields.lazy.filter(\.property.propertyType.isPlainLazy).map(\.property.label))
 				labels.subtract(place.uncarriedDeclarationsOfEveryWay.lazy.map(\.property.label))
 				labels.subtract(place.labelsReboundByCyclesOfEveryWay)
 			}
-			labelsByKey[fill.key] = labels
+			labelsByKey[fill.key] = LabelsOfOwnRound(all: labels, heldLazily: labels.intersection(labelsHeldLazily))
 		}
 		return labelsByKey
+	}
+
+	/// What a fill holds of its own round (`labelsOfOwnRound(ofFillsOf:work:)`).
+	fileprivate struct LabelsOfOwnRound {
+		let all: Set<String>
+		/// Those that some way holds as a plain `LazilyInstantiated`, which no `@Sendable` function can take along.
+		let heldLazily: Set<String>
 	}
 
 	/// The parameters each declaration's function takes at each of its places (`CycleParameter`), from the world's cycle
@@ -187,7 +198,7 @@ extension TypeFactsGraph {
 		fileprivate var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 		fileprivate var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
 		/// By call, what `labelsOfOwnRound(ofFillsOf:)` says, once a path asks.
-		fileprivate var labelsOfOwnRoundByCall = [DeclarationID: [String: Set<String>]]()
+		fileprivate var labelsOfOwnRoundByCall = [DeclarationID: [String: LabelsOfOwnRound]]()
 		/// Each child of a declaration, by the child's label, with its place among what the declaration's body builds in order.
 		fileprivate var childrenByDeclaration = [DeclarationID: [String: (child: DeclarationID, buildPosition: Int32)]]()
 		/// The last of those places that a child waits for, by the child's label.
@@ -199,6 +210,10 @@ extension TypeFactsGraph {
 		/// takes no value (`DeclarationOnPathToReenteringCall.isHandedOn`).
 		fileprivate var counterpartNotHandedOn = [Int: Int]()
 		fileprivate var indicesNotHandedOn = Set<Int>()
+		/// The copies of declarations of `declarations` whose value a fill holds of its own round as a plain `LazilyInstantiated`: a
+		/// call hands it on, but to no place that a `Sendable` builder fills.
+		fileprivate var counterpartHeldLazily = [Int: Int]()
+		fileprivate var indicesHeldLazily = Set<Int>()
 		/// The parameters of the functions of the world’s cycles, solved once, where a fill holds a cycle.
 		fileprivate var cycleParameters = ReentryCycleParameters()
 		fileprivate var entryParametersByDeclaration = [DeclarationID: EntryParameters]()
@@ -340,6 +355,16 @@ extension TypeFactsGraph {
 				return states.declarations.count - 1
 			}
 		}
+		func heldLazily(_ index: Int) -> Int {
+			if let known = states.counterpartHeldLazily[index] {
+				return known
+			} else {
+				states.declarations.append(states.declarations[index])
+				states.counterpartHeldLazily[index] = states.declarations.count - 1
+				states.indicesHeldLazily.insert(states.declarations.count - 1)
+				return states.declarations.count - 1
+			}
+		}
 		/// The first declaration of `label` that `step`, one of the steps of `state`, adds to the path.
 		/// The type of `state` can't hand on what it builds only after the step's child, nor that child's own value, which isn't
 		/// built yet where it is called: a builder that leads to a type receiving the same builder.
@@ -349,18 +374,17 @@ extension TypeFactsGraph {
 			guard !step.entersFill, let child = property(of: states.stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) >= buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
 		}
-		/// Whether the fill that `step`, one of the steps of `state`, enters holds the value of its own round of `label`
-		/// (`labelsOfOwnRound(ofFillsOf:)`).
-		func fillHoldsValueOfOwnRound(of label: String, enteredBy step: Step, from state: Int) -> Bool {
+		/// What the fill that `step`, one of the steps of `state`, enters holds of its own round.
+		func roundOfFill(enteredBy step: Step, from state: Int) -> LabelsOfOwnRound? {
 			let call = states.stateKeys[state].declaration
-			let labelsByKey: [String: Set<String>]
+			let labelsByKey: [String: LabelsOfOwnRound]
 			if let known = states.labelsOfOwnRoundByCall[call] {
 				labelsByKey = known
 			} else {
 				labelsByKey = labelsOfOwnRound(ofFillsOf: call, work: &states.workOfStates)
 				states.labelsOfOwnRoundByCall[call] = labelsByKey
 			}
-			return labelsByKey[states.fillKeys[states.stateKeys[step.target].fillKey], default: []].contains(label)
+			return labelsByKey[states.fillKeys[states.stateKeys[step.target].fillKey]]
 		}
 		/// The declaration of `label` that tells the path after `step`, one of the steps of `state`, whether a call can hand the
 		/// label on, where `first` tells the path before: the first on the path, unless the type of `state` declares the label
@@ -368,11 +392,17 @@ extension TypeFactsGraph {
 		func declarationInHand(of label: String, after step: Step, from state: Int, following first: Int?) -> Int? {
 			let added = addedDeclaration(of: label, by: step, from: state)
 			guard let first, let added else { return first ?? added }
-			guard states.indicesNotHandedOn.contains(first) != states.indicesNotHandedOn.contains(added) else { return first }
+			if states.indicesHeldLazily.contains(first) {
+				// Only a declaration that a `@Sendable` function can take along makes up for the one in hand.
+				guard states.indicesNotHandedOn.contains(added) || !states.declarations[added].property.propertyType.isPlainLazy else { return first }
+			} else {
+				guard states.indicesNotHandedOn.contains(first) != states.indicesNotHandedOn.contains(added) else { return first }
+			}
+			guard step.entersFill, !states.indicesNotHandedOn.contains(added) else { return added }
 			// A fill that is handed its own declaration keeps the first, whose value may be older, unless every way to the fill's
 			// place binds the label: then no type above the call is the nearest to declare it.
-			guard !step.entersFill || states.indicesNotHandedOn.contains(added) || fillHoldsValueOfOwnRound(of: label, enteredBy: step, from: state) else { return first }
-			return added
+			guard let labels = roundOfFill(enteredBy: step, from: state), labels.all.contains(label) else { return first }
+			return labels.heldLazily.contains(label) ? heldLazily(added) : added
 		}
 		func steps(of state: Int) -> [Step] {
 			if let steps = states.stepsByState[state] {
@@ -897,8 +927,10 @@ extension TypeFactsGraph {
 							let canBeDeclaredBeforeCall = !isBuiltInSendableFunctionOfItsOwn(states.stateKeys[frame.state].declaration) && canBeDeclaredBefore(property, states.declarations[firstDeclaration], by: callingType, in: states.stateKeys[parent].declaration)
 							let declaration = states.sharedDeclarations[firstDeclaration] ?? .init(states.declarations[firstDeclaration])
 							states.sharedDeclarations[firstDeclaration] = declaration
-							let declarationOnPath = DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: !states.indicesNotHandedOn.contains(firstDeclaration), call: call, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall)
 							for fillEdge in reenteringEdges {
+								// The function that a `Sendable` builder’s fill opens takes no plain `LazilyInstantiated` along.
+								let isHandedOn = !states.indicesNotHandedOn.contains(firstDeclaration) && !(fillEdge.hole.isSendable && states.indicesHeldLazily.contains(firstDeclaration))
+								let declarationOnPath = DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, isHandedOn: isHandedOn, call: call, canBeDeclaredBeforeCall: canBeDeclaredBeforeCall)
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
 								hidden.pathDeclarations[label, default: []].append(declarationOnPath)
 								hiddenByFillKey[fillEdge.key] = hidden
@@ -1066,5 +1098,12 @@ extension TypeFactsGraph {
 			}
 		}
 		return hidings
+	}
+}
+
+extension Property.PropertyType {
+	/// Whether a property of this kind is a `LazilyInstantiated`, which isn’t `Sendable` whatever it holds.
+	fileprivate var isPlainLazy: Bool {
+		isLazilyInstantiated && !isSendable
 	}
 }
