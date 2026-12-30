@@ -1255,7 +1255,11 @@ extension DependencyTreeGenerator {
 			// What the library that the hole is of hides from its fill, a place that the fill opens can’t read either, where a
 			// `@Sendable` function stands between them. Elsewhere the module’s own functions hand it the value of its round.
 			let opensInSendableFunction = hole.property.propertyType.isSendable || hole.uncarriedDeclarationsOfEveryWay.contains { declaration in
-				if case .boundOutsideSendableFunction = declaration.reason { true } else { false }
+				if case .boundOutsideSendableFunction = declaration.reason {
+					true
+				} else {
+					false
+				}
 			}
 			let placeFieldsHiddenByLibrary = (hole.reenteringPlaceFields + hole.factsOfOtherWays.flatMap(\.reenteringPlaceFields)).filter { opensInSendableFunction || $0.carried.isBehindSendableFunction }
 			let place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
