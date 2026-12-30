@@ -156,7 +156,7 @@ struct RootCode {
 				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
 			}
 		}
-		orderReadsByName()
+		orderReadsFirst()
 		namesOfRowsReadFirst = reads.functions.indices.reduce(into: [:]) { names, function in
 			names.merge(namesOfRowsReadFirst(in: function, apartFrom: namesAround)) { first, _ in first }
 		}
@@ -249,18 +249,25 @@ struct RootCode {
 	/// The name each function binds the member of each of its uses of a level under before the closure that calls it or
 	/// hands it on, by the use's index; empty where the closure captures the level.
 	private var memberNames = [[String]]()
-	/// The uses bound so before each item, in the order of their names, as SafeDI 2.4.6 reads them.
+	/// The uses bound so before each item, in the order they are read in (`orderReadsFirst()`).
 	private var levelsReadFirst = [Spot: [Int32]]()
 
-	/// Orders what is bound before each item by name. A member that takes values is a closure of the library's caller, which
-	/// so sees the order they are read in.
-	private mutating func orderReadsByName() {
+	/// Orders what is bound before each item by name, and among it the levels whose making can create an object as the types
+	/// declare their places (`TypeBody.levelUsesInPlaceOrder`). A member that takes values is a closure of the library's caller,
+	/// which so sees the order they are read in.
+	private mutating func orderReadsFirst() {
 		let (levelNames, memberNames) = (levelNames, memberNames)
 		for (spot, uses) in levelsReadFirst {
-			levelsReadFirst[spot] = uses
+			let byName = uses
 				.map { use in (name: max(levelNames[spot.function][Int(use)], memberNames[spot.function][Int(use)]), use: use) }
 				.sorted { $0 < $1 }
 				.map(\.use)
+			let readFirst = Set(uses)
+			var inPlaceOrder = (module.bodies[reads.functions[spot.function].body].levelUsesInPlaceOrder[spot.item] ?? []).filter { readFirst.contains($0) }[...]
+			let ordered = Set(inPlaceOrder)
+			levelsReadFirst[spot] = byName.map { use in
+				ordered.contains(use) ? inPlaceOrder.popFirst() ?? use : use
+			}
 		}
 	}
 
@@ -300,6 +307,9 @@ struct RootCode {
 	/// itself an `actor`: the mock makes its root in place of the type's initializer (`constructsTypeOfRoot`).
 	/// What an actor takes of a `Sendable` level stays in the closure in turn (`isNewFromEachCall(_:)`).
 	///
+	/// Names also the levels that a call would make as its arguments in another order than the types declare their places, where
+	/// making them can create an object (`TypeBody.levelUsesInPlaceOrder`).
+	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
 	/// member of the closure's own loop of builders.
@@ -323,7 +333,8 @@ struct RootCode {
 				usesByLevelMade[key, default: 0] += 1
 			}
 		}
-		return body.levelUses.map { use in
+		let usesInPlaceOrder = Set(body.levelUsesInPlaceOrder.values.joined())
+		return body.levelUses.enumerated().map { index, use in
 			if let key = Self.levelMadeForEveryUse(by: use, in: body), let count = usesByLevelMade[key], count > 1 {
 				let name = nameByLevelMade[key] ?? InventedName(.level, of: "\(source(of: use.answer, given: [.exists], in: function).expression)_plain").free { taken.contains($0) || namesAround.contains($0) }
 				nameByLevelMade[key] = name
@@ -332,7 +343,7 @@ struct RootCode {
 			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
 			guard let (scopeEnum, position) = use.member, !Self.isNewFromEachCall(use), !use.fields.isEmpty || constructsActor && HolderOfValue.isReadBeforeActor(use, inClosureOf: wrapperType) || Self.holdsMoreThanItReads(use, in: wrapperType),
-			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
+			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, usesInPlaceOrder.contains(Int32(index)) || !wrapperType.isConstant
 			else { return "" }
 			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {

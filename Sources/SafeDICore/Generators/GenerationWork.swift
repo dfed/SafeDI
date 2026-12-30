@@ -280,8 +280,7 @@ public struct GenerationWork: Sendable {
 		case promotingMockRoot
 		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
 		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
-		/// sibling, and, for a library's type that a place or a way to one stands in, each child and each sibling it waits on at
-		/// each of the type's declarations. Testing every sibling for each child made the order quadratic in a scope's children.
+		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
 		case orderingSiblings
 		/// Collecting what a scope's child receives from above it in the walk of received properties
 		/// (`UnfinishedReceivedPropertiesWalk.record(_:)`): each property the child receives, looked up in the scope's
@@ -866,6 +865,14 @@ public struct GenerationWork: Sendable {
 		/// one of them from another module's file threw (`Generate.generateComputingEverySignature`): one for each such run. Only a
 		/// module that is refused needs one, to say what the files leave out.
 		case generatingAgainWithoutStoredBlocks
+		/// Ordering the levels that a type’s function makes one after another where making them can create an object
+		/// (`TypeBodies.orderLevelsHandedLazyValues()`), once per module: each use of a level by a body with several, and, where
+		/// two such levels are made at one place, each item and each row a call hands over of the bodies beneath, once however
+		/// many ways lead to them.
+		case orderingLevelsOfLazyValues
+		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
+		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
+		case findingLibraryLevelsReachedAgain
 	}
 
 	/// The step that did the work.

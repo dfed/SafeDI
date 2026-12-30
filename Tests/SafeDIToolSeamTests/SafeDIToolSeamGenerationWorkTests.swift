@@ -84,6 +84,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingLabelsReceivedInCycles,
 			.findingPlacesLostInFills,
 			.findingValuesTakenIntoFills,
+			.orderingLevelsOfLazyValues,
 			.findingCapturesOfRoot,
 			.findingFunctionsOfCarriedLevels,
 			.findingLoopsEnteredWithSendableWay,
