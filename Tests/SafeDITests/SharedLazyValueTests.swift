@@ -37,6 +37,13 @@ struct SharedLazyValueTests {
 	}
 
 	@Test
+	@available(*, deprecated, message: "Its value isn’t `Sendable`, which the initializer it calls warns of.")
+	func instance_returnsSameObjectEachTime_whenItsTypeIsNotSendable() {
+		let systemUnderTest = __safeDI_SharedLazyValue { ProductThatIsNotSendable() }
+		#expect(systemUnderTest.instance === systemUnderTest.instance)
+	}
+
+	@Test
 	func instance_isCreatedOnce_whenFirstReadFromManyThreadsAtOnce() {
 		let creations = Counter()
 		let systemUnderTest = __safeDI_SharedLazyValue {
@@ -231,5 +238,9 @@ struct SharedLazyValueTests {
 
 		private let condition = NSCondition()
 		private var missing: Int
+	}
+
+	private final class ProductThatIsNotSendable {
+		var number = 0
 	}
 }

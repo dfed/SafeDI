@@ -30,6 +30,9 @@ import Testing
 /// `SafeDIToolReadsFromAboveValueTests` builds each app again with either of the ways out, and apps with no `Sendable` wrapper
 /// on the way.
 struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
+	/// What Swift 5 says of the object that creates a value whose type isn’t `Sendable`; Swift 6 refuses its capture.
+	private static let warningForValueThatIsNotSendable = "'init(_:)' is deprecated: a `Sendable` builder and other code share this lazy value, and its type isn’t `Sendable`. Make the type `Sendable`, or let no `Sendable` builder’s tree receive the value."
+
 	// MARK: Initialization
 
 	init() {
@@ -337,7 +340,7 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 		"""])
 
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [Self.warningForValueThatIsNotSendable], "Unexpected warnings \(warnings ?? [])")
+		#expect(warnings == nil || warnings == Array(repeating: Self.warningForValueThatIsNotSendable, count: 3), "Unexpected warnings \(warnings ?? [])")
 	}
 
 	// MARK: Private
@@ -413,9 +416,6 @@ struct LazyValueBeneathSendableBuilder: Sendable, CustomTestStringConvertible {
 			reads: [Read(label: "amber", type: "Amber?", chain: "Root -> Page -> Reader", builder: "readerBuilder: SendableInstantiator<Reader>", builderOwner: "Page", wrapperOwners: ["Page"])],
 		),
 	]
-
-	/// What Swift 5 says of the object that creates a value whose type isn’t `Sendable`; Swift 6 refuses its capture.
-	private static let warningForValueThatIsNotSendable = "'init(_:)' is deprecated: a `Sendable` builder and other code share this lazy value, and its type isn’t `Sendable`. Make the type `Sendable`, or let no `Sendable` builder’s tree receive the value."
 
 	/// Loops of types a `@Sendable` function of which captures the wrapper: each compiles as it is in the Swift 5 language mode.
 	static let capturedInLoops = [
