@@ -487,6 +487,38 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes == [])
 	}
 
+	/// `Page` opens each pane itself and through `Side`, which it builds first, so the plan is told of the longer way first and the file
+	/// of the shorter. The place in a pane lies beneath the builders that both declare, and `Side` lacks the `side` that `Page` hands
+	/// on: the file names `Side` beside the types on its own way. With no plan stored, `App` worked the mock out again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_storesPlan_whenTwoTypesOpenTheSamePlacesAndDeclareTheSameLabels() async throws {
+		let paneBuilders = (0..<3).map { "@Instantiated public let pane\($0)Builder: Instantiator<Pane\($0)>" }
+		let modules = [
+			ModuleFixture(name: "Kit", packageName: "shop", swiftFileContentByFilePath: ["Kit.swift": """
+			import SafeDI
+
+			public protocol Gate: AnyObject, Sendable {}
+
+			\(Self.type("Page", attribute: "(generateMock: .public)", initializerAccess: "", properties: ["@Instantiated public let side: Side"] + paneBuilders))
+
+			\(Self.type("Side", properties: paneBuilders))
+
+			\((0..<3).map { Self.type("Pane\($0)", properties: ["@Instantiated public let gate: any Gate"]) }.joined(separator: "\n\n"))
+			"""]),
+			ModuleFixture(name: "App", packageName: "shop", swiftFileContentByFilePath: ["App.swift": """
+			import Kit
+			import SafeDI
+
+			\(Self.type("Motor", attribute: "(fulfillingAdditionalTypes: [(any Gate).self])", conformances: "Gate, ", properties: []))
+
+			\(Self.type("Home", attribute: "(generateMock: true)", properties: ["@Instantiated public let page: Page"]))
+			"""], dependencies: ["Kit"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Kit"]?.moduleInfoFile?.publicMockPlans.mockedTypes.map(\.asSource) == ["Page"])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_generatesOnce_whenItReadsThePlansOfMocksThatOpenNineDoors() async throws {
@@ -1677,6 +1709,7 @@ extension LevelsRecord {
 				wrappersHiddenByFields: notHanded.wrappersHiddenByFields,
 				boundFromCallersArgument: notHanded.boundFromCallersArgument,
 				bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
+				typesOffItsWay: notHanded.typesOffItsWay,
 				declarationsNotBound: notHanded.declarationsNotBound,
 				labelsNotOnWay: (notHanded.labelsNotOnWay + [label]).sorted(),
 				declarationsNotWithheld: notHanded.declarationsNotWithheld,

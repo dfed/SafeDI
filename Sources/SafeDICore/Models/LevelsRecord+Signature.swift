@@ -150,6 +150,7 @@ extension LevelsRecord {
 							wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(),
 							boundFromCallersArgument: labelsOfPlace.boundFromCallersArgument.sorted(),
 							bindsWhatItsWayDeclares: declarationsBound.areThoseOfItsWay,
+							typesOffItsWay: [],
 							declarationsNotBound: declarationsBound.notBound,
 							labelsNotOnWay: [],
 							declarationsNotWithheld: [],
@@ -379,7 +380,7 @@ extension StoredPublicMockPlan {
 			if inFile != inPlan {
 				guard let correction = inFile.correction(toSay: inPlan) else { return nil }
 				corrections[place] = correction
-			} else if ValuesNoListTells(on: waysInFile) != ValuesNoListTells(on: ways) {
+			} else if !ValuesNoListTells(on: waysInFile).tellTheSame(as: ValuesNoListTells(on: ways)) {
 				return nil
 			}
 		}
@@ -413,10 +414,14 @@ extension StoredPublicMockPlan {
 		func correction(toSay values: Self) -> Correction? {
 			let labelsSaid = values.labelsSaid
 			GenerationWork.record(fields.count + declarationsNotHanded.count, by: .readingLevelsRecords)
+			let declarationsWithheld = values.declarationsNotHanded.subtracting(declarationsNotHanded)
+			let labelsWithheld = Set(declarationsWithheld.lazy.map(\.property.label))
 			let correction = Correction(
 				labelsNotOnWay: self.labelsSaid.subtracting(labelsSaid),
 				declarationsNotWithheld: declarationsNotHanded.subtracting(values.declarationsNotHanded).filter { labelsSaid.contains($0.property.label) },
-				labelsWithheld: Set(values.declarationsNotHanded.subtracting(declarationsNotHanded).lazy.map(\.property.label)),
+				labelsWithheld: labelsWithheld,
+				labelsWithheldOfSomeType: labelsWithheld.intersection(declarationsNotHanded.lazy.map(\.property.label)),
+				typesWithheld: Set(declarationsWithheld.lazy.map(\.declaringType)),
 			)
 			let correctsFields = values.fields.isSubset(of: fields) && fields.subtracting(values.fields).allSatisfy { correction.labelsNotOnWay.contains($0.label) }
 			return correctsFields && !correction.isEmpty ? correction : nil
@@ -430,25 +435,47 @@ extension StoredPublicMockPlan {
 
 	/// What else decides which reads a fill of a place may make and what they give it, which no list of a record's place tells: read
 	/// only of a place whose values are the same (`ValuesToldApart`).
-	private struct ValuesNoListTells: Equatable {
+	private struct ValuesNoListTells {
 		/// The values of all `ways` of one builder to a place.
 		init(on ways: [SeamSignature.Hole]) {
 			for place in ways {
 				let uncarriedDeclarations = place.uncarriedDeclarationsOfEveryWay
 				GenerationWork.record(uncarriedDeclarations.count, by: .readingLevelsRecords)
-				labelsSomeWayLacks.formUnion(place.labelsSomeOtherWayLacks)
 				boundByLabelNotHanded.merge(place.labelsNoFillIsHandedOnSomeWay.propertiesByLabel) { $0.union($1) }
 				for declaration in uncarriedDeclarations where declaration.isBoundFromCallersArgument {
 					boundFromCallersArgument.insert(declaration.property)
 				}
-				for way in place.ways {
+				let waysToPlace = place.ways
+				let labelsOnFirstWay = Set(place.fields.lazy.map(\.property.label))
+				for way in waysToPlace.dropFirst() {
+					let labelsOnWay = Set(way.fields.lazy.map(\.property.label))
+					labelsSomeOtherWayLacks.formUnion(labelsOnFirstWay.subtracting(labelsOnWay))
+					labelsFirstWayLacks.formUnion(labelsOnWay.subtracting(labelsOnFirstWay))
+				}
+				for way in waysToPlace {
 					wrappersHidden.formUnion(way.declarationsHiddenByFields.lazy.map(\.property).filter { $0.asLazilyInstantiatedInstanceProperty != nil })
 				}
 				isLeftNil = isLeftNil || place.declarationLeavingNil != nil
 			}
 		}
 
-		private var labelsSomeWayLacks = Set<String>()
+		/// Whether a fill makes the same reads of a place of which `other` is told.
+		///
+		/// Which of the ways the place is told of first is no fact of it: a record is read from the shortest, and a plan from the one
+		/// that leads through the types declared first. So two that start with other ways tell the same where the same labels are
+		/// lacking on some way.
+		func tellTheSame(as other: Self) -> Bool {
+			boundByLabelNotHanded == other.boundByLabelNotHanded
+				&& boundFromCallersArgument == other.boundFromCallersArgument
+				&& wrappersHidden == other.wrappersHidden
+				&& isLeftNil == other.isLeftNil
+				&& (labelsSomeOtherWayLacks == other.labelsSomeOtherWayLacks
+					|| labelsSomeOtherWayLacks.union(labelsFirstWayLacks) == other.labelsSomeOtherWayLacks.union(other.labelsFirstWayLacks))
+		}
+
+		/// The labels on the first way that some other way hands nothing under, and those of the other ways that the first lacks.
+		private var labelsSomeOtherWayLacks = Set<String>()
+		private var labelsFirstWayLacks = Set<String>()
 		/// What the ways bind of the labels no fill is handed on one of them.
 		private var boundByLabelNotHanded = [String: Set<Property>]()
 		private var boundFromCallersArgument = Set<Property>()
@@ -462,6 +489,10 @@ extension StoredPublicMockPlan {
 		let labelsNotOnWay: Set<String>
 		let declarationsNotWithheld: Set<LevelsRecord.DeclarationNotHanded>
 		let labelsWithheld: Set<String>
+		/// Those of `labelsWithheld` that the record withholds as another type declares them.
+		let labelsWithheldOfSomeType: Set<String>
+		/// The types that declare what the ways withhold and the record does not.
+		let typesWithheld: Set<TypeDescription>
 
 		var isEmpty: Bool {
 			labelsNotOnWay.isEmpty && declarationsNotWithheld.isEmpty && labelsWithheld.isEmpty
@@ -569,12 +600,14 @@ extension LevelsRecord {
 						if let correction = corrections[BuiltPlace(caseKey: caseKey, isSendable: isSendable)] {
 							let declarationsNotWithheld = correction.declarationsNotWithheld.union(notHanded.declarationsNotWithheld)
 							return Place.NotHanded(
-								labelsWithheld: correction.labelsWithheld.union(notHanded.labelsWithheld).sorted(),
+								// A label that the place says of some type on its way already needs only the other types that declare it.
+								labelsWithheld: (notHanded.bindsWhatItsWayDeclares ? correction.labelsWithheld.subtracting(correction.labelsWithheldOfSomeType) : correction.labelsWithheld).union(notHanded.labelsWithheld).sorted(),
 								labelsReplaced: notHanded.labelsReplaced,
 								labelsBoundAbove: notHanded.labelsBoundAbove,
 								wrappersHiddenByFields: notHanded.wrappersHiddenByFields,
 								boundFromCallersArgument: notHanded.boundFromCallersArgument,
 								bindsWhatItsWayDeclares: notHanded.bindsWhatItsWayDeclares,
+								typesOffItsWay: notHanded.bindsWhatItsWayDeclares ? correction.typesWithheld.union(notHanded.typesOffItsWay).sorted() : [],
 								declarationsNotBound: notHanded.declarationsNotBound,
 								labelsNotOnWay: correction.labelsNotOnWay.union(notHanded.labelsNotOnWay).sorted(),
 								declarationsNotWithheld: declarationsNotWithheld.isEmpty ? [] : declarationsNotHanded.filter { declarationsNotWithheld.contains($0) },
