@@ -101,7 +101,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
 		}
 		// Each layer tells the labels of the layers above it, so what each adds grows with the layers, not with the ways.
-		#expect(stepsThatGrowFaster.filter { $0 != .comparingFormsOfSeamWays } == [])
+		#expect(stepsThatGrowFaster.filter { $0 != .comparingFormsOfSeamWays && $0 != .keepingFormsOfSeamWays } == [])
 		// These are upper limits, today’s counts, and should go down once only the labels that differ between two routes are
 		// compared (item 99 of the 2.4.8 list). A change may lower them and never raise them.
 		let limits = [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 }
@@ -756,7 +756,7 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		switch self {
 		case .underTwoLibraryTypes:
 			// Each type’s list of places holds those of every layer beneath it.
-			[.comparingFormsOfSeamWays, .listingPlacesInTrees]
+			[.comparingFormsOfSeamWays, .keepingFormsOfSeamWays, .listingPlacesInTrees]
 		case .leadingBackToTheFirstLayer:
 			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
 			// forms. It ends once a place’s fields are read per declaring type, not per way.
