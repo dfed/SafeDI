@@ -742,9 +742,8 @@ public struct Generate: AsyncParsableCommand {
 			comparisonFilePaths: comparisonFilePaths,
 			answeringOnceEach: typeDescriptionToFulfillingInstantiableMap.values.flatMap { [$0.sourceFilePath, $0.mockDeclarationLocation?.filePath] }.compactMap(\.self),
 		)
-		// Under the target graph the run reads every module beneath that has files to read, so what a name can mean needs no
-		// import, and the imports the run holds are those of several modules together. Otherwise only the imports tell of a
-		// module that doesn’t run SafeDI.
+		// Under the target graph a module’s dependencies tell of every module that it can import, and the files the run reads
+		// belong to several modules. Otherwise only the imports tell of a module that doesn’t run SafeDI.
 		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
 		if let moduleName = module.moduleName, membership?.dependencyModuleNames(ofModuleNamed: moduleName) == nil {
 			var importStatementsByModuleName = [moduleName: module.imports + module.mockImports]
@@ -785,7 +784,6 @@ public struct Generate: AsyncParsableCommand {
 						Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
 					},
 					importStatementsOfModule: importStatementsOfModule,
-					moduleNamesWithSourcesRead: membership?.targetGraphModuleNames,
 				),
 				seams: seamResolution,
 				plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,

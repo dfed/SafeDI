@@ -123,7 +123,6 @@ public actor DependencyTreeGenerator {
 			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
 			dependencyModuleNames: dependencyModuleNames,
 			importStatementsOfModule: emittingModule?.importStatementsOfModule,
-			moduleNamesWithSourcesRead: emittingModule?.moduleNamesWithSourcesRead,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
@@ -191,9 +190,7 @@ public actor DependencyTreeGenerator {
 		///     (`TypeAccessProof.ModuleReach`). `nil` when SafeDI is not told, as `query needs` is not: no candidate's
 		///     module then reads another, and every mention reads every module.
 		///   - importStatementsOfModule: The imports of the named module’s files that hold what SafeDI reads, or `nil` where
-		///     `moduleNamesWithSourcesRead` is given.
-		///   - moduleNamesWithSourcesRead: The modules all of whose files the run reads, which are every module beneath the
-		///     emitting one that has Swift files to read, or `nil` where SafeDI is not told of them.
+		///     `modulesReadByRunOfModule` names every module that a module can import.
 		public init(
 			identity: ModuleIdentity,
 			isOwnFile: @escaping @Sendable (String) -> Bool,
@@ -201,7 +198,6 @@ public actor DependencyTreeGenerator {
 			additionalMocksToGenerateLocation: Dependency.DeclarationLocation?,
 			modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?,
 			importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])? = nil,
-			moduleNamesWithSourcesRead: Set<String>? = nil,
 		) {
 			self.identity = identity
 			self.isOwnFile = isOwnFile
@@ -209,7 +205,6 @@ public actor DependencyTreeGenerator {
 			self.additionalMocksToGenerateLocation = additionalMocksToGenerateLocation
 			self.modulesReadByRunOfModule = modulesReadByRunOfModule
 			self.importStatementsOfModule = importStatementsOfModule
-			self.moduleNamesWithSourcesRead = moduleNamesWithSourcesRead
 		}
 
 		let identity: ModuleIdentity
@@ -218,7 +213,6 @@ public actor DependencyTreeGenerator {
 		let additionalMocksToGenerateLocation: Dependency.DeclarationLocation?
 		let modulesReadByRunOfModule: (@Sendable (_ moduleName: String) -> TypeAccessProof.ModuleReach.ModulesRead)?
 		let importStatementsOfModule: (@Sendable (_ moduleName: String) -> [ImportStatement])?
-		let moduleNamesWithSourcesRead: Set<String>?
 	}
 
 	public struct GeneratedRoot: Sendable {
