@@ -33,21 +33,38 @@ struct SeamPlaceWays {
 			instantiables: instantiables,
 			viewInstantiablesByModuleName: viewInstantiablesByModuleName,
 			holesByLibrary: signatures.reduce(into: [:]) { $0[$1.seamType] = $1.holes },
-			publicMockCalls: nil,
+			scopeEnumsByPublicMock: nil,
 		)
 	}
 
 	/// The ways to the places of the public mocks a module's mocks call. A mock builds the types of its tree itself, the
 	/// mocked type and a library's again too, and calls no more than another module's public mock. The declarations are
 	/// production's: a way through what a mock builds with a fake alone is not among them.
+	///
+	/// A called mock also hands on the places of public mocks that it calls itself, which the module may not see (Tuist lists
+	/// what a module imports, and a ring of modules can't import all of itself). Such a mock’s tree is read by the places and
+	/// enums that reach this module: without them, a way would lead on through a place that the mock’s caller fills, round
+	/// the ring, and a fill would seem to build again what stands above its place. Work: what the calls hand on, once.
 	/// - Parameter publicMockCalls: The call of each public mock, whose places and enums tell what its tree leads to.
 	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], publicMockCalls: [TypeDescription: PublicMockCall]) {
-		self.init(instantiables: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName, holesByLibrary: publicMockCalls.mapValues(\.holes), publicMockCalls: publicMockCalls)
+		var holesByPublicMock = publicMockCalls.mapValues(\.holes)
+		var scopeEnumsByPublicMock = publicMockCalls.mapValues(\.calledBuilders.scopeEnums)
+		for (_, call) in publicMockCalls.sorted(by: { $0.key < $1.key }) {
+			let holesOfOthers = call.holes.filter { publicMockCalls[$0.scopeSeamType] == nil }
+			guard !holesOfOthers.isEmpty else { continue }
+			for hole in GenerationWork.taking(holesOfOthers, by: .findingPlaceWays) {
+				holesByPublicMock[hole.scopeSeamType, default: []].append(hole)
+			}
+			for scopeEnum in GenerationWork.taking(call.calledBuilders.scopeEnums, by: .findingPlaceWays) where publicMockCalls[scopeEnum.key.seamType] == nil {
+				scopeEnumsByPublicMock[scopeEnum.key.seamType, default: []].append(scopeEnum)
+			}
+		}
+		self.init(instantiables: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName, holesByLibrary: holesByPublicMock, scopeEnumsByPublicMock: scopeEnumsByPublicMock)
 	}
 
-	private init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByLibrary: [TypeDescription: [SeamSignature.Hole]], publicMockCalls: [TypeDescription: PublicMockCall]?) {
+	private init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByLibrary: [TypeDescription: [SeamSignature.Hole]], scopeEnumsByPublicMock: [TypeDescription: [SeamSignature.ScopeEnum]]?) {
 		self.instantiables = instantiables
-		calledPublicMocksByPublicMock = publicMockCalls.map { _ in holesByLibrary.mapValues { Set($0.map(\.scopeSeamType)) } }
+		calledPublicMocksByPublicMock = scopeEnumsByPublicMock.map { _ in holesByLibrary.mapValues { Set($0.map(\.scopeSeamType)) } }
 		let holesByPlaceByLibrary = holesByLibrary.mapValues { holes in
 			var holesByPlace = TableByKey<Place, [SeamSignature.Hole]>()
 			for hole in holes {
@@ -63,7 +80,7 @@ struct SeamPlaceWays {
 			}
 		}
 		self.viewInstantiableByType = viewInstantiableByType
-		scopeEnumsByPublicMock = publicMockCalls?.mapValues(\.calledBuilders.scopeEnums) ?? [:]
+		self.scopeEnumsByPublicMock = scopeEnumsByPublicMock ?? [:]
 	}
 
 	/// Finds what the public mock of `type` builds for the types that receive it (`stepsForReceivers(ofPublicMockOf:scopeEnums:)`),
