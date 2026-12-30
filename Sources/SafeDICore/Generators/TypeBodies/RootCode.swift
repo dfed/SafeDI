@@ -1534,7 +1534,9 @@ struct RootCode {
 
 	/// Names each object that `function`, a level's, gives to an actor and that reads a value of the code around it, and
 	/// says what Swift asks of that value: its error on the line after names the value and not the actor.
-	/// An object of its own comes first, since that always compiles; a plain lazy wrapper isn’t `Sendable`, whatever it holds.
+	/// A value of its own comes first, since that asks nothing of the value’s type, but Swift may then name a value that the type
+	/// itself receives, and a type that the app only forwards can’t be instantiated. A plain lazy wrapper isn’t `Sendable`,
+	/// whatever it holds.
 	private func commentsOnObjectsShared(by function: Int) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		guard body.isBeneathActor, case let .level(key) = body.kind else { return [] }
