@@ -55,9 +55,9 @@ extension TypeFactsGraph {
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		let ownReadsByNode = nodes.map { node in
+		let ownReadsByNode = nodes.enumerated().map { index, node in
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
+			let reads = TypeFactsGraph.ownReads(of: node, isOnCycle: graph.isOnCycle(index), forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
 			return reads.map { ids.id(of: $0) }
 		}
@@ -77,6 +77,7 @@ extension TypeFactsGraph {
 			}
 		}
 		ids.readsGiven.forEach(list)
+		let labelOfFills = ids.existingID(ofLabel: Read.labelOfFills)
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
 		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
@@ -86,6 +87,10 @@ extension TypeFactsGraph {
 				}
 				if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
 					readsByLabel[label]?.forEach(insert)
+					if graph.isOnCycle(index) {
+						// What is built in this fill is answered here, whatever stands farther up.
+						labelOfFills.flatMap { readsByLabel[$0] }?.forEach(insert)
+					}
 				}
 			}
 			// A call's edge to a fill hides what the fill binds as fields, which the call's other fills do not.
