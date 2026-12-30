@@ -1562,7 +1562,8 @@ struct RootCode {
 			let call = body.calls[Int(index)]
 			// A plain wrapper that a type declares: no declaration can change one that a library's initializer makes.
 			let keepsDeclaredWrapper = rowsShared.contains { row in
-				source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
+				reads.isPlainWrapper(module.bodies[Int(built)].rows[row])
+					|| source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
 					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
 			}
 			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, have `\(object)` instantiate its own, or make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
