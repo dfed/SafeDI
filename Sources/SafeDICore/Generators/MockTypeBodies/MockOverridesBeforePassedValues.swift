@@ -85,6 +85,7 @@ extension MockTypeCodeForm {
 		types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller) ? conditionOfUnsetOverride(at: call) : nil
 	}
 
+	/// What says that no test set the override of what `call` builds; `nil` where it has none.
 	func conditionOfUnsetOverride(at call: TypeCodeCall) -> String? {
 		switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
 		case .configuration:

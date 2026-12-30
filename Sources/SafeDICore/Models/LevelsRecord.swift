@@ -177,7 +177,7 @@ public struct LevelsRecord: Codable, Sendable {
 
 		/// What the ways of one builder to the place do not hand on, beyond what the levels on them say.
 		public struct NotHanded: Codable, Sendable {
-			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, declarationsNotBound: [DeclarationNotHanded]) {
+			public init(labelsWithheld: [String], labelsReplaced: [String], labelsBoundAbove: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property], bindsWhatItsWayDeclares: Bool, declarationsNotBound: [DeclarationNotHanded], labelsNotOnWay: [String], declarationsNotWithheld: [DeclarationNotHanded]) {
 				self.labelsWithheld = labelsWithheld
 				self.labelsReplaced = labelsReplaced
 				self.labelsBoundAbove = labelsBoundAbove
@@ -185,10 +185,13 @@ public struct LevelsRecord: Codable, Sendable {
 				self.boundFromCallersArgument = boundFromCallersArgument
 				self.bindsWhatItsWayDeclares = bindsWhatItsWayDeclares
 				self.declarationsNotBound = declarationsNotBound
+				self.labelsNotOnWay = labelsNotOnWay
+				self.declarationsNotWithheld = declarationsNotWithheld
 			}
 
 			/// The labels that a type on a way to the place declares, where no level of that way describes the type, and that no
-			/// member hands on, sorted: read as the labels a level withholds (`Level.labelsWithheld`).
+			/// member hands on, sorted: read as the labels a level withholds (`Level.labelsWithheld`). Where a loop hands another value
+			/// of a label (`labelsReplaced`) and a type farther up binds one too, the label can be in both lists.
 			public let labelsWithheld: [String]
 			/// The labels of which some way to the place hands a value that is not the one a receive reads there where one module
 			/// holds the library and the fill, sorted. A fill that receives one is an error, whatever the place carries.
@@ -205,16 +208,25 @@ public struct LevelsRecord: Codable, Sendable {
 			/// labels: a fill that receives one reads the caller's own declaration, and is no error where the caller has it.
 			public let boundFromCallersArgument: [Property]
 
-			/// Whether the place's one way binds, of the labels it is not handed or that are bound above, what the types on it declare
+			/// Whether the shortest way to the place binds, of the labels it is not handed or that are bound above, what the types on it declare
 			/// and the place does not carry. `declarationsNotBound` is then empty: where many types of a library declare one label,
 			/// listing at each place those it does not bind would grow with the square of the types.
 			public let bindsWhatItsWayDeclares: Bool
 			/// Those of `LevelsRecord.declarationsNotHanded` that no way to the place binds, though one binds another declaration of
 			/// their label, in the same order.
 			public let declarationsNotBound: [DeclarationNotHanded]
+			/// The labels that a level on the way to the place hands on or withholds, and that no way to the place binds, sorted. A level
+			/// of a loop says once what holds on some way round the loop, also of a value that the loop's last type declares, which a
+			/// mock that enters the loop has not built before the first round is over. Only a record that would not read back without
+			/// them lists any (`StoredPublicMockPlan.holdingRecordForFile()`).
+			public let labelsNotOnWay: [String]
+			/// Those of `LevelsRecord.declarationsNotHanded` that the rest of the record says no way to the place hands on, and that none
+			/// withholds, though one says something of their label, in the same order. As `labelsNotOnWay`, only a record that would not
+			/// read back without them lists any.
+			public let declarationsNotWithheld: [DeclarationNotHanded]
 
 			/// That of a place whose levels say all.
-			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, declarationsNotBound: [])
+			static let none = Self(labelsWithheld: [], labelsReplaced: [], labelsBoundAbove: [], wrappersHiddenByFields: [], boundFromCallersArgument: [], bindsWhatItsWayDeclares: false, declarationsNotBound: [], labelsNotOnWay: [], declarationsNotWithheld: [])
 		}
 	}
 }

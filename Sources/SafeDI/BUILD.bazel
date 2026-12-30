@@ -3,6 +3,16 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 swift_library(
     name = "SafeDI",
     srcs = glob(["**/*.swift"]),
+    # The language mode Package.swift gives the target. Compiled in Swift 5,
+    # the library hides warnings from a Swift 5 module that uses it without
+    # complete concurrency checking, such as "capture of 'leaf' with
+    # non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure"
+    # (Swift 6.2). rules_swift's `swift.enable_v6` feature would not do: on
+    # Linux it passes no `-swift-version`.
+    copts = [
+        "-swift-version",
+        "6",
+    ],
     module_name = "SafeDI",
     plugins = ["//Sources/SafeDIMacros"],
     visibility = ["//visibility:public"],

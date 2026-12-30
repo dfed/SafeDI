@@ -388,6 +388,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingDeclarationsHiddenByReenteringCalls: Unit(of: .tree, asserting: .noInteraction),
 		.resolvingWhatAPublicMocksModuleSees: Unit(of: .module, asserting: .flatInRoots),
 		.listingLibraryTypesAModuleSees: Unit(of: .module, asserting: .flatInRoots),
+		.findingPublicMocksCalled: Unit(of: .module, asserting: .flatInRoots),
 		.findingOwedFacts: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		// Folds each mock root's own world, as release 2.4.6 folds the receives its pins apply to: "Each mock root writes its own
@@ -452,6 +453,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesLostInFills: Unit(of: .module, asserting: .zeroWithoutSeams),
 		.sharingMarksOfOneFunction: Unit(of: .module, asserting: .zeroWithoutSeams),
 		.findingValuesTakenIntoFills: Unit(of: .world, asserting: .zeroWithoutSeams),
+		.orderingLevelsOfLazyValues: Unit(of: .module, asserting: .zeroWithoutSeams),
+		.findingLibraryLevelsReachedAgain: Unit(of: .module, asserting: .zeroWithoutSeams),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		// Each mock follows the calls of the functions it writes.

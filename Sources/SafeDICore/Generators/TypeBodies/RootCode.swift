@@ -117,7 +117,7 @@ struct RootCode {
 		}
 		for function in reads.functions {
 			let body = module.bodies[function.body]
-			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
+			for level in body.levelUses.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember].compactMap(\.self) }) {
 				for key in level.keys {
 					// Each library's levels are read once, however many levels hold them: read for each list of libraries that a level is
 					// made of, those of a library that many others stand around would be read again for each.
@@ -145,7 +145,7 @@ struct RootCode {
 				}
 			}
 			for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+				levelsReadFirst[NumberPair(function, body.levelUses[use].spot), default: []].append(Int32(use))
 				givesLevelsToActors = givesLevelsToActors || Self.isGivenAsNew(body.levelUses[use])
 			}
 		}
@@ -153,10 +153,10 @@ struct RootCode {
 		for (function, names) in memberNames.enumerated() {
 			let body = module.bodies[reads.functions[function].body]
 			for (use, name) in names.enumerated() where !name.isEmpty {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+				levelsReadFirst[NumberPair(function, body.levelUses[use].spot), default: []].append(Int32(use))
 			}
 		}
-		orderReadsByName()
+		orderReadsFirst()
 		namesOfRowsReadFirst = reads.functions.indices.reduce(into: [:]) { names, function in
 			names.merge(namesOfRowsReadFirst(in: function, apartFrom: namesAround)) { first, _ in first }
 		}
@@ -249,18 +249,25 @@ struct RootCode {
 	/// The name each function binds the member of each of its uses of a level under before the closure that calls it or
 	/// hands it on, by the use's index; empty where the closure captures the level.
 	private var memberNames = [[String]]()
-	/// The uses bound so before each item, in the order of their names, as SafeDI 2.4.6 reads them.
-	private var levelsReadFirst = [Spot: [Int32]]()
+	/// The uses bound so before each item, by the function and the item, in the order they are read in (`orderReadsFirst()`).
+	private var levelsReadFirst = [NumberPair: [Int32]]()
 
-	/// Orders what is bound before each item by name. A member that takes values is a closure of the library's caller, which
-	/// so sees the order they are read in.
-	private mutating func orderReadsByName() {
+	/// Orders what is bound before each item by name, and among it the levels whose making can create an object as the types
+	/// declare their places (`TypeBody.levelUsesInPlaceOrder`). A member that takes values is a closure of the library's caller,
+	/// which so sees the order they are read in.
+	private mutating func orderReadsFirst() {
 		let (levelNames, memberNames) = (levelNames, memberNames)
 		for (spot, uses) in levelsReadFirst {
-			levelsReadFirst[spot] = uses
-				.map { use in (name: max(levelNames[spot.function][Int(use)], memberNames[spot.function][Int(use)]), use: use) }
+			let byName = uses
+				.map { use in (name: max(levelNames[spot.first][Int(use)], memberNames[spot.first][Int(use)]), use: use) }
 				.sorted { $0 < $1 }
 				.map(\.use)
+			let readFirst = Set(uses)
+			var inPlaceOrder = (module.bodies[reads.functions[spot.first].body].levelUsesInPlaceOrder[Int32(spot.second)] ?? []).filter { readFirst.contains($0) }[...]
+			let ordered = Set(inPlaceOrder)
+			levelsReadFirst[spot] = byName.map { use in
+				ordered.contains(use) ? inPlaceOrder.popFirst() ?? use : use
+			}
 		}
 	}
 
@@ -280,14 +287,8 @@ struct RootCode {
 
 	/// The longest run each function binds of what the member of each of its uses of a level is handed, by the use's index.
 	private var runsHandedToMembers = [[BoundRun?]]()
-	/// What binds the runs before each item.
-	private var linesOfRuns = [Spot: [String]]()
-
-	/// An item of a function's body.
-	private struct Spot: Hashable {
-		let function: Int
-		let item: Int32
-	}
+	/// What binds the runs before each item, by the function and the item.
+	private var linesOfRuns = [NumberPair: [String]]()
 
 	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
 	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
@@ -299,6 +300,9 @@ struct RootCode {
 	/// parameter of the function ("sending 'boardBuilder' risks causing data races"). So does the public mock of a type that is
 	/// itself an `actor`: the mock makes its root in place of the type's initializer (`constructsTypeOfRoot`).
 	/// What an actor takes of a `Sendable` level stays in the closure in turn (`isNewFromEachCall(_:)`).
+	///
+	/// Names also the levels that a call would make as its arguments in another order than the types declare their places, where
+	/// making them can create an object (`TypeBody.levelUsesInPlaceOrder`).
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -323,7 +327,8 @@ struct RootCode {
 				usesByLevelMade[key, default: 0] += 1
 			}
 		}
-		return body.levelUses.map { use in
+		let usesInPlaceOrder = Set(body.levelUsesInPlaceOrder.values.joined())
+		return body.levelUses.enumerated().map { index, use in
 			if let key = Self.levelMadeForEveryUse(by: use, in: body), let count = usesByLevelMade[key], count > 1 {
 				let name = nameByLevelMade[key] ?? InventedName(.level, of: "\(source(of: use.answer, given: [.exists], in: function).expression)_plain").free { taken.contains($0) || namesAround.contains($0) }
 				nameByLevelMade[key] = name
@@ -332,7 +337,7 @@ struct RootCode {
 			}
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
 			guard let (scopeEnum, position) = use.member, !Self.isNewFromEachCall(use), !use.fields.isEmpty || constructsActor && HolderOfValue.isReadBeforeActor(use, inClosureOf: wrapperType) || Self.holdsMoreThanItReads(use, in: wrapperType),
-			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
+			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, usesInPlaceOrder.contains(Int32(index)) || !wrapperType.isConstant
 			else { return "" }
 			guard !constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {
@@ -555,7 +560,7 @@ struct RootCode {
 		var runs = [BoundRun?](repeating: nil, count: body.levelUses.count)
 		guard case .type = body.kind, let carrierValues = body.library.flatMap({ module.libraries[$0]?.carrierValues }) else { return runs }
 		struct Binding {
-			let spot: Spot
+			let spot: NumberPair
 			let run: BoundRun
 			let previous: String?
 			let values: [String]
@@ -598,7 +603,7 @@ struct RootCode {
 				} else {
 					bindingByRun[bound.name] = bindings.count
 					bindings.append(Binding(
-						spot: Spot(function: function, item: use.spot),
+						spot: NumberPair(function, use.spot),
 						run: bound,
 						previous: previous?.name,
 						values: values,
@@ -678,7 +683,7 @@ struct RootCode {
 	/// What binds, before the item at `spot`, the runs of values its members take (`bindRuns(in:apartFrom:)`), then the levels its closure
 	/// reads (`namesOfLevelsReadFirst(in:apartFrom:)`).
 	private func linesOfLevels(before spot: Int, in function: Int) -> [String] {
-		(linesOfRuns[Spot(function: function, item: Int32(spot))] ?? []) + (levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
+		(linesOfRuns[NumberPair(function, spot)] ?? []) + (levelsReadFirst[NumberPair(function, spot)] ?? []).map { use in
 			if memberNames[function][Int(use)].isEmpty {
 				"let \(levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
 			} else {
@@ -1535,6 +1540,9 @@ struct RootCode {
 
 	/// Names each object that `function`, a level's, gives to an actor and that reads a value of the code around it, and
 	/// says what Swift asks of that value: its error on the line after names the value and not the actor.
+	/// A value of its own comes first, since that asks nothing of the value’s type, but Swift may then name a value that the type
+	/// itself receives, and a type that the app only forwards can’t be instantiated. A plain lazy wrapper isn’t `Sendable`,
+	/// whatever it holds.
 	private func commentsOnObjectsShared(by function: Int) -> [String] {
 		let body = module.bodies[reads.functions[function].body]
 		guard body.isBeneathActor, case let .level(key) = body.kind else { return [] }
@@ -1546,11 +1554,13 @@ struct RootCode {
 			let object = module.bodies[Int(built)].scope.instantiable.concreteInstantiable.asSource
 			guard !rowsShared.isEmpty, seen.insert(object).inserted else { return nil }
 			let call = body.calls[Int(index)]
-			let keepsPlainWrapper = rowsShared.contains { row in
-				source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isNotSendableWrapper])
+			// A plain wrapper that a type declares: no declaration can change one that a library's initializer makes.
+			let keepsDeclaredWrapper = rowsShared.contains { row in
+				reads.isPlainWrapper(module.bodies[Int(built)].rows[row])
+					|| source(of: call.answers[row], given: call.forms[row], in: function).form.isSuperset(of: [.isLazy, .isDeclaredLazy, .isNotSendableWrapper])
 					&& reads.mayActorKeepWrapper(handedBy: call, atRow: row, forItemAt: spot, of: function)
 			}
-			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`\(keepsPlainWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : ""), or have `\(object)` instantiate its own."
+			return "// \(actor) keeps this `\(object)`. If Swift reports that a value read here risks causing data races, have `\(object)` instantiate its own, or make the value’s type `Sendable`\(keepsDeclaredWrapper ? " and declare a lazy value as a `SendableLazilyInstantiated`" : "")."
 		}
 	}
 
@@ -1937,7 +1947,7 @@ struct RootCode {
 		case let .keptByLoop(read, number):
 			let source = source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function)
 			guard source.exists else { return "nil" }
-			return switch form.valueHandedOn(number, fromBody: reads.functions[function].body) {
+			return switch form.mockForm?.valueHandedOn(number, fromBody: reads.functions[function].body) ?? .asEntered {
 			case .asEntered: source.value
 			case .nothing: "nil"
 			case let .unless(condition): "\(condition) ? nil : \(source.value)"
@@ -2513,7 +2523,7 @@ struct RootCode {
 	/// it (`ReadForm.isOnlyWhereSet`).
 	private func instanceOnlyWhereSet(ofItem item: Int, given form: ReadForm, in function: Int) -> Source {
 		let body = reads.functions[function].body
-		guard case let .built(_, call, _) = module.bodies[body].items[item].kind, let isUnset = self.form.conditionOfUnsetOverride(at: TypeCodeCall(caller: body, call: call)) else { return Source() }
+		guard case let .built(_, call, _) = module.bodies[body].items[item].kind, let isUnset = self.form.mockForm?.conditionOfUnsetOverride(at: TypeCodeCall(caller: body, call: call)) else { return Source() }
 		let instance = Source(expression: name(ofItem: item, in: function), form: [.exists, .isLazy]).value
 		return Source(expression: "\(isUnset) ? nil : \(instance)", form: form.subtracting(.isOnlyWhereSet))
 	}
@@ -2541,7 +2551,7 @@ struct RootCode {
 	private func sourceOfKeptValue(at spot: Int, in function: Int) -> Source? {
 		let index = reads.functions[function].body
 		guard case let .keptByLoop(read, number) = module.bodies[index].items[spot].kind else { return nil }
-		return switch form.valueHandedOn(number, fromBody: index) {
+		return switch form.mockForm?.valueHandedOn(number, fromBody: index) ?? .asEntered {
 		case .asEntered: source(of: module.bodies[index].reads[Int(read)].answer, given: module.bodies[index].reads[Int(read)].form, in: function)
 		case .nothing: Source()
 		case .unless: nil

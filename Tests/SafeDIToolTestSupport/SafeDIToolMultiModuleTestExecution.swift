@@ -368,6 +368,9 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
 ///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
 ///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
+///   - comparesRunComputingStoredBlocks: Whether each `generate` that reads a stored block has to write what one that computes them all does.
+///     Where a module opens a type of a module it doesn’t list, a run that computes the plan of a mock in a ring refuses what
+///     the plan in the file lets it write.
 ///   - checksEveryWorldReport: Whether each world is checked against itself (`TypeFactsChecks`). A world’s report draws every
 ///     path through it, so a test whose paths multiply with its size asks for none.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -379,6 +382,7 @@ func executeSafeDIToolMultiModuleTest(
 	scansDuringGenerate: Bool = false,
 	moduleInfoOverrides: [String: String] = [:],
 	discardsStoredSeamSignatures: Bool = false,
+	comparesRunComputingStoredBlocks: Bool = true,
 	writesDOTTrees: Bool = false,
 	modulesBeneath: ((_ moduleNames: [String]) -> [String])? = nil,
 	viewsReferToModules: Bool = false,
@@ -398,6 +402,7 @@ func executeSafeDIToolMultiModuleTest(
 		scansDuringGenerate: scansDuringGenerate,
 		moduleInfoOverrides: moduleInfoOverrides,
 		discardsStoredSeamSignatures: discardsStoredSeamSignatures,
+		comparesRunComputingStoredBlocks: comparesRunComputingStoredBlocks,
 		writesDOTTrees: writesDOTTrees,
 		modulesBeneath: modulesBeneath,
 		viewsReferToModules: viewsReferToModules,
@@ -421,6 +426,7 @@ private func executeSafeDIToolMultiModuleTestRun(
 	scansDuringGenerate: Bool,
 	moduleInfoOverrides: [String: String],
 	discardsStoredSeamSignatures: Bool,
+	comparesRunComputingStoredBlocks: Bool,
 	writesDOTTrees: Bool,
 	modulesBeneath: ((_ moduleNames: [String]) -> [String])?,
 	viewsReferToModules: Bool,
@@ -714,7 +720,7 @@ private func executeSafeDIToolMultiModuleTestRun(
 				sourceLocation: sourceLocation,
 			)
 		}
-		if !discardsStoredSeamSignatures, let generateArguments, let generateOutput {
+		if !discardsStoredSeamSignatures, comparesRunComputingStoredBlocks, let generateArguments, let generateOutput {
 			try await expectCodeMatchesRunComputingEveryStoredBlock(
 				(warnings: generateOutput.warnings, generatedFiles: generatedSwiftFiles(in: outputDirectory)),
 				arguments: generateArguments,
@@ -890,7 +896,7 @@ private struct WrittenModule {
 /// The transitive dependencies of each of `modules`, by module name, each in the order the modules were given.
 /// Throws when a module's name repeats, or a dependency does not name a module given before it or names one that omits
 /// its module name.
-private func transitiveDependenciesByModuleName(of modules: [ModuleFixture]) throws -> [String: [String]] {
+func transitiveDependenciesByModuleName(of modules: [ModuleFixture]) throws -> [String: [String]] {
 	let moduleNames = modules.map(\.name)
 	var transitiveDependencies = [String: [String]]()
 	for module in modules {

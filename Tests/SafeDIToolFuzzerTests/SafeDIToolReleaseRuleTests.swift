@@ -141,6 +141,8 @@ struct SafeDIToolReleaseRuleTests {
 		case bothAtOnce
 		/// Both, and the builder that is handed another value takes nothing on the older release.
 		case bothAtOnceFromNoValue
+		/// Other functions, and the value of a lazily instantiated wrapper is created later, which needs no rule.
+		case otherFunctionsAndLaterLazyInstance
 
 		var older: RootCode {
 			switch self {
@@ -148,6 +150,8 @@ struct SafeDIToolReleaseRuleTests {
 				RootCode(spareIsHanded: ["x = 1"])
 			case .otherFunctions, .bothAtOnceFromNoValue:
 				RootCode()
+			case .otherFunctionsAndLaterLazyInstance:
+				RootCode(createsSpareFirst: true)
 			}
 		}
 
@@ -155,7 +159,7 @@ struct SafeDIToolReleaseRuleTests {
 			switch self {
 			case .anotherValue:
 				RootCode(spareIsHanded: ["x = 1", "y = 2"])
-			case .otherFunctions:
+			case .otherFunctions, .otherFunctionsAndLaterLazyInstance:
 				RootCode(scope: .panelHoldingRow)
 			case .bothAtOnce:
 				RootCode(scope: .panelHoldingRow, spareIsHanded: ["x = 1", "y = 2"])
@@ -168,7 +172,7 @@ struct SafeDIToolReleaseRuleTests {
 			switch self {
 			case .anotherValue:
 				[.builderIsHandedAnotherValueToo]
-			case .otherFunctions:
+			case .otherFunctions, .otherFunctionsAndLaterLazyInstance:
 				[.builderIsReachedThroughOtherFunctions]
 			case .bothAtOnce, .bothAtOnceFromNoValue:
 				[.builderIsHandedAnotherValueToo, .builderIsReachedThroughOtherFunctions]
@@ -189,7 +193,7 @@ struct SafeDIToolReleaseRuleTests {
 		case builderOfAnotherPropertyInTheSecondRound
 		/// The initializer that a person calls reaches the builder of another parameter, beside a difference a rule explains.
 		case personsInitializerCallsAnotherBuilder
-		/// The objects are created in another order, beside a difference a rule explains.
+		/// The value of a lazily instantiated wrapper is created earlier, beside a difference a rule explains.
 		case creationOrder
 		/// The declared order of the properties is right, and the reverse one reaches another property's builder.
 		case reversedPropertiesReachAnotherBuilder

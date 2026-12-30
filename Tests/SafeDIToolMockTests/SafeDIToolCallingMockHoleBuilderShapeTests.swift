@@ -851,6 +851,76 @@ struct SafeDIToolCallingMockHoleBuilderShapeTests: ~Copyable {
 	/// The modules of the join: `F` holds `any Api` twice, beneath levels whose `log` differs, and `Live` reads `log` lazily,
 	/// so a pass-up gate passes `F`'s places up whole and `Root`'s mock takes `apiBuilder` required, and `H`'s one place is
 	/// filled. Where `buildsGInline`, `Root` also instantiates `G`, whose public initializer lets the mock build it inline.
+	/// `Screen` receives the builder that `First` is handed, in the form that takes a value, while its mock takes the one that takes
+	/// none: `Screen` gets the same adapter as `First`, so all three make their `Gizmo` with what the test passes.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsMockedTypeTheAdapterOfItsBuilder_whenItReceivesThatBuilderItself(isReversed: Bool) async throws {
+		let properties = ["@Instantiated let first: First", "@Instantiated let second: Second", "@Received let gizmoBuilder: Instantiator<Gizmo>.Builder"]
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: [
+				"Core.swift": """
+				import SafeDI
+
+				public class Gizmo: Instantiable {
+				    public init(number: Int) { self.number = number }
+				    public let number: Int
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct First: Instantiable {
+				    init(gizmoBuilder: Instantiator<Gizmo>) {
+				        self.gizmoBuilder = gizmoBuilder
+				    }
+
+				    @Instantiated public let gizmoBuilder: Instantiator<Gizmo>
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct Second: Instantiable {
+				    init(gizmo: Gizmo) {
+				        self.gizmo = gizmo
+				    }
+
+				    @Instantiated public let gizmo: Gizmo
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import Core
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public struct Screen: Instantiable {
+				    public init(first: First, second: Second, gizmoBuilder: @escaping Instantiator<Gizmo>.Builder) {
+				        self.first = first
+				        self.second = second
+				        self.gizmoBuilder = gizmoBuilder
+				    }
+
+				    \((isReversed ? properties.reversed() : properties).joined(separator: "\n    "))
+				}
+				""",
+			], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			nonisolated(unsafe) var made = 0
+			let screen = Screen.mock(gizmoBuilder: {
+			    made += 1
+			    return Gizmo(number: made)
+			})
+			print(screen.second.gizmo.number, screen.first.gizmoBuilder.instantiate().number, screen.gizmoBuilder(()).number)
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		guard let printed else { return }
+		#expect(printed == "1 2 3\n")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsInstantiatorPlaceAnAdapterOfItsBuilder_whenAnotherCallsPlaceOfHoleTypeIsPlain() async throws {

@@ -88,7 +88,7 @@ struct SafeDIToolLibraryLoopBuilderReadByFillTests: ~Copyable {
 			}
 		}
 		#expect(messages == [
-			"error: `Detector` receives `courierBuilder: Instantiator<Courier>?`, which `Cache` builds above `Mixer`’s call of `Loader`, but `Mixer` passes the builder for `Loader`’s `detecting: any Detecting` (`detecting` of `detectingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let courierBuilder: Instantiator<Courier>?` on `Loader`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Detecting` in module `Middle` or a module it lists among its SafeDI dependencies, so `Mixer` fills the builder itself.",
+			"error: `Detector` receives `courierBuilder: Instantiator<Courier>?`, which `Cache` builds above `Mixer`’s call of `Loader`, but `Mixer` passes the builder for `Loader`’s `detecting: any Detecting` (`detecting` of `detectingBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received(onlyIfAvailable: true) let courierBuilder: Instantiator<Courier>?` on `Loader`, so SafeDI hands it to the builder, or move `Detector` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies, so `Mixer` fills the builder itself.",
 			"note: `Cache` declares `courierBuilder: Instantiator<Courier>` here.",
 		])
 	}

@@ -433,7 +433,8 @@ public enum SeamDrawnFillsObservation {
 	/// The keys of the fills the tree of `view` draws, each once, sorted.
 	static func drawnFillKeys(of view: SeamFactsView) -> [String] {
 		let world = view.world
-		return Set(world.drawnFills.fills.filter { view.tree.fills.contains(Int32($0)) }.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
+		let drawnFills = Set(world.drawnFills.fills)
+		return Set(view.tree.fills.filter { drawnFills.contains($0) }.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
 	}
 }
 

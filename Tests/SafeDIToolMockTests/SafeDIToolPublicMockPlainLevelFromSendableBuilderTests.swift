@@ -62,6 +62,25 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		)
 	}
 
+	/// Each `Room` stands inside a `@Sendable` function, so the mock takes the `Sendable` builder alone and reads each level from
+	/// it, as SafeDI 2.4.6’s does.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Reads values, which are printed only when compile verification is enabled"), arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWindowOfEveryRoundWithSendableBuilder_whenHouseOpensItsRoomByOneToo(isWindowRequired: Bool, reversed: Bool) async throws {
+		try await expectReleasedValues(
+			of: Self.modules(isWindowRequired: isWindowRequired, isRoomOpenedByBuilder: true, roomOfHouse: "SendableInstantiator<Room>", reversed: reversed),
+			showing: Self.program(calling: Self.mock(passing: [isWindowRequired ? "windowSendableBuilder" : "windowOptionalSendableBuilder"])),
+			printed: """
+			the window behind the room’s back = Pane#1
+			and behind that room’s = Pane#2
+			behind the back of the room behind its front = Pane#3
+			and of the room behind that one’s front = Pane#4
+			behind the back of a room behind back and front = Pane#5
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	/// Code outside every `@Sendable` function builds a window with the plain builder. The code that SafeDI 2.4.6 writes for
 	/// this mock doesn’t compile.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Reads values, which are printed only when compile verification is enabled"), arguments: [false, true], [false, true])
@@ -777,10 +796,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		"""
 		func opened(_ room: Room) -> Room { room }
 		func opened(_ builder: Instantiator<Room>) -> Room { builder.instantiate() }
+		func opened(_ builder: SendableInstantiator<Room>) -> Room { builder.instantiate() }
 		func porch(of room: Room) -> Porch { room.back.instantiate().yard as! Porch }
 		func hallway(of room: Room) -> Hallway { room.front.instantiate().hall as! Hallway }
 		func roomBehindFront(of room: Room) -> Room { opened(hallway(of: room).room) }
-		let room = \(mock).room
+		let room = opened(\(mock).room)
 		walk.show("the window behind the room’s back", porch(of: room).window as Any)
 		walk.show("and behind that room’s", porch(of: opened(porch(of: room).room)).window as Any)
 		walk.show("behind the back of the room behind its front", porch(of: roomBehindFront(of: room)).window as Any)
@@ -789,10 +809,11 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 		"""
 	}
 
+	/// - Parameter roomOfHouse: The type of the `room` that `House` declares.
 	/// - Parameter hasLampOfRoom: Whether `Room` instantiates a `lamp` that `Pane` reads, and `App`’s `Root` has a mock that calls
 	///   `House`’s.
 	/// - Parameter nookCount: How many types with a `window` of their own `Room` opens through plain builders beside `Back`.
-	private static func modules(isWindowRequired: Bool, isRoomOpenedByBuilder: Bool, hasWindowOfHallway: Bool = false, hasLampOfRoom: Bool = false, reversed: Bool, nookCount: Int = 0, roomCount: Int = 1, houseCount: Int = 0) -> [ModuleFixture] {
+	private static func modules(isWindowRequired: Bool, isRoomOpenedByBuilder: Bool, roomOfHouse: String = "Room", hasWindowOfHallway: Bool = false, hasLampOfRoom: Bool = false, reversed: Bool, nookCount: Int = 0, roomCount: Int = 1, houseCount: Int = 0) -> [ModuleFixture] {
 		func type(_ name: String, attribute: String = "", conformances: String = "", isInitializerPublic: Bool = true, _ declarations: [String]) -> String {
 			let type = releasedValueType(named: name, attribute: attribute, conformances: conformances, declarations: reversed ? declarations.reversed() : declarations)
 			return isInitializerPublic ? type : type.replacingOccurrences(of: "public init(", with: "init(")
@@ -807,7 +828,7 @@ struct SafeDIToolPublicMockPlainLevelFromSendableBuilderTests: ~Copyable {
 			type("Hallway", attribute: "fulfillingAdditionalTypes: [(any Hall).self]", conformances: ", Hall", (hasWindowOfHallway ? [window] : []) + [room]),
 			type("Porch", attribute: "fulfillingAdditionalTypes: [(any Yard).self]", conformances: ", Yard", [window, room]),
 			type("Room", (hasLampOfRoom ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated public let back: Instantiator<Back>", "@Instantiated public let front: SendableInstantiator<Front>"] + nookBuilders),
-			type("House", attribute: publicMock, isInitializerPublic: false, ["@Instantiated public let room: Room"] + laterRooms),
+			type("House", attribute: publicMock, isInitializerPublic: false, ["@Instantiated public let room: \(roomOfHouse)"] + laterRooms),
 		] + (hasLampOfRoom ? [type("Lamp", [])] : []) + (0..<houseCount).map { type("House\($0)", attribute: publicMock, isInitializerPublic: false, ["@Instantiated public let room: Room"] + laterRooms) } + (0..<nookCount).map { type("Nook\($0)", [window]) }
 		return [
 			ModuleFixture(name: "Kit", packageName: "KitPackage", swiftFileContent: [

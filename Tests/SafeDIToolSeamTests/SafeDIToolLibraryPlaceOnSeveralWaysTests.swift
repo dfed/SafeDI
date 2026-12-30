@@ -208,7 +208,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		let modules = Self.lampAboveCallOfKeep.modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
 			"""
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Hall` in module `Doors` or a module it lists among its SafeDI dependencies, so `Door` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 15 : 13):2: error: `Passage` receives `lamp: Lamp`, which `Gate` builds above `Door`’s call of `Keep`, but `Door` passes the builder for `Nave`’s `hall: any Hall` (`hall` of `hallSendableBuilder`) on from its own caller, which cannot hand it that value. Instantiate `lamp` outside `Door` and declare `@Received let lamp: Lamp` on `Door`, so the builder’s caller reads its own, or move `Passage` and the types it instantiates to module `Doors` or a module that `Doors` lists among its SafeDI dependencies, so `Door` fills the builder itself.
 			\(fixtures["Doors"]!["Doors.swift"]):\(reversed ? 6 : 5):2: note: `Gate` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -229,6 +229,43 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// `Garden` stands in the place of `Room`, so `Street` makes no level of `Garden` that could hand the lamp of `Wing` to the
+	/// `Hall` in it. The `Hall` that `Street` builds itself, where no `Wing` stands, doesn’t make up for that.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueMadeAboveCall_whenAnotherWayToThePlacePassesALevelThatTheCallNeverMakes(reversed: Bool) async {
+		let modules = Self.hallInAndBesideTheRoom.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):7:2: error: `Print` receives `lamp: Lamp`, which `Wing` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `view: any View` (`view` of `viewBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Garden` and the types it instantiates to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):2: note: `Wing` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Both `Porch` and `Gate` hold the `Nook` that leads to the window. `Porch` makes the lamp nearest to it, and `Gate` makes
+	/// none, so what one way tells of the lamp doesn’t hold for the other.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnfulfillable_whenOnlyOneOfTwoWaysToATypeMakesTheValueThatTheSendableFunctionLacks(reversed: Bool) async {
+		let modules = Self.nookOfPorchAndGate(gateMakesLamp: false).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Yard` declares outside the `@Sendable` function that builds `hall: any Hall`, and SafeDI hands the builder for `Passage`’s `window: any Window` (`window` of `windowSendableBuilder`) only what that function binds. Instantiate `lamp` outside `Yard` and declare `@Received let lamp: Lamp` on `Yard`, so the builder’s caller reads its own, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 13 : 12):2: note: `Yard` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Gate` makes a lamp too, so every `Pane` gets the one nearest to it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfItsWay_whenBothWaysToATypeMakeTheValueThatTheSendableFunctionLacks(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.nookOfPorchAndGate(gateMakesLamp: true), reversed: reversed)
 	}
 
 	/// `Porch` makes a `Bulb` under the label of `Yard`’s lamp. The nearer declaration hides the lamp whatever its type, and a type
@@ -409,7 +446,7 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 			: ("\(place) `Gate` (`gateBuilder`), which instantiates `Shed` again", "that call passes")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `gateBuilder: Instantiator<Gate>?`, which \(calls), but \(pass) the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. Declare `@Received(onlyIfAvailable: true) let gateBuilder: Instantiator<Gate>?` on `Shed`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Post` in module `Porches` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `gateBuilder: Instantiator<Gate>?`, which \(calls), but \(pass) the builder on as module `Houses` fills it, which cannot hand it `Room`’s values. Declare `@Received(onlyIfAvailable: true) let gateBuilder: Instantiator<Gate>?` on `Shed`, so SafeDI hands it to the builder, or move the type that fulfills `Post`, and the types it instantiates, to module `Porches` or a module that `Porches` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 7 : 6):2: note: `Room` declares `gateBuilder: Instantiator<Gate>` here.
 			"""
 		}) {
@@ -868,6 +905,61 @@ struct SafeDIToolLibraryPlaceOnSeveralWaysTests: ~Copyable {
 	\(type("Yard", "", [LampInsideDoor.lamp, "@Instantiated public let door: Door"]))
 	\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Received public let lamp: Lamp", "@Instantiated public let yardBuilder: SendableInstantiator<Yard>", "@Instantiated public let window: any Window"]))
 	\(type("House", "generateDependencyTree: true", ["@Instantiated public let yardBuilder: Instantiator<Yard>"]))
+	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	private static func nookOfPorchAndGate(gateMakesLamp: Bool) -> LibraryOwnTreeApp {
+		let nook = "@Instantiated public let nook: Nook"
+		return LibraryOwnTreeApp(name: "nook-of-porch-and-gate-\(gateMakesLamp ? "two-lamps" : "one-lamp")", text: """
+		// module: Doors package: Port
+		public protocol Hall: AnyObject, Sendable {}
+		\(type("Lamp", "", []))
+		\(type("Nook", "", [LampInsideDoor.hall]))
+		\(type("Porch", "", [LampInsideDoor.lamp, nook]))
+		\(type("Gate", "", (gateMakesLamp ? [LampInsideDoor.lamp] : []) + [nook]))
+		\(type("Door", "generateDependencyTree: true", ["@Instantiated public let gateBuilder: SendableInstantiator<Gate>", "@Instantiated public let porchBuilder: SendableInstantiator<Porch>"]))
+		// module: Houses package: Port
+		import Doors
+		public protocol Window: AnyObject, Sendable {}
+		\(type("Passage", "fulfillingAdditionalTypes: [Hall.self]", conformance: "Hall", ["@Instantiated public let window: any Window", "@Instantiated public let yardBuilder: SendableInstantiator<Yard>"]))
+		\(type("Yard", "generateDependencyTree: true", [LampInsideDoor.lamp, "@Instantiated public let door: Door"]))
+		// module: App package: Port
+		import Doors
+		import Houses
+		\(type("Pane", "fulfillingAdditionalTypes: [Window.self]", conformance: "Window", ["@Received(onlyIfAvailable: true) public let lamp: Lamp?"]))
+		\(type("Root", "isRoot: true", ["@Instantiated public let yard: Yard"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static let hallInAndBesideTheRoom = LibraryOwnTreeApp(name: "hall-in-and-beside-the-room", text: """
+	// module: Plans package: Port
+	public protocol Bed: AnyObject, Sendable {}
+	public protocol View: AnyObject, Sendable {}
+	public protocol Picture: AnyObject, Sendable {}
+	\(type("Lamp", "", []))
+	// module: Houses package: Port
+	import Plans
+	\(type("House", "", ["@Instantiated(fulfilledByType: \"Room\") public let bedBuilder: SendableErasedInstantiator<(), any Bed>"]))
+	\(type("Wing", "", [LampInsideDoor.lamp, "@Instantiated public let house: House"]))
+	\(type("Manor", "generateDependencyTree: true", ["@Instantiated public let wing: Wing"]))
+	// module: Rooms package: Port
+	import Plans
+	\(type("Room", "generateDependencyTree: true, fulfillingAdditionalTypes: [Bed.self]", conformance: "Bed", ["@Instantiated public let view: any View"]))
+	// module: Halls package: Port
+	import Plans
+	\(type("Hall", "generateDependencyTree: true", ["@Instantiated public let picture: any Picture"]))
+	// module: Streets package: Port
+	import Halls
+	import Houses
+	import Plans
+	import Rooms
+	\(type("Street", "generateDependencyTree: true", ["@Instantiated public let manor: Manor", "@Instantiated public let hall: Hall"]))
+	// module: App package: Port
+	import Halls
+	import Plans
+	import Streets
+	\(type("Print", "fulfillingAdditionalTypes: [Picture.self]", conformance: "Picture", ["@Received public let lamp: Lamp"]))
+	\(type("Garden", "fulfillingAdditionalTypes: [View.self]", conformance: "View", ["@Instantiated public let hall: Hall"]))
+	\(type("Root", "isRoot: true", [LampInsideDoor.lamp, "@Instantiated public let street: Street"]))
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 
 	private static let bulbInsideDoor = LibraryOwnTreeApp(name: "bulb-inside-door", text: """

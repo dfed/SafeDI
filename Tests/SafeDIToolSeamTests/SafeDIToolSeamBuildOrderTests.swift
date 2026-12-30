@@ -350,6 +350,47 @@ struct SafeDIToolSeamBuildOrderTests: ~Copyable {
 		#expect(orders["Root"] == [reversesProperties ? ["engine", "car"] : ["car", "engine"]])
 	}
 
+	/// `House`’s loop builds a `Room` at several places. Only at some of them do the facts of its `shelf`, which leads back to a
+	/// `Hall`, show that it reads the `title`. Still every `Room` hands its own `title` to all that its `shelf` leads to.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsRoomsOwnTitleToAllBeneathItsShelf_whenOnlySomePlacesShowThatShelfReadsIt(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let app = LibraryOwnTreeApp(
+			name: "loop-whose-later-places-show-less",
+			text: """
+			// module: Library package: town
+			public protocol Row: Sendable {}
+			public protocol Mark: Sendable {}
+			\(type.type("Title", []))
+			\(type.type("Shelf", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Page\") let row: any Row"]))
+			\(type.type("Hall", ["@Instantiated let roomBuilder: SendableInstantiator<Room>", "@Received let title: Title", "@Instantiated(fulfilledByType: \"RealMark\") let mark: any Mark"]))
+			\(type.type("Room", ["@Instantiated let shelf: Shelf", "@Instantiated let stairBuilder: SendableInstantiator<Stair>", "@Instantiated let title: Title"]))
+			\(type.type("Stair", ["@Instantiated let room: Room", "@Instantiated let hallBuilder: Instantiator<Hall>", "@Received let title: Title"]))
+			\(type.type("Page", conformance: "Row", fulfilling: "Row", ["@Instantiated let hall: Hall", "@Received let title: Title"]))
+			\(type.type("House", isLibraryType: true, ["@Instantiated let title: Title", "@Instantiated let hall: Hall"]))
+			// module: App package: town
+			import Library
+			\(type.type("RealMark", conformance: "Mark", fulfilling: "Mark", ["@Received(onlyIfAvailable: true) let title: Title?"]))
+			\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		var files = [URL]()
+		defer { filesToDelete.append(contentsOf: files) }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+
 	// MARK: WaysIntoLoop
 
 	/// How a seam builds the first type of the loop.

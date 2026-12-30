@@ -137,9 +137,10 @@ struct SeamPlacesDeclarationDrafter {
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
 			let edgeFacts = tree.edgeFacts(from: declaration, in: world)
-			for (offset, (target, facts)) in zip(targets, edgeFacts).enumerated() {
-				guard let property = world.graph.nodes[Int(target)].property else { continue }
+			for offset in 0..<edgeFacts.countBeside(targets) {
 				let edge = targets.startIndex + offset
+				let facts = edgeFacts.edge(at: offset)
+				guard let property = world.graph.nodes[Int(targets[edge])].property else { continue }
 				// The first edge whose child has the property, as a walk of the edges in order finds it.
 				if edgeIndexByProperty[property] == nil {
 					edgeIndexByProperty[property] = edge

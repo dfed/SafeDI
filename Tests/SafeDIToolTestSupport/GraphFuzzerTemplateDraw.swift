@@ -422,6 +422,10 @@ enum GraphFuzzerTemplateOracle {
 		let name: String
 		let modules: [ModuleFixture]
 		var integration: MultiModuleIntegration = .moduleInfo
+		/// Whether `.moduleInfo` tells `generate` of every module beneath a module, as the Bazel rule does, and not only of
+		/// the ones that it imports, as a Tuist project that lists them by hand does. The two differ where a feature doesn’t
+		/// import what the features that it imports do.
+		var isToldOfModulesBeneath = false
 		let probePaths: [GraphFuzzerTemplateDraw.ProbePath]
 	}
 
@@ -558,10 +562,21 @@ enum GraphFuzzerTemplateOracle {
 		do {
 			// The batched compile check below compiles the generated code as the tool's own would, and the edit of the checks
 			// that it can fail applies before it.
-			output = try await executeSafeDIToolMultiModuleTest(modules: graph.modules, integration: graph.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			output = try await executeSafeDIToolMultiModuleTest(
+				modules: graph.modules,
+				integration: graph.integration,
+				compileVerification: .skipped,
+				modulesBeneath: graph.isToldOfModulesBeneath ? { $0 } : nil,
+				viewsReferToModules: graph.isToldOfModulesBeneath,
+				writesModuleTypes: graph.isToldOfModulesBeneath,
+				writesModuleProjections: graph.isToldOfModulesBeneath,
+				filesToDelete: &filesToDelete,
+			)
 		} catch let error as SafeDIToolMultiModuleTestError {
 			return .rejected(causeLine: causeLine(of: error.description))
 		}
+		// A module’s compile finds the modules that its imports import as well, as it does in each build tool.
+		let modulesBeneath = try transitiveDependenciesByModuleName(of: graph.modules)
 		return try .accepted(graph.modules.map { module in
 			let sourceDirectory = output.fixtureRoot.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
 			var fixtureFiles = [String: String]()
@@ -571,7 +586,7 @@ enum GraphFuzzerTemplateOracle {
 			return GeneratedModule(
 				name: module.name,
 				packageName: module.packageName,
-				dependencies: module.dependencies,
+				dependencies: modulesBeneath[module.name, default: []],
 				swiftLanguageMode: module.compilerSettings.swiftLanguageMode,
 				fixtureFiles: fixtureFiles,
 				generatedFiles: (output.modules[module.name]?.generatedFiles ?? [:]).mapValues(editingGeneratedCode),

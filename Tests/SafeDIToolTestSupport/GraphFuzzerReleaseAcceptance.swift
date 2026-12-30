@@ -728,7 +728,8 @@ enum GraphFuzzerReleaseAcceptance {
 
 	/// Completes a verdict that compared values with the comparison's result: B when no probe differs, F when one does,
 	/// and X when the comparator could not describe a path. A graph whose generated code draws a new warning stays E only
-	/// where no probe differs.
+	/// where no probe differs. A probe that only creates the instance of a lazily instantiated wrapper later than the older
+	/// release agrees with it: laziness is what the wrapper is for.
 	static func verdict(
 		_ verdict: GraphFuzzerReleaseVerdict,
 		comparing result: Result<DifferentialValueComparison, DifferentialValueOracleError>,
@@ -736,9 +737,10 @@ enum GraphFuzzerReleaseAcceptance {
 		var verdict = verdict
 		switch result {
 		case let .success(comparison):
-			if comparison.differences.isEmpty, verdict.rootProbeCount + verdict.mockProbeCount == 0 {
+			let valuesAgree = comparison.differences.isEmpty || comparison.differsOnlyInLaterLazyInstances
+			if valuesAgree, verdict.rootProbeCount + verdict.mockProbeCount == 0 {
 				verdict = valuesNotCompared(verdict, because: "Both releases build the graph, but no probe compares a value of it.")
-			} else if comparison.differences.isEmpty {
+			} else if valuesAgree {
 				if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
 					verdict.verdictClass = .valuesAgree
 				}
@@ -1061,7 +1063,7 @@ enum GraphFuzzerReleaseAcceptance {
 		func declaredProperties(of path: DifferentialValuePath) throws -> GraphFuzzerReleaseRule.DeclaredProperty {
 			try corpus.declaredProperties(of: fixture, generatedFiles: path.modules.reduce(into: [:]) { files, module in files.merge(module.generatedFiles) { first, _ in first } })
 		}
-		return try GraphFuzzerReleaseRule.explaining(comparison.differences + comparison.differencesBesideDifferentSamples, among: rules, probes: probes, older: declaredProperties(of: graph.knownRight), current: declaredProperties(of: graph.feature))
+		return try GraphFuzzerReleaseRule.explaining(comparison.differencesBeyondLaterLazyInstances, among: rules, probes: probes, older: declaredProperties(of: graph.knownRight), current: declaredProperties(of: graph.feature))
 	}
 
 	// MARK: Running a release

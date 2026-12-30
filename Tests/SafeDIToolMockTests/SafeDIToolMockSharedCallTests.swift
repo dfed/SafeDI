@@ -143,6 +143,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			      instantiate() again: <5> DefaultService
 			    service: <6> DefaultService
 			creation order: <2> <3> <6> <1> <4> <5>
+			instances not met: 0
 			probe Root.mock(defaultService_ServiceBuilder: { PassedService() }, safeDIOverrides: .init(screen: { session, serviceBuilder in Screen.mock(session: session, defaultService_ServiceBuilder: serviceBuilder) }))
 			<1> Root
 			  session: <2> Session
@@ -153,6 +154,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			      instantiate() again: <5> PassedService
 			    service: <6> PassedService
 			creation order: <2> <3> <6> <1> <4> <5>
+			instances not met: 0
 
 			"""),
 			of: path(of: output),
@@ -250,6 +252,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			    api: <4> Live
 			      token: <2> Token (seen)
 			creation order: <2> <4> <3> <1>
+			instances not met: 0
 			probe Root1.mock()
 			<1> Root1
 			  token: <2> LazilyInstantiated<Token> (instance read last)
@@ -259,6 +262,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			  tokenInstance: <5> Token (seen)
 			<2>.instance: <5> Token (seen)
 			creation order: <5> <4> <3> <1>
+			instances not met: 0
 			probe Root0.mock(safeDIOverrides: .init(token: { Token() }))
 			<1> Root0
 			  token: <2> Token
@@ -266,6 +270,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			    api: <4> Live
 			      token: <2> Token (seen)
 			creation order: <2> <4> <3> <1>
+			instances not met: 0
 			probe Root1.mock(safeDIOverrides: .init(token: { Token() }))
 			<1> Root1
 			  token: <2> LazilyInstantiated<Token> (instance read last)
@@ -275,6 +280,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			  tokenInstance: <5> Token (seen)
 			<2>.instance: <5> Token (seen)
 			creation order: <5> <4> <3> <1>
+			instances not met: 0
 
 			"""),
 			of: DifferentialValuePath(output: output, modules: modules),

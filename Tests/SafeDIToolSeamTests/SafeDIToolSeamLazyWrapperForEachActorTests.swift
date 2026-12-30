@@ -131,12 +131,12 @@ struct SafeDIToolSeamLazyWrapperForEachActorTests: ~Copyable {
 		        }
 		        #if swift(>=6)
 		        nonisolated func __safeDI_builder(ledger: @escaping () -> LazilyInstantiated<Ledger>) -> __safeDI_Pages_Sheet.__safeDI_Pin_BadgeCarrier<any Badge> {
-		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Pin` instantiate its own.
+		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.
 		            .init(badge: { let object = __safeDI_shared(reading: { __safeDI_shared(readingInstanceOf: ledger) }) { Pin(ledger: ledger().instance) }; return object })
 		        }
 		        #else
 		        func __safeDI_builder(ledger: @escaping () -> LazilyInstantiated<Ledger>) -> __safeDI_Pages_Sheet.__safeDI_Pin_BadgeCarrier<any Badge> {
-		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Pin` instantiate its own.
+		            // The actor `Sheet` keeps this `Pin`. If Swift reports that a value read here risks causing data races, have `Pin` instantiate its own, or make the value’s type `Sendable`.
 		            .init(badge: { let object = __safeDI_shared(reading: { __safeDI_shared(readingInstanceOf: ledger) }) { Pin(ledger: ledger().instance) }; return object })
 		        }
 		        #endif
