@@ -1308,7 +1308,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			{
 				let root = Root()
 				let manor = root.street.manor
-				return [root.lamp] + [\(house)\(lampOfWing == nil ? "" : ", manor.wing.house")].flatMap { house in
+				return [root.lamp\(lampOfManor == .absent ? "" : ", manor.lamp")\([nil, .absent].contains(lampOfWing) ? "" : ", manor.wing.lamp")] + [\(house)\(lampOfWing == nil ? "" : ", manor.wing.house")].flatMap { house in
 					let view = (house.den as! Room).viewBuilder.instantiate() as! View
 					return [house.lamp, (view.hall.wallBuilder.instantiate() as! Picture).lamp\(isLampReadByView ? ", view.lamp" : "")] as [Any?]
 				} as [Any?]
