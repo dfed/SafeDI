@@ -953,6 +953,8 @@ struct SeamSiteWalk {
 		struct LevelOnPath: Hashable {
 			let declarationList: Int
 			let variant: VariantID?
+			/// The library type whose place is filled, where the level is the one that a fill opens.
+			let variantFilled: VariantID?
 			let isRoot: Bool
 		}
 		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
@@ -1088,7 +1090,7 @@ struct SeamSiteWalk {
 		var boundInDeclarationOrder = [LevelOnPath: [SeamSignature.Places.Declaration]]()
 		/// `level` on the walk's route. A route holds one level per scope it reaches, and the scope at `position` past the root is
 		/// the one its step before enters.
-		func levelOnPath(_ level: Int, ofScopeAt position: Int) -> LevelOnPath {
+		func levelOnPath(_ level: Int, ofScopeAt position: Int, filling variantFilled: VariantID?) -> LevelOnPath {
 			let variant: VariantID?
 			if position == 0 {
 				variant = view.rootVariant
@@ -1096,17 +1098,25 @@ struct SeamSiteWalk {
 				let step = walk.route[position - 1]
 				variant = step.kind == .property || step.kind == .filled ? step.callee : nil
 			}
-			return LevelOnPath(declarationList: places.places.levels[level].declarationList, variant: variant, isRoot: position == 0)
+			return LevelOnPath(declarationList: places.places.levels[level].declarationList, variant: variant, variantFilled: variantFilled, isRoot: position == 0)
 		}
 		/// The declarations of `level` bound before any next property, in the order the tree's walk of calls binds them on the
 		/// path to a call (`DependencyTreeGenerator.declarationsBound(by:includingForwardedProperties:reason:)`): a type's own in
 		/// the order it declares its dependencies, then the rest as the level lists them. The seam's own forwarded properties come
 		/// from its caller, which fills the builder.
+		///
+		/// Where a fill opens the level, what the library type hands its place of a value that it receives itself is left out:
+		/// the value comes from above the type's call, so the level that makes it, or the seam's own parameter, tells of it. A
+		/// value that the type is forwarded is its call's own (`isReceiveBoundAgain`, where a call presents another seam's place).
 		func boundDeclarationsInDeclarationOrder(of level: LevelOnPath) -> [SeamSignature.Places.Declaration] {
 			if let ordered = boundInDeclarationOrder[level] {
 				return ordered
 			} else {
-				let declarations = places.places.declarationLists[level.declarationList].filter { !(level.isRoot && $0.isSeamParameter) }
+				let dependenciesOfTypeFilled = level.variantFilled.map { world.graph.nodes[Int(world.declaration(of: $0))].scope.instantiable.dependencies }
+				let declarations = places.places.declarationLists[level.declarationList].filter { declaration in
+					let isReceivedByTypeFilled = declaration.isFieldOfSeamParameter && dependenciesOfTypeFilled?.contains { $0.isForwarded && $0.property.label == declaration.field.property.label } == false
+					return !(level.isRoot && declaration.isSeamParameter) && !isReceivedByTypeFilled
+				}
 				let dependencies = level.variant.map { world.graph.nodes[Int(world.declaration(of: $0))].scope.instantiable.dependencies } ?? []
 				var rankByLabel = [String: Int]()
 				for (rank, dependency) in dependencies.enumerated() where rankByLabel[dependency.property.label] == nil {
@@ -1239,7 +1249,25 @@ struct SeamSiteWalk {
 					}
 				}
 				guard !ownCopies.isEmpty, let levels = places.levels(of: walk.route) else { break }
-				let levelsOnPath = levels.enumerated().map { position, level in levelOnPath(level, ofScopeAt: position) }
+				// Of each fill on the path, the library type whose place it fills, by the position of the level that the fill opens: a
+				// fill's step stands for two levels, and the step of what it builds, which always follows, for none.
+				let variantFilledByPosition = {
+					var variantFilledByPosition = [Int: VariantID]()
+					var levelCount = 0
+					for step in walk.route {
+						switch step.kind {
+						case .property:
+							levelCount += 1
+						case .fill:
+							variantFilledByPosition[levelCount + 1] = step.level.variant
+							levelCount += 2
+						case .filled:
+							break
+						}
+					}
+					return variantFilledByPosition
+				}()
+				let levelsOnPath = levels.enumerated().map { position, level in levelOnPath(level, ofScopeAt: position, filling: variantFilledByPosition[position]) }
 				let fillContextsOfCall = fillContexts(along: walk.route)
 				for hole in ownCopies {
 					presentingCalls.append(PresentingCall(order: walk.route.map(\.level.edge), hole: hole, levelsOnPath: levelsOnPath, fillContexts: fillContextsOfCall))

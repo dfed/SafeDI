@@ -233,6 +233,28 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 		#expect(steps == [212, 332, 572])
 	}
 
+	/// `Library` receives the `Lamp`, and no type on the ring makes one: the caller of `Lobby`’s own builder reads the one that
+	/// `Lobby`’s caller handed `Library`.
+	@Test(arguments: ["@Received let lamp: Lamp", "@Received(onlyIfAvailable: true) let lamp: Lamp?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheRootsValue_whenLibraryTypeOnSendableRingReceivesIt(lamp: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.ringThatReceivesLamp(lamp), reversed: reversed)
+	}
+
+	/// The `Lamp` that `Library` is forwarded is one that each round makes anew.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsValueBuiltAbovePassedUpPlace_whenLibraryTypeOnSendableRingIsForwardedIt(reversed: Bool) async {
+		let modules = Self.ringThatReceivesLamp("@Forwarded let lamp: Lamp", libraryArgument: "Lamp", shed: ["@Received let lamp: Lamp"]).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: {
+			"""
+			\($0["Sheds"]!["Sheds.swift"]):\(Self.line(of: "let lamp: Lamp", in: "Sheds", of: modules)):2: error: `Shed` receives `lamp: Lamp`, which `Lobby`’s tree builds where it instantiates `Lobby` again, but that call passes the builder `Lobby` takes for `Lobby`’s `around: SendableErasedInstantiator<(), any Bridge>` on unchanged, so the caller that fills it cannot hand it those values. Instantiate `lamp` outside `Lobby` and declare `@Received let lamp: Lamp` on `Lobby`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `Shed` in module `Lobbies` or a module it lists among its SafeDI dependencies, so `Lobby` fills the builder itself.
+			\($0["Libraries"]!["Libraries.swift"]):\(Self.line(of: "let lamp: Lamp", in: "Libraries", of: modules)):2: note: `Library` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -367,6 +389,36 @@ struct SafeDIToolLibrariesInRingTests: ~Copyable {
 			return [first, behindSendable, later, later.up.instantiate().beyond.instantiate().again.instantiate().beyond.instantiate().aside.past.instantiate()] as [any Sendable]
 		}()
 		""", dependsOnlyOnImports: true)
+	}
+
+	/// `Shed` opens `Library`, which holds `Lobby`, which opens `Shed` and `Library` again through `Sendable` builders. `Library`
+	/// declares `lamp`, and `Root` makes the only `Lamp`.
+	private static func ringThatReceivesLamp(_ lamp: String, libraryArgument: String = "()", shed: [String] = []) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		return LibraryOwnTreeApp(name: "ring-that-receives-lamp", text: """
+		// module: Base package: shop
+		public protocol Bridge: AnyObject, Sendable {}
+		public protocol Way: AnyObject, Sendable {}
+		public protocol Path: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		// module: Libraries package: shop
+		import Base
+		\(type.type("Library", isLibraryType: true, conformance: "Way", fulfilling: "(any Way)", [lamp, "@Instantiated let left: any Path"]))
+		// module: Lobbies package: shop
+		import Base
+		import Libraries
+		\(type.type("Lobby", isLibraryType: true, conformance: "Path", fulfilling: "(any Path)", ["@Instantiated(fulfilledByType: \"Shed\") let around: SendableErasedInstantiator<(), any Bridge>", "@Instantiated(fulfilledByType: \"Library\") let west: SendableErasedInstantiator<\(libraryArgument), any Way>"]))
+		// module: Sheds package: shop
+		import Base
+		\(type.type("Shed", isLibraryType: true, conformance: "Bridge", fulfilling: "(any Bridge)", shed + ["@Instantiated(fulfilledByType: \"Library\") let west: ErasedInstantiator<\(libraryArgument), any Way>"]))
+		// module: App package: shop
+		import Base
+		import Libraries
+		import Lobbies
+		import Sheds
+		\(type.type("Entry", ["@Instantiated let around: any Bridge"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let lamp: Lamp", "@Instantiated let entry: Entry"]))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, dependsOnlyOnImports: true)
 	}
 
 	private struct Ring {
