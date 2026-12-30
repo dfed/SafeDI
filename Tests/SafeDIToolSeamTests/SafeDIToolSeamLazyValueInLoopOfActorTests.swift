@@ -113,6 +113,19 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		""", "Unexpected output \(output.modules["Houses"]?.generatedFiles["Houses.swift"] ?? "")")
 	}
 
+	/// The wrapper is one that the `House`’s generated initializer makes, so the comment names no declaration to change.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksOnlyForSendableType_whenActorInLoopKeepsWrapperTheLibraryMade(isLampLazy: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: App(isLampLazy: isLampLazy, isLoftBetween: true).libraryApp.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+
+		let code = try #require(output.modules["Houses"]?.generatedFiles["Houses.swift"])
+		#expect(code.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains(" keeps this ") } == [
+			"// The actor `Loft` keeps this `Attic`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Attic` instantiate its own.",
+			"// The actor `Loft` keeps this `Attic`. If Swift reports that a value read here risks causing data races, make the value’s type `Sendable`, or have `Attic` instantiate its own.",
+		])
+	}
+
 	/// `size` loops, or `size` classes between the `Study` and the `Attic` of one loop: each call is looked at as often as in a
 	/// smaller app.
 	@Test(arguments: [false, true])
@@ -143,6 +156,8 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 		var isEntryBuilder = false
 		/// Whether the `Study` receives the `Lamp` only if available.
 		var mayLampBeMissing = false
+		/// Whether an `actor` stands between the `Study` and the `Attic`, and the `House` opens a second `Entry`.
+		var isLoftBetween = false
 		var loops = 1
 		/// How many classes stand between the `Study` and the `Attic`.
 		var classesInLoop = 0
@@ -184,22 +199,28 @@ struct SafeDIToolSeamLazyValueInLoopOfActorTests: ~Copyable {
 					type("Entry\(suffix)", [isEntryBuilder ? "@Instantiated(fulfilledByType: \"Den\(suffix)\") public let den: ErasedInstantiator<(), any Gate\(suffix)>" : "@Instantiated public let den: LazilyInstantiated<any Gate\(suffix)>"], conformances: ", @unchecked Sendable"),
 				]
 			}).joined(separator: "\n"))
+			func wayBack(_ suffix: String) -> String {
+				classesInLoop == 0 ? "@Instantiated public let attic: any Arch\(suffix)" : "@Instantiated public let stair0: Stair0"
+			}
+			let loft: [String] = isLoftBetween ? [type("Loft", ["@Instantiated public let attic: any Arch"], kind: "public actor")] : []
+			let stairs: [String] = (0..<classesInLoop).map { index in
+				type("Stair\(index)", [index + 1 == classesInLoop ? "@Instantiated public let attic: any Arch" : "@Instantiated public let stair\(index + 1): Stair\(index + 1)"], conformances: ", @unchecked Sendable")
+			}
 			modules.append((["// module: Rooms package: Shop\nimport Base\nimport SafeDI"] + suffixes.flatMap { suffix in
 				[
 					type("Den\(suffix)", [opensStudyLater ? "@Instantiated public let studyBuilder: Instantiator<Study\(suffix)>" : "@Instantiated public let study: Study\(suffix)"], attribute: fills("Gate\(suffix)"), kind: "public actor", conformances: ", Gate\(suffix)"),
 					type("Study\(suffix)", [
 						mayLampBeMissing ? "@Received(onlyIfAvailable: true) public let lamp: Lamp?" : "@Received public let lamp: Lamp",
-						classesInLoop == 0 ? "@Instantiated public let attic: any Arch\(suffix)" : "@Instantiated public let stair0: Stair0",
+						isLoftBetween ? "@Instantiated public let loft: Loft" : wayBack(suffix),
 					], conformances: ", @unchecked Sendable"),
 				]
-			} + (0..<classesInLoop).map { index in
-				type("Stair\(index)", [index + 1 == classesInLoop ? "@Instantiated public let attic: any Arch" : "@Instantiated public let stair\(index + 1): Stair\(index + 1)"], conformances: ", @unchecked Sendable")
-			}).joined(separator: "\n"))
+			} + loft + stairs).joined(separator: "\n"))
 			modules.append((["// module: Roof package: Shop\nimport Base\nimport SafeDI"] + suffixes.map { suffix in
 				type("Attic\(suffix)", ["@Instantiated(fulfilledByType: \"Den\(suffix)\") public let denBuilder: ErasedInstantiator<(), any Gate\(suffix)>"], attribute: fills("Arch\(suffix)"), conformances: ", Arch\(suffix), @unchecked Sendable")
 			}).joined(separator: "\n"))
 			let imports = "import Base\nimport Roof\nimport Rooms\nimport SafeDI"
-			modules.append("// module: Houses package: Shop\n\(imports)\n" + type("House", suffixes.map { "@Instantiated public let entry\($0): Entry\($0)" }, conformances: ", @unchecked Sendable"))
+			let secondEntry: [String] = isLoftBetween ? ["@Instantiated public let entryBuilder: Instantiator<Entry>"] : []
+			modules.append("// module: Houses package: Shop\n\(imports)\n" + type("House", suffixes.map { "@Instantiated public let entry\($0): Entry\($0)" } + secondEntry, conformances: ", @unchecked Sendable"))
 			modules.append("// module: App package: App\nimport Houses\n\(imports)\n" + type("Root", ["@Instantiated public let lamp: \(isLampLazy ? "LazilyInstantiated<Lamp>" : "Lamp")", "@Instantiated public let house: House"], attribute: "@Instantiable(isRoot: true)", conformances: ", @unchecked Sendable"))
 			var app = LibraryOwnTreeApp(name: testDescription, text: modules.joined(separator: "\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 			// `Roof` doesn’t see `Rooms`, so nothing says there that `Den` is an actor.
