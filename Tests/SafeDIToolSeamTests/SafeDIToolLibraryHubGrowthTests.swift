@@ -47,13 +47,13 @@ struct SafeDIToolLibraryHubGrowthTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsFactsInProportionToTheScreens_whenEachScreenLeadsBackToTheFirst() async throws {
-		try await expectFactsHeld([9: 8_514, 13: 12_810, 17: 17_298, 25: 26_850], declaresPropertiesInReverse: false)
+		try await expectFactsHeld([9: 9_278, 13: 13_934, 17: 18_782, 25: 29_054], declaresPropertiesInReverse: false)
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_holdsFactsInProportionToTheScreens_whenEachScreenLeadsBackToTheFirstAndDeclaresItsBuildersFirst() async throws {
-		try await expectFactsHeld([9: 8_322, 13: 12_522, 17: 16_914, 25: 26_274], declaresPropertiesInReverse: true)
+		try await expectFactsHeld([9: 9_086, 13: 13_646, 17: 18_398, 25: 28_478], declaresPropertiesInReverse: true)
 	}
 
 	/// A home screen of a library holds N cards, each card holds the builder of a detail page that another module fills, and each

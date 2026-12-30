@@ -1594,7 +1594,7 @@ struct TypeFactsGraph: Sendable {
 				// Every fill on a cycle answers alike what is built in it.
 				let source = sourceByEdge[edge]
 				return if graph.nodes[Int(source)].key.isFill, graph.isOnCycle(Int(source)) {
-					VariantBinding(answer: answer(text: "fill", beingBuilt: false, keyText: "fill", kind: .constant, property: -1), declaration: source)
+					VariantBinding(answer: answer(text: read.channel.name, beingBuilt: false, keyText: read.channel.name, kind: .constant, property: -1), declaration: source)
 				} else {
 					nil
 				}
