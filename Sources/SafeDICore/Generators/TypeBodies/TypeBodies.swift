@@ -1369,6 +1369,7 @@ struct TypeBodies: Sendable {
 		// A public mock builds `nil` at a place that its caller has nothing for.
 		let libraryCall = declarations.graph.nodes[declaration].scope.seamCall
 		var steps = 0
+		var handsLazyWrappers = false
 		while arrows.count < levels.count {
 			let level = levels[arrows.count]
 			var held = Set<Int>()
@@ -1386,12 +1387,15 @@ struct TypeBodies: Sendable {
 					}
 					held.insert(index)
 				}
-				steps += 1 + (enumCase.values?.fields.count ?? 0)
+				let fields = enumCase.values?.fields ?? []
+				handsLazyWrappers = handsLazyWrappers || fields.contains { $0.memoType != nil }
+				steps += 1 + fields.count
 			}
 			arrows.append(held)
 		}
 		let components = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		let areReachedAgain = Self.levelsReachedAgain(of: arrows, in: components)
+		// Only a value handed in a lazy wrapper is another one in a later round (`handedWrapper(of:inCallOf:isReachedAgain:)`).
+		let areReachedAgain = handsLazyWrappers ? Self.levelsReachedAgain(of: arrows, in: components) : levels.map { _ in false }
 		for (index, level) in levels.enumerated() {
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
 				for field in enumCase.values?.fields ?? [] where Self.handedWrapper(of: field, inCallOf: calledType, isReachedAgain: areReachedAgain[index]) == .ofLibrarysValue {
