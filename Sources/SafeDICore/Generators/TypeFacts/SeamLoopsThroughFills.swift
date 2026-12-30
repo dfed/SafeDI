@@ -2038,7 +2038,7 @@ struct SeamLoopsThroughFills {
 		var callsOpeningLevel = Set<Int>()
 		var toVisit = [Int]()
 		for call in partsAbove[place] {
-			let stepsToPlace = levelsByStep[Step(source: call, target: place), default: []]
+			let stepsToPlace = levelsByStep[NumberPair(call, place), default: []]
 			steps += 1 + stepsToPlace.count
 			// Only a level that isn’t `Sendable` takes the round’s values along to what fills the place.
 			guard stepsToPlace.allSatisfy({ step in step.fill.map { !$0.isSendable && levels.hasPlainLevel($0.filledType, leadingTo: placeOfLevels.holeType) } == true }) else { return false }
