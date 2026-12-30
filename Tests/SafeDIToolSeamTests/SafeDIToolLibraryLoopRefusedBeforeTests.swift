@@ -177,7 +177,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// Each `Stage` stands on the way round, and is one more type to look at.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypes_whenLoopIsEnteredAheadOfTypeThatCarriesItsPlace() async {
 		var steps = [Int]()
 		for stageCount in [4, 8, 16] {
