@@ -46,7 +46,7 @@ struct SafeDIToolGraphFuzzerPlaceReadsRoundsValueDrawTests {
 				continue
 			}
 			let refusals: [GraphFuzzerPlaceReadsRoundsValueDraw.Refusal] = [
-				causeLine.contains("the same values at every level of that cycle") ? .valueOfEachRound : nil,
+				causeLine.contains("of an earlier level of that cycle") ? .valueOfEachRound : nil,
 				causeLine.contains("tree receives it only if available") ? .placeHoldsValueOnlyIfAvailable : nil,
 			].compactMap(\.self)
 			#expect(refusals == [cell.refusal], "\(cell) is refused for another reason: \(causeLine)")

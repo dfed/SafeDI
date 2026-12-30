@@ -61,7 +61,7 @@ struct SafeDIToolLibraryPlaceBeneathLoopTests: ~Copyable {
 		}
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):\(6 + form.librariesAround):2: error: `VentFill` receives `lamp: Lamp`, which `\(loop.maker)` declares between where \(opening) and where `\(reopening)` instantiates it again. Inline, the `\(remade)` built again receives `\(loop.maker)`’s `lamp`, but SafeDI hands the builder for `GrilleFill\(form.librariesAround)`’s `grille: any Grille\(form.librariesAround)` (`grille` of `grille\(form.librariesAround)\(builder)`) the same values at every level of that cycle. Move `VentFill` to module `Upper\(form.librariesAround)` or a module that `Upper\(form.librariesAround)` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):\(6 + form.librariesAround):2: error: `VentFill` receives `lamp: Lamp`, which `\(loop.maker)` declares between where \(opening) and where `\(reopening)` instantiates it again. Inline, the `\(remade)` built again receives `\(loop.maker)`’s `lamp`, but SafeDI can hand the builder for `GrilleFill\(form.librariesAround)`’s `grille: any Grille\(form.librariesAround)` (`grille` of `grille\(form.librariesAround)\(builder)`) the `lamp` of an earlier level of that cycle. Move `VentFill` to module `Upper\(form.librariesAround)` or a module that `Upper\(form.librariesAround)` lists among its SafeDI dependencies.
 			\(fixtures[loop.makerModule]!["\(loop.makerModule).swift"]):\(Self.line(ofLampIn: loop.maker, of: modules.first { $0.name == loop.makerModule }!)):2: note: `\(loop.maker)` declares `lamp: Lamp` here.
 			"""
 		}) {

@@ -108,7 +108,7 @@ struct SafeDIToolLibraryLoopEnteredTwiceTests: ~Copyable {
 		let loop = Loop(room: Loop.roomWithNook, pane: "@Received(onlyIfAvailable: true) let nook: Nook?")
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `nook: Nook?`, which `Room` declares between where `House` instantiates `passage: Instantiator<Passage>` and where `Room` instantiates it again. Inline, the `Passage` built again receives `Room`’s `nook`, but SafeDI hands the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the same values at every level of that cycle. Declare `@Received(onlyIfAvailable: true) let nook: Nook?` on `Passage`, so each `Passage` receives the `nook` of its own level and hands it on, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):5:2: error: `Pane` receives `nook: Nook?`, which `Room` declares between where `House` instantiates `passage: Instantiator<Passage>` and where `Room` instantiates it again. Inline, the `Passage` built again receives `Room`’s `nook`, but SafeDI can hand the builder for `Hall`’s `window: any Window` (`window` of `windowBuilder`) the `nook` of an earlier level of that cycle. Declare `@Received(onlyIfAvailable: true) let nook: Nook?` on `Passage`, so each `Passage` receives the `nook` of its own level and hands it on, or move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Houses"]!["Houses.swift"]):16:2: note: `Room` declares `nook: Nook` here.
 			"""
 		}) {

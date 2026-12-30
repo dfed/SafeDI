@@ -215,7 +215,7 @@ struct SafeDIToolLibraryValueTakenIntoLoopTests: ~Copyable {
 	private mutating func assertThrowsAppsError(in app: LibraryOwnTreeApp, reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Page`’s `badge`, but SafeDI hands the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the same values at every level of that cycle. Move `BadgeLabel` to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `BadgeLabel` receives `badge: Badge?`, which `Page` declares between where `Row` instantiates `service: any Service` and where `Tabs` instantiates it again. Inline, the `LiveService` built again receives `Page`’s `badge`, but SafeDI can hand the builder for `LiveService`’s `label: any Label` (`label` of `labelSendableBuilder`) the `badge` of an earlier level of that cycle. Move `BadgeLabel` to module `Pages` or a module that `Pages` lists among its SafeDI dependencies.
 			\(fixtures["Pages"]!["Pages.swift"]):\(reversed ? 7 : 6):2: note: `Page` declares `badge: Badge` here.
 			"""
 		}) {

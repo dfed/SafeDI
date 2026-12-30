@@ -131,7 +131,7 @@ struct SafeDIToolLibraryLoopThroughSendableFillTests: ~Copyable {
 		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Porch` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Pole` instantiates it again. Inline, the `Hall` built again receives `Porch`’s `lamp`, but SafeDI hands the builder for `Hall`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the same values at every level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
+			\(fixtures["App"]!["App.swift"]):6:2: error: `Pane` receives `lamp: Lamp?`, which `Porch` declares between where `House` instantiates `hall: Instantiator<Hall>` and where `Pole` instantiates it again. Inline, the `Hall` built again receives `Porch`’s `lamp`, but SafeDI can hand the builder for `Hall`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) the `lamp` of an earlier level of that cycle. Move `Pane` to module `Houses` or a module that `Houses` lists among its SafeDI dependencies.
 			\(fixtures["Porches"]!["Porches.swift"]):\(reversed ? 11 : 10):2: note: `Porch` declares `lamp: Lamp` here.
 			"""
 		}) {

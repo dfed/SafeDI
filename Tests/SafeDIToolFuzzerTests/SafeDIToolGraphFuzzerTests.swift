@@ -8592,7 +8592,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// again and reads a value only the place it fills carries (`fieldOfReenteringPlace`), which `addingHoleShapes` draws in
 	/// a screen: a read only if available, then a required read, counted apart.
 	static let seamCorpusErrorMarkers = [
-		"the same values at every level of that cycle",
+		"of an earlier level of that cycle",
 		"which one value cannot carry together",
 		"only as `",
 		"cannot be received inside a `@Sendable` function in chain",
