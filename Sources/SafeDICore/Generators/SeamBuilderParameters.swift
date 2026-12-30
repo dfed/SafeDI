@@ -2592,6 +2592,21 @@ extension SeamSignature.Hole {
 		[forwardingLocation, declarationLocation] + passedUpRoute.map(\.declarationLocation) + declaredSitePath.map(\.declarationLocation)
 	}
 
+	/// The plain builder on the way up to the place that opens a loop of libraries, where the loop builds the place again
+	/// inside a `@Sendable` function: the builder has to be `Sendable` for that function to hand the place’s builder on.
+	/// `nil` where the library that declares the builder calls the loop itself (`innerSeamType`), or a type of `callingModule`,
+	/// the module of the library that passes the place up, does: either hands the place’s builder on as it is. Reads the way up,
+	/// only when an error is reported.
+	fileprivate func plainBuilderOpeningSendableLoop(calledFrom callingModule: String?) -> (property: Property, declaringType: TypeDescription)? {
+		guard isSendable, let enumPlace, !enumPlace.isBuiltBySendableBuilder,
+		      let opening = passedUpRoute.last(where: { !$0.property.propertyType.isConstant }),
+		      !passedUpRoute.contains(where: \.property.propertyType.isSendable),
+		      let declaringType = opening.declaringType, declaringType != innerSeamType,
+		      typesToOwner.contains(where: { $0.type == declaringType && $0.moduleName != callingModule })
+		else { return nil }
+		return (property: opening.property, declaringType: declaringType)
+	}
+
 	/// The positions of `holes`, the places of one seam call's fills in the order the call lists them, sorted by their
 	/// `declarationLocations`: the order every walk of a call's fills takes, in the tree and in the world alike.
 	static func inDeclarationOrder(_ holes: [Self]) -> [Int] {
@@ -3590,7 +3605,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					if !plainPlaces.isEmpty {
 						// The called seam receives the value as the reader does: a required receive of an optional there is
 						// unfulfilled where the caller binds the value itself.
-						message += " Declare `\(reader.receiveSpelling)` on \(listed(seamsInPlaceOrder(plainPlaces))), so SafeDI hands it to the builder\(namesSeveralBuilders ? "s" : ""), or \(fulfillRemedy(of: plainPlaces))."
+						// Where a loop of libraries builds a plain place again inside a `@Sendable` function, the place’s builder is
+						// `@Sendable`, and that function can hand it on only if the builder that opens the loop is too.
+						let openingRemedy = hole.plainBuilderOpeningSendableLoop(calledFrom: seamModule.moduleName).map { " and `\($0.property.label)` on `\($0.declaringType.asSource)` as `\($0.property.typeDescription.sendableTwinOfWrapper.asSource)`" } ?? ""
+						message += " Declare `\(reader.receiveSpelling)` on \(listed(seamsInPlaceOrder(plainPlaces)))\(openingRemedy), so SafeDI hands it to the builder\(namesSeveralBuilders ? "s" : ""), or \(fulfillRemedy(of: plainPlaces))."
 					}
 					return message
 				}
