@@ -403,6 +403,89 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_differsOnlyInLaterLazyInstances_whenALazyValueIsReadAfterASiblingIsBuilt() async throws {
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        let a = A()\n        _ = lazyB.instance\n        let c = C()"),
+			knownRight: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        _ = lazyB.instance\n        let a = A()\n        let c = C()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <6> <2> <5> <4> <1>", knownRight: "creation order: <6> <5> <2> <4> <1>"),
+		])
+		#expect(comparison.differsOnlyInLaterLazyInstances == true)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_differsInMoreThanLaterLazyInstances_whenALazyValueIsReadBeforeASiblingItFollows() async throws {
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        _ = lazyB.instance\n        let a = A()\n        let c = C()"),
+			knownRight: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        let a = A()\n        _ = lazyB.instance\n        let c = C()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <6> <5> <2> <4> <1>", knownRight: "creation order: <6> <2> <5> <4> <1>"),
+		])
+		#expect(comparison.differsOnlyInLaterLazyInstances == false)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_differsInMoreThanLaterLazyInstances_whenAnOrdinaryInstanceMovesBesideALazyOne() async throws {
+		// The lazy value is read later, and `a` and `c` are built in the other order too.
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        let c = C()\n        let a = A()\n        _ = lazyB.instance"),
+			knownRight: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        _ = lazyB.instance\n        let a = A()\n        let c = C()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <6> <4> <2> <5> <1>", knownRight: "creation order: <6> <5> <2> <4> <1>"),
+		])
+		#expect(comparison.differsOnlyInLaterLazyInstances == false)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_differsInMoreThanLaterLazyInstances_whenALazyValueBringsAnObjectAlong() async throws {
+		// The lazy `B` builds its own `D`, an ordinary object, which moves with it.
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.readLazyValuePath(initializerBody: "let lazyB = LazilyInstantiated { B(d: D()) }\n        let a = A()\n        _ = lazyB.instance\n        let c = C()"),
+			knownRight: Self.readLazyValuePath(initializerBody: "let lazyB = LazilyInstantiated { B(d: D()) }\n        _ = lazyB.instance\n        let a = A()\n        let c = C()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <2> <6> <5> <4> <1>", knownRight: "creation order: <6> <5> <2> <4> <1>"),
+		])
+		#expect(comparison.differsOnlyInLaterLazyInstances == false)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_differsInMoreThanLaterLazyInstances_whenAnInstanceIsBuiltOnceMoreAndThrownAway() async throws {
+		// The lazy value is read later, and a second `C` is built that nothing holds.
+		let comparison = try #require(try await DifferentialValueOracle.compare(
+			feature: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        let a = A()\n        _ = C()\n        _ = lazyB.instance\n        let c = C()"),
+			knownRight: Self.readLazyValuePath(initializerBody: "let d = D()\n        let lazyB = LazilyInstantiated { B(d: d) }\n        _ = lazyB.instance\n        let a = A()\n        let c = C()"),
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		))
+
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "Root()", path: ["creation order"], feature: "creation order: <6> <2> <5> <4> <1>", knownRight: "creation order: <6> <5> <2> <4> <1>"),
+		])
+		#expect(comparison.differsOnlyInLaterLazyInstances == false)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_leavesAReceivedInstanceOutOfTheCreationOrder_whenTheScopeNamesItsLabel() async throws {
 		// The feature builds the received `a` after the screen's own `b`; the known right, as a host does, before it.
 		let comparisons = try await DifferentialValueOracle.compare(
@@ -1706,6 +1789,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<2>.instance: <4> B
 		<3>.instance: <5> B (built before the probe's value)
 		creation order: <5> <1> <4>
+		instances not met: 0
 
 		""")
 	}
@@ -1769,6 +1853,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <5> LazilyInstantiated<X> (instance read last)
 		<5>.instance: <3> X (seen)
 		creation order: <1> <3> <2> <4>
+		instances not met: 0
 		probe RootBuilderFirst.readDuringConstruction()
 		<1> RootBuilderFirst
 		  cBuilder: Instantiator<C>
@@ -1779,6 +1864,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <5> LazilyInstantiated<X> (instance read last)
 		<5>.instance: <3> X (built before the probe's value) (seen)
 		creation order: <3> <1> <2> <4>
+		instances not met: 0
 		probe RootBuilderFirst.capturedPreBuilt()
 		<1> RootBuilderFirst
 		  cBuilder: Instantiator<C>
@@ -1789,6 +1875,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <5> LazilyInstantiated<X> (instance read last)
 		<5>.instance: <3> X (built before the probe's value) (seen)
 		creation order: <3> <1> <2> <4>
+		instances not met: 0
 		probe RootLazyFirst.lazy()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1799,6 +1886,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		<2>.instance: <4> X (seen)
 		creation order: <1> <4> <3> <5>
+		instances not met: 0
 		probe RootLazyFirst.readDuringConstruction()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1809,6 +1897,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		<2>.instance: <4> X (built before the probe's value) (seen)
 		creation order: <4> <1> <3> <5>
+		instances not met: 0
 		probe RootLazyFirst.capturedPreBuilt()
 		<1> RootLazyFirst
 		  lazyX: <2> LazilyInstantiated<X> (instance read last)
@@ -1819,6 +1908,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      x: <4> X (seen)
 		<2>.instance: <4> X (built before the probe's value) (seen)
 		creation order: <4> <1> <3> <5>
+		instances not met: 0
 
 		""")
 	}
@@ -1864,6 +1954,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		  lazyX: <3> LazilyInstantiated<X> (instance read last)
 		<3>.instance: <2> X (seen)
 		creation order: <2> <1>
+		instances not met: 0
 
 		""")
 	}
@@ -1919,6 +2010,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		      a: <3> A (seen)
 		  a: <3> A (seen)
 		creation order: <3> <1> <2> <4>
+		instances not met: 0
 
 		""")
 	}
@@ -1994,6 +2086,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<5>.instance: <10> B (built before the probe's value)
 		<6>.instance: <11> B (built before the probe's value)
 		creation order: <7> <8> <9> <10> <11> <1>
+		instances not met: 0
 
 		""")
 	}
@@ -2042,6 +2135,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<2>.instance: <3> B
 		  a: <4> A
 		creation order: <1> <4> <3>
+		instances not met: 0
 
 		""")
 	}
@@ -2094,6 +2188,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		<3>.instance: <6> B
 		<5>.instance: <7> B
 		creation order: <1> <2> <4> <6> <7>
+		instances not met: 0
 
 		""")
 	}
@@ -3974,6 +4069,47 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		return DifferentialValuePath(
 			fixtureFiles: ["Root.swift": fixture],
 			generatedFiles: ["Root+Make.swift": "extension Root {\n    convenience init() {\n        let a = A()\n        \(initializerBody)\n    }\n}\n"],
+		)
+	}
+
+	/// A root that builds two siblings and makes and reads its lazy value itself, in the order `initializerBody` spells.
+	private static func readLazyValuePath(initializerBody: String) -> DifferentialValuePath {
+		DifferentialValuePath(
+			fixtureFiles: ["Root.swift": """
+			import SafeDI
+			\(stampCounter)
+			public final class A {
+			    public init() {}
+			    \(stampProperty)
+			}
+			public final class B {
+			    public init(d: D) {
+			        self.d = d
+			    }
+			    public let d: D
+			    \(stampProperty)
+			}
+			public final class C {
+			    public init() {}
+			    \(stampProperty)
+			}
+			public final class D {
+			    public init() {}
+			    \(stampProperty)
+			}
+			public final class Root {
+			    public init(a: A, lazyB: LazilyInstantiated<B>, c: C) {
+			        self.a = a
+			        self.lazyB = lazyB
+			        self.c = c
+			    }
+			    public let a: A
+			    public let lazyB: LazilyInstantiated<B>
+			    public let c: C
+			    \(stampProperty)
+			}
+			"""],
+			generatedFiles: ["Root+Make.swift": "import SafeDI\nextension Root {\n    convenience init() {\n        \(initializerBody)\n        self.init(a: a, lazyB: lazyB, c: c)\n    }\n}\n"],
 		)
 	}
 

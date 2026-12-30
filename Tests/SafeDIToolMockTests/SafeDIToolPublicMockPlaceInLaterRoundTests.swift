@@ -84,6 +84,43 @@ struct SafeDIToolPublicMockPlaceInLaterRoundTests: ~Copyable {
 		)
 	}
 
+	/// `Attic` opens `Door`, which opens itself and `Hall`, which opens `Attic` again. `Door` reads the `bulb` that `mock()` takes in
+	/// another form and gets nothing, as `Hall` needs the builder. The function that hides it from `Door` stands before each
+	/// of `Door`’s properties, and what `Door` hands on to `Hall` still comes after its own `door`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPaneOfEveryRound_whenTypeOfTheLoopThatHidesValueOpensItselfToo(reversed: Bool) async throws {
+		func type(_ name: String, attribute: String = "", _ declarations: [String]) -> String {
+			releasedValueType(named: name, attribute: attribute, declarations: reversed ? declarations.reversed() : declarations)
+		}
+		try await expectReleasedValues(
+			of: [ModuleFixture(name: "Kit", packageName: "KitPackage", swiftFileContent: [
+				"public protocol Pane: AnyObject {}",
+				type("Bulb", []),
+				type("Hall", ["@Received public let bulb: Instantiator<Bulb>", "@Instantiated public let attic: Instantiator<Attic>"]),
+				type("Door", ["@Instantiated public let hall: Instantiator<Hall>", "@Received(onlyIfAvailable: true) public let bulb: Bulb?", "@Instantiated public let door: Instantiator<Door>"]),
+				type("Attic", attribute: "generateMock: .public", ["@Instantiated(onlyIfAvailable: true) public let pane: (any Pane)?", "@Instantiated public let door: Instantiator<Door>"]),
+			])],
+			showing: """
+			final class Tile: Pane {}
+			let bulb = Bulb()
+			let attic = Attic.mock(paneOptionalBuilder: { Tile() }, bulb: .init { bulb })
+			let door = attic.door.instantiate().door.instantiate()
+			let hall = door.hall.instantiate()
+			let laterAttic = hall.attic.instantiate()
+			walk.show("the first pane", attic.pane as Any)
+			walk.show("the later attic’s", laterAttic.pane as Any)
+			print(door.bulb == nil, laterAttic.door.instantiate().bulb == nil, hall.bulb.instantiate() === bulb)
+			""",
+			printed: """
+			the first pane = Tile#1
+			the later attic’s = Tile#2
+			true true true
+			""",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test(arguments: [false, true])
 	mutating func generate_namesTheTypeBuiltAgainAndTheBuilder_whenLibraryBuildsTheMockedTypeAgainInsideSendableFunctionAndTheWindowIsRequired(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in

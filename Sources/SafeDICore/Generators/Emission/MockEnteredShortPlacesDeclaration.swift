@@ -247,23 +247,16 @@ extension MockEnteredSlot {
 			return "\(form.enteredTypeName)<Handed>(\(boxLabel): \(boxLabel), top: \(form.placeTypeName)(slot: \(slot)\(nearestArgument)\(leftOutArgument), configured: \(boxing(boxLabel)), above: top\(groups.map { ", \($0): \($0)" }.joined()))\(leftOutArgument))"
 		}
 
-		/// The function that finds the nearest place of a type, `nil` where that place is left out, or where it isn't and the
-		/// caller asks for one left out (`MockEnteredPlacesUse.findsNearestLeftOut`); where
+		/// The function that finds the nearest place of a type, `nil` where that place is left out; where
 		/// `tellsConstructionsApart`, only among the places entered to build the type the way it is handed.
 		private func nearestFunction(tellsConstructionsApart: Bool) -> [String] {
 			let found = "found\(isSendable ? ".\(configuration)" : "")"
-			let findsLeftOut = use.findsNearestLeftOut && !tellsConstructionsApart
-			let value = if findsLeftOut {
-				"place.\(isLeftOut) == \(isLeftOut) ? \(found) : nil"
-			} else {
-				use.leavesOut ? "place.\(isLeftOut) ? nil : \(found)" : found
-			}
 			return [
-				"\(indent)func nearest\(constraint)(_: Handed.Type\(tellsConstructionsApart ? ", \(builtAlike): Int?" : "")\(findsLeftOut ? ", \(isLeftOut): Bool = false" : "")) -> \(boxedType)? {",
+				"\(indent)func nearest\(constraint)(_: Handed.Type\(tellsConstructionsApart ? ", \(builtAlike): Int?" : "")) -> \(boxedType)? {",
 				"\(indent)\(indent)var next = top",
 				"\(indent)\(indent)while let place = next {",
 				"\(indent)\(indent)\(indent)if place.isNearestOfType\(tellsConstructionsApart ? ", place.\(builtAlike) == \(builtAlike)" : ""), let found = place.configured as? \(box)<Handed> {",
-				"\(indent)\(indent)\(indent)\(indent)return \(value)",
+				"\(indent)\(indent)\(indent)\(indent)return \(use.leavesOut ? "place.\(isLeftOut) ? nil : \(found)" : found)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)\(indent)next = place.above",
 				"\(indent)\(indent)}",
@@ -293,13 +286,6 @@ extension MockEnteredSlot {
 					"\(indent)\(indent)\(indent)return \(entered(slot: "slot", isNearestOfType: "true", isLeftOut: "false"))",
 					"\(indent)\(indent)}",
 				]
-				if use.findsNearestLeftOut {
-					lines += [
-						"\(indent)\(indent)if \(nearestOfType), !\(isLeftOut), let \(boxLabel) = nearest(Handed.self, \(isLeftOut): true) {",
-						"\(indent)\(indent)\(indent)return \(entered(slot: "slot", isNearestOfType: "true", isLeftOut: "true"))",
-						"\(indent)\(indent)}",
-					]
-				}
 			}
 			return lines + [
 				"\(indent)\(indent)let \(boxLabel) = \(boxedHanded)",

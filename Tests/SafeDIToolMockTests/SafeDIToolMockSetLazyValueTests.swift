@@ -157,6 +157,41 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		#expect(printed == "true \(variant.isPublic) \(variant.isPublic) true\n")
 	}
 
+	/// `Porch` enters the loop through two properties and both types on it read the lamp, so a test’s lamp reaches each of them on
+	/// both ways and on every round, as in SafeDI 2.4.6.
+	@Test(arguments: variants)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEveryReaderSetLampOnly_whenTwoPropertiesEnterLoopOfTwoReaders(variant: Variant) async throws {
+		let printed = try await output(
+			ofTypes: [
+				("Hall", ["@Received(onlyIfAvailable: true) lamp: Lamp?", "@Instantiated deskBuilder: Instantiator<Desk>"]),
+				("Desk", ["@Received(onlyIfAvailable: true) lamp: Lamp?", "@Instantiated hallBuilder: Instantiator<Hall>"]),
+				("Porch", ["@Instantiated room: Room", "@Instantiated hallBuilder: Instantiator<Hall>", "@Instantiated otherHallBuilder: Instantiator<Hall>"]),
+			],
+			variant: variant,
+			running: """
+			let mine = Lamp()
+			for porch in [Porch.mock(), Porch.mock(safeDIOverrides: .init(lamp: { mine }))] {
+				for hall in [porch.hallBuilder.instantiate(), porch.otherHallBuilder.instantiate()] {
+					let desk = hall.deskBuilder.instantiate()
+					let laterHall = desk.hallBuilder.instantiate()
+					let laterDesk = laterHall.deskBuilder.instantiate()
+					let lamps = [hall.lamp, desk.lamp, laterHall.lamp, laterDesk.lamp]
+					print(lamps.map { $0 != nil }, lamps.map { $0 === mine })
+				}
+			}
+			""",
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		[false, false, false, false] [false, false, false, false]
+		[false, false, false, false] [false, false, false, false]
+		[true, true, true, true] [true, true, true, true]
+		[true, true, true, true] [true, true, true, true]
+
+		""")
+	}
+
 	/// Whatever a test sets of the lamp counts: its builder, a default-valued parameter, or what builds its bulb’s wire.
 	@Test(arguments: variants)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -266,6 +301,58 @@ struct SafeDIToolMockSetLazyValueTests: ~Copyable {
 		guard let printed else { return }
 		#expect(printed == """
 		true false false
+		true false false
+		true true true
+
+		""")
+	}
+
+	/// Another module’s mock makes `Lamp`, so a test sets what that mock builds and no lamp. `Nook` gets `nil`, as in an app,
+	/// unless the test builds the `Nook` itself.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesReaderNil_whenMockOfOtherModuleMakesLampOfWhatTestSets(isPublic: Bool, isReversed: Bool) async throws {
+		let ownFiles = Self.fixtureFiles(ofTypes: [("Porch", ["@Instantiated room: Room", "@Instantiated nook: Nook"])], declaresLamp: false, variant: Variant(isPublic: isPublic, isReversed: isReversed))
+		let modules = [
+			ModuleFixture(name: "Lamps", packageName: "Shop", swiftFileContentByFilePath: ["Lamps.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Bulb: Instantiable {
+				public init() {}
+			}
+
+			/// Its initializer isn’t public, so another module’s mock calls its mock.
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+				init(bulb: Bulb) {
+					self.bulb = bulb
+				}
+
+				@Instantiated public let bulb: Bulb
+			}
+			"""]),
+			ModuleFixture(name: "Porches", packageName: "Shop", swiftFileContentByFilePath: ownFiles.mapValues { "import Lamps\n" + $0 }, dependencies: ["Lamps"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(output: output, modules: modules),
+			running: """
+			let mine = Bulb()
+			let lamp = Lamp.mock()
+			for porch in [
+				Porch.mock(),
+				Porch.mock(safeDIOverrides: .init(lamp: .init(bulb: { mine }))),
+				Porch.mock(safeDIOverrides: .init(lamp: .init(bulb: { mine }), nook: { _ in Nook(lamp: lamp) })),
+			] {
+				print(porch.room.lamp?.instance.bulb === mine, porch.nook.lamp != nil, porch.nook.lamp === lamp)
+			}
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		guard let printed else { return }
+		#expect(printed == """
+		false false false
 		true false false
 		true true true
 

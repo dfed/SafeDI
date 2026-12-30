@@ -674,6 +674,20 @@ struct GraphFuzzerRenaming: Equatable, CustomStringConvertible {
 		reversesLabels ? Self.reversingIndices(in: label, pattern: Self.renamedLabelPattern) : label
 	}
 
+	/// `name`, a type's name, a label, or a name that holds either, with its name restored, as the graph this renaming
+	/// renamed spells it. A builder's label begins with a type's name in lowercase.
+	func renamingName(_ name: String) -> String {
+		let isLowercase = name.range(of: "^s[0-9]+_", options: .regularExpression) != nil
+		let capitalizedName = isLowercase ? "S\(name.dropFirst())" : name
+		guard let prefix = Self.typeNamePrefix(in: capitalizedName) else { return renamingLabel(name) }
+		// Which letter a move gives a type's name is drawn from the whole name, so what a builder's label or its carrier's
+		// name adds behind it is set apart by a character that no name holds.
+		let separator = "\u{1}"
+		let nameSetApart = capitalizedName.replacingOccurrences(of: "(?:Sendable)?(?:Builder|Carrier)(?=_|$)", with: "\(separator)$0", options: .regularExpression)
+		let renamedName = rename(nameSetApart, typeNamePrefix: String(capitalizedName[prefix])).replacingOccurrences(of: separator, with: "")
+		return isLowercase ? "\(renamedName.prefix(1).lowercased())\(renamedName.dropFirst())" : renamedName
+	}
+
 	private static let renamedLabelPattern = "(?<![A-Za-z0-9])(?:lazyAnyT|lazyT|anyT|t|missing|cycle)([0-9])"
 
 	/// Every renaming the oracle runs. A seed's first renamed failure is the one its known issue matches, so a new
@@ -7544,7 +7558,7 @@ enum GraphFuzzerGenerator {
 			// labels moves under the reversal. Every builder and struct of the hole type is over the most explicit spelling,
 			// `any HoleService`, whatever the labels (`holePlacesInsideFillSpellTypeWithAndWithoutAny`). A hole type of the
 			// places' own would give the seam a second hole type, whose builders a move of type names across wrapper names
-			// reorders (`seamBuilderOrderReason`). Not where a fill calls the seam again, whose fill's reads the known re-entry
+			// reorders. Not where a fill calls the seam again, whose fill's reads the known re-entry
 			// shape loses.
 			if drawsSpelledPlaces, !fillCallsSeamAgain, let nestImplIndex = seamModuleDeclarations.firstIndex(where: { $0.name == name("HoleNestImpl") }) {
 				for position in 0..<spelledPlaceCount {
@@ -11176,8 +11190,8 @@ enum GraphFuzzerGenerator {
 			// Above the cycle: the seam's own label, the root's, which the seam takes as a deferred parameter, or none, which
 			// the seam takes as a parameter where its tree receives the label only if available. Where the seam takes
 			// `cycle7Note` too, the seam declares the label all but one draw in seven: a seam sorts its pass-throughs by
-			// label (`labelSortedPassThroughReason`), which the rename oracle's label reversal reorders, and the known
-			// issue that excuses it excuses every other difference in the seam's generated code too.
+			// label, and its carrier hands them on without labels, whose order after the label reversal the rename oracle can't
+			// show to be sorted.
 			let rootHoldsNote = drawsNoteReceive || fillReadsNote && (!fillReadsNoteOnlyIfAvailable || rootHoldsOptionalNote)
 			let seamTakesNote = drawsNoteReceive || fillReadsNote
 			let seamDeclaresTag = aboveRoll < (seamTakesNote ? 85 : 35)
@@ -12045,7 +12059,7 @@ enum GraphFuzzerGenerator {
 			let gadgetName = "\(prefix)Copy1Gadget"
 			// Every type of this draw is named `Copy1…`, so that the renaming that moves type names across wrapper names gives
 			// them one letter (it reads the letters and one digit after the prefix): the order of `Copy1Inner`'s builders by
-			// label, which its two hole types' names spell, sanctioned (`seamBuilderOrderReason`), then never moves.
+			// label, which its two hole types' names spell, then never moves.
 			let logger = instantiable("Copy1Logger", module: .seamModule)
 			let loggerProperty = PropertyDeclaration(attribute: "@Instantiated", label: "copyLogger", type: logger.name)
 			let userProfile = instantiable("Copy1UserProfile", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "copyUserService", type: "any \(userServiceName)")])
@@ -16922,16 +16936,50 @@ struct GraphFuzzerOutcomeDifference: Equatable {
 		case mockConfigurationFieldPresence = "which configuration fields its generated mock has"
 		case dependencyTreeCode = "its generated dependency tree code"
 		/// A dependency tree file's code holds the same items of its lists in another order, under a renaming that reorders
-		/// type names or labels: the order of the lists SafeDI sorts by label, such as a seam's builders and pass-throughs.
-		/// Compared with the items of each list and each block sorted, recursively (`listsInCanonicalOrder(of:)`), so only
-		/// siblings within one list or one block may move: a seam's builders and pass-throughs, the declarations and cases
-		/// of its builders, and the statements that bind its values, across line boundaries too. Only while that code, with its
-		/// renaming undone, compiles with the graph and ends its value comparison as the graph's own does; otherwise the
-		/// difference is the file's code (`GraphFuzzerToolRuns.renamedGraphFailures(refutingOrderOf:)`). That check alone
-		/// judges what the sorted form also finds equal: a statement moved between two `case` bodies of one `switch`, and
-		/// swapped unlabeled arguments.
+		/// type names or labels, and some of that order is not shown to be a sort by label
+		/// (`dependencyTreeSortedListOrder`), such as the unlabeled values that a carrier's member takes. Compared with the
+		/// items of each list and each block sorted, recursively (`listsInCanonicalOrder(of:)`), so only siblings within one
+		/// list or one block may move: a seam's builders and pass-throughs, the declarations and cases of its builders, and
+		/// the statements that bind its values, across line boundaries too. Only while that code, with its renaming undone,
+		/// compiles with the graph and ends its value comparison as the graph's own does; otherwise the difference is the
+		/// file's code (`GraphFuzzerToolRuns.renamedGraphFailures(refutingOrderOf:)`). That check alone judges what the
+		/// sorted form also finds equal: a statement moved between two `case` bodies of one `switch`, and swapped unlabeled
+		/// arguments.
 		case dependencyTreeListOrder = "the order of the label-sorted lists in its generated dependency tree code"
+		/// `dependencyTreeListOrder` where every two items that moved are sorted by label in each outcome, by the labels its
+		/// own names give (`differOnlyInListsSortedByLabel(_:_:under:)`): a seam's builders and pass-throughs, and what is
+		/// written for each of them.
+		case dependencyTreeSortedListOrder = "the order by label of the lists in its generated dependency tree code"
+		/// `dependencyTreeSortedListOrder` of a generated mock file, where the two known reasons do not explain the
+		/// difference: a seam's own mock takes a builder for each place its tree cannot fill, sorted among its parameters by
+		/// label.
+		case mockSortedListOrder = "the order by label of the lists in its generated mock code"
 		case warnings = "its warnings"
+
+		/// Whether the difference is only the order that a sort of equivalent parameters by label gives each naming, which
+		/// `CLAUDE.md`'s "What may follow names" allows, so that a renamed graph that differs so has not failed. Each of
+		/// these is a difference only after both outcomes were found sorted.
+		var isSortByLabel: Bool {
+			switch self {
+			case .mockParameterAndFieldOrder, .dependencyTreeSortedListOrder, .mockSortedListOrder:
+				true
+			case .verdict, .diagnostics, .generatedFileNames, .unreadTypeComments, .mockCode, .mockConfigurationCode, .mockConfigurationFieldPresence, .dependencyTreeCode, .dependencyTreeListOrder, .warnings:
+				false
+			}
+		}
+
+		/// The aspect of the file's code as a whole, where this aspect says that the file's lists hold the same items in
+		/// another order, which a compile and a comparison by value can refute, or `nil`.
+		var codeAspectIfOrderIsRefuted: Aspect? {
+			switch self {
+			case .dependencyTreeListOrder, .dependencyTreeSortedListOrder:
+				.dependencyTreeCode
+			case .mockSortedListOrder:
+				.mockCode
+			case .verdict, .diagnostics, .generatedFileNames, .unreadTypeComments, .mockCode, .mockConfigurationCode, .mockParameterAndFieldOrder, .mockConfigurationFieldPresence, .dependencyTreeCode, .warnings:
+				nil
+			}
+		}
 	}
 
 	let aspect: Aspect
@@ -16949,10 +16997,10 @@ struct GraphFuzzerOutcomeDifference: Equatable {
 	}
 
 	/// The aspects of the difference between `code` and `otherCode`, the code of the generated file named `fileName` in
-	/// each outcome: one for each known reason a mock file's difference shows, the order of a dependency tree file's
-	/// label-sorted lists where `renaming` reorders type names or labels and nothing but order differs
-	/// (`dependencyTreeListOrder`), or, when anything else differs, the aspect of the file's code as a whole, which no
-	/// shape that names a reason documents.
+	/// each outcome: one for each known reason a mock file's difference shows, the order of the file's lists where
+	/// `renaming` reorders type names or labels and nothing but order differs (`dependencyTreeListOrder`,
+	/// `dependencyTreeSortedListOrder`, `mockSortedListOrder`), or, when anything else differs, the aspect of the file's
+	/// code as a whole, which no shape that names a reason documents.
 	static func aspects(ofCodeInFileNamed fileName: String, code: String, otherCode: String, comparedBy mockDifference: GraphFuzzerMockDifference, renaming: GraphFuzzerRenaming?) -> [Aspect] {
 		let codeAspect: Aspect = if fileName.hasSuffix("+SafeDIMock.swift") {
 			.mockCode
@@ -16961,12 +17009,11 @@ struct GraphFuzzerOutcomeDifference: Equatable {
 		} else {
 			.dependencyTreeCode
 		}
+		// A renaming of file names alone moves no label sort, so it never explains a difference of order.
+		let renamingOfSortedNames = renaming.flatMap { $0.changesOrderOfTypeNames || $0.reversesLabels ? $0 : nil }
 		guard codeAspect != .dependencyTreeCode else {
-			// A renaming of file names alone moves no label sort, so it never explains a difference of order.
-			guard let renaming, renaming.changesOrderOfTypeNames || renaming.reversesLabels, listsInCanonicalOrder(of: code) == listsInCanonicalOrder(of: otherCode) else {
-				return [codeAspect]
-			}
-			return [.dependencyTreeListOrder]
+			guard let renamingOfSortedNames, listsInCanonicalOrder(of: code) == listsInCanonicalOrder(of: otherCode) else { return [codeAspect] }
+			return [differOnlyInListsSortedByLabel(code, otherCode, under: renamingOfSortedNames) ? .dependencyTreeSortedListOrder : .dependencyTreeListOrder]
 		}
 		let reasons = mockDifference.reasons(forDifferenceBetween: code, and: otherCode).map { reason -> Aspect in
 			switch reason {
@@ -16976,7 +17023,10 @@ struct GraphFuzzerOutcomeDifference: Equatable {
 				.mockConfigurationFieldPresence
 			}
 		}
-		return reasons.isEmpty ? [codeAspect] : reasons
+		guard reasons.isEmpty else { return reasons }
+		// What a mock sorts by other labels is judged above, by the lists that a mock sorts.
+		guard codeAspect == .mockCode, let renamingOfSortedNames, differOnlyInListsSortedByLabel(code, otherCode, under: renamingOfSortedNames, onlyByLabelsNamingTypes: true) else { return [codeAspect] }
+		return [.mockSortedListOrder]
 	}
 
 	/// `code` with the items of each of its lists and blocks in sorted order: each balanced `(…)`, `[…]` and generic `<…>`
@@ -16996,18 +17046,42 @@ struct GraphFuzzerOutcomeDifference: Equatable {
 	/// verification makes no such check. A run of whitespace that holds a newline reads as one space inside a list.
 	static func listsInCanonicalOrder(of code: String) -> String {
 		var canonicalizer = GraphFuzzerListOrderCanonicalizer(characters: Array(code))
-		return canonicalizer.sequence()
+		return canonicalizer.sequence().canonical
+	}
+
+	/// Whether `code` and `otherCode` hold the same items in each of their lists and blocks
+	/// (`listsInCanonicalOrder(of:)`), and every list whose items stand in another order in the two is sorted by label in
+	/// each: in `code` by the labels it spells, and in `otherCode` by those the graph that `renaming` renamed spells. The
+	/// functions a body declares follow the items that call them instead. That is all a sort by label can
+	/// change: a list in an order that no sort by label gives, in either of the two, is another difference, as is one whose
+	/// items have no label.
+	/// - Parameter onlyByLabelsNamingTypes: Whether a label must hold a type's name to move an item, as a builder's does.
+	static func differOnlyInListsSortedByLabel(_ code: String, _ otherCode: String, under renaming: GraphFuzzerRenaming, onlyByLabelsNamingTypes: Bool = false) -> Bool {
+		var canonicalizer = GraphFuzzerListOrderCanonicalizer(characters: Array(code))
+		var otherCanonicalizer = GraphFuzzerListOrderCanonicalizer(characters: Array(otherCode))
+		let text = canonicalizer.sequence()
+		let otherText = otherCanonicalizer.sequence()
+		return text.canonical == otherText.canonical && GraphFuzzerListOrderCanonicalizer.listsThatMovedAreSortedByLabel(text, otherText, under: renaming, onlyByLabelsNamingTypes: onlyByLabelsNamingTypes)
 	}
 }
 
-/// Puts a generated file's lists and blocks in canonical order (`GraphFuzzerOutcomeDifference.listsInCanonicalOrder(of:)`).
+/// Puts a generated file's lists and blocks in canonical order (`GraphFuzzerOutcomeDifference.listsInCanonicalOrder(of:)`),
+/// and keeps the order each of them had (`Text.lists`).
 private struct GraphFuzzerListOrderCanonicalizer {
+	/// A part of a file in canonical form, with the lists and blocks it holds, each in the file's own order.
+	struct Text {
+		var canonical = ""
+		var lists = [[Text]]()
+		/// The part as the file spells it.
+		var source = ArraySlice<Character>()
+	}
+
 	let characters: [Character]
 	var index = 0
 
 	/// The text from `index` to the end, its groups and blocks in canonical form.
-	mutating func sequence() -> String {
-		var text = ""
+	mutating func sequence() -> Text {
+		var text = Text()
 		while index < characters.count {
 			appendNext(to: &text)
 		}
@@ -17016,23 +17090,24 @@ private struct GraphFuzzerListOrderCanonicalizer {
 
 	/// Appends the character at `index`, or the canonical form of the group or block it opens, to `text`, and moves past
 	/// it. A run of whitespace that holds a newline is appended as one space.
-	private mutating func appendNext(to text: inout String) {
+	private mutating func appendNext(to text: inout Text) {
 		let character = characters[index]
 		if let closer = closer(openedAt: index) {
 			let start = index
 			index += 1
-			if let contents = closer == "}" ? block(isArgumentNamedByLabel: text.hasSuffix(": ")) : group(closedBy: closer) {
-				text += "\(character)\(contents)\(closer)"
+			if let contents = closer == "}" ? block(isArgumentNamedByLabel: text.canonical.hasSuffix(": ")) : group(closedBy: closer) {
+				text.canonical += "\(character)\(contents.map(\.canonical).sorted().joined(separator: closer == "}" ? "; " : ", "))\(closer)"
+				text.lists.append(contents)
 				return
 			}
 			// Not a group: the opener is text, and the scan resumes after it.
 			index = start + 1
-			text.append(character)
+			text.canonical.append(character)
 		} else if character.isWhitespace {
 			let run = whitespaceRun()
-			text += run.contains(where: \.isNewline) ? " " : run
+			text.canonical += run.contains(where: \.isNewline) ? " " : run
 		} else {
-			text.append(character)
+			text.canonical.append(character)
 			index += 1
 		}
 	}
@@ -17064,21 +17139,26 @@ private struct GraphFuzzerListOrderCanonicalizer {
 		}
 	}
 
-	/// The items of the group whose opener `index` follows, sorted and joined, with `index` moved past `closer`; or `nil`
+	/// The items of the group whose opener `index` follows, in their order, with `index` moved past `closer`; or `nil`
 	/// where no `closer` balances it: a generic argument list ends at a newline or a brace.
-	private mutating func group(closedBy closer: Character) -> String? {
-		var items = [String]()
-		var item = ""
+	private mutating func group(closedBy closer: Character) -> [Text]? {
+		var items = [Text]()
+		var item = Text()
+		var start = index
+		func endedItem() -> Text {
+			Self.trimmed(item, source: characters[start..<index])
+		}
 		while index < characters.count {
 			let character = characters[index]
 			if character == closer, closer != ">" || characters[index - 1] != "-" {
+				items.append(endedItem())
 				index += 1
-				items.append(item.trimmingCharacters(in: .whitespaces))
-				return items.sorted().joined(separator: ", ")
+				return items
 			} else if character == "," {
-				items.append(item.trimmingCharacters(in: .whitespaces))
-				item = ""
+				items.append(endedItem())
+				item = Text()
 				index += 1
+				start = index
 			} else if ")]}".contains(character) || (closer == ">" && (character == "{" || character.isNewline)) {
 				return nil
 			} else {
@@ -17088,40 +17168,68 @@ private struct GraphFuzzerListOrderCanonicalizer {
 		return nil
 	}
 
-	/// The items of the block whose `{` `index` follows, an `#if` region joined into one, sorted and joined, with `index`
+	/// The items of the block whose `{` `index` follows, an `#if` region joined into one, in their order, with `index`
 	/// moved past its `}`; or `nil` where no `}` balances it. A block passed under an argument label
 	/// (`isArgumentNamedByLabel`) may be a caller's closure for a carrier's member, whose parameter names are sorted.
-	private mutating func block(isArgumentNamedByLabel: Bool = false) -> String? {
-		var items = [String]()
-		var item = ""
+	private mutating func block(isArgumentNamedByLabel: Bool = false) -> [Text]? {
+		var items = [Text]()
+		var item = Text()
+		var start = index
+		func endedItem() -> Text {
+			Self.trimmed(item, source: characters[start..<index])
+		}
 		while index < characters.count {
 			let character = characters[index]
 			if character == "}" {
+				items.append(endedItem())
 				index += 1
-				items.append(item.trimmingCharacters(in: .whitespaces))
 				if isArgumentNamedByLabel, let first = items.first {
 					items[0] = Self.carrierMemberClosureParametersInCanonicalOrder(of: first)
 				}
-				return Self.joiningRegions(of: items.filter { !$0.isEmpty }).sorted().joined(separator: "; ")
+				return Self.joiningRegions(of: Self.joiningComments(of: items.filter { !$0.canonical.isEmpty }))
 			} else if character == ";" {
-				items.append(item.trimmingCharacters(in: .whitespaces))
-				item = ""
+				items.append(endedItem())
+				item = Text()
 				index += 1
+				start = index
 			} else if character == ")" || character == "]" {
 				return nil
 			} else if character.isWhitespace {
+				let end = index
 				let run = whitespaceRun()
 				if run.contains(where: \.isNewline) {
-					items.append(item.trimmingCharacters(in: .whitespaces))
-					item = ""
+					items.append(Self.trimmed(item, source: characters[start..<end]))
+					item = Text()
+					start = index
 				} else {
-					item += run
+					item.canonical += run
 				}
 			} else {
 				appendNext(to: &item)
 			}
 		}
 		return nil
+	}
+
+	private static func trimmed(_ text: Text, source: ArraySlice<Character>) -> Text {
+		Text(canonical: text.canonical.trimmingCharacters(in: .whitespaces), lists: text.lists, source: source)
+	}
+
+	/// `items` with each comment on a line of its own joined to the declaration it stands above, behind its text.
+	private static func joiningComments(of items: [Text]) -> [Text] {
+		var joined = [Text]()
+		var comments = [Text]()
+		for item in items {
+			if item.canonical.hasPrefix("//") {
+				comments.append(item)
+			} else {
+				var item = item
+				item.canonical = ([item] + comments).map(\.canonical).joined(separator: "; ")
+				joined.append(item)
+				comments = []
+			}
+		}
+		return joined + comments
 	}
 
 	/// `item`, the first item of a closure passed under an argument label, with the names of its parameter clause sorted
@@ -17132,11 +17240,12 @@ private struct GraphFuzzerListOrderCanonicalizer {
 	/// follow names" allows. No other list is touched: a closure whose names are not of that form, or that is not passed
 	/// under a label, keeps its order, and swapped names are left to the compile and value check, as swapped unlabeled
 	/// arguments are.
-	private static func carrierMemberClosureParametersInCanonicalOrder(of item: String) -> String {
-		guard let inRange = item.range(of: " in"), inRange.upperBound == item.endIndex || item[inRange.upperBound] == " " else {
+	private static func carrierMemberClosureParametersInCanonicalOrder(of item: Text) -> Text {
+		let text = item.canonical
+		guard let inRange = text.range(of: " in"), inRange.upperBound == text.endIndex || text[inRange.upperBound] == " " else {
 			return item
 		}
-		let names = item[..<inRange.lowerBound].components(separatedBy: ", ")
+		let names = text[..<inRange.lowerBound].components(separatedBy: ", ")
 		guard names.count > 1,
 		      names.allSatisfy({ name in name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" } && name.first?.isLetter == true }),
 		      let payloadName = names.first(where: { $0.contains("_") }).map({ String($0.prefix { $0 != "_" }) }),
@@ -17144,16 +17253,188 @@ private struct GraphFuzzerListOrderCanonicalizer {
 		else {
 			return item
 		}
-		return names.sorted().joined(separator: ", ") + item[inRange.lowerBound...]
+		// Each name reads as the argument label its value has.
+		return Text(canonical: names.sorted().joined(separator: ", ") + text[inRange.lowerBound...], lists: [names.map { Text(canonical: "\($0.dropFirst(payloadName.count + 1)): \($0)") }] + item.lists, source: item.source)
 	}
 
+	/// Whether every list of `text` whose items stand in another order in `otherText`, whose canonical form is the same, is
+	/// one that both sort by label: `text` by the labels it spells, and `otherText` by those labels as `renaming` spells
+	/// them.
+	/// - Parameter onlyByLabelsNamingTypes: Whether a label must hold a type's name to move an item, as a builder's does.
+	static func listsThatMovedAreSortedByLabel(_ text: Text, _ otherText: Text, under renaming: GraphFuzzerRenaming, onlyByLabelsNamingTypes: Bool) -> Bool {
+		zip(text.lists, otherText.lists).allSatisfy { items, otherItems in
+			var positions = Dictionary(grouping: otherItems.indices, by: { otherItems[$0].canonical }).mapValues { Array($0.reversed()) }
+			let otherPositions = items.compactMap { positions[$0.canonical]?.popLast() }
+			guard otherPositions.count == items.count,
+			      zip(items, otherPositions).allSatisfy({ listsThatMovedAreSortedByLabel($0, otherItems[$1], under: renaming, onlyByLabelsNamingTypes: onlyByLabelsNamingTypes) })
+			else { return false }
+			return otherPositions == otherPositions.sorted()
+				|| moveIsSortByLabel(of: items, toPositions: otherPositions, in: otherItems, under: renaming, onlyByLabelsNamingTypes: onlyByLabelsNamingTypes)
+		}
+	}
+
+	/// Whether `items`, each of which stands at its position of `otherPositions` in `otherItems`, moved there as a sort of
+	/// both by label moves them. Two items are compared by the label each declares or passes, or else by the builder's
+	/// label each reads, which is what a statement for each of a list's builders follows, and two functions of one body by
+	/// where that body first calls each (`functionPlacesByFirstUse(in:)`). Two items that moved past each other must be in
+	/// order in each naming, and two arguments that didn't must not have to: where a sort moves some labels of one kind, it
+	/// moves each of that kind whose order the renaming reverses. In a mock file, a sort moves the items of one group.
+	private static func moveIsSortByLabel(of items: [Text], toPositions otherPositions: [Int], in otherItems: [Text], under renaming: GraphFuzzerRenaming, onlyByLabelsNamingTypes: Bool) -> Bool {
+		let functionPlaces = functionPlacesByFirstUse(in: items)
+		let otherFunctionPlaces = functionPlacesByFirstUse(in: otherItems)
+		let keys = items.indices.map { position in
+			if let place = functionPlaces[position], let otherPlace = otherFunctionPlaces[otherPositions[position]] {
+				[SortKey(kind: .functionPlace, name: String(format: "%09d", place), otherName: String(format: "%09d", otherPlace))]
+			} else {
+				Self.keys(of: items[position].canonical, under: renaming)
+			}
+		}
+		let pairs = items.indices.flatMap { first in items.indices.dropFirst(first + 1).map { (first, $0) } }
+		var kindsThatMoved = Set<SortKey.Kind>()
+		for (first, second) in pairs where otherPositions[first] > otherPositions[second] {
+			guard let (kind, nextKind) = keys[first].lazy.flatMap({ key in keys[second].map { (key, $0) } }).first(where: { key, nextKey in
+				(key.kind.namesTypes || nextKey.kind.namesTypes || !onlyByLabelsNamingTypes) && key.kind.sortsAmong(nextKey.kind) && key.isReversed(with: nextKey)
+			}).map({ ($0.kind, $1.kind) }) else { return false }
+			if kind == nextKind || onlyByLabelsNamingTypes {
+				kindsThatMoved.formUnion([kind, nextKind])
+			}
+		}
+		// A mock's parameters stand in groups, each sorted apart, such as the values that its tree needs and what it
+		// receives: two of them stay in order where nothing moves across a place between them. The code doesn't say where a
+		// group ends, so an item that stays at the edge of its group where a sort would move it reads as one of the next.
+		let groupEnds = onlyByLabelsNamingTypes ? items.indices.filter { end in items.indices.prefix(end + 1).allSatisfy { otherPositions[$0] <= end } } : []
+		return !pairs.contains { first, second in
+			otherPositions[first] < otherPositions[second] && !groupEnds.contains { first <= $0 && $0 < second } && keys[first].contains { key in
+				key.kind.sortsWholeLists && kindsThatMoved.contains(key.kind) && keys[second].contains { nextKey in
+					(onlyByLabelsNamingTypes ? kindsThatMoved.contains(nextKey.kind) && key.kind.sortsAmong(nextKey.kind) : nextKey.kind == key.kind) && key.isReversed(with: nextKey)
+				}
+			}
+		}
+	}
+
+	/// What a list may sort an item by, in the graph's own names and in the renamed graph's.
+	private struct SortKey {
+		enum Kind {
+			/// The label of an argument or a parameter, which names no type.
+			case argumentLabel
+			/// The label of an argument or a parameter, which holds a type's name.
+			case argumentLabelNamingType
+			/// The name that a declaration, a `case` or an assignment gives, which holds no type's name.
+			case declaredName
+			/// The name that a declaration, a `case` or an assignment gives, which holds a type's name.
+			case declaredNameNamingType
+			/// The label of the first builder that the item reads.
+			case builderRead
+			/// Where a body first calls the function that the item declares.
+			case functionPlace
+
+			/// Whether a sort by keys of this kind sorts a whole list: the statements and declarations of a body stand in runs,
+			/// each sorted apart.
+			var sortsWholeLists: Bool {
+				switch self {
+				case .argumentLabel, .argumentLabelNamingType:
+					true
+				case .declaredName, .declaredNameNamingType, .builderRead, .functionPlace:
+					false
+				}
+			}
+
+			/// Whether one sort can order keys of this kind among keys of `kind`: a mock sorts a builder it takes, whose
+			/// label names a type, among its other parameters.
+			func sortsAmong(_ kind: Kind) -> Bool {
+				switch self {
+				case .argumentLabel, .argumentLabelNamingType:
+					kind == .argumentLabel || kind == .argumentLabelNamingType
+				case .declaredName, .declaredNameNamingType:
+					kind == .declaredName || kind == .declaredNameNamingType
+				case .builderRead, .functionPlace:
+					kind == self
+				}
+			}
+
+			/// Whether keys of this kind can follow nothing but the names of types.
+			var namesTypes: Bool {
+				switch self {
+				case .argumentLabelNamingType, .declaredNameNamingType, .builderRead, .functionPlace:
+					true
+				case .argumentLabel, .declaredName:
+					false
+				}
+			}
+		}
+
+		let kind: Kind
+		let name: String
+		let otherName: String
+
+		/// Whether this key sorts before `nextKey` in the graph's own names and after it in the renamed graph's.
+		func isReversed(with nextKey: SortKey) -> Bool {
+			name < nextKey.name && nextKey.otherName < otherName
+		}
+	}
+
+	/// The label `item` declares or passes, and the label of the first builder it reads, where it has them.
+	private static func keys(of item: String, under renaming: GraphFuzzerRenaming) -> [SortKey] {
+		func name(matching expression: NSRegularExpression) -> String? {
+			expression.firstMatch(in: item, range: NSRange(item.startIndex..., in: item)).flatMap { Range($0.range(at: 1), in: item) }.map { String(item[$0]) }
+		}
+		func key(_ kind: SortKey.Kind, _ kindNamingType: SortKey.Kind, _ expression: NSRegularExpression) -> SortKey? {
+			name(matching: expression).map { name in
+				let namesType = name.range(of: "[Ss][0-9]+_", options: .regularExpression) != nil
+				return SortKey(kind: namesType ? kindNamingType : kind, name: name, otherName: renaming.renamingName(name))
+			}
+		}
+		return [
+			key(.argumentLabel, .argumentLabelNamingType, argumentLabelExpression),
+			key(.declaredName, .declaredNameNamingType, declaredNameExpression),
+			key(.builderRead, .builderRead, builderLabelExpression),
+		].compactMap(\.self)
+	}
+
+	/// For each function that `items` declares, by its position among them, its place in the order in which the other items
+	/// first call them, each function's own calls directly behind it: the order in which the tool writes a function for
+	/// each of a list's builders. A function that nothing there calls has no place.
+	private static func functionPlacesByFirstUse(in items: [Text]) -> [Int: Int] {
+		func matches(of expression: NSRegularExpression, in text: String) -> [String] {
+			expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range(at: 1), in: text).map { String(text[$0]) } }
+		}
+		let functionNames = items.map { matches(of: functionNameExpression, in: $0.canonical).first }
+		let positions = Dictionary(items.indices.compactMap { position in functionNames[position].map { ($0, position) } }, uniquingKeysWith: { first, _ in first })
+		guard !positions.isEmpty else { return [:] }
+		var places = [Int: Int]()
+		var unread = items.indices.filter { functionNames[$0] == nil }.reversed().map(\.self)
+		while let position = unread.popLast() {
+			if functionNames[position] != nil {
+				guard places[position] == nil else { continue }
+				places[position] = places.count
+			}
+			unread += matches(of: calledNameExpression, in: String(items[position].source)).compactMap { positions[$0] }.reversed()
+		}
+		return places
+	}
+
+	private static let functionNameExpression = try! NSRegularExpression(pattern: "^(?:(?:@[A-Za-z]+(?:\\([a-z]+\\))?|nonisolated) )*func ([A-Za-z0-9_]+)")
+	private static let calledNameExpression = try! NSRegularExpression(pattern: "(?<![A-Za-z0-9_.])(__safeDI_[A-Za-z0-9_]+)(?![A-Za-z0-9_])")
+
+	/// The name a declaration, a `case` or an assignment to `self` gives, without the prefix of a generated name.
+	private static let declaredNameExpression = try! NSRegularExpression(pattern: "^(?:(?:(?:@[A-Za-z]+|public|package|internal|private|static|final|nonisolated) )*(?:let|var|func|struct|enum|class|case let|case) |self\\.)[.`]?(?:__safeDI_|SafeDI(?:Sendable)?Scope_)?([A-Za-z0-9_]+)")
+
+	/// The label of an argument or a parameter, without the prefix of a generated name.
+	private static let argumentLabelExpression = try! NSRegularExpression(pattern: "^`?(?:__safeDI_)?([A-Za-z0-9_]+)`?(?: [A-Za-z0-9_]+)?:")
+
+	/// The label of a builder a seam's caller hands it, which begins with its place's type name in lowercase.
+	private static let builderLabelExpression = try! NSRegularExpression(pattern: "(?<![A-Za-z0-9])(s[0-9]+_[A-Za-z0-9_]*Builder)(?![A-Za-z0-9_])")
+
 	/// `items` with each `#if` item and those after it up to its `#endif` joined into one, in their order.
-	private static func joiningRegions(of items: [String]) -> [String] {
-		var joined = [String]()
-		var region = [String]()
+	private static func joiningRegions(of items: [Text]) -> [Text] {
+		var joined = [Text]()
+		var region = [Text]()
 		var depth = 0
+		func joinedRegion() -> Text {
+			Text(canonical: region.map(\.canonical).joined(separator: "; "), lists: region.flatMap(\.lists), source: ArraySlice(region.map(\.source).joined(separator: "\n")))
+		}
 		for item in items {
-			if item.hasPrefix("#if") {
+			if item.canonical.hasPrefix("#if") {
 				depth += 1
 			}
 			if depth > 0 {
@@ -17161,10 +17442,10 @@ private struct GraphFuzzerListOrderCanonicalizer {
 			} else {
 				joined.append(item)
 			}
-			if item.hasPrefix("#endif"), depth > 0 {
+			if item.canonical.hasPrefix("#endif"), depth > 0 {
 				depth -= 1
 				if depth == 0 {
-					joined.append(region.joined(separator: "; "))
+					joined.append(joinedRegion())
 					region = []
 				}
 			}
@@ -17312,9 +17593,9 @@ enum GraphFuzzerToolOutcome: Equatable {
 	/// `SendableInstantiator<X>` to fix."), which SafeDI lists in source order, so a file-name reversal reorders them,
 	/// and of the lists a merged fill finding prints, in name
 	/// order: the seams whose calls present its places ("which `Mid` builds where it calls `Hub` and `Hub2`, but"), the
-	/// seams a remedy names ("Declare `@Received let tag: Tag` on `Hub` and `Hub2`, so SafeDI hands it to the builders"), its
-	/// fulfil remedies ("declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its
-	/// SafeDI dependencies, so `Mid` fills the builders itself, and declare … that fulfills `Gadget` …", `boundByPassingUpSeam`),
+	/// seams a remedy names ("Declare `@Received let tag: Tag` on `Hub` and `Hub2`, so SafeDI hands it to the builders"), the
+	/// types whose fills a remedy moves ("move the types that fulfill `Api` and `Gadget`, and the types they instantiate, to
+	/// module `Middle` …", `remedyOfMovingFills`),
 	/// and, where a declaration hides a value on the paths to a call that re-enters a seam
 	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares between the builder
 	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which
@@ -17337,8 +17618,6 @@ enum GraphFuzzerToolOutcome: Equatable {
 		// and the seam whose tree holds it, where the message names them.
 		let place = "`[^`]*`’s `[^`]*`(?: \\(`[^`]*` of `[^`]*`\\))?(?: in `[^`]*`’s tree)?"
 		let separator = "(?:, and |, | and )"
-		// A remedy that fulfills one type of a merged fill finding's places.
-		let fulfillRemedy = "declare an @Instantiable type that fulfills `[^`]*` in (?:module `[^`]*`|this module) or a module it lists among its SafeDI dependencies, so `[^`]*` fills the builders? itself"
 		// A clause of a declaration that hides a value between its places and a call that re-enters a seam: a call of
 		// the seam itself, or of a seam that builds it, such as one that passes its place up.
 		let reenteringCallClause = "`[^`]*` declares between the builders? for \(place)(?:\(separator)\(place))* and the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
@@ -17351,7 +17630,7 @@ enum GraphFuzzerToolOutcome: Equatable {
 			("(?<=builder for |builders for |takes for )\(place)(?:(?:, and |, | and )\(place))+", place),
 			("(?<= calls | call of )`[^`]*`(?:\(separator)`[^`]*`)+(?=, but |, because )", backtickedItem),
 			("(?<= on )`[^`]*`(?:\(separator)`[^`]*`)+(?=, so SafeDI hands )", backtickedItem),
-			("\(fulfillRemedy)(?:\(separator)\(fulfillRemedy))+", fulfillRemedy),
+			("(?<=ove the types that fulfill )`[^`]*`(?:\(separator)`[^`]*`)+(?=, and the types they instantiate, to )", backtickedItem),
 			("(?<=, which )\(reenteringCallClause)(?:\(separator)\(reenteringCallClause))+(?=, but )", reenteringCallClause),
 			("(?<=cannot hand it |cannot hand them )`[^`]*`’s(?:\(separator)`[^`]*`’s)+(?= values)", "`[^`]*`’s"),
 			// The error about a value a fill's seam, opened again, loses (`fieldOfReenteringPlace`): the types the places carry
@@ -17840,15 +18119,10 @@ struct GraphFuzzerResult {
 	/// oracle, whose failure `knownIssue` documents: counts of what passing graphs show (the spellings the long run
 	/// counts, the shapes of the seam smoke batch) count it as passing while the builder structs and the leak fix it awaits
 	/// are not built.
-	/// - Parameter builderOrder: The shape of the builder label sort alone, which orders a seam's builders by label, as its
-	///   seed's entry lists it, or `nil`. A difference of a renamed graph it documents passes too, since the order is
-	///   sanctioned and the graph exercises its shapes as any graph does; the caller passes no other shape, so that no other
-	///   difference of a renamed graph passes.
-	func passes(butForRetentionDocumentedBy knownIssue: GraphFuzzerKnownIssue?, butForBuilderOrderDocumentedBy builderOrder: GraphFuzzerKnownIssue? = nil) -> Bool {
+	func passes(butForRetentionDocumentedBy knownIssue: GraphFuzzerKnownIssue?) -> Bool {
 		([failure] + laterFailures).compactMap(\.self).allSatisfy { failure in
 			GraphFuzzerFailure.knownBuilderSurfaceKinds.contains(failure.kind)
 				|| [.seamRetainsWhatInlineFrees, .publicMockRetainsWhatKnownRightFrees].contains(failure.kind) && knownIssue?.matches(failure) == true
-				|| failure.kind == .renamedGraphDiffers && builderOrder?.matches(failure) == true
 		}
 	}
 
@@ -18581,9 +18855,8 @@ struct GraphFuzzerToolRuns {
 	/// (`GraphFuzzerOracle.holeBuilderNames(in:)`) without its second place of a hole are not all among those with it,
 	/// when the tool accepts both, or `nil`. Adding a place beneath a seam adds names and never changes one (the design's
 	/// output stability), so that a hand-written caller of the seam, or of a public mock, that names a case keeps
-	/// compiling; but for the shape the design accepts, a known issue: an internal consumer that passes up the places of a
-	/// second public mock of the hole's type names the builders it takes for the two mocks apart, after each called type.
-	/// Two calls of one public mock share one builder, so a second call only adds a case.
+	/// compiling. An internal consumer that passes up the places of two public mocks of one hole type takes one builder for
+	/// both, and two calls of one public mock share one builder too, so a second call only adds a case.
 	var holeNameStabilityFailure: GraphFuzzerFailure? {
 		guard case let .accepted(generatedFiles, _) = firstOutcome,
 		      let withoutSecondHolePlaceOutcome,
@@ -18937,7 +19210,7 @@ struct GraphFuzzerToolRuns {
 	/// A failure for each way a renamed graph, with its renaming undone, differs, in the order of the renamings: another
 	/// verdict, other diagnostics or warnings in any order (the tool sorts them by file, and the files are renamed),
 	/// each diagnostic's suggestions in any order, other generated file names, or the code of each generated file that
-	/// differs by more than the order of its extensions.
+	/// differs by more than the order of its extensions and of lists that each naming sorts by label (`isSortByLabel`).
 	var renamedGraphFailures: [GraphFuzzerFailure] {
 		renamedGraphFailures(refutingOrderOf: [:])
 	}
@@ -18946,13 +19219,15 @@ struct GraphFuzzerToolRuns {
 	/// difference of the order of its label-sorted lists that its code does not bear out: the code, with its renaming undone,
 	/// does not compile with the graph, or builds other values than the graph's own code
 	/// (`GraphFuzzerOracle.valueComparisons(of:isolatingValueGraphsOf:)`). Each such difference is the file's code
-	/// (`dependencyTreeCode`), with what refuted the order.
+	/// (`codeAspectIfOrderIsRefuted`), with what refuted the order.
 	func renamedGraphFailures(refutingOrderOf refutations: [Int: String]) -> [GraphFuzzerFailure] {
 		renamedOutcomes.enumerated().flatMap { index, renamed in
 			let (renaming, outcome) = renamed
-			return GraphFuzzerToolOutcome.differences(between: firstOutcome, and: outcome, comparingCode: .inAnyOrderOfExtensions, renaming: renaming, of: fixture).map { difference in
-				let refutation = difference.aspect == .dependencyTreeListOrder ? refutations[index] : nil
-				let reportedDifference = refutation == nil ? difference : GraphFuzzerOutcomeDifference(aspect: .dependencyTreeCode, fileName: difference.fileName)
+			return GraphFuzzerToolOutcome.differences(between: firstOutcome, and: outcome, comparingCode: .inAnyOrderOfExtensions, renaming: renaming, of: fixture).compactMap { difference -> GraphFuzzerFailure? in
+				let refutedAspect = refutations[index] == nil ? nil : difference.aspect.codeAspectIfOrderIsRefuted
+				let refutation = refutedAspect == nil ? nil : refutations[index]
+				let reportedDifference = refutedAspect.map { GraphFuzzerOutcomeDifference(aspect: $0, fileName: difference.fileName) } ?? difference
+				guard !reportedDifference.aspect.isSortByLabel else { return nil }
 				return GraphFuzzerFailure(
 					seed: fixture.seed,
 					kind: .renamedGraphDiffers,
@@ -18964,12 +19239,12 @@ struct GraphFuzzerToolRuns {
 	}
 
 	/// The index in `renamedOutcomes` and the generated files of each renamed graph the tool accepted whose code differs
-	/// from this graph's in the order of its label-sorted lists (`dependencyTreeListOrder`): code that, with its renaming
-	/// undone, must compile with this graph and build its values.
+	/// from this graph's in the order of its lists (`codeAspectIfOrderIsRefuted`): code that, with its renaming undone,
+	/// must compile with this graph and build its values.
 	var renamedOutcomesDifferingInListOrder: [(index: Int, generatedFiles: [String: String])] {
 		renamedOutcomes.enumerated().compactMap { index, renamed in
 			guard case let .accepted(generatedFiles, _) = renamed.outcome,
-			      GraphFuzzerToolOutcome.differences(between: firstOutcome, and: renamed.outcome, comparingCode: .inAnyOrderOfExtensions, renaming: renamed.renaming, of: fixture).contains(where: { $0.aspect == .dependencyTreeListOrder })
+			      GraphFuzzerToolOutcome.differences(between: firstOutcome, and: renamed.outcome, comparingCode: .inAnyOrderOfExtensions, renaming: renamed.renaming, of: fixture).contains(where: { $0.aspect.codeAspectIfOrderIsRefuted != nil })
 			else { return nil }
 			return (index, generatedFiles)
 		}
@@ -19976,9 +20251,10 @@ enum GraphFuzzerOracle {
 
 	/// The names generated code gives a hole's builders and places, which a hand-written caller spells: each label of a
 	/// parameter of a seam's generated initializer or a generated mock whose type names a scope of places (`SafeDIScope_…`,
-	/// `SafeDISendableScope_…`, or a public mock's `…MockScope_…`), as `<Type>(<label>:)`; each such
-	/// scope type an extension declares, as `<Type>.<scope>`; and each case of one, as `<Type>.<scope>.<case>`. A seam's
-	/// labels are read from the initializer only generated code calls, which every module generates, without their
+	/// `SafeDISendableScope_…`, or a public mock's `…MockScope_…`), or that takes a builder as a plain function (a label
+	/// that ends in `Builder`), as `<Type>(<label>:)`; each such scope type an extension declares, as `<Type>.<scope>`; and
+	/// each case of one, as `<Type>.<scope>.<case>`. A seam's labels are read from the initializer only generated code
+	/// calls, which every module generates, without their
 	/// `__safeDI_` prefix: they are the labels of the plain initializer a module that sets
 	/// `generatePlainDependencyTreeInitializers` generates beside it, which names the same builders. A builder struct's
 	/// members are read through the cases they are named for; a member without a case would need this reader extended.
@@ -19990,10 +20266,13 @@ enum GraphFuzzerOracle {
 			guard let match = expression.firstMatch(in: line, range: range), let capture = Range(match.range(at: 1), in: line) else { return nil }
 			return String(line[capture])
 		}
-		/// The label of `parameter`, `label: Type`, when its type names a scope of places, without a `__safeDI_` prefix.
+		/// The label of `parameter`, `label: Type`, when its type names a scope of places or when it is a builder's, whose
+		/// type is a function, without a `__safeDI_` prefix.
 		func builderLabel(of parameter: String) -> String? {
-			guard let colon = parameter.firstIndex(of: ":"), parameter[colon...].contains("Scope_") else { return nil }
-			return generatedOnlyLabel(of: parameter) ?? parameter[..<colon].trimmingCharacters(in: .whitespaces)
+			guard let colon = parameter.firstIndex(of: ":") else { return nil }
+			let label = generatedOnlyLabel(of: parameter) ?? parameter[..<colon].trimmingCharacters(in: .whitespaces)
+			let type = parameter[colon...]
+			return type.contains("Scope_") || label.hasSuffix("Builder") && type.contains("->") ? label : nil
 		}
 		var names = Set<String>()
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) {

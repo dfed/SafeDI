@@ -50,16 +50,17 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 		try await expectWork(of: { Self.screens($0, declaresPropertiesInReverse: false) }, waysAndForms: [12: [584, 19_312], 24: [2_336, 143_688], 48: [9_296, 1_094_008]])
 	}
 
-	/// The builders stand before the values here, so a way hands on more than one form of a label.
+	/// The builders stand before the values here.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWaysInProportionToTheSquareOfTheScreens_whenEachScreenDeclaresItsBuildersFirst() async throws {
-		try await expectWork(of: { Self.screens($0, declaresPropertiesInReverse: true) }, waysAndForms: [12: [1_296, 46_812], 24: [6_312, 421_220], 48: [26_796, 3_370_582]])
+		try await expectWork(of: { Self.screens($0, declaresPropertiesInReverse: true) }, waysAndForms: [12: [584, 19_280], 24: [2_336, 143_464], 48: [9_296, 1_093_400]])
 	}
 
 	/// Each of `count` halls makes a `Lamp` and opens one library type, of whose two rooms one makes a `Lamp` too. Beneath the
-	/// other room, the place is without the `Lamp` of the hall, so there is a way for each hall, and each holds a form for every
-	/// builder of the halls.
+	/// other room, the place is without the `Lamp` of the hall, so there is a way for each hall. Each way holds a form for every
+	/// builder that `Shop` declares before its hall, so the forms compared grow with the square of the halls, as they do for
+	/// siblings that lead to one place (`Documentation/Design/growth-debt.md`).
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsWaysInProportionToTheTypesThatMakeAValue_whenOneWayToThePlaceHandsItOnAndAnotherDoesNot() async throws {
@@ -70,16 +71,17 @@ struct SafeDIToolLibraryScreenModulesGrowthTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Expects no more than `waysAndForms`, today’s counts by the count of screens or halls, of the steps that find the ways to the places
-	/// and compare the forms that labels take on them. Every way holds a form for each builder that `Shell` declares, so the
+	/// Expects `waysAndForms`, by the count of screens or halls, of the steps that find the ways to the places and compare the forms that
+	/// labels take on them. Every way holds a form for each builder that `Shell` declares, so the
 	/// comparisons grow by one further factor, which goes once only the labels that differ between two ways are compared. A
-	/// smaller count beyond its limit ends the test, since the larger ones would take hours if the ways multiplied again.
+	/// smaller count beyond the one expected ends the test, since the larger ones would take hours if the ways multiplied again.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func expectWork(of app: (Int) -> [ModuleFixture], waysAndForms: KeyValuePairs<Int, [Int]>) async throws {
-		for (count, limits) in waysAndForms {
+		for (count, expected) in waysAndForms {
 			let work = try await countedWork(of: app(count))
 			let counts = [work[.findingSeamWays, default: 0], work[.comparingFormsOfSeamWays, default: 0]]
-			try #require(zip(counts, limits).allSatisfy { $0 > 0 && $0 <= $1 }, "\(count): \(counts)")
+			#expect(counts == expected, "\(count)")
+			try #require(zip(counts, expected).allSatisfy { $0 <= $1 }, "\(count)")
 		}
 	}
 

@@ -60,6 +60,53 @@ struct SafeDIToolLibraryPlaceLabelledLikeForwardedValueTests: ~Copyable {
 		""")
 	}
 
+	/// `Room` is forwarded a `lamp`, and `Hall`, which it opens and which opens it again, has a place labelled `lamp`. What
+	/// fills the place receives `Hall`’s builder for `Room`, so `Hall` builds that builder before the place.
+	@Test(arguments: LampReader.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPlaceTheBuilder_whenTypeThatOpensItsLoopIsForwardedValueOfThePlacesLabel(reader: LampReader, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.appWithLoopThatForwardsLabel(reader: reader), reversed: reversed, probe: """
+		{
+			let lamps = [PlainLamp(), PlainLamp(), PlainLamp()]
+			let room = Home().room.instantiate(lamps[0])
+			let hall = room.hall.instantiate()
+			let roomOfHall = hall.room.instantiate(lamps[1])
+			let lantern = hall.lamp as! Lantern
+			let roomOfLantern = lantern.room.instantiate(lamps[2])
+			let rooms = [room, roomOfHall, roomOfLantern]
+			return rooms.map { room in lamps.firstIndex { $0 === room.lamp } } + rooms.map { room in lamps.firstIndex { $0 === room.lampOfReader } } + rooms.map { ($0.hall.instantiate().lamp as? Lantern) == nil ? nil : 0 }
+		}()
+		""")
+	}
+
+	/// How the tree of the forwarded type reads what the type is forwarded.
+	enum LampReader: CaseIterable {
+		case required
+		case onlyIfAvailable
+		case underAnotherName
+
+		var declaration: String {
+			switch self {
+			case .required:
+				"@Received public let lamp: any Lamp"
+			case .onlyIfAvailable:
+				"@Received(onlyIfAvailable: true) public let lamp: (any Lamp)?"
+			case .underAnotherName:
+				#"@Received(fulfilledByDependencyNamed: "lamp", ofType: (any Lamp).self) public let light: any Lamp"#
+			}
+		}
+
+		/// The lamp that a `Cabin` was handed, read from `cabin`.
+		var lampOfCabin: String {
+			switch self {
+			case .required, .onlyIfAvailable:
+				"lamp"
+			case .underAnotherName:
+				"light"
+			}
+		}
+	}
+
 	/// Whose property is labelled `token`, as the value that `Panel` is forwarded.
 	enum TypeWithLabel: CaseIterable {
 		/// The place of `House`, a library type that the app’s root builds.
@@ -200,6 +247,49 @@ struct SafeDIToolLibraryPlaceLabelledLikeForwardedValueTests: ~Copyable {
 		@Instantiated public let street: Street
 	}
 	""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+
+	private static func appWithLoopThatForwardsLabel(reader: LampReader) -> LibraryOwnTreeApp {
+		let received = reader.declaration.components(separatedBy: " public let ")[1]
+		let label = received.components(separatedBy: ": ")[0]
+		return LibraryOwnTreeApp(name: "loop-that-forwards-the-places-label", text: """
+		// module: Kit package: Shop
+		public protocol Lamp: AnyObject, Sendable {}
+		public final class PlainLamp: Lamp {
+			public init() {}
+		}
+		@Instantiable
+		public final class Hall: Instantiable {
+			public init(room: Instantiator<Room>, lamp: any Lamp) { self.room = room; self.lamp = lamp }
+			@Instantiated public let room: Instantiator<Room>
+			@Instantiated public let lamp: any Lamp
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Room: Instantiable {
+			public init(hall: Instantiator<Hall>, lamp: any Lamp, cabin: Instantiator<Cabin>) { self.hall = hall; self.lamp = lamp; self.cabin = cabin }
+			@Instantiated public let hall: Instantiator<Hall>
+			@Forwarded public let lamp: any Lamp
+			@Instantiated public let cabin: Instantiator<Cabin>
+			public var lampOfReader: (any Lamp)? { cabin.instantiate().\(reader.lampOfCabin) }
+		}
+		@Instantiable
+		public final class Cabin: Instantiable {
+			public init(\(received)) { self.\(label) = \(label) }
+			\(reader.declaration)
+		}
+		// module: App package: Shop
+		import Kit
+		@Instantiable(fulfillingAdditionalTypes: [(any Lamp).self])
+		public final class Lantern: Instantiable, Lamp, @unchecked Sendable {
+			public init(room: Instantiator<Room>) { self.room = room }
+			@Received public let room: Instantiator<Room>
+		}
+		@Instantiable(isRoot: true)
+		public final class Home: Instantiable {
+			public init(room: Instantiator<Room>) { self.room = room }
+			@Instantiated public let room: Instantiator<Room>
+		}
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
 
 	private var filesToDelete: [URL]
 

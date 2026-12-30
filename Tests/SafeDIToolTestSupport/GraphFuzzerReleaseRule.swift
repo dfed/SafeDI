@@ -27,7 +27,8 @@ import Foundation
 /// Every rule asks the same of the graph besides what it explains, each time the graph is judged:
 /// - Each difference is one of a probe that calls what only generated code calls, `__safeDI_mock` or an initializer whose
 ///   labels begin with `__safeDI_`. One of a probe that calls what a person calls, or of the order in which the objects
-///   are created, is explained by no rule.
+///   are created, is explained by no rule. A lazily instantiated wrapper’s instance that is only created later is no
+///   difference here, as in every graph (`DifferentialValueComparison.differencesBeyondLaterLazyInstances`).
 /// - Each type such a probe calls also has a probe that calls it as a person does, and that one builds the same.
 /// - The older release offers no parameter to a person that this tree doesn’t (`GraphFuzzerReleaseVerdict.lostParameters`).
 /// - All of it holds for the graph with the properties of each type in reverse order too (`fixture(reversingPropertiesOf:)`).

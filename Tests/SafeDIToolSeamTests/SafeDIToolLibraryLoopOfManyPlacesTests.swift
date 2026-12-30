@@ -50,8 +50,8 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		}
 		// Fewer than four times as many for twice the kinds: each place is still told each label bound on its way. Which types the loop
 		// builds again is read once from its declarations, one for each kind of place of a type. The labels that a `Sendable` level takes
-		// are read once too, about a twentieth of the first count at each size.
-		#expect(steps == [[4_320, 3_070], [10_856, 7_068], [30_888, 19_168]])
+		// are read once too, a small part of the first count.
+		#expect(steps == [[4_320, 2_789], [10_856, 6_534], [30_888, 18_020]])
 	}
 
 	/// What a level that is passed along lacks is found in one walk of the loop for the levels of all its types. Followed for
@@ -64,7 +64,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(stepsRoundTheLoop(in: Self.loopOpenedAtEachType(ofTypes: typeCount, kindsOfPlace: 2)))
 		}
 		// Fewer than four times as many for twice the types: each round tells the places what every type of the loop binds.
-		#expect(steps == [[3_910, 1_706], [10_422, 4_650], [32_278, 15_146]])
+		#expect(steps == [[3_910, 1_517], [10_422, 4_173], [32_278, 13_709]])
 	}
 
 	/// Every type of the loop but the last declares a place of one kind, and the last makes more and more values before it leads back.
@@ -91,7 +91,7 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 		for cellarCount in [16, 32, 64] {
 			try await steps.append(self.steps([.hashingFormsOfSeamWays], in: Self.placeOpenedAgainByManyTypes(cellarCount)))
 		}
-		#expect(steps == [[2_176], [8_448], [33_280]])
+		#expect(steps == [[2_144], [8_384], [33_152]])
 	}
 
 	/// What the types on a way to a place bind is told with each way. The places beneath one level share those declarations, and
@@ -148,8 +148,8 @@ struct SafeDIToolLibraryLoopOfManyPlacesTests: ~Copyable {
 			try await steps.append(self.steps([.comparingDeclarationsOfPresentingCalls, .presentingPassedUpPlaces], in: Self.tour(ofScreens: screenCount)))
 		}
 		// Each of the N places compares what the N calls tell of the up to N screens above them. Finding the nearest declaration of
-		// each property adds 7% at 4 screens and 2% at 16.
-		#expect(steps == [[2_516, 17_866], [15_480, 98_894], [117_440, 629_974]])
+		// each property adds a few percent, less the more screens there are.
+		#expect(steps == [[1_451, 12_432], [8_747, 68_948], [65_579, 440_844]])
 	}
 
 	// MARK: Apps

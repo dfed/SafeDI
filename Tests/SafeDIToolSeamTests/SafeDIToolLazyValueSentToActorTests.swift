@@ -95,21 +95,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            return Hall(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
 		        }
 		        let hall: Hall = __safeDI_hall()
-		        func __safeDI_cachingBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
-		        }
-		        @Sendable nonisolated func __safeDI_cachingSendableBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingSendableCarrier<any Caching> {
-		            .init(shelfBuilder: { __safeDI_shelfBuilder_() }, shelfBuilder_Sendable: { __safeDI_cachingSendableBuilder_() })
-		        }
-		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
-		        }
 		        func __safeDI_shelf_() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_5F2B2D3CB28B85C8.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
-		            return Shelf(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder_(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder_())
+		            return Shelf(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_shelf(), __safeDI_cachingSendableBuilder: __safeDI_shelf_Sendable())
 		        }
 		        let shelf: Shelf = __safeDI_shelf_()
-		        self.init(hall: hall, shelf: shelf, configuration: configuration)
+		        let caching: any Caching = __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration })
+		        self.init(hall: hall, shelf: shelf, configuration: configuration, caching: caching)
 		    }
 		}
 		""", "Unexpected output \(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] ?? "")")
@@ -174,21 +166,13 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 		            return Hall(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder())
 		        }
 		        let hall: Hall = __safeDI_hall()
-		        func __safeDI_cachingBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
-		        }
-		        @Sendable nonisolated func __safeDI_cachingSendableBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingSendableCarrier<any Caching> {
-		            .init(shelfBuilder: { __safeDI_shelfBuilder_() }, shelfBuilder_Sendable: { __safeDI_cachingSendableBuilder_() })
-		        }
-		        @Sendable nonisolated func __safeDI_shelfBuilder_() -> __safeDI_Base_Shelf.__safeDI_CachingCarrier<any Caching> {
-		            .init(cache: { values_configuration, values_shelfBuilder, values_catalog in __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration }) })
-		        }
 		        func __safeDI_shelf_() -> Shelf {
 		            _ = Shelf.__safeDI_Shelf_5F2B2D3CB28B85C8.self // If this line does not compile, add the SafeDI plugin to the target that declares Shelf.
-		            return Shelf(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_cachingBuilder_(), __safeDI_cachingSendableBuilder: __safeDI_cachingSendableBuilder_())
+		            return Shelf(__safeDI_configuration: configuration, __safeDI_cachingBuilder: __safeDI_shelf(), __safeDI_cachingSendableBuilder: __safeDI_shelf_Sendable())
 		        }
 		        let shelf: Shelf = __safeDI_shelf_()
-		        self.init(hall: hall, shelf: shelf, configuration: configuration)
+		        let caching: any Caching = __safeDI_cache(configuration: SendableLazilyInstantiated<any Configuring> { configuration })
+		        self.init(hall: hall, shelf: shelf, configuration: configuration, caching: caching)
 		    }
 		}
 		""", "Unexpected output \(output.modules["App"]?.generatedFiles["Root+SafeDI.swift"] ?? "")")
@@ -199,7 +183,7 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// A library whose `Shelf` has a place for `any Caching`, which the app fills with the actor `Cache`, at two calls: `Hall`, of a
-	/// library between them, builds one `Shelf` and the root another.
+	/// library between them, builds one `Shelf` and the root another. The root also builds a `Cache` of its own, with the instance.
 	private static func modulesWhoseLoopFillsLibraryWithActor(declaring declarations: [String]) -> [ModuleFixture] {
 		[
 			ModuleFixture(
@@ -235,7 +219,7 @@ struct SafeDIToolLazyValueSentToActorTests: ~Copyable {
 					"import Base\n\n" + actor(named: "Store", declarations: ["@Instantiated public let catalog: LazilyInstantiated<Catalog>"]),
 					"import Base\n\n" + seamFixtureType(named: "Configuration", declarations: [], conformances: ", Configuring")
 						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Configuring).self])\n"),
-					"import Base\nimport Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let hall: Hall", "@Instantiated public let shelf: Shelf", "@Instantiated public let configuration: any Configuring"]),
+					"import Base\nimport Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let hall: Hall", "@Instantiated public let shelf: Shelf", "@Instantiated public let configuration: any Configuring", "@Instantiated public let caching: any Caching"]),
 				],
 				dependencies: ["Base", "Middle"],
 			),

@@ -193,11 +193,11 @@ enum GraphFuzzerAcceptedDifferences {
 			188: "74f8d59bd4daaf6d", 189: "2cc2ae1ddee27032", 213: "c21d6def435b3751",
 		],
 		.loopMatrix: [
-			6: "3128e2e49df2eaf1", 17: "c1abb12d25ddb11c", 21: "24679ec89eee886a", 22: "20b220b3f6f7f1ef",
+			17: "c1abb12d25ddb11c", 21: "24679ec89eee886a", 22: "20b220b3f6f7f1ef",
 			45: "1ef5f23a431d9cdf", 48: "e2eb597c001a9589", 52: "32983d89c06b1fbd", 56: "ac7732138dc5d79a",
 			58: "0fd32a18b21be26b", 59: "e606b3b580201a7d", 60: "d38e8c2cab03096b", 63: "6ec3d82f25d0cf13",
 			69: "f0da2c5b82b5d382", 70: "eb66fdad9f54b14b", 85: "af8916f9538323e9", 94: "efe84bd9f21e77e6",
-			103: "daa52d68bfc33214", 104: "cb18d1d3ed0601dc", 105: "da89cd3b342c51ae", 108: "71452407a9464b4e",
+			105: "da89cd3b342c51ae", 108: "71452407a9464b4e",
 			109: "ea2a0fe8a8062b3c", 138: "79de69579d0851c2", 155: "602972b27e173c65", 162: "138992d60d48af5f",
 			168: "0535480b541c40f5", 194: "6e20313b79a8d11a", 237: "07ea2a32e090c5be", 271: "44b593882979acd0",
 			289: "5c6a24eff2e08fb9", 300: "28845aea543aa09c", 473: "505d05e42eb1b54b", 525: "189dbf304512ef1c",
@@ -207,7 +207,7 @@ enum GraphFuzzerAcceptedDifferences {
 			676: "3a28b871e19796e8",
 		],
 		.seam: [
-			836: "7011d19b82413f58", 967: "a69a9472a73ceb8f",
+			836: "7011d19b82413f58",
 		],
 	]
 }

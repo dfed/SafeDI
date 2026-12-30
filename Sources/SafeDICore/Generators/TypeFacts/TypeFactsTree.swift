@@ -107,8 +107,9 @@ struct TypeFactsTreeIDs: Sendable, RandomAccessCollection {
 		}
 	}
 
-	/// Whether `id` is one of the tree's.
-	func contains(_ id: Int32) -> Bool {
+	/// Whether `id` is one of the tree's, without a walk over them. Its name isn't `contains`, which a sequence has already: a
+	/// caller would compile without this function too, and then walk every ID of the tree.
+	func holds(_ id: Int32) -> Bool {
 		switch ids {
 		case let .consecutive(ids):
 			ids.contains(Int(id))
