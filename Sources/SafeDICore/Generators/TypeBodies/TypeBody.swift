@@ -1211,6 +1211,9 @@ struct TypeBody: Sendable {
 	enum HandedWrapper: Sendable {
 		/// The call whose level this is hands it, so the call's own callers declare it.
 		case ofCallersValue
+		/// The same at a level that a loop of the library's reaches again. The call's callers hand the value of the first round;
+		/// a type on the way round may hand the library another, which only the level holds.
+		case ofValueOfItsRound
 		/// A library beneath the one the call calls is handed it, by the call another library makes, so no declaration
 		/// the call's own callers bind need be it.
 		case ofLibrarysValue
