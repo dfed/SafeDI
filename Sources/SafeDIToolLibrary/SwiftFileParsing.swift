@@ -566,7 +566,7 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 	}
 }
 
-/// The imports of the modules named `moduleNames` that the files at `filePaths`, spelled as `projectFilePaths` spells them,
+/// The imports of the modules named `moduleNames` that the files at `filePaths`, each absolute or relative to `directory`,
 /// hold in the clauses `evaluator` selects, perhaps among others, in any order, beside a checksum of the bytes read from
 /// each file. Each file is read once, in parallel. An import of a module spells its name, so a file is parsed only as far
 /// as the last line that spells one of the names, and one that spells none isn’t parsed: to read the bytes takes a small
@@ -574,7 +574,7 @@ func ownFiles(at filePaths: [String], conditionalCompilation evaluator: Conditio
 func importStatements(
 	ofModulesNamed moduleNames: Set<String>,
 	inFilesAt filePaths: [String],
-	spelledBy projectFilePaths: ProjectFilePaths,
+	relativeTo directory: String,
 	conditionalCompilation evaluator: ConditionalCompilationEvaluator,
 ) async -> ImportStatementsAndRead {
 	let spelledModuleNames = moduleNames.map { Array($0.utf8) }
@@ -584,7 +584,7 @@ func importStatements(
 	) { taskGroup in
 		for filePath in filePaths {
 			taskGroup.addTask {
-				let filePath = projectFilePaths.projectFilePath(of: filePath).path
+				let filePath = filePath.hasPrefix("/") ? filePath : "\(directory)/\(filePath)"
 				// safedi-source-rule: allow outsideRead — the files whose imports tell what a place’s type means, logged and checksummed into the generate record (`GenerateSkip.OwnFilesRead`), which a skip compares.
 				let contents = FileManager.default.contents(atPath: filePath)
 				var importStatements = [ImportStatement]()
