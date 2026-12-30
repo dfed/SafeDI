@@ -354,6 +354,99 @@ struct SafeDIToolMockMadeValueBesideOverrideTests: ~Copyable {
 		"""])
 	}
 
+	/// `Desk` needs the `Lamp` in a lazy wrapper, so the mock makes one. `Guest`, which receives a `Lamp` only if available, gets
+	/// its instance. `Shelf`, which receives the other lazy wrapper only if available, gets `nil`. `Cottage` gives both the same.
+	@Test(arguments: [false, true], ["true", ".public"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNothingToReaderOfOtherLazyWrapper_whenItMakesLazyValueBesideOverride(isSendable: Bool, generateMock: String) async throws {
+		let (made, other) = isSendable ? ("SendableLazilyInstantiated<Lamp>", "LazilyInstantiated<Lamp>") : ("LazilyInstantiated<Lamp>", "SendableLazilyInstantiated<Lamp>")
+		let fixtureFiles = ["Types.swift": """
+		public final class Lamp: Sendable {
+		    public init(_: Bulb) {}
+		}
+
+		@Instantiable
+		public final class Bulb: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Desk: Instantiable {
+		    public init(lamp: \(made)) {
+		        self.lamp = lamp
+		    }
+
+		    @Received let lamp: \(made)
+		}
+
+		@Instantiable
+		public final class Guest: Instantiable {
+		    public init(lamp: Lamp?) {
+		        self.lamp = lamp
+		    }
+
+		    @Received(onlyIfAvailable: true) let lamp: Lamp?
+		}
+
+		@Instantiable
+		public final class Shelf: Instantiable {
+		    public init(lamp: \(other)?) {
+		        self.lamp = lamp
+		    }
+
+		    @Received(onlyIfAvailable: true) let lamp: \(other)?
+		}
+
+		@Instantiable
+		public final class Vault: Instantiable {
+		    public init(lamp: Lamp?) {
+		        self.lamp = lamp
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let lamp: Lamp?
+		}
+
+		@Instantiable(generateMock: \(generateMock))
+		public final class Porch: Instantiable {
+		    public init(desk: Desk, guest: Guest, shelf: Shelf, vault: Vault) {
+		        self.desk = desk
+		        self.guest = guest
+		        self.shelf = shelf
+		        self.vault = vault
+		    }
+
+		    @Instantiated let desk: Desk
+		    @Instantiated let guest: Guest
+		    @Instantiated let shelf: Shelf
+		    @Instantiated let vault: Vault
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Cottage: Instantiable {
+		    public init(lamp: \(made), porch: Porch) {
+		        self.lamp = lamp
+		        self.porch = porch
+		    }
+
+		    @Instantiated(fulfilledByType: "Bulb", erasedToConcreteExistential: true) let lamp: \(made)
+		    @Instantiated let porch: Porch
+		}
+		"""]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(
+			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			running: """
+			for porch in [Porch.mock(), Cottage().porch] {
+			    print(porch.guest.lamp === porch.desk.lamp.instance, porch.shelf.lamp == nil, porch.vault.lamp == nil)
+			}
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is printed where compile verification is off.
+		guard let printed else { return }
+		#expect(printed == "true true true\ntrue true true\n")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
