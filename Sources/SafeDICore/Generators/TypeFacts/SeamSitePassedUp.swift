@@ -496,6 +496,7 @@ extension SeamSiteWalk {
 				for declaration in path.forwardedToPlaces {
 					hidden.fieldsOfReenteringCalls[declaration.property.label, default: []].append(declaration)
 				}
+				hidden.add(declarationsOutsideReenteringPlace: path.hole.uncarriedDeclarations)
 				// A field bound from a parameter of the seam is the caller's own, which the call hands the seam opened again too.
 				for field in path.hole.fields where !field.isSeamParameter {
 					hidden.labelsOfReenteringPlacesNotHandedOn.insert(field.property.label)
