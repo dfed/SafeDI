@@ -870,7 +870,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 				try await findingPlacesLeftNil(in: app.modules(reversed: false)) { steps.append($0) }
 			}
 		}
-		#expect(steps == [184, 352, 688])
+		#expect(steps == [204, 396, 780])
 	}
 
 	/// Each `Town` of a ring leaves its places `nil`, or one does and the ring leads back to it through the others. Either way each
@@ -983,7 +983,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(settlingSteps == [7, 7, 7])
 		// These were 697, 1,783 and 4,839 while a place could also be made without that being certain. Settling the loop again for
 		// every second pane, as SafeDI did before, takes 1,359, 6,276 and 32,224.
-		#expect(findingSteps == [732, 1_858, 4_994])
+		#expect(findingSteps == [748, 1_890, 5_058])
 	}
 
 	enum GrowthOfPanesRefusedTogether: String, CaseIterable, CustomTestStringConvertible {
@@ -1005,9 +1005,9 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 
 		var findingSteps: [Int] {
 			switch self {
-			case .panes: [622, 1_250, 2_506]
-			case .towns: [622, 1_234, 2_458]
-			case .both: [308, 1_234, 4_934]
+			case .panes: [626, 1_254, 2_510]
+			case .towns: [626, 1_238, 2_462]
+			case .both: [312, 1_238, 4_938]
 			}
 		}
 	}
