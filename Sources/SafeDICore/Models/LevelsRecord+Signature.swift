@@ -378,7 +378,9 @@ extension StoredPublicMockPlan {
 
 	/// What a caller reads of the values each of `places` is handed, on every way of one builder to it.
 	private static func valuesByPlace(_ places: [SeamSignature.Hole]) -> [LevelsRecord.BuiltPlace: ValuesAtPlace] {
-		places.reduce(into: [:]) { $0[$1.builtPlace, default: ValuesAtPlace()].add($1) }
+		places
+			.reduce(into: [LevelsRecord.BuiltPlace: ValuesAtPlace]()) { $0[$1.builtPlace, default: ValuesAtPlace()].add($1) }
+			.mapValues(\.asReadByFill)
 	}
 
 	/// What decides which reads a fill of a place may make and what they give it, whatever says it: neither why a value is out of
@@ -393,6 +395,14 @@ extension StoredPublicMockPlan {
 		private var boundFromCallersArgument = Set<Property>()
 		private var wrappersHidden = Set<Property>()
 		private var isLeftNil = false
+
+		/// The values without the plain form of one that some way hands the place as an optional: a fill that receives it only if
+		/// available takes either form, and one that requires it can’t be handed the optional.
+		var asReadByFill: Self {
+			var asReadByFill = self
+			asReadByFill.fields = fields.filter { $0.typeDescription.isOptional || !fields.contains($0.asOptionalProperty) }
+			return asReadByFill
+		}
 
 		mutating func add(_ place: SeamSignature.Hole) {
 			let fieldsOfEveryWay = place.fieldsOfEveryWay
