@@ -288,9 +288,16 @@ struct TypeBodies: Sendable {
 		})
 	}
 
+	/// Whether some library's own root lacks a level of places built only if available, which stay `nil` there.
+	var leavesOptionalPlacesNil: Bool {
+		levelsLackingAtRoots.contains(where: \.isOfPlacesBuiltOnlyIfAvailable)
+	}
+
 	/// The hole types of the levels that the tree of the library's own root at the position `position` reads where nothing
 	/// can hand it any, for places that something has to build, each with the reason.
-	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
+	/// - Parameter leavesNoPlaceNil: Whether places built only if available count as well, since no app relies on a `nil` there
+	///   (`PlacesLeftNil`).
+	func levelsLacking(atRoot position: Int, leavesNoPlaceNil: Bool) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
 		for row in root.rows {
@@ -298,7 +305,7 @@ struct TypeBodies: Sendable {
 			let holeType = level.keys[level.keys.count - 1].holeType
 			if levelsBehindValuesOfOtherModules.contains(level) {
 				reasons[holeType] = .throughValuesOfOtherModule
-			} else if !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) || levelsLackedAnew.contains(level), reasons[holeType] == nil {
+			} else if leavesNoPlaceNil || !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) || levelsLackedAnew.contains(level), reasons[holeType] == nil {
 				reasons[holeType] = .insideSendableFunction
 			}
 		}

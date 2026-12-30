@@ -83,6 +83,44 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		}
 	}
 
+	/// `Porch` opens `Study` again inside the `@Sendable` function that opens `Attic`, which can't read what the caller builds for
+	/// the `Window`. SafeDI 2.4.6 refused the app for the lamp that `Den` reads.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsUnreachableOpenPlace_whenLaterRoundOfLoopRefusedBeforeLosesOptionalPlace(reversed: Bool) async {
+		let modules = Self.app(named: "later-round-losing-window", of: Self.ringLosingWindow(makingLamp: true)).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Joined", diagnostics: { fixtures in
+			"""
+			\(fixtures["Joined"]!.compilerPath(of: "Joined.swift")):\(Self.line(of: "public let gate: Lodge", in: "Joined", of: modules)):2: error: SafeDI cannot hand every `Study` in `Study`’s dependency tree what the caller of `Study` builds for `window: (any Window)?`: the tree builds `Study` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Window` in module `Joined` or a module it lists among its SafeDI dependencies, so `Study`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same ring without a lamp, which SafeDI 2.4.6 built with a `nil` that one module fills.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNil_whenLaterRoundOfLoopBuiltBeforeLosesOptionalPlace(reversed: Bool) async throws {
+		let app = Self.app(named: "later-round-losing-window", of: Self.ringLosingWindow(makingLamp: false))
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: "[true, false]",
+			splitProbe: """
+			{
+				let study = Root().porch.gate.outside.instantiate() as! Study
+				let studyAgain = ((study.ahead.instantiate() as! Den).down.instantiate() as! Attic).outside.instantiate() as! Study
+				return [study.window is Pane, studyAgain.window is Pane]
+			}()
+			""",
+			filesToDelete: &files,
+		)
+	}
+
 	/// SafeDI 2.4.6 built these apps with the same `nil`, which one module fills.
 	@Test(arguments: Loop.allBuiltBefore, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -429,6 +467,21 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 		var testDescription: String {
 			rawValue
 		}
+	}
+
+	/// Three features that open one another in a ring, the last one by the name that the `Lodge` opens the first by. `Den` opens
+	/// `Attic` through a `Sendable` instantiator, and reads the lamp that `Attic` makes.
+	private static func ringLosingWindow(makingLamp: Bool) -> [Module] {
+		appModules(
+			joining: [
+				("Feature1", ["Base"], [feature("Study", "Stair", [window, opening("Den", "ahead", "ErasedInstantiator<(), any Way>")])]),
+				("Feature2", ["Base"], [feature("Den", "Way", (makingLamp ? [lampIfAvailable] : []) + [opening("Attic", "down", "SendableErasedInstantiator<(), any Gate>")])]),
+				("Feature3", ["Base"], [feature("Attic", "Gate", (makingLamp ? [lamp] : []) + [opening("Study", "outside", "ErasedInstantiator<(), any Stair>")])]),
+			],
+			declarationsOfBase: moduleBetween.declarations,
+			porch: "@Instantiated public let gate: Lodge",
+			paneReadsLampIfAvailable: true,
+		)
 	}
 
 	private static let window = "@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"
