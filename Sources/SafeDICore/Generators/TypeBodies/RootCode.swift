@@ -24,6 +24,8 @@
 ///
 /// Every decision is made before it: `TypeBodies` says what a body binds and what answers each read, `RootReads` what this
 /// root's calls hand over. The work grows with the text written.
+import Foundation
+
 struct RootCode {
 	init(of reads: RootReads, in module: TypeBodies, writtenAs form: any TypeCodeForm) {
 		self.form = form
@@ -1080,6 +1082,12 @@ struct RootCode {
 		}
 	}
 
+	/// What stands before `func` of the function of index `index`. A plain function that makes a shared lazy value, or that one
+	/// calls, is `@Sendable`, and on the actor its root is on.
+	private func localPrefix(ofFunction index: Int) -> String {
+		!isSendable(function: index) && reads.functionsMakingSharedValues.contains(index) ? "#if swift(>=6)\n@Sendable\n#endif\n" : ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index))
+	}
+
 	/// Whether the function of index `index` is declared `@Sendable`.
 	private func isSendable(function index: Int) -> Bool {
 		reads.isSendable(function: index) || functionsDeclaredSendable.contains(index)
@@ -1359,7 +1367,7 @@ struct RootCode {
 	/// The first line of the function that builds a type.
 	private func firstLineOfTypeFunction(_ index: Int) -> String {
 		let body = module.bodies[reads.functions[index].body]
-		return Self.firstLineOfFunction(named: functionNames[index], prefix: ScopeGenerator.localFunctionPrefix(isSendable: isSendable(function: index)), taking: parametersOfTypeFunction(index), returning: body.returnedType)
+		return Self.firstLineOfFunction(named: functionNames[index], prefix: localPrefix(ofFunction: index), taking: parametersOfTypeFunction(index), returning: body.returnedType)
 	}
 
 	/// What the function that builds a type returns, after what the form writes before it: alone in a function that makes and
@@ -1411,7 +1419,7 @@ struct RootCode {
 		}
 		let (linesBefore, value) = form.returning(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), fromFunctionOfBody: function.body)
 		let guardLines = [body.scope.seamCall?.callGuard(for: instantiable.concreteInstantiable) ?? publicMockGuard].compactMap { $0?.spelled }
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: isSendable(function: index), returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
+		return Self.function(named: functionNames[index], prefix: localPrefix(ofFunction: index), taking: parameters, returning: body.returnedType, writing: guardLines + linesMakingMembers(in: index) + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + linesBefore + ["return \(value)"])
 	}
 
 	/// How a call spells `argument`, each read of its body handed what `source` finds. A closure that `mock()` takes for a
@@ -1865,6 +1873,15 @@ struct RootCode {
 	}
 
 	private func binding(at spot: Int, in function: Int) -> String {
+		let bound = bindingOfOwn(at: spot, in: function)
+		guard reads.itemsSharingCreation.contains(RootReads.LoopMember(function: function, item: spot)) else { return bound }
+		let type = module.bodies[reads.functions[function].body].items[spot].property.typeDescription.unwrapped.asSource
+		let shared = sharedName(ofItem: spot, in: function)
+		let name = name(ofItem: spot, in: function)
+		return bound.replacingFirst("let \(name)", with: "let \(shared)").replacingFirst(Dependency.lazilyInstantiatedType, with: "__safeDI_SharedLazyValue") + "\nlet \(name) = \(type) { \(shared).\(Dependency.lazilyInstantiatedInstancePropertyName) }"
+	}
+
+	private func bindingOfOwn(at spot: Int, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let item = body.items[spot]
 		let property = Property(label: body.name(of: item.property), typeDescription: item.boundProperty.typeDescription)
@@ -1985,6 +2002,11 @@ struct RootCode {
 			guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
 			return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
 		}, ofBody: Int(built), inPlaceAt: place))
+	}
+
+	/// The name of the `SendableLazilyInstantiated` that makes the item’s value (`RootReads.itemsSharingCreation`).
+	private func sharedName(ofItem item: Int, in function: Int) -> String {
+		"__safeDI_shared_\(name(ofItem: item, in: function))"
 	}
 
 	/// The construction of the type of the body `built`, each read of its construction function handed what `source` finds.
@@ -2120,7 +2142,7 @@ struct RootCode {
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
-		.simple(name: taken.isSendableWrapper ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
+		.simple(name: taken.isGeneratedWrapper ? "__safeDI_SharedLazyValue" : taken.isSendableWrapper ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
 	}
 
 	/// `source` as the lazy wrapper `taken` takes: the wrapper that holds it where that is of the same type.
@@ -2552,6 +2574,8 @@ struct RootCode {
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, forItemAt spot: Int32? = nil, in function: Int) -> Source {
 		// The body is read only where an answer needs it, since a copy of it for each value handed takes longer than the rest.
 		switch answer {
+		case let .item(item) where reads.itemsSharingCreation.contains(RootReads.LoopMember(function: function, item: Int(item))):
+			form.contains(.isLazy) ? Source(expression: sharedName(ofItem: Int(item), in: function), form: form.subtracting([.isNotSendableWrapper, .isDeclaredLazy]).union(.isGeneratedWrapper)) : Source(expression: name(ofItem: Int(item), in: function), form: form)
 		case let .item(item):
 			if form.contains(.isOnlyWhereSet) {
 				instanceOnlyWhereSet(ofItem: Int(item), given: form, in: function)
@@ -2599,5 +2623,12 @@ extension GeneratedNameAllocator {
 	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
 	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
 		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1), spelling: { name.spelling($0 + 1) }) : claim(name)
+	}
+}
+
+extension String {
+	fileprivate func replacingFirst(_ text: String, with other: String) -> String {
+		guard let range = range(of: text) else { return self }
+		return replacingCharacters(in: range, with: other)
 	}
 }

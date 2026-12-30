@@ -1629,6 +1629,8 @@ struct ReadForm: OptionSet, Sendable {
 	/// before it where a test sets one (`TypeBodies.valuesMadeBehindOverrides()`). Only what a mock’s root hands has this
 	/// form, never a row.
 	static let isBehindOverride = ReadForm(rawValue: 64)
+	/// The wrapper is the locked one the generated file declares, around a lazy value the user declares as a plain one.
+	static let isGeneratedWrapper = ReadForm(rawValue: 128)
 }
 
 extension TypeBody.ReadValue {
