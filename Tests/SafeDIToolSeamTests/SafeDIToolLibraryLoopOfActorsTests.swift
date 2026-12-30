@@ -311,7 +311,8 @@ struct SafeDIToolLibraryLoopOfActorsTests: ~Copyable {
 
 		let failure = try #require(output.compilation?.failure)
 		#expect(failure.moduleName == "App")
-		#expect(failure.standardError.contains("returning task-isolated 'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+		// Swift 6.2.3 writes “returning task-isolated 'ledger' as a 'sending' result …”, and Swift 6.4.4 leaves out “task-isolated”.
+		#expect(failure.standardError.contains("'ledger' as a 'sending' result risks causing data races"), "Unexpected compiler output \(failure.standardError)")
 	}
 
 	/// `count` houses each have a loop of their own. The library looks at the levels of each, and at the reads of each function,
