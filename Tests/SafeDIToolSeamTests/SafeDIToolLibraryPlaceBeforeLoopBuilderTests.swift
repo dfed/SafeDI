@@ -54,6 +54,20 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 		}
 	}
 
+	/// `Toolbar` receives the content’s builder as `bodyBuilder`. Declared last, the content’s builder would stand after `Toolbar`,
+	/// so SafeDI would still build it ahead of the list’s: an error that named that order would lead to the same error again.
+	@Test
+	mutating func generate_namesNoOrder_whenTypeBetweenContentAndBuilderReceivesContentByAnotherName() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:2: error: `LiveContent` receives `listBuilder: ErasedInstantiator<(), any Screen>`, which `Editor`’s tree builds only after it calls the builder for `Editor`’s `contentBuilder: ErasedInstantiator<(), any Content>` (`contentBuilder` of `liveContent_ContentBuilder`), so SafeDI does not hand it to that builder. Move `LiveContent` to module `Editors` or a module that `Editors` lists among its SafeDI dependencies.
+			\(fixtures["Editors"]!["Editors.swift"]):8:2: note: `Editor` declares `listBuilder: ErasedInstantiator<(), any Screen>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(editorDeclares: ["contentBuilder", "toolbar", "listBuilder"]).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// Each of the two places has to stand after the builder.
 	@Test
 	mutating func generate_namesBothPlacesToMove_whenTwoContentsStandBeforeTheBuilderOfALoop() async {
@@ -86,6 +100,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 	@Test(arguments: [
 		(editorDeclares: ["listBuilder", "contentBuilder"], contentReceives: ["listBuilder"], isContentInEditors: false),
 		(editorDeclares: ["contentBuilder", "listBuilder"], contentReceives: ["listBuilder"], isContentInEditors: true),
+		(editorDeclares: ["listBuilder", "toolbar", "contentBuilder"], contentReceives: ["listBuilder"], isContentInEditors: false),
 		(editorDeclares: ["listBuilder", "contentBuilder", "footerBuilder"], contentReceives: ["listBuilder"], isContentInEditors: false),
 		(editorDeclares: ["contentBuilder", "footerBuilder", "listBuilder"], contentReceives: ["listBuilder"], isContentInEditors: true),
 		(editorDeclares: ["detailBuilder", "listBuilder", "contentBuilder"], contentReceives: ["detailBuilder", "listBuilder"], isContentInEditors: false),
@@ -116,7 +131,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 			"@Instantiated(fulfilledByType: \"\(name)\") let \(label): ErasedInstantiator<(), any \(existential)>"
 		}
 		func opened(_ label: String) -> String {
-			label == "listBuilder" ? builder(label, of: "List") : label == "detailBuilder" ? builder(label, of: "Detail") : builder(label, of: "LiveContent", as: "Content")
+			label == "toolbar" ? "@Instantiated let toolbar: Toolbar" : label == "listBuilder" ? builder(label, of: "List") : label == "detailBuilder" ? builder(label, of: "Detail") : builder(label, of: "LiveContent", as: "Content")
 		}
 		let content = type.type("LiveContent", conformance: "Content", fulfilling: "Content", contentReceives.map { "@Received let \($0): ErasedInstantiator<(), any Screen>" })
 		return LibraryOwnTreeApp(
@@ -129,6 +144,7 @@ struct SafeDIToolLibraryPlaceBeforeLoopBuilderTests: ~Copyable {
 			public protocol Content: Sendable {}
 			\(type.type("Editor", isLibraryType: true, conformance: "Screen", labels.map(opened)))
 			\(isContentInEditors ? content : "")
+			\(labels.contains("toolbar") ? type.type("Toolbar", ["@Received(fulfilledByDependencyNamed: \"contentBuilder\", ofType: ErasedInstantiator<(), any Content>.self) let bodyBuilder: ErasedInstantiator<(), any Content>"]) : "")
 			// module: Lists package: shop
 			import Base
 			\(type.type("List", isLibraryType: true, conformance: "Screen", [builder("detailBuilder", of: "Detail")]))
