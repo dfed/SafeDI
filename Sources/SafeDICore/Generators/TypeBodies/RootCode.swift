@@ -117,7 +117,7 @@ struct RootCode {
 		}
 		for function in reads.functions {
 			let body = module.bodies[function.body]
-			for level in body.levelUses.lazy.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember] }).compactMap(\.self) {
+			for level in body.levelUses.flatMap({ [$0.levelMadeAround, $0.levelMadeAroundMember].compactMap(\.self) }) {
 				for key in level.keys {
 					// Each library's levels are read once, however many levels hold them: read for each list of libraries that a level is
 					// made of, those of a library that many others stand around would be read again for each.
@@ -145,7 +145,7 @@ struct RootCode {
 				}
 			}
 			for (use, name) in names.enumerated() where !name.isEmpty && firstUseByName[name] == use {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+				levelsReadFirst[NumberPair(function, body.levelUses[use].spot), default: []].append(Int32(use))
 				givesLevelsToActors = givesLevelsToActors || Self.isGivenAsNew(body.levelUses[use])
 			}
 		}
@@ -153,7 +153,7 @@ struct RootCode {
 		for (function, names) in memberNames.enumerated() {
 			let body = module.bodies[reads.functions[function].body]
 			for (use, name) in names.enumerated() where !name.isEmpty {
-				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+				levelsReadFirst[NumberPair(function, body.levelUses[use].spot), default: []].append(Int32(use))
 			}
 		}
 		orderReadsFirst()
@@ -249,8 +249,8 @@ struct RootCode {
 	/// The name each function binds the member of each of its uses of a level under before the closure that calls it or
 	/// hands it on, by the use's index; empty where the closure captures the level.
 	private var memberNames = [[String]]()
-	/// The uses bound so before each item, in the order they are read in (`orderReadsFirst()`).
-	private var levelsReadFirst = [Spot: [Int32]]()
+	/// The uses bound so before each item, by the function and the item, in the order they are read in (`orderReadsFirst()`).
+	private var levelsReadFirst = [NumberPair: [Int32]]()
 
 	/// Orders what is bound before each item by name, and among it the levels whose making can create an object as the types
 	/// declare their places (`TypeBody.levelUsesInPlaceOrder`). A member that takes values is a closure of the library's caller,
@@ -259,11 +259,11 @@ struct RootCode {
 		let (levelNames, memberNames) = (levelNames, memberNames)
 		for (spot, uses) in levelsReadFirst {
 			let byName = uses
-				.map { use in (name: max(levelNames[spot.function][Int(use)], memberNames[spot.function][Int(use)]), use: use) }
+				.map { use in (name: max(levelNames[spot.first][Int(use)], memberNames[spot.first][Int(use)]), use: use) }
 				.sorted { $0 < $1 }
 				.map(\.use)
 			let readFirst = Set(uses)
-			var inPlaceOrder = (module.bodies[reads.functions[spot.function].body].levelUsesInPlaceOrder[spot.item] ?? []).filter { readFirst.contains($0) }[...]
+			var inPlaceOrder = (module.bodies[reads.functions[spot.first].body].levelUsesInPlaceOrder[Int32(spot.second)] ?? []).filter { readFirst.contains($0) }[...]
 			let ordered = Set(inPlaceOrder)
 			levelsReadFirst[spot] = byName.map { use in
 				ordered.contains(use) ? inPlaceOrder.popFirst() ?? use : use
@@ -287,14 +287,8 @@ struct RootCode {
 
 	/// The longest run each function binds of what the member of each of its uses of a level is handed, by the use's index.
 	private var runsHandedToMembers = [[BoundRun?]]()
-	/// What binds the runs before each item.
-	private var linesOfRuns = [Spot: [String]]()
-
-	/// An item of a function's body.
-	private struct Spot: Hashable {
-		let function: Int
-		let item: Int32
-	}
+	/// What binds the runs before each item, by the function and the item.
+	private var linesOfRuns = [NumberPair: [String]]()
 
 	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
 	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives.
@@ -566,7 +560,7 @@ struct RootCode {
 		var runs = [BoundRun?](repeating: nil, count: body.levelUses.count)
 		guard case .type = body.kind, let carrierValues = body.library.flatMap({ module.libraries[$0]?.carrierValues }) else { return runs }
 		struct Binding {
-			let spot: Spot
+			let spot: NumberPair
 			let run: BoundRun
 			let previous: String?
 			let values: [String]
@@ -609,7 +603,7 @@ struct RootCode {
 				} else {
 					bindingByRun[bound.name] = bindings.count
 					bindings.append(Binding(
-						spot: Spot(function: function, item: use.spot),
+						spot: NumberPair(function, use.spot),
 						run: bound,
 						previous: previous?.name,
 						values: values,
@@ -689,7 +683,7 @@ struct RootCode {
 	/// What binds, before the item at `spot`, the runs of values its members take (`bindRuns(in:apartFrom:)`), then the levels its closure
 	/// reads (`namesOfLevelsReadFirst(in:apartFrom:)`).
 	private func linesOfLevels(before spot: Int, in function: Int) -> [String] {
-		(linesOfRuns[Spot(function: function, item: Int32(spot))] ?? []) + (levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
+		(linesOfRuns[NumberPair(function, spot)] ?? []) + (levelsReadFirst[NumberPair(function, spot)] ?? []).map { use in
 			if memberNames[function][Int(use)].isEmpty {
 				"let \(levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
 			} else {

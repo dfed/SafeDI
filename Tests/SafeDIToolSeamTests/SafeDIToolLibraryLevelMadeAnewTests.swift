@@ -581,7 +581,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[812, 1_300, 2_276], [1_148, 1_796, 3_092], [1_820, 2_788, 4_724]])
+		#expect(steps == [[650, 1_050, 1_850], [914, 1_442, 2_498], [1_442, 2_226, 3_794]])
 	}
 
 	/// `Room` makes every lamp before its window, which nothing in the library fills. Each lamp asks whether a level made anew
@@ -593,7 +593,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for lampCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withLampsBesidePlace(lampCount: lampCount)))
 		}
-		#expect(steps == [1_528, 2_504, 4_456])
+		#expect(steps == [1_360, 2_248, 4_024])
 	}
 
 	/// Each `Cellar` above the loop opens it, and the next one. A way through some of them says nothing of the loop, whose rounds
@@ -635,7 +635,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [7, 15, 31] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount)))
 		}
-		#expect(steps == [1_262, 2_598, 5_606])
+		#expect(steps == [1_185, 2_489, 5_433])
 	}
 
 	/// One `Shelf` builds all the others, and what it binds is read once for all of them. The counts still grow with the square of
@@ -648,12 +648,12 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [8, 16, 32] {
 			try await steps.append(stepsOfLaterRounds(in: .withShelvesBeneathTheLoop(shelfCount: shelfCount, firstBuildsAll: true)))
 		}
-		#expect(steps == [1_538, 3_642, 10_538])
+		#expect(steps == [1_457, 3_529, 10_361])
 	}
 
 	/// `Pole` opens each `Room` of the loop again, and each asks for each kind of window whether its rounds find their levels made
-	/// anew. That question’s share grows with the rooms times the kinds of window: 88 of the first row’s 31,684 steps, and 352 of
-	/// the last one’s 106,936. The rest compares each way to a window with each loop on it, one more for each room. These are
+	/// anew. That question’s share grows with the rooms times the kinds of window: 88 steps in the first row and 352 in
+	/// the last one. The rest compares each way to a window with each loop on it, one more for each room. These are
 	/// exact counts.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -695,7 +695,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for shelfCount in [4, 8, 16] {
 			try await steps.append(work(by: .findingValuesOfLaterRounds, in: Loop.throughGatesOverShelves(gateCount: 2, shelfCount: shelfCount, lampCount: 2).modules(reversed: false)))
 		}
-		#expect(steps == [24_240, 148_848, 1_059_248])
+		#expect(steps == [19_086, 115_754, 816_546])
 	}
 
 	/// The levels of all `Hall`s are passed along by every `Cellar`, and one walk of the loop’s steps answers for all of them.
@@ -710,7 +710,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 			}
 			steps.append(stepsOfHalls)
 		}
-		#expect(steps == [[800, 1_304, 2_312], [1_374, 2_310, 4_182], [3_726, 6_134, 10_950]])
+		#expect(steps == [[692, 1_132, 2_012], [1_139, 1_939, 3_539], [3_125, 5_237, 9_461]])
 	}
 
 	/// The way from the type that `House` opens to the one that a `@Sendable` function reads is followed once.
@@ -721,7 +721,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for cellarCount in [4, 8, 16] {
 			try await steps.append(stepsOfReadingPlaces(in: .leadingToTypeRead(cellarCount: cellarCount)))
 		}
-		#expect(steps == [316, 412, 604])
+		#expect(steps == [160, 208, 304])
 	}
 
 	/// Whether a `@Sendable` function reads a level bound outside it is found in one walk of the loop.
@@ -732,7 +732,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for cellarCount in [4, 8, 16] {
 			try await steps.append(stepsOfReadingPlaces(in: .comingBackThroughTwoPlaces(cellarCount: cellarCount)))
 		}
-		#expect(steps == [692, 948, 1_460])
+		#expect(steps == [348, 476, 732])
 	}
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -770,7 +770,7 @@ struct SafeDIToolLibraryLevelMadeAnewTests: ~Copyable {
 		for loopCount in [2, 4, 8] {
 			try await steps.append(work(by: .readingPlacesOfEveryHoleType, in: Loop.separateLoops(count: loopCount).modules(reversed: false)))
 		}
-		#expect(steps == [412, 800, 1_576])
+		#expect(steps == [208, 404, 796])
 	}
 
 	/// What the functions of every loop take is worked out once for the library, not once for each call of another library
