@@ -18,8 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import Testing
 @testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
 
 /// The arguments that `generate` reads without ArgumentParser (`Generate.init(spelledPlainly:)`).
 struct SafeDIToolGenerateArgumentsTests {
@@ -103,6 +105,42 @@ struct SafeDIToolGenerateArgumentsTests {
 		let parsed = try #require(try SafeDITool.parseAsRoot(arguments) as? Generate)
 
 		#expect(Generate(spelledPlainly: arguments)?.optionValuesDigested.map(\.value) == parsed.optionValuesDigested.map(\.value))
+	}
+
+	// MARK: Run by the executable
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func runGenerate_writesTheFile_whenArgumentsAreSpelledPlainly() async throws {
+		let sources = TestTemporaryDirectory.uniquePath(prefix: "Arguments", pathExtension: "csv")
+		let output = TestTemporaryDirectory.uniquePath(prefix: "Arguments", pathExtension: "swift")
+		defer {
+			try? FileManager.default.removeItem(at: sources)
+			try? FileManager.default.removeItem(at: output)
+		}
+		try "".write(to: sources, atomically: true, encoding: .utf8)
+
+		#expect(try await SafeDIToolCommandLine.runGenerate(spelledPlainly: ["generate", sources.path, "--combined-output", output.path]))
+		#expect(FileManager.default.fileExists(atPath: output.path))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func runGenerate_writesNothing_whenArgumentsAreLeftToArgumentParser() async throws {
+		let output = TestTemporaryDirectory.uniquePath(prefix: "Arguments", pathExtension: "swift")
+
+		#expect(try await !SafeDIToolCommandLine.runGenerate(spelledPlainly: ["generate", "--combined-output", output.path, "--help"]))
+		#expect(!FileManager.default.fileExists(atPath: output.path))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func runGenerate_throws_whenTheListOfSourcesIsMissing() async throws {
+		let sources = TestTemporaryDirectory.uniquePath(prefix: "Arguments", pathExtension: "csv")
+
+		await #expect(throws: (any Error).self) {
+			try await SafeDIToolCommandLine.runGenerate(spelledPlainly: ["generate", sources.path])
+		}
 	}
 
 	// MARK: Left to ArgumentParser
