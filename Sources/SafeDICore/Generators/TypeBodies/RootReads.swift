@@ -886,6 +886,7 @@ struct RootReads {
 			reads.rows[called].rootValue = reads.rows[called].rootValue == Row.noValue ? value : Row.severalValues
 			return true
 		}
+		traceRootValuesHandedBackToActors()
 		let namesOfItems = root.forwarded.isEmpty ? [] : Set(root.items.map { root.name(of: $0.property) })
 		for function in functions.dropFirst() where function.sharedName == nil {
 			let body = bodies[function.body]
@@ -909,6 +910,124 @@ struct RootReads {
 			}
 		}
 		takeWrappersCapturedFromRoot()
+	}
+
+	/// A value that a library’s level hands back: one that the library was handed under `label` by whoever calls it.
+	private struct ValueOfLevel: Hashable {
+		let function: Int
+		let label: String
+	}
+
+	/// Has the functions around an `actor` capture the root’s value where every way hands them that one value and some way hands
+	/// it back in a library’s lazy wrapper. The value exists before the function is declared, so nothing is made earlier.
+	///
+	/// In a loop through several libraries, a library that is handed `lamp` hands it on to its places in a `LazilyInstantiated`
+	/// that it makes itself. A function that takes the wrapper takes it as a closure, and the level that an `actor`’s initializer
+	/// takes would hold that closure: Swift 6.2 reports "sending value of non-Sendable type" in the Swift 6 language mode.
+	///
+	/// Asked only of a root with such a row. Each answer of a call is looked at once, each call of a level once for each label that
+	/// it hands back, and each row once more than its value changes, which is twice at most.
+	private mutating func traceRootValuesHandedBackToActors() {
+		var rowsOfActors = [Int]()
+		for function in functions.dropFirst() where function.sharedName == nil && bodies[function.body].constructsActor {
+			rowsOfActors += bodies[function.body].rows.indices.map { function.firstRow + $0 }.filter { row in
+				rows[row].rootValue == Row.severalValues && rows[row].form.isSuperset(of: [.exists, .isLazy, .isNotSendableWrapper]) && !rows[row].form.contains(.isDeclaredLazy)
+			}
+		}
+		guard !rowsOfActors.isEmpty else { return }
+		let root = bodies[functions[0].body]
+		var callsByCalled = [[(caller: Int, call: TypeBody.Call)]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				rowSteps += 1
+				callsByCalled[self.function(ofBody: call.body)].append((caller, call))
+			}
+		}
+		// The rows, and after them what levels hand back, in the order found.
+		var values = [Int32](repeating: Row.noValue, count: rows.count)
+		var indexByValueOfLevel = [ValueOfLevel: Int]()
+		var valuesOfLevelsToVisit = [ValueOfLevel]()
+		var handedOnBy = [Int: [Int]]()
+		var changed = [Int]()
+		func merge(_ value: Int32, into index: Int) {
+			guard value != Row.noValue, values[index] != value, values[index] != Row.severalValues else { return }
+			values[index] = values[index] == Row.noValue ? value : Row.severalValues
+			changed.append(index)
+		}
+		func index(of value: ValueOfLevel) -> Int {
+			if let index = indexByValueOfLevel[value] {
+				return index
+			} else {
+				let index = values.count
+				values.append(Row.noValue)
+				indexByValueOfLevel[value] = index
+				valuesOfLevelsToVisit.append(value)
+				return index
+			}
+		}
+		for (called, calls) in callsByCalled.enumerated() {
+			for (caller, call) in calls {
+				for row in call.answers.indices {
+					rowSteps += 1
+					let taken = functions[called].firstRow + row
+					let answer = answer(toRow: row, handedBy: call, of: caller)
+					if functions[called].takesRowsAsShared || rows[taken].takesInstance {
+						merge(Row.severalValues, into: taken)
+					} else if case let .item(item) = answer, caller == 0, call.forms[row].subtracting(.isNotSendableWrapper) == .exists {
+						let isValueOfRow = self.values[Int(bodies[functions[called].body].rows[row].value)].property == root.items[Int(item)].property
+						merge(isValueOfRow ? item : Row.severalValues, into: taken)
+					} else if case let .field(member, field) = answer, let label = labelOfParameter(field, ofMember: member, handedToLevelOf: caller) {
+						handedOnBy[index(of: .init(function: caller, label: label)), default: []].append(taken)
+					} else if let above = indexOfRow(answering: answer, in: caller), rows[above].exists {
+						handedOnBy[above, default: []].append(taken)
+					} else {
+						merge(Row.severalValues, into: taken)
+					}
+				}
+			}
+		}
+		while let value = valuesOfLevelsToVisit.popLast() {
+			let handedBack = index(of: value)
+			for (caller, call) in callsByCalled[value.function] {
+				rowSteps += 1
+				let body = bodies[functions[caller].body]
+				switch body.kind {
+				case .libraryCall:
+					if let read = body.reads.first(where: { self.values[Int($0.value)].property.label == value.label }), case let .row(row) = read.answer {
+						handedOnBy[self.index(ofRow: row, in: caller), default: []].append(handedBack)
+					} else {
+						merge(Row.severalValues, into: handedBack)
+					}
+				case .level:
+					let member = body.members[Int(call.spot)]
+					if let field = member.fields.firstIndex(where: { $0.label == value.label }), !member.fieldsAreParameters[field] {
+						merge(Row.severalValues, into: handedBack)
+					} else {
+						handedOnBy[index(of: .init(function: caller, label: value.label)), default: []].append(handedBack)
+					}
+				case .type, .placeBuilder:
+					merge(Row.severalValues, into: handedBack)
+				}
+			}
+		}
+		while let index = changed.popLast() {
+			for taken in handedOnBy[index] ?? [] {
+				rowSteps += 1
+				merge(values[index], into: taken)
+			}
+		}
+		let valuesTaken = Set(rowsOfActors.map { values[$0] }.filter { $0 >= 0 })
+		for row in rows.indices where valuesTaken.contains(values[row]) {
+			rows[row].rootValue = values[row]
+			rows[row].form = .exists
+		}
+	}
+
+	/// The label of the field `field` of the member `member` of the level that `function` makes, where it is a parameter that the
+	/// library was handed.
+	private func labelOfParameter(_ field: Int32, ofMember member: Int32, handedToLevelOf function: Int) -> String? {
+		let handed = bodies[functions[function].body].members[Int(member)]
+		return handed.fieldsAreParameters.indices.contains(Int(field)) && handed.fieldsAreParameters[Int(field)] ? handed.fields[Int(field)].label : nil
 	}
 
 	/// Has the function of an `actor` take a plain `LazilyInstantiated` where a function that hands it one captures the root’s,
