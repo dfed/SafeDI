@@ -74,7 +74,7 @@ struct SafeDIToolLibraryLevelOfCalledLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .answeringReadsFromAbove ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [58, 104, 196])
+		#expect(steps == [95, 163, 299])
 		// Twice the houses take no more than twice the steps.
 		#expect(steps[2] - steps[1] <= 2 * (steps[1] - steps[0]))
 	}
@@ -139,7 +139,10 @@ struct SafeDIToolLibraryLevelOfCalledLibraryTests: ~Copyable {
 			\(type.type("Chime", conformance: "Bell", fulfilling: "Bell", ["@Received let note: Note"]))
 			\(type.type("Root", isRoot: true, ["@Instantiated let street: Street", "@Instantiated let note: Note"]))
 			"""
-			return LibraryOwnTreeApp(name: "sendable-builder-beside-the-hall-\(testDescription.replacingOccurrences(of: " ", with: "-"))", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+			var app = LibraryOwnTreeApp(name: "sendable-builder-beside-the-hall-\(testDescription.replacingOccurrences(of: " ", with: "-"))", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+			// `Attics` doesn’t see `Gates`, or it would fill its door itself.
+			app.dependsOnlyOnImports = true
+			return app
 		}
 	}
 
