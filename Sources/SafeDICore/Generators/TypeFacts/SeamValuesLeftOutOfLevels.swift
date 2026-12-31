@@ -424,11 +424,14 @@ struct SeamValuesLeftOutOfLevels {
 	}
 
 	/// The places of the called library type that `step` fills. A type that opens one kind of place both in a `@Sendable` function and
-	/// outside each has a level of its own for either, which leads to the places of that function alone.
+	/// outside each has a level of its own for either, which leads to the places of that function alone, and to those of a further
+	/// library type that the called type hands both kinds of level.
 	private func places(ofFillStep step: SeamLevelsOfSteps.Step, among declarationsOnLoops: SeamLoopsThroughFills.DeclarationsOnLoops) -> [SeamSignature.Hole] {
 		let places = declarationsOnLoops.placesByFillStep[step.inAnyFunction, default: []]
-		let placesOfFunction = places.filter { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable == step.fill?.isSendable }
-		return placesOfFunction.isEmpty ? places : placesOfFunction
+		let placesOfFunction = places.filter { place in
+			place.isOnSendableLevelToo || SeamSignature.ScopeEnum.rootKey(of: place.hole).isSendable == step.fill?.isSendable
+		}
+		return (placesOfFunction.isEmpty ? places : placesOfFunction).map(\.hole)
 	}
 
 	/// What the called library type’s ways to `place` change in the values left out so far. A label that some way neither binds nor
