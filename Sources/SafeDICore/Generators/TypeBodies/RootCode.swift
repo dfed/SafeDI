@@ -1308,7 +1308,7 @@ struct RootCode {
 		while let part = toWrite.popLast() {
 			switch part {
 			case let .function(index):
-				if runByActor == nil, reads.functionsRunByActors.contains(index), isLocal(index), !reads.isSendable(function: index) {
+				if runByActor == nil, reads.functionsRunByActors.contains(index) || reads.functionsMakingValuesForActors.contains(index), isLocal(index), !reads.isSendable(function: index) {
 					runByActor = (index, lines.count)
 				}
 				let body = module.bodies[reads.functions[index].body]
@@ -1874,10 +1874,22 @@ struct RootCode {
 		var lines = members.flatMap { linesOfForm(before: $0, in: function) }
 		lines += members.flatMap { linesOfLevels(before: $0, in: function) }
 		return lines + members.flatMap { member in
-			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].boundProperty.typeDescription, writing: [value(at: member, in: function)])
+			linesOfMaker(of: member, in: function)
 		} + members.filter { function > 0 || areRootItemsReadByName[$0] }.map { member in
 			"let \(body.name(of: body.items[member].property)) = \(makerNames[function][member])()"
 		}
+	}
+
+	/// The function that makes the member at `member` of a loop, which an `actor` may run too where it makes a value for one.
+	private func linesOfMaker(of member: Int, in function: Int) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		let isSendable = body.isMadeInSendableFunction(member)
+		let lines = Self.function(named: makerNames[function][member], taking: "", isSendable: isSendable, returning: body.items[member].boundProperty.typeDescription, writing: [value(at: member, in: function)])
+		// What stands in a function that is written once for the Swift 6 language mode is off the main actor there as that is.
+		guard !isSendable, !reads.functionsMakingValuesForActors.contains(function), reads.membersMadeForActors.contains(RootReads.LoopMember(function: function, item: member)) else { return lines }
+		let twice = Self.linesCheckedOffTheMainActor(lines)
+		GenerationWork.record(twice.count - lines.count, by: .writingFunctionLines)
+		return twice
 	}
 
 	/// What the form writes before the item at `spot`.
