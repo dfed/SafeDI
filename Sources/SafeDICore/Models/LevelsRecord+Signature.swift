@@ -124,7 +124,7 @@ extension LevelsRecord {
 	private func listing(_ labelsNotHanded: [BuiltPlace: LabelsNotHanded], reader: inout WaysReader) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.boundAbove.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = reader.labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
+			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce($0.withheldByFiles) { $0.isEmpty ? $1 : $0.union($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, boundAbove: $0.boundAbove, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 		)
 		// Most labels have one declaration, which each place that is not handed the label is not handed.
 		let indicesOfSharedLabels = Dictionary(grouping: declarationsNotHanded.indices) { declarationsNotHanded[$0].property.label }.filter { $0.value.count > 1 }
@@ -134,8 +134,9 @@ extension LevelsRecord {
 		/// does not where that is less.
 		func declarationsBound(at labels: LabelsNotHanded, place: BuiltPlace) -> (areThoseOfItsWay: Bool, typesOffItsWay: [TypeDescription], indicesBound: [Int], indicesNotBound: [Int]) {
 			guard !indicesOfSharedLabels.isEmpty else { return (false, [], [], []) }
-			let boundByLabel = Dictionary(grouping: labels.declarations.lazy.filter { indicesOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
-			GenerationWork.record(labels.declarations.count, by: .readingLevelsRecords)
+			let declarationsBound = labels.declarations
+			let boundByLabel = Dictionary(grouping: declarationsBound.lazy.filter { indicesOfSharedLabels[$0.property.label] != nil }, by: \.property.label)
+			GenerationWork.record(declarationsBound.count, by: .readingLevelsRecords)
 			guard boundByLabel.contains(where: { $0.value.count < (indicesOfSharedLabels[$0.key] ?? []).count }) else { return (false, [], [], []) }
 			if let way = labels.shortestWay, way.declares(boundByLabel, inTypesDeclaring: sharedDeclarationsByType) {
 				return (true, reader.typesOffShortestWay(to: place, declaring: boundByLabel, amongTypesOnWay: way.typesDeclaringOnWay), [], [])
@@ -174,7 +175,7 @@ extension LevelsRecord {
 							indicesBound: declarationsBound.indicesBound,
 							indicesNotBound: declarationsBound.indicesNotBound,
 							labelsNotOnWay: [],
-							indicesNotWithheld: [],
+							indicesNotWithheld: labelsOfPlace.declarationsReplacedBesideOthersUncarried.compactMap { indexByDeclaration[$0] }.sorted(),
 						)
 					}
 					return place.listing(notHandedByPlainBuilder: notHanded(isSendable: false), notHandedBySendableBuilder: notHanded(isSendable: true))
@@ -203,7 +204,22 @@ extension LevelsRecord {
 
 		private var placesAdded = [SeamSignature.Hole]()
 		/// The declarations of all of those labels.
-		private(set) var declarations = Set<DeclarationNotHanded>()
+		var declarations: Set<DeclarationNotHanded> {
+			declarationsReplaced.isEmpty ? declarationsUncarried : declarationsUncarried.union(declarationsReplaced)
+		}
+
+		/// The declarations that the ways bind and replace again, of labels of which they withhold others: a module that reads the
+		/// record withholds each declaration that the place binds of a label it is not handed, but for those that the place lists.
+		var declarationsReplacedBesideOthersUncarried: [DeclarationNotHanded] {
+			let declarationsReplacedAlone = declarationsReplaced.subtracting(declarationsUncarried)
+			guard !declarationsReplacedAlone.isEmpty else { return [] }
+			let labelsUncarried = Set(declarationsUncarried.lazy.map(\.property.label))
+			GenerationWork.record(declarationsUncarried.count + declarationsReplacedAlone.count, by: .readingLevelsRecords)
+			return declarationsReplacedAlone.filter { labelsUncarried.contains($0.property.label) }
+		}
+
+		private var declarationsUncarried = Set<DeclarationNotHanded>()
+		private var declarationsReplaced = Set<DeclarationNotHanded>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
 		/// Those withheld that a public mock binds from its caller's argument on some way.
 		private var boundFromArgumentOnSomeWay = Set<Property>()
@@ -230,7 +246,7 @@ extension LevelsRecord {
 		private mutating func add(ofWaysTo hole: SeamSignature.Hole, builder: SeamSignature.ScopeEnum.Key) {
 			let fieldsByLabel = Dictionary(hole.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 			// A set that grows hashes each declaration again, which reads its types' whole names.
-			declarations.reserveCapacity(declarations.count + hole.uncarriedDeclarations.count + hole.factsOfOtherWays.count)
+			declarationsUncarried.reserveCapacity(declarationsUncarried.count + hole.uncarriedDeclarations.count + hole.factsOfOtherWays.count)
 			add(
 				hole.uncarriedDeclarations,
 				carried: { fieldsByLabel[$0] },
@@ -271,7 +287,7 @@ extension LevelsRecord {
 			hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField],
 		) {
 			for declaration in uncarriedDeclarations {
-				declarations.insert(DeclarationNotHanded(property: declaration.property, declaringType: declaration.declaringType))
+				declarationsUncarried.insert(DeclarationNotHanded(property: declaration.property, declaringType: declaration.declaringType))
 				let field = carried(declaration.property.label)
 				if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: hole) {
 					replaced.insert(declaration.property.label)
@@ -312,7 +328,7 @@ extension LevelsRecord {
 
 		private mutating func addReplaced(_ property: Property, declaredBy type: TypeDescription) {
 			replaced.insert(property.label)
-			declarations.insert(DeclarationNotHanded(property: property, declaringType: type))
+			declarationsReplaced.insert(DeclarationNotHanded(property: property, declaringType: type))
 		}
 
 		/// Adds `property`, whose declaration a parameter of the library that opens the place hides, where it is a wrapper: a

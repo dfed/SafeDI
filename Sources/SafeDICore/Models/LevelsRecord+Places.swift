@@ -84,6 +84,8 @@ extension LevelsRecord {
 		/// the builder that builds the place on that way.
 		let withheldWithoutField: [SeamSignature.ScopeEnum.Key: Set<String>]
 		var replaced: Set<String>
+		/// Those that the place lists as bound above, which a reader withholds as those of `withheld`.
+		let boundAbove: Set<String>
 		/// See `LevelsRecord.Place.NotHanded.wrappersHiddenByFields`.
 		let wrappersHiddenByFields: Set<Property>
 
@@ -228,8 +230,9 @@ private struct LevelsRecordReader {
 					guard !labelsBound.contains(label) else { return true }
 					return formsAbove(label).map { !$0.isHidden && !$0.fields.isEmpty } == true
 				})
+				// Only a label withheld or bound above has its declarations read as withheld, also where a way replaces its value.
 				ofPlace.withheld = ofPlace.withheld.filter { label in
-					!labelsHidden.contains(label) && !ofPlace.replaced.contains(label) && (labelsBound.contains(label) || formsAbove(label)?.isHidden != true)
+					!labelsHidden.contains(label) && !(ofPlace.replaced.contains(label) && ofPlace.boundAbove.contains(label)) && (labelsBound.contains(label) || formsAbove(label)?.isHidden != true)
 				}
 				remaining[place] = ofPlace
 			}

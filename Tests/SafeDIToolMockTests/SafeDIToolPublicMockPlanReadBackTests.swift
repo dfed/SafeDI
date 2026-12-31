@@ -1868,6 +1868,15 @@ struct SafeDIToolPublicMockPlanReadBackTests: ~Copyable {
 		#expect(work[2] - work[1] < 6 * (work[1] - work[0]), "\(work)")
 	}
 
+	/// The libraries as above. Each place says from the start which declarations a mock hands on after all, so that reading the
+	/// record back corrects none and reads each place once. It took 116,572 steps while such places were corrected and read again.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsEachStoredPlaceOnce_whenThreeMocksOfEachLibraryOpenOneAnother() async throws {
+		let work = try await workReadingRecords(in: Self.chainOfCircles(count: 8, sharesLabels: true))
+		#expect(work < 100_000)
+	}
+
 	/// The libraries as above, all of whose screens declare a `gate` and a `token` of their own. A mock tells each place beneath it
 	/// which of them the place lacks, and looks each up among those of its label once. Compared with one another, they took seventeen
 	/// times as many steps for twice the libraries.
