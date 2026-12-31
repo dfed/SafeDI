@@ -188,7 +188,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [648, 792, 1_080])
+		#expect(steps == [555, 675, 915])
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -240,8 +240,8 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	/// Each label that a library type of the loop receives follows each step of the loop once, not once for each of the others,
 	/// and each level of the `Room` is read once.
 	@Test(arguments: [
-		(Loop.hallBehindYard, [[504, 648, 936], [564, 708, 996], [684, 828, 1_116]]),
-		(.roomLeadingBackToItself, [[204, 204, 204], [312, 312, 312], [528, 528, 528]]),
+		(Loop.hallBehindYard, [[498, 642, 930], [558, 702, 990], [678, 822, 1_110]]),
+		(.roomLeadingBackToItself, [[180, 180, 180], [264, 264, 264], [432, 432, 432]]),
 	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithTypesAndLabels_whenLoopLeadsThroughManyTypes(loop: Loop, expectedSteps: [[Int]]) async throws {
@@ -267,7 +267,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 
 	/// The steps grow with the loops, however many types they are entered at: twice the features take no more than twice the steps,
 	/// and those that a larger module takes anyway.
-	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_101, 1_914, 3_540]), (.ringOpenedAtEveryFeature, [1_053, 2_085, 4_149]), (.homeWithTabs, [873, 1_716, 3_492])])
+	@Test(arguments: [(ManyFeatures.ringsOpenedAtFiveFeatures, [1_071, 1_854, 3_420]), (.ringOpenedAtEveryFeature, [1_005, 1_989, 3_957]), (.homeWithTabs, [861, 1_692, 3_444])])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForLoopsRefusedBeforeInLineWithFeatures_whenLoopIsEnteredAtManyOfThem(manyFeatures: ManyFeatures, expectedSteps: [Int]) async throws {
 		var steps = [Int]()
@@ -308,7 +308,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [260, 496, 968])
+		#expect(steps == [223, 423, 823])
 	}
 
 	// MARK: Apps

@@ -240,7 +240,7 @@ struct SafeDIToolLibraryValueLeftOutOfLevelTests: ~Copyable {
 		var message: String {
 			let advice = "Move `VentFill` to module `Middle` or a module that `Middle` lists among its SafeDI dependencies."
 			func declaresBetween(_ opening: String, _ reopening: String, _ remade: String, _ place: String, _ builder: String) -> String {
-				"`VentFill` receives `lamp: Lamp`, which `\(maker)` declares between where \(opening) and where `\(reopening)` instantiates it again. Inline, the `\(remade)` built again receives `\(maker)`’s `lamp`, but SafeDI hands the builder for \(place) (`vent` of `\(builder)`) the same values at every level of that cycle. \(advice)"
+				"`VentFill` receives `lamp: Lamp`, which `\(maker)` declares between where \(opening) and where `\(reopening)` instantiates it again. Inline, the `\(remade)` built again receives `\(maker)`’s `lamp`, but SafeDI can hand the builder for \(place) (`vent` of `\(builder)`) the `lamp` of an earlier level of that cycle. \(advice)"
 			}
 			func declaresOutside(_ opened: String, _ place: String, _ builder: String) -> String {
 				"`VentFill` receives `lamp: Lamp`, which `\(maker)` declares outside the `@Sendable` function that builds `\(opened)`, and SafeDI hands the builder for \(place) (`vent` of `\(builder)`) only what that function binds. \(advice)"
