@@ -150,13 +150,21 @@ struct LoopValueWalk {
 	private let rootByType: [String: BodyIndex]
 	private let levelsHeldByCase: [String: [[String]]]
 	/// The properties that a rename joins are one family: a value of one of them can stand where another is asked for.
-	private let familyByKey: [String: Int]
+	private let familyByKey: [Int]
+	/// The number of each dependency's key and of the key above it, by record and body.
+	private let keysByBody: [[[Keys]]]
+
+	struct Keys {
+		let key: Int
+		let keyAbove: Int?
+	}
+
 	/// Whether Swift would reject the app's code for a value that it leaves out, on a way that no value takes too.
 	private let leavesOutRequiredValue: Bool
 	/// Whether the code of a library would hand on other values if its properties had another order (`BodySteps.entersLoopAtTwoTypes`).
 	private let dependsOnPropertyOrder: Bool
 	/// The keys that some type receives. No other property is anyone's nearest value.
-	private let keysReceived: Set<String>
+	private let keysReceived: Set<Int>
 
 	private(set) var stepCount = 0
 	/// TRIAL
@@ -166,6 +174,44 @@ struct LoopValueWalk {
 	var unknown = [String: Int]()
 	var trialFlags: String {
 		(leavesOutRequiredValue ? "L" : "") + (dependsOnPropertyOrder ? "D" : "")
+	}
+
+	/// TRIAL: whether a value can go wrong at all. "K" where a type reads a property that a library module other than its own declares, "P" where
+	/// the app leaves a place empty though it builds the type.
+	static func anythingToFollow(in records: [BodySteps], typesBuilt: Set<String>) -> String {
+		var modulesByKeyDeclared = [String: Set<Int>]()
+		for (index, record) in records.enumerated().dropFirst() {
+			for body in record.bodies {
+				for dependency in body.dependencies where dependency.keyAbove == nil {
+					modulesByKeyDeclared[dependency.key, default: []].insert(index)
+				}
+			}
+		}
+		let isKeyRead = records.enumerated().contains { index, record in
+			record.bodies.contains { body in
+				body.kind == .type && body.dependencies.contains { dependency in
+					dependency.keyAbove.flatMap { modulesByKeyDeclared[$0] }.map { $0 != [index] } ?? false
+				}
+			}
+		}
+		let isPlaceEmpty = records.contains { record in
+			record.bodies.contains { body in
+				body.items.contains { item in
+					if case .unavailable = item.kind, let dependency = body.dependency(at: item.dependency) {
+						typesBuilt.contains(dependency.type)
+					} else {
+						false
+					}
+				} || body.calls.contains { $0.answers.contains {
+					if case .nothing = $0 {
+						true
+					} else {
+						false
+					}
+				} }
+			}
+		}
+		return (isKeyRead ? "K" : "") + (isPlaceEmpty ? "P" : "")
 	}
 
 	mutating func trialFollow(root: Int) {
@@ -195,7 +241,7 @@ struct LoopValueWalk {
 
 	private var lastIdentifier = 0
 	private var readDepth = 0
-	private var queue = [(context: Context, declaredAbove: [String: Nearest])]()
+	private var queue = [(context: Context, declaredAbove: [Int: Nearest])]()
 	private var statesSeen = Set<[Int]>()
 	private var numberByStructure = [[Int]: Int]()
 	private var numberByName = [String: Int]()
@@ -218,30 +264,48 @@ struct LoopValueWalk {
 		}
 		self.rootByType = rootByType
 		self.levelsHeldByCase = levelsHeldByCase
-		let dependencies = records.flatMap(\.bodies).flatMap(\.dependencies)
-		keysReceived = Set(dependencies.compactMap(\.keyAbove))
-		var firstKeyByKey = [String: String]()
-		func firstKey(of key: String) -> String {
+		var numberByKey = [String: Int]()
+		var firstKeyByKey = [Int]()
+		var keysReceived = Set<Int>()
+		func number(of key: String) -> Int {
+			if let number = numberByKey[key] {
+				return number
+			} else {
+				let number = firstKeyByKey.count
+				numberByKey[key] = number
+				firstKeyByKey.append(number)
+				return number
+			}
+		}
+		func firstKey(of key: Int) -> Int {
 			var key = key
-			while let next = firstKeyByKey[key], next != key {
-				key = next
+			while firstKeyByKey[key] != key {
+				key = firstKeyByKey[key]
 			}
 			return key
 		}
-		for dependency in dependencies {
-			let (one, other) = (firstKey(of: dependency.key), firstKey(of: dependency.keyAbove ?? dependency.key))
-			firstKeyByKey[one] = min(one, other)
-			firstKeyByKey[other] = min(one, other)
+		keysByBody = records.map { record in
+			record.bodies.map { body in
+				body.dependencies.map { dependency in
+					let key = number(of: dependency.key)
+					switch dependency.source {
+					case .received:
+						keysReceived.insert(key)
+						return Keys(key: key, keyAbove: key)
+					case let .renamed(from):
+						let keyAbove = number(of: from)
+						keysReceived.insert(keyAbove)
+						let (one, other) = (firstKey(of: key), firstKey(of: keyAbove))
+						firstKeyByKey[max(one, other)] = min(one, other)
+						return Keys(key: key, keyAbove: keyAbove)
+					case .instantiated, .forwarded:
+						return Keys(key: key, keyAbove: nil)
+					}
+				}
+			}
 		}
-		var familyByFirstKey = [String: Int]()
-		var familyByKey = [String: Int]()
-		for key in firstKeyByKey.keys.sorted() {
-			let first = firstKey(of: key)
-			let family = familyByFirstKey[first, default: familyByFirstKey.count]
-			familyByFirstKey[first] = family
-			familyByKey[key] = family
-		}
-		self.familyByKey = familyByKey
+		self.keysReceived = keysReceived
+		familyByKey = firstKeyByKey.indices.map(firstKey)
 	}
 
 	private func body(at index: BodyIndex) -> BodySteps.Body {
@@ -264,9 +328,14 @@ struct LoopValueWalk {
 		guard readDepth <= Self.depthLimit else { throw Unproven() }
 	}
 
-	private mutating func newCell(ofProperty key: String?) -> Value {
+	private func key(ofDependency dependency: Int, in index: BodyIndex) -> Int? {
+		let keys = keysByBody[index.record][index.body]
+		return keys.indices.contains(dependency) ? keys[dependency].key : nil
+	}
+
+	private mutating func newCell(ofProperty key: Int?) -> Value {
 		lastIdentifier += 1
-		return .cell(lastIdentifier, family: key.flatMap { familyByKey[$0] } ?? -1)
+		return .cell(lastIdentifier, family: key.map { familyByKey[$0] } ?? -1)
 	}
 
 	// MARK: Following the app
@@ -288,12 +357,12 @@ struct LoopValueWalk {
 	}
 
 	/// Runs a body: checks each value that the type has against the nearest one declared, and leaves what it builds in `queue`.
-	private mutating func open(_ context: Context, forwarded: [Value]?, declaredAbove: [String: Nearest]) throws {
+	private mutating func open(_ context: Context, forwarded: [Value]?, declaredAbove: [Int: Nearest]) throws {
 		try countSteps()
 		let body = body(of: context)
 		context.forwarded = forwarded ?? body.forwardedLabels.indices.map { position in
 			// What a caller forwards is new at each call.
-			newCell(ofProperty: body.forwardedDependencies.indices.contains(position) ? body.dependency(at: body.forwardedDependencies[position])?.key : nil)
+			newCell(ofProperty: body.forwardedDependencies.indices.contains(position) ? key(ofDependency: body.forwardedDependencies[position], in: context.index) : nil)
 		}
 		let frame = Frame(count: body.items.count)
 		context.frame = frame
@@ -350,21 +419,19 @@ struct LoopValueWalk {
 
 	/// What the types that a type builds find declared above them, before what the order of its properties hides.
 	/// - Throws: `Unproven` where the type receives another value than the nearest one, or lacks one that the app can build.
-	private mutating func declarationsBeneath(_ context: Context, values: [Value], declaredAbove: [String: Nearest]) throws -> [String: Nearest] {
+	private mutating func declarationsBeneath(_ context: Context, values: [Value], declaredAbove: [Int: Nearest]) throws -> [Int: Nearest] {
 		let dependencies = body(of: context).dependencies
+		let keys = keysByBody[context.index.record][context.index.body]
 		var declared = declaredAbove
-		for (value, dependency) in zip(values, dependencies) where dependency.keyAbove == nil && keysReceived.contains(dependency.key) {
-			declared[dependency.key] = Nearest(value: value, isByOrder: false)
+		for (value, keys) in zip(values, keys) where keys.keyAbove == nil && keysReceived.contains(keys.key) {
+			declared[keys.key] = Nearest(value: value, isByOrder: false)
 		}
-		if verbose {
-			print("OPEN", context.index.record, body(of: context).type, zip(values, dependencies).map { "\($1.label)=\($0) nearest \($1.keyAbove.flatMap { declaredAbove[$0] }.map { "\($0.value)" } ?? "-")" }.joined(separator: "; ").prefix(700))
-		}
-		for (value, dependency) in zip(values, dependencies) {
+		for ((value, dependency), number) in zip(zip(values, dependencies), keys) {
 			switch dependency.source {
 			case .received, .renamed:
-				guard let keyAbove = dependency.keyAbove else { continue }
+				guard let keyAbove = number.keyAbove else { continue }
 				// A rename of a property that the type itself declares reads that one.
-				let isOfOwnProperty = keyAbove != dependency.key && dependencies.contains { $0.keyAbove == nil && $0.key == keyAbove }
+				let isOfOwnProperty = keyAbove != number.key && keys.contains { $0.keyAbove == nil && $0.key == keyAbove }
 				let nearest = (isOfOwnProperty ? declared : declaredAbove)[keyAbove]
 				if trial, !value.isSame(as: nearest?.value ?? .none) {
 					let kind = if case .level = value {
@@ -382,8 +449,8 @@ struct LoopValueWalk {
 				} else if !trial {
 					guard nearest?.isByOrder != true, value.isSame(as: nearest?.value ?? .none) else { throw Unproven() }
 				}
-				if keyAbove != dependency.key {
-					declared[dependency.key] = Nearest(value: value, isByOrder: false)
+				if keyAbove != number.key {
+					declared[number.key] = Nearest(value: value, isByOrder: false)
 				}
 			case .instantiated:
 				guard !value.isNone || !typesBuilt.contains(dependency.type) else {
@@ -401,23 +468,25 @@ struct LoopValueWalk {
 
 	/// What the type that the item `item` builds finds declared above it. A sibling that another order of the properties binds later counts
 	/// only by order, unless the value further out is the same one: then it makes no difference which of the two is handed on.
-	private mutating func declarations(whereItemIsOpened item: Int, in index: BodyIndex, declared: [String: Nearest], declaredAbove: [String: Nearest]) throws -> [String: Nearest] {
+	private mutating func declarations(whereItemIsOpened item: Int, in index: BodyIndex, declared: [Int: Nearest], declaredAbove: [Int: Nearest]) throws -> [Int: Nearest] {
 		let body = body(at: index)
 		let boundFirst = try itemsBoundFirst(in: index)[item]
 		var beneath = declared
 		for (sibling, dependency) in body.items.map(\.dependency).enumerated() where sibling != item && !boundFirst.contains(sibling) {
-			if let key = body.dependency(at: dependency)?.key, let nearest = beneath[key], !nearest.value.isSame(as: declaredAbove[key]?.value ?? .none) {
+			if let key = key(ofDependency: dependency, in: index), let nearest = beneath[key], !nearest.value.isSame(as: declaredAbove[key]?.value ?? .none) {
 				beneath[key] = Nearest(value: nearest.value, isByOrder: true)
 			}
 		}
 		let dependency = body.dependencies[body.items[item].dependency]
 		if !dependency.isBuilder {
 			// A value isn't bound yet where it is built, and neither is what renames it.
-			for key in [dependency.key] + body.dependencies.filter({ $0.source == .renamed(from: dependency.key) }).map(\.key) {
-				beneath[key] = declaredAbove[key]
+			let keys = keysByBody[index.record][index.body]
+			let own = keys[body.items[item].dependency].key
+			for renamed in keys where renamed.keyAbove == own && renamed.key != own {
+				beneath[renamed.key] = declaredAbove[renamed.key]
 			}
 			// Whatever is above, no type within a value's own tree gets a value of the same key: a single module gives it none.
-			beneath[dependency.key] = nil
+			beneath[own] = nil
 		}
 		return beneath
 	}
@@ -449,7 +518,7 @@ struct LoopValueWalk {
 	}
 
 	/// Goes on in the module that declares the library type which the call that `context` is of builds.
-	private mutating func openLibraryType(calledIn context: Context, declaredAbove: [String: Nearest]) throws {
+	private mutating func openLibraryType(calledIn context: Context, declaredAbove: [Int: Nearest]) throws {
 		let body = body(of: context)
 		guard let root = rootByType[body.type] else { throw Unproven() }
 		let called = self.body(at: root)
@@ -508,8 +577,8 @@ struct LoopValueWalk {
 		let body = body(of: context)
 		guard frame.itemsBeingRead.insert(index).inserted else {
 			// What a builder opens can be handed the builder itself, as two screens that lead to each other are. So its value is one of its own.
-			guard case .built = body.items[index].kind, let dependency = body.dependency(at: body.items[index].dependency), dependency.isBuilder else { throw Unproven() }
-			let value = newCell(ofProperty: dependency.key)
+			guard case .built = body.items[index].kind, body.dependency(at: body.items[index].dependency)?.isBuilder == true else { throw Unproven() }
+			let value = newCell(ofProperty: key(ofDependency: body.items[index].dependency, in: context.index))
 			frame.items[index] = value
 			return value
 		}
@@ -542,29 +611,31 @@ struct LoopValueWalk {
 	private mutating func cell(ofItem item: Int, in context: Context) throws -> Value {
 		let body = body(of: context)
 		guard let dependency = body.dependency(at: body.items[item].dependency), dependency.isBuilder else {
-			return newCell(ofProperty: body.dependency(at: body.items[item].dependency)?.key)
+			return newCell(ofProperty: key(ofDependency: body.items[item].dependency, in: context.index))
 		}
+		let ownKey = key(ofDependency: body.items[item].dependency, in: context.index)
+		let family = ownKey.map { familyByKey[$0] } ?? -1
 		let opened = opened(item, in: context)
 		guard case let .built(builtBody, call) = self.body(of: opened).items[opened.item].kind else { throw Unproven() }
 		let built = BodyIndex(record: opened.index.record, body: builtBody)
 		var values = try answers(ofCall: call, in: opened)
-		var handed = [familyByKey[dependency.key] ?? -1, built.record, built.body]
+		var handed = [family, built.record, built.body]
 		if let valueByDependency = valuesOfTypeThatMakesNothing(built, rows: values) {
 			// Each module has a body of its own for such a type, and what it is handed is all that tells two of them apart.
 			values = valueByDependency
-			handed = [familyByKey[dependency.key] ?? -1, -1, number(of: self.body(at: built).type)]
+			handed = [family, -1, number(of: self.body(at: built).type)]
 		}
 		for value in values {
 			switch value {
 			case .none: handed.append(-1)
 			case let .cell(cell, _): handed.append(cell)
-			case .level: return newCell(ofProperty: dependency.key)
+			case .level: return newCell(ofProperty: ownKey)
 			}
 		}
 		if let cell = cellByBuilder[handed] {
 			return .cell(cell, family: handed[0])
 		}
-		let cell = newCell(ofProperty: dependency.key)
+		let cell = newCell(ofProperty: ownKey)
 		cellByBuilder[handed] = lastIdentifier
 		return cell
 	}
@@ -752,7 +823,7 @@ struct LoopValueWalk {
 	/// Whether a value is the nearest one of its family depends on what the levels hold (the structure) and on which values of that family
 	/// are the same, never on the values of another family. So a state is new only where the structure is, or where the values of a family
 	/// stand in it as they never did. Rounds that mix older values of many families then add up and don't multiply.
-	private mutating func isNew(_ index: BodyIndex, rows: [Value], declaredAbove: [String: Nearest]) throws -> Bool {
+	private mutating func isNew(_ index: BodyIndex, rows: [Value], declaredAbove: [Int: Nearest]) throws -> Bool {
 		var state = State(structure: [index.record, index.body])
 		for row in rows {
 			try add(row, to: &state)
@@ -762,7 +833,7 @@ struct LoopValueWalk {
 		numberByStructure[state.structure] = shape
 		for (key, nearest) in declaredAbove.sorted(by: { $0.key < $1.key }) {
 			guard case let .cell(cell, family) = nearest.value else { continue }
-			state.cellsByFamily[family, default: []] += [-1 - 2 * number(of: key) - (nearest.isByOrder ? 1 : 0), cell]
+			state.cellsByFamily[family, default: []] += [-1 - 2 * key - (nearest.isByOrder ? 1 : 0), cell]
 		}
 		var isNew = statesSeen.insert([shape]).inserted
 		// Counted before the loop, whose order changes between runs.

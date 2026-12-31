@@ -54,11 +54,12 @@ extension DependencyTreeGenerator {
 		if let trialPath {
 			var lines = ""
 			let timeOfRecords = clock.now - startOfRecords
+			let anythingToFollow = LoopValueWalk.anythingToFollow(in: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
 			for (root, refused) in trialRoots {
 				let start = clock.now
 				var walk = LoopValueWalk(records: records, typesBuilt: Set(typeDescriptionToFulfillingInstantiableMap.keys.map(BodySteps.Dependency.builtType)))
 				walk.trialFollow(root: bodies.roots[root])
-				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\t\(walk.stepCount)\t\(clock.now - start) records \(timeOfRecords)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
+				lines += "\(refused ? "REFUSED" : "BUILT")\t\(walk.trialFlags)\(anythingToFollow)\t\(walk.stepCount)\t\(clock.now - start) records \(timeOfRecords)\t" + walk.wrong.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\t" + walk.unknown.sorted { $0.key < $1.key }.map { "\($0.key)" }.joined(separator: ";") + "\n"
 			}
 			if ProcessInfo.processInfo.environment["SAFEDI_TRIAL_RULE"] != nil {
 				// The walk decides alone: a wrong value stops the app, a root that it shows right loses its findings.

@@ -161,7 +161,7 @@ struct BodySteps: Sendable {
 		let item: Int
 	}
 
-	struct Body: Sendable {
+	final class Body: Sendable {
 		let kind: Kind
 		let type: String
 		let dependencies: [Dependency]
@@ -178,6 +178,23 @@ struct BodySteps: Sendable {
 		let builders: [Builder]
 		/// Among the values that a library type is forwarded, the position of each level that its caller hands it, by the level's key.
 		let positionByBuilder: [String: Int]
+
+		init(kind: Kind, type: String, dependencies: [Dependency], forwardedLabels: [String], forwardedDependencies: [Int], items: [Item], reads: [Read], calls: [Call], uses: [LevelUse], rowCount: Int, placeBuilder: Int, arguments: [Argument], builders: [Builder], positionByBuilder: [String: Int]) {
+			self.kind = kind
+			self.type = type
+			self.dependencies = dependencies
+			self.forwardedLabels = forwardedLabels
+			self.forwardedDependencies = forwardedDependencies
+			self.items = items
+			self.reads = reads
+			self.calls = calls
+			self.uses = uses
+			self.rowCount = rowCount
+			self.placeBuilder = placeBuilder
+			self.arguments = arguments
+			self.builders = builders
+			self.positionByBuilder = positionByBuilder
+		}
 
 		/// The dependency of this index, or `nil` for an item or a forwarded value that is none, as what holds a level.
 		func dependency(at index: Int) -> Dependency? {
