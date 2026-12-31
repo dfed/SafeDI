@@ -1210,6 +1210,9 @@ struct TypeBody: Sendable {
 		var fieldsAreParameters = [Bool]()
 		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
 		let labelsPassingWrappers: Set<String>
+		/// The label of the value in whose own tree the places stand that the member leads to, or `nil` where there is none
+		/// (`SeamSignature.ScopeEnum.Case.labelBeingMade`).
+		let labelBeingMade: String?
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
 		/// of the case, in any call that shares the level's function.
 		var loopParameters = Set<LoopParameter>()
