@@ -1301,12 +1301,17 @@ struct SeamLoopsThroughFills {
 	/// The labels that the calls of a library type hand what fills its place from their own round, though the fill’s level is one
 	/// of an earlier round. The builder that a call hands the type takes what the type binds as arguments (`window: { lamp in … }`),
 	/// so the fill gets the `lamp` of the round that calls. Two kinds of calls lose it on the way and hand on none:
-	/// - Those of a place that another library passes up, whose own code stands between the call and the type.
+	/// - Those of a place that another library passes up, whose own code stands between the call and the type. Where only calls from
+	///   outside the loop do that, they open its first round, and the loop’s own calls hand the value to every later one as long as
+	///   each of them has a level to give.
 	/// - Those of a loop in which no call has a level to give. Every round then makes one anew, whose builders drop their arguments.
 	private mutating func labelsHandedAnew(byPlace place: Int, toFillBuilding type: TypeDescription, stepsWithLevel: Set<SeamLevelsOfSteps.Step>, steps: inout Int) -> Set<String> {
 		guard parts[place].isPlace else { return [] }
 		let calls = callsInLoop(ofPlace: place, steps: &steps)
-		guard calls.areAllOfItsType, !calls.stepsByFilledType[type, default: []].isDisjoint(with: stepsWithLevel) else { return [] }
+		let stepsToFill = calls.stepsByFilledType[type, default: []]
+		guard !stepsToFill.isDisjoint(with: stepsWithLevel),
+		      calls.areAllOfItsType || calls.areAllInLoopOfItsType && stepsToFill.isSubset(of: stepsWithLevel)
+		else { return [] }
 		let labels = labelsHandedByPlace[place, default: []]
 		steps += labels.count
 		return labels
@@ -1316,6 +1321,8 @@ struct SeamLoopsThroughFills {
 	private struct CallsOfPlace {
 		/// Whether each calls the type that declares the place.
 		var areAllOfItsType = true
+		/// Whether each in the place’s loop does.
+		var areAllInLoopOfItsType = true
 		/// The steps to the place’s fills from the calls in its loop, by the type that the fill builds.
 		var stepsByFilledType = [TypeDescription: Set<SeamLevelsOfSteps.Step>]()
 	}
@@ -1327,9 +1334,12 @@ struct SeamLoopsThroughFills {
 		} else {
 			var calls = CallsOfPlace()
 			for call in partsAbove[place] {
-				calls.areAllOfItsType = calls.areAllOfItsType && calledTypeByPart[call] == parts[place].type
+				let isOfItsType = calledTypeByPart[call] == parts[place].type
+				calls.areAllOfItsType = calls.areAllOfItsType && isOfItsType
 				steps += 1
-				for step in levelsByStep[NumberPair(call, place), default: []] where loopByPart?[call] == loopByPart?[place] {
+				guard loopByPart?[call] == loopByPart?[place] else { continue }
+				calls.areAllInLoopOfItsType = calls.areAllInLoopOfItsType && isOfItsType
+				for step in levelsByStep[NumberPair(call, place), default: []] {
 					steps += 1
 					if let fill = step.fill {
 						calls.stepsByFilledType[fill.filledType, default: []].insert(step)
