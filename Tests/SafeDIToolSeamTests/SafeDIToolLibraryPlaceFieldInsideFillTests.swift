@@ -49,7 +49,7 @@ struct SafeDIToolLibraryPlaceFieldInsideFillTests: ~Copyable {
 		let modules = Self.app(sendableBuilder: sendableBuilder).modules(reversed: reversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received(onlyIfAvailable: true) public let rope: Rope?", in: "App", of: modules)):2: error: `GrilleFill` receives `rope: Rope?`, which `Hall` declares between where `Hall` instantiates `capBuilder: ErasedInstantiator<(), any Cap>` and where `Hall` instantiates it again. Inline, the `Room` built again receives `Hall`’s `rope`, but SafeDI hands the builder for `VentFill`’s `grille: (any Grille)?` (`grille` of `grilleOptionalSendableBuilder`) the same values at every level of that cycle. Move `GrilleFill` to module `Extra` or a module that `Extra` lists among its SafeDI dependencies.
+			\(fixtures["App"]!.compilerPath(of: "App.swift")):\(Self.line(of: "@Received(onlyIfAvailable: true) public let rope: Rope?", in: "App", of: modules)):2: error: `GrilleFill` receives `rope: Rope?`, which `Hall` declares between where `Hall` instantiates `capBuilder: ErasedInstantiator<(), any Cap>` and where `Hall` instantiates it again. Inline, the `Room` built again receives `Hall`’s `rope`, but SafeDI can hand the builder for `VentFill`’s `grille: (any Grille)?` (`grille` of `grilleOptionalSendableBuilder`) the `rope` of an earlier level of that cycle. Move `GrilleFill` to module `Extra` or a module that `Extra` lists among its SafeDI dependencies.
 			\(fixtures["Kit"]!.compilerPath(of: "Kit.swift")):\(Self.line(of: "@Instantiated public let rope: Rope", in: "Kit", of: modules)):2: note: `Hall` declares `rope: Rope` here.
 			"""
 		}) {
