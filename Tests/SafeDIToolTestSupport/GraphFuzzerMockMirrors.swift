@@ -901,7 +901,9 @@ enum GraphFuzzerMirrorSkip: String, CaseIterable, Comparable {
 	case requiredParameter
 	/// The mock takes a parameter the mirror cannot forward, and no app can hold its tree: a type in it instantiates a
 	/// type no declaration of the module builds, or the mocked type, or a value the mock takes, holds an instance of
-	/// itself by value, directly or through others, so that making the first one takes another.
+	/// itself by value, directly or through others, so that making the first one takes another. A value of a protocol
+	/// counts as the one type of the graph that fulfills it: a class of the app's own, which could be handed in too, is
+	/// not considered.
 	case treeNoAppCanHold
 	/// The mock root's scope holds two forms of one label, which the mock names apart (`x_X`, `x_Instantiator__X`),
 	/// and one production scope cannot declare.
@@ -1010,7 +1012,8 @@ struct GraphFuzzerMockMirror: Equatable {
 	/// provides, each set to a sample the mirror forwards under the same label: empty for a mirror of the mock called
 	/// without overrides.
 	var optionalValueArguments = [String]()
-	/// Whether the mirror is a `@MainActor` class, as a parent of a tree that only the main actor may build is.
+	/// Whether the mirror is a `@MainActor` class, as a parent of a tree that only the main actor may build is. Its mock
+	/// is compared with nothing set: no override probe calls it, which no count says.
 	var isMainActorIsolated = false
 
 	/// Whether the mirror forwards the mock's required parameters, so that a root of its own builds it.
@@ -1130,18 +1133,23 @@ extension GraphFuzzerMockMirrorModel {
 		)
 	}
 
-	/// Why a mock that takes a parameter no mirror forwards has none: no app can hold its tree, or the harness lacks the
-	/// value.
-	func skipOfUnforwardableParameter(among requiredParameters: [GraphFuzzerMirrorProperty], of mockRoot: MockRoot, mockedTypeName: String) -> GraphFuzzerMirrorSkip {
-		let instantiatesUndeclaredType = mockRoot.typeNamesInTree.contains { typeName in
+	/// Whether a type in the tree of `mockRoot` instantiates a type that no declaration of the module builds, so that no
+	/// production scope holds the tree.
+	func instantiatesUndeclaredType(_ mockRoot: MockRoot) -> Bool {
+		mockRoot.typeNamesInTree.contains { typeName in
 			let generatedProperties = propertiesToGenerate(ofTypeNamed: typeName).map(\.property)
 			return types[typeName]?.dependencies.contains { dependency in
 				guard case .instantiated = dependency.source, !dependency.attribute.contains("onlyIfAvailable: true") else { return false }
 				return !generatedProperties.contains(dependency.property)
 			} == true
 		}
+	}
+
+	/// Why a mock that takes a parameter no mirror forwards has none: no app can hold its tree, or the harness lacks the
+	/// value.
+	func skipOfUnforwardableParameter(among requiredParameters: [GraphFuzzerMirrorProperty], of mockRoot: MockRoot, mockedTypeName: String) -> GraphFuzzerMirrorSkip {
 		let typeNamesTheMockHolds = [mockedTypeName] + requiredParameters.compactMap { scopeTypeName(of: $0.type) }
-		return instantiatesUndeclaredType || !typeNamesAnInstanceCanExistOf.isSuperset(of: typeNamesTheMockHolds) ? .treeNoAppCanHold : .requiredParameter
+		return instantiatesUndeclaredType(mockRoot) || !typeNamesAnInstanceCanExistOf.isSuperset(of: typeNamesTheMockHolds) ? .treeNoAppCanHold : .requiredParameter
 	}
 
 	/// Whether an app can make what a builder of type `builderType` takes: false where that is, or holds by value, a type
@@ -1203,6 +1211,11 @@ extension GraphFuzzerMockMirrorModel {
 			guard isForwardedByMockedType || isReceivedByTree else {
 				return .failure(.skipped(skipOfUnforwardableParameter(among: requiredParameters, of: mockRoot, mockedTypeName: typeName)))
 			}
+		}
+		// A value that one type receives, as itself or as a wrapper, is no parameter an app can hand down where another type of the
+		// tree instantiates it and nothing builds it.
+		guard requiredParameters.isEmpty || !instantiatesUndeclaredType(mockRoot) else {
+			return .failure(.skipped(.treeNoAppCanHold))
 		}
 		// A value the mocked type forwards that is no required parameter defaults to the hand-written mock of its type,
 		// when that mock takes no required argument; the mock is handed no sample of it and no production declaration

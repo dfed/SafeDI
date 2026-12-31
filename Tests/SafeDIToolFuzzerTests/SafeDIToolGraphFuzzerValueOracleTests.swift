@@ -396,6 +396,18 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	@Test
+	func mirror_skipsMockOfTreeNoAppCanHold_whenATypeBeneathInstantiatesWhatTheMockedTypeReceivesAndNoDeclarationBuilds() {
+		// A mirror could forward the `token` that `S1_Screen` receives, but `S1_Editor` instantiates one of its own.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let token: LazilyInstantiated<S1_Token>", "@Instantiated let editor: S1_Editor"]),
+			Self.type("S1_Editor", properties: ["@Instantiated let token: S1_Token"]),
+			"public final class S1_Token {}\n",
+		])
+
+		#expect(Self.mirrorResult(of: "S1_Screen", in: fixture, forwarding: [GraphFuzzerMirrorProperty(label: "token", type: "S1_Token")]) == .failure(.skipped(.treeNoAppCanHold)))
+	}
+
+	@Test
 	func mirror_forwardsWrapper_whenMockTakesValueItsTreeReceivesOnlyLazily() throws {
 		let fixture = Self.fixture([
 			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Received let session: LazilyInstantiated<S1_Session>"]),
