@@ -357,6 +357,34 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func macros_computeNoUncheckedPosition_exceptWhereWaived() throws {
+		#expect(try findings(of: [.uncheckedPosition]) == [])
+	}
+
+	@Test(arguments: [
+		("parameters.insert(parameter, at: index + missingArguments.count)", "insert"),
+		("parameters.insert(contentsOf: others, at: offset)", "insert"),
+		("arguments.remove(at: removedIndex)", "remove"),
+		("let last = parameters.index(start, offsetBy: count)", "index"),
+	])
+	func sourceRuleCheck_findsUncheckedPosition_whenAMacroComputesAPosition(source: String, name: String) {
+		#expect(findings(in: source, at: "Sources/SafeDIMacros/Macros/Fixture.swift") == [
+			"Sources/SafeDIMacros/Macros/Fixture.swift:1: uncheckedPosition: `\(name)` traps on a position past the end, and a macro reads code with mistakes in it: append in order instead, or waive the site with what keeps the position inside",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoUncheckedPosition_whenThePositionIsAnEndOrTheCallTakesNoneOrTheFileIsNoMacro() {
+		#expect(findings(in: """
+		members.insert(initializer, at: members.startIndex)
+		members.insert(initializer, at: members.endIndex)
+		labels.insert(label)
+		let next = members.index(after: index)
+		""", at: "Sources/SafeDIMacros/Macros/Fixture.swift") == [])
+		#expect(findings(in: "parameters.insert(parameter, at: index + 1)", at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
+	}
+
+	@Test
 	func sources_returnNoTupleFromATaskGroup() throws {
 		#expect(try findings(of: [.taskGroupTupleElement]) == [])
 	}
@@ -1083,7 +1111,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `sendingSpelled`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `sendingSpelled`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `syncTaskLocalScopeInAsync`, `asyncLet`, `uncheckedPosition`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`, `outsideRead`, `parameterWithoutEscapingNames`",
 		])
 	}
 

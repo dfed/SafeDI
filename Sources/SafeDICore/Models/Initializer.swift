@@ -403,15 +403,6 @@ public struct Initializer: Codable, Hashable, Sendable {
 			)
 		}
 
-		/// The property as `Property.asFunctionParamter` spells it when this argument takes that property: `asProperty`,
-		/// without the `@escaping` of a name, which that spelling does not know a name needs.
-		public var asFunctionParameterProperty: Property {
-			Property(
-				label: innerLabel,
-				typeDescription: typeDescription.nameDeclaredEscaping ?? typeDescription,
-			)
-		}
-
 		public init(_ node: FunctionParameterSyntax) {
 			if let secondName = node.secondName {
 				outerLabel = node.firstName.spelledAsParameterName
