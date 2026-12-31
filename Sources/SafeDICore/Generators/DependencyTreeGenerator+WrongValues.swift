@@ -44,6 +44,22 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// One warning for each root whose values SafeDI didn't follow to the end, so that no app goes unchecked without a word.
+	func warnings(ofRootsNotFollowed roots: [(root: TypeDescription, reason: LoopValueWalk.ReasonNotFollowed)]) -> [SourceDiagnostic] {
+		roots.map { root, reason in
+			let name = root.asSource
+			let cause = switch reason {
+			case .reachesLimit: "the types beneath `\(name)` lead through more library places than SafeDI follows"
+			case .meetsUnknownCode: "the code that builds them does something that SafeDI can’t follow"
+			}
+			return SourceDiagnostic(
+				severity: .warning,
+				location: typeDescriptionToFulfillingInstantiableMap[root]?.declarationLocation,
+				message: "SafeDI didn’t check every value that `\(name)` hands to library types of other modules, because \(cause). A type beneath `\(name)` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `\(name)` and compares the optional values beneath it with the ones you expect.",
+			)
+		}
+	}
+
 	/// Which types an app can move into a library’s module, so that the module’s own code hands them their values.
 	struct Move: Hashable {
 		/// How an error names each type, in the order of the types.

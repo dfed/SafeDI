@@ -885,9 +885,9 @@ public struct GenerationWork: Sendable {
 		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
 		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
 		case findingLibraryLevelsReachedAgain
-		/// Following the values of an app through the bodies of its modules (`LoopValueWalk`), before an error that they can prove wrong:
-		/// each value read, each body opened, and what tells a state from those met before. At most
-		/// `LoopValueWalk.stepLimit` for a run, and 0 for one without such an error.
+		/// Following the values of an app through the bodies of its modules (`LoopValueWalk`): each value read, each body opened, and what
+		/// tells a state from those met before. At most `LoopValueWalk.stepLimitPerRoot` for a root, and 0 for an app that calls no library
+		/// type or in which no value can go wrong.
 		case followingValuesThroughLoops
 	}
 

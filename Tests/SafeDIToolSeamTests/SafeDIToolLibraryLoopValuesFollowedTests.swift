@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Where a library’s signature says that a value is lost behind a `@Sendable` function on some way round a loop, SafeDI follows every
-/// value of the app before it reports that (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`).
+/// value of the app before it reports that (`DependencyTreeGenerator.followValues(ofRoots:refusedRoots:hasOtherErrors:in:of:foreignSeamRoots:)`).
 struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	// MARK: Initialization
 
@@ -155,7 +155,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_followsValuesToTheEnd_whenTheyStandInFewerWays() async throws {
 		let stepCount = try await stepsFollowed(in: Self.filesBesideTable(holding: ["ace", "king", "queen"]))
-		#expect(stepCount == 3_187)
+		#expect(stepCount == 5_926)
 	}
 
 	/// Each module that `Root` opens holds a loop of its own.
@@ -190,14 +190,6 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 			moduleNames.append(moduleName)
 		}
 		#expect(moduleNames.sorted() == ["App", "Files", "Links", "Sync"])
-	}
-
-	/// Without an error that the values can prove wrong, nothing is followed.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_followsNoValue_whenAppHasNoError() async throws {
-		let app = Self.app("files whose links open plainly", Self.filesThatSyncLinkedLibraries.text.replacingOccurrences(of: "SendableInstantiator", with: "Instantiator"))
-		#expect(try await stepsFollowed(in: app) == 0)
 	}
 
 	// MARK: Apps

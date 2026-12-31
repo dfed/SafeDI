@@ -112,6 +112,8 @@ extension DependencyTreeGenerator {
 		var rootsProvenRight = Set<Int>()
 		/// The values that the code of the roots would hand on wrongly, without an error of another kind that says so.
 		var wrongValues = [LoopValueWalk.WrongValue]()
+		/// The roots, by their positions, whose values weren't followed to the end, each with why. The run warns about them.
+		var rootsNotFollowed = [Int: LoopValueWalk.ReasonNotFollowed]()
 	}
 
 	/// Follows the values of the app's roots, which are the first `rootCount` of the bodies' roots, through the bodies of the app and of the
@@ -125,26 +127,27 @@ extension DependencyTreeGenerator {
 	///   computing both.
 	func followValues(ofRoots rootCount: Int, refusedRoots: Set<Int>, hasOtherErrors: Bool, in bodies: TypeBodies, of declarations: TypeFactsModuleDeclarations, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> FollowedValues {
 		var followed = FollowedValues()
-		guard rootCount > 0, !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && isAnyValueMadeOnTwoWays(),
-		      let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
-		else { return followed }
+		guard rootCount > 0, !foreignSeamRoots.isEmpty, adviceTrial == nil, !refusedRoots.isEmpty || !hasOtherErrors && isAnyValueMadeOnTwoWays() else { return followed }
+		let libraries = try await stepsOfLibrariesCalled(from: BodySteps(of: bodies, in: declarations), foreignSeamRoots: foreignSeamRoots)
 		let walk = LoopValueWalk(
 			records: libraries.records,
 			namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames),
 			librariesWithoutPlaces: libraries.typesWithoutPlaces,
 			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
 		)
-		func outcome(ofRoots roots: [Int]) -> LoopValueWalk.Outcome {
+		nonisolated(nonsending) func outcome(ofRoots roots: [Int]) async -> LoopValueWalk.Outcome {
 			var stepCount = 0
-			let outcome = walk.follow(roots: roots.map { bodies.roots[$0] }, stepCount: &stepCount)
+			let outcome = await walk.follow(roots: roots.map { bodies.roots[$0] }, stepCount: &stepCount)
 			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
 			return outcome
 		}
-		if !refusedRoots.isEmpty, outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight {
+		if !refusedRoots.isEmpty, await outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight {
 			followed.rootsProvenRight = refusedRoots
 		}
 		if !hasOtherErrors, followed.rootsProvenRight.count == refusedRoots.count {
-			followed.wrongValues = outcome(ofRoots: Array(0..<rootCount)).wrongValues
+			let outcome = await outcome(ofRoots: Array(0..<rootCount))
+			followed.wrongValues = outcome.wrongValues
+			followed.rootsNotFollowed = outcome.rootsNotFollowed
 		}
 		return followed
 	}
@@ -165,12 +168,11 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The steps of the app's own bodies, `ownSteps`, followed by those of each library module that they call, by themselves or through another
-	/// one, in the order in which the calls meet them. `nil` where two modules declare a library type of one name, which the steps can't tell apart.
-	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>)? {
+	/// one, in the order in which the calls meet them. A run that reads two library types of one name reports them as an error before this.
+	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>) {
 		var records = [ownSteps]
 		var moduleNames = [seams.currentModule.moduleName ?? ""]
 		var typesWithoutPlaces = Set<String>()
-		var moduleNameByType = [String: String]()
 		var modulesMet = Set<String>()
 		// The library types that each module's code sees, which name the module of each one that it calls.
 		var librariesToLookIn = [seams.foreignSeams]
@@ -181,12 +183,9 @@ extension DependencyTreeGenerator {
 			let ownTypes = Set(records[next].roots.keys.lazy.map { records[next].names[$0] })
 			let foreignTypes = Set(typesCalled).subtracting(ownTypes)
 			let libraries = librariesToLookIn[next].filter { foreignTypes.contains($0.key.asSource) }
-			for (type, library) in libraries.sorted(by: { $0.key < $1.key }) {
-				guard let moduleName = library.declaringModule.moduleName else { return nil }
-				if let known = moduleNameByType.updateValue(moduleName, forKey: type.asSource), known != moduleName {
-					return nil
-				}
-				guard modulesMet.insert(moduleName).inserted else { continue }
+			for (_, library) in libraries.sorted(by: { $0.key < $1.key }) {
+				// The walk doesn't follow a call into a module without a name, and says so.
+				guard let moduleName = library.declaringModule.moduleName, modulesMet.insert(moduleName).inserted else { continue }
 				let declared = librariesToLookIn[next].filter { $0.value.declaringModule.moduleName == moduleName }
 				let stored = try library.storedBodySteps?()
 				if stored == StoredBodySteps.none {
@@ -209,14 +208,28 @@ extension DependencyTreeGenerator {
 	}
 
 	/// For each module of `records`, the names that mean another type in it than among the types that the app can build: a module can't mean a
-	/// type that a module above it declares. So a library's own protocol isn't the app's type of the same name. An extension declares no type.
+	/// type that a module above it declares. So a library's own protocol isn't the app's type of the same name. An extension declares no type, so
+	/// its type belongs to the modules whose plain declarations have the name; a type that SafeDI reads no declaration of is the same everywhere.
 	private func namesOfOtherTypes(in records: [BodySteps], ofModules moduleNames: [String]) -> [Set<String>] {
 		let namesInLibraries = Set(records.dropFirst().lazy.flatMap(\.names))
 		var modulesByName = [String: Set<String>]()
-		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable && !instantiable.declarationType.isExtension {
+		// The extensions by the type that each builds, with the module that declares it.
+		var moduleOfExtensionByType = [TypeDescription: String?]()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable {
 			let name = BodySteps.Dependency.typeBuilt(of: type).asSource
-			if namesInLibraries.contains(name), let moduleName = instantiable.moduleName {
+			guard namesInLibraries.contains(name) else { continue }
+			if instantiable.declarationType.isExtension {
+				moduleOfExtensionByType[type] = instantiable.moduleName
+			} else if let moduleName = instantiable.moduleName {
 				modulesByName[name, default: []].insert(moduleName)
+			}
+		}
+		if !moduleOfExtensionByType.isEmpty {
+			let modulesByType = Dictionary(grouping: plainTypeDeclarations.lazy.filter { moduleOfExtensionByType[$0.typeDescription] != nil }, by: \.typeDescription).mapValues { Set($0.compactMap(\.moduleName)) }
+			for (type, modules) in modulesByType {
+				// Where the extension's own module declares the name, it means that type.
+				let ownModule = (moduleOfExtensionByType[type] ?? nil).map { Set([$0]).intersection(modules) } ?? []
+				modulesByName[BodySteps.Dependency.typeBuilt(of: type).asSource, default: []].formUnion(ownModule.isEmpty ? modules : ownModule)
 			}
 		}
 		return zip(records, moduleNames).enumerated().map { index, module in
@@ -251,6 +264,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding {
 		if case let .declarationBoundAfterSite(_, declaration, _) = kind {
 			declaration.reason.isBoundOutsideSendableFunction
 		} else if case .declarationBoundOnCycleReentry = kind {
+			true
+		} else if case .declarationBoundOnPathToReenteringCall = kind {
 			true
 		} else {
 			false
