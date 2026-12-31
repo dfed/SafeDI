@@ -328,10 +328,10 @@ extension DependencyTreeGenerator {
 			guard let calledBuilders = child.calledBuilders else { return }
 			// A call inside a fill that passes an enclosing call's fill by name leads to the type that fill builds, as the enclosing
 			// call does, so its case carries the same.
-			let fills = child.children.filter(\.fillEmitsCode).map { (fill: $0, filledKey: Self.filledRootKey(of: $0, in: child)) }
+			let fills = child.children.filter(\.fillEmitsCode).flatMap { fill in Self.filledRootKeys(of: fill, in: child).map { (fill: fill, filledKey: $0) } }
 				+ Self.reenteredFills(by: child, in: reenteredFillsByKey).map { (fill: $0.fill, filledKey: Self.filledRootKey(ofHole: $0.calledHole, in: child)) }
 			for (fill, filledKey) in fills {
-				guard let filledKey, let fulfiller = fill.children.first, fulfiller.calledBuilders != nil else { continue }
+				guard let fulfiller = fill.children.first, fulfiller.calledBuilders != nil else { continue }
 				let handedUpKeys = (plain: innerKey(handedUpBy: fulfiller, isSendable: false), sendable: innerKey(handedUpBy: fulfiller, isSendable: true))
 				if handedUpKeys.plain != nil || handedUpKeys.sendable != nil {
 					handedUpKeyByFillOfProperty[FillOfProperty(type: type, property: property, innerKey: filledKey)] = handedUpKeys
@@ -1421,11 +1421,13 @@ extension DependencyTreeGenerator {
 				for fill in call.children {
 					guard fill.fillEmitsCode,
 					      DependencyTreeGenerator.leadsToPlace(fill, reenteringFills: reenteredFillsByKey),
-					      let fulfiller = fill.children.first,
-					      let innerKey = DependencyTreeGenerator.filledRootKey(of: fill, in: call)
+					      let fulfiller = fill.children.first
 					else { continue }
-					let inSendableFunction = callBuildsInSendableFunction || call.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
-					fillEdges.append((SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction), fulfiller))
+					let innerKeys = DependencyTreeGenerator.filledRootKeys(of: fill, in: call)
+					for innerKey in innerKeys {
+						let inSendableFunction = callBuildsInSendableFunction || DependencyTreeGenerator.buildsInSendableFunction(ofFill: fill, filling: innerKey, among: innerKeys, in: call) || fulfiller.buildsInSendableFunction
+						fillEdges.append((SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction), fulfiller))
+					}
 				}
 				// A call inside a fill that passes an enclosing call's fill by name re-enters it: an edge to the type that fill builds,
 				// whose case on the calling type returns the called seam's or public mock's struct over that type's level, which the
@@ -1777,11 +1779,23 @@ extension DependencyTreeGenerator {
 	/// walks every level of every seam on the place's route; the key of the root enum of the seam whose tree holds the place
 	/// where no builder of the call reaches it. A value the passing-up seam binds before its call is no level of it, as no
 	/// generated fill reads one (`boundByPassingUpSeam`).
-	static func filledRootKey<Node: SeamShapingNode>(of fill: Node, in call: Node) -> SeamSignature.ScopeEnum.Key? {
-		fill.fillHole.map { filledRootKey(ofHole: $0, in: call) }
+	///
+	/// Where the called library builds the type that declares the place both inside and outside a `@Sendable` function, the
+	/// place’s case is reached from its plain and its `@Sendable` builder: a key for each, so that the caller’s levels lead to
+	/// what the fill builds whichever builder makes it.
+	static func filledRootKeys<Node: SeamShapingNode>(of fill: Node, in call: Node) -> [SeamSignature.ScopeEnum.Key] {
+		guard let hole = fill.fillHole else { return [] }
+		let keys = call.calledBuilders?.keysOfBuildersReaching(caseOf: hole) ?? []
+		return keys.isEmpty ? [SeamSignature.ScopeEnum.rootKey(of: hole)] : keys
 	}
 
-	/// `filledRootKey(of:in:)` of what `call` passes for the place `hole` of the called seam.
+	/// Whether `call` makes `fill` in a `@Sendable` function where it is passed for the builder of `filledKey`, one of `filledKeys`
+	/// (`filledRootKeys(of:in:)`): of two builders, only the `@Sendable` one runs it in such a function.
+	static func buildsInSendableFunction<Node: SeamShapingNode>(ofFill fill: Node, filling filledKey: SeamSignature.ScopeEnum.Key, among filledKeys: [SeamSignature.ScopeEnum.Key], in call: Node) -> Bool {
+		filledKeys.count > 1 ? filledKey.isSendable : call.buildsInSendableFunction(ofFill: fill)
+	}
+
+	/// The first of `filledRootKeys(of:in:)` for what `call` passes for the place `hole` of the called seam.
 	static func filledRootKey(ofHole hole: SeamSignature.Hole, in call: some SeamShapingNode) -> SeamSignature.ScopeEnum.Key {
 		guard let calledBuilders = call.calledBuilders else { return SeamSignature.ScopeEnum.rootKey(of: hole) }
 		return calledBuilders.keyOfFirstBuilderReaching(hole) ?? SeamSignature.ScopeEnum.rootKey(of: hole)
@@ -1813,6 +1827,20 @@ extension SeamSignature.ScopeEnum {
 	/// The key of the root enum of the seam whose tree holds `hole`, of the family whose builder builds it.
 	static func rootKey(of hole: SeamSignature.Hole) -> Key {
 		Key(seamType: hole.scopeSeamType, holeType: hole.holeType, isSendable: hole.enumPlace?.isBuiltBySendableBuilder ?? false)
+	}
+}
+
+extension SeamSignature.Hole {
+	/// The builder that hands the place what fills it, by the library type that takes it.
+	var builderKey: SeamSignature.ScopeEnum.Key {
+		SeamSignature.ScopeEnum.Key(seamType: scopeSeamType, holeType: holeType, isSendable: isSendable)
+	}
+}
+
+extension SeamSignature.ScopeEnum.Key {
+	/// The key of the other builder of the same type and place, plain or `@Sendable`.
+	var ofOtherBuilder: Self {
+		Self(seamType: seamType, holeType: holeType, isSendable: !isSendable)
 	}
 }
 
