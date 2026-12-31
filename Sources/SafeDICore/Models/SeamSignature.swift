@@ -2068,10 +2068,11 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false, holeTypesEmptyInLaterRounds: [HoleType]? = nil) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], isOfModuleWithRequiredPlaceBeneathFulfillersLevel: Bool = false, holeTypesEmptyInLaterRounds: [HoleType]? = nil, holeTypesRefusedWhereFilled: [HoleType]? = nil) {
 		self.seamType = seamType
 		self.isOfModuleWithRequiredPlaceBeneathFulfillersLevel = isOfModuleWithRequiredPlaceBeneathFulfillersLevel
 		self.holeTypesEmptyInLaterRounds = holeTypesEmptyInLaterRounds
+		self.holeTypesRefusedWhereFilled = holeTypesRefusedWhereFilled
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -2113,6 +2114,10 @@ public struct SeamSignature: Sendable {
 	/// more. Known once the module's own run has made its code, so `nil` in a signature that another module’s run worked out. A
 	/// caller only reads it to report the place, so neither the call shape nor the guard covers it.
 	public internal(set) var holeTypesEmptyInLaterRounds: [HoleType]?
+	/// Those of the hole types built only if available whose places this module's code can't hand every type that a loop builds
+	/// again: a module that fills one is refused, whatever SafeDI 2.4.6 did with it. Known, and `nil`, as
+	/// `holeTypesEmptyInLaterRounds` is.
+	public internal(set) var holeTypesRefusedWhereFilled: [HoleType]?
 	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
 	/// more than one set.
 	struct SitesBefore {
@@ -3382,6 +3387,7 @@ extension SeamSignature: Codable {
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
 			isOfModuleWithRequiredPlaceBeneathFulfillersLevel: container.decode(Bool.self, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel),
 			holeTypesEmptyInLaterRounds: container.decodeIfPresent([HoleType].self, forKey: .holeTypesEmptyInLaterRounds),
+			holeTypesRefusedWhereFilled: container.decodeIfPresent([HoleType].self, forKey: .holeTypesRefusedWhereFilled),
 		)
 	}
 
@@ -3397,6 +3403,7 @@ extension SeamSignature: Codable {
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
 		try container.encode(isOfModuleWithRequiredPlaceBeneathFulfillersLevel, forKey: .isOfModuleWithRequiredPlaceBeneathFulfillersLevel)
 		try container.encodeIfPresent(holeTypesEmptyInLaterRounds, forKey: .holeTypesEmptyInLaterRounds)
+		try container.encodeIfPresent(holeTypesRefusedWhereFilled, forKey: .holeTypesRefusedWhereFilled)
 	}
 
 	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
@@ -3411,6 +3418,7 @@ extension SeamSignature: Codable {
 		case typesDeclaredEscaping
 		case isOfModuleWithRequiredPlaceBeneathFulfillersLevel
 		case holeTypesEmptyInLaterRounds
+		case holeTypesRefusedWhereFilled
 	}
 }
 
@@ -4006,7 +4014,8 @@ struct CalledBuilders: Sendable {
 public struct SeamResolution: Sendable {
 	/// A seam declared in another module, which that module's run of `generate` generated the initializer of.
 	public struct ForeignSeam: Sendable {
-		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition? = nil, storedSignatures: StoredSeamSignatures? = nil) {
+		public init(declaringModule: ModuleIdentity, visibleDeclarations: @escaping @Sendable () throws -> VisibleDeclarations, callComment: SeamCallComment, declaringModuleMockCondition: MockCondition? = nil, storedSignatures: StoredSeamSignatures? = nil, storedBodySteps: (@Sendable () throws -> StoredBodySteps)? = nil) {
+			self.storedBodySteps = storedBodySteps
 			self.declaringModule = declaringModule
 			self.visibleDeclarations = visibleDeclarations
 			self.callComment = callComment
@@ -4032,6 +4041,9 @@ public struct SeamResolution: Sendable {
 		/// info this run read them from carries this seam's; `nil` when it carries none of this seam, and when this run
 		/// read the module's files, under the SwiftPM plugin's target graph. Every seam of one module holds the same.
 		public let storedSignatures: StoredSeamSignatures?
+		/// Reads what the bodies of the library types of the seam's module do, as that module's run stored it; `nil` where this run read
+		/// the module's files, and where it read of the module only what another module's view copies, which leaves it out.
+		public let storedBodySteps: (@Sendable () throws -> StoredBodySteps)?
 	}
 
 	/// Whether a foreign seam carries the signature its module's run stored.
@@ -4089,11 +4101,12 @@ public struct SeamResolution: Sendable {
 		public let storedPlans: StoredPublicMockPlans?
 	}
 
-	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
+	public init(currentModule: ModuleIdentity, currentModuleMockCondition: MockCondition = MockCondition("DEBUG"), generatedSeams: Set<TypeDescription>, foreignSeams: [TypeDescription: ForeignSeam], foreignPublicMocks: [TypeDescription: ForeignPublicMock] = [:], foreignDeclarationsSeenByModule: [String: ForeignDeclarations]? = nil, moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)? = nil, moduleNamesBeneath: @escaping @Sendable (_ moduleName: String) -> Set<String> = { [$0] }, callersComputeFromTargetGraph: Bool = false, callersVisibleInstantiables: [TypeDescription: Instantiable]? = nil, callersVisiblePlainTypeDeclarations: [PlainTypeDeclaration] = [], carriesUnreadTypeComment: Bool = false, generatesPlainDependencyTreeInitializers: Bool = false) {
 		self.carriesUnreadTypeComment = carriesUnreadTypeComment
 		self.generatesPlainDependencyTreeInitializers = generatesPlainDependencyTreeInitializers
 		self.foreignDeclarationsSeenByModule = foreignDeclarationsSeenByModule
 		self.moduleNamesSeenByModule = moduleNamesSeenByModule
+		self.moduleNamesBeneath = moduleNamesBeneath
 		self.currentModule = currentModule
 		self.currentModuleMockCondition = currentModuleMockCondition
 		self.generatedSeams = generatedSeams
@@ -4137,6 +4150,9 @@ public struct SeamResolution: Sendable {
 	/// hold the seams and public mocks of every module the graph lists, by type, so a module's own `internal` type would be
 	/// taken for the seam of its name that a module it doesn't depend on declares.
 	public let moduleNamesSeenByModule: (@Sendable (_ moduleName: String) -> Set<String>)?
+	/// The names of the modules that a module depends on, directly or not, itself included, under every build system: only an error asks,
+	/// which names a type to move to another module.
+	public let moduleNamesBeneath: @Sendable (_ moduleName: String) -> Set<String>
 
 	/// Where `moduleNamesSeenByModule` is set, the seams and public mocks of the global maps by the module that declares them, so
 	/// that listing what one module sees doesn’t read those of every other. A type has one entry in each global map, so no two

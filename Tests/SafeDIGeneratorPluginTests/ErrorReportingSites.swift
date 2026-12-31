@@ -62,7 +62,21 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDIMacros/Macros/InstantiableMacro.swift",
 			code: "extension Initializer.GenerationError",
 		),
+		// It only ends the walk of one value: what the walk found elsewhere is still reported. Nothing reports it.
+		"LoopValueWalk.Untold": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/TypeBodies/LoopValueWalk.swift",
+			code: "followsEveryValue = false",
+		),
+		// Thrown where a run that read stored signatures lacks, or can’t read, a library’s steps: `generate` runs again computing both.
+		"MissingBodySteps": .runsAgainWithoutStoredBlocks,
+		"MalformedBodySteps": .runsAgainWithoutStoredBlocks,
 	]
+
+	/// Discarded with the run that read stored blocks.
+	static let runsAgainWithoutStoredBlocks = ErrorReportingSite(
+		path: "Sources/SafeDIToolLibrary/GenerateCommand.swift",
+		code: "catch where readStoredSeamSignatures || readModuleProjections",
+	)
 
 	/// Caught by each validation of roots and joined with the errors of the roots validated beside it.
 	static let joinedWithTheErrorsOfOtherRoots = ErrorReportingSite(

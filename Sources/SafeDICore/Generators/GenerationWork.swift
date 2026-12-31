@@ -373,6 +373,10 @@ public struct GenerationWork: Sendable {
 		/// that hashes alike, with the declarations it is compared by. A list is compared with the one it equals, never with
 		/// the lists of other places.
 		case comparingListsOfLibraryLevels
+		/// Collecting what the types of a seam's tree declare (`SeamPlacesValuesTaken`), where a call inside a `@Sendable` function
+		/// closes a loop on a plain builder function: each declaration with its type's dependencies, and each function made
+		/// `@Sendable` with what it takes from above, once for the tree's levels and once for the nodes its builders are shaped from.
+		case collectingValuesDeclaredInLibrary
 		/// Joining what the places of one case hand its one fill (`ScopeGenerator.caseFields(of:)`): each field of each way that
 		/// tells it anew, never each field of the place once for every way.
 		case joiningFieldsOfACase
@@ -885,6 +889,10 @@ public struct GenerationWork: Sendable {
 		/// Finding which levels a library reaches more than once (`TypeBodies.levelsReachedAgain(of:in:)`), once for each library
 		/// a module calls: each arrow from a level to one it leads to, to find the loops and once more behind them.
 		case findingLibraryLevelsReachedAgain
+		/// Following the values of an app through the bodies of its modules (`LoopValueWalk`), before an error that they can prove wrong:
+		/// each value read, each body opened, and what tells a state from those met before. At most
+		/// `LoopValueWalk.stepLimit` for a run, and 0 for one without such an error.
+		case followingValuesThroughLoops
 	}
 
 	/// The step that did the work.

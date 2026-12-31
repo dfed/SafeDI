@@ -74,12 +74,13 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
-		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree || forMockGeneration && $0.instantiable.generateMock == .public } ? OrderColumns(
+		hasLibraryOrPublicMockRoot = roots.contains { $0.instantiable.generatesDependencyTree || forMockGeneration && $0.instantiable.generateMock == .public }
+		orderColumns = OrderColumns(
 			nodeProperties: nodeProperties,
 			childProperties: receives.childProperties,
 			receives: receives.siblingOrderReceives,
 			facts: receives.propertyFactsOfNodes,
-		) : nil
+		)
 	}
 
 	/// A child of a declaration.
@@ -111,18 +112,10 @@ struct TypeFactsModuleDeclarations {
 	/// which hold an open place of the library or lead to one, start after their siblings, in the order of their `Start`.
 	func children(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> [Child] {
 		let children = graph.edgeIndices(from: declaration).map { Child(declaration: Int(graph.edgeTargets[$0]), loop: -1, filledHole: filledHoleByEdge[Int32($0)]) }
-		guard let orderColumns, !starts.isEmpty else { return self.children(of: declaration) }
+		guard !starts.isEmpty else { return self.children(of: declaration) }
 		let built = children.filter { $0.filledHole == nil }
 		let order = SiblingOrder.order(
-			of: built.map { child in
-				SiblingOrder.Child(
-					of: child.declaration,
-					in: graph,
-					nodeProperties: orderColumns.nodeProperties,
-					childProperties: orderColumns.childProperties,
-					start: graph.nodes[child.declaration].property.flatMap { starts[$0] } ?? .withSiblings,
-				)
-			},
+			of: siblings(of: built.map(\.declaration), startingAfterSiblings: starts),
 			receives: orderColumns.receives.ofChildren(of: declaration),
 			facts: orderColumns.facts,
 		)
@@ -136,11 +129,58 @@ struct TypeFactsModuleDeclarations {
 		} + children.filter { $0.filledHole != nil }
 	}
 
+	private func siblings(of declarations: [Int], startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> [SiblingOrder.Child] {
+		declarations.map { declaration in
+			SiblingOrder.Child(
+				of: declaration,
+				in: graph,
+				nodeProperties: orderColumns.nodeProperties,
+				childProperties: orderColumns.childProperties,
+				start: graph.nodes[declaration].property.flatMap { starts[$0] } ?? .withSiblings,
+			)
+		}
+	}
+
+	/// What decides the order in which a type binds its properties, whichever order it declares them in.
+	struct OrderInEveryPropertyOrder {
+		/// When a property starts, where it isn't with its siblings.
+		var starts = [Property: SiblingOrder.Start]()
+		/// The siblings that a property waits for.
+		var waits = [Property: [Property]]()
+		/// The siblings that a property receives only if available and never gets, since they need the property themselves.
+		var leftNil = [Property: [Property]]()
+	}
+
+	/// The order of what `declaration` binds, as `children(of:startingAfterSiblings:)` sorts it, without what the declared order decides.
+	func orderInEveryPropertyOrder(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> OrderInEveryPropertyOrder {
+		let built = graph.edgeIndices(from: declaration).filter { filledHoleByEdge[Int32($0)] == nil }.map { Int(graph.edgeTargets[$0]) }
+		let children = siblings(of: built, startingAfterSiblings: starts)
+		let siblingGraph = SiblingOrder.siblingGraph(of: children, receives: orderColumns.receives.ofChildren(of: declaration), facts: orderColumns.facts)
+		var order = OrderInEveryPropertyOrder(starts: starts)
+		let leftNil = siblingGraph.receivesLeftNil.filter { $0.receiver != $0.sibling }
+		// The builders of a loop are handed one another all the same.
+		let handedInLoop = leftNil.isEmpty ? [] : SiblingOrder.loops(of: children, graph: siblingGraph, facts: orderColumns.facts).reboundByChild
+		for pair in leftNil where !handedInLoop[pair.receiver].contains(pair.sibling) {
+			if let receiver = graph.nodes[built[pair.receiver]].property, let sibling = graph.nodes[built[pair.sibling]].property {
+				order.leftNil[receiver, default: []].append(sibling)
+			}
+		}
+		// Which of the siblings that receive one another only if available gets `nil` can follow from the declared order. A sibling
+		// never gets itself in any order.
+		guard siblingGraph.receivesLeftNil.allSatisfy({ $0.receiver == $0.sibling }) else { return order }
+		for (child, siblings) in zip(built, siblingGraph.dependencies) {
+			if let property = graph.nodes[child].property {
+				order.waits[property] = siblings.compactMap { graph.nodes[built[$0]].property }
+			}
+		}
+		return order
+	}
+
 	/// For each declaration, the first that builds the same type for the same property, where a lazily instantiated property
 	/// is the constant it stands for: a scope closes a cycle on either. Every other property stays a node for each of its
 	/// declarations unless `joinsEveryBuild`.
 	func declarationsByValue(joinsEveryBuild: Bool) -> [Int] {
-		guard let orderColumns else { return Array(graph.nodes.indices) }
+		guard hasLibraryOrPublicMockRoot else { return Array(graph.nodes.indices) }
 		return TypeFactsGraph.declarationsByValue(
 			nodeProperties: orderColumns.nodeProperties,
 			childProperties: orderColumns.childProperties,
@@ -157,8 +197,9 @@ struct TypeFactsModuleDeclarations {
 		let facts: TypeFactsPropertyFacts
 	}
 
-	/// `nil` where no root is a library's or a public mock's.
-	private let orderColumns: OrderColumns?
+	private let orderColumns: OrderColumns
+	/// Whether a root is a library's or a public mock's.
+	private let hasLibraryOrPublicMockRoot: Bool
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
 	private let loops: [Int32]
