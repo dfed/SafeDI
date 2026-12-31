@@ -1,0 +1,230 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDICore
+@testable import SafeDIToolTestSupport
+
+/// A loop of a library’s plain builders leads through one `SendableInstantiator`, so SafeDI builds some of the plain types in
+/// `@Sendable` functions too. Such a function can’t capture the values that the library declares around it, but it takes those that its
+/// own type or anything it builds receives, and hands them to the places beneath.
+struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `Hall` makes the key, `Cellar` receives it, and the app’s `Pane`, which fills the window beneath `Cellar`, reads it.
+	@Test(arguments: ["@Received let key: Key", "@Received(onlyIfAvailable: true) let key: Key?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenTypeBuiltInSendableFunctionReceivesIt(key: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], paneReceives: [key]), reversed: reversed)
+	}
+
+	/// `Shelf`, between `Cellar` and the window, makes a key of its own, which hides the one that `Cellar` receives.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheNearestKey_whenTypeBeneathTheReceiverMakesAnother(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], shelfDeclares: ["@Instantiated let key: Key"], paneReceives: ["@Received let key: Key"]), reversed: reversed)
+	}
+
+	/// `Hall` holds its key lazily, and `Cellar` receives the lazy key.
+	@Test(arguments: ["@Received let key: Key", "@Received let key: SendableLazilyInstantiated<Key>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenItsMakerHoldsItLazily(key: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(hallMakes: "@Instantiated let key: SendableLazilyInstantiated<Key>", cellarReceives: ["@Received let key: SendableLazilyInstantiated<Key>"], paneReceives: [key]), reversed: reversed)
+	}
+
+	/// `Hall` holds its key in a plain `LazilyInstantiated`, which no `@Sendable` function can capture but each can take.
+	@Test(arguments: ["@Received let key: Key", "@Received let key: LazilyInstantiated<Key>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenItsMakerHoldsItInPlainWrapper(key: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(hallMakes: "@Instantiated let key: LazilyInstantiated<Key>", cellarReceives: ["@Received let key: LazilyInstantiated<Key>"], paneReceives: [key]), reversed: reversed)
+	}
+
+	/// `Cellar` receives the lazy key and `Shelf` the key itself, so `Shelf`’s function takes the wrapper, which gives both.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLazyKeyOfTheRound_whenTypesReceiveTheKeyInTwoForms(reversed: Bool) async throws {
+		let lazyKey = "@Received let key: SendableLazilyInstantiated<Key>"
+		try await compareWithOneModule(Self.loopThroughCellars(hallMakes: "@Instantiated let key: SendableLazilyInstantiated<Key>", cellarReceives: [lazyKey], shelfDeclares: ["@Received let key: Key"], paneReceives: [lazyKey]), reversed: reversed)
+	}
+
+	/// `Cellar`, between the key and the window, receives it only if available, and so does `Pane`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenTypeBuiltInSendableFunctionReceivesItOnlyIfAvailable(reversed: Bool) async throws {
+		let key = "@Received(onlyIfAvailable: true) let key: Key?"
+		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: [key], paneReceives: [key]), reversed: reversed)
+	}
+
+	/// `Shelf` receives the key only if available, but `Cellar`, which `Shelf`’s loop builds again, requires it, as `Pane` does.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenOneTypeReceivesItOnlyIfAvailableAndAnotherRequiresIt(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], shelfDeclares: ["@Received(onlyIfAvailable: true) let key: Key?"], paneReceives: ["@Received let key: Key"]), reversed: reversed)
+	}
+
+	/// Two cellars receive the key and open one `Shelf`, which doesn’t receive it, so a function of its own builds `Shelf`.
+	@Test(arguments: ["@Received let key: Key", "@Received(onlyIfAvailable: true) let key: Key?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenTwoTypesThatReceiveItOpenOneThatDoesNot(key: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], cellarCount: 2, cellarsShareShelf: true, paneReceives: [key]), reversed: reversed)
+	}
+
+	/// `Bay` receives the key only if available, but every `Crate` that opens one makes it, so `Pane`, which the app fills the
+	/// window beneath `Bay` with, gets the key though it requires it.
+	@Test(arguments: ["Instantiator", "SendableInstantiator"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyItRequires_whenTypeBetweenReceivesItOnlyIfAvailable(crateBuilder: String, reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughDepot(bayDeclares: [], crateBuilder: crateBuilder, paneReceives: "@Received let key: Key"), reversed: reversed)
+	}
+
+	/// The same loop, where `Bay` opens a `Crate` of its own too, whose level the library makes anew inside a `@Sendable`
+	/// function and can’t hand the key. `Bay` hands `Pane` the key that it took.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenLevelMadeAnewCannotHandItOn(reversed: Bool) async throws {
+		try await compareWithOneModule(Self.loopThroughDepot(bayDeclares: ["@Instantiated let crate: Instantiator<Crate>"], crateBuilder: "SendableInstantiator", paneReceives: "@Received(onlyIfAvailable: true) let key: Key?"), reversed: reversed)
+	}
+
+	/// The app makes the lamp and hands it to the library, whose types only receive it. `Pane` reads the app’s own lamp, though
+	/// `Cellar`, which a `@Sendable` function builds, receives it too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheLampOfTheApp_whenNoTypeOfTheLibraryMakesIt(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "lamp-of-the-app", text: """
+		// module: Houses package: shop
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Lamp", []))
+		\(type.type("Hall", ["@Instantiated let attic: Instantiator<Attic>"]))
+		\(type.type("Attic", ["@Instantiated let cellar: SendableInstantiator<Cellar>", "@Instantiated let window: any Window", "@Instantiated let passage: Instantiator<Passage>"]))
+		\(type.type("Passage", ["@Instantiated let cellar: Instantiator<Cellar>"]))
+		\(type.type("Cellar", ["@Instantiated let hall: Instantiator<Hall>", "@Received let lamp: Lamp"]))
+		\(type.type("House", isLibraryType: true, ["@Instantiated let cellar: Instantiator<Cellar>"]))
+		// module: App package: shop
+		import Houses
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", ["@Received let lamp: Lamp"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House", "@Instantiated let lamp: Lamp"]))
+		"""), reversed: reversed)
+	}
+
+	/// Each type more adds as much as the one before: what the types declare is collected once for the tree, and what each
+	/// function takes is read where a level lists it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_collectsWhatTheTypesDeclareOnce_whenMoreTypesBuiltInSendableFunctionsReceiveTheKey() async throws {
+		var collected = [Int]()
+		for count in [4, 8, 12] {
+			let app = Self.loopThroughCellars(cellarReceives: ["@Received let key: Key"], cellarCount: count, paneReceives: ["@Received let key: Key"])
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			filesToDelete += files
+			collected.append(work.recorded.reduce(0) { $1.step == .collectingValuesDeclaredInLibrary ? $0 + $1.elementCount : $0 })
+		}
+		#expect(collected[0] > 0)
+		#expect(collected[2] - collected[1] == collected[1] - collected[0])
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// `Hall` opens the loop, which leads through `Attic`’s `Sendable` builder back to it, and beside that round `Cellar`, `Shelf` and
+	/// `Passage`, which all have plain builders. Each `Cellar` opens a `Shelf` of its own, or all open one, and the app fills its window.
+	private static func loopThroughCellars(hallMakes: String = "@Instantiated let key: Key", cellarReceives: [String], cellarCount: Int = 1, cellarsShareShelf: Bool = false, shelfDeclares: [String] = [], paneReceives: [String]) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		let cellars = (0..<cellarCount).map { "@Instantiated let cellar\($0): Instantiator<Cellar\($0)>" }
+		let cellarTypes = (0..<cellarCount).map { type.type("Cellar\($0)", ["@Instantiated let shelf: Instantiator<Shelf\(cellarsShareShelf ? 0 : $0)>"] + cellarReceives) }.joined(separator: "\n")
+		let shelfTypes = (0..<(cellarsShareShelf ? 1 : cellarCount)).map { type.type("Shelf\($0)", ["@Instantiated let passage: Instantiator<Passage>"] + shelfDeclares + ["@Instantiated let window: any Window"]) }.joined(separator: "\n")
+		return app(name: "loop-through-cellars", text: """
+		// module: Houses package: shop
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Key", []))
+		\(type.type("Hall", [hallMakes, "@Instantiated let stairs: Instantiator<Stairs>", "@Instantiated let passage: Instantiator<Passage>"]))
+		\(type.type("Stairs", ["@Instantiated let attic: Instantiator<Attic>"]))
+		\(type.type("Passage", ["@Instantiated let attic: Instantiator<Attic>"] + cellars))
+		\(type.type("Attic", ["@Instantiated let hall: SendableInstantiator<Hall>"] + cellars))
+		\(cellarTypes)
+		\(shelfTypes)
+		\(type.type("House", isLibraryType: true, ["@Instantiated let hall: Instantiator<Hall>"]))
+		// module: App package: shop
+		import Houses
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", paneReceives))
+		\(type.type("Root", isRoot: true, ["@Instantiated let house: House"]))
+		""")
+	}
+
+	/// The loop leads through two libraries: `Yard`’s `Bay`, which fills the place of `Quarry`’s `Crate`, opens `Quarry`’s `Depot`,
+	/// which opens a `Crate` again. Each `Crate` makes a key, and the app fills the window of each `Bay`.
+	private static func loopThroughDepot(bayDeclares: [String], crateBuilder: String, paneReceives: String) -> LibraryOwnTreeApp {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		return app(name: "loop-through-depot", text: """
+		// module: Quarry package: shop
+		public protocol Contents: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Key", []))
+		\(type.type("Crate", ["@Instantiated let contents: any Contents", "@Instantiated let key: Key"]))
+		\(type.type("Depot", isLibraryType: true, ["@Instantiated let crate: \(crateBuilder)<Crate>"]))
+		// module: Yard package: shop
+		import Quarry
+		\(type.type("Bay", conformance: "Contents", fulfilling: "(any Contents)", ["@Received(onlyIfAvailable: true) let key: Key?", "@Instantiated let depot: SendableInstantiator<Depot>"] + bayDeclares + ["@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+		\(type.type("Top", isLibraryType: true, ["@Instantiated let crate: Instantiator<Crate>"]))
+		// module: App package: shop
+		import Quarry
+		import Yard
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", [paneReceives]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let top: Top"]))
+		""")
+	}
+
+	private static func app(name: String, text: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: name, text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// Compiles `app` in its modules and in one, and expects the same objects in every round.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func compareWithOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
+	}
+}
