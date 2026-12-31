@@ -415,37 +415,37 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	var asDeclared: TypeDescription {
 		switch self {
 		case let .hidden(type, _):
-			return type.asDeclared
+			type.asDeclared
 		case .unknown, .void:
-			return self
+			self
 		case let .simple(name, generics):
-			return .simple(name: name, generics: generics.map(\.asDeclared))
+			.simple(name: name, generics: generics.map(\.asDeclared))
 		case let .nested(name, parentType, generics):
-			return .nested(name: name, parentType: parentType.asDeclared, generics: generics.map(\.asDeclared))
+			.nested(name: name, parentType: parentType.asDeclared, generics: generics.map(\.asDeclared))
 		case let .composition(types):
-			return .composition(UnorderedEquatingCollection(types.map(\.asDeclared)))
+			.composition(UnorderedEquatingCollection(types.map(\.asDeclared)))
 		case let .optional(type):
-			return .optional(type.asDeclared)
+			.optional(type.asDeclared)
 		case let .implicitlyUnwrappedOptional(type):
-			return .implicitlyUnwrappedOptional(type.asDeclared)
+			.implicitlyUnwrappedOptional(type.asDeclared)
 		case let .some(type):
-			return .some(type.asDeclared)
+			.some(type.asDeclared)
 		case let .any(type):
-			return .any(type.asDeclared)
+			.any(type.asDeclared)
 		case let .metatype(type, isType):
-			return .metatype(type.asDeclared, isType: isType)
+			.metatype(type.asDeclared, isType: isType)
 		case let .attributed(type, specifiers, attributes):
-			return .attributed(type.asDeclared, specifiers: specifiers, attributes: attributes)
+			.attributed(type.asDeclared, specifiers: specifiers, attributes: attributes)
 		case let .array(element):
-			return .array(element: element.asDeclared)
+			.array(element: element.asDeclared)
 		case let .dictionary(key, value):
-			return .dictionary(key: key.asDeclared, value: value.asDeclared)
+			.dictionary(key: key.asDeclared, value: value.asDeclared)
 		case let .tuple(elements):
-			return .tuple(elements.map { TupleElement(label: $0.label, $0.typeDescription.asDeclared) })
+			.tuple(elements.map { TupleElement(label: $0.label, $0.typeDescription.asDeclared) })
 		case let .closure(arguments, isAsync, doesThrow, thrownType, returnType):
-			return .closure(arguments: arguments.map(\.asDeclared), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType?.asDeclared, returnType: returnType.asDeclared)
+			.closure(arguments: arguments.map(\.asDeclared), isAsync: isAsync, doesThrow: doesThrow, thrownType: thrownType?.asDeclared, returnType: returnType.asDeclared)
 		case let .variadic(type):
-			return .variadic(type.asDeclared)
+			.variadic(type.asDeclared)
 		}
 	}
 

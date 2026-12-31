@@ -648,7 +648,7 @@ public actor DependencyTreeGenerator {
 	let hiddenNames: NamesHiddenByModule?
 	/// Whether a type that another module declares may be spelled here other than as declared, because the module declares a
 	/// type of its name.
-	public nonisolated var respellsHiddenNames: Bool {
+	nonisolated public var respellsHiddenNames: Bool {
 		hiddenNames?.hidesTypeOfAnotherModule ?? false
 	}
 
