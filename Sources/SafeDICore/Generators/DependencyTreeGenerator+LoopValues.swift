@@ -57,7 +57,7 @@ extension DependencyTreeGenerator {
 				switch dependency.source {
 				case let .instantiated(fulfillingType, _):
 					let built = fulfillingType.map { number(of: $0) } ?? value.type
-					if isOptional, typeDescriptionToFulfillingInstantiableMap[dependency.property.typeDescription.asInstantiatedType] != nil {
+					if isOptional, typeDescriptionToFulfillingInstantiableMap[BodySteps.Dependency.typeBuilt(of: dependency.property.typeDescription)] != nil {
 						return true
 					}
 					edges.append((type, built))
@@ -130,13 +130,14 @@ extension DependencyTreeGenerator {
 		else { return followed }
 		let walk = LoopValueWalk(
 			records: libraries.records,
+			namesOfOtherTypes: namesOfOtherTypes(in: libraries.records, ofModules: libraries.moduleNames),
 			librariesWithoutPlaces: libraries.typesWithoutPlaces,
 			typesBuilt: { Set(self.typeDescriptionToFulfillingInstantiableMap.lazy.filter { !$0.value.mockOnly }.map { BodySteps.Dependency.typeBuilt(of: $0.key).asSource }) },
 		)
 		func outcome(ofRoots roots: [Int]) -> LoopValueWalk.Outcome {
-			var walk = walk
-			let outcome = walk.follow(roots: roots.map { bodies.roots[$0] })
-			GenerationWork.record(walk.stepCount, by: .followingValuesThroughLoops)
+			var stepCount = 0
+			let outcome = walk.follow(roots: roots.map { bodies.roots[$0] }, stepCount: &stepCount)
+			GenerationWork.record(stepCount, by: .followingValuesThroughLoops)
 			return outcome
 		}
 		if !refusedRoots.isEmpty, outcome(ofRoots: refusedRoots.sorted()).provesEveryValueRight {
@@ -150,8 +151,9 @@ extension DependencyTreeGenerator {
 
 	/// The steps of the app's own bodies, `ownSteps`, followed by those of each library module that they call, by themselves or through another
 	/// one, in the order in which the calls meet them. `nil` where two modules declare a library type of one name, which the steps can't tell apart.
-	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], typesWithoutPlaces: Set<String>)? {
+	private func stepsOfLibrariesCalled(from ownSteps: BodySteps, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) async throws -> (records: [BodySteps], moduleNames: [String], typesWithoutPlaces: Set<String>)? {
 		var records = [ownSteps]
+		var moduleNames = [seams.currentModule.moduleName ?? ""]
 		var typesWithoutPlaces = Set<String>()
 		var moduleNameByType = [String: String]()
 		var modulesMet = Set<String>()
@@ -176,17 +178,38 @@ extension DependencyTreeGenerator {
 					typesWithoutPlaces.formUnion(declared.keys.lazy.map(\.asSource))
 				} else if let stored {
 					try records.append(stored.steps())
+					moduleNames.append(moduleName)
 					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
 				} else if seams.readsStoredSignature {
 					throw MissingBodySteps()
 				} else {
 					try await records.append(bodiesOfLibraries(ofModule: library.declaringModule, declaring: Set(declared.keys), seeing: library.visibleDeclarations(), calling: foreignSeamRoots).steps)
+					moduleNames.append(moduleName)
 					librariesToLookIn.append(seams.foreignDeclarations(seenByModuleNamed: moduleName).seams)
 				}
 			}
 			next += 1
 		}
-		return (records, typesWithoutPlaces)
+		return (records, moduleNames, typesWithoutPlaces)
+	}
+
+	/// For each module of `records`, the names that mean another type in it than among the types that the app can build: a module can't mean a
+	/// type that a module above it declares. So a library's own protocol isn't the app's type of the same name. An extension declares no type.
+	private func namesOfOtherTypes(in records: [BodySteps], ofModules moduleNames: [String]) -> [Set<String>] {
+		let namesInLibraries = Set(records.dropFirst().lazy.flatMap(\.names))
+		var modulesByName = [String: Set<String>]()
+		for (type, instantiable) in typeDescriptionToFulfillingInstantiableMap where type == instantiable.concreteInstantiable && !instantiable.declarationType.isExtension {
+			let name = BodySteps.Dependency.typeBuilt(of: type).asSource
+			if namesInLibraries.contains(name), let moduleName = instantiable.moduleName {
+				modulesByName[name, default: []].insert(moduleName)
+			}
+		}
+		return zip(records, moduleNames).enumerated().map { index, module in
+			let (record, moduleName) = module
+			guard index > 0 else { return [] }
+			let modulesBeneath = seams.moduleNamesBeneath(moduleName)
+			return Set(record.names.lazy.filter { modulesByName[$0]?.isDisjoint(with: modulesBeneath) == true })
+		}
 	}
 }
 

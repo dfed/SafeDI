@@ -58,6 +58,26 @@ struct LoopValueWalk {
 		let followsEveryValue: Bool
 		/// Whether every type gets the nearest value, in every order of the properties, by code that Swift accepts.
 		let provesEveryValueRight: Bool
+
+		fileprivate init(wrongValues: [WrongValue], followsEveryValue: Bool, provesEveryValueRight: Bool) {
+			// Of two findings about one property, the kind that `WrongValue.Kind` lists first says more.
+			var sorted = [WrongValue]()
+			for wrongValue in wrongValues.sorted(by: { ($0.type, $0.label, $0.kind.rawValue) < ($1.type, $1.label, $1.kind.rawValue) }) where sorted.last.map({ ($0.type, $0.label) == (wrongValue.type, wrongValue.label) }) != true {
+				sorted.append(wrongValue)
+			}
+			self.wrongValues = sorted
+			self.followsEveryValue = followsEveryValue
+			self.provesEveryValueRight = provesEveryValueRight
+		}
+
+		/// What was found from each of several roots.
+		fileprivate init(of outcomes: [Outcome]) {
+			self.init(
+				wrongValues: outcomes.flatMap(\.wrongValues),
+				followsEveryValue: outcomes.allSatisfy(\.followsEveryValue),
+				provesEveryValueRight: outcomes.allSatisfy(\.provesEveryValueRight),
+			)
+		}
 	}
 
 	/// Why the walk can't follow a value further.
@@ -323,6 +343,12 @@ struct LoopValueWalk {
 		let builders: [(position: Int, item: Int)]
 	}
 
+	/// The body that a builder opens, and each value that it hands it.
+	private struct BuilderHanded {
+		let built: BodyIndex
+		let cells: [(cell: Int, family: Int)]
+	}
+
 	/// What the order of a type's properties hides from what one of its items builds.
 	private struct Hidden {
 		/// The siblings that aren't bound first in every order, by their numbers, and whether what the item builds gets `nil` for them.
@@ -340,7 +366,9 @@ struct LoopValueWalk {
 	/// The types that the app can build, so that a property of one never stays `nil`.
 	private lazy var typesBuilt = typesBuiltByApp()
 	private let typesBuiltByApp: () -> Set<String>
-	/// The number of each name of a module, by record: the same name has one number in all.
+	/// By record, the names that mean another type there than among the types that the app can build.
+	private let namesOfOtherTypes: [Set<String>]
+	/// The number of each name of a module, by record: the same name has one number in all, and another one where it means another type.
 	private let numberByName: [[Int]]
 	private let rootByType: [Int: BodyIndex]
 	private let levelsHeldByCase: [Int: [[Int]]]
@@ -381,23 +409,34 @@ struct LoopValueWalk {
 	private var numbering = CellNumbering()
 	private var builders = NumberedLists()
 	private var cellByBuilder = [Int]()
+	/// What each builder is handed, by its cell.
+	private var handedByBuilder = [Int: BuilderHanded]()
 	private var itemsBoundFirstByBody = [BodyIndex: [Set<Int>]]()
 	private var sourcesByBody = [BodyIndex: [Source?]]()
 	private var libraryCallByBody = [BodyIndex: LibraryCall?]()
 	private var hiddenByBody = [BodyIndex: [Hidden]]()
 
-	init(records: [BodySteps], librariesWithoutPlaces: Set<String>, typesBuilt: @escaping () -> Set<String>) {
+	init(records: [BodySteps], namesOfOtherTypes: [Set<String>], librariesWithoutPlaces: Set<String>, typesBuilt: @escaping () -> Set<String>) {
 		self.records = records
+		self.namesOfOtherTypes = namesOfOtherTypes
 		self.librariesWithoutPlaces = librariesWithoutPlaces
 		leavesOutRequiredValue = records.first?.bodies.contains { $0.calls.contains(where: \.leavesOutRequiredValue) } == true
 		dependsOnPropertyOrder = records.dropFirst().contains(where: \.entersLoopAtTwoTypes)
 		typesBuiltByApp = typesBuilt
-		var positionByName = [String: Int]()
-		let numberByName = records.map { record in
+		var numberByNameOfType = [String: Int]()
+		var numberByNameOfOtherType = [String: Int]()
+		let numberByName = zip(records, namesOfOtherTypes).map { record, namesOfOtherTypes in
 			record.names.map { name in
-				let number = positionByName[name] ?? positionByName.count
-				positionByName[name] = number
-				return number
+				let next = numberByNameOfType.count + numberByNameOfOtherType.count
+				if namesOfOtherTypes.contains(name) {
+					let number = numberByNameOfOtherType[name] ?? next
+					numberByNameOfOtherType[name] = number
+					return number
+				} else {
+					let number = numberByNameOfType[name] ?? next
+					numberByNameOfType[name] = number
+					return number
+				}
 			}
 		}
 		self.numberByName = numberByName
@@ -495,9 +534,24 @@ struct LoopValueWalk {
 
 	// MARK: Following the app
 
-	/// Follows every value of the app from the roots whose bodies have the indices `roots`. All of them share the limit and the states met,
-	/// so what the walk says doesn't depend on which root comes first.
-	mutating func follow(roots: [Int]) -> Outcome {
+	/// Follows every value of the app from the roots whose bodies have the indices `roots`, and counts the steps in `stepCount`.
+	///
+	/// The roots share the states met, so what several of them lead to is followed once. Where they need more steps than they have together,
+	/// each is followed by itself, so that how far a root is followed never depends on another one.
+	func follow(roots: [Int], stepCount: inout Int) -> Outcome {
+		var walk = self
+		let outcome = walk.followTogether(roots)
+		stepCount += walk.stepCount
+		guard walk.stepCount > walk.stepLimit, roots.count > 1 else { return outcome }
+		return Outcome(of: roots.map { root in
+			var walk = self
+			let outcome = walk.followTogether([root])
+			stepCount += walk.stepCount
+			return outcome
+		})
+	}
+
+	private mutating func followTogether(_ roots: [Int]) -> Outcome {
 		stepLimit = Self.stepLimitPerRoot * roots.count
 		var followsEveryValue = true
 		for root in roots {
@@ -522,7 +576,7 @@ struct LoopValueWalk {
 			}
 		}
 		return Outcome(
-			wrongValues: wrongValues.values.sorted { ($0.type, $0.label) < ($1.type, $1.label) },
+			wrongValues: Array(wrongValues.values),
 			followsEveryValue: followsEveryValue,
 			provesEveryValueRight: followsEveryValue && wrongValues.isEmpty && !leavesOutRequiredValue && !dependsOnPropertyOrder && !readsLevelOfLaterSibling,
 		)
@@ -649,7 +703,8 @@ struct LoopValueWalk {
 					declared[number.key] = Nearest(value: value, declaredAs: dependency, by: context.index)
 				}
 			case let .instantiated(by):
-				if value.isNone, typesBuilt.contains(name(by ?? dependency.key.type, in: context.index)) {
+				let type = name(by ?? dependency.key.type, in: context.index)
+				if value.isNone, typesBuilt.contains(type), !namesOfOtherTypes[context.index.record].contains(type) {
 					note(.emptyPlace, of: dependency, in: context, builtBy: by)
 				}
 			case .forwarded:
@@ -817,7 +872,7 @@ struct LoopValueWalk {
 			return context.fields[field]
 		case let .row(row): return context.rows[row]
 		case let .handed(call, row):
-			guard let handed = context.handed[call] else { throw Untold() }
+			guard let handed = context.handed[call], handed.indices.contains(row) else { throw Untold() }
 			return handed[row]
 		case let .level(use): return try found(byUse: use, in: context).asValue()
 		case .nothing: return .none
@@ -883,10 +938,13 @@ struct LoopValueWalk {
 			values = valueByDependency
 			handed = [family, -1, numberByName[built.record][self.body(at: built).type]]
 		}
+		var cells = [(cell: Int, family: Int)]()
 		for value in values {
 			switch value {
 			case .none: handed.append(-1)
-			case let .cell(cell, _): handed.append(cell)
+			case let .cell(cell, family):
+				handed.append(cell)
+				cells.append((cell, family))
 			case .level: return newCell(ofProperty: ownKey)
 			}
 		}
@@ -894,6 +952,7 @@ struct LoopValueWalk {
 		guard builder.isNew else { return .cell(cellByBuilder[builder.number], family: family) }
 		let cell = newCell(ofProperty: ownKey)
 		cellByBuilder.append(lastIdentifier)
+		handedByBuilder[lastIdentifier] = BuilderHanded(built: built, cells: cells)
 		return cell
 	}
 
@@ -991,7 +1050,7 @@ struct LoopValueWalk {
 			guard let levelsHeld = levelsHeldByCase[key], levelsHeld.indices.contains(position) else { throw Untold() }
 			return .value(levelsHeld[position].reversed().reduce(value) { .level(.around(key: $1, $0)) })
 		case let .made(index, use, part, from):
-			guard let members = body(at: index).uses[use].made?[part] else { throw Untold() }
+			guard let members = body(at: index).uses[use].made?[part], members.indices.contains(position) else { throw Untold() }
 			switch members[position] {
 			case let .read(way): return try .value(follow(way, from: from))
 			case let .made(part, outer): return .value(self.level(ofKeys: outer[...], in: index, around: .level(.made(index, use: use, part: part, from: from))))
@@ -1054,7 +1113,7 @@ struct LoopValueWalk {
 	private mutating func later(_ answer: BodySteps.Answer, in owner: Context, handing handed: [Int: [Later]]) throws -> Later {
 		defer { readDepth -= 1 }
 		try enterRead()
-		if case let .handed(call, row) = answer, let rows = handed[call] {
+		if case let .handed(call, row) = answer, let rows = handed[call], rows.indices.contains(row) {
 			return rows[row]
 		}
 		guard case let .level(index) = answer else { return try .known(value(answer, in: owner)) }
@@ -1071,6 +1130,9 @@ struct LoopValueWalk {
 	/// Whether a value is the nearest one of its family depends on what the levels hold (the structure) and on which values of that family
 	/// are the same, never on the values of another family. So a state is new only where the structure is, or where the values of a family
 	/// stand in it as they never did. Rounds that mix older values of many families then add up and don't multiply.
+	///
+	/// A builder is the same as one made later if both are handed the same values, which are of other families. So each value that a builder
+	/// was handed stands in the state too, among the values of its own family.
 	private mutating func isNew(_ index: BodyIndex, rows: [Value], declaredAbove: Declared) throws -> Bool {
 		// The lists keep their memory from one state to the next.
 		var state = State()
@@ -1084,6 +1146,9 @@ struct LoopValueWalk {
 		let shape = structures.number(of: state.structure)
 		for (key, nearest) in declaredAbove.entries where nearest.cell >= 0 {
 			state.append(-1 - 128 * key - (nearest.isOptionalWrapper ? 64 : 0) - 2 * nearest.wrapper - (nearest.isByOrder ? 1 : 0), nearest.cell, ofFamily: nearest.family)
+		}
+		for (cell, slot) in state.cellsAdded {
+			try addWhatBuilderIsHanded(cell, at: [slot], to: &state)
 		}
 		var isNew = shape.isNew
 		try countSteps(state.count)
@@ -1101,6 +1166,19 @@ struct LoopValueWalk {
 			}
 		}
 		return isNew
+	}
+
+	/// Adds what the builder `cell` was handed, once for each state: `path` is where the builder stands.
+	private mutating func addWhatBuilderIsHanded(_ cell: Int, at path: [Int], to state: inout State) throws {
+		guard let handed = handedByBuilder[cell], state.buildersAdded.insert(cell).inserted else { return }
+		defer { readDepth -= 1 }
+		try enterRead()
+		try countSteps(path.count * handed.cells.count)
+		for (position, (cell, family)) in handed.cells.enumerated() {
+			let path = path + [-1 - position]
+			state.append(path + [-1 - handed.built.record, -1 - handed.built.body], cell, ofFamily: family)
+			try addWhatBuilderIsHanded(cell, at: path, to: &state)
+		}
 	}
 
 	/// Numbers cells by the order in which they come.
@@ -1132,6 +1210,9 @@ struct LoopValueWalk {
 		private(set) var cellsByFamily = [[Int]]()
 		private(set) var families = [Int]()
 		private(set) var count = 0
+		/// Each value, with the slot where it stands.
+		private(set) var cellsAdded = [(cell: Int, slot: Int)]()
+		var buildersAdded = Set<Int>()
 		var standing = [Int]()
 
 		mutating func restart(at index: BodyIndex, families count: Int) {
@@ -1142,6 +1223,8 @@ struct LoopValueWalk {
 				cellsByFamily[family].removeAll(keepingCapacity: true)
 			}
 			families.removeAll(keepingCapacity: true)
+			cellsAdded.removeAll(keepingCapacity: true)
+			buildersAdded.removeAll(keepingCapacity: true)
 			self.count = 0
 			if cellsByFamily.isEmpty {
 				cellsByFamily = [[Int]](repeating: [], count: count + 1)
@@ -1155,6 +1238,17 @@ struct LoopValueWalk {
 			cellsByFamily[family + 1].append(slot)
 			cellsByFamily[family + 1].append(cell)
 			count += 2
+			cellsAdded.append((cell, slot))
+		}
+
+		/// Every number of `path` is below 0, and every cell isn't.
+		mutating func append(_ path: [Int], _ cell: Int, ofFamily family: Int) {
+			if cellsByFamily[family + 1].isEmpty {
+				families.append(family + 1)
+			}
+			cellsByFamily[family + 1] += path
+			cellsByFamily[family + 1].append(cell)
+			count += path.count + 1
 		}
 
 		mutating func add(cell: Int, family: Int) {

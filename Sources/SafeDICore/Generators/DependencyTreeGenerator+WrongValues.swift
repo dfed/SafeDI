@@ -46,8 +46,8 @@ extension DependencyTreeGenerator {
 
 	/// Which types an app can move into a library’s module, so that the module’s own code hands them their values.
 	struct Move: Hashable {
-		/// The types, sorted.
-		let types: [TypeDescription]
+		/// How an error names each type, in the order of the types.
+		let types: [String]
 		let moduleName: String
 	}
 
@@ -134,7 +134,12 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			return Move(types: moved.sorted(), moduleName: moduleName)
+			return Move(
+				types: moved.sorted().map { type in
+					generator.typeDescriptionToFulfillingInstantiableMap[type]?.declarationType.isExtension == true ? "the extension that builds `\(type.asSource)`" : "`\(type.asSource)`"
+				},
+				moduleName: moduleName,
+			)
 		}
 
 		private func moduleName(of type: TypeDescription) -> String? {
@@ -181,7 +186,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				"SafeDI cannot build \(property) of \(type) everywhere: \(way), it would be `nil`, although `\(fulfillingType?.asSource ?? value.valueType)` fulfills it."
 			}
 			let remedy = move.map { move in
-				let names = move.types.map { "`\($0.asSource)`" }
+				let names = move.types
 				let list = names.count > 2 ? "\(names.dropLast().joined(separator: ", ")), and \(names.last ?? "")" : names.joined(separator: " and ")
 				return " One way to fix this is to move \(list) to module `\(move.moduleName)`, so that the code of that module builds \(names.count > 1 ? "them" : "it")."
 			}

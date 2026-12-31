@@ -31,8 +31,8 @@ public struct StoredBodySteps: Equatable, Sendable {
 		self.numbers = numbers
 	}
 
-	/// The steps of a module whose library types lead to no place that another module can fill. Each of them hands on what its caller hands
-	/// it, so whoever follows a value has nothing to read there.
+	/// The steps of a module whose library types lead to no place that another module can fill, and leave none empty. Each of them hands on
+	/// what its caller hands it, so whoever follows a value has nothing to read there.
 	public static let none = StoredBodySteps(names: [], numbers: [])
 
 	/// Every label, type and level that `numbers` refers to, by its position.
@@ -48,7 +48,7 @@ struct MalformedBodySteps: Error {}
 extension StoredBodySteps {
 	/// What the bodies of the library types of `module` do, of which nothing is listed where no body leads to a place.
 	init(of module: TypeBodies, in declarations: TypeFactsModuleDeclarations) {
-		self = if module.bodies.contains(where: { !$0.levelUses.isEmpty }) || module.libraries.values.contains(where: { !$0.enumsByKey.isEmpty }) {
+		self = if module.bodies.contains(where: { !$0.levelUses.isEmpty || $0.items.contains(where: \.isLeftEmpty) }) || module.libraries.values.contains(where: { !$0.enumsByKey.isEmpty }) {
 			StoredBodySteps(BodySteps(of: module, in: declarations))
 		} else {
 			.none
@@ -77,7 +77,7 @@ extension StoredBodySteps {
 			reach(body.placeBuilder)
 			next += 1
 		}
-		guard bodiesReached.contains(where: { steps.bodies[$0].leadsToPlace }) else {
+		guard bodiesReached.contains(where: { steps.bodies[$0].leadsToPlace || steps.bodies[$0].leavesPlaceEmpty }) else {
 			self = .none
 			return
 		}
@@ -112,10 +112,32 @@ extension StoredBodySteps {
 	}
 }
 
+extension TypeBody.Item {
+	/// Whether the body binds the item to `nil`, because its module knows no type that fulfills it.
+	fileprivate var isLeftEmpty: Bool {
+		if case .unavailable = kind {
+			true
+		} else {
+			false
+		}
+	}
+}
+
 extension BodySteps.Body {
 	/// Whether the body reads, makes or hands on a level: the way to a place that another module fills.
 	fileprivate var leadsToPlace: Bool {
 		!uses.isEmpty || !builders.isEmpty || !positionByBuilder.isEmpty
+	}
+
+	/// Whether the body leaves a value out that its module knows no type for, and offers no place to fill either.
+	fileprivate var leavesPlaceEmpty: Bool {
+		items.contains { item in
+			if case .unavailable = item.kind {
+				true
+			} else {
+				false
+			}
+		}
 	}
 
 	/// Whether every number of the body names something that is there.
