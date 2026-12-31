@@ -115,6 +115,31 @@ struct SafeDIToolLibraryValuesTakenTests: ~Copyable {
 		try await compareWithOneModule(Self.loopThroughDepot(bayDeclares: ["@Instantiated let crate: Instantiator<Crate>"], crateBuilder: "SendableInstantiator", paneReceives: "@Received(onlyIfAvailable: true) let key: Key?"), reversed: reversed)
 	}
 
+	/// `Yard`’s `Fill` receives the key that a `Crate` makes, also where `Quarry`’s `Depot` opens that `Crate`: none of the types that
+	/// `Yard`’s own tree lists above it there makes a key.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPaneTheKeyOfTheRound_whenLibraryThatIsCalledMakesIt(reversed: Bool) async throws {
+		let type = SafeDIToolLibraryLoopInsideLoopTests.Loops.self
+		try await compareWithOneModule(Self.app(name: "key-of-the-called-library", text: """
+		// module: Quarry package: shop
+		public protocol Contents: AnyObject, Sendable {}
+		public protocol Window: AnyObject, Sendable {}
+		\(type.type("Key", []))
+		\(type.type("Crate", ["@Instantiated let contents: any Contents", "@Instantiated let key: Key"]))
+		\(type.type("Depot", isLibraryType: true, ["@Instantiated let crate: Instantiator<Crate>"]))
+		// module: Yard package: shop
+		import Quarry
+		\(type.type("Fill", conformance: "Contents", fulfilling: "(any Contents)", ["@Received(onlyIfAvailable: true) let key: Key?", "@Instantiated let depot: SendableInstantiator<Depot>", "@Instantiated let crate: SendableInstantiator<Crate>", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+		\(type.type("Top", isLibraryType: true, ["@Instantiated let key: Key", "@Instantiated let crate: SendableInstantiator<Crate>"]))
+		// module: App package: shop
+		import Quarry
+		import Yard
+		\(type.type("Pane", conformance: "Window", fulfilling: "(any Window)", ["@Received(onlyIfAvailable: true) let key: Key?"]))
+		\(type.type("Root", isRoot: true, ["@Instantiated let top: Top"]))
+		"""), reversed: reversed)
+	}
+
 	/// The app makes the lamp and hands it to the library, whose types only receive it. `Pane` reads the app’s own lamp, though
 	/// `Cellar`, which a `@Sendable` function builds, receives it too.
 	@Test(arguments: [false, true])

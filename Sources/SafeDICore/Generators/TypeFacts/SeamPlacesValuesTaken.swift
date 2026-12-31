@@ -41,11 +41,21 @@ struct SeamPlacesValuesTaken {
 		}
 		var declarationByProperty = [Property: Declaration]()
 		var labelsHandedDown = [(row: Int, label: String)]()
+		// What a library that the tree calls hands the types that fill its places: its own types declare that above them.
+		var labelsDeclaredAbove = [(row: Int, label: String)]()
 		let root = world.declaration(of: tree.rootVariant)
 		for declaration in tree.declarations {
 			let node = world.graph.nodes[Int(declaration)]
 			guard node.key.leaf == .none else { continue }
 			GenerationWork.record(1 + node.scope.instantiable.dependencies.count, by: .collectingValuesDeclaredInLibrary)
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			for (index, target) in world.edges(from: declaration).enumerated() {
+				let bound = world.receives.boundFromScopeStruct(atEdge: edgeOffset + index)
+				GenerationWork.record(1 + bound.count, by: .collectingValuesDeclaredInLibrary)
+				for property in bound {
+					labelsDeclaredAbove.append((Int(target), world.propertyTable[Int(property)].label))
+				}
+			}
 			for dependency in node.scope.instantiable.dependencies {
 				switch dependency.source {
 				case .forwarded where declaration == root:
@@ -63,28 +73,35 @@ struct SeamPlacesValuesTaken {
 			}
 		}
 		self.declarationByProperty = declarationByProperty
-		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, in: world)
+		labelsDeclaredAboveByRow = Self.labelsDeclaredAboveByRow(from: labelsHandedDown, declaredAbove: labelsDeclaredAbove, in: world)
 	}
 
 	/// The labels that some type above each row declares and the row receives, from the types that declare them
-	/// (`labelsDeclared`) down the edges for as long as each row beneath receives the label. Reads each edge once per label.
-	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], in world: TypeFactsGraph) -> [Int: Set<String>] {
+	/// (`labelsDeclared`) and the rows known to have one above them (`labelsDeclaredAbove`) down the edges for as long as each row
+	/// beneath receives the label. Reads each edge once per label.
+	private static func labelsDeclaredAboveByRow(from labelsDeclared: [(row: Int, label: String)], declaredAbove labelsDeclaredAbove: [(row: Int, label: String)], in world: TypeFactsGraph) -> [Int: Set<String>] {
 		var labelsReceivedByRow = [Int: Set<String>]()
 		var labelsDeclaredAboveByRow = [Int: Set<String>]()
 		var pending = labelsDeclared
+		func hand(_ label: String, to row: Int) {
+			let labelsReceived = labelsReceivedByRow[row] ?? {
+				let columns = world.receives.receivedIncludingFills(inRow: row)
+				GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
+				return Set(columns.map { world.propertyTable[Int($0)].label })
+			}()
+			labelsReceivedByRow[row] = labelsReceived
+			if labelsReceived.contains(label), labelsDeclaredAboveByRow[row, default: []].insert(label).inserted {
+				pending.append((row, label))
+			}
+		}
+		for (row, label) in labelsDeclaredAbove {
+			hand(label, to: row)
+		}
 		while let (row, label) = pending.popLast() {
 			let targets = world.edges(from: Int32(row))
 			GenerationWork.record(1 + targets.count, by: .collectingValuesDeclaredInLibrary)
 			for target in targets {
-				let labelsReceived = labelsReceivedByRow[Int(target)] ?? {
-					let columns = world.receives.receivedIncludingFills(inRow: Int(target))
-					GenerationWork.record(columns.count, by: .collectingValuesDeclaredInLibrary)
-					return Set(columns.map { world.propertyTable[Int($0)].label })
-				}()
-				labelsReceivedByRow[Int(target)] = labelsReceived
-				if labelsReceived.contains(label), labelsDeclaredAboveByRow[Int(target), default: []].insert(label).inserted {
-					pending.append((Int(target), label))
-				}
+				hand(label, to: Int(target))
 			}
 		}
 		return labelsDeclaredAboveByRow
