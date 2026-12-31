@@ -98,7 +98,7 @@ struct SeamValuesLeftOutOfLevels {
 					}
 				case let .fill(_, innerEnumType, held, _, _):
 					guard let target = positionByKey[held], !levelsOnlyDeclared[target], let step = Self.step(of: enumCase, from: type) else { continue }
-					for changeOnWays in changesOnWays(toPlacesOf: FillStep(step: step.inAnyFunction, isThroughLevel: innerEnumType != nil), among: declarationsOnLoops) {
+					for changeOnWays in changesOnWays(toPlacesOf: FillStep(step: step, isThroughLevel: innerEnumType != nil), among: declarationsOnLoops) {
 						stepsByLevel[position].append(Step(target: .level(target), label: label, changes: [change, changeOnWays]))
 					}
 				case .inner:
@@ -415,12 +415,20 @@ struct SeamValuesLeftOutOfLevels {
 			return known
 		} else {
 			var changes = [Change]()
-			for place in declarationsOnLoops.placesByFillStep[step.step, default: []] {
+			for place in places(ofFillStep: step.step, among: declarationsOnLoops) {
 				changes.append(changeOnWays(to: place, throughLevel: step.isThroughLevel))
 			}
 			changesOnWaysByFillStep[step] = changes
 			return changes
 		}
+	}
+
+	/// The places of the called library type that `step` fills. A type that opens one kind of place both in a `@Sendable` function and
+	/// outside each has a level of its own for either, which leads to the places of that function alone.
+	private func places(ofFillStep step: SeamLevelsOfSteps.Step, among declarationsOnLoops: SeamLoopsThroughFills.DeclarationsOnLoops) -> [SeamSignature.Hole] {
+		let places = declarationsOnLoops.placesByFillStep[step.inAnyFunction, default: []]
+		let placesOfFunction = places.filter { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable == step.fill?.isSendable }
+		return placesOfFunction.isEmpty ? places : placesOfFunction
 	}
 
 	/// What the called library type’s ways to `place` change in the values left out so far. A label that some way neither binds nor
