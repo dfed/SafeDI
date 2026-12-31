@@ -516,6 +516,7 @@ extension TypeDescription {
 		     .closure,
 		     .composition,
 		     .dictionary,
+		     .hidden,
 		     .implicitlyUnwrappedOptional,
 		     .metatype,
 		     .nested,

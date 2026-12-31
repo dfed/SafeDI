@@ -4214,15 +4214,32 @@ struct TypeBodies: Sendable {
 	/// `any` where the declaration, `any Service`, has one. The most explicit spelling is one of those the types write, so no
 	/// order of the bodies decides it.
 	///
+	/// A name of another module that this module’s own type hides (`TypeDescription.hidden`) is spelled as this module’s own
+	/// declarations spell the value where they alone give it: a type of this module that reads the value too takes no other,
+	/// and Swift hands it on to the library’s. Where another module’s declaration gives the value as well, the row keeps the
+	/// library’s name.
+	///
 	/// The work grows with what the calls hand, and with the uses of a row for each more explicit spelling the row takes.
 	private mutating func spellRowsAsDeclared() {
 		var respelled = [(body: Int, row: Int32)]()
+		let rowsGivenByOtherModules: Set<RowOfBody>
+		if spellings.contains(where: \.typeDescription.holdsHiddenName) {
+			rowsGivenByOtherModules = rowsGivenHiddenNames()
+			for index in bodies.indices {
+				for (row, held) in bodies[index].rows.enumerated() where !spellings[Int(held.spelling)].typeDescription.holdsHiddenName {
+					respelled.append((index, Int32(row)))
+				}
+			}
+		} else {
+			rowsGivenByOtherModules = []
+		}
 		func spell(_ row: Int32, ofBody body: Int, as declared: Property) {
 			let held = bodies[body].rows[Int(row)]
 			let heldType = spellings[Int(held.spelling)].typeDescription
 			let property = values[Int(held.value)].property
 			// Nearly every declaration spells the type as its readers do, which costs less to see than an order of the two.
 			guard let type = Self.type(property.typeDescription, asSpelledBy: declared), type.asSource != heldType.asSource, type.isMoreExplicitSpelling(than: heldType) else { return }
+			guard rowsGivenByOtherModules.isEmpty || !rowsGivenByOtherModules.contains(RowOfBody(body: body, row: Int(row))) || type.holdsHiddenName else { return }
 			bodies[body].rows[Int(row)].spelling = index(ofSpelling: Property(label: property.label, typeDescription: type), of: held.value)
 			respelled.append((body, row))
 		}
@@ -4237,14 +4254,44 @@ struct TypeBodies: Sendable {
 		var steps = 0
 		while let (body, row) = respelled.popLast() {
 			let spelled = spellings[Int(bodies[body].rows[Int(row)].spelling)]
-			let handedTo = bodies[body].uses(ofRow: Int(row)).map { (body: Int(bodies[body].calls[Int($0.call)].body), row: $0.row) }
-				+ (bodies[body].handedUses.isEmpty ? [] : bodies[body].handedUses[Int(row)].map { (body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: $0.row) })
+			let handedTo = rowsHanded(Int(row), ofBody: body)
 			steps += handedTo.count
-			for (called, calledRow) in handedTo {
-				spell(calledRow, ofBody: called, as: spelled)
+			for called in handedTo {
+				spell(Int32(called.row), ofBody: called.body, as: spelled)
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// The rows that the calls of the body at `body`, and those of the bodies beneath it, answer with its row `row`.
+	private func rowsHanded(_ row: Int, ofBody body: Int) -> [RowOfBody] {
+		bodies[body].uses(ofRow: row).map { RowOfBody(body: Int(bodies[body].calls[Int($0.call)].body), row: Int($0.row)) }
+			+ (bodies[body].handedUses.isEmpty ? [] : bodies[body].handedUses[row].map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) })
+	}
+
+	/// The rows that a declaration of another module gives a value to, itself or through the rows of the bodies above, whose
+	/// type is spelled with a name that this module hides. Each row is visited once, so the work grows with the calls and
+	/// with the uses of the rows.
+	private func rowsGivenHiddenNames() -> Set<RowOfBody> {
+		var rows = Set<RowOfBody>()
+		var rowsToVisit = [RowOfBody]()
+		var steps = 0
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() where declaration(answering: answer, in: bodies[index])?.typeDescription.holdsHiddenName == true {
+					rowsToVisit.append(RowOfBody(body: Int(call.body), row: row))
+				}
+			}
+		}
+		while let visited = rowsToVisit.popLast() {
+			guard rows.insert(visited).inserted else { continue }
+			let handedTo = rowsHanded(visited.row, ofBody: visited.body)
+			steps += handedTo.count
+			rowsToVisit.append(contentsOf: handedTo)
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return rows
 	}
 
 	/// The property `body` binds, is forwarded or is handed that `answer` finds, or `nil` where `body` binds none.

@@ -392,17 +392,28 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		replacingMentions mentions: [TypeDescription: TypeDescription],
 		fulfillingInstantiationsOf instantiations: [TypeDescription: TypeDescription],
 	) -> Instantiable {
-		func replacedType(_ typeDescription: TypeDescription) -> TypeDescription {
-			typeDescription.replacingTypes(mentions) ?? typeDescription
-		}
-		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
-			argument.typeDescription.replacingTypes(mentions).map(argument.withUpdatedTypeDescription) ?? argument
-		}
-		var instantiable = self
+		var instantiable = respellingMembers({ $0.replacingTypes(mentions) }, fulfillingInstantiationsOf: instantiations)
 		if instantiableTypes[0] != concreteInstantiable {
 			instantiable.declaredName = concreteInstantiable
 		}
 		instantiable.instantiableTypes = instantiableTypes
+		return instantiable
+	}
+
+	/// Returns a copy of this Instantiable with each type a member of the declaration spells (`typesMembersSpell`) replaced
+	/// by what `replacement` returns for it, or kept where that is `nil`, and each dependency that instantiates a type
+	/// `instantiations` holds fulfilled by the type it holds there.
+	func respellingMembers(
+		_ replacement: (TypeDescription) -> TypeDescription?,
+		fulfillingInstantiationsOf instantiations: [TypeDescription: TypeDescription] = [:],
+	) -> Instantiable {
+		func replacedType(_ typeDescription: TypeDescription) -> TypeDescription {
+			replacement(typeDescription) ?? typeDescription
+		}
+		func replacedArgument(_ argument: Initializer.Argument) -> Initializer.Argument {
+			replacement(argument.typeDescription).map(argument.withUpdatedTypeDescription) ?? argument
+		}
+		var instantiable = self
 		instantiable.dependencies = dependencies.map { dependency in
 			let source: Dependency.Source = switch dependency.source {
 			case let .instantiated(fulfillingTypeDescription, erasedToConcreteExistential):
