@@ -266,7 +266,7 @@ extension DependencyTreeGenerator {
 			if let unreadableBefore = unreadableByFills[fills] {
 				return unreadableBefore
 			} else {
-				let insideFills = UnreadableInsideFills(hiddenFromFills, reenterings: &reenterings)
+				let insideFills = UnreadableInsideFills(hiddenFromFills, areAroundOwnPlaces: true, reenterings: &reenterings)
 				workInsideFills += insideFills.readCount
 				unreadableByFills.setValue(insideFills, for: fills)
 				return insideFills
@@ -1099,7 +1099,7 @@ extension DependencyTreeGenerator {
 					}
 					return (context.declaredLabels, true, hidden)
 				}
-			}, reenterings: &reenterings)
+			}, areAroundOwnPlaces: false, reenterings: &reenterings)
 			work += unreadableInsideFills.readCount
 			if !call.isBeneathPlaceLeftNil {
 				work += nearestDeclarations.move(to: call)
@@ -1238,9 +1238,12 @@ extension DependencyTreeGenerator {
 	/// (`HiddenFromFill`), and that no scope from the fill's root down to the place declares. A place a seam called inside the
 	/// fill passes up leaves out the labels of its own fields too (`leavingOut(labels:)`).
 	struct UnreadableInsideFills {
-		/// - Parameter fills: The fills around the place, outermost first, each with the labels the scopes from its root down to
-		///   the place declare, whether a `@Sendable` function leads out of it, and with what is hidden from it.
-		fileprivate init(_ fills: [(declaredLabels: Set<String>, isLeftThroughSendableFunction: Bool, hidden: HiddenFromFill)], reenterings: inout ReenteringTables) {
+		/// - Parameters:
+		///   - fills: The fills around the place, outermost first, each with the labels the scopes from its root down to the place
+		///     declare, whether a `@Sendable` function leads out of it, and with what is hidden from it.
+		///   - areAroundOwnPlaces: Whether they stand around places of the library type’s own tree, which alone read
+		///     `handedToFillsAlone`. A call that passes places up gathers none of it, since it would for every way to it.
+		fileprivate init(_ fills: [(declaredLabels: Set<String>, isLeftThroughSendableFunction: Bool, hidden: HiddenFromFill)], areAroundOwnPlaces: Bool, reenterings: inout ReenteringTables) {
 			func unhidden<Declaration>(_ declarations: KeyPath<HiddenFromFill, [HiddenFromFill.OfLabel<Declaration>]>, reenterings: inout ReenteringTables) -> [Declaration] {
 				var unhidden = [Declaration]()
 				for (declaredLabels, _, hidden) in fills {
@@ -1273,7 +1276,7 @@ extension DependencyTreeGenerator {
 			carriedByReenteringCalls = unhidden(\.carriedByReenteringCalls, reenterings: &reenterings)
 			declarationsOutsideReenteringPlaces = unhidden(\.declarationsOutsideReenteringPlaces, reenterings: &reenterings)
 			var handedToFillsAlone = [(isLeftThroughSendableFunction: Bool, declaration: DeclarationOnPathToReenteringCall.Declaration)]()
-			for (declaredLabels, isLeftThroughSendableFunction, hidden) in fills {
+			for (declaredLabels, isLeftThroughSendableFunction, hidden) in fills where areAroundOwnPlaces {
 				for ofLabel in hidden.handedToFillAlone where !declaredLabels.contains(ofLabel.label) {
 					handedToFillsAlone += ofLabel.declarations(numberedIn: &reenterings).map { (isLeftThroughSendableFunction, $0) }
 				}
@@ -1302,7 +1305,7 @@ extension DependencyTreeGenerator {
 		/// (`FillReentryHidings.declarationsOutsideReenteringPlaces`).
 		fileprivate private(set) var declarationsOutsideReenteringPlaces: [SeamSignature.Hole.UncarriedDeclaration]
 		/// What the way round makes and hands the fills around the place, whose `@Sendable` functions get none of it, each with
-		/// whether one stands between the filled place and the owner of this one.
+		/// whether one stands between the filled place and the owner of this one. Empty for a place that a call passes up.
 		private let handedToFillsAlone: [(isLeftThroughSendableFunction: Bool, declaration: DeclarationOnPathToReenteringCall.Declaration)]
 		/// How many declarations of the fills this was gathered from: several fills can hold one.
 		fileprivate let readCount: Int
