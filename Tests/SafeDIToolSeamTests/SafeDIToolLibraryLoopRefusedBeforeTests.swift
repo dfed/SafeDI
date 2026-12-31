@@ -269,7 +269,7 @@ struct SafeDIToolLibraryLoopRefusedBeforeTests: ~Copyable {
 	private mutating func expectEmptyWindow(of type: String, in moduleName: String, of modules: [ModuleFixture]) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures[moduleName]!["\(moduleName).swift"]):\(Self.line(of: "class \(type):", in: moduleName, of: modules) - 1):2: error: SafeDI cannot build `window: (any Window)?` of `\(type)` everywhere: on some way to `\(type)` through a library type of another module, it would be `nil`, although `Pane` fulfills it. One way to fix this is to move `Pane` to module `\(moduleName)`, so that the code of that module builds it.
+			\(fixtures[moduleName]!["\(moduleName).swift"]):\(Self.line(of: " let window: ", ofType: type, in: moduleName, of: modules)):2: error: SafeDI cannot build `window: (any Window)?` of `\(type)` everywhere: on some way to `\(type)` through a library type of another module, it would be `nil`, although `Pane` fulfills it. One way to fix this is to move `Pane` to module `\(moduleName)`, so that the code of that module builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)

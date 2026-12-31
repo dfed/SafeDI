@@ -202,7 +202,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	@Test(arguments: ["Hall", "SendableInstantiator<Hall>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_acceptsFillInsideFill_whenLibraryLeavesTheOnlyPlaceAroundItNil(hallType: String, reversed: Bool) async throws {
-		let app = Self.app(text: Self.textOfHallOpenedInsidePane(hallType: hallType, isLampReceivedByPane: true, isHallOpenedByVillaToo: false))
+		let app = Self.app(text: Self.textOfHallOpenedInsidePane(hallType: hallType, isLampReceivedByPane: true, isHallOpenedByVillaToo: false)).withLibraryTypesForRoots
 		_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 

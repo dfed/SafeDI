@@ -444,7 +444,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 /// the modules depend on one another; each module depends on every module before it.
 struct LibraryOwnTreeApp: CustomTestStringConvertible {
 	let name: String
-	let text: String
+	var text: String
 	/// Why the app fails today with its properties as written, and what makes it work: the entry goes with the change that
 	/// repairs it.
 	let openAsWrittenUntil: String?
@@ -493,6 +493,14 @@ struct LibraryOwnTreeApp: CustomTestStringConvertible {
 
 	func rejection(reversed: Bool) -> String? {
 		reversed ? reversedRejection ?? rejection : rejection
+	}
+
+	/// The app with a library type in the place of each root, which code that a person writes opens. `generate` follows the values of
+	/// roots alone, so this app is built with a place that stays `nil`, where the root gets an error.
+	var withLibraryTypesForRoots: Self {
+		var app = self
+		app.text = text.replacingOccurrences(of: "@Instantiable(isRoot: true", with: "@Instantiable(generateDependencyTree: true")
+		return app
 	}
 
 	/// Each module of the app, generated on its own, compiled in `swiftLanguageMode` or else the app’s own.

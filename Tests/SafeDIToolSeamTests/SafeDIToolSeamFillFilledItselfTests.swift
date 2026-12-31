@@ -444,7 +444,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 	private mutating func assertPlaceIsLeftNil(in app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true]", splitProbe: "(\(app.probe)).map { $0 == nil }", filesToDelete: &files)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.withLibraryTypesForRoots.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true]", splitProbe: "(\(app.probe)).map { $0 == nil }", filesToDelete: &files)
 	}
 
 	/// Two fills that are each forwarded so many values, of which the place inside both reads the first and the last of each.

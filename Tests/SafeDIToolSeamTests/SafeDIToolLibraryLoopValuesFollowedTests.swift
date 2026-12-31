@@ -146,7 +146,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 			\(fixtures["Links"]!["Links.swift"]):11:2: note: `SharedFolderLinks` declares `folder: Folder` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.filesBesideTable(holding: ["ace", "king", "queen", "jack", "ten", "nine", "eight"]).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.filesBesideTable(holding: ["ace", "king", "queen", "jack", "ten", "nine", "eight", "seven"]).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
@@ -155,7 +155,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_followsValuesToTheEnd_whenTheyStandInFewerWays() async throws {
 		let stepCount = try await stepsFollowed(in: Self.filesBesideTable(holding: ["ace", "king", "queen"]))
-		#expect(stepCount == 5_926)
+		#expect(stepCount == 2_992)
 	}
 
 	/// Each module that `Root` opens holds a loop of its own.
@@ -166,7 +166,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 		for count in [1, 2, 4] {
 			try await totals.append(stepsFollowed(in: Self.manyLoops(count)))
 		}
-		#expect(totals == [1_207, 2_413, 4_825])
+		#expect(totals == [1_216, 2_431, 4_861])
 	}
 
 	/// Under SwiftPM's plugin, the app's run settles each library's signatures itself, and the bodies that the values are followed through are
@@ -453,9 +453,17 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 	/// `filesThatSyncLinkedLibraries` beside a loop in which each of `cards` is made anew or handed on under the name of the one before.
 	private static func filesBesideTable(holding cards: [String]) -> LibraryOwnTreeApp {
 		let appWithoutRoot = filesThatSyncLinkedLibraries.text.components(separatedBy: "@Instantiable(isRoot: true)")[0]
-		let nextCards = cards.dropFirst() + cards.prefix(1)
 		return app("cards beside files", """
-		\(appWithoutRoot)\(type("Card", []))
+		\(appWithoutRoot)\(table(holding: cards))
+		\(type("Root", isRoot: true, ["@Instantiated let folder: Folder", "@Instantiated let files: FilesService"] + cards.map { "@Instantiated let \($0): Card" } + ["@Instantiated let table: Table"]))
+		""")
+	}
+
+	/// A loop in which `cards` stand in as many ways as there are orders to hand them on in, each right.
+	static func table(holding cards: [String]) -> String {
+		let nextCards = cards.dropFirst() + cards.prefix(1)
+		return """
+		\(type("Card", []))
 		\(type("Table", cards.map { "@Received let \($0): Card" } + cards.flatMap { ["@Instantiated let new\($0)Builder: Instantiator<New\($0)>", "@Instantiated let copy\($0)Builder: Instantiator<Copy\($0)>"] }))
 		\(zip(cards, nextCards).map { card, next in
 			"""
@@ -463,8 +471,7 @@ struct SafeDIToolLibraryLoopValuesFollowedTests: ~Copyable {
 			\(type("Copy\(card)", ["@Received(fulfilledByDependencyNamed: \"\(next)\", ofType: Card.self) let \(card): Card", "@Instantiated let tableBuilder: Instantiator<Table>"]))
 			"""
 		}.joined(separator: "\n"))
-		\(type("Root", isRoot: true, ["@Instantiated let folder: Folder", "@Instantiated let files: FilesService"] + cards.map { "@Instantiated let \($0): Card" } + ["@Instantiated let table: Table"]))
-		""")
+		"""
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {

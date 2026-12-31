@@ -46,7 +46,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	mutating func generate_throwsError_whenTypeWouldGetNothingThoughNearestTypeMakesValue(reversed: Bool, integration: MultiModuleIntegration) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
+			\(Self.path(of: "App", in: fixtures, integration)):6:2: error: SafeDI cannot hand `ThemedBadge` the `theme: Theme?` that `WelcomeBanner`, the nearest type above it that makes one, makes: on some way to `ThemedBadge` through a library type of another module, it would get `nil` instead. One way to fix this is to move `ThemedBadge` to module `Feed`, so that the code of that module builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.feedWithWelcomeBanner(badgeModule: "App").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -61,48 +61,115 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	mutating func generate_throwsError_whenTypeWouldGetValueOfEarlierRound(reversed: Bool, integration: MultiModuleIntegration) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Captions"]!["Captions.swift"]):14:2: error: SafeDI cannot hand `QueueLine` the `queue: Queue` that `PartyScreen`, the nearest type above it that makes one, makes: on some way to `QueueLine` through a library type of another module, it would get another one instead. One way to fix this is to move `AlbumCaption`, `Line`, and `QueueLine` to module `Labels`, so that the code of that module builds them.
+			\(Self.path(of: "Captions", in: fixtures, integration)):14:2: error: SafeDI cannot hand `QueueLine` the `queue: Queue` that `PartyScreen`, the nearest type above it that makes one, makes: on some way to `QueueLine` through a library type of another module, it would get another one instead. One way to fix this is to move `AlbumCaption`, `Line`, and `QueueLine` to module `Labels`, so that the code of that module builds them.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.albumsWithCaptions.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
-	/// The app has a badge for the card, but in the feed that a profile opens the card would have none.
-	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsError_whenPlaceWouldStayEmptyThoughAppFillsIt(reversed: Bool, integration: MultiModuleIntegration) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["Profiles"]!["Profiles.swift"]):7:2: error: SafeDI cannot build `badge: (any Badge)?` of `CardView` everywhere: on some way to `CardView` through a library type of another module, it would be `nil`, although `ThemedBadge` fulfills it. One way to fix this is to move `ThemedBadge` to module `Profiles`, so that the code of that module builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.feedWithCards(badgeModule: "App").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// The same, where the screens that open one another are opened with a number.
+	/// The app has an icon for the header, but in the screens that open one another with a number the header would have none.
 	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenPlaceWouldStayEmptyInScreenOpenedWithValue(reversed: Bool, integration: MultiModuleIntegration) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Shop"]!["Shop.swift"]):12:2: error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
+			\(Self.path(of: "Shop", in: fixtures, integration)):12:2: error: SafeDI cannot build `icon: (any Icon)?` of `ShopHeader` everywhere: on some way to `ShopHeader` through a library type of another module, it would be `nil`, although `ThemedIcon` fulfills it. One way to fix this is to move `ThemedIcon` to module `Shop`, so that the code of that module builds it.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: Self.accountsOpenedByNumber.modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
 	}
 
-	/// The first and the third of the apps above as their errors ask for them.
-	@Test(arguments: [feedWithWelcomeBanner(badgeModule: "Feed"), feedWithCards(badgeModule: "Profiles")], [false, true])
+	/// The lamp that `Den` is opened with in each round is the nearest one above the app’s `VentFill`, which would get the root’s.
+	@Test(arguments: [false, true], MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeWouldGetValueOfRootInPlaceOfForwardedOne(reversed: Bool, integration: MultiModuleIntegration) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):7:2: error: SafeDI cannot hand `VentFill` the `lamp: Lamp` that `Den`, the nearest type above it that makes one, makes: on some way to `VentFill` through a library type of another module, it would get another one instead. One way to fix this is to move `VentFill` to module `Up`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.towerOfRoomsWithLamps(ventModule: "App").modules(reversed: reversed), integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Whether SafeDI can build this app right depends on the order of its properties: `generate` stops the order in which the window would be
+	/// `nil`. SafeDI 2.4.6 wrote code for it that doesn’t compile, in either order.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenPlaceWouldStayEmptyInOnePropertyOrder() async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Houses"]!["Houses.swift"]):15:2: error: SafeDI cannot build `window: (any Window)?` of `Attic` everywhere: on some way to `Attic` through a library type of another module, it would be `nil`, although `Glass` fulfills it. One way to fix this is to move `Glass` to module `Houses`, so that the code of that module builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.houseWithGates.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceOnEveryWay_whenPropertiesStandInOtherOrder() async throws {
+		try await compareWithOneModule(Self.houseWithGates, reversed: true)
+	}
+
+	/// Both libraries have a hat of their own for the shelf, and neither sees the shelf’s module, so neither asks it for the place that its own
+	/// code would fill.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenPlaceWouldStayEmptyThoughEachLibraryHasTypeOfItsOwnForIt(reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Shelves"]!["Shelves.swift"]):5:2: error: SafeDI cannot build `hat: (any Hat)?` of `Shelf` everywhere: on some way to `Shelf` through a library type of another module, it would be `nil`, although `SummerHat` fulfills it. One way to fix this is to add module `Shelves` to the dependencies of module `Summer`, and to import it there, so that the code of module `Summer` builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.wardrobesWithHatsOfTheirOwn(importShelves: false).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEachLibraryHatOfItsOwn_whenLibrariesImportModuleOfPlaceAsErrorSays(reversed: Bool) async throws {
+		let app = Self.wardrobesWithHatsOfTheirOwn(importShelves: true)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			// Two hats for one place can’t stand in one module.
+			oneModule: Self.app("a hat on a shelf", """
+			// module: App package: shop
+			public protocol Hat: Sendable {}
+			\(Self.type("SummerHat", conformance: "Hat", fulfilling: "(any Hat)", []))
+			\(Self.type("Shelf", isRoot: true, ["@Instantiated(onlyIfAvailable: true) let hat: (any Hat)?"]))
+			""").modules(reversed: reversed),
+			probe: "[\"SummerHat\", \"WinterHat\"]",
+			splitProbe: "{ let root = Root(); return [root.summerWardrobe.door.shelf, root.winterWardrobe.door.shelf].map { $0.hat.map { String(describing: type(of: $0)) } ?? \"nothing\" } }()",
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// The table’s cards stand in more ways than SafeDI follows. No app is left unchecked without a word.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_warnsThatRootIsNotChecked_whenFollowingValuesTakesTooManySteps() async throws {
+		let cards = ["ace", "king", "queen", "jack", "ten", "nine", "eight", "seven"]
+		let app = Self.app("a feed beside a table of cards", """
+		\(Self.feedWithWelcomeBanner(badgeModule: "Feed").text.components(separatedBy: "@Instantiable(isRoot: true)")[0])\(SafeDIToolLibraryLoopValuesFollowedTests.table(holding: cards))
+		\(Self.type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"] + cards.map { "@Instantiated let \($0): Card" } + ["@Instantiated let table: Table"]))
+		""")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.warnings.map(\.message) == ["SafeDI didn’t check every value that `Root` hands to library types of other modules, because the types beneath `Root` lead through more library places than SafeDI follows. A type beneath `Root` could get `nil`, or another value than the one that the nearest type above it has. To make sure, write a test that builds `Root` and compares the optional values beneath it with the ones you expect."])
+	}
+
+	/// The first of the apps above as its error asks for it, and a feed whose cards get a badge of the app’s on every way.
+	@Test(arguments: [feedWithWelcomeBanner(badgeModule: "Feed"), feedWithCards(badgeModule: "Profiles"), feedWithCards(badgeModule: "App"), towerOfRoomsWithLamps(ventModule: "Up")], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryTypeNearestValue_whenTypeIsMovedAsErrorSays(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
 	}
 
 	/// Apps in which nothing is wrong, though a value that a type receives only if available, or a place, is `nil` in them.
-	@Test(arguments: [serviceForMocksAlone, rowBesideLazyOptionalLeaf, badgeNamedAfterMissingType], [false, true])
+	@Test(arguments: [serviceForMocksAlone, rowBesideLazyOptionalLeaf, badgeNamedAfterMissingType, shopWithShelfOfGlowers], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEveryTypeWhatOneModuleGives_whenNilIsRight(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		try await compareWithOneModule(app, reversed: reversed)
@@ -117,7 +184,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		for count in [8, 16, 32] {
 			try await totals.append(stepsFollowed(in: Self.feedWithPagesOpeningPages(count)))
 		}
-		#expect(totals == [1_145, 2_781, 8_165])
+		#expect(totals == [1_058, 2_274, 5_858])
 	}
 
 	/// Each library fills the place of the one beneath with a type that opens that one again and has a place itself. So the levels stand within
@@ -129,7 +196,7 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		for count in [4, 8, 16] {
 			try await totals.append(stepsFollowed(in: Self.librariesOpeningOneAnotherAgain(count)))
 		}
-		#expect(totals == [])
+		#expect(totals == [533, 1_963, 7_463])
 	}
 
 	/// Where a library's type stands in no loop and one type alone makes each value, nothing can be wrong.
@@ -176,6 +243,60 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("Root", isRoot: true, ["@Instantiated let feedFeature: FeedFeature"]))
 		""")
 	}
+
+	private static func towerOfRoomsWithLamps(ventModule: String) -> LibraryOwnTreeApp {
+		let vent = type("VentFill", conformance: "Grille", fulfilling: "(any Grille)", ["@Received let lamp: Lamp"])
+		return app("a den is opened with a lamp and opens the room again, the vent in \(ventModule)", """
+		// module: Kit package: shop
+		public protocol Hat: Sendable {}
+		public protocol Vent: Sendable {}
+		\(type("Lamp", []))
+		\(type("Room", isLibraryType: true, ["@Instantiated let shelfBuilder: Instantiator<Shelf>"]))
+		\(type("Shelf", ["@Received let lamp: Lamp", "@Instantiated let hat: any Hat"]))
+		// module: Mid package: shop
+		import Kit
+		\(type("HatFill", conformance: "Hat", fulfilling: "(any Hat)", ["@Instantiated(onlyIfAvailable: true) let vent: (any Vent)?", "@Instantiated let denBuilder: SendableInstantiator<Den>"]))
+		\(type("Den", ["@Forwarded let lamp: Lamp", "@Instantiated let roomBuilder: SendableInstantiator<Room>"]))
+		\(type("House", isLibraryType: true, ["@Instantiated let roomBuilder: Instantiator<Room>"]))
+		// module: Up package: shop
+		import Kit
+		import Mid
+		public protocol Grille: Sendable {}
+		\(type("UpVent", conformance: "Vent", fulfilling: "(any Vent)", ["@Instantiated(fulfilledByType: \"VentFill\") let grilleBuilder: SendableErasedInstantiator<(), any Grille>"]))
+		\(type("Tower", isLibraryType: true, ["@Instantiated let houseBuilder: Instantiator<House>"]))
+		\(ventModule == "Up" ? vent : "")
+		// module: App package: shop
+		import Kit
+		import Mid
+		import Up
+		\(ventModule == "App" ? vent : "")
+		\(type("Root", isRoot: true, ["@Instantiated let lamp: Lamp", "@Instantiated let towerBuilder: Instantiator<Tower>"]))
+		""")
+	}
+
+	private static let houseWithGates = app("a house whose gates lead to sheds whose post opens the house’s rooms", """
+	// module: Porches package: shop
+	public protocol Post: Sendable {}
+	public protocol Bolt: Sendable {}
+	\(type("Shed", isLibraryType: true, ["@Instantiated(fulfilledByType: \"Pole\") let postBuilder: ErasedInstantiator<(), any Post>"]))
+	\(type("SideGate", isLibraryType: true, ["@Instantiated let shed: LazilyInstantiated<Shed>", "@Instantiated let bolt: any Bolt"]))
+	\(type("FrontGate", isLibraryType: true, ["@Instantiated let shedBuilder: Instantiator<Shed>"]))
+	\(type("BackGate", isLibraryType: true, ["@Instantiated let shedBuilder: Instantiator<Shed>"]))
+	// module: Houses package: shop
+	import Porches
+	public protocol Window: Sendable {}
+	\(type("Room", ["@Instantiated let sideGateBuilder: SendableInstantiator<SideGate>", "@Instantiated let frontGateBuilder: SendableInstantiator<FrontGate>", "@Instantiated let backGateBuilder: Instantiator<BackGate>", "@Instantiated let atticBuilder: SendableInstantiator<Attic>"]))
+	\(type("Attic", isLibraryType: true, ["@Instantiated let frontGate: FrontGate", "@Instantiated(onlyIfAvailable: true) let window: (any Window)?"]))
+	\(type("Pole", conformance: "Post", fulfilling: "(any Post)", ["@Instantiated let atticBuilder: Instantiator<Attic>", "@Instantiated let roomBuilder: Instantiator<Room>"]))
+	\(type("Rod", conformance: "Bolt", fulfilling: "(any Bolt)", ["@Instantiated let roomBuilder: Instantiator<Room>"]))
+	\(type("House", isLibraryType: true, ["@Instantiated let frontGateBuilder: SendableInstantiator<FrontGate>", "@Instantiated let sideGateBuilder: SendableInstantiator<SideGate>", "@Instantiated let backGateBuilder: Instantiator<BackGate>"]))
+	\(type("Manor", isLibraryType: true, ["@Instantiated let houseBuilder: SendableInstantiator<House>", "@Instantiated let frontGateBuilder: SendableInstantiator<FrontGate>"]))
+	// module: App package: shop
+	import Porches
+	import Houses
+	\(type("Glass", conformance: "Window", fulfilling: "(any Window)", ["@Instantiated let houseBuilder: Instantiator<House>"]))
+	\(type("Root", isRoot: true, ["@Instantiated let manor: Manor"]))
+	""")
 
 	private static let albumsWithCaptions = app("an album opened from a party shows a caption with the party's queue", """
 	// module: Player package: shop
@@ -306,6 +427,67 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 	\(type("Root", isRoot: true, ["@Instantiated let homeScreen: HomeScreen", "@Instantiated let starBadge: StarBadge"]))
 	""")
 
+	/// `Shop` fills every place of the kit but the shade of a lamp, which the app fills. A lamp opens a hall, whose barn opens a house with the
+	/// next lamp, and `Cellar`’s lamp stands beneath no lock.
+	private static let shopWithShelfOfGlowers = app("a lamp opens a hall that leads to the next lamp", """
+	// module: Kit package: shop
+	public protocol Light: Sendable {}
+	public protocol Glow: Sendable {}
+	\(type("Lock", []))
+	\(type("Shelf", ["@Instantiated(fulfilledByType: \"Lamp\") let lightBuilder: ErasedInstantiator<(), any Light>"]))
+	\(type("Attic", ["@Instantiated let lock: Lock", "@Instantiated let shelf: Shelf"]))
+	\(type("Cellar", ["@Instantiated let shelf: Shelf"]))
+	\(type("House", isLibraryType: true, ["@Instantiated let attic: Attic", "@Instantiated let cellar: Cellar"]))
+	\(type("Nook", ["@Received(onlyIfAvailable: true) let lock: Lock?", "@Instantiated let glow: any Glow"]))
+	\(type("Barn", isLibraryType: true, ["@Instantiated let nook: Nook"]))
+	// module: Feature package: shop
+	import Kit
+	public protocol Shading: Sendable {}
+	\(type("Lamp", conformance: "Light", fulfilling: "(any Light)", ["@Instantiated let hallBuilder: SendableInstantiator<Hall>", "@Instantiated let shade: any Shading"]))
+	\(type("Hall", ["@Instantiated let lock: Lock", "@Instantiated let barnBuilder: SendableInstantiator<Barn>"]))
+	\(type("Glower", conformance: "Glow", fulfilling: "(any Glow)", ["@Instantiated let houseBuilder: Instantiator<House>"]))
+	\(type("Shop", isLibraryType: true, ["@Instantiated let house: House"]))
+	// module: App package: shop
+	import Feature
+	import Kit
+	\(type("Shade", conformance: "Shading", fulfilling: "(any Shading)", ["@Received(onlyIfAvailable: true) let lock: Lock?"]))
+	\(type("Root", isRoot: true, ["@Instantiated let shop: Shop"]))
+	""")
+
+	/// Two libraries that each have an internal hat for the shelf behind a door. The app lists every module beneath its root, as Tuist does.
+	private static func wardrobesWithHatsOfTheirOwn(importShelves: Bool) -> LibraryOwnTreeApp {
+		let wardrobes = ["Summer", "Winter"].map { season in
+			"""
+			// module: \(season) package: shop
+			import Protocols
+			import Doors
+			\(importShelves ? "import Shelves" : "")
+			\(type("\(season)Hat", conformance: "Hat", fulfilling: "(any Hat)", []).replacingOccurrences(of: "public final class", with: "final class"))
+			\(type("\(season)Wardrobe", isLibraryType: true, ["@Instantiated let door: Door"]))
+			"""
+		}
+		var app = app("two wardrobes with a hat of their own", """
+		// module: Protocols package: shop
+		public protocol Hat: Sendable {}
+		// module: Shelves package: shop
+		import Protocols
+		\(type("Shelf", isLibraryType: true, ["@Instantiated(onlyIfAvailable: true) let hat: (any Hat)?"]))
+		// module: Doors package: shop
+		import Shelves
+		\(type("Door", isLibraryType: true, ["@Instantiated let shelf: Shelf"]))
+		\(wardrobes.joined(separator: "\n"))
+		// module: App package: shop
+		import Protocols
+		import Shelves
+		import Doors
+		import Summer
+		import Winter
+		\(type("Root", isRoot: true, ["@Instantiated let summerWardrobe: SummerWardrobe", "@Instantiated let winterWardrobe: WinterWardrobe"]))
+		""")
+		app.dependsOnlyOnImports = true
+		return app
+	}
+
 	/// Two libraries open each other with a number, and a third fills the header of both, whose icon the app has.
 	private static let accountsOpenedByNumber = app("two screens open each other by number", """
 	// module: Base package: shop
@@ -381,6 +563,15 @@ struct SafeDIToolLibraryWrongValuesTests: ~Copyable {
 		\(type("Pane\(count)", conformance: "Place\(count)", fulfilling: "(any Place\(count))", ["@Received let lamp: Lamp"]))
 		\(type("Root", isRoot: true, ["@Instantiated let lamp: Lamp", "@Instantiated let screen\(count): Screen\(count)"]))
 		""")
+	}
+
+	/// The path that an error prints for `moduleName`’s file.
+	private static func path(of moduleName: String, in fixtures: [String: FixturePaths], _ integration: MultiModuleIntegration) -> String {
+		let path = fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")
+		return switch integration {
+		case .moduleInfo: path
+		case .swiftPackagePlugin: NormalizedFilePath(path).path
+		}
 	}
 
 	private static func app(_ name: String, _ text: String) -> LibraryOwnTreeApp {
