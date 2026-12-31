@@ -50,7 +50,7 @@ struct SeamValuesLostBesideCalledLevel {
 							&& calledBuilders.reaches(anyOf: site, from: builder.enumKey, onRoutesOf: builder.enumKey)
 					}), !Self.leadsWithoutValues(from: innerKey, to: calledHole.enumPlace?.levelKey, in: calledBuilders) else { continue }
 					var labelsTold = Set(hole.uncarriedDeclarationsOfEveryWay.map(\.property.label))
-					for field in hole.fieldsOfEveryWay where calledHole.fieldsOfEveryWay.contains(where: { $0.property.label == field.property.label && $0.declaringType == field.declaringType }) && labelsTold.insert(field.property.label).inserted {
+					for field in hole.fieldsOfEveryWay where !field.isSeamParameter && field.seamParameterOrigin == nil && !field.isDeferredParameter && calledHole.fieldsOfEveryWay.contains(where: { $0.property.label == field.property.label && $0.declaringType == field.declaringType }) && labelsTold.insert(field.property.label).inserted {
 						holes[position].cycleReentryDeclarations.append(.init(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: nil, closedOnProperty: calledHole.property, closedOnBuiltType: calledHole.instantiatedType, closedOnDeclaringType: calledHole.ownerType, reenteringType: calledHole.ownerType, placeIsInFurtherSendableFunction: true, isHandedToOptionalReads: false))
 					}
 				}
