@@ -185,9 +185,11 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@Test(arguments: CallerOfStreet.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillFinding_whenLibraryTypeOfModuleThatFillsPlaceCallsTheOther(caller: CallerOfStreet, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+		let module = caller == .libraryInModuleOfRoot ? "App" : "Halls"
+		let line = caller == .libraryWhosePaneReadsTokenToo ? (reversed ? 14 : 13) : 8
+		await assertThrowsMultiModuleError(inModule: module, diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):8:2: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures[module]!["\(module).swift"]):\(line):2: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
 			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 6 : 5):2: note: `House` declares `lamp: Lamp` here.
 			"""
 		}) {
@@ -205,13 +207,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			switch formAndIntegration.form {
 			case .lazilyByPane:
 				"""
-				\(fixtures["App"]!["App.swift"]):8:2: error: `Pane` receives `lamp: LazilyInstantiated<Lamp>`, which `House` builds where it calls `Room`, but SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only its instance, `lamp: Lamp`, which `Room`’s tree receives. Declare `@Received let lamp: LazilyInstantiated<Lamp>` on `Room`, so SafeDI hands it to the builder.
-				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 6 : 5):2: note: `House` declares `lamp: LazilyInstantiated<Lamp>` here.
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):8:2: error: `Pane` receives `lamp: LazilyInstantiated<Lamp>`, which `House` builds where it calls `Room`, but SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only its instance, `lamp: Lamp`, which `Room`’s tree receives. Declare `@Received let lamp: LazilyInstantiated<Lamp>` on `Room`, so SafeDI hands it to the builder.
+				\(fixtures["Houses"]!.compilerPath(of: "Houses.swift")):\(reversed ? 6 : 5):2: note: `House` declares `lamp: LazilyInstantiated<Lamp>` here.
 				"""
 			case .onlyIfAvailableByRoom:
 				"""
-				\(fixtures["App"]!["App.swift"]):8:2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `Room`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `Room`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
-				\(fixtures["Rooms"]!["Rooms.swift"]):\(reversed ? 6 : 5):2: note: `Room` receives `lamp: Lamp?` here.
+				\(fixtures["App"]!.compilerPath(of: "App.swift")):8:2: error: `Pane` receives `lamp: Lamp`, which SafeDI hands the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) only as `lamp: Lamp?`, since `Room`’s tree receives it only if available. Declare `@Received let lamp: Lamp` on `Room`, or receive it on `Pane` with `@Received(onlyIfAvailable: true) let lamp: Lamp?`.
+				\(fixtures["Rooms"]!.compilerPath(of: "Rooms.swift")):\(reversed ? 6 : 5):2: note: `Room` receives `lamp: Lamp?` here.
 				"""
 			}
 		}) {

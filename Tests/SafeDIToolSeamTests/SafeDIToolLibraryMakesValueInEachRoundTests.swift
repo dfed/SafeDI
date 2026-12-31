@@ -97,7 +97,7 @@ struct SafeDIToolLibraryMakesValueInEachRoundTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_readsLampsInProportionToTheWays_whenManyRoomsOfTheOpenedTypeMakeOne() async throws {
 		let counts = try await work(.listingFieldsOfEveryWay) { HallApp(studyCount: $0) }
-		#expect(counts == [481, 913, 1_777])
+		#expect(counts == [448, 848, 1_648])
 	}
 
 	/// `Porch` holds none of what the `Hall` makes, so each value asks which types around the call make one too.

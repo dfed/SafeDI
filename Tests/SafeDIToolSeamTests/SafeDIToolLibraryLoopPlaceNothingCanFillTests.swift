@@ -271,17 +271,34 @@ struct SafeDIToolLibraryLoopPlaceNothingCanFillTests: ~Copyable {
 
 	/// `Attic`, a type of the library that joins the features, makes a lamp and opens the `Study` again, beneath the `Pane` that opens
 	/// an `Attic`.
-	@Test(arguments: [false, true])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillFinding_whenTypeMakingValueOnWayRoundOpensLoopBeneathPlace(reversed: Bool) async {
+	mutating func generate_throwsFillFinding_whenTypeMakingValueAfterWayRoundOpensLoopBeneathPlace() async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):8:2: error: `Pane` receives `lamp: Lamp`, which `Attic` declares between the builder for `Study`’s `ahead: ErasedInstantiator<(), any Way>` (`ahead` of `den_WayBuilder`) and the call by which `Attic` instantiates `Study` again (`back`), but that call passes the builder on as module `Joined` fills it, which cannot hand it `Attic`’s values. Declare `lamp` before `back` in `Attic`, so that call hands it to the builder; declare `@Received let lamp: Lamp` on `Study`, with `lamp` declared above every `Study`, so SafeDI hands it to the builder; receive it only if available on `Study` and `Pane`, with `@Received(onlyIfAvailable: true) let lamp: Lamp?`; or move the type that fulfills `Den`, and the types it instantiates, to module `Feature1` or a module that `Feature1` lists among its SafeDI dependencies.
 			\(fixtures["Joined"]!["Joined.swift"]):13:2: note: `Attic` declares `lamp: Lamp` here.
 			"""
 		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(named: "type-making-lamp-beneath-place", of: Self.ringOpenedAgainBeneathPane()).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(named: "type-making-lamp-beneath-place", of: Self.ringOpenedAgainBeneathPane()).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// `Attic` makes its lamp before it opens the `Study`, so each round hands on its own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlaceInEveryRound_whenTypeMakingValueBeforeWayRoundOpensLoopBeneathPlace() async throws {
+		let app = Self.app(named: "type-making-lamp-beneath-place", of: Self.ringOpenedAgainBeneathPane())
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: true),
+			oneModule: app.oneModule(reversed: true),
+			probe: app.probe,
+			limits: SafeDIToolLibraryOwnTreeAgainstOneModuleTests.limitsOfManyLoops,
+			filesToDelete: &files,
+		)
 	}
 
 	// MARK: Apps
