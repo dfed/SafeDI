@@ -993,6 +993,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 				BinaryLayoutField("reenteringPlaceFields", absentWhenEmpty: \.reenteringPlaceFields),
 				BinaryLayoutField("declarationsHiddenByFields", absentWhenEmpty: \.declarationsHiddenByFields),
 				BinaryLayoutField("factsOfOtherWays", absentWhenEmpty: \.factsOfOtherWays),
+				BinaryLayoutField("hidesWayWithoutValue", \.hidesWayWithoutValue),
 				BinaryLayoutField("innerSeamType", \.innerSeamType),
 				BinaryLayoutField("passedUpRoute", absentWhenEmpty: \.passedUpRoute),
 				BinaryLayoutField("isSendable", \.isSendable),
@@ -1032,6 +1033,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 			reenteringPlaceFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			declarationsHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			factsOfOtherWays: fieldFlags.next() ? SeamSignature.Hole.FactsOfOtherWay.listReadAsDifference(from: &reader) : [],
+			hidesWayWithoutValue: fieldFlags.next(),
 			innerSeamType: reader.readOptional(flaggedIn: &fieldFlags) as TypeDescription?,
 			passedUpRoute: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 			isSendable: fieldFlags.next(),
@@ -1073,6 +1075,7 @@ extension SeamSignature.Hole: BinarySchemaMember {
 		if !factsOfOtherWays.isEmpty {
 			SeamSignature.Hole.FactsOfOtherWay.writeAsDifference(factsOfOtherWays, to: &writer)
 		}
+		fieldFlags.append(hidesWayWithoutValue)
 		writer.writeOptional(innerSeamType, flaggedIn: &fieldFlags)
 		writer.writeAbsentWhenEmpty(passedUpRoute, flaggedIn: &fieldFlags)
 		fieldFlags.append(isSendable)
