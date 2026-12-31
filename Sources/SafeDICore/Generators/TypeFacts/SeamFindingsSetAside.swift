@@ -25,7 +25,7 @@
 // the value to the place without taking it. Without that question the place would get an older value, or `nil`, without a word.
 
 /// A value that may be hidden from a place, in the form that the place's hole tells it to whoever fills the place.
-enum SeamFindingSetAside {
+enum SeamFindingSetAside: Hashable {
 	/// What a call that builds a library type again passes on in place of the value.
 	case call(SeamSignature.Hole.ReenteringCallDeclaration)
 	/// A field of a place whose fill makes such a call.
@@ -90,8 +90,9 @@ struct SeamFindingsAskedOfLevels {
 				work += labels.count
 				if let held = SeamLevelsOfSteps.heldLevel(of: enumCase) {
 					// The type's plain level goes along there instead, and is asked of its own accord.
-					let step = enumCase.property.map { SeamLevelsOfSteps.Step(type: type, property: $0, fill: held.fill) }
-					guard !key.isSendable || step.map({ levels.handsLevelToSendableFunction(at: $0, leadingTo: key.holeType) }) != true else { continue }
+					if key.isSendable, let property = enumCase.property, levels.handsLevelToSendableFunction(at: SeamLevelsOfSteps.Step(type: type, property: property, fill: held.fill), leadingTo: key.holeType) {
+						continue
+					}
 					steps.append(Step(target: held.key, labels: labels))
 					if case let .fill(innerKey, innerEnumType, _, _, _) = enumCase.kind {
 						let step = FillStep(property: enumCase.property, place: FilledPlace(seamType: innerKey.seamType, instantiatedType: innerKey.holeType.instantiatedType, holeType: key.holeType))
@@ -136,24 +137,14 @@ struct SeamFindingsAskedOfLevels {
 				.union(hole.reenteringCallDeclarationsBeneathFill.map(\.property.label))
 				.union((hole.cycleReentryDeclarations + hole.factsOfOtherWays.flatMap(\.cycleReentryDeclarations)).map(\.property.label))
 			let place = LeveledType(type: setAside.caller ?? hole.ownerType, holeType: hole.holeType)
-			var told = hole
-			for finding in GenerationWork.taking(setAside.findings, by: .askingFindingsSetAside) where !labelsKnown.contains(finding.property.label) && isLost(finding, at: place) {
+			var told = Set(hole.reenteringPlaceFieldsBeneathFill.map(SeamFindingSetAside.placeField))
+			for finding in GenerationWork.taking(setAside.findings, by: .askingFindingsSetAside) where !labelsKnown.contains(finding.property.label) && isLost(finding, at: place) && told.insert(finding).inserted {
 				switch finding {
-				case let .call(call):
-					if !told.reenteringCallDeclarations.contains(call) {
-						told.reenteringCallDeclarations.append(call)
-					}
-				case let .placeField(field):
-					if !told.reenteringPlaceFields.contains(field) {
-						told.reenteringPlaceFields.append(field)
-					}
-				case let .declaration(declaration):
-					if !told.uncarriedDeclarations.contains(declaration) {
-						told.uncarriedDeclarations.append(declaration)
-					}
+				case let .call(call): holes[position].reenteringCallDeclarations.append(call)
+				case let .placeField(field): holes[position].reenteringPlaceFields.append(field)
+				case let .declaration(declaration): holes[position].uncarriedDeclarations.append(declaration)
 				}
 			}
-			holes[position] = told
 		}
 	}
 
