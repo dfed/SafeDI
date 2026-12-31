@@ -326,7 +326,8 @@ struct RootReads {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
 		answerRows()
-		if takeInstancesReadAlready(in: module) {
+		let takesInstances = takeInstancesReadAlready(in: module)
+		if takeInstancesReadByActors() || takesInstances {
 			clearFormsOfRows()
 			answerRows()
 		}
@@ -763,6 +764,66 @@ struct RootReads {
 			return true
 		}
 		return rows.contains(where: \.takesInstance)
+	}
+
+	/// Marks the rows that take the instance of a plain `LazilyInstantiated` in a loop of calls in which an `actor` takes the
+	/// instance itself, where that makes no value earlier. What is built beneath the `actor` would else be handed a closure that
+	/// returns the wrapper, and in the Swift 6 language mode Swift 6.2 reports "sending value of non-Sendable type" for the level
+	/// that captures it. Says whether it marked one.
+	///
+	/// Only a value whose type surely is `Sendable` is taken so (`TypeBody.rowsReadAtOnceByActor`): with any other, the compiler has
+	/// to see what the `actor` would share.
+	private mutating func takeInstancesReadByActors() -> Bool {
+		let actors = functions.indices.filter { !functions[$0].takesRowsAsShared && !bodies[functions[$0].body].rowsReadAtOnceByActor.isEmpty }
+		var valuesTaken = Set<Property>()
+		for actor in actors {
+			let body = bodies[functions[actor].body]
+			for row in body.rowsReadAtOnceByActor where holdsPlainWrapper(index(ofRow: row, in: actor)) {
+				valuesTaken.insert(values[Int(body.rows[Int(row)].value)].property.instanceOrValue)
+			}
+		}
+		guard !valuesTaken.isEmpty else { return false }
+		var marked = Set<Int>()
+		for function in functions where !function.takesRowsAsShared {
+			let body = bodies[function.body]
+			rowSteps += body.rows.count
+			for (row, held) in body.rows.enumerated() {
+				let index = function.firstRow + row
+				guard !rows[index].takesInstance, holdsPlainWrapper(index), valuesTaken.contains(values[Int(held.value)].property.instanceOrValue) else { continue }
+				rows[index].takesInstance = true
+				marked.insert(index)
+			}
+		}
+		findRowsUnlikeOthersOfTheirLabel()
+		settle { reads, caller, call, row, called in
+			guard marked.contains(called), reads.rows[called].takesInstance,
+			      reads.form(of: call.answers[row], given: call.forms[row], in: caller).contains(.isLazy),
+			      !reads.isInstanceTaken(call.answers[row], in: caller),
+			      !reads.actorTakesInstance(.row(Int32(row)), in: reads.function(ofBody: call.body))
+			else { return false }
+			reads.rows[called].takesInstance = false
+			return true
+		}
+		return marked.contains { rows[$0].takesInstance }
+	}
+
+	/// Whether the row of index `row` takes a plain `LazilyInstantiated`.
+	private func holdsPlainWrapper(_ row: Int) -> Bool {
+		rows[row].form.isSuperset(of: [.exists, .isLazy, .isNotSendableWrapper])
+	}
+
+	/// Whether the function `function` has the instance of what `answer` finds there: its row takes it, or its `actor` does.
+	private func isInstanceTaken(_ answer: TypeBody.Answer, in function: Int) -> Bool {
+		if case let .row(row) = answer, rows[index(ofRow: row, in: function)].takesInstance {
+			true
+		} else {
+			actorTakesInstance(answer, in: function)
+		}
+	}
+
+	/// Whether the `actor` that the function `function` builds takes the instance of what `answer` finds there at once.
+	private func actorTakesInstance(_ answer: TypeBody.Answer, in function: Int) -> Bool {
+		bodies[functions[function].body].rowsReadAtOnceByActor.contains { handSameValue(.row($0), answer, in: function) }
 	}
 
 	/// A value that types of a loop of calls read.

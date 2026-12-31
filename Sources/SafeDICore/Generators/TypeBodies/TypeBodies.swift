@@ -420,6 +420,7 @@ struct TypeBodies: Sendable {
 		markLevelsBeneathActors()
 		spellRowsAsDeclared()
 		markCaptures()
+		findRowsReadAtOnceByActors()
 		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
 			// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
@@ -4038,6 +4039,25 @@ struct TypeBodies: Sendable {
 			bodies[index].handsValuesToActor = body.scope.instantiable.declarationType == .actorType
 				|| body.calls.contains { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }
 		}
+	}
+
+	/// Finds the rows whose value the initializer of an `actor` in a loop of calls takes itself (`TypeBody.rowsReadAtOnceByActor`).
+	///
+	/// It looks at each body once, and at each read of such an `actor`.
+	private mutating func findRowsReadAtOnceByActors() {
+		var steps = bodies.count
+		var sendableDeclarations = SendableDeclarations(makeMentionedDeclarations: makeMentionedDeclarations)
+		for index in bodies.indices {
+			let body = bodies[index]
+			guard !body.formsLevel, body.scope.instantiable.declarationType == .actorType, isInLoop(typeOf: body) else { continue }
+			steps += body.reads.count
+			bodies[index].rowsReadAtOnceByActor = body.reads.compactMap { read in
+				guard case let .row(row) = read.answer, read.spot == Int32(body.items.count), !read.isInSendableClosure, !read.isInClosureSentToActor, !read.isHandedToPlace else { return nil }
+				let property = values[Int(read.value)].property
+				return property.propertyType.isConstant && isSurelySendable(property, mentionedBy: body.scope.instantiable, readingFrom: &sendableDeclarations) ? row : nil
+			}
+		}
+		GenerationWork.record(steps + sendableDeclarations.steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Which levels of a library hold another library type’s level, and which stand beside a `Sendable` form of themselves.
