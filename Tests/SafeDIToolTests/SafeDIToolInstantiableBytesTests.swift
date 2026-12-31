@@ -52,7 +52,7 @@ struct SafeDIToolInstantiableBytesTests {
 	}
 
 	@Test
-	func binaryLayout_writesEachFieldOfTheBoxButDeclaredName_whenInstantiableStoresRarelySetFields() throws {
+	func binaryLayout_writesEachFieldOfTheBoxButWhatOneRunMakesOfIt_whenInstantiableStoresRarelySetFields() throws {
 		// `Instantiable` keeps its rarely set fields in a box its layout lists as unwritten, and writes each of them
 		// under its own name, so a field added to the box without being listed in the layout fails here.
 		let screen = try #require(declaredInstantiables().first)
@@ -66,7 +66,7 @@ struct SafeDIToolInstantiableBytesTests {
 
 		#expect(Mirror(reflecting: fields).children.compactMap(\.label).filter { label in
 			!writtenFields.contains { $0.name == label }
-		} == ["declaredName"])
+		} == ["declaredName", "fulfillersToldApart", "isFulfillerToldApart"])
 	}
 
 	// MARK: Private
