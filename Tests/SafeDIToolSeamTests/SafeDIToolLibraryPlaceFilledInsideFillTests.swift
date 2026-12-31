@@ -566,6 +566,39 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 	}
 
+	/// The guests’ `queue` can’t follow what opens the music into the `Sendable` builder. Of two ways from there to a row’s menu
+	/// only the playlist’s makes a queue of its own, so the menu on the other would silently get the root’s, whichever way the
+	/// screen declares first.
+	@Test(arguments: ["Queue", "Queue?"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueDeclaredOutsideSendableFunction_whenOnlyOneOfTwoWaysToThePlaceMakesItsOwn(queueType: String, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:5: error: `SongMenuActions` receives `queue: \(queueType)`, which `GuestList` declares outside the `@Sendable` function that builds `guestMenuBuilder: SendableErasedInstantiator<(), any GuestMenu>`, and SafeDI hands the builder for `GuestList`’s `guestMenuBuilder: SendableErasedInstantiator<(), any GuestMenu>` (`guestMenuBuilder` of `openGuestsMusic_GuestMenuSendableBuilder`) only what that function binds. Instantiate `queue` outside `GuestList` and declare `@Received let queue: Queue` on `GuestList`, so the builder’s caller reads its own, or move `OpenGuestsMusic` and the types it instantiates to module `Music` or a module that `Music` lists among its SafeDI dependencies.
+			\(fixtures["Music"]!["Music.swift"]):\(reversed ? 48 : 49):5: note: `GuestList` declares `queue: Queue` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: MusicApp.onlyPlaylistMakesQueue.text(queueType: queueType)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The menus get the queues that they get in one module where the builder is plain, where each way makes a queue, where the
+	/// screen is forwarded one, and where the app follows the error’s advice to the end.
+	@Test(arguments: MusicApp.allCases.filter { $0 != .onlyPlaylistMakesQueue }, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillInsideFillTheQueueOfOneModule_whenEachWayToThePlaceHandsIt(app: MusicApp, reversed: Bool) async throws {
+		let app = Self.app(text: app.text(queueType: "Queue"), openedValues: """
+		{
+			let root = Root()
+			let screen = \(app.screen)
+			return [root.queue, root.guestList.queue] + [\(app == .eachWayMakesQueue ? "screen.nowPlaying.songRow" : "screen.songRow"), screen.playlist.songRow].map { ($0.songMenu as! SongMenuActions).queue } + [screen.playlist.queue] as [Any]
+		}()
+		""")
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &files)
+	}
+
 	/// Twice the houses, each with a room that is forwarded a lamp, are twice the levels to read.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -672,6 +705,76 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 			case .itself: ""
 			case .anotherTypeOfTheApp, .theLibraryAbove: ".hall"
 			}
+		}
+	}
+
+	/// `GuestList` makes a queue and opens, through what the app fills its builder with, a `MusicScreen`, whose rows each hold a
+	/// menu that the app fills and that reads the queue.
+	enum MusicApp: String, CaseIterable, CustomTestStringConvertible {
+		case onlyPlaylistMakesQueue
+		case eachWayMakesQueue
+		case builderIsPlain
+		case screenIsForwardedQueue
+		case adviceIsFollowed
+
+		var testDescription: String {
+			rawValue
+		}
+
+		/// The screen that the guests open.
+		var screen: String {
+			let menu = "(root.guestList.guestMenuBuilder.instantiate() as! OpenGuestsMusic)"
+			return self == .screenIsForwardedQueue ? "\(menu).musicScreenBuilder.instantiate(Queue())" : "\(menu).musicScreen"
+		}
+
+		func text(queueType: String) -> String {
+			let builder = self == .builderIsPlain ? "ErasedInstantiator" : "SendableErasedInstantiator"
+			func type(_ attribute: String, _ name: String, conformingTo protocolName: String? = nil, _ properties: [(macro: String, name: String, type: String)]) -> String {
+				"""
+				@Instantiable\(attribute)
+				public final class \(name): Instantiable\(protocolName.map { ", \($0)" } ?? ""), @unchecked Sendable {
+				    public init(\(properties.map { "\($0.name): \($0.type)" }.joined(separator: ", "))) {
+				\(properties.map { "        self.\($0.name) = \($0.name)" }.joined(separator: "\n"))
+				    }
+
+				\(properties.map { "    @\($0.macro) public let \($0.name): \($0.type)" }.joined(separator: "\n"))
+				}
+
+				"""
+			}
+			let queue = (macro: "Instantiated", name: "queue", type: "Queue")
+			let row = (macro: "Instantiated", name: "songRow", type: "SongRow")
+			let library = "(generateDependencyTree: true)"
+			let opensMusic = type("(fulfillingAdditionalTypes: [(any GuestMenu).self])", "OpenGuestsMusic", conformingTo: "GuestMenu", [self == .screenIsForwardedQueue ? (macro: "Instantiated", name: "musicScreenBuilder", type: "Instantiator<MusicScreen>") : (macro: "Instantiated", name: "musicScreen", type: "MusicScreen")])
+			let screenQueue: [(macro: String, name: String, type: String)] = switch self {
+			case .onlyPlaylistMakesQueue, .eachWayMakesQueue, .builderIsPlain: []
+			case .screenIsForwardedQueue: [(macro: "Forwarded", name: "queue", type: "Queue")]
+			case .adviceIsFollowed: [(macro: "Received", name: "queue", type: "Queue")]
+			}
+			return """
+			// module: Music package: shop
+
+			public protocol SongMenu: AnyObject, Sendable {}
+			public protocol GuestMenu: AnyObject, Sendable {}
+
+			@Instantiable
+			public final class Queue: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			\(type("", "SongRow", [(macro: "Instantiated", name: "songMenu", type: "any SongMenu")]))
+			\(type("", "Playlist", [row, queue]))
+			\(type(library, "MusicScreen", [self == .eachWayMakesQueue ? (macro: "Instantiated", name: "nowPlaying", type: "NowPlaying") : row, (macro: "Instantiated", name: "playlist", type: "Playlist")] + screenQueue))
+			\(type(library, "GuestList", [(macro: "Instantiated(fulfilledByType: \"OpenGuestsMusic\")", name: "guestMenuBuilder", type: "\(builder)<(), any GuestMenu>"), queue]))
+			\(self == .eachWayMakesQueue ? type("", "NowPlaying", [row, queue]) : "")
+			\(self == .adviceIsFollowed ? opensMusic : "")
+			// module: App package: shop
+			import Music
+
+			\(type("(fulfillingAdditionalTypes: [(any SongMenu).self])", "SongMenuActions", conformingTo: "SongMenu", [(macro: queueType == "Queue" ? "Received" : "Received(onlyIfAvailable: true)", name: "queue", type: queueType)]))
+			\(self == .adviceIsFollowed ? "" : opensMusic)
+			\(type("(isRoot: true)", "Root", [queue, (macro: "Instantiated", name: "guestList", type: "GuestList")]))
+			"""
 		}
 	}
 
