@@ -116,7 +116,7 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 
 	/// Each lamp of the `Hall` is one more value that a round hands the `Window`.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_gathersWhatRoundsHandFillersInProportionToThem_whenHallMakesManyLamps() async throws {
 		var counts = [Int]()
 		for lampCount in [8, 16, 32] {
@@ -170,7 +170,7 @@ struct SafeDIToolLibraryValueOutsideFillersPlaceTests: ~Copyable {
 
 	/// Each lamp of the `Hall` is one more value that a round hands the `Window`, and that the `Panel`’s builder leaves out.
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_presentsPlacesInProportionToWhatRoundsHandFillers_whenLibraryTypeOfFillerHoldsSendableBuilder() async throws {
 		var counts = [Int]()
 		for lampCount in [8, 16, 32] {
