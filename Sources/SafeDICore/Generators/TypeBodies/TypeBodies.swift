@@ -4591,15 +4591,11 @@ struct TypeBodies: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var toVisit = [(body: Int, row: Int, isByActor: Bool)]()
 		func mark(_ answer: TypeBody.Answer, in index: Int, isByActor: Bool = false) {
-			if case let .level(use) = answer {
-				let use = bodies[index].levelUses[Int(use)]
-				mark(use.answer, in: index, isByActor: isByActor)
-				for field in use.fields {
-					mark(bodies[index].reads[Int(field)].answer, in: index, isByActor: isByActor)
-				}
-			} else if let captured = row(answering: answer, in: index) {
+			var taken = [RowOfBody]()
+			bodies.forEachRow(takenBy: answer, in: index) { taken.append($0) }
+			for captured in taken {
 				let row = bodies[captured.body].rows[captured.row]
-				guard isByActor ? !row.isCapturedByActor : !row.isCaptured else { return }
+				guard isByActor ? !row.isCapturedByActor : !row.isCaptured else { continue }
 				if isByActor {
 					bodies[captured.body].rows[captured.row].isCapturedByActor = true
 				} else {
@@ -4615,16 +4611,13 @@ struct TypeBodies: Sendable {
 					mark(answer, in: index)
 				}
 			}
-			for read in bodies[index].reads where read.isInSendableClosure || bodies[index].isMadeInSendableFunction(Int(read.spot)) {
-				mark(read.answer, in: index)
+			var captured = [TypeBody.Answer]()
+			bodies.forEachAnswerCapturedOutsideCalls(in: index) { captured.append($0) }
+			for answer in captured {
+				mark(answer, in: index)
 			}
 			for read in bodies[index].reads where read.isInClosureSentToActor {
 				mark(read.answer, in: index, isByActor: true)
-			}
-			for item in bodies[index].items where item.property.propertyType.isSendable {
-				if case let .place(use) = item.kind {
-					mark(.level(use), in: index)
-				}
 			}
 		}
 		while let (body, row, isByActor) = toVisit.popLast() {
@@ -4640,14 +4633,7 @@ struct TypeBodies: Sendable {
 	/// A value that a loop keeps (`TypeBody.Item.Kind.keptByLoop`) is an item of its own. The function binds the instance or the builder
 	/// outside its closures, so a `@Sendable` one captures that constant and never the wrapper that the row may hold.
 	private func row(answering answer: TypeBody.Answer, in index: Int) -> RowOfBody? {
-		switch answer {
-		case let .row(row):
-			RowOfBody(body: index, row: Int(row))
-		case let .handed(call, row):
-			RowOfBody(body: Int(bodies[Int(bodies[index].calls[Int(call)].body)].placeBuilder), row: Int(row))
-		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
-			nil
-		}
+		bodies.row(answering: answer, in: index)
 	}
 
 	/// Hands `nil` where only a place’s level takes a builder that isn’t `Sendable`, which it may be handed as `nil`, from outside

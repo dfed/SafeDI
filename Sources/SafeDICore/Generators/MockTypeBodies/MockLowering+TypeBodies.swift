@@ -34,7 +34,7 @@ extension MockLowering {
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let hiddenValues = types.valuesKeptByLoops.hidden(inMockWriting: reads, of: module)
 		reads.leaveOut(hiddenValues.rowsLeftOut)
-		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues)
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock, builders: builders, bodiesWithoutOverrides: publicMock == nil ? types.places.bodiesWithoutOverrides(ofMockWriting: reads, in: module) : nil, hiddenValues: hiddenValues, callsSharingCreation: reads.callsSharingCreation)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces

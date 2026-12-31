@@ -231,7 +231,7 @@ struct MockInlinePlaces: Sendable {
 extension MockTypeCodeForm {
 	/// A place of a public mock built inline is built by the builder `mock()` takes for it, unless an override of its own is
 	/// set, which comes first.
-	func built(_ value: String, atPlace spot: Int, ofBody index: Int) -> String? {
+	func built(_ value: String, atPlace spot: Int, ofBody index: Int, wrappedIn otherWrapper: TypeDescription?) -> String? {
 		let body = bodies[index]
 		let item = body.items[spot]
 		guard let place = types.inlinePlaces.place(ofItem: spot, ofBody: index) else { return nil }
@@ -249,7 +249,7 @@ extension MockTypeCodeForm {
 		}
 		guard let builder = builders[MockFilledCallBuilder.Family(holeType: place.holeType, isSendable: body.isSendable || item.property.propertyType.isSendable || isInLoopWithSendableWay)] else { return nil }
 		let call = builder.callForwardingNothing
-		let wrapper = item.property.typeDescription.unwrapped.spelledForConstruction
+		let wrapper = (otherWrapper ?? item.property.typeDescription.unwrapped).spelledForConstruction
 		let built = if item.property.propertyType.isConstant {
 			call
 		} else if builder.takesForwardedValue, !item.property.propertyType.isLazilyInstantiated {

@@ -30,6 +30,9 @@ import Testing
 /// `SafeDIToolReadsFromAboveValueTests` builds each app again with either of the ways out, and apps with no `Sendable` wrapper
 /// on the way.
 struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
+	/// What Swift 5 says of the object that creates a value whose type isn’t `Sendable`; Swift 6 refuses its capture.
+	private static let warningForValueThatIsNotSendable = "'init(_:)' is deprecated: a `Sendable` builder and other code share this lazy value, and its type isn’t `Sendable`. Make the type `Sendable`, or let no `Sendable` builder’s tree receive the value."
+
 	// MARK: Initialization
 
 	init() {
@@ -72,10 +75,10 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_capturesThePlainWrapper_whenLoopReadsTheValueOfATypeThatIsNotSendable() async throws {
-		// `A`’s function is `@Sendable` only for the calls from `B`, so `Root` calls another of its functions. No spelling of the
-		// wrapper builds in Swift 6 here, since `Analytics` is not `Sendable`: the compiler reports that (6.2: "capture of
-		// 'analytics' with non-Sendable type 'LazilyInstantiated<Analytics>' in a '@Sendable' closure"), a warning in Swift 5.
+	mutating func run_createsLazyValueInOneObject_whenLoopReadsTheValueOfATypeThatIsNotSendable() async throws {
+		// `A`’s function is `@Sendable` only for the calls from `B`, so `Root` calls another of its functions, and both read the
+		// one object that creates the value. That object is `Sendable` only if its value is, and `Analytics` is not, so the
+		// compiler refuses this in Swift 6 and warns in Swift 5.
 		let swiftFileContent = [
 			"""
 			@Instantiable(isRoot: true)
@@ -130,46 +133,45 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_analytics() -> Analytics {
+		        @Sendable nonisolated func __safeDI_analytics() -> Analytics {
 		            Analytics()
 		        }
-		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
-		        @Sendable nonisolated func __safeDI_bBuilder(analytics: LazilyInstantiated<Analytics>) -> B {
+		        let __safeDI_shared_analytics = __safeDI_SharedLazyValue<Analytics>(__safeDI_analytics)
+		        let analytics = LazilyInstantiated<Analytics> { __safeDI_shared_analytics.instance }
+		        @Sendable nonisolated func __safeDI_bBuilder(analytics: __safeDI_SharedLazyValue<Analytics>) -> B {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder_(analytics: analytics)
 		            }
 		            return B(aBuilder: aBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_aBuilder_(analytics: LazilyInstantiated<Analytics>) -> A {
+		        @Sendable nonisolated func __safeDI_aBuilder_(analytics: __safeDI_SharedLazyValue<Analytics>) -> A {
 		            let bBuilder = SendableInstantiator<B> {
 		                __safeDI_bBuilder(analytics: analytics)
 		            }
 		            return A(analytics: analytics.instance, bBuilder: bBuilder)
 		        }
-		        func __safeDI_aBuilder() -> A {
+		        func __safeDI_aBuilder(analytics: __safeDI_SharedLazyValue<Analytics>) -> A {
 		            let bBuilder = SendableInstantiator<B> {
 		                __safeDI_bBuilder(analytics: analytics)
 		            }
 		            return A(analytics: analytics.instance, bBuilder: bBuilder)
 		        }
-		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder(analytics: __safeDI_shared_analytics)
+		        }
 		        self.init(analytics: analytics, aBuilder: aBuilder)
 		    }
 		}
 		"""])
 
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [
-			"capture of 'analytics' with non-Sendable type 'LazilyInstantiated<Analytics>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'analytics' with non-Sendable type 'LazilyInstantiated<Analytics>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-		])
+		#expect(warnings == nil || warnings == [Self.warningForValueThatIsNotSendable], "Unexpected warnings \(warnings ?? [])")
 	}
 
 	@Test
-	mutating func run_capturesThePlainWrappers_whenLoopEnteredOutsideTheSendableBuilderReadsTheirValues() async throws {
+	mutating func run_createsLazyValuesInOneObjectEach_whenLoopEnteredOutsideTheSendableBuilderReadsThem() async throws {
 		// `Page` is built beneath the root’s wrappers and beneath `Hop`’s, each time by a plain builder, and builds `Fork` in a
-		// `@Sendable` function (Swift 6.2: "capture of 'zed' with non-Sendable type 'LazilyInstantiated<Zed>' in a '@Sendable'
-		// closure"). The values stay lazy, and the compiler reports the captures: warnings in the Swift 5 language mode.
+		// `@Sendable` function. The values stay lazy, and one object creates each, whichever thread reads it first.
 		let swiftFileContent = [
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let zed: LazilyInstantiated<Zed>", "@Instantiated let amber: LazilyInstantiated<Amber>", "@Instantiated let pageBuilder: Instantiator<Page>"]),
 			seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let forkBuilder: SendableInstantiator<Fork>"]),
@@ -193,7 +195,6 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 			swiftFileContent: swiftFileContent,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			skipCompileVerification: true,
 		)
 
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": """
@@ -203,28 +204,32 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_zed() -> Zed {
+		        @Sendable nonisolated func __safeDI_zed() -> Zed {
 		            Zed()
 		        }
-		        let zed = LazilyInstantiated<Zed>(__safeDI_zed)
-		        func __safeDI_amber() -> Amber {
+		        let __safeDI_shared_zed = __safeDI_SharedLazyValue<Zed>(__safeDI_zed)
+		        let zed = LazilyInstantiated<Zed> { __safeDI_shared_zed.instance }
+		        @Sendable nonisolated func __safeDI_amber() -> Amber {
 		            Amber()
 		        }
-		        let amber = LazilyInstantiated<Amber>(__safeDI_amber)
-		        @Sendable nonisolated func __safeDI_forkBuilder(zed: LazilyInstantiated<Zed>, amber: LazilyInstantiated<Amber>) -> Fork {
+		        let __safeDI_shared_amber = __safeDI_SharedLazyValue<Amber>(__safeDI_amber)
+		        let amber = LazilyInstantiated<Amber> { __safeDI_shared_amber.instance }
+		        @Sendable nonisolated func __safeDI_forkBuilder(zed: __safeDI_SharedLazyValue<Zed>, amber: __safeDI_SharedLazyValue<Amber>) -> Fork {
 		            let side = Side(amber: amber.instance)
 		            let hopBuilder = Instantiator<Hop>(__safeDI_hopBuilder)
 		            return Fork(zed: zed.instance, side: side, hopBuilder: hopBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_hopBuilder() -> Hop {
-		            let zed = LazilyInstantiated<Zed>(__safeDI_zed_)
-		            let amber = LazilyInstantiated<Amber>(__safeDI_amber_)
+		            let __safeDI_shared_zed_ = __safeDI_SharedLazyValue<Zed>(__safeDI_zed_)
+		            let zed = LazilyInstantiated<Zed> { __safeDI_shared_zed_.instance }
+		            let __safeDI_shared_amber_ = __safeDI_SharedLazyValue<Amber>(__safeDI_amber_)
+		            let amber = LazilyInstantiated<Amber> { __safeDI_shared_amber_.instance }
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder_(zed: zed, amber: amber)
+		                __safeDI_pageBuilder_(zed: __safeDI_shared_zed_, amber: __safeDI_shared_amber_)
 		            }
 		            return Hop(zed: zed, amber: amber, pageBuilder: pageBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_pageBuilder_(zed: LazilyInstantiated<Zed>, amber: LazilyInstantiated<Amber>) -> Page {
+		        @Sendable nonisolated func __safeDI_pageBuilder_(zed: __safeDI_SharedLazyValue<Zed>, amber: __safeDI_SharedLazyValue<Amber>) -> Page {
 		            let forkBuilder = SendableInstantiator<Fork> {
 		                __safeDI_forkBuilder(zed: zed, amber: amber)
 		            }
@@ -236,32 +241,27 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_amber_() -> Amber {
 		            Amber()
 		        }
-		        func __safeDI_pageBuilder() -> Page {
+		        func __safeDI_pageBuilder(zed: __safeDI_SharedLazyValue<Zed>, amber: __safeDI_SharedLazyValue<Amber>) -> Page {
 		            let forkBuilder = SendableInstantiator<Fork> {
 		                __safeDI_forkBuilder(zed: zed, amber: amber)
 		            }
 		            return Page(forkBuilder: forkBuilder)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(zed: __safeDI_shared_zed, amber: __safeDI_shared_amber)
+		        }
 		        self.init(zed: zed, amber: amber, pageBuilder: pageBuilder)
 		    }
 		}
 		"""])
-
-		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [
-			"capture of 'zed' with non-Sendable type 'LazilyInstantiated<Zed>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'amber' with non-Sendable type 'LazilyInstantiated<Amber>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'zed' with non-Sendable type 'LazilyInstantiated<Zed>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'amber' with non-Sendable type 'LazilyInstantiated<Amber>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-		])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_capturesThePlainWrapper_whenLoopMakesTheValueAgainInNoSendableWrapper() async throws {
+	mutating func run_createsLazyValueInOneObject_whenLoopMakesTheValueAgainInNoSendableWrapper() async throws {
 		// `Porch` makes a `lamp` of its own for the next `Room`, and nothing in the app shows that `Lamp` is `Sendable`, which it is
-		// not. A function that took the instance would hide the capture: the Swift 5 language mode says nothing about that one.
+		// not. The object that creates the value is `Sendable` only if the value is, so the compiler says so; it says nothing in
+		// Swift 5 about a function that takes the instance.
 		let swiftFileContent = [
 			seamFixtureType(named: "Home", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let lamp: LazilyInstantiated<Lamp>", "@Instantiated let room: Room"]),
 			seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Received let lamp: Lamp", "@Instantiated let hallBuilder: Instantiator<Hall>", "@Instantiated let porchBuilder: Instantiator<Porch>"]),
@@ -288,61 +288,59 @@ struct SafeDIToolLazyValueBeneathSendableBuilderTests: ~Copyable {
 
 		extension Home {
 		    public convenience init() {
-		        func __safeDI_lamp() -> Lamp {
+		        @Sendable nonisolated func __safeDI_lamp() -> Lamp {
 		            Lamp()
 		        }
-		        let lamp = LazilyInstantiated<Lamp>(__safeDI_lamp)
-		        func __safeDI_room(lamp: @escaping () -> LazilyInstantiated<Lamp>) -> Room {
+		        let __safeDI_shared_lamp = __safeDI_SharedLazyValue<Lamp>(__safeDI_lamp)
+		        let lamp = LazilyInstantiated<Lamp> { __safeDI_shared_lamp.instance }
+		        func __safeDI_room(lamp: __safeDI_SharedLazyValue<Lamp>) -> Room {
 		            let hallBuilder = Instantiator<Hall> {
 		                __safeDI_hallBuilder(lamp: lamp)
 		            }
 		            let porchBuilder = Instantiator<Porch>(__safeDI_porchBuilder_)
-		            return Room(lamp: lamp().instance, hallBuilder: hallBuilder, porchBuilder: porchBuilder)
+		            return Room(lamp: lamp.instance, hallBuilder: hallBuilder, porchBuilder: porchBuilder)
 		        }
 		        func __safeDI_porchBuilder_() -> Porch {
 		            let lamp = Lamp()
 		            let roomBuilder = Instantiator<Room> {
-		                __safeDI_room(lamp: { LazilyInstantiated<Lamp> { lamp } })
+		                __safeDI_room(lamp: __safeDI_SharedLazyValue<Lamp> { lamp })
 		            }
 		            return Porch(lamp: lamp, roomBuilder: roomBuilder)
 		        }
-		        func __safeDI_hallBuilder(lamp: @escaping () -> LazilyInstantiated<Lamp>) -> Hall {
+		        func __safeDI_hallBuilder(lamp: __safeDI_SharedLazyValue<Lamp>) -> Hall {
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(lamp: lamp as @Sendable () -> LazilyInstantiated<Lamp>)
+		                __safeDI_roomBuilder(lamp: lamp)
 		            }
 		            return Hall(roomBuilder: roomBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_roomBuilder(lamp: @escaping () -> LazilyInstantiated<Lamp>) -> Room {
+		        @Sendable nonisolated func __safeDI_roomBuilder(lamp: __safeDI_SharedLazyValue<Lamp>) -> Room {
 		            let hallBuilder = Instantiator<Hall> {
 		                __safeDI_hallBuilder_(lamp: lamp)
 		            }
 		            let porchBuilder = Instantiator<Porch>(__safeDI_porchBuilder)
-		            return Room(lamp: lamp().instance, hallBuilder: hallBuilder, porchBuilder: porchBuilder)
+		            return Room(lamp: lamp.instance, hallBuilder: hallBuilder, porchBuilder: porchBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_hallBuilder_(lamp: @escaping () -> LazilyInstantiated<Lamp>) -> Hall {
+		        @Sendable nonisolated func __safeDI_hallBuilder_(lamp: __safeDI_SharedLazyValue<Lamp>) -> Hall {
 		            let roomBuilder = SendableInstantiator<Room> {
-		                __safeDI_roomBuilder(lamp: lamp as @Sendable () -> LazilyInstantiated<Lamp>)
+		                __safeDI_roomBuilder(lamp: lamp)
 		            }
 		            return Hall(roomBuilder: roomBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_porchBuilder() -> Porch {
 		            let lamp = Lamp()
 		            let roomBuilder = Instantiator<Room> {
-		                __safeDI_roomBuilder(lamp: { LazilyInstantiated<Lamp> { lamp } })
+		                __safeDI_roomBuilder(lamp: __safeDI_SharedLazyValue<Lamp> { lamp })
 		            }
 		            return Porch(lamp: lamp, roomBuilder: roomBuilder)
 		        }
-		        let room: Room = __safeDI_room(lamp: { lamp })
+		        let room: Room = __safeDI_room(lamp: __safeDI_shared_lamp)
 		        self.init(lamp: lamp, room: room)
 		    }
 		}
 		"""])
 
 		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [
-			"using non-Sendable parameter 'lamp' in a context expecting a '@Sendable' closure",
-			"using non-Sendable parameter 'lamp' in a context expecting a '@Sendable' closure",
-		])
+		#expect(warnings == nil || warnings == Array(repeating: Self.warningForValueThatIsNotSendable, count: 3), "Unexpected warnings \(warnings ?? [])")
 	}
 
 	// MARK: Private

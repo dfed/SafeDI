@@ -57,6 +57,9 @@ struct RootReads {
 		var isCaptured = false
 		/// Whether a closure that an `actor`’s initializer takes captures the value (`TypeBody.Row.isCapturedByActor`).
 		var isCapturedByActor = false
+		/// Whether the function takes a lazy value that a type declares as a plain one in what creates it once for every reader
+		/// (`itemsSharingCreation`).
+		var sharesCreation = false
 		/// Whether the value is a level that the function takes as `sending` (`TypeBody.Row.isSentToActor`).
 		var isSentToActor = false
 		/// Whether the function takes a closure that reads the level (`TypeBody.Row.isReadByClosureForActor`).
@@ -84,7 +87,7 @@ struct RootReads {
 		/// takes and captures that: its value stays lazy, and the compiler reports the capture. An `actor`’s function also takes
 		/// the plain one that a function around it captures from the root (`takeWrappersCapturedFromRoot()`).
 		var isCapturedAsSendable: Bool {
-			(isCaptured || isCapturedByActor && !takesWrapperCapturedFromRoot) && !form.contains(.isDeclaredLazy)
+			(isCaptured || isCapturedByActor && !takesWrapperCapturedFromRoot) && !form.contains(.isDeclaredLazy) || sharesCreation
 		}
 
 		/// Whether some call hands the plain `LazilyInstantiated` that a library’s initializer binds around a value it is handed,
@@ -139,6 +142,11 @@ struct RootReads {
 			isCapturedAsSendable || !form.contains(.isNotSendableWrapper)
 		}
 
+		/// Whether that wrapper is the one that creates a lazy value for every reader (`itemsSharingCreation`).
+		var isGeneratedWrapper: Bool {
+			isSendableWrapper && form.contains(.isGeneratedWrapper)
+		}
+
 		/// Whether the function takes the value in a `LazilyInstantiated`.
 		var isPlainWrapperTaken: Bool {
 			isParameter && !takesMaker && form.contains(.isLazy) && !isSendableWrapper
@@ -146,7 +154,7 @@ struct RootReads {
 
 		/// Whether the function takes the wrapper of a value of the form `handed` as it is, and the call makes none.
 		func takesWrapperAsItIs(of handed: ReadForm) -> Bool {
-			handed.isSuperset(of: [.exists, .isLazy]) && handed.contains(.isNotSendableWrapper) != isSendableWrapper && handed.contains(.mayBeNil) == form.contains(.mayBeNil)
+			handed.isSuperset(of: [.exists, .isLazy]) && handed.contains(.isNotSendableWrapper) != isSendableWrapper && handed.contains(.isGeneratedWrapper) == isGeneratedWrapper && handed.contains(.mayBeNil) == form.contains(.mayBeNil)
 		}
 	}
 
@@ -309,13 +317,10 @@ struct RootReads {
 		}
 		answerRows()
 		if takeInstancesReadAlready(in: module) {
-			for function in functions where !function.takesRowsAsShared {
-				for row in bodies[function.body].rows.indices {
-					rows[function.firstRow + row].form = []
-				}
-			}
+			clearFormsOfRows()
 			answerRows()
 		}
+		shareCreationsOfLazyValues()
 		if capturesRootValues {
 			findMembersMadeForActors()
 			findBuildersSharedWithActors()
@@ -397,8 +402,13 @@ struct RootReads {
 			}
 		}
 		guard !parametersHandedNil.isEmpty else { return }
+		itemsSharingCreation.removeAll()
+		callsSharingCreation.removeAll()
+		functionsMakingSharedValues.removeAll()
+		mayCaptureDeclaredWrapper = false
 		for row in rows.indices {
 			rows[row].form = []
+			rows[row].sharesCreation = false
 			rows[row].rootValue = Row.noValue
 			rows[row].capturedValue = nil
 			rows[row].takesWrapperCapturedFromRoot = false
@@ -407,6 +417,7 @@ struct RootReads {
 		returnsWrappersByClosure = false
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
+		shareCreationsOfLazyValues()
 		findRootValues()
 		findWrappersMadeForEachReader()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
@@ -508,6 +519,8 @@ struct RootReads {
 			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
 		case .field:
 			return isHandedToParameter(answer, in: function) ? form : []
+		case let .item(item) where form.contains(.isLazy) && itemsSharingCreation.contains(LoopMember(function: function, item: Int(item))):
+			return form.subtracting([.isNotSendableWrapper, .isDeclaredLazy]).union(.isGeneratedWrapper)
 		case .item, .made, .forwarded, .level, .nothing, .notBoundYet:
 			return form
 		}
@@ -517,6 +530,12 @@ struct RootReads {
 		var form = above.form
 		if above.isCapturedAsSendable {
 			form.remove(.isNotSendableWrapper)
+		}
+		if above.sharesCreation {
+			form.remove(.isDeclaredLazy)
+		}
+		if !above.isGeneratedWrapper {
+			form.remove(.isGeneratedWrapper)
 		}
 		return form
 	}
@@ -674,6 +693,12 @@ struct RootReads {
 			reads.rows[called].form.insert(.isNotSendableWrapper)
 			return true
 		}
+		guard !itemsSharingCreation.isEmpty || rows.contains(where: \.sharesCreation) else { return }
+		settle { reads, caller, call, row, called in
+			guard reads.rows[called].form.contains(.isLazy), !reads.rows[called].isGeneratedWrapper, reads.rows[called].isSendableWrapper, reads.form(handedBy: call, atRow: row, in: caller, to: called).contains(.isGeneratedWrapper) else { return false }
+			reads.rows[called].form.insert(.isGeneratedWrapper)
+			return true
+		}
 	}
 
 	/// Marks the rows that take the instance of a plain `LazilyInstantiated`, which their `@Sendable` functions could not
@@ -824,10 +849,211 @@ struct RootReads {
 		}
 	}
 
+	/// The items that declare a `LazilyInstantiated` whose value a `@Sendable` function reads too, so that two threads may read
+	/// it first at once: the function that declares one creates the value in a `Dependency.sharedLazyValueType`, which that
+	/// function captures, and the declared wrapper takes the value from it.
+	private(set) var itemsSharingCreation = Set<LoopMember>()
+
+	/// The calls that create the values of `itemsSharingCreation`.
+	private(set) var callsSharingCreation = Set<TypeCodeCall>()
+
+	/// The functions that create the values of `itemsSharingCreation`, and those that they call.
+	private(set) var functionsMakingSharedValues = Set<Int>()
+
+	/// Whether a `@Sendable` function may capture a lazy value as the root’s types declare it, found before
+	/// `itemsSharingCreation` is: SafeDI refuses the root all the same.
+	private var mayCaptureDeclaredWrapper = false
+
+	/// A call that hands a lazy value on.
+	private struct HandingOfLazyValue {
+		let caller: Int
+		let answer: TypeBody.Answer
+		/// The row of the caller’s that the value is, by its index in `rows`.
+		let rowAbove: Int?
+		/// The row that takes the value, by its index in `rows`, or `nil` where the call is written in place.
+		let rowTaken: Int?
+		/// Whether a type declares the value as a plain one.
+		let isDeclaredLazy: Bool
+		/// Whether a `@Sendable` function captures the value for the call.
+		let isCaptured: Bool
+	}
+
+	/// Finds the lazy values that a type declares as plain ones and that a `@Sendable` function captures
+	/// (`itemsSharingCreation`), and answers the rows again where there are any.
+	///
+	/// A function takes such a value in what creates it only where each of its calls has that to hand: every call’s value goes
+	/// back to an item that makes a wrapper, or is in a `Sendable` one. A value that the root is forwarded has none.
+	///
+	/// It visits each lazy value that a call hands on once down from what no item makes, and once up from what is captured.
+	private mutating func shareCreationsOfLazyValues() {
+		guard rows.contains(where: { $0.form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]) }), mayCaptureNonSendableWrapper() else { return }
+		var handings = [HandingOfLazyValue]()
+		var handingsByRowAbove = [Int: [Int]]()
+		var handingsByRowTaken = [Int: [Int]]()
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls {
+				let called = call.isInPlace ? nil : functions[self.function(ofBody: call.body)].firstRow
+				rowSteps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					let form = form(of: answer, given: call.forms[row], in: caller)
+					guard form.isSuperset(of: [.exists, .isLazy]) else { continue }
+					let handing = HandingOfLazyValue(
+						caller: caller,
+						answer: answer,
+						rowAbove: indexOfRow(answering: answer, in: caller),
+						rowTaken: called.map { $0 + row },
+						isDeclaredLazy: form.contains(.isDeclaredLazy),
+						isCaptured: call.isInSendableFunction || called == nil && bodies[Int(call.body)].rows[row].isCaptured,
+					)
+					if let above = handing.rowAbove {
+						handingsByRowAbove[above, default: []].append(handings.count)
+					}
+					if let taken = handing.rowTaken {
+						handingsByRowTaken[taken, default: []].append(handings.count)
+					}
+					handings.append(handing)
+				}
+			}
+		}
+		var rowsOfOtherValues = Set<Int>()
+		var toVisit = [Int]()
+		for handing in handings where handing.isDeclaredLazy && handing.rowAbove == nil && !makesWrapper(handing.answer, in: handing.caller) {
+			if let taken = handing.rowTaken, rowsOfOtherValues.insert(taken).inserted {
+				toVisit.append(taken)
+			}
+		}
+		while let row = toVisit.popLast() {
+			for index in handingsByRowAbove[row] ?? [] {
+				rowSteps += 1
+				if let taken = handings[index].rowTaken, rowsOfOtherValues.insert(taken).inserted {
+					toVisit.append(taken)
+				}
+			}
+		}
+		/// Has the function that `handing` calls from take the value in what creates it, or declare it so.
+		func share(_ handing: HandingOfLazyValue) {
+			if let above = handing.rowAbove {
+				guard !rows[above].sharesCreation, !rowsOfOtherValues.contains(above) else { return }
+				rows[above].sharesCreation = true
+				toVisit.append(above)
+			} else if case let .item(item) = handing.answer, makesWrapper(handing.answer, in: handing.caller) {
+				itemsSharingCreation.insert(LoopMember(function: handing.caller, item: Int(item)))
+			}
+		}
+		let rowsCaptured = rowsWhoseWrapperIsCaptured()
+		for function in functions {
+			for row in function.firstRow..<(function.firstRow + bodies[function.body].rows.count) {
+				if !function.takesRowsAsShared, rowsCaptured?.contains(row) ?? rows[row].isCaptured, rows[row].form.isSuperset(of: [.exists, .isLazy, .isDeclaredLazy]), !rowsOfOtherValues.contains(row) {
+					rows[row].sharesCreation = true
+				}
+				if rows[row].sharesCreation {
+					toVisit.append(row)
+				}
+			}
+		}
+		for handing in handings where handing.isCaptured && handing.isDeclaredLazy {
+			share(handing)
+		}
+		while let row = toVisit.popLast() {
+			for index in handingsByRowTaken[row] ?? [] where handings[index].isDeclaredLazy {
+				rowSteps += 1
+				share(handings[index])
+			}
+		}
+		guard !itemsSharingCreation.isEmpty || rows.contains(where: \.sharesCreation) else { return }
+		mayCaptureDeclaredWrapper = true
+		findFunctionsMakingSharedValues()
+		clearFormsOfRows()
+		answerRows()
+	}
+
+	/// The rows, by their index in `rows`, whose wrapper a `@Sendable` function in or beneath the row’s function captures, or
+	/// `nil` where that is each captured one (`Row.isCaptured`), since no row takes the instance of a wrapper
+	/// (`takeInstancesReadAlready(in:)`). Where a function captures only such an instance, no other thread reads the wrapper.
+	///
+	/// It follows what `TypeBodies` follows to find `TypeBody.Row.isCaptured`, but stops at a row that takes the instance. It
+	/// visits each answer of the root’s calls once.
+	private mutating func rowsWhoseWrapperIsCaptured() -> Set<Int>? {
+		guard rows.contains(where: \.takesInstance) else { return nil }
+		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
+		var captured = Set<Int>()
+		var toVisit = [(function: Int, row: Int)]()
+		func mark(_ answer: TypeBody.Answer, in function: Int) {
+			let body = functions[function].body
+			bodies.forEachRow(takenBy: answer, in: body) { taken in
+				let holder = taken.body == body ? function : self.function(ofBody: Int32(taken.body))
+				if captured.insert(functions[holder].firstRow + taken.row).inserted {
+					toVisit.append((holder, taken.row))
+				}
+			}
+		}
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			let body = bodies[function.body]
+			rowSteps += body.reads.count
+			for (position, call) in body.calls.enumerated() {
+				rowSteps += call.answers.count
+				if !call.isInPlace {
+					callers[self.function(ofBody: call.body)].append((caller, position))
+				}
+				for (row, answer) in call.answers.enumerated() where body.captures(answer, for: call) || call.isInPlace && bodies[Int(call.body)].rows[row].isCaptured {
+					mark(answer, in: caller)
+				}
+			}
+			bodies.forEachAnswerCapturedOutsideCalls(in: function.body) { mark($0, in: caller) }
+		}
+		while let (function, row) = toVisit.popLast() {
+			guard !rows[functions[function].firstRow + row].takesInstance else { continue }
+			for (caller, call) in callers[function] {
+				rowSteps += 1
+				mark(bodies[functions[caller].body].calls[call].answers[row], in: caller)
+			}
+		}
+		return captured
+	}
+
+	/// Whether `answer` is an item of the function `function` that makes a lazy wrapper, rather than name one.
+	private func makesWrapper(_ answer: TypeBody.Answer, in function: Int) -> Bool {
+		let body = bodies[functions[function].body]
+		guard case .type = body.kind, case let .item(item) = answer else { return false }
+		return switch body.items[Int(item)].kind {
+		case .built, .evaluated, .place: true
+		case .alias, .keptByLoop, .unavailable: false
+		}
+	}
+
+	private mutating func findFunctionsMakingSharedValues() {
+		var toVisit = [Int]()
+		for member in itemsSharingCreation {
+			let body = functions[member.function].body
+			guard case let .built(built, call, _) = bodies[body].items[member.item].kind else { continue }
+			callsSharingCreation.insert(TypeCodeCall(caller: body, call: call))
+			if !bodies[body].calls[Int(call)].isInPlace {
+				toVisit.append(function(ofBody: built))
+			}
+		}
+		while let next = toVisit.popLast() {
+			guard functions[next].sharedName == nil, functionsMakingSharedValues.insert(next).inserted else { continue }
+			rowSteps += bodies[functions[next].body].calls.count
+			for call in bodies[functions[next].body].calls where !call.isInPlace {
+				toVisit.append(function(ofBody: call.body))
+			}
+		}
+	}
+
+	/// Forgets the form of each row the root’s own calls answer, so that `answerRows()` finds it again.
+	private mutating func clearFormsOfRows() {
+		for function in functions where !function.takesRowsAsShared {
+			for row in bodies[function.body].rows.indices {
+				rows[function.firstRow + row].form = []
+			}
+		}
+	}
+
 	/// Whether some `@Sendable` function would capture a wrapper that is not `Sendable`: a builder or a lazy wrapper it reads
 	/// itself, or a `LazilyInstantiated` it reads the instance of, which would be made before anything reads it. The build of
 	/// a root that calls no shared function refuses it (`RootCaptures`).
 	func mayCaptureNonSendableWrapper() -> Bool {
+		guard !mayCaptureDeclaredWrapper else { return true }
 		for (caller, function) in functions.enumerated() {
 			let body = bodies[function.body]
 			for (row, held) in body.rows.enumerated() {
@@ -900,7 +1126,7 @@ struct RootReads {
 				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.name(of: property)
 				rowSteps += body.reads(ofRow: row - function.firstRow).count
 				let itemStoodInFor = Self.item(of: body, bindingAgain: property, named: name, readThroughRow: row - function.firstRow)
-				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant, isForwarded || !itemsSharingCreation.contains(LoopMember(function: 0, item: value)) else { continue }
 				rows[row].capturedValue = value
 				rows[row].itemStoodInFor = itemStoodInFor
 				if isForwarded {

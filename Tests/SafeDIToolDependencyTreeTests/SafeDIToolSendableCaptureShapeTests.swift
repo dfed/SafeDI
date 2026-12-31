@@ -1637,10 +1637,9 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_capturesTheRootsPlainWrapper_whenAnotherClassesCallsOfTheLoopFunctionHoldASendableOne() async throws {
-		// `Root` holds `leaf` in a `LazilyInstantiated`, which `Hub`’s `@Sendable` function of `readerBuilder` captures. SafeDI
-		// leaves that to the compiler, since `Hub` is in a loop: it warns in the Swift 5 language mode, and refuses the capture in Swift 6 (6.2: "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a
-		// '@Sendable' closure"). `Provider` and `Opener` hold theirs in a `SendableLazilyInstantiated` and build `Hub` again.
+	mutating func run_createsTheRootsLazyValueInOneObject_whenAnotherClassesCallsOfTheLoopFunctionHoldASendableOne() async throws {
+		// `Root` holds `leaf` in a `LazilyInstantiated`, which `Hub`’s `@Sendable` function of `readerBuilder` reads too, so one
+		// object creates the value. `Provider` and `Opener` hold theirs in a `SendableLazilyInstantiated` and build `Hub` again.
 		let swiftFileContent = [
 			"""
 			@Instantiable(isRoot: true)
@@ -1701,7 +1700,6 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			swiftFileContent: swiftFileContent,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			skipCompileVerification: true,
 		)
 
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": """
@@ -1711,16 +1709,17 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_leaf() -> Leaf {
+		        @Sendable nonisolated func __safeDI_leaf() -> Leaf {
 		            Leaf()
 		        }
-		        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
+		        let __safeDI_shared_leaf = __safeDI_SharedLazyValue<Leaf>(__safeDI_leaf)
+		        let leaf = LazilyInstantiated<Leaf> { __safeDI_shared_leaf.instance }
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
 		            let inner = Instantiator<Inner> {
 		                __safeDI_inner(leaf: leaf)
 		            }
-		            return Reader(opener: opener, leaf: leaf().instance, inner: inner)
+		            return Reader(opener: opener, leaf: leaf.instance, inner: inner)
 		        }
 		        @Sendable nonisolated func __safeDI_opener() -> Opener {
 		            let leaf = SendableLazilyInstantiated<Leaf>(__safeDI_leaf_)
@@ -1731,7 +1730,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_hub_(leaf: SendableLazilyInstantiated<Leaf>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf.instance } })
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf> { leaf.instance })
 		            }
 		            let providerBuilder = SendableInstantiator<Provider>(__safeDI_providerBuilder)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
@@ -1746,27 +1745,21 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_leaf_() -> Leaf {
 		            Leaf()
 		        }
-		        @Sendable nonisolated func __safeDI_inner(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Inner {
-		            Inner(leaf: leaf().instance)
+		        @Sendable nonisolated func __safeDI_inner(leaf: __safeDI_SharedLazyValue<Leaf>) -> Inner {
+		            Inner(leaf: leaf.instance)
 		        }
-		        func __safeDI_hub() -> Hub {
+		        func __safeDI_hub(leaf: __safeDI_SharedLazyValue<Leaf>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: { leaf })
+		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            let providerBuilder = SendableInstantiator<Provider>(__safeDI_providerBuilder)
 		            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        let hub: Hub = __safeDI_hub(leaf: __safeDI_shared_leaf)
 		        self.init(leaf: leaf, hub: hub)
 		    }
 		}
 		"""])
-
-		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
-		])
 	}
 
 	@Test
@@ -2018,12 +2011,10 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_capturesTheOpenersPlainWrapper_whenALoopsSecondLapReadsItsValueInASendableFunction() async throws {
+	mutating func run_createsTheOpenersLazyValueInOneObject_whenALoopsSecondLapReadsItInASendableFunction() async throws {
 		// `Hub` builds `Reader` through a `SendableInstantiator`; `Reader` renames the `leaf` above it and builds `Opener`,
 		// which declares `leaf` as a plain `LazilyInstantiated` and builds `Hub` again. On that second lap the `@Sendable`
-		// function of `readerBuilder` captures `Opener`’s wrapper, which SafeDI leaves
-		// to the compiler: it warns in the Swift 5 language mode, and refuses the capture in Swift 6
-		// (6.2: "capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure").
+		// function of `readerBuilder` reads `Opener`’s value, which one object creates.
 		let swiftFileContent = [
 			"""
 			@Instantiable(isRoot: true)
@@ -2067,7 +2058,6 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 			swiftFileContent: swiftFileContent,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
-			skipCompileVerification: true,
 		)
 
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": """
@@ -2078,19 +2068,20 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let leaf = Leaf()
-		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: @escaping () -> LazilyInstantiated<Leaf>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf>) -> Reader {
 		            let opener: Opener = __safeDI_opener()
-		            let currentLeaf: Leaf = leaf().instance // Declared as Reader.currentLeaf
+		            let currentLeaf: Leaf = leaf.instance // Declared as Reader.currentLeaf
 		            return Reader(opener: opener, currentLeaf: currentLeaf)
 		        }
 		        @Sendable nonisolated func __safeDI_opener() -> Opener {
-		            let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		            let hub: Hub = __safeDI_hub_(leaf: leaf)
+		            let __safeDI_shared_leaf = __safeDI_SharedLazyValue<Leaf>(__safeDI_leaf)
+		            let leaf = LazilyInstantiated<Leaf> { __safeDI_shared_leaf.instance }
+		            let hub: Hub = __safeDI_hub_(leaf: __safeDI_shared_leaf)
 		            return Opener(leaf: leaf, hub: hub)
 		        }
-		        @Sendable nonisolated func __safeDI_hub_(leaf: LazilyInstantiated<Leaf>) -> Hub {
+		        @Sendable nonisolated func __safeDI_hub_(leaf: __safeDI_SharedLazyValue<Leaf>) -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: { leaf })
+		                __safeDI_readerBuilder(leaf: leaf)
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
@@ -2099,7 +2090,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		        }
 		        func __safeDI_hub() -> Hub {
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(leaf: { LazilyInstantiated<Leaf> { leaf } })
+		                __safeDI_readerBuilder(leaf: __safeDI_SharedLazyValue<Leaf> { leaf })
 		            }
 		            return Hub(readerBuilder: readerBuilder)
 		        }
@@ -2108,12 +2099,6 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		    }
 		}
 		"""])
-
-		let warnings = try await warningsGeneratedCodeDrawsInSwift5(besideFixture: swiftFileContent, generatedFiles: output.generatedFiles ?? [:], filesToDelete: &filesToDelete)
-		#expect(warnings == nil || warnings == [
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in a '@Sendable' closure; this is an error in the Swift 6 language mode",
-			"capture of 'leaf' with non-Sendable type 'LazilyInstantiated<Leaf>' in an isolated closure; this is an error in the Swift 6 language mode",
-		])
 	}
 
 	@Test

@@ -51,6 +51,8 @@ struct InventedName {
 		/// The struct of a run of values (`SeamCarrierValues`) that a library type declares, and the name its function binds one
 		/// under before it hands it to members of its levels.
 		case run
+		/// What creates a lazy value that a `Sendable` builder reads too (`RootReads.itemsSharingCreation`).
+		case sharedLazyValue
 	}
 
 	/// The name of the kind `kind` for the value labeled `label`.
@@ -96,6 +98,7 @@ struct InventedName {
 		case .values: "values\(String(repeating: "_", count: attempt))"
 		case .level: "\(label)\(number)".spelledAsJoinedIdentifier
 		case .run: "\(label)\(String(repeating: "_", count: attempt))"
+		case .sharedLazyValue: "\(ReservedName.builderFunctionNamePrefix)shared_\(label)\(copy)".spelledAsJoinedIdentifier
 		}
 	}
 

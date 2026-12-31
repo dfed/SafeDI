@@ -33,10 +33,11 @@ protocol TypeCodeForm {
 	/// How `construction`, of the type of the body of the index `body`, is spelled in place at `call`.
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall) -> String
 	/// How `value`, which `call` builds, is spelled where it is bound.
-	func bound(_ value: String, at call: TypeCodeCall) -> String
+	/// `wrapper` is the type it is wrapped in where that isn’t the property’s.
+	func bound(_ value: String, at call: TypeCodeCall, wrappedIn wrapper: TypeDescription?) -> String
 	/// How the item at `spot` of the body of the index `body` is spelled where a builder of the root's may build it in place
 	/// of `value`; `nil` where none does.
-	func built(_ value: String, atPlace spot: Int, ofBody body: Int) -> String?
+	func built(_ value: String, atPlace spot: Int, ofBody body: Int, wrappedIn wrapper: TypeDescription?) -> String?
 	/// The names of what the root takes and its functions read by name, which no function of its own is named.
 	var namesRead: Set<String> { get }
 	/// What the library call of the body of the index `body` hands the called library for `builder`, given `level`, the
@@ -91,11 +92,11 @@ extension TypeCodeForm {
 		false
 	}
 
-	func bound(_ value: String, at _: TypeCodeCall) -> String {
+	func bound(_ value: String, at _: TypeCodeCall, wrappedIn _: TypeDescription?) -> String {
 		value
 	}
 
-	func built(_: String, atPlace _: Int, ofBody _: Int) -> String? {
+	func built(_: String, atPlace _: Int, ofBody _: Int, wrappedIn _: TypeDescription?) -> String? {
 		nil
 	}
 

@@ -56,7 +56,9 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	@Test(arguments: InventedLabel.all.filter { $0.kind != .fromAbove && $0.kind != .keptByLoop }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesEachTypeOfAMockItsOwnValues_whenLabelIsSpelledLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
-		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock, named: label.testDescription)
+		// The override of a value whose creation a loop shares isn’t `@Sendable`, so its mock builds in Swift 5 alone.
+		let languageMode = label.kind == .sharedLazyValue ? "5" : "6"
+		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock(swiftLanguageMode: languageMode), named: label.testDescription)
 	}
 
 	@Test(arguments: InventedLabel.ofParameters, [false, true])
@@ -123,7 +125,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
 				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
 				let labels = switch kind {
-				case .function, .giver, .maker, .run, .sharer, .takers:
+				case .function, .giver, .maker, .run, .sharedLazyValue, .sharer, .takers:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
 				case .fromAbove, .handed, .keptByLoop, .level:
@@ -139,11 +141,11 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		/// The labels whose parameter of a library’s generated initializer, `__safeDI_` and the label, is spelled like a name
 		/// the code invents or the one it takes instead, and the label the name is invented for.
 		static let ofParameters: [InventedLabel] = {
-			let kinds: [InventedName.Kind] = [.function, .maker, .run, .giver, .sharer, .takers]
+			let kinds: [InventedName.Kind] = [.function, .maker, .run, .giver, .sharedLazyValue, .sharer, .takers]
 			var labels = [InventedLabel]()
 			for kind in kinds {
 				labels += all.filter { $0.kind == kind }
-				if kind == .function || kind == .maker {
+				if kind == .function || kind == .maker || kind == .sharedLazyValue {
 					labels += labelsNamesAreInventedFor(kind).map { InventedLabel(kind: kind, inventedFor: $0, spelling: $0) }
 				}
 			}
@@ -163,6 +165,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .level: ["up_tileBuilder"]
 		case .run: ["__safeDI__values10"]
 		case .giver: ["serviceBuilder"]
+		case .sharedLazyValue: ["leaf", "`my leaf`", "`default`"]
 		case .sharer: ["ledger"]
 		case .takers: ["serviceBuilder", "`service builder`"]
 		}
@@ -212,7 +215,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		let checks: [String]
 
 		/// The app with a mock of its root, which the checks are made on.
-		var builtByMock: App {
+		func builtByMock(swiftLanguageMode: String) -> App {
 			App(
 				modules: modules.map { module in
 					ModuleFixture(
@@ -221,6 +224,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 						swiftFileContent: module.swiftFileContent.map { $0.replacingOccurrences(of: "(isRoot: true)", with: "(isRoot: true, generateMock: true)") },
 						swiftFileContentByFilePath: module.swiftFileContentByFilePath.mapValues { $0.replacingOccurrences(of: "Root()", with: "Root.mock()") },
 						dependencies: module.dependencies,
+						compilerSettings: VerificationCompilerSettings(swiftLanguageMode: swiftLanguageMode),
 					)
 				},
 				checks: checks,
@@ -359,6 +363,11 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		} else if kind == .giver || kind == .takers {
 			libraries = [type("Shelf", isSeam: true, [reader] + holders), type("Rack", isSeam: true, [reader] + holders + [place])]
 			typesBeside = loopsWithActor(of: named, reversed: reversed) + ["Holder", "Cover"].map { type($0, loops(of: named)) }
+		} else if kind == .sharedLazyValue {
+			libraries = [type("Shelf", isSeam: true, [reader] + holders), type("Rack", isSeam: true, [reader] + holders + [place])]
+			typesBeside = loopThatShares(named, reversed: reversed) + ["Holder", "Cover"].map {
+				type($0, ["@Instantiated public let \(named): LazilyInstantiated<Leaf>", "@Instantiated public let pageBuilder: Instantiator<Page>"])
+			}
 		} else {
 			libraries = [type("Shelf", isSeam: true, [reader] + holders), type("Rack", isSeam: true, [reader] + holders + [place])]
 			typesBeside = [
@@ -404,6 +413,16 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		] + ["First", "Second"].map {
 			type($0, isSeam: false, isRoot: false, fulfilling: nil, isSendable: true, declaring: ["@Received public let \(label): Instantiator<Service>"], reversed: reversed)
 		}
+	}
+
+	/// The types of a loop of builders in which `Page` reads the value labeled `label` and opens `Detail` with a `Sendable`
+	/// builder, so the plain builder of `Page` and `Detail`’s share the creation of a lazy value of that label.
+	private static func loopThatShares(_ label: String, reversed: Bool) -> [String] {
+		[
+			type("Leaf", isSeam: false, isRoot: false, fulfilling: nil, isSendable: true, declaring: [], reversed: reversed),
+			type("Page", isSeam: false, isRoot: false, fulfilling: nil, declaring: ["@Received public let \(label): Leaf", "@Instantiated public let detailBuilder: SendableInstantiator<Detail>"], reversed: reversed),
+			type("Detail", isSeam: false, isRoot: false, fulfilling: nil, declaring: ["@Instantiated public let pageBuilder: Instantiator<Page>"], reversed: reversed),
+		]
 	}
 
 	/// The types of a module whose library type `Pages` holds an actor with an open place.
@@ -470,6 +489,16 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let root = Root()"],
 				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).screenBuilder.instantiate().first.\(named).instantiate().screenBuilder.instantiate().second !== \($0).screenBuilder.instantiate().second"] },
+			)
+		case .sharedLazyValue:
+			// `label` is a lazy value, which a function makes.
+			App(
+				modules: [("App", loopThatShares(named, reversed: reversed) + [
+					type("Token"),
+					type("Root", isRoot: true, "@Instantiated public let \(named): LazilyInstantiated<Leaf>", "@Instantiated public let pageBuilder: Instantiator<Page>", "@Instantiated public let \(label): LazilyInstantiated<Token>"),
+				])],
+				setUp: ["let root = Root()", "let page = root.pageBuilder.instantiate()", "let token = root.\(label).instance"],
+				checks: ["page.\(named) === root.\(named).instance", "page.detailBuilder.instantiate().pageBuilder.instantiate().\(named) === root.\(named).instance", "token === root.\(label).instance"],
 			)
 		case .sharer:
 			// `Pages` holds an actor, whose `Pin` reads `ledger` from the app, and a function makes `label`’s `Bud`.
