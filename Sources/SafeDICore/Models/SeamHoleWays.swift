@@ -109,6 +109,9 @@ extension SeamSignature.Hole {
 			}
 		}
 		joined.factsOfOtherWays = factsOfOtherWays
+		if ways.contains(where: \.hole.hidesWayWithoutValue) {
+			joined.hidesWayWithoutValue = true
+		}
 		return joined
 	}
 
@@ -333,6 +336,14 @@ extension SeamSignature.Hole {
 			ofFields.subtracting(onEveryWay)
 		}
 
+		/// Whether some way lacks one of `labels` and nothing here says so: a fill of the place then reads the value as one that
+		/// each way hands it, or as one that no way has.
+		func hidesWay(without labels: Set<String>) -> Bool {
+			labels.contains { label in
+				!onSomeWay.contains(label) || ofFields.contains(label) && onEveryWay.contains(label)
+			}
+		}
+
 		/// Those that some way to the place tells of and another doesn’t.
 		var onSomeWaysOnly: Set<String> {
 			onSomeWay.subtracting(onEveryWay)
@@ -458,6 +469,12 @@ extension SeamSignature.Hole {
 	/// It makes the list anew each time, so a reader that asks more than one thing of it keeps it.
 	var fieldsOfEveryWay: [Field] {
 		GenerationWork.taking(fields + factsOfOtherWays.flatMap(\.fields), by: .listingFieldsOfEveryWay) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
+	}
+
+	/// The labels of the fields that the place is handed on every way to it, those through the type’s other builder of the place
+	/// included. One look at each way’s fields.
+	var labelsHandedOnEveryWay: Set<String> {
+		waysFromOtherRoot.reduce(labelsCarriedOnEveryWay) { $0.intersection($1.labelsHandedOnEveryWay) }
 	}
 
 	/// The labels the place carries a field of on every way to it. Asked of a place as its signature lists it, never of one joined
