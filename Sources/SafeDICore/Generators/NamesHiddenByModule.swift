@@ -39,10 +39,14 @@ public struct NamesHiddenByModule: Sendable {
 	/// `instantiables` with each name that the module hides marked in what the members of other modules’ declarations spell.
 	mutating func marked(in instantiables: [TypeDescription: Instantiable]) -> [TypeDescription: Instantiable] {
 		guard !isConcreteByName.isEmpty else { return instantiables }
+		GenerationWork.record(instantiables.count, by: .markingHiddenNames)
 		var marked = instantiables
 		for (type, instantiable) in instantiables {
 			guard let declaringModuleName = instantiable.moduleName, declaringModuleName != moduleName, hidesName(spelledBy: instantiable) else { continue }
-			marked[type] = instantiable.respellingMembers { markedType($0, writtenInModuleNamed: declaringModuleName) }
+			var markedInstantiable = instantiable.respellingMembers { markedType($0, writtenInModuleNamed: declaringModuleName) }
+			// Generated code names a type nested in one of a hidden name (`Space.Pin`) where it builds it.
+			markedInstantiable.instantiableTypes = instantiable.instantiableTypes.map { markedType($0, writtenInModuleNamed: declaringModuleName) ?? $0 }
+			marked[type] = markedInstantiable
 		}
 		return marked
 	}
@@ -82,16 +86,19 @@ public struct NamesHiddenByModule: Sendable {
 	private var modulesBeneath = DeclaredTypeNames.ModulesBeneath()
 
 	private func hidesName(spelledBy instantiable: Instantiable) -> Bool {
-		instantiable.typesMembersSpell.contains { $0.namesOutermostName { isConcreteByName[$0] != nil } }
+		(instantiable.instantiableTypes + instantiable.typesMembersSpell).contains { $0.namesOutermostName { isConcreteByName[$0] != nil } }
 	}
 
 	fileprivate mutating func markedType(_ type: TypeDescription, writtenInModuleNamed writingModuleName: String) -> TypeDescription? {
 		type.replacingOutermostNamesIfAny { name, generics, isAfterAnyOrBeforeMember in
 			guard let isConcrete = isConcreteByName[name], !Dependency.isWrapperTypeName(name) else { return nil }
 			// `Den` alone, or a protocol’s `any Den`, is a type of the module too, so code that compiles with it is kept as it is.
-			let declaringModuleName = isConcrete && isAfterAnyOrBeforeMember
-				? declaredTypeNames.moduleName(declaring: name, writtenInModuleNamed: writingModuleName, reading: &modulesBeneath)
-				: nil
+			guard isConcrete, isAfterAnyOrBeforeMember else {
+				return .hidden(.simple(name: name, generics: generics), moduleName: nil)
+			}
+			let stepCountBefore = modulesBeneath.stepCount
+			let declaringModuleName = declaredTypeNames.moduleName(declaring: name, writtenInModuleNamed: writingModuleName, reading: &modulesBeneath)
+			GenerationWork.record(modulesBeneath.stepCount - stepCountBefore, by: .markingHiddenNames)
 			return .hidden(.simple(name: name, generics: generics), moduleName: declaringModuleName)
 		}
 	}

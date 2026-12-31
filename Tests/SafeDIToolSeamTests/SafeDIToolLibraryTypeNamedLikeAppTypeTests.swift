@@ -1,0 +1,564 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// Apps that declare a type of the name of a library’s: `any Den` in the library’s declarations is its protocol, and in the
+/// code generated for the app the bare name is the app’s own type. Each app is compared with the same types in one module, where
+/// the library’s type has a name of its own (`Denning`).
+struct SafeDIToolLibraryTypeNamedLikeAppTypeTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// `One` and `Two` each make the app’s `Den` and a builder of the library’s `Door`, which receives it, so one function builds
+	/// the door for both and takes the value.
+	@Test(arguments: OwnType.allCases.map { ($0, false) } + OwnType.allCases.filter(\.isUsableInMock).map { ($0, true) })
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenAppTypeOfLibraryProtocolsNameFulfillsIt(ownType: OwnType, inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfDoor(ownType: ownType, isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
+	}
+
+	/// `Shelf` reads the value as the app’s `Den` and hands it to the library’s `Door`, so one function takes a value that the
+	/// app’s type and the library’s type of the name both read.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenOneFunctionHandsValueToAppTypeAndLibraryType(inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfShelf(isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
+	}
+
+	/// The library makes the value itself, and the app has a type of the name that is no such value.
+	@Test(arguments: ["public final class Den { public init() {} }", "public struct Den: Sendable { public init() {} }", "public actor Den { public init() {} }", "public enum Den { case small; public init() { self = .small } }"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryMakesValueAndAppTypeIsUnrelated(declaration: String, inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: { Self.textOfHall(declaration: declaration, isMocked: inMock, isOneModule: $0) },
+			probe: inMock ? "Root.mock().oneBuilder.instantiate(Den())" : "Root().oneBuilder.instantiate(Den())",
+		)
+	}
+
+	/// The library’s type is nested in one that shares its name with a type of the app’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryTypeIsNestedInTypeOfAppTypesName(inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfPin(isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
+	}
+
+	/// A second library declares a protocol of the name too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenTwoLibrariesAndAppDeclareTypeOfOneName(inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(
+			text: { isOneModule in
+				(isOneModule ? "" : """
+				// module: Sites package: shop
+				public protocol Den {}
+				@Instantiable
+				public final class Gate: Instantiable {
+					public init() {}
+				}
+
+				""") + Self.textOfDoor(ownType: .class, isMocked: inMock, isOneModule: isOneModule, importsSites: !isOneModule)
+			},
+			probe: inMock ? "Root.mock()" : "Root()",
+		)
+	}
+
+	/// The library generates the initializer of `Screen`, which takes the `Den` that its `Door` receives and a builder of the
+	/// `Badge` that the app fulfills with a type that reads the value too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWhatOneModuleBuilds_whenLibraryInitializerTakesValueOfAppTypesName(inMock: Bool) async throws {
+		try await expectSameValuesAsOneModule(text: { Self.textOfScreen(isMocked: inMock, isOneModule: $0) }, probe: inMock ? "Root.mock()" : "Root()")
+	}
+
+	/// The mock of the app’s root calls the public mock of the library’s `Hall`, which takes a builder of a `Door`.
+	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsPublicMock_whenItsBuilderTakesValueOfAppTypesName(integration: MultiModuleIntegration, reversed: Bool) async throws {
+		let app = Self.app(text: """
+		// module: Plans package: shop
+		public protocol Den {}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(den: any Den) { self.den = den }
+			@Received public let den: any Den
+		}
+		@Instantiable(generateMock: .public)
+		public final class Hall: Instantiable {
+			public init(den: any Den, doorBuilder: Instantiator<Door>) {
+				self.den = den
+				self.doorBuilder = doorBuilder
+			}
+			@Received public let den: any Den
+			@Instantiated let doorBuilder: Instantiator<Door>
+		}
+		// module: App package: shop
+		import Plans
+		@Instantiable
+		public final class Den: Instantiable, Plans.Den {
+			public init() {}
+		}
+		@Instantiable(isRoot: true, generateMock: true)
+		public final class Root: Instantiable {
+			public init(den: Den, hallBuilder: Instantiator<Hall>) {
+				self.den = den
+				self.hallBuilder = hallBuilder
+			}
+			@Instantiated public let den: Den
+			@Instantiated public let hallBuilder: Instantiator<Hall>
+		}
+		""")
+		_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: integration, filesToDelete: &filesToDelete)
+	}
+
+	/// Production code names the app’s own type where the app alone makes the value, and a mock’s override, which a test hands any
+	/// value of the library’s protocol, names the library’s with its module.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesAppTypeInProductionAndLibraryTypeInOverride_whenAppTypeHasLibraryProtocolsName() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.app(text: Self.textOfDoor(ownType: .class, isMocked: true, isOneModule: false)).modules(reversed: false),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == "")
+	}
+
+	/// Each door that the library declares is marked once, and the library’s one dependency is looked up once for all of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_marksHiddenNamesInProportionToTypes_whenLibraryNamesAppTypesNameInEach() async throws {
+		var steps = [Int]()
+		for doorCount in [4, 8, 16] {
+			let modules = Self.app(text: Self.textOfDoors(count: doorCount)).modules(reversed: false)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .markingHiddenNames ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [])
+	}
+
+	// MARK: Private
+
+	/// How the app declares `Den`.
+	enum OwnType: CaseIterable {
+		case actor
+		case `class`
+		case `protocol`
+		case `struct`
+		case typealiasOfClass
+		case typealiasOfProtocol
+
+		/// SafeDI doesn’t know that the alias names a class, so the override of a mock spells `any Den`, which Swift refuses.
+		var isUsableInMock: Bool {
+			switch self {
+			case .actor, .class, .protocol, .struct, .typealiasOfProtocol: true
+			case .typealiasOfClass: false
+			}
+		}
+	}
+
+	private var filesToDelete: [URL]
+
+	/// Expects the app of `text(false)` to build for `probe` what `text(true)`, whose modules are one, builds, in both orders of
+	/// its properties and both ways that modules read each other.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectSameValuesAsOneModule(text: (_ isOneModule: Bool) -> String, probe: String) async throws {
+		for integration in MultiModuleIntegration.allCases {
+			for reversed in [false, true] {
+				var files = [URL]()
+				defer { filesToDelete += files }
+				try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+					name: "named-like-app-type",
+					modules: Self.app(text: text(false)).modules(reversed: reversed),
+					integration: integration,
+					oneModule: Self.app(text: text(true)).oneModule(reversed: reversed),
+					probe: probe,
+					filesToDelete: &files,
+				)
+			}
+		}
+	}
+
+	private static func app(text: String) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(name: "named-like-app-type", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// The app’s `Den`, and the types that the app’s members spell it by.
+	private static func declarationOfDen(_ ownType: OwnType, isOneModule: Bool) -> String {
+		let library = isOneModule ? "Denning" : "Plans.Den"
+		let attribute = isOneModule ? "@Instantiable(fulfillingAdditionalTypes: [(any Denning).self])" : "@Instantiable"
+		return switch ownType {
+		case .actor:
+			"""
+			\(attribute)
+			public actor Den: Instantiable, \(library) {
+				public init() {}
+			}
+			"""
+		case .class:
+			"""
+			\(attribute)
+			public final class Den: Instantiable, \(library) {
+				public init() {}
+			}
+			"""
+		case .protocol:
+			"""
+			public protocol \(isOneModule ? "OwnDen: Denning" : "Den: Plans.Den") {}
+			@Instantiable(fulfillingAdditionalTypes: [(any \(isOneModule ? "Denning" : "Den")).self])
+			public final class Cosy: Instantiable, \(isOneModule ? "OwnDen" : "Den") {
+				public init() {}
+			}
+			"""
+		case .struct:
+			"""
+			\(attribute)
+			public struct Den: Instantiable, \(library) {
+				public init() {}
+			}
+			"""
+		case .typealiasOfClass:
+			"""
+			\(isOneModule ? "" : "public typealias Den = Cosy")
+			@Instantiable(fulfillingAdditionalTypes: [\(isOneModule ? "(any Denning)" : "Den").self])
+			public final class Cosy: Instantiable, \(library) {
+				public init() {}
+			}
+			"""
+		case .typealiasOfProtocol:
+			"""
+			\(isOneModule ? "" : "public typealias Den = Plans.Den")
+			@Instantiable(fulfillingAdditionalTypes: [(any \(isOneModule ? "Denning" : "Den")).self])
+			public final class Cosy: Instantiable, \(library) {
+				public init() {}
+			}
+			"""
+		}
+	}
+
+	private static func textOfDoor(ownType: OwnType, isMocked: Bool, isOneModule: Bool, importsSites: Bool = false) -> String {
+		let mocks = isMocked ? "generateMock: true" : ""
+		let isExistential = switch ownType {
+		case .actor, .class, .struct, .typealiasOfClass: false
+		case .protocol, .typealiasOfProtocol: true
+		}
+		let den = isOneModule ? "any Denning" : isExistential ? "any Den" : "Den"
+		return """
+		// module: Plans package: shop
+		public protocol \(isOneModule ? "Denning" : "Den") {}
+		@Instantiable(\(mocks))
+		public final class Door: Instantiable {
+			public init(den: any \(isOneModule ? "Denning" : "Den")) { self.den = den }
+			@Received public let den: any \(isOneModule ? "Denning" : "Den")
+		}
+		// module: App package: shop
+		import Plans
+		\(importsSites ? "import Sites" : "")
+		\(declarationOfDen(ownType, isOneModule: isOneModule))
+		@Instantiable(\(mocks))
+		public final class One: Instantiable {
+			public init(den: \(den), doorBuilder: Instantiator<Door>) {
+				self.den = den
+				self.doorBuilder = doorBuilder
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let doorBuilder: Instantiator<Door>
+		}
+		@Instantiable(\(mocks))
+		public final class Two: Instantiable {
+			public init(den: \(den), door: Door) {
+				self.den = den
+				self.door = door
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let door: Door
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(one: One, two: Two) {
+				self.one = one
+				self.two = two
+			}
+			@Instantiated public let one: One
+			@Instantiated public let two: Two
+		}
+		"""
+	}
+
+	private static func textOfDoors(count: Int) -> String {
+		"""
+		// module: Plans package: shop
+		public protocol Den {}
+		\((0..<count).map { index in
+			"""
+			@Instantiable
+			public final class Door\(index): Instantiable {
+				public init(den: any Den) { self.den = den }
+				@Received public let den: any Den
+			}
+			"""
+		}.joined(separator: "\n"))
+		// module: App package: shop
+		import Plans
+		@Instantiable
+		public final class Den: Instantiable, Plans.Den {
+			public init() {}
+		}
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable {
+			public init(den: Den, \((0..<count).map { "door\($0): Door\($0)" }.joined(separator: ", "))) {
+				self.den = den
+				\((0..<count).map { "self.door\($0) = door\($0)" }.joined(separator: "\n\t\t"))
+			}
+			@Instantiated public let den: Den
+			\((0..<count).map { "@Instantiated public let door\($0): Door\($0)" }.joined(separator: "\n\t"))
+		}
+		"""
+	}
+
+	private static func textOfShelf(isMocked: Bool, isOneModule: Bool) -> String {
+		let mocks = isMocked ? "generateMock: true" : ""
+		let den = isOneModule ? "any Denning" : "Den"
+		return """
+		// module: Plans package: shop
+		public protocol \(isOneModule ? "Denning" : "Den") {}
+		@Instantiable(\(mocks))
+		public final class Door: Instantiable {
+			public init(den: any \(isOneModule ? "Denning" : "Den")) { self.den = den }
+			@Received public let den: any \(isOneModule ? "Denning" : "Den")
+		}
+		// module: App package: shop
+		import Plans
+		\(declarationOfDen(.class, isOneModule: isOneModule))
+		@Instantiable(\(mocks))
+		public final class Shelf: Instantiable {
+			public init(den: \(den), doorBuilder: Instantiator<Door>) {
+				self.den = den
+				self.doorBuilder = doorBuilder
+			}
+			@Received public let den: \(den)
+			@Instantiated public let doorBuilder: Instantiator<Door>
+		}
+		@Instantiable(\(mocks))
+		public final class One: Instantiable {
+			public init(den: \(den), shelfBuilder: Instantiator<Shelf>) {
+				self.den = den
+				self.shelfBuilder = shelfBuilder
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let shelfBuilder: Instantiator<Shelf>
+		}
+		@Instantiable(\(mocks))
+		public final class Two: Instantiable {
+			public init(den: \(den), shelf: Shelf) {
+				self.den = den
+				self.shelf = shelf
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let shelf: Shelf
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(one: One, two: Two) {
+				self.one = one
+				self.two = two
+			}
+			@Instantiated public let one: One
+			@Instantiated public let two: Two
+		}
+		"""
+	}
+
+	private static func textOfHall(declaration: String, isMocked: Bool, isOneModule: Bool) -> String {
+		let mocks = isMocked ? "generateMock: true" : ""
+		let library = isOneModule ? "Denning" : "Den"
+		return """
+		// module: Plans package: shop
+		public protocol \(library) {}
+		@Instantiable(\(mocks))
+		public final class Door: Instantiable {
+			public init(den: any \(library)) { self.den = den }
+			@Received public let den: any \(library)
+		}
+		@Instantiable(fulfillingAdditionalTypes: [(any \(library)).self])
+		public final class Lodge: Instantiable, \(library) {
+			public init() {}
+		}
+		@Instantiable(\(mocks))
+		public final class Hall: Instantiable {
+			public init(den: any \(library), doorBuilder: Instantiator<Door>) {
+				self.den = den
+				self.doorBuilder = doorBuilder
+			}
+			@Instantiated public let den: any \(library)
+			@Instantiated public let doorBuilder: Instantiator<Door>
+		}
+		// module: App package: shop
+		import Plans
+		\(declaration)
+		@Instantiable(\(mocks))
+		public final class One: Instantiable {
+			public init(own: Den, hall: Hall) {
+				self.own = own
+				self.hall = hall
+			}
+			@Forwarded public let own: Den
+			@Instantiated public let hall: Hall
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(oneBuilder: Instantiator<One>) { self.oneBuilder = oneBuilder }
+			@Instantiated public let oneBuilder: Instantiator<One>
+		}
+		"""
+	}
+
+	private static func textOfPin(isMocked: Bool, isOneModule: Bool) -> String {
+		let mocks = isMocked ? "generateMock: true" : ""
+		let library = isOneModule ? "Expanse" : "Space"
+		return """
+		// module: Plans package: shop
+		public enum \(library) {}
+		extension \(library) {
+			@Instantiable
+			public final class Pin: Instantiable {
+				public init() {}
+			}
+		}
+		@Instantiable(\(mocks))
+		public final class Door: Instantiable {
+			public init(pin: \(library).Pin) { self.pin = pin }
+			@Received public let pin: \(library).Pin
+		}
+		@Instantiable(\(mocks))
+		public final class Hall: Instantiable {
+			public init(pin: \(library).Pin, doorBuilder: Instantiator<Door>) {
+				self.pin = pin
+				self.doorBuilder = doorBuilder
+			}
+			@Instantiated public let pin: \(library).Pin
+			@Instantiated public let doorBuilder: Instantiator<Door>
+		}
+		// module: App package: shop
+		import Plans
+		public enum Space {}
+		extension Space {
+			@Instantiable
+			public final class Seat: Instantiable {
+				public init() {}
+			}
+		}
+		@Instantiable(\(mocks))
+		public final class One: Instantiable {
+			public init(seat: Space.Seat, hall: Hall) {
+				self.seat = seat
+				self.hall = hall
+			}
+			@Instantiated public let seat: Space.Seat
+			@Instantiated public let hall: Hall
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(one: One) { self.one = one }
+			@Instantiated public let one: One
+		}
+		"""
+	}
+
+	private static func textOfScreen(isMocked: Bool, isOneModule: Bool) -> String {
+		let mocks = isMocked ? "generateMock: true" : ""
+		let den = isOneModule ? "any Denning" : "Den"
+		let library = isOneModule ? "Denning" : "Den"
+		return """
+		// module: Plans package: shop
+		public protocol \(library) {}
+		public protocol Badge {}
+		@Instantiable
+		public final class Door: Instantiable {
+			public init(den: any \(library)) { self.den = den }
+			@Received public let den: any \(library)
+		}
+		@Instantiable(generateDependencyTree: true)
+		public final class Screen: Instantiable {
+			public init(door: Door, badge: any Badge) {
+				self.door = door
+				self.badge = badge
+			}
+			@Instantiated public let door: Door
+			@Instantiated public let badge: any Badge
+		}
+		// module: App package: shop
+		import Plans
+		\(declarationOfDen(.class, isOneModule: isOneModule))
+		@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+		public final class Sticker: Instantiable, Badge {
+			public init(den: \(den)) { self.den = den }
+			@Received public let den: \(den)
+		}
+		@Instantiable(\(mocks))
+		public final class One: Instantiable {
+			public init(den: \(den), screenBuilder: Instantiator<Screen>) {
+				self.den = den
+				self.screenBuilder = screenBuilder
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let screenBuilder: Instantiator<Screen>
+		}
+		@Instantiable(\(mocks))
+		public final class Two: Instantiable {
+			public init(den: \(den), screen: Screen) {
+				self.den = den
+				self.screen = screen
+			}
+			@Instantiated public let den: \(den)
+			@Instantiated public let screen: Screen
+		}
+		@Instantiable(isRoot: true\(isMocked ? ", generateMock: true" : ""))
+		public final class Root: Instantiable {
+			public init(one: One, two: Two) {
+				self.one = one
+				self.two = two
+			}
+			@Instantiated public let one: One
+			@Instantiated public let two: Two
+		}
+		"""
+	}
+}

@@ -92,7 +92,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 	// MARK: Public
 
 	/// The types that can be fulfilled with this Instantiable.
-	public private(set) var instantiableTypes: [TypeDescription] {
+	public internal(set) var instantiableTypes: [TypeDescription] {
 		get { storage.fields.instantiableTypes }
 		set { updateFields { $0.instantiableTypes = newValue } }
 	}
