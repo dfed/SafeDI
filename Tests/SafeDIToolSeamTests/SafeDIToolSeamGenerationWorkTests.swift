@@ -64,6 +64,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		// Settling the labels of levels runs only where a level of a library’s loop leaves out a value:
 		// `SafeDIToolLibraryValueLeftOutOfLevelTests` counts it.
+		// Finding the values lost behind a loop’s `Sendable` levels needs a library’s loop:
+		// `SafeDIToolLibraryValueLostBehindSendableLevelTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.askingConfigurationFieldArgument,
 			.askingMockRootWorld,
@@ -112,6 +114,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSeamReentrySteps,
 			.findingSeamWays,
 			.findingTypesWithLevel,
+			.findingValuesLostInSendableLevels,
 			.comparingDeclarationsOfPresentingCalls,
 			.comparingLevelsAskedFor,
 			.makingLevelsHoldingOthers,
