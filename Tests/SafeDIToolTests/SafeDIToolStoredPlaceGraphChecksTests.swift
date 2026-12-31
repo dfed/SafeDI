@@ -186,7 +186,6 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 						labelsBoundLater: [],
 					),
 					memberValuesTypeName: nil,
-					fillsPlaceNeverAskedForBefore: false,
 					isLevelSentToActor: false,
 				),
 			]),

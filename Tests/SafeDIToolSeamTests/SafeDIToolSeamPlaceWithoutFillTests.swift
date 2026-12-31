@@ -72,11 +72,30 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 	}
 
 	/// The tool can't follow the way to an only-if-available place through a module that the app doesn't list, as a Bazel or
-	/// Tuist project may leave one out: the app builds with an empty place.
+	/// Tuist project may leave one out. The app holds a type for the place, so it is told what to list.
 	@Test(arguments: UnlistedModule.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_handsPlaceNil_whenAppDoesNotListModuleOnTheWayToOnlyIfAvailablePlace(unlisted: UnlistedModule) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+	mutating func generate_throwsErrorNamingModuleToList_whenAppDoesNotListModuleOnTheWayToOnlyIfAvailablePlace(unlisted: UnlistedModule) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			switch unlisted {
+			case .ofOwner:
+				"""
+				\(fixtures["App"]!["Root.swift"]):9:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: (any UserService)?` instantiates in chain: Root -> Service -> Profile, but SafeDI cannot follow that chain, because module `App` does not list `Deep`. A module that declares a root lists every module beneath it: list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist, or list its `.safedi` file in the file you pass to `--dependent-module-info-file-path` in a custom build.
+				"""
+			case .ofLibraryType:
+				"""
+				\(fixtures["App"]!["Root.swift"]):9:5: error: `DefaultUserService` fulfills `UserService`, which @Instantiated property `userService: (any UserService)?` instantiates in chain: Root -> Shell -> Service, but SafeDI cannot follow that chain, because module `App` does not list `Feature`. A module that declares a root lists every module beneath it: list its `<name>_safedi` target in this target’s `safedi_deps` under Bazel, list its module in the `dependencies:` of this target’s `SafeDI.preCompileScript` under Tuist, or list its `.safedi` file in the file you pass to `--dependent-module-info-file-path` in a custom build.
+				"""
+			}
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: UnlistedModule.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPlaceNil_whenNothingFulfillsItBehindModuleTheAppDoesNotList(unlisted: UnlistedModule) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: unlisted.modules(isListed: false, isFulfilled: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == unlisted.code(handing: "nil"))
 	}
 
@@ -95,7 +114,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		for typesOnTheWay in [10, 20, 40] {
 			let work = GenerationWorkTotals()
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
-				try await executeSafeDIToolMultiModuleTest(modules: UnlistedModule.ofOwner.modules(isListed: false, typesOnTheWay: typesOnTheWay), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				try await executeSafeDIToolMultiModuleTest(modules: UnlistedModule.ofOwner.modules(isListed: false, isFulfilled: false, typesOnTheWay: typesOnTheWay), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 			steps.append(work.recorded.filter { $0.step == .comparingLibraryLevels }.reduce(0) { $0 + $1.elementCount })
 		}
@@ -112,9 +131,10 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 		/// The one of the library type that holds the place, which the library type `Shell` builds.
 		case ofLibraryType
 
-		/// The modules of the app, whose list names the module where `isListed`. With `typesOnTheWay`, the module of the place's
-		/// owner holds that many more types, each built by the one before, between the library type and the owner.
-		fileprivate func modules(isListed: Bool, typesOnTheWay: Int = 0) -> [ModuleFixture] {
+		/// The modules of the app, whose list names the module where `isListed`, and which holds a type for the place where
+		/// `isFulfilled`. With `typesOnTheWay`, the module of the place's owner holds that many more types, each built by the one
+		/// before, between the library type and the owner.
+		fileprivate func modules(isListed: Bool, isFulfilled: Bool = true, typesOnTheWay: Int = 0) -> [ModuleFixture] {
 			let place = "@Instantiated(onlyIfAvailable: true) let userService: (any UserService)?"
 			let contracts = ModuleFixture(name: "Contracts", packageName: "Shop", swiftFileContent: ["public protocol UserService: AnyObject {}"])
 			let fill = "import Contracts\n\n" + seamFixtureType(named: "DefaultUserService", isFinalClass: true, declarations: [], conformances: ", UserService")
@@ -127,8 +147,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 						seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: [index + 1 < typesOnTheWay ? "@Instantiated let link\(index + 1): Link\(index + 1)" : "@Instantiated let profile: Profile"])
 					}, dependencies: ["Contracts"]),
 					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: [typesOnTheWay > 0 ? "@Instantiated let link0: Link0" : "@Instantiated let profile: Profile"])], dependencies: ["Deep"]),
-					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-						fill,
+					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (isFulfilled ? [fill] : []) + [
 						"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service"]),
 					], dependencies: ["Contracts", "Feature"] + (isListed ? ["Deep"] : [])),
 				]
@@ -137,8 +156,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 					contracts,
 					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Contracts\n\n" + seamFixtureType(named: "Service", isSeam: true, isFinalClass: true, declarations: [place])], dependencies: ["Contracts"]),
 					ModuleFixture(name: "Mid", packageName: "Shop", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let service: Service"])], dependencies: ["Feature"]),
-					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-						fill,
+					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (isFulfilled ? [fill] : []) + [
 						"import Mid\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let shell: Shell"]),
 					], dependencies: ["Contracts", "Mid"] + (isListed ? ["Feature"] : [])),
 				]

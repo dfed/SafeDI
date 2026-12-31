@@ -80,11 +80,10 @@ enum GraphFuzzerRemedyKind: String, CaseIterable, Comparable {
 	case forwardReceive = "forward-receive"
 	/// "Receive `x` the same way in every type of the tree, or declare it on `Seam` as the form that provides the others:
 	/// `@Received let x: X`.", for a seam whose tree receives one label in forms of one type: the seam declares the
-	/// property the error spells, in place of its own property of that label where it has one. So does each seam that the
-	/// error names besides, after "With only that receive, `window` of `S` stays `nil`. To fill it too, declare". The error's
-	/// forms must each be received as an adopter would: one that is optional
-	/// is received only if available, since a required receive of an optional is not a shape anyone writes, so a site
-	/// whose error names such a form, or a form the oracle cannot read, gets no remedy.
+	/// property the error spells, in place of its own property of that label where it has one. The error's forms must each be
+	/// received as an adopter would: one that is optional is received only if available, since a required receive of an
+	/// optional is not a shape anyone writes, so a site whose error names such a form, or a form the oracle cannot read, gets no
+	/// remedy.
 	case declareProvidingFormOnSeam = "declare-providing-form-on-seam"
 	/// "Give `x: Y` on `T` a different label to fix.", or "Give `x: Y` on `T` and `x: Z` on `U` each a different label to
 	/// fix.", for a receive of `x` that closer declarations of the label with other types hide: each property the errors at
@@ -249,7 +248,7 @@ enum GraphFuzzerRemedies {
 		/// `declaringTypes` is empty, and `receivedAs` the wrapper's type, where the error names no declaring type.
 		case declareAsSendableWrapper(label: String, declaringTypes: [String], sendableType: String, retypesReceive: Bool, receivedAs: String?)
 		case forwardReceive(label: String)
-		case declareProvidingFormOnSeam(collision: SeamLabelCollision, property: GraphFuzzerRemedyProperty, receivesBesides: [ReceiveOnSeam])
+		case declareProvidingFormOnSeam(collision: SeamLabelCollision, property: GraphFuzzerRemedyProperty)
 		/// Each declaration the error names, closest to the receive first.
 		case relabelHidingDeclarations(hiddenLabel: String, declarations: [HidingDeclaration])
 		/// The remedies the error of a seam's fill states, beside the one that fulfills the hole in the seam's module.
@@ -259,25 +258,6 @@ enum GraphFuzzerRemedies {
 		struct HidingDeclaration: Equatable {
 			let property: GraphFuzzerRemedyProperty
 			let declaringType: String
-		}
-
-		/// A receive a seam declares besides the one an error's own remedy names, so that no place stays `nil`.
-		struct ReceiveOnSeam: Equatable {
-			let property: GraphFuzzerRemedyProperty
-			let seam: String
-
-			/// The receives of "To fill it too, declare `@Received let x: X` on `S` and `@Received let y: Y` on `T`.", with
-			/// "them" for "it" where several places stay `nil`.
-			static func receives(statedIn text: Substring) -> [ReceiveOnSeam] {
-				guard let listStart = text.range(of: " too, declare `")?.upperBound,
-				      let listEnd = text.range(of: "`.", range: listStart..<text.endIndex)?.lowerBound
-				else { return [] }
-				// The parts alternate: the property, " on ", the seam, " and " or ", ", the next property.
-				let parts = text[listStart..<listEnd].components(separatedBy: "`")
-				return stride(from: 0, to: parts.count - 2, by: 4).compactMap { index in
-					SeamFillRemedy.property(declaredIn: Substring(parts[index])).map { ReceiveOnSeam(property: $0, seam: parts[index + 2]) }
-				}
-			}
 		}
 
 		/// A remedy the error of a seam's fill states (`SeamFillRemedy.remedies(statedIn:notes:)`).
@@ -538,9 +518,7 @@ enum GraphFuzzerRemedies {
 			} else if let collision = SeamLabelCollision(message: message) {
 				// "SafeDI cannot generate the dependency tree of `S`: its tree receives `x` as … Receive `x` the same way in
 				// every type of the tree, or declare it on `S` as the form that provides the others: `@Received let x: X`.", or,
-				// where the providing form would be a wrapper only the seam receives, "… as the form its tree requires: …". Where
-				// that alone leaves places `nil`, " With only that receive, `window` of `S` stays `nil`. To fill it too, declare
-				// `@Received let y: Y` on `S`." follows.
+				// where the providing form would be a wrapper only the seam receives, "… as the form its tree requires: …".
 				let remedyPrefixes = ["the form that provides the others", "the form its tree requires"].map { form in
 					"Receive `\(collision.label)` the same way in every type of the tree, or declare it on `\(collision.seam)` as \(form): `@Received let \(collision.label): "
 				}
@@ -549,8 +527,8 @@ enum GraphFuzzerRemedies {
 				guard let typeEnd = typeAndRest.range(of: "`.") else { return nil }
 				let type = typeAndRest[..<typeEnd.lowerBound]
 				let rest = typeAndRest[typeEnd.upperBound...]
-				guard !type.isEmpty, !type.contains("`"), rest.isEmpty || rest.hasPrefix(" With only that receive, `") else { return nil }
-				self = .declareProvidingFormOnSeam(collision: collision, property: GraphFuzzerRemedyProperty(attribute: "@Received", label: collision.label, type: String(type)), receivesBesides: ReceiveOnSeam.receives(statedIn: rest))
+				guard !type.isEmpty, !type.contains("`"), rest.isEmpty else { return nil }
+				self = .declareProvidingFormOnSeam(collision: collision, property: GraphFuzzerRemedyProperty(attribute: "@Received", label: collision.label, type: String(type)))
 			} else if message.hasPrefix(unfulfilledPrefix), let hiddenRange = message.range(of: Self.hiddenMarker) {
 				// "@Received property `x: X` is hidden in chain: … `T` declares `x: Y` with the same label, so the types below
 				// `T` receive `x: Y` instead. Give `x: Y` on `T` a different label to fix.", or, where declarations above `T`
@@ -949,7 +927,7 @@ enum GraphFuzzerRemedies {
 				fixture: GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: editedFiles.contents),
 			)]
 		}
-		if case let .declareProvidingFormOnSeam(collision, property, receivesBesides) = firstStatedRemedy {
+		if case let .declareProvidingFormOnSeam(collision, property) = firstStatedRemedy {
 			// The site is the seam's declaration, with the label: the seam declares the providing form, in place of its own
 			// form of the label where it declares one.
 			func isReceivedAsAnAdopterWould(_ form: SeamLabelCollision.Form) -> Bool {
@@ -957,25 +935,21 @@ enum GraphFuzzerRemedies {
 				guard let receive = files.property(labeled: form.label, ofTypeNamed: form.receivingType) else { return false }
 				return receive.type == form.type && receive.attribute.hasPrefix("@Received(") && receive.attribute.contains("onlyIfAvailable: true")
 			}
-			func declaring(_ property: GraphFuzzerRemedyProperty) -> ([GraphFuzzerRemedyProperty]) -> [GraphFuzzerRemedyProperty]? {
-				{ properties in
-					guard properties.contains(where: { $0.label == property.label }) else { return properties + [property] }
-					return properties.map { $0.label == property.label ? property : $0 }
-				}
-			}
 			var editedFiles = files
 			guard statedRemedies.allSatisfy({ $0 == firstStatedRemedy }),
 			      collision.seam == site.typeName,
 			      collision.label == site.label,
 			      collision.forms.allSatisfy(isReceivedAsAnAdopterWould),
-			      editedFiles.edit(typeNamed: collision.seam, declaring(property)),
-			      receivesBesides.allSatisfy({ editedFiles.edit(typeNamed: $0.seam, declaring($0.property)) })
+			      editedFiles.edit(typeNamed: collision.seam, { properties in
+			      	guard properties.contains(where: { $0.label == property.label }) else { return properties + [property] }
+			      	return properties.map { $0.label == property.label ? property : $0 }
+			      })
 			else { return [] }
 			return [GraphFuzzerRemedy(
 				kind: .declareProvidingFormOnSeam,
 				site: site,
 				answeredErrors: answeredErrors,
-				description: "declares " + ([(property, collision.seam)] + receivesBesides.map { ($0.property, $0.seam) }).map { "`\($0.attribute) let \($0.label): \($0.type)` on `\($1)`" }.joined(separator: " and "),
+				description: "declares `\(property.attribute) let \(property.label): \(property.type)` on `\(collision.seam)`",
 				fixture: GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: editedFiles.contents),
 			)]
 		}

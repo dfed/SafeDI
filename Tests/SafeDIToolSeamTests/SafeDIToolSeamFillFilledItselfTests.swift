@@ -152,29 +152,15 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		""")
 	}
 
-	/// SafeDI 2.4.6 never asked the app for a place inside a fill’s own fill, and gave it `nil`. Where the app’s type for the
-	/// place reads what nothing hands it, a place built only if available is still `nil`, and a required one an error, as below.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenValueOfTheOuterFillIsReadBehindSendableInnerBuilder(reversed: Bool) async throws {
-		try await assertPlaceIsLeftNil(in: Self.valueBehindSendableInnerBuilder(isRequired: false), reversed: reversed)
-	}
-
-	@Test(arguments: [false, true], [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async throws {
-		try await assertPlaceIsLeftNil(in: Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: false), reversed: false)
-	}
-
 	/// The caller’s code would have to capture the value in the `@Sendable` function that builds the inner fill, in every app,
 	/// also where nothing reads it. So the app is told how to have the value handed on, as where one library builds both types.
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsDeclarationBoundOnPath_whenValueOfTheOuterFillIsReadBehindSendableInnerBuilder() async {
-		let app = Self.valueBehindSendableInnerBuilder(isRequired: true)
+	mutating func generate_throwsDeclarationBoundOnPath_whenValueOfTheOuterFillIsReadBehindSendableInnerBuilder(isRequired: Bool) async {
+		let app = Self.valueBehindSendableInnerBuilder(isRequired: isRequired)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds above `Caller`’s call of `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds above `Caller`’s call of `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: \(isRequired ? "any Place" : "(any Place)?")` (`place` of `\(isRequired ? "placeBuilder" : "placeOptionalBuilder")`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill` declares `value: Value` here.
 			"""
 		}) {
@@ -184,17 +170,18 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 
 	/// The outer fill builds the stamp, or receives it from the caller, and the inner fill doesn’t receive it, so nothing hands
 	/// it to the innermost value, whether that needs it or takes it only if available.
-	@Test(arguments: [false, true], [false, true])
+	@Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsDeclarationBoundOnPath_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async {
-		let app = Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: true)
+	mutating func generate_throwsDeclarationBoundOnPath_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(stamp: (isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool), isRequired: Bool) async {
+		let (isReceivedFromCaller, isReadOnlyIfAvailable) = stamp
+		let app = Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: isRequired)
 		let receive = isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let stamp: Stamp?" : "@Received let stamp: Stamp"
 		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds above `Caller`’s call of `SecondFill`"
 		let notHandedOn = isReceivedFromCaller ? "`Caller`’s values" : "that value"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let declaration = isReceivedFromCaller ? "\(fixtures["Upper"]!["Upper.swift"]):12:5: note: `Caller`" : "\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill`"
 			return """
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: \(isRequired ? "any Place" : "(any Place)?")` (`place` of `\(isRequired ? "placeBuilder" : "placeOptionalBuilder")`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or move `Live` to module `Upper` or a module that `Upper` lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(declaration) declares `stamp: Stamp` here.
 			"""
 		}) {
@@ -437,14 +424,6 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			isRequired: isRequired,
 			opened: "return [((Root().caller.outer.first.instantiate() as! FirstFill).second.instantiate() as! SecondFill).place]",
 		)
-	}
-
-	/// Compares the app with the same types in one module, which build the place.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func assertPlaceIsLeftNil(in app: LibraryOwnTreeApp, reversed: Bool) async throws {
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true]", splitProbe: "(\(app.probe)).map { $0 == nil }", filesToDelete: &files)
 	}
 
 	/// Two fills that are each forwarded so many values, of which the place inside both reads the first and the last of each.

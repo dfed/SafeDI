@@ -24,10 +24,9 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// `Street` calls the library type `Block`, whose `House` holds the `Room` with a `Window`. SafeDI 2.4.6 never asked for that
-/// place, and gave it `nil`, where the app’s `Pane` now reads a `Lamp` that no builder can hand it. The place stays `nil`, but not
-/// where the app sees a library type that passes up a required place reached the same way, wherever it stands and whether or not
-/// anything calls it: SafeDI 2.4.6 gave it `nil` too, which doesn’t compile, so the app gets the error.
+/// `Street` calls the library type `Block`, whose `House` holds the `Room` with a `Window`. The app’s `Pane`, which fulfills it, reads a
+/// `Lamp` that no builder can hand it. The app gets the error wherever a library type that passes up a required place reached the
+/// same way stands, and whether or not anything calls it.
 struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	// MARK: Initialization
 
@@ -58,16 +57,6 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		}
 	}
 
-	/// The library compiled with SafeDI 2.4.6, which asked for the required place.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenRequiredPlaceWasAskedForBefore(reversed: Bool) async throws {
-		let app = Self.app(.besideInTheApp, stallIsReachedStraight: true)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "false", splitProbe: "\(Self.room(of: "Root().street")).window != nil", filesToDelete: &files)
-	}
-
 	/// Every place can be filled, so the app gets each value that one module builds.
 	@Test(arguments: RequiredPlace.allCases.filter { ![.calledByNobody, .calledByNobodyInModuleOfItsOwn, .calledByNobodyBesideLibraryThatFills].contains($0) }, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -83,9 +72,8 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(Self.room(of: street)).window != nil", filesToDelete: &files)
 	}
 
-	/// The library `Town` alone gives the `Window` of its `Room` the value `nil`, since its `Pane` needs a `Seal` that only the app
-	/// makes. Its module also declares the root `Demo`, whose `Alley` leads to a required place beneath a fulfiller’s own level, so
-	/// `Town` asks for the `Seal` instead. An app that works out `Town`’s initializer from its module’s files calls it as that
+	/// The `Pane` of the library `Town` needs a `Seal` that only the app makes, so `Town` asks for it. Its module also declares the
+	/// root `Demo`, whose `Alley` leads to a required place beneath a fulfiller’s own level. An app that works out `Town`’s initializer from its module’s files calls it as that
 	/// module writes it.
 	@Test(arguments: MultiModuleIntegration.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -97,7 +85,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 	}
 
 	/// The library type `Shop` sees the `Street` that only the `Mall`, a root of its module, calls. So it asks its caller for what the
-	/// `Pane` leads to, and gives the place no `nil`. A module of an app settles the `Shop` again where it is given its source.
+	/// `Pane` leads to. A module of an app settles the `Shop` again where it is given its source.
 	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPlace_whenOnlyRootOfItsModuleCallsLibraryTypeOfModuleWithRequiredPlace(integration: MultiModuleIntegration, reversed: Bool) async throws {
@@ -118,7 +106,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		}
 	}
 
-	/// The app’s own root, not one of its library types, leads to the place that would stay `nil`.
+	/// The app’s own root, not one of its library types, leads to the place.
 	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsNoInstantiableFound_whenRootCallsLibraryTypeBesideModuleWithRequiredPlaceAndNothingFillsPlaceBeneathOther(integration: MultiModuleIntegration, reversed: Bool) async {
@@ -130,10 +118,10 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		}
 	}
 
-	/// An app’s run reads a library that it never calls only where a place would stay `nil`, and once.
+	/// An app’s run reads the library types that it calls, each module once, and no others.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesNoLibraryItDoesNotCall_whenNoPlaceWouldStayNil() async {
+	mutating func generate_settlesNoLibraryItDoesNotCall_whenLibraryIsListed() async {
 		let modules = Self.app(.calledByNobodyInModuleOfItsOwn, paneReadsLamp: false).modules(reversed: false)
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -145,27 +133,14 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesLibraryItDoesNotCallOnce_whenPlaceWouldStayNil() async {
-		let modules = Self.app(.calledByNobodyInModuleOfItsOwn).modules(reversed: false)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let settled = await Self.modulesSettledByRunOfApp {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &files)
-		}
-		#expect(settled == ["Alleys": 1, "Houses": 1, "Plans": 1, "Rooms": 1, "Streets": 1])
-	}
-
-	/// The module of the `Shop` is settled again without places left `nil`, and no other.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_settlesOnlyModuleThatLeftPlaceNilTwice_whenItSeesLibraryTypeOfModuleWithRequiredPlace() async {
+	mutating func generate_settlesEachModuleItCallsOnce_whenOneSeesLibraryTypeOfModuleWithRequiredPlace() async {
 		let modules = Self.appWithRootBesideLibraryType(fillsStove: true).modules(reversed: false)
 		var files = [URL]()
 		defer { filesToDelete += files }
 		let settled = await Self.modulesSettledByRunOfApp {
 			_ = try? await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &files)
 		}
-		#expect(settled == ["Attics": 1, "Cabins": 1, "Houses": 1, "Lanes": 1, "Malls": 2, "Plans": 1, "Rooms": 1, "Streets": 1])
+		#expect(settled == ["Attics": 1, "Cabins": 1, "Houses": 1, "Lanes": 1, "Malls": 1, "Plans": 1, "Rooms": 1, "Streets": 1])
 	}
 
 	/// How many times the `App`’s run settles the library types of each other module.
@@ -189,7 +164,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 
 	// MARK: Apps
 
-	/// Where the required place stands that SafeDI 2.4.6 gave `nil`: the `Vent` of the `Room` itself, or that of a `Stall`, which
+	/// Where the required place stands: the `Vent` of the `Room` itself, or that of a `Stall`, which
 	/// an `Alley` reaches as the `Street` reaches the `Room`.
 	enum RequiredPlace: String, CaseIterable, CustomTestStringConvertible {
 		/// Beside the `Window`.
@@ -227,7 +202,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		"((\(street).block.houseBuilder.instantiate() as! House).den as! Room)"
 	}
 
-	private static func app(_ place: RequiredPlace, paneReadsLamp: Bool = true, stallIsReachedStraight: Bool = false) -> LibraryOwnTreeApp {
+	private static func app(_ place: RequiredPlace, paneReadsLamp: Bool = true) -> LibraryOwnTreeApp {
 		let street = "@Instantiated public let street: Street"
 		let alley = "@Instantiated public let alley: Alley"
 		let vent = "@Instantiated public let vent: any Vent"
@@ -236,7 +211,7 @@ struct SafeDIToolLibraryRequiredPlacePassedNilTests: ~Copyable {
 		let hasModuleOfAlley = hasTown || place == .beneathThePlaceInModuleOfItsOwn || place == .calledByNobodyInModuleOfItsOwn
 		let isAlleyCalled = ![.calledByNobody, .calledByNobodyInModuleOfItsOwn, .calledByNobodyBesideLibraryThatFills].contains(place)
 		let isPaneInTown = place.isPaneInLibraryTown
-		let alleyType = type("Alley", isLibraryType: true, [stallIsReachedStraight ? "@Instantiated public let stall: Stall" : "@Instantiated public let yard: Yard"])
+		let alleyType = type("Alley", isLibraryType: true, ["@Instantiated public let yard: Yard"])
 		let duct = type("Duct", fulfilling: "Vent", place == .aroundThePlace ? [street] : [])
 		let pane = type("Pane", fulfilling: "Window", (paneReadsLamp ? ["@Received public let lamp: Lamp"] : []) + ([.beneathThePlace, .beneathThePlaceInModuleOfItsOwn, .beneathThePlaceThatLibraryFills].contains(place) ? [alley] : []))
 		let propertiesOfRoot = switch place {

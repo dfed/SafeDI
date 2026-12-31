@@ -197,26 +197,20 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 		}
 	}
 
-	/// `Towns` leaves `Room`’s window `nil`, since its `Pane` receives a lamp that `House` keeps to itself. So nothing builds the
-	/// hall inside the pane, and `House`’s lamp is not one that a fill of the hall’s wall could miss.
+	/// `Room`’s window can’t be filled, since its `Pane` receives a lamp that `House` keeps to itself. So `Towns` is refused before
+	/// anything asks what the hall inside the pane reads, also where `Villa` opens the hall beside a lamp of its own.
 	@Test(arguments: ["Hall", "SendableInstantiator<Hall>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_acceptsFillInsideFill_whenLibraryLeavesTheOnlyPlaceAroundItNil(hallType: String, reversed: Bool) async throws {
-		let app = Self.app(text: Self.textOfHallOpenedInsidePane(hallType: hallType, isLampReceivedByPane: true, isHallOpenedByVillaToo: false))
-		_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
-	}
-
-	/// `Villa` opens the hall beside a lamp of its own, and nothing leaves that hall out.
-	@Test(arguments: ["Hall", "SendableInstantiator<Hall>"], [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillReadsLampOfTheWayThatIsBuilt_whenLibraryLeavesAnotherWayToThePlaceNil(hallType: String, reversed: Bool) async {
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself. With only that receive, `window` of `Room` stays `nil`. To fill it too, declare `@Received let lamp: Lamp` on `Room`.
-			\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 26 : 25):5: note: `Villa` declares `lamp: Lamp` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHallOpenedInsidePane(hallType: hallType, isLampReceivedByPane: true, isHallOpenedByVillaToo: true)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+	mutating func generate_throwsFillFindingOfLibrary_whenPlaceAroundFillInsideFillCannotBeFilled(hallType: String, reversed: Bool) async {
+		for isHallOpenedByVillaToo in [false, true] {
+			await assertThrowsMultiModuleError(inModule: "Towns", diagnostics: { fixtures in
+				"""
+				\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 15 : 14):5: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Viewing)?` (`window` of `viewingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
+				\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 11 : 10):5: note: `House` declares `lamp: Lamp` here.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.textOfHallOpenedInsidePane(hallType: hallType, isLampReceivedByPane: true, isHallOpenedByVillaToo: isHallOpenedByVillaToo)).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
 		}
 	}
 
@@ -227,7 +221,7 @@ struct SafeDIToolLibraryPlaceFilledInsideFillTests: ~Copyable {
 	mutating func generate_throwsFillReadsLampThatNoLevelHandsOn_whenLevelHandsOnTheLampOfAnotherWayToThePlace(reversed: Bool) async {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself. With only that receive, `window` of `Room` stays `nil`. To fill it too, declare `@Received let lamp: Lamp` on `Room`.
+			\(fixtures["App"]!["App.swift"]):23:5: error: `Picture` receives `lamp: Lamp`, which `Villa` builds above `Town`’s call of `Hall`, but `Town` passes the builder for `Hall`’s `wall: (any Hanging)?` (`wall` of `hangingOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Hall`, so SafeDI hands it to the builder, or move `Frame` and the types it instantiates to module `Towns` or a module that `Towns` lists among its SafeDI dependencies, so `Town` fills the builder itself.
 			\(fixtures["Towns"]!["Towns.swift"]):\(reversed ? 26 : 25):5: note: `Villa` declares `lamp: Lamp` here.
 			"""
 		}) {

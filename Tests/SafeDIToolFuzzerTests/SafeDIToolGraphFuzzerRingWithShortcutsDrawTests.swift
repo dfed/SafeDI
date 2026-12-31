@@ -11,7 +11,7 @@ import Testing
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 /// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_judgeAtLeastTheFloor…`: `outcomes_passUnlessRefused_inTheFloorsSeeds`
 ///   names each seed that SafeDI refuses or leaves a window out of and expects every other one to pass, and only a judged graph
-///   passes. The error itself is held by `SafeDIToolLibraryLoopRefusedBeforeTests`.
+///   passes. The error itself is held by `SafeDIToolLibraryLoopPlaceNothingCanFillTests`.
 struct SafeDIToolGraphFuzzerRingWithShortcutsDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

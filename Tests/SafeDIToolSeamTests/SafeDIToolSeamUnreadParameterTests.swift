@@ -56,13 +56,6 @@ struct SafeDIToolSeamUnreadParameterTests: ~Copyable {
 		])
 	}
 
-	/// The fill that reads the `Leaf` closes a cycle in the library `Room` of another module, so its place stays `nil`.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesNoWrapper_whenOnlyReaderIsInFillLeftNil(reversed: Bool) async throws {
-		#expect(try await linesNamingLazilyInstantiatedLeaf(in: Self.appWithFillLeftNil(), reversed: reversed) == [])
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -146,81 +139,5 @@ struct SafeDIToolSeamUnreadParameterTests: ~Copyable {
 		}
 		"""
 		return LibraryOwnTreeApp(name: "unread-parameter-hidden", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
-	}
-
-	/// `Pane` reads the `Leaf` and builds the `Shell` again, whose place it fills.
-	private static func appWithFillLeftNil() -> LibraryOwnTreeApp {
-		let text = """
-		// module: Plans package: Town
-		public protocol Window: Sendable {}
-		public protocol Home: Sendable {}
-		public protocol Den: Sendable {}
-		@Instantiable
-		public final class Leaf: Instantiable, @unchecked Sendable {
-			public init() {  }
-		}
-		@Instantiable(generateDependencyTree: true)
-		public final class Block: Instantiable, @unchecked Sendable {
-			public init(houseBuilder: ErasedInstantiator<(), any Home>) { self.houseBuilder = houseBuilder }
-			@Instantiated(fulfilledByType: "House") public let houseBuilder: ErasedInstantiator<(), any Home>
-		}
-		// module: Houses package: Town
-		import Plans
-		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Home).self])
-		public final class House: Instantiable, Home, @unchecked Sendable {
-			public init(den: any Den) { self.den = den }
-			@Instantiated public let den: any Den
-		}
-		// module: Rooms package: Town
-		import Plans
-		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Den).self])
-		public final class Room: Instantiable, Den, @unchecked Sendable {
-			public init(shellBuilder: Instantiator<Shell>) { self.shellBuilder = shellBuilder }
-			@Instantiated public let shellBuilder: Instantiator<Shell>
-		}
-		@Instantiable
-		public final class Shell: Instantiable, @unchecked Sendable {
-			public init(window: (any Window)?) { self.window = window }
-			@Instantiated(onlyIfAvailable: true) public let window: (any Window)?
-		}
-		// module: Streets package: Town
-		import Houses
-		import Plans
-		import Rooms
-		@Instantiable(generateDependencyTree: true)
-		public final class Street: Instantiable, @unchecked Sendable {
-			public init(block: Block) { self.block = block }
-			@Instantiated public let block: Block
-		}
-		// module: Towns package: Town
-		import Houses
-		import Plans
-		import Rooms
-		import Streets
-		@Instantiable(fulfillingAdditionalTypes: [(any Window).self])
-		public final class Pane: Instantiable, Window, @unchecked Sendable {
-			public init(leaf: Leaf, shellBuilder: Instantiator<Shell>) { self.leaf = leaf; self.shellBuilder = shellBuilder }
-			@Received public let leaf: Leaf
-			@Instantiated public let shellBuilder: Instantiator<Shell>
-		}
-		@Instantiable(generateDependencyTree: true)
-		public final class Town: Instantiable, @unchecked Sendable {
-			public init(street: Street) { self.street = street }
-			@Instantiated public let street: Street
-		}
-		// module: App package: Town
-		import Houses
-		import Plans
-		import Rooms
-		import Streets
-		import Towns
-		@Instantiable(isRoot: true)
-		public final class Root: Instantiable, @unchecked Sendable {
-			public init(leaf: Leaf, town: Town) { self.leaf = leaf; self.town = town }
-			@Instantiated public let leaf: Leaf
-			@Instantiated public let town: Town
-		}
-		"""
-		return LibraryOwnTreeApp(name: "unread-parameter-of-fill-left-nil", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 }

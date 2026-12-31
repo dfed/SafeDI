@@ -420,7 +420,6 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		var fieldsOfEveryWay = [Int]()
 		var scopesReadForLabels = [Int]()
 		var wordsJoined = [Int]()
-		var casesOfLevels = [Int]()
 		var dominators = [Int]()
 		var declarationsMade = [Int]()
 		for places in [3, 4, 5, 6] {
@@ -430,13 +429,12 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay && $0.step != .findingLabelsNoParameterCanPass && $0.step != .joiningWhatSeamSitesReach && $0.step != .lookingForFulfillersLevels && $0.step != .findingDominators && $0.step != .makingDeclarationsPlacesLack }.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase && $0.step != .listingPlacesInTrees && $0.step != .listingFieldsOfEveryWay && $0.step != .findingLabelsNoParameterCanPass && $0.step != .joiningWhatSeamSitesReach && $0.step != .findingDominators && $0.step != .makingDeclarationsPlacesLack }.reduce(0) { $0 + $1.elementCount })
 			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 			fieldsOfEveryWay.append(work.recorded.filter { $0.step == .listingFieldsOfEveryWay }.reduce(0) { $0 + $1.elementCount })
 			listed.append(work.recorded.filter { $0.step == .listingPlacesInTrees }.reduce(0) { $0 + $1.elementCount })
 			scopesReadForLabels.append(work.recorded.filter { $0.step == .findingLabelsNoParameterCanPass }.reduce(0) { $0 + $1.elementCount })
 			wordsJoined.append(work.recorded.filter { $0.step == .joiningWhatSeamSitesReach }.reduce(0) { $0 + $1.elementCount })
-			casesOfLevels.append(work.recorded.filter { $0.step == .lookingForFulfillersLevels }.reduce(0) { $0 + $1.elementCount })
 			dominators.append(work.recorded.filter { $0.step == .findingDominators }.reduce(0) { $0 + $1.elementCount })
 			declarationsMade.append(work.recorded.filter { $0.step == .makingDeclarationsPlacesLack }.reduce(0) { $0 + $1.elementCount })
 		}
@@ -445,9 +443,8 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		// type, so in line with the app’s places. So do the steps that list the types and the places beneath each library type and
 		// that order siblings. 15, 23, 33 and 45 ask which levels give a value, one for each call of a level, `n * n + n + 3`, and
 		// twice as many count the column that says when each child starts, one for each edge of a world of a library.
-		// As many as those that ask which levels give a value look for the loops that SafeDI refused before (`findingLoopsRefusedBefore`).
 		// 33, 49, 69 and 93, `2 * n * n + 2 * n + 9`, list the properties of the types that the libraries’ scopes build.
-		#expect(steps == [5_058, 7_540, 10_693, 14_547])
+		#expect(steps == [5_043, 7_517, 10_660, 14_502])
 		// Each scope in the trees of the library types that the app calls, read once for a label received in two forms. It’s counted by
 		// itself since it got a name; before that, each called type’s tree was read apart and no step said so.
 		#expect(scopesReadForLabels == [22, 31, 42, 55])
@@ -460,9 +457,6 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		#expect(listed == [30, 46, 66, 90])
 		// Each field that the ways to a place carry, once for each of its three readers, for the same reason.
 		#expect(fieldsOfEveryWay == [36, 90, 180, 315])
-		// Each case of a library type's levels, gone through once per call of the type for one that a fulfiller of a place has of
-		// its own, counted by itself for the same reason.
-		#expect(casesOfLevels == [15, 23, 33, 45])
 		// Each node and edge of the graphs that tell what stands on every way to a declaration, counted by themselves for the same
 		// reason.
 		#expect(dominators == [16, 18, 20, 22])

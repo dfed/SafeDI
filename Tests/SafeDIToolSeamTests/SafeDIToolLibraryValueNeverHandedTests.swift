@@ -26,9 +26,7 @@ import Testing
 
 /// `Block` opens a `House` with a `Lamp`, and `House`, a library type of another module, opens the `Room` with the `Window` and
 /// holds a `Porch` of its own, both in `@Sendable` functions. `Street`, a third library type, calls `Block`, and the app’s `Pane`
-/// fills both places. `Room` receives no `Lamp`, so its place is an error for a `Pane` that requires one, and a place that
-/// SafeDI 2.4.6 never asked for. It stays `nil` only where that SafeDI built the app: it never handed `House`’s lamp on to `Porch`
-/// either, where the `Pane` requires it.
+/// fills both places. `Room` receives no `Lamp`, so its place is an error for a `Pane` that reads one.
 struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 	// MARK: Initialization
 
@@ -46,7 +44,7 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 
 	@Test(arguments: LampReader.allRequiring, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsFillFinding_whenFillOfAnotherPlaceRequiresValueNeverHandedBefore(reader: LampReader, reversed: Bool) async {
+	mutating func generate_throwsFillFinding_whenFillReadsLampThatRoomDoesNotReceive(reader: LampReader, reversed: Bool) async {
 		let modules = Self.app(reader).modules(reversed: reversed)
 		let module = reader == .paneInLibraryTown ? "Towns" : "App"
 		let (type, declaration) = switch reader {
@@ -66,26 +64,21 @@ struct SafeDIToolLibraryValueNeverHandedTests: ~Copyable {
 		}
 	}
 
-	/// SafeDI 2.4.6 built these apps with the same `nil`: the lamp isn’t required, or its name led to the root’s own lamp.
 	@Test(arguments: [LampReader.paneOnlyIfAvailable, .rootDeclaringLamp], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenAppWasBuiltBefore(reader: LampReader, reversed: Bool) async throws {
-		let app = Self.app(reader)
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let house = "(Root().street.block.houseBuilder.instantiate(Lamp()) as! House)"
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: app.name,
-			modules: app.modules(reversed: reversed),
-			oneModule: app.oneModule(reversed: reversed),
-			probe: "[true, false]",
-			splitProbe: "[\(house).porchBuilder.instantiate() is Pane, (\(house).roomBuilder.instantiate() as! Room).window != nil]",
-			filesToDelete: &files,
-		)
+	mutating func generate_throwsFillFinding_whenLampIsTakenOnlyIfAvailableOrRootMakesOneToo(reader: LampReader, reversed: Bool) async {
+		let isOnlyIfAvailable = reader == .paneOnlyIfAvailable
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):8:2: error: `Pane` receives `lamp: Lamp\(isOnlyIfAvailable ? "?" : "")`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received\(isOnlyIfAvailable ? "(onlyIfAvailable: true)" : "") let lamp: Lamp\(isOnlyIfAvailable ? "?" : "")` on `Room`, so SafeDI hands it to the builder, or move `Pane` to module `Streets` or a module that `Streets` lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 5 : 7):2: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.app(reader).modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 	}
 
 	/// Each type beneath `Pane`, and each place of `House`, is looked at once for the lamp, not once for each of the other.
-	/// The error says to declare a receive, so `House` is looked at once more with it declared.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForValuesNeverHandedInLineWithTypesAndPlaces_whenManyTypesStandBeneathWhatFillsManyPlaces() async throws {

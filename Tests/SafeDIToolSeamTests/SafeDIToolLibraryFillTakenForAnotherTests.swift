@@ -28,10 +28,8 @@ import Testing
 /// opens the ring, `Porch` holds the `Lodge`, and `Frame` fills the `Window` of a study in the module of the `Porch`. The `Frame`
 /// has a place of its own, the `Shade`, which only the app fills.
 ///
-/// Inside the fill of one study's place stands another study that passes the same place up again, for the next round. SafeDI 2.4.6
-/// took the two fills for one. Where each needs a level of its own, the module of the `Porch` didn’t compile, so a `Shade` that no
-/// later round is handed is an error. Where one level serves both, SafeDI 2.4.6 built the app with a `Shade` that is `nil`, which it
-/// stays.
+/// Inside the fill of one study's place stands another study that passes the same place up again, for the next round. A
+/// `Shade` that no later round is handed is an error, whether each fill needs a level of its own or one level serves both.
 struct SafeDIToolLibraryFillTakenForAnotherTests: ~Copyable {
 	// MARK: Initialization
 
@@ -119,50 +117,53 @@ struct SafeDIToolLibraryFillTakenForAnotherTests: ~Copyable {
 		)
 	}
 
-	/// SafeDI 2.4.6 built each of these apps with a `Shade` that is `nil`.
-	@Test(arguments: Ring.allBuiltBefore, [false, true])
+	@Test(arguments: OneLevelForBothFills.allCases, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNil_whenOneLevelServedBothFillsBefore(ring: Ring, reversed: Bool) async throws {
-		var files = [URL]()
-		defer { filesToDelete += files }
-		let study = try #require(ring.windowsAt.min())
-		var way = "Root().porch.lodge"
-		for index in ring.entries[0]...study {
-			way = "(\(way).study\(index)Builder.instantiate() as! Study\(index))"
-		}
-		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
-			name: "\(ring)",
-			modules: ring.app.modules(reversed: reversed),
-			oneModule: ring.app.oneModule(reversed: reversed),
-			probe: "[true, false]",
-			splitProbe: "{ let frame = \(way).window as? Frame; return [frame != nil, frame?.shade != nil] }()",
-			filesToDelete: &files,
-		)
-	}
-
-	/// Each study adds the steps of its own places, however many stand round it.
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForFillsTakenForOthersInLineWithStudies() async throws {
-		var steps = [Int]()
-		for count in [4, 8, 16] {
-			let work = GenerationWorkTotals()
-			var files = [URL]()
-			defer { filesToDelete += files }
-			var ring = Ring.passingUpThroughFill
-			ring.count = count
-			await #expect(throws: (any Error).self) {
-				try await GenerationWork.$observer.withValue(work.observer) {
-					try await executeSafeDIToolMultiModuleTest(modules: ring.app.modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-				}
+	mutating func generate_throwsFillFinding_whenOneLevelWouldServeBothFills(shape: OneLevelForBothFills, reversed: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			switch shape {
+			case .fillBehindSendableInstantiator:
+				"""
+				\(fixtures["App"]!["App.swift"]):9:2: error: `Pane` receives `lamp: Lamp?`, which `Study3` builds where it calls `Study2`, but `Study3` passes the builder for `Study2`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Study3`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study2`, so SafeDI hands it to the builder, or move the type that fulfills `Window`, and the types it instantiates, to module `Study3s` or a module that `Study3s` lists among its SafeDI dependencies, so `Study3` fills the builder itself.
+				\(fixtures["Study3s"]!["Study3s.swift"]):\(reversed ? 7 : 8):2: note: `Study3` declares `lamp: Lamp` here.
+				"""
+			case .fillOfItself:
+				"""
+				\(fixtures["App"]!["App.swift"]):8:2: error: `Pane` receives `lamp: Lamp?`, which `Study2` builds where it calls `Study1`, but `Study2` passes the builder for `Study1`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it `Study2`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study1`, so SafeDI hands it to the builder, or move the type that fulfills `Window`, and the types it instantiates, to module `Study2s` or a module that `Study2s` lists among its SafeDI dependencies, so `Study2` fills the builder itself.
+				\(fixtures["Study2s"]!["Study2s.swift"]):\(reversed ? 6 : 7):2: note: `Study2` declares `lamp: Lamp` here.
+				"""
+			case .placeBeneathStudiesThatFillPlaces:
+				"""
+				\(fixtures["App"]!["App.swift"]):9:2: error: `Pane` receives `lamp: Lamp?`, which `Study3` builds where it calls `Study1`, but `Study3` passes the builder for `Study1`’s `study2Builder: ErasedInstantiator<(), any Room2>` (`study2Builder` of `study2_Room2Builder`) on from its own caller, which cannot hand it `Study3`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Study1`, so SafeDI hands it to the builder, or move the type that fulfills `Study2`, and the types it instantiates, to module `Study3s` or a module that `Study3s` lists among its SafeDI dependencies, so `Study3` fills the builder itself.
+				\(fixtures["Study3s"]!["Study3s.swift"]):7:2: note: `Study3` declares `lamp: Lamp` here.
+				"""
 			}
-			steps.append(work.recorded.reduce(0) { $1.step == .findingLoopsRefusedBefore ? $0 + $1.elementCount : $0 })
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: shape.ring.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		// The advice that the error gives is tried on trees built once more, which looks for the loops again.
-		#expect(steps == [909, 1_393, 2_361])
 	}
 
 	// MARK: Apps
+
+	enum OneLevelForBothFills: CaseIterable {
+		/// `Study2` fills the place of `Study1` with itself, and hands that round its own level.
+		case fillOfItself
+		/// The level of a place behind a `Sendable` instantiator holds nothing of the fill round it.
+		case fillBehindSendableInstantiator
+		/// The `Frame` stands only beneath studies that fill places.
+		case placeBeneathStudiesThatFillPlaces
+
+		var ring: Ring {
+			switch self {
+			case .fillOfItself:
+				Ring(name: "fill-of-itself", count: 2, windowsAt: [1], lampAt: 2)
+			case .fillBehindSendableInstantiator:
+				Ring(name: "fill-behind-sendable-instantiator", count: 3, windowsAt: [2], lampAt: 3, sendableAt: [1], entries: [2])
+			case .placeBeneathStudiesThatFillPlaces:
+				Ring(name: "place-beneath-studies-that-fill-places", count: 3, windowsAt: [2, 3], requiredWindowsAt: [3], lampAt: 3, modulesSeen: [3: [1]], isLodgeBeneath: false)
+			}
+		}
+	}
 
 	struct Ring: CustomTestStringConvertible {
 		let name: String
@@ -185,15 +186,6 @@ struct SafeDIToolLibraryFillTakenForAnotherTests: ~Copyable {
 		static let passingUpThroughFill = Ring(name: "through-fill", count: 3, windowsAt: [1, 2], lampAt: 1)
 		static let passingUpThroughFillInSendableFunction = Ring(name: "through-fill-in-sendable-function", count: 3, windowsAt: [2], lampAt: 3, sendableAt: [2], entries: [2])
 		static let passingUpPlaceWithPlaceBeneath = Ring(name: "with-place-beneath", count: 2, windowsAt: [1], entries: [2, 1], isLodgeBeneath: false, isLampRead: false)
-
-		static let allBuiltBefore = [
-			// `Study2` fills the place of `Study1` with itself, and hands that round its own level.
-			Ring(name: "fill-of-itself", count: 2, windowsAt: [1], lampAt: 2),
-			// The level of a place behind a `Sendable` instantiator holds nothing of the fill round it.
-			Ring(name: "fill-behind-sendable-instantiator", count: 3, windowsAt: [2], lampAt: 3, sendableAt: [1], entries: [2]),
-			// The `Frame` stands only beneath studies that fill places, where SafeDI 2.4.6 asked for no `Shade`.
-			Ring(name: "place-beneath-studies-that-fill-places", count: 3, windowsAt: [2, 3], requiredWindowsAt: [3], lampAt: 3, modulesSeen: [3: [1]], isLodgeBeneath: false),
-		]
 
 		var testDescription: String {
 			name
