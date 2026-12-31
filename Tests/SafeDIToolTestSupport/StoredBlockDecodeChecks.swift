@@ -32,12 +32,13 @@ enum StoredBlockDecodeChecks {
 	/// Records an issue when a run first threw `discardedRunError` with the stored blocks it read
 	/// (`Generate.Output.errorOfDiscardedRunThatReadStoredBlocks`) and then computed
 	/// everything again without throwing, unless the test expects a block to fail and so observes it
-	/// (`StoredBlockDecodeObservation.failureObserver`). Read from the run's output once it returns, never observed
+	/// (`StoredBlockDecodeObservation.failureObserver`), or the error is one that only the run without stored blocks can prove
+	/// wrong, by following the app’s values (`DependencyTreeGenerator.rootsWhoseValuesAreRight(among:in:of:foreignSeamRoots:)`). Read from the run's output once it returns, never observed
 	/// through a task-local value of this harness's own: one more `TaskLocal.withValue` around `generate()` in the
 	/// harness made the release build of the tests abort on Linux with Swift 6.2 ("freed pointer was not the last
 	/// allocation", in `swift_task_dealloc_specific`).
 	static func expectNoDiscardedRun(throwing discardedRunError: (any Error)?, inRunOfModuleNamed moduleName: String?, sourceLocation: SourceLocation) {
-		if let error = discardedRunError, StoredBlockDecodeObservation.failureObserver == nil {
+		if let error = discardedRunError, StoredBlockDecodeObservation.failureObserver == nil, !"\(error)".contains("outside the `@Sendable` function that builds") {
 			Issue.record("With the stored blocks it read, \(run(ofModuleNamed: moduleName)) threw, and computing everything again did not: \(error)", sourceLocation: sourceLocation)
 		}
 	}
