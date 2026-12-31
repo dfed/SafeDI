@@ -683,6 +683,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					conformanceListNamesSendable: conformanceListNamesSendable,
 					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 					attributesNameMainActor: attributesNameMainActor,
+					mayTakeIsolationFromElsewhere: mayTakeIsolationFromElsewhere,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 				)
 				if generatesDependencyTree {
@@ -771,6 +772,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var conformanceListNamesUncheckedSendable = false
 	/// See `Instantiable.attributesNameMainActor`.
 	private var attributesNameMainActor = false
+	/// See `Instantiable.mayTakeIsolationFromElsewhere`.
+	private var mayTakeIsolationFromElsewhere = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -965,6 +968,7 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
 		attributesNameMainActor = node.attributes.namesMainActor
+		mayTakeIsolationFromElsewhere = node.attributes.mayNameAnotherGlobalActor
 		typeAliasAttributes = Self.typeAliasAttributes(of: node)
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
@@ -974,6 +978,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 				conformanceListNamesOtherTypes = true
 				if Self.isUncheckedSendable(conformance) {
 					conformanceListNamesUncheckedSendable = true
+				} else {
+					mayTakeIsolationFromElsewhere = true
 				}
 			}
 		}

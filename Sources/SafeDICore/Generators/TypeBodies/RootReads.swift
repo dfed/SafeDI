@@ -125,6 +125,9 @@ struct RootReads {
 		/// Whether the function takes a closure that returns the value’s lazy wrapper, and not the wrapper
 		/// (`findWrappersMadeForEachReader()`).
 		var isWrapperReturnedByClosure = false
+		/// Whether the value is a `LazilyInstantiated` that a type beneath receives as it is, and the function takes what its
+		/// library creates the wrapped value in for every thread, in place of the wrapper (`findRowsHoldingSharedLazyValues()`).
+		var holdsSharedLazyValue = false
 
 		/// Whether the function makes the value itself.
 		var isMade: Bool {
@@ -321,6 +324,7 @@ struct RootReads {
 			answerRows()
 		}
 		shareCreationsOfLazyValues()
+		findRowsHoldingSharedLazyValues()
 		if capturesRootValues {
 			findMembersMadeForActors()
 			findBuildersSharedWithActors()
@@ -413,11 +417,13 @@ struct RootReads {
 			rows[row].capturedValue = nil
 			rows[row].takesWrapperCapturedFromRoot = false
 			rows[row].isWrapperReturnedByClosure = false
+			rows[row].holdsSharedLazyValue = false
 		}
 		returnsWrappersByClosure = false
 		forwardedPositionsCaptured.removeAll()
 		answerRows()
 		shareCreationsOfLazyValues()
+		findRowsHoldingSharedLazyValues()
 		findRootValues()
 		findWrappersMadeForEachReader()
 		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
@@ -965,6 +971,58 @@ struct RootReads {
 		findFunctionsMakingSharedValues()
 		clearFormsOfRows()
 		answerRows()
+	}
+
+	/// Whether the level’s function `function` reads `answer` out of a wrapper that carries what creates its lazy value for every
+	/// thread (`TypeBody.Member.carriesSharedLazyValue`).
+	func carriesSharedLazyValue(_ answer: TypeBody.Answer, in function: Int) -> Bool {
+		if case let .field(member, field) = answer {
+			bodies[functions[function].body].members[Int(member)].carriesSharedLazyValue[Int(field)]
+		} else {
+			false
+		}
+	}
+
+	/// Finds the rows whose value is a wrapper that each of their calls reads out of a level that carries what creates its lazy
+	/// value for every thread, or takes from such a row (`Row.holdsSharedLazyValue`). What an actor keeps can take that and no
+	/// wrapper: Swift 6.2.3 reports “returning task-isolated 'ledger' as a 'sending' result risks causing data races”.
+	///
+	/// It reads each answer of the root’s calls once, and once more each call that hands on a row found to have another value.
+	private mutating func findRowsHoldingSharedLazyValues() {
+		guard functions.contains(where: { bodies[$0.body].members.contains { $0.carriesSharedLazyValue.contains(true) } }) else { return }
+		var holding = Set<Int>()
+		var rowsHandedOn = [Int: [Int]]()
+		var others = [Int]()
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				let called = functions[self.function(ofBody: call.body)]
+				rowSteps += call.answers.count
+				for row in call.answers.indices where values[Int(bodies[called.body].rows[row].value)].property.propertyType == .lazilyInstantiated {
+					let taken = called.firstRow + row
+					let answer = answer(toRow: row, handedBy: call, of: caller)
+					if carriesSharedLazyValue(answer, in: caller), !called.takesRowsAsShared {
+						holding.insert(taken)
+					} else if let above = indexOfRow(answering: answer, in: caller), !called.takesRowsAsShared {
+						holding.insert(taken)
+						rowsHandedOn[above, default: []].append(taken)
+					} else {
+						others.append(taken)
+					}
+				}
+			}
+		}
+		// A row that no call hands anything has nothing to hold: the root’s own, and those of a function each root shares.
+		others += rowsHandedOn.keys.filter { !holding.contains($0) }.sorted()
+		var visited = Set<Int>()
+		while let other = others.popLast() {
+			guard visited.insert(other).inserted else { continue }
+			rowSteps += 1
+			holding.remove(other)
+			others += rowsHandedOn[other, default: []]
+		}
+		for row in holding where rows[row].exists && !rows[row].form.contains(.mayBeNil) {
+			rows[row].holdsSharedLazyValue = true
+		}
 	}
 
 	/// The rows, by their index in `rows`, whose wrapper a `@Sendable` function in or beneath the row’s function captures, or
@@ -1921,7 +1979,7 @@ struct RootReads {
 		bodies[functions[plain].body].rows.indices.allSatisfy { index in
 			rowSteps += 1
 			let (row, copy) = (rows[functions[plain].firstRow + index], rows[functions[sendable].firstRow + index])
-			guard row.madeMember == nil, copy.madeMember == nil, !row.takesMaker, !copy.takesMaker, row.isWrapperReturnedByClosure == copy.isWrapperReturnedByClosure else { return false }
+			guard row.madeMember == nil, copy.madeMember == nil, !row.takesMaker, !copy.takesMaker, row.isWrapperReturnedByClosure == copy.isWrapperReturnedByClosure, row.holdsSharedLazyValue == copy.holdsSharedLazyValue else { return false }
 			guard copy.exists, copy.capturedValue == nil else { return row.exists == copy.exists && row.capturedValue == copy.capturedValue }
 			guard !copy.isPlainWrapperTaken || row.form == copy.form && row.capturedValue == nil else { return false }
 			guard row.exists else { return copy.form.contains(.mayBeNil) }

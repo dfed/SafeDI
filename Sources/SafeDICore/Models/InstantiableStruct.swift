@@ -51,6 +51,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		conformanceListNamesSendable: Bool = false,
 		conformanceListNamesUncheckedSendable: Bool = false,
 		attributesNameMainActor: Bool = false,
+		mayTakeIsolationFromElsewhere: Bool = false,
 		conformanceListNamesOtherTypes: Bool = false,
 	) {
 		storage = Storage(Fields(
@@ -85,6 +86,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 			conformanceListNamesSendable: conformanceListNamesSendable,
 			conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
 			attributesNameMainActor: attributesNameMainActor,
+			mayTakeIsolationFromElsewhere: mayTakeIsolationFromElsewhere,
 			conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 		))
 	}
@@ -505,6 +507,15 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		set { updateFields { $0.attributesNameMainActor = newValue } }
 	}
 
+	/// Whether something besides what the type’s declaration spells of its isolation may put the type on a global actor: a
+	/// superclass, a protocol, an attribute SafeDI doesn’t know, or an `#if` among the attributes. SafeDI sees none of them
+	/// declared. What only its module’s settings say counts for no `Instantiable` type, whose protocol inherits
+	/// `SendableMetatype`.
+	public var mayTakeIsolationFromElsewhere: Bool {
+		get { storage.fields.mayTakeIsolationFromElsewhere }
+		set { updateFields { $0.mayTakeIsolationFromElsewhere = newValue } }
+	}
+
 	/// Whether the type’s declaration lists a type besides `Instantiable` and a counted `Sendable`, such as a protocol
 	/// or `@unchecked Sendable`, which may or may not make the type `Sendable`: only that type’s declaration says, and a
 	/// module’s generation may not read it. Advice that depends on whether the type is `Sendable` names both forms.
@@ -646,6 +657,7 @@ public struct Instantiable: Codable, Hashable, Sendable {
 		var conformanceListNamesSendable: Bool
 		var conformanceListNamesUncheckedSendable: Bool
 		var attributesNameMainActor: Bool
+		var mayTakeIsolationFromElsewhere: Bool
 		var conformanceListNamesOtherTypes: Bool
 		var dependencyLabelsInUnselectedClauses = [DependencyLabelInUnselectedClause]()
 		var dependencyLabelsInsideConditionalBlocks = [String]()
@@ -778,6 +790,7 @@ extension Instantiable {
 		case conformanceListNamesSendable
 		case conformanceListNamesUncheckedSendable
 		case attributesNameMainActor
+		case mayTakeIsolationFromElsewhere
 		case conformanceListNamesOtherTypes
 		case dependencyLabelsInUnselectedClauses
 		case dependencyLabelsInsideConditionalBlocks
@@ -824,6 +837,7 @@ extension Instantiable {
 			conformanceListNamesSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesSendable) ?? false,
 			conformanceListNamesUncheckedSendable: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesUncheckedSendable) ?? false,
 			attributesNameMainActor: container.decodeIfPresent(Bool.self, forKey: .attributesNameMainActor) ?? false,
+			mayTakeIsolationFromElsewhere: container.decodeIfPresent(Bool.self, forKey: .mayTakeIsolationFromElsewhere) ?? false,
 			conformanceListNamesOtherTypes: container.decodeIfPresent(Bool.self, forKey: .conformanceListNamesOtherTypes) ?? false,
 			dependencyLabelsInUnselectedClauses: container.decode([DependencyLabelInUnselectedClause].self, forKey: .dependencyLabelsInUnselectedClauses),
 			dependencyLabelsInsideConditionalBlocks: container.decode([String].self, forKey: .dependencyLabelsInsideConditionalBlocks),
@@ -866,6 +880,9 @@ extension Instantiable {
 		}
 		if attributesNameMainActor {
 			try container.encode(attributesNameMainActor, forKey: .attributesNameMainActor)
+		}
+		if mayTakeIsolationFromElsewhere {
+			try container.encode(mayTakeIsolationFromElsewhere, forKey: .mayTakeIsolationFromElsewhere)
 		}
 		if conformanceListNamesOtherTypes {
 			try container.encode(conformanceListNamesOtherTypes, forKey: .conformanceListNamesOtherTypes)

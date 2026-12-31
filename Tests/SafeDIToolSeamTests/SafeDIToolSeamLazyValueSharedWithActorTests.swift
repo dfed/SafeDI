@@ -25,7 +25,8 @@ import Testing
 
 /// A library’s `actor` with an open place, which the app fills with a `Pin` that reads a ledger which the library holds in a lazy
 /// wrapper. Swift is asked about what the `actor` keeps of the ledger: the ledger alone where the `Pin` is built while the `actor`
-/// is, and the wrapper, which is never `Sendable`, where the `actor` keeps a closure that reads it.
+/// is, and what creates it for every thread, which its library’s wrapper carries, where the `actor` keeps something that reads it
+/// later.
 struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 	// MARK: Initialization
 
@@ -51,20 +52,24 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed, swiftLanguageMode: "5"), probe: app.probe, filesToDelete: &files)
 	}
 
-	/// A class that isn’t `Sendable`, and a wrapper that the `actor` keeps, whether in the `Pin` or in a builder of its own.
+	/// The `actor` keeps something that reads the ledger later: the same one that the library’s `Panel` holds, created by whoever
+	/// reads it first.
+	@Test(arguments: appsKeepingTheWrapper, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLazyLedgerOfItsPanel_whenActorKeepsWhatReadsItLater(app: App, reversed: Bool) async throws {
+		let app = app.libraryApp
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed, swiftLanguageMode: "5"), probe: app.probe, filesToDelete: &files)
+	}
+
+	/// A class that isn’t `Sendable`, whatever keeps it.
 	@Test(arguments: [
 		App(isLedgerSendable: false),
 		App(reader: .renamed, isLedgerSendable: false),
 		App(reader: .grandchild, isLedgerSendable: false),
 		App(place: .ofTypeHeldByActor, isLedgerSendable: false),
-		App(reader: .wrapper),
-		App(reader: .renamedWrapper),
-		App(reader: .childWithWrapper),
-		App(reader: .childInBuilder),
-		App(reader: .lazyChild),
-		App(place: .ofTypeInBuilder),
-		App(place: .ofLazyType),
-	], [false, true])
+	] + appsKeepingTheWrapper.map(\.withLedgerThatIsNotSendable), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesCodeSwiftRefusesInTheApp_whenActorWouldShareTheLazyLedgerOfThePanel(app: App, reversed: Bool) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: app.libraryApp.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -154,6 +159,17 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 
 	// MARK: App
 
+	/// The apps in which the `actor` keeps the wrapper, whether in the `Pin` or in a builder of its own.
+	static let appsKeepingTheWrapper = [
+		App(reader: .wrapper),
+		App(reader: .renamedWrapper),
+		App(reader: .childWithWrapper),
+		App(reader: .childInBuilder),
+		App(reader: .lazyChild),
+		App(place: .ofTypeInBuilder),
+		App(place: .ofLazyType),
+	]
+
 	struct App: CustomTestStringConvertible {
 		/// Where the place stands that the app fills with a `Pin`.
 		enum Place {
@@ -189,6 +205,12 @@ struct SafeDIToolSeamLazyValueSharedWithActorTests: ~Copyable {
 		var reader = Reader.pin
 		var isLedgerSendable = true
 		var wrapper = "LazilyInstantiated"
+
+		var withLedgerThatIsNotSendable: Self {
+			var app = self
+			app.isLedgerSendable = false
+			return app
+		}
 
 		var testDescription: String {
 			"\(place), \(reader), \(isLedgerSendable ? "Sendable" : "not Sendable"), \(wrapper)"

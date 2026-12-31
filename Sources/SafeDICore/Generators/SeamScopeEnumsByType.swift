@@ -234,6 +234,70 @@ extension DependencyTreeGenerator {
 		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
 	}
 
+	/// Marks each lazy value that the seam hands on beside a plain level that leads to an actor’s
+	/// (`SeamSignature.ScopeEnum.Case.labelsOfSharedLazyValues`). What fills a place of the actor may keep the value, and then the
+	/// actor and the seam’s own types share it, so the seam creates it where threads can share its creation.
+	///
+	/// It marks only a value that a type of the seam’s tree instantiates and declares as a `LazilyInstantiated`, whose own type’s
+	/// declaration says that it is `Sendable`, and which an initializer creates from nothing on any thread. The word `actor`
+	/// decides, and what the declarations spell: a type that may be on a global actor by a superclass, a protocol or an attribute
+	/// that SafeDI doesn’t know is left out until its initializer is spelled `nonisolated`.
+	///
+	/// It reads each case of the levels once, and once more for each case that holds a level that leads to an actor’s.
+	private static func markLazyValuesSharedWithActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable], proof: TypeAccessProof) {
+		var steps = 0
+		var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		var leadingToActor = Set<SeamSignature.ScopeEnum.Key>()
+		var toVisit = [SeamSignature.ScopeEnum.Key]()
+		for scopeEnum in enums {
+			steps += 1 + scopeEnum.cases.count
+			if scopeEnum.describesActor {
+				toVisit.append(scopeEnum.key)
+			}
+			for key in scopeEnum.cases.flatMap(\.levelsHeld) {
+				holders[key, default: []].append(scopeEnum.key)
+				if instantiables[key.describedType ?? key.seamType]?.declarationType == .actorType {
+					toVisit.append(key)
+				}
+			}
+		}
+		while let key = toVisit.popLast() {
+			guard leadingToActor.insert(key).inserted else { continue }
+			steps += holders[key, default: []].count
+			toVisit += holders[key, default: []]
+		}
+		guard !leadingToActor.isEmpty else {
+			GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
+			return
+		}
+		for index in enums.indices where !enums[index].key.isSendable {
+			for position in enums[index].cases.indices where enums[index].cases[position].levelsHeld.contains(where: leadingToActor.contains) {
+				let fields = enums[index].cases[position].values?.fields ?? []
+				steps += fields.count
+				enums[index].cases[position].labelsOfSharedLazyValues = fields.filter { isCreatedFromNothing($0, instantiables: instantiables, proof: proof) }.map(\.property.label).sorted()
+			}
+		}
+		GenerationWork.record(steps, by: .declaringLevelsOfHoleTypes)
+	}
+
+	/// Whether `field` holds a lazy value that the type which declares it instantiates, by an initializer that takes nothing, of
+	/// a type that any thread may create and read, as its declaration says.
+	private static func isCreatedFromNothing(_ field: SeamSignature.Hole.Field, instantiables: [TypeDescription: Instantiable], proof: TypeAccessProof) -> Bool {
+		guard field.property.propertyType == .lazilyInstantiated, field.seamParameterOrigin == nil, field.memoType == nil,
+		      let valueType = field.property.typeDescription.lazilyInstantiatedInstanceType,
+		      let value = instantiables[valueType], value.concreteInstantiable == valueType,
+		      let initializer = value.initializer, initializer.arguments.isEmpty,
+		      let declaringType = instantiables[field.declaringType], proof.isCertain(thatMentionedFrom: .declaration(declaringType), names: value)
+		else { return false }
+		let isMadeByAnyThread = switch initializer.spelledAttributes {
+		case nil: !value.attributesNameMainActor && !value.mayTakeIsolationFromElsewhere
+		case let attributes?: attributes == "nonisolated"
+		}
+		return isMadeByAnyThread && (value.isDeclaredSendable || value.attributesNameMainActor)
+			&& value.declarationType != .extensionType && !value.generatesDependencyTree && value.dependencies.isEmpty
+			&& declaringType.dependencies.contains { $0.property == field.property && $0.source == .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: false) }
+	}
+
 	/// The enums of `holeType` that the builders of `seam` are handed, nested by type.
 	///
 	/// The cases are a fact of the seam's graph of declarations (`SeamDeclarationGraph`), never of its paths. A type has a plain
@@ -708,6 +772,7 @@ extension DependencyTreeGenerator {
 
 		if !bindsReceivesAgain {
 			markLevelsKeptByActors(in: &result.enums, instantiables: instantiables)
+			markLazyValuesSharedWithActors(in: &result.enums, instantiables: instantiables, proof: proof)
 		}
 
 		// Each place and call, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the
