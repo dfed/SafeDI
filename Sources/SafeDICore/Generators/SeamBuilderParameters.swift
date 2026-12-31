@@ -4109,6 +4109,13 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					? moveRemedy(of: reader, to: seamModule)
 					: SeamAccessExplanation.moveRemedy(movingTypesThatFulfill: Set(namedPlaces.map(\.instantiatedType)), toSeamModuleName: seamModule.moduleName)
 			}
+			/// The remedy that declares `property`, a plain lazy wrapper, on `declaringTypes` in a form that a `@Sendable` function
+			/// can capture.
+			func lazyFormRemedy(for property: Property, declaredOn declaringTypes: String, isDeclaredOnce: Bool) -> String {
+				let instantiatedType = property.typeDescription.asInstantiatedType
+				let sendableForm = TypeDescription.simple(name: Dependency.sendableLazilyInstantiatedType, generics: [instantiatedType])
+				return "declare `\(property.label)` on \(declaringTypes) as `\(instantiatedType.asSource)`, or, to keep it lazy where \(isDeclaredOnce ? "\(declaringTypes) instantiates" : "they instantiate") it, as `\(sendableForm.asSource)`, which needs \(Dependency.sendableLazilyInstantiatedVersions)"
+			}
 			/// What a type of the reader's module has to build beside a declaration of `declaringType` that is built after
 			/// `builtAfter`: every property of that type that leads to a place the finding names, the first 20 by name and the
 			/// rest by their count.
@@ -4291,8 +4298,17 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				/// The remedy that forwards `property` into `function`, the `@Sendable` function that builds `functionProperty`,
 				/// `again` where an enclosing type forwards it already. Only an instantiator is passed forwarded values, so a lazy
 				/// wrapper becomes an instantiator of the type as well; a function no forwarded value reaches leaves only moving
-				/// the type that fulfills the place.
-				func forwardingRemedy(of property: Property, into functionProperty: Property, function: SeamSignature.Hole.UncarriedDeclaration.SendableFunction, again: Bool) -> String {
+				/// the type that fulfills the place. The macro warns of a forwarded wrapper, so a lazy one is forwarded as the value it
+				/// builds, which a reader of the wrapper itself can't receive, and an instantiator isn't.
+				func forwardingRemedy(of declaredProperty: Property, into functionProperty: Property, function: SeamSignature.Hole.UncarriedDeclaration.SendableFunction, again: Bool) -> String {
+					let property: Property
+					if declaredProperty.propertyType.isConstant {
+						property = declaredProperty
+					} else if declaredProperty.propertyType.isLazilyInstantiated, reader.property.propertyType.isConstant {
+						property = Property(label: declaredProperty.label, typeDescription: declaredProperty.typeDescription.asInstantiatedType)
+					} else {
+						return capitalizedMoveRemedy
+					}
 					func forward(on builtType: TypeDescription) -> String {
 						"Declare `@\(Dependency.Source.forwardedRawValue) let \(property.asSource)` on `\(builtType.asSource)`\(again ? " too" : "")"
 					}
@@ -4478,7 +4494,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					let moves = clauses.map { "`\($0.declaration.property.label)` before `\($0.declaration.callProperty.label)` in `\($0.declaration.declaringType.asSource)`" }
 					remedies.insert("declare \(listed(moves)), so \(callsAreSeveral ? "those calls hand" : "that call hands") it to the builder", at: 0)
 				}
-				let joinedRemedies = if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls {
+				// A `@Sendable` function captures the value itself, or its `Sendable` lazy wrapper, so a declaration in the plain one
+				// stays where it is and changes its form. The `Sendable` wrapper is named only for an instantiated value, since
+				// the macro warns of a forwarded wrapper.
+				let declaredProperties = Set(clauses.map(\.declaration.property))
+				let lazyProperty = declaredProperties.count == 1 ? declaredProperties.first.flatMap { $0.propertyType.isLazilyInstantiated && !$0.propertyType.isSendable ? $0 : nil } : nil
+				let joinedRemedies = if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls, let lazyProperty {
+					"SafeDI hands \(namedBuilders) only what a `@Sendable` function binds, and none can bind a `\(Dependency.lazilyInstantiatedType)`: \(lazyFormRemedy(for: lazyProperty, declaredOn: listed(clauses.map { "`\($0.declaration.declaringType.asSource)`" }), isDeclaredOnce: Set(clauses.map(\.declaration.declaringType)).count == 1))."
+				} else if isBuiltInSendableFunction, !canBeDeclaredBeforeCalls {
 					"SafeDI hands \(namedBuilders) only what a `@Sendable` function binds, so no value \(seamBuiltAgain) receives reaches \(builderPronoun): \(moveRemedy)."
 				} else {
 					SeamAccessExplanation.joined(remedies)

@@ -877,6 +877,46 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		}
 	}
 
+	/// The macro warns of a forwarded wrapper, so the error names the value that a lazy one builds, where the reader receives that, and
+	/// otherwise only the move.
+	@Test(arguments: [
+		("LazilyInstantiated<U>", "U", "Declare `@Forwarded let u: U` on `K`, so that function binds it, or move"),
+		("LazilyInstantiated<U>", "LazilyInstantiated<U>", "Move"),
+		("Instantiator<U>", "Instantiator<U>", "Move"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorThatForwardsNoWrapper_whenWrapperIsDeclaredOutsideSendableFunction(declared: String, received: String, remedy: String) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Live.swift"]):9:5: error: `Live` receives `u: \(received)`, which `Mid` declares outside the `@Sendable` function that builds `k: SendableInstantiator<K>`, and SafeDI hands the builder for `K`’s `api: any Api` (`api` of `apiSendableBuilder`) only what that function binds. \(remedy) `Live` to module `Feature` or a module that `Feature` lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Mid.swift"]):10:5: note: `Mid` declares `u: \(declared)` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.midModules(
+					k: ["@Instantiated public let api: any Api"],
+					mid: ["@Forwarded public let n: Int", "@Instantiated public let u: \(declared)", "@Instantiated public let k: SendableInstantiator<K>"],
+					live: ["@Received public let u: \(received)"],
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenTypeInsideSendableFunctionTakesValueOfLazyWrapperForwardedAsTheErrorSays() async throws {
+		try await expectRemedyBuildsInlineValues(
+			Self.midModules(
+				k: ["@Forwarded public let u: U", "@Instantiated public let api: any Api"],
+				mid: ["@Forwarded public let n: Int", "@Instantiated public let u: LazilyInstantiated<U>", "@Instantiated public let k: SendableInstantiator<K>"],
+				live: ["@Received public let u: U"],
+			),
+			probe: DifferentialValueProbe("{ () -> String in let mid = Root().feature.midBuilder.instantiate(7); return \"\\(mid.k.instantiate(mid.u.instance).api)\" }()"),
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenTypeInsideSendableFunctionTakesValueForwardedAsTheErrorSays() async throws {
