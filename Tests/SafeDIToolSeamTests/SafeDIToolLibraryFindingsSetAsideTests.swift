@@ -98,7 +98,7 @@ struct SafeDIToolLibraryFindingsSetAsideTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):6:2: error: `VentFill` receives `lamp: Lamp?`, which `CapFill` declares between the builder for `Room`’s `cap: ErasedInstantiator<(), any Cap>` (`cap` of `capFill_CapBuilder`) and the call by which `Shelf` instantiates `Room` again (`room`), but that call passes the builder on as module `Mid` fills it, which cannot hand it `CapFill`’s values. Declare `@Received(onlyIfAvailable: true) let lamp: Lamp?` on `Room`, so SafeDI hands it to the builder, or move the type that fulfills `Hat`, and the types it instantiates, to module `Kit` or a module that `Kit` lists among its SafeDI dependencies.
-			\(fixtures["Mid"]!["Mid.swift"]):\(reversed ? 11 : 12):2: note: `CapFill` declares `lamp: Lamp` here.
+			\(fixtures["Mid"]!["Mid.swift"]):\(reversed ? 12 : 10):2: note: `CapFill` declares `lamp: Lamp` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
